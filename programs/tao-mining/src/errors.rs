@@ -40,4 +40,7 @@ pub enum MiningError {
 
     #[msg("The keeper set is full.")]
     KeeperSetFull,
+
+    #[msg("fact_seed does not match sha256(tx_signature).")]
+    InvalidFactSeed,
 }

@@ -52,9 +52,9 @@ solana --version
 
 ```bash
 cargo install --git https://github.com/coral-xyz/anchor avm --locked --force
-avm install 0.31.2
-avm use 0.31.2
-anchor --version   # should print 0.31.2
+avm install 0.32.1
+avm use 0.32.1
+anchor --version   # should print 0.32.1
 ```
 
 ### 1.6 Node.js + Yarn (for tests and the sim bot)

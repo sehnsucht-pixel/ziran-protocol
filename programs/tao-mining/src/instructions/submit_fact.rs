@@ -1,5 +1,6 @@
+
 use anchor_lang::prelude::*;
-use anchor_lang::solana_program::hash::hash;
+use solana_sha256_hasher::hash;
 
 use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
 use crate::errors::MiningError;
@@ -15,7 +16,7 @@ use crate::state::{MiningFact, MiningWindow, ProtocolConfig};
 /// itself. Accepting a keeper-supplied outcome here would silently reopen the exact
 /// grinding vulnerability this whole design exists to close.
 #[derive(Accounts)]
-#[instruction(window_index: u64, wallet: Pubkey, tx_signature: [u8; 64], landing_slot: u64)]
+#[instruction(window_index: u64, wallet: Pubkey, tx_signature: [u8; 64], landing_slot: u64, fact_seed: [u8; 32])]
 pub struct SubmitFact<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
@@ -37,7 +38,14 @@ pub struct SubmitFact<'info> {
         init_if_needed,
         payer = payer,
         space = 8 + MiningFact::INIT_SPACE,
-        seeds = [b"fact", window_index.to_le_bytes().as_ref(), hash(&tx_signature).to_bytes().as_ref()],
+        // `fact_seed` must equal sha256(tx_signature) - checked in the handler below,
+        // not here. Any expression touching `tx_signature` itself (indexing it,
+        // calling hash() on it, anything beyond a bare identifier) trips a known
+        // anchor-syn idl-build codegen bug where the instruction arg silently drops
+        // out of scope during `anchor build`'s separate IDL-generation pass, even
+        // though the real program build compiles fine. Passing a plain, already-hashed
+        // [u8; 32] and validating it on-chain sidesteps the bug entirely. See state.rs.
+        seeds = [b"fact", window_index.to_le_bytes().as_ref(), fact_seed.as_ref()],
         bump,
     )]
     pub fact: Account<'info, MiningFact>,
@@ -51,6 +59,7 @@ pub fn submit_fact_handler(
     wallet: Pubkey,
     tx_signature: [u8; 64],
     landing_slot: u64,
+    fact_seed: [u8; 32],
 ) -> Result<()> {
     require!(
         ctx.accounts.config.keepers.contains(&ctx.accounts.keeper.key()),
@@ -60,6 +69,14 @@ pub fn submit_fact_handler(
         ctx.accounts.window.window_index,
         window_index,
         MiningError::WindowMismatch
+    );
+    // fact_seed is only used to derive the fact PDA's address (see the Accounts
+    // struct above for why it's a separate arg instead of hashing tx_signature
+    // inline). Verify it's actually sha256(tx_signature) so a caller can't point
+    // this instruction at an address unrelated to the signature it's attesting to.
+    require!(
+        hash(&tx_signature).to_bytes() == fact_seed,
+        MiningError::InvalidFactSeed
     );
 
     let fact = &mut ctx.accounts.fact;

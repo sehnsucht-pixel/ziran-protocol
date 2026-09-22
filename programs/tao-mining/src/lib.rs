@@ -50,8 +50,16 @@ pub mod tao_mining {
         wallet: Pubkey,
         tx_signature: [u8; 64],
         landing_slot: u64,
+        fact_seed: [u8; 32],
     ) -> Result<()> {
-        instructions::submit_fact_handler(ctx, window_index, wallet, tx_signature, landing_slot)
+        instructions::submit_fact_handler(
+            ctx,
+            window_index,
+            wallet,
+            tx_signature,
+            landing_slot,
+            fact_seed,
+        )
     }
 
     /// Permissionless: computes the outcome on-chain from SlotHashes once consensus

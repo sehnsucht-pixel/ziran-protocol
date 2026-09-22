@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use anchor_lang::solana_program::hash::hash;
+use solana_sha256_hasher::hash;
 use solana_sysvar::slot_hashes::PodSlotHashes;
 
 use crate::character_hex_table::CHARACTER_HEX;
