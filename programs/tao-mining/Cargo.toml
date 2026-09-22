@@ -1,0 +1,23 @@
+[package]
+name = "tao-mining"
+version = "0.1.0"
+description = "TAO Protocol - passive mining core (blessing, window/chapter state, fact-consensus + on-chain outcome computation)"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "tao_mining"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+
+[dependencies]
+anchor-lang = { version = "0.31.2", features = ["init-if-needed"] }
+# Needed for PodSlotHashes::fetch() (sol_get_sysvar syscall) in resolve_outcome.rs -
+# the modern, compute-cheap way to query one SlotHashes entry on-chain without
+# reading the full ~20KB sysvar account. See ARCHITECTURE.md §1.3.
+solana-sysvar = { version = "2.3", features = ["bytemuck"] }

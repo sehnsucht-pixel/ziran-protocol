@@ -1,0 +1,19 @@
+pub mod bless_wallet;
+pub mod initialize;
+pub mod open_window;
+pub mod register_keeper;
+pub mod resolve_outcome;
+pub mod submit_fact;
+
+// Anchor's #[derive(Accounts)] macro emits a sibling `__client_accounts_*` module
+// next to each Accounts struct, used by the #[program] macro's IDL/CPI codegen; that
+// generated code expects those to be reachable via glob re-export up through this
+// module and `use instructions::*` in lib.rs, so we glob-reexport everything here.
+// Each module's handler fn is named uniquely (`bless_wallet_handler`, etc., not a
+// shared `handler`) specifically so this glob doesn't produce name collisions.
+pub use bless_wallet::*;
+pub use initialize::*;
+pub use open_window::*;
+pub use register_keeper::*;
+pub use resolve_outcome::*;
+pub use submit_fact::*;

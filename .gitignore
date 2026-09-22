@@ -1,0 +1,26 @@
+# Rust
+/target
+# Cargo.lock is committed deliberately (not ignored) - these are deployable
+# programs, not a library other crates depend on, so a reproducible build matters
+# more than lockfile-vs-consumer flexibility.
+
+# Anchor
+.anchor/
+test-ledger/
+
+# Node (sim bot, tests, app)
+node_modules/
+**/node_modules/
+dist/
+.DS_Store
+
+# Keys - NEVER commit private keys, ever, including devnet/localnet-only ones.
+# /keys/ holds the program keypairs generated for this scaffold (see
+# docs/WALKTHROUGHS.md) - these are dev-only and meant to live on your machine,
+# not in git history. Only the public keys (already in Anchor.toml / declare_id!)
+# need to be shared/committed.
+/keys/
+*.env
+.env*
+target/deploy/*.json
+

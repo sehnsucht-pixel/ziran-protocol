@@ -1,0 +1,19 @@
+[package]
+name = "tao-treasury"
+version = "0.1.0"
+description = "TAO Protocol - tao-treasury"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "tao_treasury"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+
+[dependencies]
+anchor-lang = "0.31.2"

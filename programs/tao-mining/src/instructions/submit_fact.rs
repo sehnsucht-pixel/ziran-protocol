@@ -1,0 +1,112 @@
+use anchor_lang::prelude::*;
+use anchor_lang::solana_program::hash::hash;
+
+use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
+use crate::errors::MiningError;
+use crate::state::{MiningFact, MiningWindow, ProtocolConfig};
+
+/// Keepers vote on the *fact* `(wallet, signature, landing_slot)` only.
+///
+/// CRITICAL (ARCHITECTURE.md §1.3): this instruction must never accept a win/loss
+/// result or a precomputed outcome hash as input, from a keeper or anyone else. The
+/// only thing keepers attest to is "this transaction, from this wallet, landed at
+/// this slot" - something only off-chain observation can establish. The outcome is
+/// computed later, on-chain, in `resolve_outcome`, from data this program reads
+/// itself. Accepting a keeper-supplied outcome here would silently reopen the exact
+/// grinding vulnerability this whole design exists to close.
+#[derive(Accounts)]
+#[instruction(window_index: u64, wallet: Pubkey, tx_signature: [u8; 64], landing_slot: u64)]
+pub struct SubmitFact<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+
+    /// The keeper attesting to this fact. Must sign, and must be a member of the
+    /// (currently embedded, see constants::MAX_KEEPERS) keeper set.
+    pub keeper: Signer<'info>,
+
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, ProtocolConfig>,
+
+    #[account(
+        seeds = [b"window", window_index.to_le_bytes().as_ref()],
+        bump = window.bump,
+    )]
+    pub window: Account<'info, MiningWindow>,
+
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + MiningFact::INIT_SPACE,
+        seeds = [b"fact", window_index.to_le_bytes().as_ref(), hash(&tx_signature).to_bytes().as_ref()],
+        bump,
+    )]
+    pub fact: Account<'info, MiningFact>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn submit_fact_handler(
+    ctx: Context<SubmitFact>,
+    window_index: u64,
+    wallet: Pubkey,
+    tx_signature: [u8; 64],
+    landing_slot: u64,
+) -> Result<()> {
+    require!(
+        ctx.accounts.config.keepers.contains(&ctx.accounts.keeper.key()),
+        MiningError::NotAKeeper
+    );
+    require_eq!(
+        ctx.accounts.window.window_index,
+        window_index,
+        MiningError::WindowMismatch
+    );
+
+    let fact = &mut ctx.accounts.fact;
+
+    // First submission for this (window, signature) initializes the fact record.
+    if !fact.initialized {
+        fact.initialized = true;
+        fact.window_index = window_index;
+        fact.wallet = wallet;
+        fact.tx_signature = tx_signature;
+        fact.landing_slot = landing_slot;
+        fact.consensus_finalized = false;
+        fact.outcome_resolved = false;
+        fact.won = false;
+        fact.revealed_character_index = 0;
+        fact.bump = ctx.bumps.fact;
+    } else {
+        require_eq!(fact.wallet, wallet, MiningError::WindowMismatch);
+        require_eq!(fact.landing_slot, landing_slot, MiningError::WindowMismatch);
+        require!(!fact.consensus_finalized, MiningError::FactAlreadyFinalized);
+    }
+
+    require!(
+        !fact.votes.contains(&ctx.accounts.keeper.key()),
+        MiningError::DuplicateVote
+    );
+    fact.votes.push(ctx.accounts.keeper.key());
+
+    // 2/3 consensus, evaluated against the current keeper set size.
+    let keeper_count = ctx.accounts.config.keepers.len() as u64;
+    let votes = fact.votes.len() as u64;
+    let threshold_met = votes
+        .checked_mul(KEEPER_CONSENSUS_DENOMINATOR)
+        .ok_or(MiningError::Overflow)?
+        >= keeper_count
+            .checked_mul(KEEPER_CONSENSUS_NUMERATOR)
+            .ok_or(MiningError::Overflow)?;
+
+    if threshold_met && keeper_count > 0 {
+        fact.consensus_finalized = true;
+        msg!(
+            "Fact for window {} reached consensus ({}/{} keepers)",
+            window_index,
+            votes,
+            keeper_count
+        );
+    }
+
+    Ok(())
+}
