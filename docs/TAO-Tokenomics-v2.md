@@ -487,7 +487,7 @@ MAX_BLESSED_SLOTS = 215_859
 
 ```python
 AMM_CONFIG = {
-    'fee_rate': 0.0030,  # 0.30% default (governable: 0.10% - 0.50%)
+    'fee_rate': 0.0030,  # 0.30% default (governable: 0.15% - 0.50%)
 }
 ```
 
@@ -902,7 +902,7 @@ ACCELERATION_BONUS = 0.05
 ACCELERATION_COOLDOWN_WINDOWS = 24
 
 # Fees
-AMM_FEE_DEFAULT = 0.0030  # 0.30% (governable 0.10% - 0.50%)
+AMM_FEE_DEFAULT = 0.0030  # 0.30% (governable 0.15% - 0.50%)
 LP_FEE_SHARE = 0.60
 PROTOCOL_FEE_SHARE = 0.40
 TREASURY_FEE_SHARE = 0.50  # of protocol

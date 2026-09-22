@@ -285,7 +285,7 @@ Governance is limited to technical parameters within strict bounds:
 
 | Parameter | Default | Floor | Cap | Unit |
 |-----------|---------|-------|-----|------|
-| AMM Swap Fee | 0.30% | 0.10% | 0.50% | % |
+| AMM Swap Fee | 0.30% | 0.15% | 0.50% | % |
 | Keeper Stake | 0.05% variable | 0.5 SOL | 2.5 SOL | Hybrid |
 | Indexer Stake | 0.10% variable | 1.0 SOL | 5.0 SOL | Hybrid |
 | Keeper Uptime | 90% | 85% | 99% | % |

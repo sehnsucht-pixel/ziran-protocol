@@ -148,7 +148,7 @@ The **Swap** page lets you trade:
 - TAO ↔ SOL
 - TAO ↔ USDC
 
-The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.10% - 0.50%).
+The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.15% - 0.50%).
 
 ### Fee Distribution
 
@@ -233,7 +233,7 @@ TAO uses **time-weighted governance**, not token-weighted:
 
 Governance can adjust certain parameters within strict bounds:
 
-- AMM fees (0.10% - 0.50%)
+- AMM fees (0.15% - 0.50%)
 - Operator parameters
 - Technical adjustments
 
@@ -327,7 +327,7 @@ Yes, tokens transfer normally. Your maturation stays with your wallet (not the t
 | Total Characters | 5,288 |
 | Starting Maturation | 50% |
 | Full Maturation | 70 days |
-| AMM Fee | 0.30% (governable 0.10%-0.50%) |
+| AMM Fee | 0.30% (governable 0.15%-0.50%) |
 | Burn Floor | 10,000,000 TAO |
 | Wind-Down Threshold | 60% of blessed wallets |
 | Emergency Threshold | 67% of keepers |

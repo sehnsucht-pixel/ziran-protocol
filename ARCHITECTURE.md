@@ -86,12 +86,12 @@ match        = your_guess == expected_hex              # exactly 1/16 (6.25%) od
 
 **Important architectural note this surfaced:** a single mining window can have *multiple* hash-winner wallets (anyone whose fact resolves to a matching nibble), and exactly **one** character is revealed per window regardless of how many wallets matched — the 54% hash pool is then split equally among all of that window's winners (§1.6). `tao-mining`'s current `resolve_outcome` instruction only determines win/loss for a single fact; it deliberately does **not** advance `characters_revealed` or touch any reward pool. Aggregating every fact in a window, advancing the character exactly once, and running the full reward-distribution formula (§1.6) is a separate, not-yet-built instruction — tracked as `finalize_window` in the open items (§7).
 
-### 1.4 AMM fee floor — CONFLICT, unresolved, needs the dev's call
+### 1.4 AMM fee floor: 0.15%, not 0.10% — RESOLVED (the dev's call)
 
 - `docs/TAO-PASSOVER.md` (the handoff that started this rebuild) claims the old repo's `config/protocol.ts` and `TAO-Protocol-Extraction.md` both specified a **0.15%** floor, and that the four whitepaper docs had been incorrectly standardized to 0.10% and needed fixing.
-- Now that the actual `-v2.md` docs have been delivered into this repo, they consistently and repeatedly state a **0.10%** floor — `TAO-Technical-Architecture-v2.md` (`AMM_CONFIG`), `TAO-Tokenomics-v2.md` (`AMM_CONFIG`, twice), `TAO-Vision-Whitepaper-v2.md` (governance bounds table), and `TAO-User-Guide-v2.md` (quick reference and governance section) all say **0.10%–0.50%**, default 0.30%. No 0.15% appears anywhere in the delivered docs.
-- This is a genuine conflict between two sources that both claim to be authoritative, and it hasn't been silently resolved either way. **Decision needed:** trust the four delivered `-v2.md` docs (0.10%) since they're the explicit, repeated, in-hand spec, or trust the passover doc's claim about the old repo's config files (0.15%), which would mean the delivered docs still have an uncorrected error.
-- Nothing in `tao-mining` currently hard-codes this value (AMM isn't built yet — `tao-amm` is still a stub, build order step 4), so this doesn't block anything yet, but flag it before `tao-amm`'s `CONFIG` constants get written.
+- The four delivered `-v2.md` docs consistently state **0.10%** instead — `TAO-Technical-Architecture-v2.md` (`AMM_CONFIG`), `TAO-Tokenomics-v2.md` (`AMM_CONFIG`, twice), `TAO-Vision-Whitepaper-v2.md` (governance bounds table), and `TAO-User-Guide-v2.md` (quick reference and governance section) all say **0.10%–0.50%**, default 0.30%.
+- **Decision (the dev, this session): 0.15% is correct.** The four delivered whitepaper docs carried the same uncorrected 0.10% error the passover doc described; every AMM-fee-floor mention across all four (`TAO-Technical-Architecture-v2.md`'s `amm_swap_fee.min`, `TAO-Tokenomics-v2.md`'s `AMM_CONFIG`/`AMM_FEE_DEFAULT`, `TAO-Vision-Whitepaper-v2.md`'s governance bounds table, `TAO-User-Guide-v2.md`'s three mentions) has been corrected to 0.15%–0.50%. Their *other* 0.10% mentions — the unrelated indexer-stake variable rate — were left untouched; that 0.10% is a different parameter that happens to share the same numeral and was never in question.
+- Nothing in `tao-mining` currently hard-codes this value (AMM isn't built yet — `tao-amm` is still a stub, build order step 4); when it is built, its `CONFIG`/governable-params floor must be **0.15%**, not 0.10%.
 
 ### 1.5 Blessing economics
 
@@ -198,7 +198,7 @@ Two legacy files (`server.py`, a ~9,776-line Flask economic simulation, and `tao
 - Old UI hardcoding numbers that drift from backend truth (e.g. "80% approval" copy vs. actual 60% logic) — build UI copy to always derive from on-chain state, never hardcode duplicated numbers.
 - CLMM-style concentrated-liquidity math — scope creep beyond the specified plain dual constant-product pools; leave out unless explicitly revisited.
 
-**Still open, not in either list:** the AMM fee floor (0.10% vs 0.15%, §1.4) — server.py itself used 0.10%, which the passover doc called "the same bug as the docs." That claim is unverified against the delivered docs (which say 0.10% explicitly and repeatedly) rather than confirmed wrong — see §1.4, needs the dev's call, not a silent pick.
+server.py's 0.10% AMM fee floor is the same 0.10%-vs-0.15% question as §1.4 — resolved: 0.15% is correct, server.py (and the delivered whitepaper docs) carry the same uncorrected error.
 
 ---
 
@@ -273,7 +273,7 @@ Three-tier ladder:
 
 - [x] `data/chapters.json` added, and validated end to end: `full_text` (5,288 chars) × `hex_mappings` (796 unique chars) compiled into `programs/tao-mining/src/character_hex_table.rs`'s `CHARACTER_HEX` table; nibble distribution checked roughly even across 0-f.
 - [x] Four `-v2.md` whitepaper docs added to `docs/`.
-- [ ] **AMM fee floor conflict (§1.4) — needs the dev's decision**, not a code fix: passover doc says 0.15% (from old repo config files), all four delivered `-v2.md` docs say 0.10% explicitly. Nothing depends on this yet (`tao-amm` unbuilt), but it needs resolving before that program's `CONFIG` gets written.
+- [x] AMM fee floor (§1.4) — resolved: **0.15%**, not 0.10%. All four `-v2.md` docs corrected to read 0.15%–0.50% wherever they stated the AMM fee floor/range; their unrelated indexer-stake 0.10% mentions were left as-is.
 - [ ] `tao-mining` step 2 isn't fully done — four pieces remain, listed in §5's step-2 entry: blessing SOL collection + per-chapter slot decay, `finalize_window` + reward distribution + SPL token mint, maturation formula + `accelerate`, window/meditation timing enforcement.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.
