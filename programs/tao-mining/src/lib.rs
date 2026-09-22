@@ -11,6 +11,7 @@
 
 use anchor_lang::prelude::*;
 
+pub mod character_hex_table;
 pub mod constants;
 pub mod errors;
 pub mod instructions;

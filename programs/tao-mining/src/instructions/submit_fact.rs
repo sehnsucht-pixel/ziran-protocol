@@ -74,7 +74,7 @@ pub fn submit_fact_handler(
         fact.consensus_finalized = false;
         fact.outcome_resolved = false;
         fact.won = false;
-        fact.revealed_character_index = 0;
+        fact.target_character_index = ctx.accounts.window.target_character_index;
         fact.bump = ctx.bumps.fact;
     } else {
         require_eq!(fact.wallet, wallet, MiningError::WindowMismatch);

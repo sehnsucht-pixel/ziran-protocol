@@ -2,9 +2,10 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::hash::hash;
 use solana_sysvar::slot_hashes::PodSlotHashes;
 
-use crate::constants::{RESOLUTION_DELAY_SLOTS, SLOT_HASHES_MAX_ENTRIES, TOTAL_CHARACTERS};
+use crate::character_hex_table::CHARACTER_HEX;
+use crate::constants::{RESOLUTION_DELAY_SLOTS, SLOT_HASHES_MAX_ENTRIES};
 use crate::errors::MiningError;
-use crate::state::{MiningFact, ProtocolConfig};
+use crate::state::MiningFact;
 
 /// Permissionless by design: once a fact has consensus and its target slot exists,
 /// *anyone* can trigger resolution and get the same, deterministic answer, because
@@ -18,11 +19,14 @@ use crate::state::{MiningFact, ProtocolConfig};
 /// rather than requiring the ~20KB SlotHashes account in the transaction's account
 /// list and bincode-deserializing all of it (the old pattern, and needlessly
 /// compute-expensive for what is a single lookup).
+///
+/// This only determines win/loss for one fact (ARCHITECTURE.md open items /
+/// state.rs::MiningFact.won doc comment: it does not distribute rewards or advance
+/// `characters_revealed` - that's the not-yet-built `finalize_window`, which needs
+/// to aggregate every fact in a window per TAO-Technical-Architecture-v2.md's
+/// `mining_phase()` before paying anyone).
 #[derive(Accounts)]
 pub struct ResolveOutcome<'info> {
-    #[account(mut, seeds = [b"config"], bump = config.bump)]
-    pub config: Account<'info, ProtocolConfig>,
-
     #[account(mut)]
     pub fact: Account<'info, MiningFact>,
 }
@@ -51,45 +55,41 @@ pub fn resolve_outcome_handler(ctx: Context<ResolveOutcome>) -> Result<()> {
         .ok_or(error!(MiningError::SlotHashExpired))?;
 
     // outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
+    // your_guess   = outcome_hash's last hex nibble (low 4 bits of the last byte -
+    //                the same nibble a hex-string `digest[-1]` would print).
+    // TAO-Technical-Architecture-v2.md "Hash Matching Algorithm" / "Appendix: Key
+    // Formulas" - this is the exact 1/16 (6.25%) mechanic, not an approximation.
     let mut preimage = Vec::with_capacity(64 + 32);
     preimage.extend_from_slice(&fact.tx_signature);
     preimage.extend_from_slice(future_blockhash.as_ref());
     let outcome_hash = hash(&preimage);
     let last_byte = *outcome_hash.as_ref().last().unwrap();
+    let your_guess = last_byte & 0x0F;
 
-    // TODO(confirm against TAO-Technical-Architecture-v2.md): the exact win
-    // threshold/probability function over `last_byte` is not yet specified in the
-    // docs brought into this session. Placeholder below assumes a uniform-odds
-    // scheme calibrated so remaining unrevealed characters are drawn down over the
-    // protocol's designed mining lifetime; DO NOT treat this threshold as final.
-    let config = &mut ctx.accounts.config;
-    let remaining = TOTAL_CHARACTERS.saturating_sub(config.characters_revealed);
-    let won = remaining > 0 && (last_byte as u32) < win_threshold_placeholder();
+    let expected_hex = CHARACTER_HEX
+        .get(fact.target_character_index as usize)
+        .copied()
+        .ok_or(MiningError::AllCharactersRevealed)?;
 
     fact.outcome_resolved = true;
-    fact.won = won;
+    fact.won = your_guess == expected_hex;
 
-    if won {
-        fact.revealed_character_index = config.characters_revealed;
-        config.characters_revealed = config
-            .characters_revealed
-            .checked_add(1)
-            .ok_or(MiningError::Overflow)?;
+    if fact.won {
         msg!(
-            "Wallet {} won: revealed character index {}",
+            "Wallet {} matched (nibble {:x}) for character index {} - hash winner candidate, pending finalize_window",
             fact.wallet,
-            fact.revealed_character_index
+            your_guess,
+            fact.target_character_index
         );
     } else {
-        msg!("Wallet {} did not win this fact", fact.wallet);
+        msg!(
+            "Wallet {} did not match (got {:x}, needed {:x}) for character index {}",
+            fact.wallet,
+            your_guess,
+            expected_hex,
+            fact.target_character_index
+        );
     }
 
     Ok(())
-}
-
-/// Placeholder win-probability threshold over a uniformly distributed byte (0-255).
-/// See TODO above - must be replaced with the real formula once the technical
-/// architecture doc is available in this repo.
-fn win_threshold_placeholder() -> u32 {
-    26 // ~10% placeholder odds per attempt
 }

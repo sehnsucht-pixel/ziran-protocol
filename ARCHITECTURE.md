@@ -74,11 +74,102 @@ outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 
 **Implementation implication for `tao-mining`:** the keeper `submit_window_result` / finalize instruction carries `(wallet, signature, landing_slot)` tuples as the consensus payload — **not** a precomputed hash or win/loss result. The program computes the outcome itself after consensus is reached. (This deviates from the old repo's `TAO-Protocol-Extraction.md`, which described keepers submitting a `results_hash` — that design is wrong and must not be ported.)
 
-### 1.4 AMM fee floor: 0.15%, not 0.10%
+**Exact hash-matching mechanic (confirmed by `TAO-Technical-Architecture-v2.md`, now implemented in `tao-mining`):**
 
-- Two independent sources in the old repo (`config/protocol.ts` and `TAO-Protocol-Extraction.md`) both specify **0.15%** as the floor. An earlier editing pass incorrectly standardized the four whitepaper docs to 0.10%.
-- **Correct values:** AMM fee floor = 0.15% (governable range 0.15%–0.50%), current/default fee = 0.30%.
-- Action item: verify the four `-v2.md` docs read 0.15% before relying on them; the version referenced in the original passover handoff still said 0.10% and was wrong.
+```
+expected_hex = CHAR_TO_HEX[current_character]         # from data/chapters.json's hex_mappings, 0-f
+your_guess   = SHA256(tx_signature ‖ future_blockhash)[-1]   # last hex nibble, 0-f
+match        = your_guess == expected_hex              # exactly 1/16 (6.25%) odds, uniform
+```
+
+`programs/tao-mining/src/character_hex_table.rs` is generated directly from `data/chapters.json` (`full_text` + `hex_mappings`) — a `CHARACTER_HEX: [u8; 5288]` const array, one expected nibble per character position, indexed by `characters_revealed`/`MiningWindow.target_character_index`. It is not hand-maintained; regenerate it from `chapters.json` if the source text ever changes (it shouldn't — §3 already validated it against the old repo).
+
+**Important architectural note this surfaced:** a single mining window can have *multiple* hash-winner wallets (anyone whose fact resolves to a matching nibble), and exactly **one** character is revealed per window regardless of how many wallets matched — the 54% hash pool is then split equally among all of that window's winners (§1.6). `tao-mining`'s current `resolve_outcome` instruction only determines win/loss for a single fact; it deliberately does **not** advance `characters_revealed` or touch any reward pool. Aggregating every fact in a window, advancing the character exactly once, and running the full reward-distribution formula (§1.6) is a separate, not-yet-built instruction — tracked as `finalize_window` in the open items (§7).
+
+### 1.4 AMM fee floor — CONFLICT, unresolved, needs the dev's call
+
+- `docs/TAO-PASSOVER.md` (the handoff that started this rebuild) claims the old repo's `config/protocol.ts` and `TAO-Protocol-Extraction.md` both specified a **0.15%** floor, and that the four whitepaper docs had been incorrectly standardized to 0.10% and needed fixing.
+- Now that the actual `-v2.md` docs have been delivered into this repo, they consistently and repeatedly state a **0.10%** floor — `TAO-Technical-Architecture-v2.md` (`AMM_CONFIG`), `TAO-Tokenomics-v2.md` (`AMM_CONFIG`, twice), `TAO-Vision-Whitepaper-v2.md` (governance bounds table), and `TAO-User-Guide-v2.md` (quick reference and governance section) all say **0.10%–0.50%**, default 0.30%. No 0.15% appears anywhere in the delivered docs.
+- This is a genuine conflict between two sources that both claim to be authoritative, and it hasn't been silently resolved either way. **Decision needed:** trust the four delivered `-v2.md` docs (0.10%) since they're the explicit, repeated, in-hand spec, or trust the passover doc's claim about the old repo's config files (0.15%), which would mean the delivered docs still have an uncorrected error.
+- Nothing in `tao-mining` currently hard-codes this value (AMM isn't built yet — `tao-amm` is still a stub, build order step 4), so this doesn't block anything yet, but flag it before `tao-amm`'s `CONFIG` constants get written.
+
+### 1.5 Blessing economics
+
+- Cost: **0.1 SOL, immutable**, one-time per wallet, permanent. 100% of blessing SOL → AMM liquidity (60% to TAO/SOL pool, 40% converted into the TAO/USDC pool) — not to any team, not to treasury operations.
+- **Slot availability decays per chapter**, and — now that reward is flat (§1.1) — this is the protocol's *sole* scarcity/urgency mechanism (blessing early secures a *place*, not a bigger *share*):
+  ```
+  slots_available(chapter) = max(1, 82 - chapter)   # chapter 1 → 81 slots, chapter 81 → 1 slot
+  ```
+- Hard cap across the protocol's lifetime: **215,859** max blessed wallets (sum of the per-chapter series).
+- **Not yet implemented in `tao-mining`:** `bless_wallet` currently enforces only the global 215,859 cap: it does not collect the 0.1 SOL payment, and does not enforce the per-chapter decaying slot limit (it would need to know the current chapter, derived from `characters_revealed` via `CHAPTER_LENGTHS` in `character_hex_table.rs`, which the mapping now supports). Both are open items (§7) — the SOL transfer in particular has nowhere correct to land yet since `tao-treasury`/`tao-amm` are still stubs (build order steps 4).
+
+### 1.6 Reward distribution (per character, once a window resolves)
+
+Confirmed by `TAO-Technical-Architecture-v2.md` and `TAO-Tokenomics-v2.md`, consistent with each other:
+
+```
+Character Reward (100%)
+├─ Treasury: 10%                              → becomes protocol-owned AMM liquidity
+└─ Community: 90%
+    ├─ Hash Winner Pool: 54% of total (60% of community)
+    │   └─ split EQUALLY among every wallet whose fact matched this window
+    │       (if zero hash winners, this entire 54% rolls into Participation instead,
+    │       making Participation 85.5% for that character)
+    ├─ Participation Pool: 31.5% of total (35% of community)
+    │   └─ weighted by score = attempts^0.7 among non-winning participants
+    │       (diminishing returns on spamming transactions)
+    └─ Lottery Pool: 4.5% of total (5% of community)
+        └─ ONE wallet, chosen uniformly at random from all participants, takes it all
+```
+
+Every payout (hash/participation/lottery) is then scaled by the receiving wallet's **maturation** (§1.7) — the matured portion goes to the wallet, the unmatured remainder goes to treasury.
+
+**Not yet implemented in `tao-mining`:** none of this distribution logic exists yet. It requires (a) a `finalize_window` instruction that aggregates every fact belonging to a window once it closes, (b) an actual TAO SPL token mint + wallet token accounts to pay into, and (c) reading each winning/participating wallet's maturation. This is meaningfully more work than the win/loss engine that exists today and is the natural next slice after tao-mining's current skeleton gets a real `anchor test` run (see README "Status").
+
+### 1.7 Maturation & acceleration
+
+```
+maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_bonus)
+```
+
+- Starts at 50%, reaches 100% at day 70 (natural, no acceleration).
+- Acceleration: up to **8** purchases, each **+5%** maturation instantly, **3-day (24-window) cooldown** between purchases, cost **doubles each time starting at 0.01 SOL** (0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL; 2.55 SOL cumulative for all 8). Fastest possible full maturation via acceleration alone: 21 days (7 cooldowns × 3 days).
+- Maturation stays with the *wallet*, not the tokens — if TAO transfers to another wallet, the recipient earns future rewards at *their own* wallet's maturation, not the sender's.
+- `tao-mining`'s `BlessingRecord` already tracks `blessed_at_slot`, `accelerations`, `last_acceleration_slot` — the maturation *formula* and an `accelerate` instruction aren't implemented yet (needed before §1.6's reward distribution can scale payouts correctly).
+
+### 1.8 Protocol phases & timing
+
+- **Genesis** (~2 years): active mining. One character per **3-hour window**. **12-hour meditation** (4 windows) between chapters — mining paused, chapter-transition burns (Eternal Journey only, see below) execute at the boundary.
+- Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown.
+- **Eternal Journey** (forever, after all 5,288 characters revealed): no new TAO minted; mining becomes ceremonial (characters cycle); automatic burns execute per chapter transition (up to 90M TAO burned, floor 10M); protocol runs indefinitely on AMM fees alone.
+- None of window-duration enforcement, meditation-period gating, or phase transitions are implemented in `tao-mining` yet — `open_window` currently only checks that characters remain and snapshots the target character (§1.3); it doesn't yet check that the prior window's 3-hour duration elapsed or that a meditation period isn't active.
+
+### 1.9 Operator economics (keepers & indexers)
+
+Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_assets_usd × variable_rate / sol_price))`.
+
+| | Keeper | Indexer |
+|---|---|---|
+| Stake floor | 0.5 SOL | 1.0 SOL |
+| Stake variable rate | 0.05% of protocol assets | 0.10% of protocol assets |
+| Stake cap | 2.5 SOL | 5.0 SOL |
+| Uptime threshold | 90% (governable 85–99%) | 95% (governable 90–99%) |
+| Role | Rotates, 7 per window (governable 3–11); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
+| Fee share | 4% of total AMM trading fees | 16% of total AMM trading fees |
+| Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
+| Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
+
+`tao-mining`'s embedded keeper allowlist (`register_keeper`) is explicitly a temporary stand-in (§0.2/constants.rs doc comments) for none of this — no stake, no uptime tracking, no rotation. All of it belongs in `tao-keeper`/`tao-indexer` (build order step 3).
+
+### 1.10 Governance & wind-down
+
+- **Time-weighted voting**, not token-weighted: base votes by wallet age (0–6mo: 1, 6–12mo: 2, 1–2yr: 3, 2yr+: 4) plus **+1** activity bonus if the wallet mined in the last 30 days. Max vote power: 5.
+- Governable, within bounds: AMM swap fee (0.10–0.50%, default 0.30% — see §1.4 conflict), keeper/indexer stake variable rate and SOL floor/cap, keeper/indexer uptime thresholds, keeper rotation size (3–11).
+- Immutable, no governance path to change: total supply, blessing cost, reward rate/split percentages, maturation timeline, mining probability (1/16), the character sequence itself, burn floor (10M).
+- **Voluntary wind-down:** 60% of blessed wallets voting FOR → 7-day LP withdrawal grace period → terminal state.
+- **Emergency wind-down:** 2/3 (67%) of active keepers signaling → immediate, for critical failures (exploits, unrecoverable bugs) only.
+- **Terminal state:** LP withdrawal (7 days) → protocol-owned LP TAO burned (raises per-TAO claim value) → `burn_to_claim`: burn TAO, receive a proportional SOL/USDC split of remaining protocol assets.
+- None of this exists in code yet — it's `tao-governance`, build order step 4, and depends on `tao-mining`/`tao-treasury`/`tao-amm` existing first since it reads/gates state across all of them.
 
 ---
 
@@ -93,7 +184,8 @@ Two legacy files (`server.py`, a ~9,776-line Flask economic simulation, and `tao
 - Reward pool split: 10% treasury / 54% hash winners / 31.5% participation / 4.5% lottery, with unmatured-wallet clawback to treasury.
 - AMM constant-product swap math (`x·y=k`) with slippage/drain limits, 60% LP / 40% protocol fee split.
 - Keeper/indexer immediate unstake (no cooldown), rotation size 7 (governable 3–11), uptime thresholds (90%/95%).
-- Time-weighted governance voting (wallet age tiers + activity bonus, not token-weighted) — structure correct, **verify exact tier weights against the whitepaper before reuse.**
+- Time-weighted governance voting (wallet age tiers + activity bonus, not token-weighted) — confirmed correct against the delivered whitepapers, exact tier weights now in §1.10.
+- Keeper/indexer hybrid stake model (floor + variable% of protocol assets + cap) — **note:** the original passover handoff (written before the `-v2.md` docs were in hand) called this "overengineered" and claimed the real spec was simpler flat SOL ranges. That was wrong: the delivered `TAO-Technical-Architecture-v2.md`/`TAO-Tokenomics-v2.md` confirm the exact same hybrid floor/variable/cap formula server.py used (§1.9). Port the formula, not the surrounding scaffolding.
 - 12-view UI decomposition (Home/Mining/Chapters/Swap/Liquidity/Treasury/AssetBacking/Keepers/Governance/PersonalStats/CommunityStats/HowTo) — reasonable layout to reuse conceptually.
 
 ### Logic confirmed WRONG — must be built fresh, not ported:
@@ -101,12 +193,12 @@ Two legacy files (`server.py`, a ~9,776-line Flask economic simulation, and `tao
 - Active mining loop (wallets generate/test candidate signatures) — incompatible with §1.2, needs full redesign.
 - Plain `SHA256(signature)` hash formula — the exact vulnerability §1.3 fixes.
 - Decaying reward (`chapter_decay = 0.95`) — superseded by §1.1.
-- `sqrt(attempts)` (0.5 exponent) participation weighting — spec calls for `attempts^0.7`.
-- 0.10% AMM fee floor — same bug as §1.4, fix to 0.15%.
-- `CHAR_TO_HEX` mapping via `i % 16` over sorted characters — a fake placeholder. Use the real mapping in `chapters.json` (§5).
+- `sqrt(attempts)` (0.5 exponent) participation weighting — confirmed spec is `attempts^0.7` (§1.6).
+- `CHAR_TO_HEX` mapping via `i % 16` over sorted characters — a fake placeholder. Use the real mapping in `chapters.json` (§5), now compiled into `character_hex_table.rs`.
 - Old UI hardcoding numbers that drift from backend truth (e.g. "80% approval" copy vs. actual 60% logic) — build UI copy to always derive from on-chain state, never hardcode duplicated numbers.
-- Overengineered keeper/indexer stake model (floor + variable% + cap) — spec is simpler: flat 0.5–2.5 SOL / 1.0–5.0 SOL ranges.
 - CLMM-style concentrated-liquidity math — scope creep beyond the specified plain dual constant-product pools; leave out unless explicitly revisited.
+
+**Still open, not in either list:** the AMM fee floor (0.10% vs 0.15%, §1.4) — server.py itself used 0.10%, which the passover doc called "the same bug as the docs." That claim is unverified against the delivered docs (which say 0.10% explicitly and repeatedly) rather than confirmed wrong — see §1.4, needs the dev's call, not a silent pick.
 
 ---
 
@@ -118,7 +210,7 @@ Extracted and validated against the old repo's copy (programmatic cross-check, z
 - Full Chinese text + English translations per chapter, with character start positions.
 - **Real hex mapping**: 796 unique characters, each deterministically mapped to a hex digit 0–f, roughly evenly distributed (45–57 characters per digit). This is the genuine table — **not** the fake `i % 16` placeholder from `server.py`.
 
-the dev has this file ready; it needs to land at `data/chapters.json` in this repo (see open items, §7).
+Now landed at `data/chapters.json` and compiled into `programs/tao-mining/src/character_hex_table.rs` (§1.3).
 
 ---
 
@@ -155,7 +247,7 @@ tao-protocol/
 Sequenced so the core mechanism can be reviewed before everything else is built on top of it:
 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
-2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome).
+2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: the win/loss engine (blessing record, window open, fact submit/consensus, on-chain outcome resolution against the real `CHARACTER_HEX` table) works and type-checks; **not yet built**: blessing SOL collection + per-chapter slot decay (§1.5), the `finalize_window` reward-distribution instruction + SPL token mint (§1.6), the maturation formula + `accelerate` instruction (§1.7), window-duration/meditation-period enforcement (§1.8). Get a real `anchor test` run on the win/loss engine first (README "Status"), then treat those four as the rest of step 2 before moving to step 3.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`.
 4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**.
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
@@ -179,11 +271,13 @@ Three-tier ladder:
 
 ## 7. Open Items / Housekeeping
 
-- [ ] `data/chapters.json` needs to be added to this repo — the dev has it ready.
-- [ ] Confirm the four `-v2.md` whitepaper docs are added to `docs/` (only the passover doc has been provided into this session so far) and confirm they read 0.15% AMM floor, not 0.10% (§1.4).
+- [x] `data/chapters.json` added, and validated end to end: `full_text` (5,288 chars) × `hex_mappings` (796 unique chars) compiled into `programs/tao-mining/src/character_hex_table.rs`'s `CHARACTER_HEX` table; nibble distribution checked roughly even across 0-f.
+- [x] Four `-v2.md` whitepaper docs added to `docs/`.
+- [ ] **AMM fee floor conflict (§1.4) — needs the dev's decision**, not a code fix: passover doc says 0.15% (from old repo config files), all four delivered `-v2.md` docs say 0.10% explicitly. Nothing depends on this yet (`tao-amm` unbuilt), but it needs resolving before that program's `CONFIG` gets written.
+- [ ] `tao-mining` step 2 isn't fully done — four pieces remain, listed in §5's step-2 entry: blessing SOL collection + per-chapter slot decay, `finalize_window` + reward distribution + SPL token mint, maturation formula + `accelerate`, window/meditation timing enforcement.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.
-- [ ] Old repo (`sehnsucht-pixel/tao-protocol`) can be deleted once `chapters.json` is confirmed carried forward.
+- [ ] Old repo (`sehnsucht-pixel/tao-protocol`) can be deleted once `chapters.json` is confirmed carried forward (done, see above).
 
 ---
 

@@ -59,6 +59,16 @@ pub struct MiningWindow {
     pub window_index: u64,
     pub opened_at_slot: u64,
     pub status: WindowStatus,
+
+    /// The character this window is mining for, fixed at `open_window` time as a
+    /// snapshot of `ProtocolConfig.characters_revealed`. Facts in this window are
+    /// checked against `CHARACTER_HEX[target_character_index]`
+    /// (TAO-Technical-Architecture-v2.md's `get_expected_hex()`), not against
+    /// whatever the live counter happens to read when each fact resolves - the
+    /// target must not move mid-window just because attempts resolve at different
+    /// times.
+    pub target_character_index: u32,
+
     pub bump: u8,
 }
 
@@ -95,11 +105,23 @@ pub struct MiningFact {
 
     pub consensus_finalized: bool,
 
-    /// Set once `resolve_mining_outcome` runs. `None` until then.
+    /// Set once `resolve_outcome` runs.
     pub outcome_resolved: bool,
+    /// True if this attempt's computed nibble matched the window's target
+    /// character's expected hex value (ARCHITECTURE.md / TAO-Technical-Architecture-
+    /// v2.md "Hash Matching Algorithm" - 1/16 odds). This makes the wallet a **hash
+    /// winner candidate** for the window, not an immediate, standalone reveal:
+    /// per TAO-Technical-Architecture-v2.md's `mining_phase()`, a window can have
+    /// multiple hash winners who split the 54% hash pool, and exactly one character
+    /// is revealed per window regardless of how many wallets matched. Aggregating
+    /// all of a window's facts into that reward split and the single character
+    /// advance is a separate, not-yet-built `finalize_window` instruction - see
+    /// ARCHITECTURE.md open items. This program does not advance
+    /// `ProtocolConfig.characters_revealed` on its own.
     pub won: bool,
-    /// Character index revealed by this win, if any (only meaningful when `won`).
-    pub revealed_character_index: u32,
+    /// The character index this fact was mining for (copy of the parent window's
+    /// `target_character_index`, kept here for convenient per-fact auditing).
+    pub target_character_index: u32,
 
     pub bump: u8,
 }
