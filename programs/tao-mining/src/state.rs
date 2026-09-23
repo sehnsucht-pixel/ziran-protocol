@@ -119,6 +119,11 @@ pub struct MiningFact {
     /// ARCHITECTURE.md open items. This program does not advance
     /// `ProtocolConfig.characters_revealed` on its own.
     pub won: bool,
+    /// The slot whose hash resolved this fact: the first produced slot at or after
+    /// `landing_slot + RESOLUTION_DELAY_SLOTS` (usually exactly that slot; later only
+    /// if the leader skipped it). Recorded so anyone can re-derive the outcome.
+    /// Zero until `outcome_resolved`.
+    pub outcome_slot: u64,
     /// The character index this fact was mining for (copy of the parent window's
     /// `target_character_index`, kept here for convenient per-fact auditing).
     pub target_character_index: u32,

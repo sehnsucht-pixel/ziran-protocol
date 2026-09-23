@@ -57,14 +57,15 @@ avm use 0.32.1
 anchor --version   # should print 0.32.1
 ```
 
-### 1.6 Node.js + Yarn (for tests and the sim bot)
+### 1.6 Node.js + npm (for tests and the sim bot)
 
 ```bash
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
-npm install -g yarn
-node --version && yarn --version
+node --version && npm --version
 ```
+
+(This project uses plain npm, not yarn - `Anchor.toml`'s test script runs `npx ts-mocha`.)
 
 ### 1.7 A local Solana wallet (for `anchor test` / local validator use)
 
@@ -117,7 +118,7 @@ git diff HEAD..origin/main             # the actual code diff
 
 ```bash
 cd ~/tao-protocol
-yarn install
+npm install
 ```
 
 ### 3.2 Build the Rust programs for Solana's BPF target
@@ -225,8 +226,8 @@ If you're not sure how to resolve a conflict, stop and paste me the output of `g
 |---|---|---|
 | Write/edit Rust source | ✅ | ✅ |
 | `cargo check` / `cargo clippy` (type-check, lint) | ✅ | ✅ |
-| `anchor build` (BPF build) | ❌ (toolchain install blocked) | ✅ |
-| `solana-test-validator` / `anchor test` | ❌ | ✅ |
+| `anchor build` (BPF build) | ✅ usually (toolchain from GitHub release archives, see ARCHITECTURE.md §6) | ✅ |
+| `solana-test-validator` / `anchor test` | ✅ usually (manually started validator) | ✅ |
 | `anchor deploy` (devnet/mainnet) | ❌ | ✅ |
 | `git commit` / `git push` | ✅ (with a PAT) | ✅ |
 | Simulation bot (`sim/`) | Can write the TS, can't run it against a live validator | ✅ |

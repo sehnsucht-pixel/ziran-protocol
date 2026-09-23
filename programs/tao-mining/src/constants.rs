@@ -25,15 +25,15 @@ pub const REWARD_DENOMINATOR: u128 = 661;
 pub const TAO_DECIMALS: u8 = 6;
 
 /// Slots to wait after a transaction lands before its mining outcome can be resolved.
-/// The outcome hash binds to the blockhash at `landing_slot + RESOLUTION_DELAY_SLOTS`,
-/// which does not exist at signing time and therefore cannot be ground offline.
-/// ARCHITECTURE.md §1.3.
+/// The outcome hash binds to the hash of the first produced slot at or after
+/// `landing_slot + RESOLUTION_DELAY_SLOTS` (skipped slots have no hash - see
+/// instructions/resolve_outcome.rs::find_outcome_slot), which does not exist at
+/// signing time and therefore cannot be ground offline. ARCHITECTURE.md §1.3.
+///
+/// `SlotHashes` only retains the most recent 512 *produced* slots, so a fact must be
+/// resolved while that history still reaches back to its target slot; after that it
+/// is expired (MiningError::SlotHashExpired) and can never be resolved.
 pub const RESOLUTION_DELAY_SLOTS: u64 = 32;
-
-/// `SlotHashes` only retains recent history (~512 slots). A fact must be resolved
-/// within this window after its target slot or the sysvar entry will have aged out
-/// and the fact must be considered expired (§ design note in mining/resolve.rs).
-pub const SLOT_HASHES_MAX_ENTRIES: u64 = 512;
 
 /// Keeper consensus threshold numerator/denominator (2/3). ARCHITECTURE.md §1.2/§1.3.
 pub const KEEPER_CONSENSUS_NUMERATOR: u64 = 2;

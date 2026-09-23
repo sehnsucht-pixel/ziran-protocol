@@ -58,7 +58,8 @@ Correct model:
 outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 ```
 
-- `future_blockhash` = the blockhash at `landing_slot + resolution_delay_slots` (default `resolution_delay_slots = 32`), read from Solana's `SlotHashes` sysvar.
+- `future_blockhash` = the hash of the **first produced slot at or after** `landing_slot + resolution_delay_slots` (default `resolution_delay_slots = 32`), read from Solana's `SlotHashes` sysvar. Usually that is exactly the target slot; "first produced at or after" handles the few percent of slots whose leader skips them (no block, so no hash ever exists for that slot) — without it, those facts could never resolve. Equally unknowable at signing time, so the anti-grinding property is unchanged. (the dev's decision, 2026-09-22.) The slot actually used is recorded on the fact as `outcome_slot`.
+- `SlotHashes` retains only the last 512 produced slots: a fact must be resolved while that history still reaches back to its target slot, or it expires permanently (`SlotHashExpired`).
 - This value doesn't exist at signing time, so it can't be precomputed or ground offline, and no single validator controls it.
 - Mining resolves ~15 seconds after a transaction lands (~32 slots), not instantly.
 - Chosen over a VRF/oracle solution: no external dependency, consistent with "deploy once, immutable, no admin keys."
@@ -71,6 +72,8 @@ outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 
 1. **Reported fact** (what indexers report, keepers vote 2/3 on): *"wallet X sent transaction with signature S, and it landed at slot N."* Legitimately something only off-chain observation can establish (an on-chain program can't see arbitrary transactions it wasn't invoked by) — so it's the correct and *only* thing that requires consensus.
 2. **Computed outcome** (must NEVER be reported/voted on — computed on-chain by the program itself): once `(signature, landing_slot)` is finalized by consensus, the on-chain program computes `SHA256(S ‖ SlotHashes[N + 32])[-1]` directly, reading the sysvar itself. No indexer or keeper ever asserts win/loss — the program derives it deterministically from data it verifies independently.
+
+**Blessing is verified on-chain, not trusted to keepers:** `submit_fact` requires the reported wallet's `BlessingRecord` PDA to exist, and requires the wallet to have been blessed strictly before the reported `landing_slot` (a transaction from before blessing is not a mining attempt). Keepers attest to what they observed; the chain decides whether it counts. (the dev's decision, 2026-09-22.)
 
 **Implementation implication for `tao-mining`:** the keeper `submit_window_result` / finalize instruction carries `(wallet, signature, landing_slot)` tuples as the consensus payload — **not** a precomputed hash or win/loss result. The program computes the outcome itself after consensus is reached. (This deviates from the old repo's `TAO-Protocol-Extraction.md`, which described keepers submitting a `results_hash` — that design is wrong and must not be ported.)
 
@@ -247,7 +250,7 @@ tao-protocol/
 Sequenced so the core mechanism can be reviewed before everything else is built on top of it:
 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
-2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: the win/loss engine (blessing record, window open, fact submit/consensus, on-chain outcome resolution against the real `CHARACTER_HEX` table) works and type-checks; **not yet built**: blessing SOL collection + per-chapter slot decay (§1.5), the `finalize_window` reward-distribution instruction + SPL token mint (§1.6), the maturation formula + `accelerate` instruction (§1.7), window-duration/meditation-period enforcement (§1.8). Get a real `anchor test` run on the win/loss engine first (README "Status"), then treat those four as the rest of step 2 before moving to step 3.
+2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator; **not yet built**: blessing SOL collection + per-chapter slot decay (§1.5), the `finalize_window` reward-distribution instruction + SPL token mint (§1.6), the maturation formula + `accelerate` instruction (§1.7), window-duration/meditation-period enforcement (§1.8). Those four are the rest of step 2 before moving to step 3.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`.
 4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**.
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
@@ -267,13 +270,15 @@ Three-tier ladder:
 
 **Simulation bot** (needed because mining is passive — ambient transaction behavior can't be unit-tested alone): a Node/TS script (`@solana/web3.js`, lives in `sim/`) that generates many keypairs, airdrops them SOL, blesses a subset, fires real transactions at randomized intervals (transfers, swaps against the protocol's own AMM), and runs the real indexer/keeper daemons against the same validator — a genuine end-to-end integration harness, and the best way to stress-test the delayed-blockhash mining logic under real slot progression.
 
-**Where this actually runs:** this project is being built from a cloud sandbox that can compile and `cargo check` Rust/Anchor code (crates.io is reachable) but cannot install the Solana CLI, the `anchor` CLI, or run `solana-test-validator` (those installers are blocked here). Tiers 1–3 above run on the dev's WSL machine. See `docs/WALKTHROUGHS.md` for exact setup and per-milestone commands.
+**Where this actually runs:** the dev's WSL machine is the source of truth for `anchor build` / `anchor test`. Cloud sandboxes can usually reproduce the full toolchain too by downloading the Solana, Anchor and platform-tools release archives directly from GitHub (the `release.anza.xyz` installer domain is blocked there, GitHub is not), and run `anchor test` against a manually started `solana-test-validator` (`anchor test --skip-local-validator --skip-build --skip-deploy`, because Anchor's own validator start trips on the sandbox's disabled IPv6). See `docs/WALKTHROUGHS.md` for exact setup and per-milestone commands.
 
 ## 7. Open Items / Housekeeping
 
 - [x] `data/chapters.json` added, and validated end to end: `full_text` (5,288 chars) × `hex_mappings` (796 unique chars) compiled into `programs/tao-mining/src/character_hex_table.rs`'s `CHARACTER_HEX` table; nibble distribution checked roughly even across 0-f.
 - [x] Four `-v2.md` whitepaper docs added to `docs/`.
 - [x] AMM fee floor (§1.4) — resolved: **0.15%**, not 0.10%. All four `-v2.md` docs corrected to read 0.15%–0.50% wherever they stated the AMM fee floor/range; their unrelated indexer-stake 0.10% mentions were left as-is.
+- [x] `anchor test` runs the win/loss engine end to end (2026-09-22); test runner switched from yarn to npm.
+- [x] Skipped resolution slots (use first produced slot at/after target) and on-chain blessing verification in `submit_fact` — both decided by the dev and implemented 2026-09-22.
 - [ ] `tao-mining` step 2 isn't fully done — four pieces remain, listed in §5's step-2 entry: blessing SOL collection + per-chapter slot decay, `finalize_window` + reward distribution + SPL token mint, maturation formula + `accelerate`, window/meditation timing enforcement.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.

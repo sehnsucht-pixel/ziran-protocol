@@ -4,7 +4,7 @@ use solana_sha256_hasher::hash;
 
 use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
 use crate::errors::MiningError;
-use crate::state::{MiningFact, MiningWindow, ProtocolConfig};
+use crate::state::{BlessingRecord, MiningFact, MiningWindow, ProtocolConfig};
 
 /// Keepers vote on the *fact* `(wallet, signature, landing_slot)` only.
 ///
@@ -33,6 +33,17 @@ pub struct SubmitFact<'info> {
         bump = window.bump,
     )]
     pub window: Account<'info, MiningWindow>,
+
+    /// Proof the reported wallet is blessed: its BlessingRecord PDA must exist.
+    /// Keepers are reporters, never trusted deciders (ARCHITECTURE.md §1.2/§1.3), so
+    /// the chain itself refuses facts about unblessed wallets rather than relying on
+    /// keepers to filter them. A missing record fails here with Anchor's
+    /// AccountNotInitialized.
+    #[account(
+        seeds = [b"blessing", wallet.as_ref()],
+        bump = blessing_record.bump,
+    )]
+    pub blessing_record: Account<'info, BlessingRecord>,
 
     #[account(
         init_if_needed,
@@ -79,6 +90,14 @@ pub fn submit_fact_handler(
         MiningError::InvalidFactSeed
     );
 
+    // The wallet must have been blessed before the reported transaction landed -
+    // a transaction from before its blessing is not a mining attempt. Strictly
+    // before: a blessing and a transaction in the same slot can't be ordered here.
+    require!(
+        ctx.accounts.blessing_record.blessed_at_slot < landing_slot,
+        MiningError::NotBlessedAtLandingSlot
+    );
+
     let fact = &mut ctx.accounts.fact;
 
     // First submission for this (window, signature) initializes the fact record.
@@ -91,6 +110,7 @@ pub fn submit_fact_handler(
         fact.consensus_finalized = false;
         fact.outcome_resolved = false;
         fact.won = false;
+        fact.outcome_slot = 0;
         fact.target_character_index = ctx.accounts.window.target_character_index;
         fact.bump = ctx.bumps.fact;
     } else {

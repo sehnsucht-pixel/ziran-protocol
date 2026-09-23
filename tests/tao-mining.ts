@@ -7,6 +7,8 @@
 //   mining, ARCHITECTURE.md §1.2 - there is no mine() instruction) ->
 //   submit_fact (2 of 3 keepers, reaching 2/3 consensus) ->
 //   wait out RESOLUTION_DELAY_SLOTS -> resolve_outcome
+// plus the guards: facts about unblessed wallets, or about transactions sent
+// before a wallet was blessed, are refused on-chain.
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
 // and data/chapters.json, so the test proves the on-chain result is the correct
@@ -99,6 +101,91 @@ describe("tao-mining", () => {
   // Shared across tests: the keeper set and the blessed wallet that mines.
   const keepers = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
   const wallet = Keypair.generate();
+  let windowIndex: BN; // the window opened by the win/loss engine test
+  let windowPda: PublicKey;
+
+  /** Fund `kp` and have it send an ordinary 1-lamport transfer to itself - a
+   *  passive mining attempt. Returns what an indexer would observe. */
+  async function sendOrdinaryTx(kp: Keypair) {
+    const airdrop = await conn.requestAirdrop(kp.publicKey, LAMPORTS_PER_SOL);
+    const bh = await conn.getLatestBlockhash();
+    await conn.confirmTransaction({ signature: airdrop, ...bh }, "confirmed");
+
+    const sig = await sendAndConfirmTransaction(
+      conn,
+      new Transaction().add(
+        SystemProgram.transfer({
+          fromPubkey: kp.publicKey,
+          toPubkey: kp.publicKey,
+          lamports: 1,
+        })
+      ),
+      [kp],
+      { commitment: "confirmed" }
+    );
+    const tx = await conn.getTransaction(sig, {
+      commitment: "confirmed",
+      maxSupportedTransactionVersion: 0,
+    });
+    assert.ok(tx, "mining transaction not found");
+    const sigBytes = Buffer.from(anchor.utils.bytes.bs58.decode(sig));
+    assert.equal(sigBytes.length, 64);
+    return { sigBytes, landingSlot: tx!.slot };
+  }
+
+  const blessingPdaFor = (w: PublicKey) =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("blessing"), w.toBuffer()],
+      program.programId
+    )[0];
+
+  const factPdaFor = (index: BN, seed: Buffer) =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("fact"), u64Le(index), seed],
+      program.programId
+    )[0];
+
+  /** A keeper attests to (wallet, signature, landing slot). */
+  function submitFact(
+    keeper: Keypair,
+    w: PublicKey,
+    sigBytes: Buffer,
+    landingSlot: number,
+    seed: Buffer = sha256(sigBytes)
+  ) {
+    return program.methods
+      .submitFact(
+        windowIndex,
+        w,
+        Array.from(sigBytes),
+        new BN(landingSlot),
+        Array.from(seed)
+      )
+      .accounts({
+        payer: provider.wallet.publicKey,
+        keeper: keeper.publicKey,
+        config: configPda,
+        window: windowPda,
+        blessingRecord: blessingPdaFor(w),
+        fact: factPdaFor(windowIndex, seed),
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([keeper])
+      .rpc();
+  }
+
+  async function bless(w: PublicKey) {
+    await program.methods
+      .blessWallet()
+      .accounts({
+        payer: provider.wallet.publicKey,
+        wallet: w,
+        config: configPda,
+        blessingRecord: blessingPdaFor(w),
+        systemProgram: SystemProgram.programId,
+      })
+      .rpc();
+  }
 
   it("initializes the protocol", async () => {
     await program.methods
@@ -127,23 +214,11 @@ describe("tao-mining", () => {
         .rpc();
     }
 
-    const [blessingPda] = PublicKey.findProgramAddressSync(
-      [Buffer.from("blessing"), wallet.publicKey.toBuffer()],
-      program.programId
+    await bless(wallet.publicKey);
+
+    const record = await program.account.blessingRecord.fetch(
+      blessingPdaFor(wallet.publicKey)
     );
-
-    await program.methods
-      .blessWallet()
-      .accounts({
-        payer: provider.wallet.publicKey,
-        wallet: wallet.publicKey,
-        config: configPda,
-        blessingRecord: blessingPda,
-        systemProgram: SystemProgram.programId,
-      })
-      .rpc();
-
-    const record = await program.account.blessingRecord.fetch(blessingPda);
     assert.ok(record.wallet.equals(wallet.publicKey));
 
     const config = await program.account.protocolConfig.fetch(configPda);
@@ -154,8 +229,8 @@ describe("tao-mining", () => {
   it("win/loss engine: open_window -> passive tx -> submit_fact -> resolve_outcome", async () => {
     // --- open_window -----------------------------------------------------------
     const cfgBefore = await program.account.protocolConfig.fetch(configPda);
-    const windowIndex = new BN(cfgBefore.nextWindowIndex.toString());
-    const [windowPda] = PublicKey.findProgramAddressSync(
+    windowIndex = new BN(cfgBefore.nextWindowIndex.toString());
+    [windowPda] = PublicKey.findProgramAddressSync(
       [Buffer.from("window"), u64Le(windowIndex)],
       program.programId
     );
@@ -176,84 +251,36 @@ describe("tao-mining", () => {
 
     // --- the blessed wallet transacts normally (passive mining) ----------------
     // A plain 1-lamport transfer to itself. Nothing TAO-specific is called.
-    const airdrop = await conn.requestAirdrop(wallet.publicKey, LAMPORTS_PER_SOL);
-    const bh = await conn.getLatestBlockhash();
-    await conn.confirmTransaction({ signature: airdrop, ...bh }, "confirmed");
-
-    const minedSig = await sendAndConfirmTransaction(
-      conn,
-      new Transaction().add(
-        SystemProgram.transfer({
-          fromPubkey: wallet.publicKey,
-          toPubkey: wallet.publicKey,
-          lamports: 1,
-        })
-      ),
-      [wallet],
-      { commitment: "confirmed" }
-    );
-    const minedTx = await conn.getTransaction(minedSig, {
-      commitment: "confirmed",
-      maxSupportedTransactionVersion: 0,
-    });
-    assert.ok(minedTx, "mining transaction not found");
-    const landingSlot = minedTx!.slot;
+    const { sigBytes, landingSlot } = await sendOrdinaryTx(wallet);
 
     // What an indexer observes and keepers attest to: (wallet, signature, slot).
-    const sigBytes = Buffer.from(anchor.utils.bytes.bs58.decode(minedSig));
-    assert.equal(sigBytes.length, 64);
-    const factSeed = sha256(sigBytes);
-    const [factPda] = PublicKey.findProgramAddressSync(
-      [Buffer.from("fact"), u64Le(windowIndex), factSeed],
-      program.programId
-    );
-
-    const submitFact = (keeper: Keypair, seed: Buffer = factSeed) =>
-      program.methods
-        .submitFact(
-          windowIndex,
-          wallet.publicKey,
-          Array.from(sigBytes),
-          new BN(landingSlot),
-          Array.from(seed)
-        )
-        .accounts({
-          payer: provider.wallet.publicKey,
-          keeper: keeper.publicKey,
-          config: configPda,
-          window: windowPda,
-          fact: PublicKey.findProgramAddressSync(
-            [Buffer.from("fact"), u64Le(windowIndex), seed],
-            program.programId
-          )[0],
-          systemProgram: SystemProgram.programId,
-        })
-        .signers([keeper])
-        .rpc();
+    const factPda = factPdaFor(windowIndex, sha256(sigBytes));
+    const vote = (keeper: Keypair, seed?: Buffer) =>
+      submitFact(keeper, wallet.publicKey, sigBytes, landingSlot, seed);
     const resolve = () =>
       program.methods.resolveOutcome().accounts({ fact: factPda }).rpc();
 
     // A fact_seed that isn't sha256(signature) is rejected on-chain, even when the
     // fact address is consistently derived from that bogus seed.
     await expectAnchorError(
-      () => submitFact(keepers[0], Buffer.alloc(32, 7)),
+      () => vote(keepers[0], Buffer.alloc(32, 7)),
       "InvalidFactSeed"
     );
     // A non-keeper can't vote.
-    await expectAnchorError(() => submitFact(Keypair.generate()), "NotAKeeper");
+    await expectAnchorError(() => vote(Keypair.generate()), "NotAKeeper");
 
     // --- keeper consensus: 1 of 3 is not enough ---------------------------------
-    await submitFact(keepers[0]);
+    await vote(keepers[0]);
     let fact = await program.account.miningFact.fetch(factPda);
     assert.isTrue(fact.initialized);
     assert.isFalse(fact.consensusFinalized);
     assert.equal(fact.votes.length, 1);
     assert.equal(fact.landingSlot.toNumber(), landingSlot);
-    await expectAnchorError(() => submitFact(keepers[0]), "DuplicateVote");
+    await expectAnchorError(() => vote(keepers[0]), "DuplicateVote");
     await expectAnchorError(resolve, "ConsensusNotReached");
 
     // --- 2 of 3 reaches 2/3 consensus -------------------------------------------
-    await submitFact(keepers[1]);
+    await vote(keepers[1]);
     fact = await program.account.miningFact.fetch(factPda);
     assert.isTrue(fact.consensusFinalized);
     assert.equal(fact.votes.length, 2);
@@ -273,7 +300,11 @@ describe("tao-mining", () => {
     assert.isTrue(fact.outcomeResolved);
 
     // --- independently re-derive the outcome off-chain ----------------------------
-    const futureHash = await readSlotHash(conn, targetSlot);
+    // No skipped slots on a local validator, so the resolving slot is exactly the
+    // target. (Skipped-target handling is covered by the Rust unit tests in
+    // resolve_outcome.rs.)
+    assert.equal(fact.outcomeSlot.toNumber(), targetSlot);
+    const futureHash = await readSlotHash(conn, fact.outcomeSlot.toNumber());
     const outcomeHash = sha256(Buffer.concat([sigBytes, futureHash]));
     const nibble = outcomeHash[outcomeHash.length - 1] & 0x0f;
     const expected = expectedHexFromChaptersJson(fact.targetCharacterIndex);
@@ -286,5 +317,36 @@ describe("tao-mining", () => {
 
     // Resolution is one-shot.
     await expectAnchorError(resolve, "OutcomeAlreadyResolved");
+  });
+
+  it("refuses facts about unblessed wallets and pre-blessing transactions", async () => {
+    // A wallet that was never blessed: its transaction is not a mining attempt,
+    // and the chain refuses it even with every keeper vouching for it.
+    const outsider = Keypair.generate();
+    const o = await sendOrdinaryTx(outsider);
+    await expectAnchorError(
+      () => submitFact(keepers[0], outsider.publicKey, o.sigBytes, o.landingSlot),
+      "AccountNotInitialized"
+    );
+
+    // A wallet that transacted first and was blessed afterwards: that earlier
+    // transaction doesn't count either.
+    const late = Keypair.generate();
+    const l = await sendOrdinaryTx(late);
+    await bless(late.publicKey);
+    const record = await program.account.blessingRecord.fetch(blessingPdaFor(late.publicKey));
+    assert.isAtLeast(record.blessedAtSlot.toNumber(), l.landingSlot);
+    await expectAnchorError(
+      () => submitFact(keepers[0], late.publicKey, l.sigBytes, l.landingSlot),
+      "NotBlessedAtLandingSlot"
+    );
+
+    // ...but once blessed, its next ordinary transaction is a valid attempt.
+    const next = await sendOrdinaryTx(late);
+    await submitFact(keepers[0], late.publicKey, next.sigBytes, next.landingSlot);
+    const fact = await program.account.miningFact.fetch(
+      factPdaFor(windowIndex, sha256(next.sigBytes))
+    );
+    assert.isTrue(fact.wallet.equals(late.publicKey));
   });
 });

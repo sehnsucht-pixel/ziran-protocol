@@ -26,7 +26,7 @@ pub enum MiningError {
     #[msg("The resolution delay (landing_slot + RESOLUTION_DELAY_SLOTS) has not yet elapsed.")]
     ResolutionNotYetDue,
 
-    #[msg("The target slot has aged out of the SlotHashes sysvar; this fact cannot be resolved and must be treated as expired.")]
+    #[msg("The target slot has aged out of the SlotHashes sysvar (older than its last 512 produced slots); this fact cannot be resolved and must be treated as expired.")]
     SlotHashExpired,
 
     #[msg("This fact's outcome has already been resolved.")]
@@ -43,4 +43,10 @@ pub enum MiningError {
 
     #[msg("fact_seed does not match sha256(tx_signature).")]
     InvalidFactSeed,
+
+    #[msg("The SlotHashes sysvar could not be read.")]
+    SlotHashesUnavailable,
+
+    #[msg("The wallet was not yet blessed when the reported transaction landed.")]
+    NotBlessedAtLandingSlot,
 }
