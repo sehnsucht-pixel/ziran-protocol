@@ -1,8 +1,18 @@
 use anchor_lang::prelude::*;
+use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::constants::{GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, WINDOW_DURATION_SECS};
+use crate::constants::{
+    GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, TAO_DECIMALS, WINDOW_DURATION_SECS,
+};
 use crate::state::{ProtocolConfig, ProtocolPhase};
+use crate::token::MINT_AUTHORITY_SEED;
 
+/// Creates the protocol: its config, the TAO mint and the treasury's TAO account.
+///
+/// The TAO mint (classic SPL Token, 9 decimals, no freeze authority) is a PDA whose
+/// mint authority is another PDA of this program - no person holds a key that can
+/// mint TAO, and nothing is minted here: every TAO ever created is a mining reward
+/// minted by finalize_window / distribute_reward, capped at 100,000,000 TAO.
 #[derive(Accounts)]
 pub struct Initialize<'info> {
     #[account(mut)]
@@ -15,8 +25,38 @@ pub struct Initialize<'info> {
         seeds = [b"config"],
         bump,
     )]
-    pub config: Account<'info, ProtocolConfig>,
+    pub config: Box<Account<'info, ProtocolConfig>>,
 
+    #[account(
+        init,
+        payer = payer,
+        seeds = [b"tao_mint"],
+        bump,
+        mint::decimals = TAO_DECIMALS,
+        mint::authority = mint_authority,
+    )]
+    pub tao_mint: Box<Account<'info, Mint>>,
+
+    /// CHECK: PDA used only as the TAO mint authority; holds no data.
+    #[account(seeds = [MINT_AUTHORITY_SEED], bump)]
+    pub mint_authority: UncheckedAccount<'info>,
+
+    #[account(
+        init,
+        payer = payer,
+        seeds = [b"treasury_tao"],
+        bump,
+        token::mint = tao_mint,
+        token::authority = treasury_authority,
+    )]
+    pub treasury_tao: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA that owns the treasury's TAO account. TEMPORARY until tao-treasury
+    /// exists; no instruction in this program ever signs with it, so TAO can't leave.
+    #[account(seeds = [b"treasury_authority"], bump)]
+    pub treasury_authority: UncheckedAccount<'info>,
+
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
@@ -32,6 +72,10 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.window_open = false;
     config.blessing_lamports_collected = 0;
     config.acceleration_lamports_collected = 0;
+    config.tao_mint = ctx.accounts.tao_mint.key();
+    config.treasury_tao = ctx.accounts.treasury_tao.key();
+    config.tao_minted = 0;
+    config.windows_settled = 0;
     config.next_window_earliest_at = 0;
     config.window_duration_secs = WINDOW_DURATION_SECS;
     config.meditation_duration_secs = MEDITATION_DURATION_SECS;
@@ -41,6 +85,6 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     #[cfg(feature = "test-timing")]
     msg!("WARNING: test-timing build - short windows, NOT for deployment");
 
-    msg!("tao-mining protocol initialized");
+    msg!("tao-mining protocol initialized; TAO mint {}", config.tao_mint);
     Ok(())
 }

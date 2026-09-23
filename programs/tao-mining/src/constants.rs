@@ -23,12 +23,9 @@ pub const BLESSING_COST_LAMPORTS: u64 = 100_000_000;
 /// across 5,288 payouts (18,910.741301059003 TAO/character = 12,500,000 / 661).
 /// ARCHITECTURE.md §1.1.
 ///
-/// TODO(confirm against TAO-Tokenomics-v2.md): the token's decimals constant below is
-/// a placeholder (6, matching typical SPL mints) — it has not yet been confirmed
-/// against the whitepaper. Do not deploy against this constant until that's verified.
+/// Implemented in base units by rewards.rs::reward_for_character (TAO_DECIMALS = 9).
 pub const REWARD_NUMERATOR: u128 = 12_500_000;
 pub const REWARD_DENOMINATOR: u128 = 661;
-pub const TAO_DECIMALS: u8 = 6;
 
 /// Slots to wait after a transaction lands before its mining outcome can be resolved.
 /// The outcome hash binds to the hash of the first produced slot at or after
@@ -112,3 +109,35 @@ pub const ACCELERATION_COOLDOWN_SECS: i64 = 3 * 24 * 60 * 60;
 pub const MATURATION_PERIOD_SECS: i64 = 30;
 #[cfg(feature = "test-timing")]
 pub const ACCELERATION_COOLDOWN_SECS: i64 = 4;
+
+// ---------------------------------------------------------------------------------
+// TAO token & reward settlement (ARCHITECTURE.md §1.1, §1.6).
+// ---------------------------------------------------------------------------------
+
+/// TAO decimals: 9, the Solana standard (the dev, 2026-09-22).
+pub const TAO_DECIMALS: u8 = 9;
+/// Total TAO that will ever exist: 100,000,000 TAO in base units. Enforced on every
+/// mint; the mint authority is destroyed once all 5,288 windows are settled.
+pub const TAO_TOTAL_SUPPLY_UNITS: u64 = 100_000_000 * 1_000_000_000;
+
+/// After a window closes, keepers may still report its facts for this long (they
+/// observe and report with a lag). Only transactions that landed while the window
+/// was open are accepted, whenever they're reported. (the dev, 2026-09-22: 10 minutes.)
+#[cfg(not(feature = "test-timing"))]
+pub const FACT_SUBMISSION_GRACE_SECS: i64 = 10 * 60;
+/// Earliest `finalize_window` after close: the submission grace plus a minute for
+/// the last facts' 32-slot resolution delay. Facts still unresolved then count as
+/// non-matching attempts.
+#[cfg(not(feature = "test-timing"))]
+pub const FINALIZE_DELAY_SECS: i64 = FACT_SUBMISSION_GRACE_SECS + 60;
+
+#[cfg(feature = "test-timing")]
+pub const FACT_SUBMISSION_GRACE_SECS: i64 = 6;
+#[cfg(feature = "test-timing")]
+pub const FINALIZE_DELAY_SECS: i64 = FACT_SUBMISSION_GRACE_SECS + 16;
+
+/// The lottery is drawn from the hash of the first produced slot at least this many
+/// slots after `finalize_window` - unknowable when finalization happens, so no one
+/// can pick a finalization moment that favours a particular participant (the same
+/// anti-grinding principle as mining, ARCHITECTURE.md §1.3).
+pub const LOTTERY_DELAY_SLOTS: u64 = 32;

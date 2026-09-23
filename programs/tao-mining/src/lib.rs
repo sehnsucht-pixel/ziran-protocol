@@ -16,8 +16,10 @@ pub mod constants;
 pub mod errors;
 pub mod instructions;
 pub mod maturation;
+pub mod rewards;
 pub mod state;
 pub mod timing;
+pub mod token;
 
 use instructions::*;
 
@@ -58,6 +60,22 @@ pub mod tao_mining {
     /// Keeper-triggered once the window's 3 hours are up; reveals its character.
     pub fn close_window(ctx: Context<CloseWindow>) -> Result<()> {
         instructions::close_window_handler(ctx)
+    }
+
+    /// Keeper-triggered after the fact grace period: locks the window's reward split
+    /// and mints the treasury's share (ARCHITECTURE.md §1.6).
+    pub fn finalize_window(ctx: Context<FinalizeWindow>) -> Result<()> {
+        instructions::finalize_window_handler(ctx)
+    }
+
+    /// Permissionless: draws a finalized window's lottery from a future slot hash.
+    pub fn draw_lottery(ctx: Context<DrawLottery>) -> Result<()> {
+        instructions::draw_lottery_handler(ctx)
+    }
+
+    /// Permissionless (keepers crank it): pays one wallet its reward for one window.
+    pub fn distribute_reward(ctx: Context<DistributeReward>) -> Result<()> {
+        instructions::distribute_reward_handler(ctx)
     }
 
     /// Keepers report the fact `(wallet, signature, landing_slot)` only - never a

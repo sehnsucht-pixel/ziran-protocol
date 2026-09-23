@@ -42,6 +42,19 @@ pub struct ProtocolConfig {
     /// Total acceleration SOL (lamports) paid into the same liquidity vault.
     pub acceleration_lamports_collected: u64,
 
+    /// The TAO SPL mint (classic SPL Token, 9 decimals). Its mint authority is the
+    /// `mint_authority` PDA - only this program can mint - and is destroyed once all
+    /// 5,288 windows are settled.
+    pub tao_mint: Pubkey,
+    /// The treasury's TAO account. TEMPORARY until tao-treasury exists: owned by the
+    /// `treasury_authority` PDA, which no instruction in this program ever signs for
+    /// a transfer, so nothing can move TAO out of it yet.
+    pub treasury_tao: Pubkey,
+    /// Total TAO (base units) ever minted. Can never exceed TAO_TOTAL_SUPPLY_UNITS.
+    pub tao_minted: u64,
+    /// Windows whose rewards are fully paid out.
+    pub windows_settled: u32,
+
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,
@@ -89,8 +102,16 @@ pub struct BlessingRecord {
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
 pub enum WindowStatus {
+    /// Mining (ARCHITECTURE.md §1.8).
     Open,
+    /// Character revealed; keepers may still report facts during the grace period.
     Closed,
+    /// Rewards locked in; waiting for the lottery's future slot.
+    Finalized,
+    /// Lottery drawn; per-wallet payouts going out.
+    Distributing,
+    /// Every participant paid; the window's full reward is minted.
+    Settled,
 }
 
 /// A mining window. PDA at seeds = [b"window", window_index.to_le_bytes()].
@@ -114,6 +135,32 @@ pub struct MiningWindow {
     pub opened_at: i64,
     /// Earliest timestamp at which `close_window` may run (opened_at + 3h).
     pub closes_at: i64,
+
+    // --- Running tallies, updated as facts reach consensus and resolve (§1.6). ---
+    /// Distinct wallets with at least one consensus-confirmed attempt. Each gets a
+    /// participant index (0..participants) for the lottery draw.
+    pub participants: u32,
+    /// Distinct wallets with at least one matching attempt.
+    pub hash_winners: u32,
+    /// Sum of attempts^0.7 (Q32) over participants that have NOT matched.
+    pub total_score: u128,
+
+    // --- Settlement, set by finalize_window / draw_lottery / distribute_reward. ---
+    /// This window's character reward and its split (rewards.rs).
+    pub reward_total: u64,
+    pub hash_pool: u64,
+    pub participation_pool: u64,
+    pub lottery_pool: u64,
+    /// TAO minted so far for this window (treasury + payouts); reaches reward_total
+    /// exactly at settlement, with rounding dust going to the treasury.
+    pub minted: u64,
+    /// Participants paid so far.
+    pub participants_paid: u32,
+    /// The lottery is drawn from the first produced slot at or after this one.
+    pub lottery_target_slot: u64,
+    /// The slot whose hash drew the lottery, and the winning participant index.
+    pub lottery_draw_slot: u64,
+    pub lottery_winner_index: u32,
 
     /// Blessing slots this window opened (82 - chapter; ARCHITECTURE.md §1.5) and how
     /// many were taken. Untaken slots are gone forever when the window closes.
@@ -192,5 +239,31 @@ pub struct MiningFact {
     /// `target_character_index`, kept here for convenient per-fact auditing).
     pub target_character_index: u32,
 
+    pub bump: u8,
+}
+
+/// One wallet's participation in one window. PDA at seeds =
+/// [b"participation", window_index.to_le_bytes(), wallet]. Created by the first keeper
+/// vote on any of the wallet's facts in the window; closed at payout, with its rent
+/// returned to whoever paid for it.
+#[account]
+#[derive(InitSpace)]
+pub struct Participation {
+    pub wallet: Pubkey,
+    pub window_index: u64,
+    /// True once one of the wallet's facts reached consensus - only then is it a
+    /// participant (counted, indexed for the lottery, eligible for rewards).
+    pub counted: bool,
+    pub participant_index: u32,
+    /// Consensus-confirmed attempts (transactions) in this window.
+    pub attempts: u32,
+    /// True once any of the wallet's attempts matched.
+    pub won: bool,
+    /// The wallet's maturation (1e9 = 100%) as of its most recent confirmed attempt
+    /// in this window - what its payout is scaled by. Measured at mining time, so an
+    /// acceleration bought after the window can't raise this window's payout.
+    pub maturation: u64,
+    /// Who paid this account's rent (refunded when it's closed at payout).
+    pub rent_payer: Pubkey,
     pub bump: u8,
 }

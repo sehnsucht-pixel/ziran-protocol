@@ -14,13 +14,18 @@ no-idl = []
 no-log-ix-name = []
 cpi = ["no-entrypoint"]
 default = []
-idl-build = ["anchor-lang/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # Short window/meditation/countdown durations for local tests only - NEVER deploy a
 # build with this feature. See constants.rs.
 test-timing = []
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+# The TAO token: classic SPL Token program (not Token-2022 - the dev, 2026-09-22) plus
+# associated token accounts for each wallet's TAO. Default features stay on only
+# because Anchor's generated account-validation code references anchor-spl's
+# token_2022/token_interface modules; the program itself uses classic SPL Token only.
+anchor-spl = "0.32.1"
 # Needed for PodSlotHashes::fetch() (sol_get_sysvar syscall) in resolve_outcome.rs -
 # the modern, compute-cheap way to query one SlotHashes entry on-chain without
 # reading the full ~20KB sysvar account. See ARCHITECTURE.md §1.3.

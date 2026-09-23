@@ -85,4 +85,28 @@ pub enum MiningError {
 
     #[msg("This wallet is already fully matured (100%).")]
     AlreadyFullyMatured,
+
+    #[msg("The grace period for reporting this window's facts has ended.")]
+    FactSubmissionClosed,
+
+    #[msg("This window has been finalized; its facts can no longer change.")]
+    WindowAlreadyFinalized,
+
+    #[msg("This window is not closed.")]
+    WindowNotClosed,
+
+    #[msg("Too early to finalize: the fact grace period and resolution margin haven't passed.")]
+    FinalizeNotYetDue,
+
+    #[msg("This window is not waiting for its lottery draw.")]
+    LotteryNotPending,
+
+    #[msg("The lottery's future slot hasn't been produced yet.")]
+    LotteryNotYetDue,
+
+    #[msg("This window is not paying out rewards.")]
+    WindowNotDistributing,
+
+    #[msg("Minting this would exceed the 100,000,000 TAO total supply.")]
+    SupplyCapExceeded,
 }

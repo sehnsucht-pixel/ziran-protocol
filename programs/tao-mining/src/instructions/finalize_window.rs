@@ -1,0 +1,114 @@
+use anchor_lang::prelude::*;
+use anchor_spl::token::{Mint, Token, TokenAccount};
+
+use crate::constants::{FINALIZE_DELAY_SECS, LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
+use crate::errors::MiningError;
+use crate::rewards::{reward_for_character, split_reward};
+use crate::state::{MiningWindow, ProtocolConfig, WindowStatus};
+use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
+
+/// Locks in a closed window's rewards (ARCHITECTURE.md §1.6), once the 10-minute fact
+/// reporting grace period and a resolution margin have passed. Keeper-triggered.
+///
+/// - Computes the window's character reward and splits it into pools from the
+///   running tallies (hash winners, participants, participation score).
+/// - Mints the treasury's share (plus any pool with nobody eligible) right away.
+/// - With participants: sets the lottery's future slot; `draw_lottery`, then
+///   per-wallet `distribute_reward` calls, pay everyone automatically.
+/// - With no participants: the whole reward went to the treasury - settled now.
+#[derive(Accounts)]
+pub struct FinalizeWindow<'info> {
+    pub keeper: Signer<'info>,
+
+    #[account(mut, seeds = [b"config"], bump = config.bump)]
+    pub config: Box<Account<'info, ProtocolConfig>>,
+
+    #[account(
+        mut,
+        seeds = [b"window", window.window_index.to_le_bytes().as_ref()],
+        bump = window.bump,
+    )]
+    pub window: Box<Account<'info, MiningWindow>>,
+
+    #[account(mut, address = config.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+
+    #[account(mut, address = config.treasury_tao)]
+    pub treasury_tao: Box<Account<'info, TokenAccount>>,
+
+    /// CHECK: PDA; signs TAO mints.
+    #[account(seeds = [MINT_AUTHORITY_SEED], bump)]
+    pub mint_authority: UncheckedAccount<'info>,
+
+    pub token_program: Program<'info, Token>,
+}
+
+pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
+    let accounts = ctx.accounts;
+    require!(
+        accounts.config.keepers.contains(&accounts.keeper.key()),
+        MiningError::NotAKeeper
+    );
+    let window = &mut accounts.window;
+    require!(window.status == WindowStatus::Closed, MiningError::WindowNotClosed);
+    let clock = Clock::get()?;
+    require!(
+        clock.unix_timestamp >= window.closed_at.saturating_add(FINALIZE_DELAY_SECS),
+        MiningError::FinalizeNotYetDue
+    );
+
+    let reward = reward_for_character(window.target_character_index);
+    let non_winners = window
+        .participants
+        .checked_sub(window.hash_winners)
+        .ok_or(MiningError::Overflow)?;
+    let pools = split_reward(reward, window.hash_winners, non_winners, window.participants);
+    window.reward_total = reward;
+    window.hash_pool = pools.hash;
+    window.participation_pool = pools.participation;
+    window.lottery_pool = pools.lottery;
+
+    let config = &mut accounts.config;
+    mint_tao(
+        config,
+        &accounts.token_program.to_account_info(),
+        &accounts.tao_mint.to_account_info(),
+        &accounts.treasury_tao.to_account_info(),
+        &accounts.mint_authority.to_account_info(),
+        ctx.bumps.mint_authority,
+        pools.treasury,
+    )?;
+    window.minted = pools.treasury;
+
+    if window.participants == 0 {
+        window.status = WindowStatus::Settled;
+        config.windows_settled = config
+            .windows_settled
+            .checked_add(1)
+            .ok_or(MiningError::Overflow)?;
+        if config.windows_settled == TOTAL_CHARACTERS {
+            revoke_mint_authority(
+                &accounts.token_program.to_account_info(),
+                &accounts.tao_mint.to_account_info(),
+                &accounts.mint_authority.to_account_info(),
+                ctx.bumps.mint_authority,
+            )?;
+            msg!("All 5,288 windows settled - TAO mint authority destroyed");
+        }
+        msg!("Window {} had no participants: full reward to treasury", window.window_index);
+    } else {
+        window.status = WindowStatus::Finalized;
+        window.lottery_target_slot = clock
+            .slot
+            .checked_add(LOTTERY_DELAY_SLOTS)
+            .ok_or(MiningError::Overflow)?;
+        msg!(
+            "Finalized window {}: {} participants, {} hash winners; lottery at slot >= {}",
+            window.window_index,
+            window.participants,
+            window.hash_winners,
+            window.lottery_target_slot
+        );
+    }
+    Ok(())
+}

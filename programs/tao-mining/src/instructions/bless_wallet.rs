@@ -1,5 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
+use anchor_spl::associated_token::AssociatedToken;
+use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::constants::{BLESSING_COST_LAMPORTS, MAX_BLESSED_WALLETS};
 use crate::errors::MiningError;
@@ -17,6 +19,10 @@ use crate::state::{BlessingRecord, MiningWindow, ProtocolConfig, WindowStatus};
 /// - The 0.1 SOL goes to the liquidity vault PDA. TEMPORARY until tao-amm exists:
 ///   no instruction can withdraw from it, and it will be replaced by a direct deposit
 ///   into the protocol's own AMM pools (ARCHITECTURE.md §1.5 / §7 build list).
+///
+/// - It also creates the wallet's TAO token account (if it doesn't already have
+///   one), paid by the wallet: ~0.002 SOL of Solana rent, refundable to the wallet if
+///   it ever closes that account. This is where its mining rewards will arrive.
 ///
 /// Blessing is a one-time wallet action; it is NOT a mining action. Mining stays
 /// passive: after blessing, any ordinary transaction the wallet sends is an attempt.
@@ -51,6 +57,20 @@ pub struct BlessWallet<'info> {
     #[account(mut, seeds = [b"liquidity_vault"], bump)]
     pub liquidity_vault: SystemAccount<'info>,
 
+    #[account(address = config.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+
+    /// The wallet's TAO account (its associated token account), where rewards land.
+    #[account(
+        init_if_needed,
+        payer = wallet,
+        associated_token::mint = tao_mint,
+        associated_token::authority = wallet,
+    )]
+    pub wallet_tao: Box<Account<'info, TokenAccount>>,
+
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
 }
 

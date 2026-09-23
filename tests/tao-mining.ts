@@ -20,7 +20,10 @@
 // slots. Acceleration (step 2c): the wallet pays 0.01 SOL doubling each time into
 // the same vault, no cooldown before the first, cooldown after, refused at 100%.
 // (Under test-timing, maturation takes 30 s instead of 70 days and the cooldown is
-// 4 s instead of 3 days; the production values are unit-tested in maturation.rs.) (The chapter-end meditation rule is covered by Rust unit tests in
+// 4 s instead of 3 days; the production values are unit-tested in maturation.rs.)
+// Settlement (step 2d): finalize_window -> draw_lottery -> automatic per-wallet
+// distribute_reward; every payout re-derived off-chain from the spec formulas, and
+// each window's reward minted exactly (reward math unit-tested in rewards.rs). (The chapter-end meditation rule is covered by Rust unit tests in
 // timing.rs - chapter 1 alone is 59 windows.)
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
@@ -135,6 +138,8 @@ describe("tao-mining", () => {
   let pendingFact: { wallet: PublicKey; sigBytes: Buffer; landingSlot: number };
   // Wallets blessed moments ago in window 1 (by the blessing-slots test).
   let freshlyBlessed: Keypair[] = [];
+  // Blessed just before window 0 closed; mines once (partially matured payout).
+  let ripe: Keypair;
 
   const windowPdaFor = (index: BN | number) =>
     PublicKey.findProgramAddressSync(
@@ -173,6 +178,27 @@ describe("tao-mining", () => {
   }
 
   const fetchConfig = () => program.account.protocolConfig.fetch(configPda);
+
+  // --- TAO token --------------------------------------------------------------------
+  const TOKEN_PROGRAM_ID = anchor.utils.token.TOKEN_PROGRAM_ID;
+  const ASSOCIATED_TOKEN_PROGRAM_ID = anchor.utils.token.ASSOCIATED_PROGRAM_ID;
+  const pda = (seed: string) =>
+    PublicKey.findProgramAddressSync([Buffer.from(seed)], program.programId)[0];
+  const taoMint = pda("tao_mint");
+  const mintAuthority = pda("mint_authority");
+  const treasuryTao = pda("treasury_tao");
+  const treasuryAuthority = pda("treasury_authority");
+  const taoAccountOf = (owner: PublicKey) =>
+    anchor.utils.token.associatedAddress({ mint: taoMint, owner });
+  const taoBalance = async (account: PublicKey): Promise<bigint> =>
+    BigInt((await conn.getTokenAccountBalance(account, "processed")).value.amount);
+  const taoSupply = async () => BigInt((await conn.getTokenSupply(taoMint, "processed")).value.amount);
+
+  const participationPdaFor = (index: BN | number, w: PublicKey) =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("participation"), u64Le(index), w.toBuffer()],
+      program.programId
+    )[0];
 
   const BLESSING_COST = 100_000_000; // lamports (0.1 SOL)
   const [vaultPda] = PublicKey.findProgramAddressSync(
@@ -245,7 +271,7 @@ describe("tao-mining", () => {
       program.programId
     )[0];
 
-  const factPdaFor = (index: BN, seed: Buffer) =>
+  const factPdaFor = (index: BN | number, seed: Buffer) =>
     PublicKey.findProgramAddressSync(
       [Buffer.from("fact"), u64Le(index), seed],
       program.programId
@@ -257,11 +283,13 @@ describe("tao-mining", () => {
     w: PublicKey,
     sigBytes: Buffer,
     landingSlot: number,
-    seed: Buffer = sha256(sigBytes)
+    seed: Buffer = sha256(sigBytes),
+    index: BN | number = windowIndex
   ) {
+    const idx = new BN(index.toString());
     return program.methods
       .submitFact(
-        windowIndex,
+        idx,
         w,
         Array.from(sigBytes),
         new BN(landingSlot),
@@ -271,9 +299,10 @@ describe("tao-mining", () => {
         payer: provider.wallet.publicKey,
         keeper: keeper.publicKey,
         config: configPda,
-        window: windowPda,
+        window: windowPdaFor(idx),
         blessingRecord: blessingPdaFor(w),
-        fact: factPdaFor(windowIndex, seed),
+        fact: factPdaFor(idx, seed),
+        participation: participationPdaFor(idx, w),
         systemProgram: SystemProgram.programId,
       })
       .signers([keeper])
@@ -290,9 +319,25 @@ describe("tao-mining", () => {
         window: windowPdaFor(index),
         blessingRecord: blessingPdaFor(kp.publicKey),
         liquidityVault: vaultPda,
+        taoMint,
+        walletTao: taoAccountOf(kp.publicKey),
+        tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
       })
       .signers([kp])
+      .rpc();
+  }
+
+  /** Permissionless: resolve a fact's outcome. */
+  function resolveFact(factPda: PublicKey, w: PublicKey, index: BN | number = windowIndex) {
+    return program.methods
+      .resolveOutcome()
+      .accounts({
+        fact: factPda,
+        window: windowPdaFor(index),
+        participation: participationPdaFor(index, w),
+      })
       .rpc();
   }
 
@@ -302,6 +347,11 @@ describe("tao-mining", () => {
       .accounts({
         payer: provider.wallet.publicKey,
         config: configPda,
+        taoMint,
+        mintAuthority,
+        treasuryTao,
+        treasuryAuthority,
+        tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
       })
       .rpc();
@@ -311,6 +361,14 @@ describe("tao-mining", () => {
     assert.equal(config.blessedWalletCount, 0);
     assert.property(config.phase, "preGenesis");
     assert.isFalse(config.windowOpen);
+    // The TAO mint exists, 9 decimals, and nothing has been minted.
+    assert.ok(config.taoMint.equals(taoMint));
+    const mintInfo = await conn.getParsedAccountInfo(taoMint, "processed");
+    const parsed = (mintInfo.value!.data as any).parsed.info;
+    assert.equal(parsed.decimals, 9);
+    assert.equal(parsed.mintAuthority, mintAuthority.toBase58());
+    assert.isNull(parsed.freezeAuthority);
+    assert.equal(await taoSupply(), BigInt(0));
     // The durations the program was built with are public on-chain. This suite
     // needs the short test ones.
     assert.isAtMost(
@@ -393,6 +451,9 @@ describe("tao-mining", () => {
     const record = await program.account.blessingRecord.fetch(blessingPdaFor(wallet.publicKey));
     assert.ok(record.wallet.equals(wallet.publicKey));
     assert.equal(record.blessedInWindow.toNumber(), 0);
+    // Blessing also created the wallet's TAO account, where its rewards will land.
+    assert.equal(await taoBalance(taoAccountOf(wallet.publicKey)), BigInt(0));
+    assert.isNotNull(await conn.getAccountInfo(taoAccountOf(wallet.publicKey), "processed"));
     assert.isAtLeast(record.blessedAt.toNumber(), win.openedAt.toNumber());
     assert.equal((await program.account.miningWindow.fetch(windowPda)).blessingsUsed, 1);
     config = await fetchConfig();
@@ -419,8 +480,7 @@ describe("tao-mining", () => {
     const factPda = factPdaFor(windowIndex, sha256(sigBytes));
     const vote = (keeper: Keypair, seed?: Buffer) =>
       submitFact(keeper, wallet.publicKey, sigBytes, landingSlot, seed);
-    const resolve = () =>
-      program.methods.resolveOutcome().accounts({ fact: factPda }).rpc();
+    const resolve = () => resolveFact(factPda, wallet.publicKey);
 
     // A fact_seed that isn't sha256(signature) is rejected on-chain, even when the
     // fact address is consistently derived from that bogus seed.
@@ -446,6 +506,12 @@ describe("tao-mining", () => {
     fact = await program.account.miningFact.fetch(factPda);
     assert.isTrue(fact.consensusFinalized);
     assert.equal(fact.votes.length, 2);
+    // The confirmed attempt counts toward the wallet's participation in the window.
+    const part = await program.account.participation.fetch(participationPdaFor(0, wallet.publicKey));
+    assert.isTrue(part.counted);
+    assert.equal(part.attempts, 1);
+    assert.equal(part.participantIndex, 0);
+    assert.equal((await program.account.miningWindow.fetch(windowPda)).participants, 1);
     assert.equal(fact.targetCharacterIndex, win.targetCharacterIndex);
 
     // --- outcome can't be resolved before the future slot exists ----------------
@@ -520,6 +586,17 @@ describe("tao-mining", () => {
     if ((await chainTime(conn)) < closesAt - 1) {
       await expectAnchorError(() => closeWindow(keepers[1], 0), "WindowStillOpen");
     }
+
+    // A wallet blessed shortly before the window closes mines once: its maturation is
+    // still well under 100%, so part of its reward will go to the treasury.
+    await waitForChainTime(conn, closesAt - 15);
+    ripe = Keypair.generate();
+    await fundAll([ripe], LAMPORTS_PER_SOL);
+    await bless(ripe);
+    const r = await sendOrdinaryTx(ripe);
+    await submitFact(keepers[0], ripe.publicKey, r.sigBytes, r.landingSlot);
+    await submitFact(keepers[2], ripe.publicKey, r.sigBytes, r.landingSlot);
+
     await waitForChainTime(conn, closesAt);
 
     await expectAnchorError(() => closeWindow(Keypair.generate(), 0), "NotAKeeper");
@@ -650,5 +727,184 @@ describe("tao-mining", () => {
       cfg1.blessingLamportsCollected.toNumber(),
       cfg0.blessingLamportsCollected.toNumber()
     );
+  });
+
+  // --- Settlement (step 2d) -----------------------------------------------------------
+
+  const ONE = BigInt(1_000_000_000); // maturation 100%
+  const Q32 = BigInt(2) ** BigInt(32); // participation score of 1 attempt
+
+  /** Off-chain mirror of rewards.rs::split_reward. */
+  function splitReward(r: bigint, winners: number, nonWinners: number, participants: number) {
+    let treasury = (r * BigInt(10)) / BigInt(100);
+    let hash = (r * BigInt(54)) / BigInt(100);
+    let lottery = (r * BigInt(45)) / BigInt(1000);
+    let participation = r - treasury - hash - lottery;
+    if (winners === 0) { participation += hash; hash = BigInt(0); }
+    if (nonWinners === 0) { treasury += participation; participation = BigInt(0); }
+    if (participants === 0) { treasury += lottery; lottery = BigInt(0); }
+    return { treasury, hash, participation, lottery };
+  }
+  const REWARD = BigInt("18910741301059"); // per character, 18,910.741301059 TAO
+
+  function finalizeWindow(keeper: Keypair, index: BN | number) {
+    return program.methods
+      .finalizeWindow()
+      .accounts({
+        keeper: keeper.publicKey,
+        config: configPda,
+        window: windowPdaFor(index),
+        taoMint,
+        treasuryTao,
+        mintAuthority,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .signers([keeper])
+      .rpc();
+  }
+  const drawLottery = (index: BN | number) =>
+    program.methods.drawLottery().accounts({ window: windowPdaFor(index) }).rpc();
+  async function distribute(index: BN | number, w: PublicKey) {
+    const p = participationPdaFor(index, w);
+    const rec = await program.account.participation.fetch(p);
+    return program.methods
+      .distributeReward()
+      .accounts({
+        payer: provider.wallet.publicKey,
+        config: configPda,
+        window: windowPdaFor(index),
+        participation: p,
+        rentPayer: rec.rentPayer,
+        wallet: w,
+        walletTao: taoAccountOf(w),
+        taoMint,
+        treasuryTao,
+        mintAuthority,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .rpc();
+  }
+
+  it("settlement: finalize -> lottery -> automatic payouts; the window's reward is minted exactly", async () => {
+    const participants = [wallet.publicKey, pendingFact.wallet, ripe.publicKey];
+    let win = await program.account.miningWindow.fetch(windowPda);
+    assert.property(win.status, "closed");
+    assert.equal(win.participants, 3);
+
+    await expectAnchorError(() => finalizeWindow(Keypair.generate(), 0), "NotAKeeper");
+    await expectAnchorError(() => drawLottery(0), "LotteryNotPending");
+    await waitForChainTime(conn, win.closedAt.toNumber() + 22); // grace + resolution margin
+
+    const treasuryBefore = await taoBalance(treasuryTao);
+    await finalizeWindow(keepers[0], 0);
+    win = await program.account.miningWindow.fetch(windowPda);
+    assert.property(win.status, "finalized");
+
+    // The split matches the spec formulas for this window's tallies.
+    const winners = win.hashWinners;
+    const pools = splitReward(REWARD, winners, 3 - winners, 3);
+    assert.equal(win.rewardTotal.toString(), REWARD.toString());
+    assert.equal(win.hashPool.toString(), pools.hash.toString());
+    assert.equal(win.participationPool.toString(), pools.participation.toString());
+    assert.equal(win.lotteryPool.toString(), pools.lottery.toString());
+    assert.equal((await taoBalance(treasuryTao)) - treasuryBefore, pools.treasury);
+    console.log(
+      `      window 0: ${winners} hash winner(s) of 3 participants; ` +
+        `treasury ${pools.treasury}, hash ${pools.hash}, participation ${pools.participation}, lottery ${pools.lottery}`
+    );
+
+    // Its facts are locked now: no more reports, and unresolved ones stay unresolved.
+    await expectAnchorError(
+      () => submitFact(keepers[0], pendingFact.wallet, pendingFact.sigBytes, pendingFact.landingSlot),
+      "WindowAlreadyFinalized"
+    );
+    await expectAnchorError(
+      () => resolveFact(factPdaFor(0, sha256(pendingFact.sigBytes)), pendingFact.wallet, 0),
+      "WindowAlreadyFinalized"
+    );
+    await expectAnchorError(() => finalizeWindow(keepers[0], 0), "WindowNotClosed");
+
+    // Lottery: drawn from a slot that didn't exist yet at finalization.
+    if ((await conn.getSlot("processed")) <= win.lotteryTargetSlot.toNumber() - 2) {
+      await expectAnchorError(() => drawLottery(0), "LotteryNotYetDue");
+    }
+    await waitForSlotAbove(conn, win.lotteryTargetSlot.toNumber());
+    await drawLottery(0);
+    win = await program.account.miningWindow.fetch(windowPda);
+    assert.property(win.status, "distributing");
+    const seedHash = await readSlotHash(conn, win.lotteryDrawSlot.toNumber());
+    const seed = BigInt("0x" + Buffer.from(seedHash.subarray(0, 16)).reverse().toString("hex"));
+    assert.equal(win.lotteryWinnerIndex, Number(seed % BigInt(3)));
+
+    // Payouts: automatic (anyone can crank them; here the test provider does).
+    const totalScore = BigInt(win.totalScore.toString());
+    let paidToWallets = BigInt(0);
+    let paidToTreasury = BigInt(0);
+    for (const w of participants) {
+      const rec = await program.account.participation.fetch(participationPdaFor(0, w));
+      let gross = BigInt(0);
+      if (rec.won) gross += pools.hash / BigInt(winners);
+      else if (totalScore > BigInt(0)) gross += (pools.participation * Q32) / totalScore; // 1 attempt each
+      if (rec.participantIndex === win.lotteryWinnerIndex) gross += pools.lottery;
+      const maturation = BigInt(rec.maturation.toString());
+      const matured = (gross * maturation) / ONE;
+
+      const walletBefore = await taoBalance(taoAccountOf(w));
+      const treasuryBefore = await taoBalance(treasuryTao);
+      await distribute(0, w);
+      assert.equal((await taoBalance(taoAccountOf(w))) - walletBefore, matured, "matured share to wallet");
+      assert.equal((await taoBalance(treasuryTao)) - treasuryBefore >= gross - matured, true);
+      paidToWallets += matured;
+      paidToTreasury += gross - matured;
+
+      // Paid once, never twice: the record is closed.
+      await expectAnchorError(() => distribute(0, w), "Account does not exist");
+    }
+
+    // The ripe wallet was under 100% matured: part of its reward went to the treasury.
+    assert.isAbove(Number(paidToTreasury), 0);
+
+    win = await program.account.miningWindow.fetch(windowPda);
+    assert.property(win.status, "settled");
+    assert.equal(win.minted.toString(), REWARD.toString());
+    // Exactly one character's reward exists, split between the wallets and the treasury.
+    assert.equal(await taoSupply(), REWARD);
+    assert.equal(paidToWallets + (await taoBalance(treasuryTao)), REWARD);
+    const config = await fetchConfig();
+    assert.equal(config.taoMinted.toString(), REWARD.toString());
+    assert.equal(config.windowsSettled, 1);
+  });
+
+  it("settlement: a window with no participants settles straight to the treasury", async () => {
+    // One of window 1's blessed wallets transacts, but only one keeper reports it:
+    // no consensus, so it never becomes a participant.
+    const lonely = freshlyBlessed[1];
+    const tx = await sendOrdinaryTx(lonely);
+    await submitFact(keepers[0], lonely.publicKey, tx.sigBytes, tx.landingSlot, undefined, 1);
+
+    const win1 = await program.account.miningWindow.fetch(windowPdaFor(1));
+    await waitForChainTime(conn, win1.closesAt.toNumber());
+    await closeWindow(keepers[0], 1);
+    await expectAnchorError(() => finalizeWindow(keepers[0], 1), "FinalizeNotYetDue");
+
+    const closed = await program.account.miningWindow.fetch(windowPdaFor(1));
+    await waitForChainTime(conn, closed.closedAt.toNumber() + 22);
+    const treasuryBefore = await taoBalance(treasuryTao);
+    await finalizeWindow(keepers[0], 1);
+
+    const settled = await program.account.miningWindow.fetch(windowPdaFor(1));
+    assert.property(settled.status, "settled");
+    assert.equal(settled.participants, 0);
+    assert.equal((await taoBalance(treasuryTao)) - treasuryBefore, REWARD);
+    assert.equal(await taoSupply(), REWARD * BigInt(2));
+    assert.equal((await fetchConfig()).windowsSettled, 2);
+
+    // The unconfirmed attempt's record earns nothing; closing it refunds its rent.
+    const before = await taoBalance(taoAccountOf(lonely.publicKey));
+    await distribute(1, lonely.publicKey);
+    assert.equal(await taoBalance(taoAccountOf(lonely.publicKey)), before);
+    assert.isNull(await conn.getAccountInfo(participationPdaFor(1, lonely.publicKey), "processed"));
   });
 });

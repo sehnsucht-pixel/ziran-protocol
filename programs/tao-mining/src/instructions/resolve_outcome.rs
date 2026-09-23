@@ -5,7 +5,8 @@ use solana_sysvar::slot_hashes::{PodSlotHash, PodSlotHashes};
 use crate::character_hex_table::CHARACTER_HEX;
 use crate::constants::RESOLUTION_DELAY_SLOTS;
 use crate::errors::MiningError;
-use crate::state::MiningFact;
+use crate::rewards::participation_score;
+use crate::state::{MiningFact, MiningWindow, Participation, WindowStatus};
 
 /// Permissionless by design: once a fact has consensus and its target slot exists,
 /// *anyone* can trigger resolution and get the same, deterministic answer, because
@@ -19,15 +20,29 @@ use crate::state::MiningFact;
 /// ~20KB SlotHashes account in the transaction's account list and
 /// bincode-deserializing all of it.
 ///
-/// This only determines win/loss for one fact (ARCHITECTURE.md open items /
-/// state.rs::MiningFact.won doc comment: it does not distribute rewards or advance
-/// `characters_revealed` - that's the not-yet-built `finalize_window`, which needs
-/// to aggregate every fact in a window per TAO-Technical-Architecture-v2.md's
-/// `mining_phase()` before paying anyone).
+/// A match makes the wallet one of the window's hash winners (counted once per
+/// wallet, however many of its attempts match): it moves from the participation
+/// tally to the hash-winner tally that finalize_window uses to split rewards
+/// (ARCHITECTURE.md §1.6). Once a window is finalized, its outcomes are locked:
+/// facts still unresolved then simply count as non-matching attempts.
 #[derive(Accounts)]
 pub struct ResolveOutcome<'info> {
     #[account(mut)]
-    pub fact: Account<'info, MiningFact>,
+    pub fact: Box<Account<'info, MiningFact>>,
+
+    #[account(
+        mut,
+        seeds = [b"window", fact.window_index.to_le_bytes().as_ref()],
+        bump = window.bump,
+    )]
+    pub window: Box<Account<'info, MiningWindow>>,
+
+    #[account(
+        mut,
+        seeds = [b"participation", fact.window_index.to_le_bytes().as_ref(), fact.wallet.as_ref()],
+        bump = participation.bump,
+    )]
+    pub participation: Box<Account<'info, Participation>>,
 }
 
 /// Result of looking up which slot's hash resolves a fact.
@@ -74,8 +89,13 @@ pub(crate) fn find_outcome_slot(entries: &[PodSlotHash], target_slot: u64) -> Ou
     }
 }
 
-pub fn resolve_outcome_handler(ctx: Context<ResolveOutcome>) -> Result<()> {
-    let fact = &mut ctx.accounts.fact;
+pub fn resolve_outcome_handler(mut ctx: Context<ResolveOutcome>) -> Result<()> {
+    let accounts = &mut ctx.accounts;
+    require!(
+        matches!(accounts.window.status, WindowStatus::Open | WindowStatus::Closed),
+        MiningError::WindowAlreadyFinalized
+    );
+    let fact = &mut accounts.fact;
     require!(fact.consensus_finalized, MiningError::ConsensusNotReached);
     require!(!fact.outcome_resolved, MiningError::OutcomeAlreadyResolved);
 
@@ -121,8 +141,21 @@ pub fn resolve_outcome_handler(ctx: Context<ResolveOutcome>) -> Result<()> {
     fact.won = your_guess == expected_hex;
 
     if fact.won {
+        let participation = &mut accounts.participation;
+        if !participation.won {
+            participation.won = true;
+            let window = &mut accounts.window;
+            window.hash_winners = window
+                .hash_winners
+                .checked_add(1)
+                .ok_or(MiningError::Overflow)?;
+            window.total_score = window
+                .total_score
+                .checked_sub(u128::from(participation_score(participation.attempts)))
+                .ok_or(MiningError::Overflow)?;
+        }
         msg!(
-            "Wallet {} matched (nibble {:x}, slot {}) for character index {} - hash winner candidate, pending finalize_window",
+            "Wallet {} matched (nibble {:x}, slot {}) for character index {} - hash winner candidate, hash winner for this window",
             fact.wallet,
             your_guess,
             resolving.slot,

@@ -1,0 +1,71 @@
+//! TAO minting - the only place TAO is ever created. Every mint goes through
+//! `mint_tao`, which enforces the 100,000,000 TAO total supply on-chain.
+
+use anchor_lang::prelude::*;
+use anchor_spl::token::{self, MintTo, SetAuthority};
+
+use crate::constants::TAO_TOTAL_SUPPLY_UNITS;
+use crate::errors::MiningError;
+use crate::state::ProtocolConfig;
+
+pub const MINT_AUTHORITY_SEED: &[u8] = b"mint_authority";
+
+/// Mints `amount` TAO base units to `to`, signed by the mint-authority PDA, refusing
+/// anything that would push total supply past 100M TAO.
+pub fn mint_tao<'info>(
+    config: &mut ProtocolConfig,
+    token_program: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
+    mint_authority: &AccountInfo<'info>,
+    mint_authority_bump: u8,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let new_total = config
+        .tao_minted
+        .checked_add(amount)
+        .ok_or(MiningError::Overflow)?;
+    require!(new_total <= TAO_TOTAL_SUPPLY_UNITS, MiningError::SupplyCapExceeded);
+
+    let seeds: &[&[u8]] = &[MINT_AUTHORITY_SEED, &[mint_authority_bump]];
+    token::mint_to(
+        CpiContext::new_with_signer(
+            token_program.clone(),
+            MintTo {
+                mint: mint.clone(),
+                to: to.clone(),
+                authority: mint_authority.clone(),
+            },
+            &[seeds],
+        ),
+        amount,
+    )?;
+    config.tao_minted = new_total;
+    Ok(())
+}
+
+/// Permanently destroys the TAO mint authority - no TAO can ever be minted again.
+/// Called once, when the last of the 5,288 windows is settled.
+pub fn revoke_mint_authority<'info>(
+    token_program: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    mint_authority: &AccountInfo<'info>,
+    mint_authority_bump: u8,
+) -> Result<()> {
+    let seeds: &[&[u8]] = &[MINT_AUTHORITY_SEED, &[mint_authority_bump]];
+    token::set_authority(
+        CpiContext::new_with_signer(
+            token_program.clone(),
+            SetAuthority {
+                current_authority: mint_authority.clone(),
+                account_or_mint: mint.clone(),
+            },
+            &[seeds],
+        ),
+        token::spl_token::instruction::AuthorityType::MintTokens,
+        None,
+    )
+}

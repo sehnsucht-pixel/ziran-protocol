@@ -2,9 +2,15 @@
 use anchor_lang::prelude::*;
 use solana_sha256_hasher::hash;
 
-use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
+use crate::constants::{
+    FACT_SUBMISSION_GRACE_SECS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
+};
 use crate::errors::MiningError;
-use crate::state::{BlessingRecord, MiningFact, MiningWindow, ProtocolConfig, WindowStatus};
+use crate::maturation::maturation;
+use crate::rewards::participation_score;
+use crate::state::{
+    BlessingRecord, MiningFact, MiningWindow, Participation, ProtocolConfig, WindowStatus,
+};
 
 /// Keepers vote on the *fact* `(wallet, signature, landing_slot)` only.
 ///
@@ -29,10 +35,11 @@ pub struct SubmitFact<'info> {
     pub config: Account<'info, ProtocolConfig>,
 
     #[account(
+        mut,
         seeds = [b"window", window_index.to_le_bytes().as_ref()],
         bump = window.bump,
     )]
-    pub window: Account<'info, MiningWindow>,
+    pub window: Box<Account<'info, MiningWindow>>,
 
     /// Proof the reported wallet is blessed: its BlessingRecord PDA must exist.
     /// Keepers are reporters, never trusted deciders (ARCHITECTURE.md §1.2/§1.3), so
@@ -59,13 +66,24 @@ pub struct SubmitFact<'info> {
         seeds = [b"fact", window_index.to_le_bytes().as_ref(), fact_seed.as_ref()],
         bump,
     )]
-    pub fact: Account<'info, MiningFact>,
+    pub fact: Box<Account<'info, MiningFact>>,
+
+    /// The wallet's participation record for this window (created by the first vote
+    /// on any of its facts here; see state.rs::Participation).
+    #[account(
+        init_if_needed,
+        payer = payer,
+        space = 8 + Participation::INIT_SPACE,
+        seeds = [b"participation", window_index.to_le_bytes().as_ref(), wallet.as_ref()],
+        bump,
+    )]
+    pub participation: Box<Account<'info, Participation>>,
 
     pub system_program: Program<'info, System>,
 }
 
 pub fn submit_fact_handler(
-    ctx: Context<SubmitFact>,
+    mut ctx: Context<SubmitFact>,
     window_index: u64,
     wallet: Pubkey,
     tx_signature: [u8; 64],
@@ -95,11 +113,21 @@ pub fn submit_fact_handler(
     // in (same-slot ordering can't be determined, so it's excluded). This stops a
     // keeper from reporting an old transaction into a new window. A landing slot in
     // the future is impossible and rejected too. ARCHITECTURE.md §1.8.
+    //
+    // Facts for a closed window are accepted only during the 10-minute reporting
+    // grace period; once a window is finalized, its facts can no longer change.
+    let clock = Clock::get()?;
     let window = &ctx.accounts.window;
-    let current_slot = Clock::get()?.slot;
     let before_close = match window.status {
-        WindowStatus::Open => landing_slot <= current_slot,
-        WindowStatus::Closed => landing_slot < window.closed_at_slot,
+        WindowStatus::Open => landing_slot <= clock.slot,
+        WindowStatus::Closed => {
+            require!(
+                clock.unix_timestamp <= window.closed_at.saturating_add(FACT_SUBMISSION_GRACE_SECS),
+                MiningError::FactSubmissionClosed
+            );
+            landing_slot < window.closed_at_slot
+        }
+        _ => return err!(MiningError::WindowAlreadyFinalized),
     };
     require!(
         landing_slot > window.opened_at_slot && before_close,
@@ -114,7 +142,15 @@ pub fn submit_fact_handler(
         MiningError::NotBlessedAtLandingSlot
     );
 
-    let fact = &mut ctx.accounts.fact;
+    let accounts = &mut ctx.accounts;
+    let fact = &mut accounts.fact;
+    let participation = &mut accounts.participation;
+    if participation.wallet == Pubkey::default() {
+        participation.wallet = wallet;
+        participation.window_index = window_index;
+        participation.rent_payer = accounts.payer.key();
+        participation.bump = ctx.bumps.participation;
+    }
 
     // First submission for this (window, signature) initializes the fact record.
     if !fact.initialized {
@@ -127,7 +163,7 @@ pub fn submit_fact_handler(
         fact.outcome_resolved = false;
         fact.won = false;
         fact.outcome_slot = 0;
-        fact.target_character_index = ctx.accounts.window.target_character_index;
+        fact.target_character_index = accounts.window.target_character_index;
         fact.bump = ctx.bumps.fact;
     } else {
         require_eq!(fact.wallet, wallet, MiningError::WindowMismatch);
@@ -136,13 +172,13 @@ pub fn submit_fact_handler(
     }
 
     require!(
-        !fact.votes.contains(&ctx.accounts.keeper.key()),
+        !fact.votes.contains(&accounts.keeper.key()),
         MiningError::DuplicateVote
     );
-    fact.votes.push(ctx.accounts.keeper.key());
+    fact.votes.push(accounts.keeper.key());
 
     // 2/3 consensus, evaluated against the current keeper set size.
-    let keeper_count = ctx.accounts.config.keepers.len() as u64;
+    let keeper_count = accounts.config.keepers.len() as u64;
     let votes = fact.votes.len() as u64;
     let threshold_met = votes
         .checked_mul(KEEPER_CONSENSUS_DENOMINATOR)
@@ -153,6 +189,34 @@ pub fn submit_fact_handler(
 
     if threshold_met && keeper_count > 0 {
         fact.consensus_finalized = true;
+
+        // The attempt is now confirmed: count it toward the wallet's participation
+        // in this window (ARCHITECTURE.md §1.6). Every confirmed attempt counts,
+        // whether or not its outcome later resolves in time (the dev, 2026-09-22).
+        let window = &mut accounts.window;
+        if !participation.counted {
+            participation.counted = true;
+            participation.participant_index = window.participants;
+            window.participants = window
+                .participants
+                .checked_add(1)
+                .ok_or(MiningError::Overflow)?;
+        }
+        let before = participation.attempts;
+        participation.attempts = before.checked_add(1).ok_or(MiningError::Overflow)?;
+        if !participation.won {
+            window.total_score = window
+                .total_score
+                .checked_add(u128::from(
+                    participation_score(participation.attempts) - participation_score(before),
+                ))
+                .ok_or(MiningError::Overflow)?;
+        }
+        // Payouts scale by maturation as of the wallet's latest confirmed attempt.
+        let record = &accounts.blessing_record;
+        participation.maturation =
+            maturation(record.blessed_at, clock.unix_timestamp, record.accelerations);
+
         msg!(
             "Fact for window {} reached consensus ({}/{} keepers)",
             window_index,
