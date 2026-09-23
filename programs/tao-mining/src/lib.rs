@@ -78,6 +78,12 @@ pub mod tao_mining {
         instructions::distribute_reward_handler(ctx)
     }
 
+    /// Permissionless: once a window is settled, closes one of its facts and refunds
+    /// the rent to whoever paid it.
+    pub fn close_fact(ctx: Context<CloseFact>) -> Result<()> {
+        instructions::close_fact_handler(ctx)
+    }
+
     /// Keepers report the fact `(wallet, signature, landing_slot)` only - never a
     /// win/loss result. See ARCHITECTURE.md §1.3 and instructions::submit_fact.
     pub fn submit_fact(

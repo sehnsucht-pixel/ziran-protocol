@@ -164,6 +164,7 @@ pub fn submit_fact_handler(
         fact.won = false;
         fact.outcome_slot = 0;
         fact.target_character_index = accounts.window.target_character_index;
+        fact.rent_payer = accounts.payer.key();
         fact.bump = ctx.bumps.fact;
     } else {
         require_eq!(fact.wallet, wallet, MiningError::WindowMismatch);

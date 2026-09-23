@@ -239,6 +239,10 @@ pub struct MiningFact {
     /// `target_character_index`, kept here for convenient per-fact auditing).
     pub target_character_index: u32,
 
+    /// Who paid this account's rent (the first reporting keeper's fee payer). Refunded
+    /// by `close_fact` once the window is settled.
+    pub rent_payer: Pubkey,
+
     pub bump: u8,
 }
 

@@ -109,4 +109,7 @@ pub enum MiningError {
 
     #[msg("Minting this would exceed the 100,000,000 TAO total supply.")]
     SupplyCapExceeded,
+
+    #[msg("This window's rewards aren't fully paid out yet.")]
+    WindowNotSettled,
 }

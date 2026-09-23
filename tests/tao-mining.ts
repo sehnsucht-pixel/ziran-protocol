@@ -762,6 +762,11 @@ describe("tao-mining", () => {
       .signers([keeper])
       .rpc();
   }
+  const closeFact = (factPda: PublicKey, index: BN | number) =>
+    program.methods
+      .closeFact()
+      .accounts({ fact: factPda, window: windowPdaFor(index), rentPayer: provider.wallet.publicKey })
+      .rpc();
   const drawLottery = (index: BN | number) =>
     program.methods.drawLottery().accounts({ window: windowPdaFor(index) }).rpc();
   async function distribute(index: BN | number, w: PublicKey) {
@@ -825,6 +830,9 @@ describe("tao-mining", () => {
       "WindowAlreadyFinalized"
     );
     await expectAnchorError(() => finalizeWindow(keepers[0], 0), "WindowNotClosed");
+    // Facts can't be closed for their rent until the window is fully paid out.
+    const pendingFactPda = factPdaFor(0, sha256(pendingFact.sigBytes));
+    await expectAnchorError(() => closeFact(pendingFactPda, 0), "WindowNotSettled");
 
     // Lottery: drawn from a slot that didn't exist yet at finalization.
     if ((await conn.getSlot("processed")) <= win.lotteryTargetSlot.toNumber() - 2) {
@@ -875,6 +883,19 @@ describe("tao-mining", () => {
     const config = await fetchConfig();
     assert.equal(config.taoMinted.toString(), REWARD.toString());
     assert.equal(config.windowsSettled, 1);
+
+    // Settled: the fact's rent (~0.0043 SOL) goes back to the keeper's fee payer who
+    // paid it (here the test provider), and the account is gone.
+    const rent = await conn.getBalance(pendingFactPda, "processed");
+    assert.isAbove(rent, 4_000_000);
+    const payerBefore = await conn.getBalance(provider.wallet.publicKey, "processed");
+    await closeFact(pendingFactPda, 0);
+    assert.isNull(await conn.getAccountInfo(pendingFactPda, "processed"));
+    const payerAfter = await conn.getBalance(provider.wallet.publicKey, "processed");
+    // Refund minus the 5000-lamport tx fee. (A range, not an exact figure: the test
+    // provider's balance also picks up tiny credits from the local validator itself.)
+    assert.isAtLeast(payerAfter - payerBefore, rent - 5000);
+    assert.isAtMost(payerAfter - payerBefore, rent);
   });
 
   it("settlement: a window with no participants settles straight to the treasury", async () => {
@@ -906,5 +927,10 @@ describe("tao-mining", () => {
     await distribute(1, lonely.publicKey);
     assert.equal(await taoBalance(taoAccountOf(lonely.publicKey)), before);
     assert.isNull(await conn.getAccountInfo(participationPdaFor(1, lonely.publicKey), "processed"));
+
+    // Its fact never reached consensus, but it's still closed and refunded.
+    const lonelyFact = factPdaFor(1, sha256(tx.sigBytes));
+    await closeFact(lonelyFact, 1);
+    assert.isNull(await conn.getAccountInfo(lonelyFact, "processed"));
   });
 });

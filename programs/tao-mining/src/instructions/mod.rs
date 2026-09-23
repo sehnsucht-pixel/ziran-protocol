@@ -1,5 +1,6 @@
 pub mod accelerate;
 pub mod bless_wallet;
+pub mod close_fact;
 pub mod close_window;
 pub mod distribute_reward;
 pub mod draw_lottery;
@@ -19,6 +20,7 @@ pub mod submit_fact;
 // shared `handler`) specifically so this glob doesn't produce name collisions.
 pub use accelerate::*;
 pub use bless_wallet::*;
+pub use close_fact::*;
 pub use close_window::*;
 pub use distribute_reward::*;
 pub use draw_lottery::*;

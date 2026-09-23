@@ -310,7 +310,7 @@ Three-tier ladder:
 - [x] Blessing economics (step 2b): 0.1 SOL self-paid into the liquidity vault, open-window only, `82 − chapter` slots per window — 2026-09-22.
 - [x] Maturation & acceleration (step 2c): exact 70-day curve, `accelerate` with doubling cost, cooldown and 100% cap — 2026-09-22.
 - [x] Settlement & TAO token (step 2d): mint with on-chain 100M cap, `finalize_window`, `draw_lottery`, automatic `distribute_reward` — 2026-09-22. **Step 2 complete; awaiting sign-off.**
-- [ ] **Fact rent reclamation (cost issue, found 2026-09-22):** every `MiningFact` account costs its payer (a keeper) ~0.0043 SOL of rent and is never closed — at scale (every mining transaction by every blessed wallet) that's a large, permanent keeper cost. Needs a rent-payer field on `MiningFact` and a permissionless `close_fact` once its window is settled, refunding the rent (same pattern `Participation` already uses).
+- [x] **Fact rent reclamation** (found and fixed 2026-09-22): `MiningFact` records its `rent_payer`; permissionless `close_fact` closes any fact once its window is settled and refunds the ~0.0043 SOL rent to that payer. Keepers are meant to crank it after payouts, like `distribute_reward`.
 - [ ] **Build-list:** replace the temporary treasury TAO account with `tao-treasury` once it exists (§1.6).
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.
