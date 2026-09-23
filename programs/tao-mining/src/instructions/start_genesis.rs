@@ -1,17 +1,38 @@
 use anchor_lang::prelude::*;
 
 use crate::errors::MiningError;
+use crate::keepers::require_active_keeper;
 use crate::state::{ProtocolConfig, ProtocolPhase};
 
 /// Pre-Genesis -> Genesis (ARCHITECTURE.md §1.8): starts the 24h countdown, after
-/// which the first mining window may open. Requires at least one registered keeper,
-/// and must be triggered by one.
-///
-/// TODO(build order step 3): also require >= 1 registered indexer, and check keeper
-/// membership against tao-keeper's registry instead of the embedded allowlist.
+/// which the first mining window may open. Requires at least one active, staked
+/// keeper and one active, staked indexer (the docs' Pre-Genesis requirements), and
+/// must be triggered by a keeper.
 #[derive(Accounts)]
 pub struct StartGenesis<'info> {
     pub keeper: Signer<'info>,
+
+    /// The keeper's staked registration in tao-keeper; must be Active (keepers.rs).
+    #[account(
+        seeds = [tao_keeper::OPERATOR_SEED, keeper.key().as_ref()],
+        bump = keeper_operator.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
+
+    #[account(
+        seeds = [tao_keeper::REGISTRY_SEED],
+        bump = keeper_registry.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_registry: Box<Account<'info, tao_keeper::KeeperRegistry>>,
+
+    #[account(
+        seeds = [tao_indexer::REGISTRY_SEED],
+        bump = indexer_registry.bump,
+        seeds::program = tao_indexer::ID,
+    )]
+    pub indexer_registry: Box<Account<'info, tao_indexer::IndexerRegistry>>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, ProtocolConfig>,
@@ -20,11 +41,9 @@ pub struct StartGenesis<'info> {
 pub fn start_genesis_handler(ctx: Context<StartGenesis>) -> Result<()> {
     let config = &mut ctx.accounts.config;
     require!(config.phase == ProtocolPhase::PreGenesis, MiningError::GenesisAlreadyStarted);
-    require!(!config.keepers.is_empty(), MiningError::NoKeepers);
-    require!(
-        config.keepers.contains(&ctx.accounts.keeper.key()),
-        MiningError::NotAKeeper
-    );
+    require!(ctx.accounts.keeper_registry.active_count >= 1, MiningError::NoKeepers);
+    require!(ctx.accounts.indexer_registry.active_count >= 1, MiningError::NoIndexers);
+    require_active_keeper(&ctx.accounts.keeper_operator)?;
 
     let now = Clock::get()?.unix_timestamp;
     let starts_at = now

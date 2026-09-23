@@ -3,6 +3,7 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::constants::{FINALIZE_DELAY_SECS, LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
+use crate::keepers::require_active_keeper;
 use crate::rewards::{reward_for_character, split_reward};
 use crate::state::{MiningWindow, ProtocolConfig, WindowStatus};
 use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
@@ -19,6 +20,14 @@ use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
 #[derive(Accounts)]
 pub struct FinalizeWindow<'info> {
     pub keeper: Signer<'info>,
+
+    /// The keeper's staked registration in tao-keeper; must be Active (keepers.rs).
+    #[account(
+        seeds = [tao_keeper::OPERATOR_SEED, keeper.key().as_ref()],
+        bump = keeper_operator.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, ProtocolConfig>>,
@@ -45,10 +54,7 @@ pub struct FinalizeWindow<'info> {
 
 pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
     let accounts = ctx.accounts;
-    require!(
-        accounts.config.keepers.contains(&accounts.keeper.key()),
-        MiningError::NotAKeeper
-    );
+    require_active_keeper(&accounts.keeper_operator)?;
     let window = &mut accounts.window;
     require!(window.status == WindowStatus::Closed, MiningError::WindowNotClosed);
     let clock = Clock::get()?;

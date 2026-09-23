@@ -11,7 +11,7 @@ pub enum MiningError {
     #[msg("This wallet has already been blessed.")]
     AlreadyBlessed,
 
-    #[msg("Signer is not a registered keeper.")]
+    #[msg("Signer is not an active, staked keeper.")]
     NotAKeeper,
 
     #[msg("This keeper has already voted on this fact for this window.")]
@@ -38,8 +38,8 @@ pub enum MiningError {
     #[msg("Arithmetic overflow.")]
     Overflow,
 
-    #[msg("The keeper set is full.")]
-    KeeperSetFull,
+    #[msg("This fact already has the maximum number of keeper votes.")]
+    TooManyVotes,
 
     #[msg("fact_seed does not match sha256(tx_signature).")]
     InvalidFactSeed,
@@ -56,8 +56,11 @@ pub enum MiningError {
     #[msg("Genesis has already been started.")]
     GenesisAlreadyStarted,
 
-    #[msg("At least one keeper must be registered before Genesis can start.")]
+    #[msg("At least one staked keeper must be registered before Genesis can start.")]
     NoKeepers,
+
+    #[msg("At least one staked indexer must be registered before Genesis can start.")]
+    NoIndexers,
 
     #[msg("A mining window is already open.")]
     WindowAlreadyOpen,

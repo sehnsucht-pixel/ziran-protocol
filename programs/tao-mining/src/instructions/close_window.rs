@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::errors::MiningError;
+use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
 use crate::timing::next_window_earliest_at;
 
@@ -9,7 +10,7 @@ use crate::timing::next_window_earliest_at;
 /// not anyone matched it.
 ///
 /// Closed by a keeper - in the full design, the keepers on duty for this window.
-/// Until tao-keeper's rotation exists (build order step 3), any registered keeper.
+/// Until rotation exists (step 3b), any active, staked keeper.
 ///
 /// Sets when the next window may open: immediately, or after the 12h meditation if
 /// this was the last character of a chapter. After the 5,288th character, Genesis
@@ -20,6 +21,14 @@ use crate::timing::next_window_earliest_at;
 #[derive(Accounts)]
 pub struct CloseWindow<'info> {
     pub keeper: Signer<'info>,
+
+    /// The keeper's staked registration in tao-keeper; must be Active (keepers.rs).
+    #[account(
+        seeds = [tao_keeper::OPERATOR_SEED, keeper.key().as_ref()],
+        bump = keeper_operator.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, ProtocolConfig>,
@@ -35,10 +44,7 @@ pub struct CloseWindow<'info> {
 pub fn close_window_handler(ctx: Context<CloseWindow>) -> Result<()> {
     let config = &mut ctx.accounts.config;
     let window = &mut ctx.accounts.window;
-    require!(
-        config.keepers.contains(&ctx.accounts.keeper.key()),
-        MiningError::NotAKeeper
-    );
+    require_active_keeper(&ctx.accounts.keeper_operator)?;
     require!(window.status == WindowStatus::Open, MiningError::WindowNotOpen);
 
     let clock = Clock::get()?;

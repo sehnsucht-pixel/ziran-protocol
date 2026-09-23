@@ -2,13 +2,14 @@ use anchor_lang::prelude::*;
 
 use crate::constants::TOTAL_CHARACTERS;
 use crate::errors::MiningError;
+use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
 use crate::timing::{blessing_slots_for_chapter, chapter_position};
 
 /// Opens the next mining window (ARCHITECTURE.md §1.8). Window i mines character i.
 ///
 /// Opened by a keeper - in the full design, the keepers next up in rotation. Until
-/// tao-keeper's rotation exists (build order step 3), any registered keeper may.
+/// rotation exists (step 3b), any active, staked keeper may.
 ///
 /// Allowed only during Genesis, when no window is open, and once
 /// `next_window_earliest_at` has passed (end of the Genesis countdown, the previous
@@ -19,6 +20,14 @@ pub struct OpenWindow<'info> {
     pub payer: Signer<'info>,
 
     pub keeper: Signer<'info>,
+
+    /// The keeper's staked registration in tao-keeper; must be Active (keepers.rs).
+    #[account(
+        seeds = [tao_keeper::OPERATOR_SEED, keeper.key().as_ref()],
+        bump = keeper_operator.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, ProtocolConfig>,
@@ -37,10 +46,7 @@ pub struct OpenWindow<'info> {
 
 pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     let config = &mut ctx.accounts.config;
-    require!(
-        config.keepers.contains(&ctx.accounts.keeper.key()),
-        MiningError::NotAKeeper
-    );
+    require_active_keeper(&ctx.accounts.keeper_operator)?;
     require!(config.phase == ProtocolPhase::Genesis, MiningError::NotInGenesis);
     require!(!config.window_open, MiningError::WindowAlreadyOpen);
     require!(

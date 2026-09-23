@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::MAX_KEEPERS;
+use crate::constants::MAX_FACT_VOTES;
 
 /// Global protocol state. Singleton PDA at seeds = [b"config"].
 #[account]
@@ -58,11 +58,6 @@ pub struct ProtocolConfig {
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,
-
-    /// TEMPORARY (see constants::MAX_KEEPERS doc comment): embedded keeper allowlist
-    /// used until tao-keeper's registry exists and this program CPIs into it instead.
-    #[max_len(MAX_KEEPERS)]
-    pub keepers: Vec<Pubkey>,
 
     pub bump: u8,
 }
@@ -208,10 +203,10 @@ pub struct MiningFact {
     pub tx_signature: [u8; 64],
     pub landing_slot: u64,
 
-    /// Keepers who have voted that this fact is accurate. Consensus is reached at
-    /// keepers.len() * 2/3 (ARCHITECTURE.md §1.2/§1.3), evaluated against the
-    /// embedded keeper set size at vote time.
-    #[max_len(MAX_KEEPERS)]
+    /// Keepers who have voted that this fact is accurate. Consensus is reached at 2/3
+    /// of the active keepers in tao-keeper's registry at vote time (ARCHITECTURE.md
+    /// §1.2/§1.3; becomes 2/3 of the window's rotation in step 3b).
+    #[max_len(MAX_FACT_VOTES)]
     pub votes: Vec<Pubkey>,
 
     pub consensus_finalized: bool,

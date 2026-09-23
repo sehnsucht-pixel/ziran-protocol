@@ -166,7 +166,7 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 - Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown.
 - **Eternal Journey** (forever, after all 5,288 characters revealed): no new TAO minted; mining becomes ceremonial (characters cycle); automatic burns execute per chapter transition (up to 90M TAO burned, floor 10M); protocol runs indefinitely on AMM fees alone.
 - **Decisions (the dev, 2026-09-22):**
-  - **Keepers drive the clock:** the keepers on duty for a window close it; the keepers next in rotation open the next window (early on, likely the same keepers). Until `tao-keeper` rotation exists (step 3), any registered keeper may open/close. *Open question for step 3:* a liveness fallback (e.g. any registered keeper may act once a window is overdue by some delay) so the protocol can't stall if the on-duty keepers vanish.
+  - **Keepers drive the clock:** the keepers on duty for a window close it; the keepers next in rotation open the next window (early on, likely the same keepers). Until rotation exists (step 3b), any active, staked keeper may open/close. Liveness fallback decided (§1.9 D): 30 minutes overdue → any active keeper.
   - **Time source:** Solana's on-chain clock timestamp (to the second), not slot counts.
   - **Genesis countdown:** built now, gated on the (temporary) keeper list; the "≥1 indexer" requirement is added in step 3.
 - **Window lifecycle (as built):** window *i* mines character *i*. `start_genesis` → 24h countdown → `open_window` → 3h → `close_window`, which reveals the character (`characters_revealed += 1`) and, if it was the last character of its chapter, starts the 12h meditation before the next `open_window` is allowed. Reward settlement (`finalize_window`, §1.6) happens after close and does not block the next window from opening.
@@ -187,7 +187,21 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 | Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
 | Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
 
-`tao-mining`'s embedded keeper allowlist (`register_keeper`) is explicitly a temporary stand-in (§0.2/constants.rs doc comments) for none of this — no stake, no uptime tracking, no rotation. All of it belongs in `tao-keeper`/`tao-indexer` (build order step 3).
+**Step 3 decisions (the dev, 2026-09-22 — all as recommended):**
+- **A. Unstaking:** 7-day cooldown before stake is returned; the operator is off duty immediately. (Resolves the conflict with §2's "immediate unstake" legacy note — that note is superseded.)
+- **B. Fact consensus:** only the window's rotation keepers vote; consensus = 2/3 of the rotation (5 of 7). If fewer than 7 keepers are active, all serve.
+- **C. Rotation selection:** the rotation is drawn from the hash of a slot that doesn't exist yet when the window opens (same anti-grinding principle as §1.3).
+- **D. Liveness fallback:** once a window is 30 minutes overdue to open or close, any active, staked keeper may do it.
+- **E. Uptime:** a keeper is present for a window if it voted or sent a heartbeat (a cheap transaction); indexers heartbeat each window. Uptime is measured over the last 56 windows (7 days), not lifetime. Below threshold → no fee rewards for the period; stake is never slashed for downtime.
+- **F. Stake amounts:** the SOL floors (0.5 keeper, 1.0 indexer) are enforced now; the variable share-of-assets part needs a SOL price and arrives with `tao-amm` (step 4).
+- **G. Slashing:** full stake slashed, to the treasury, for provable double-reporting (vouching for two different versions of the same transaction). Other cases deferred.
+- **H. Fee rewards (4% / 16% of AMM fees):** step 3 tracks eligibility only; payouts come with `tao-amm` (step 4).
+- **I. Indexers on-chain:** stake, heartbeat and earn only; they feed keepers off-chain, and keepers remain the only ones who submit facts.
+- **J. Emergency pause:** built in step 3 — 2/3 of active keepers signalling pauses mining and blessing. The governance wind-down is step 4.
+
+**Step 3 is built in three pieces:** **3a** registries & staking (A, F, I) — **done 2026-09-22**; **3b** rotation, consensus among the rotation, liveness fallback, heartbeats & uptime (B–E); **3c** slashing & emergency pause (G, J).
+
+**Implemented (step 3a, 2026-09-22):** `tao-keeper` and `tao-indexer` each hold a registry (`KeeperRegistry` / `IndexerRegistry`: active count, total staked) and one operator account per operator (`KeeperOperator` / `IndexerOperator`, PDA `[b"operator", authority]`) that holds the stake itself — owned by the program, so no person can move it. Instructions: `initialize_registry`, `register` (≥ floor), `add_stake`, `begin_unstake` (off duty immediately, 7-day lock), `withdraw` (after the lock: closes the account, returning stake + rent). `tao-mining` no longer has its own keeper list: every keeper-only instruction takes the signer's `KeeperOperator` (PDA-checked under `tao-keeper`'s program ID and owner-checked by Anchor) and requires it Active and at or above the floor; `start_genesis` also requires ≥1 active keeper and ≥1 active indexer. Until rotation (3b), fact consensus is 2/3 of all active keepers (supported up to 16 active keepers by the 11-vote limit on a fact).
 
 ### 1.10 Governance & wind-down
 
@@ -275,8 +289,8 @@ tao-protocol/
 Sequenced so the core mechanism can be reviewed before everything else is built on top of it:
 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
-2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete — awaiting the dev's sign-off before step 3.** Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
-3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`.
+2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
+3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); 3b (rotation, uptime) and 3c (slashing, emergency pause) next — see §1.9.
 4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**.
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
@@ -305,7 +319,9 @@ Three-tier ladder:
 - [x] `anchor test` runs the win/loss engine end to end (2026-09-22); test runner switched from yarn to npm.
 - [x] Skipped resolution slots (use first produced slot at/after target) and on-chain blessing verification in `submit_fact` — both decided by the dev and implemented 2026-09-22.
 - [ ] **Build-list:** replace the temporary blessing/acceleration SOL vault with direct deposit into `tao-amm`'s pools once `tao-amm` exists (§1.5).
-- [ ] **Step 3 decision:** keeper-rotation liveness fallback (§1.8).
+- [x] **Step 3 decisions** A–J recorded in §1.9 (2026-09-22), including the keeper-rotation liveness fallback (D).
+- [x] Step 3a: keeper/indexer registries with staking and 7-day unstake cooldown; `tao-mining`'s temporary keeper list removed — 2026-09-22.
+- [ ] Step 3b: rotation, consensus among the rotation, liveness fallback, heartbeats & uptime. Step 3c: slashing for double-reporting, emergency pause.
 - [x] Window timing & chapters (step 2a): `start_genesis`, `open_window`/`close_window`, countdown, meditation, window-bounded facts — 2026-09-22.
 - [x] Blessing economics (step 2b): 0.1 SOL self-paid into the liquidity vault, open-window only, `82 − chapter` slots per window — 2026-09-22.
 - [x] Maturation & acceleration (step 2c): exact 70-day curve, `accelerate` with doubling cost, cooldown and 100% cap — 2026-09-22.

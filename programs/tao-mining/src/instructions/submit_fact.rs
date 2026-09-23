@@ -4,8 +4,10 @@ use solana_sha256_hasher::hash;
 
 use crate::constants::{
     FACT_SUBMISSION_GRACE_SECS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
+    MAX_FACT_VOTES,
 };
 use crate::errors::MiningError;
+use crate::keepers::require_active_keeper;
 use crate::maturation::maturation;
 use crate::rewards::participation_score;
 use crate::state::{
@@ -27,9 +29,24 @@ pub struct SubmitFact<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
 
-    /// The keeper attesting to this fact. Must sign, and must be a member of the
-    /// (currently embedded, see constants::MAX_KEEPERS) keeper set.
+    /// The keeper attesting to this fact. Must sign, and must be an active, staked
+    /// keeper in tao-keeper.
     pub keeper: Signer<'info>,
+
+    /// The keeper's staked registration in tao-keeper; must be Active (keepers.rs).
+    #[account(
+        seeds = [tao_keeper::OPERATOR_SEED, keeper.key().as_ref()],
+        bump = keeper_operator.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
+
+    #[account(
+        seeds = [tao_keeper::REGISTRY_SEED],
+        bump = keeper_registry.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_registry: Box<Account<'info, tao_keeper::KeeperRegistry>>,
 
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, ProtocolConfig>,
@@ -90,10 +107,7 @@ pub fn submit_fact_handler(
     landing_slot: u64,
     fact_seed: [u8; 32],
 ) -> Result<()> {
-    require!(
-        ctx.accounts.config.keepers.contains(&ctx.accounts.keeper.key()),
-        MiningError::NotAKeeper
-    );
+    require_active_keeper(&ctx.accounts.keeper_operator)?;
     require_eq!(
         ctx.accounts.window.window_index,
         window_index,
@@ -176,10 +190,11 @@ pub fn submit_fact_handler(
         !fact.votes.contains(&accounts.keeper.key()),
         MiningError::DuplicateVote
     );
+    require!(fact.votes.len() < MAX_FACT_VOTES, MiningError::TooManyVotes);
     fact.votes.push(accounts.keeper.key());
 
-    // 2/3 consensus, evaluated against the current keeper set size.
-    let keeper_count = accounts.config.keepers.len() as u64;
+    // 2/3 consensus, evaluated against the number of active keepers right now.
+    let keeper_count = u64::from(accounts.keeper_registry.active_count);
     let votes = fact.votes.len() as u64;
     let threshold_met = votes
         .checked_mul(KEEPER_CONSENSUS_DENOMINATOR)

@@ -42,14 +42,11 @@ pub const RESOLUTION_DELAY_SLOTS: u64 = 32;
 pub const KEEPER_CONSENSUS_NUMERATOR: u64 = 2;
 pub const KEEPER_CONSENSUS_DENOMINATOR: u64 = 3;
 
-/// Upper bound on the embedded keeper set this program tracks directly.
-///
-/// TODO(build order step 3, ARCHITECTURE.md §6): tao-mining currently owns a small
-/// embedded keeper allowlist (see `state::ProtocolConfig.keepers`) so it can be built
-/// and tested in isolation before `tao-keeper` exists. Once `tao-keeper` is built,
-/// this allowlist should be replaced with a CPI read of that program's registry
-/// (rotation size governable 3-11 per ARCHITECTURE.md §2) rather than living here.
-pub const MAX_KEEPERS: usize = 11;
+/// Maximum keeper votes stored on one fact: the largest keeper rotation (governable
+/// 3-11, ARCHITECTURE.md §1.9). With rotation (step 3b) only a window's rotation
+/// keepers vote. Until then consensus is 2/3 of all active keepers, which fits here
+/// for up to 16 active keepers.
+pub const MAX_FACT_VOTES: usize = 11;
 
 // ---------------------------------------------------------------------------------
 // Window timing (ARCHITECTURE.md §1.8). All durations are in seconds, measured

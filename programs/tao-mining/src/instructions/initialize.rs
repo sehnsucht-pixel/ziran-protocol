@@ -66,7 +66,6 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.characters_revealed = 0;
     config.blessed_wallet_count = 0;
     config.next_window_index = 0;
-    config.keepers = Vec::new();
     config.phase = ProtocolPhase::PreGenesis;
     config.genesis_starts_at = 0;
     config.window_open = false;

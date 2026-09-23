@@ -5,7 +5,7 @@
 //   anchor test -- --features test-timing
 //
 // Covers, the way it will run for real:
-//   initialize -> register_keeper (x3, dev-only stub) -> bless_wallet ->
+//   initialize -> keepers (x3) and an indexer stake in tao-keeper / tao-indexer ->
 //   start_genesis -> countdown -> open_window (window 0 = character 0) ->
 //   the blessed wallet sends an ORDINARY transaction (passive mining,
 //   ARCHITECTURE.md §1.2 - there is no mine() instruction) ->
@@ -122,6 +122,37 @@ describe("tao-mining", () => {
   // because `Program<any>` makes the TS compiler choke on Anchor's generic types).
   const program: any = anchor.workspace.TaoMining;
 
+  // --- Operator registries (tao-keeper / tao-indexer, step 3a) -------------------
+  const keeperProgram: any = anchor.workspace.TaoKeeper;
+  const indexerProgram: any = anchor.workspace.TaoIndexer;
+  const keeperRegistry = PublicKey.findProgramAddressSync([Buffer.from("registry")], keeperProgram.programId)[0];
+  const indexerRegistry = PublicKey.findProgramAddressSync([Buffer.from("registry")], indexerProgram.programId)[0];
+  const operatorPda = (prog: any, authority: PublicKey) =>
+    PublicKey.findProgramAddressSync([Buffer.from("operator"), authority.toBuffer()], prog.programId)[0];
+  const keeperOperator = (k: Keypair) => operatorPda(keeperProgram, k.publicKey);
+
+  /** Creates a registry unless another test file already did. */
+  async function ensureRegistry(prog: any, registry: PublicKey) {
+    if (await conn.getAccountInfo(registry, "processed")) return;
+    await prog.methods
+      .initializeRegistry()
+      .accounts({ payer: provider.wallet.publicKey, registry, systemProgram: SystemProgram.programId })
+      .rpc();
+  }
+  /** Stakes and registers `kp` as an operator in tao-keeper or tao-indexer. */
+  function registerOperator(prog: any, registry: PublicKey, kp: Keypair, stakeSol: number) {
+    return prog.methods
+      .register(new BN(stakeSol * LAMPORTS_PER_SOL))
+      .accounts({
+        authority: kp.publicKey,
+        registry,
+        operator: operatorPda(prog, kp.publicKey),
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([kp])
+      .rpc();
+  }
+
   const [configPda] = PublicKey.findProgramAddressSync(
     [Buffer.from("config")],
     program.programId
@@ -129,6 +160,9 @@ describe("tao-mining", () => {
 
   // Shared across tests: the keeper set and the blessed wallet that mines.
   const keepers = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
+  // A keeper that registered and then began unstaking: off duty.
+  const retiredKeeper = Keypair.generate();
+  const indexer = Keypair.generate();
   const wallet = Keypair.generate();
   let windowIndex: BN; // window 0, where the mining tests run
   let windowPda: PublicKey;
@@ -153,6 +187,7 @@ describe("tao-mining", () => {
       .accounts({
         payer: provider.wallet.publicKey,
         keeper: keeper.publicKey,
+        keeperOperator: keeperOperator(keeper),
         config: configPda,
         window: windowPdaFor(index),
         systemProgram: SystemProgram.programId,
@@ -164,7 +199,12 @@ describe("tao-mining", () => {
   function closeWindow(keeper: Keypair, index: BN | number) {
     return program.methods
       .closeWindow()
-      .accounts({ keeper: keeper.publicKey, config: configPda, window: windowPdaFor(index) })
+      .accounts({
+        keeper: keeper.publicKey,
+        keeperOperator: keeperOperator(keeper),
+        config: configPda,
+        window: windowPdaFor(index),
+      })
       .signers([keeper])
       .rpc();
   }
@@ -172,7 +212,13 @@ describe("tao-mining", () => {
   function startGenesis(keeper: Keypair) {
     return program.methods
       .startGenesis()
-      .accounts({ keeper: keeper.publicKey, config: configPda })
+      .accounts({
+        keeper: keeper.publicKey,
+        keeperOperator: keeperOperator(keeper),
+        keeperRegistry,
+        indexerRegistry,
+        config: configPda,
+      })
       .signers([keeper])
       .rpc();
   }
@@ -298,6 +344,8 @@ describe("tao-mining", () => {
       .accounts({
         payer: provider.wallet.publicKey,
         keeper: keeper.publicKey,
+        keeperOperator: keeperOperator(keeper),
+        keeperRegistry,
         config: configPda,
         window: windowPdaFor(idx),
         blessingRecord: blessingPdaFor(w),
@@ -378,20 +426,27 @@ describe("tao-mining", () => {
     );
   });
 
-  it("registers keepers (dev-only stub); no blessing before any window exists", async () => {
-    for (const k of keepers) {
-      await program.methods
-        .registerKeeper()
-        .accounts({
-          payer: provider.wallet.publicKey,
-          config: configPda,
-          keeper: k.publicKey,
-        })
-        .rpc();
-    }
+  it("keepers stake in tao-keeper (one retires); no blessing before any window exists", async () => {
+    await ensureRegistry(keeperProgram, keeperRegistry);
+    await ensureRegistry(indexerProgram, indexerRegistry);
+    const before = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).activeCount;
 
-    const config = await fetchConfig();
-    assert.equal(config.keepers.length, 3);
+    await fundAll([...keepers, retiredKeeper], LAMPORTS_PER_SOL);
+    for (const k of [...keepers, retiredKeeper]) {
+      await registerOperator(keeperProgram, keeperRegistry, k, 0.5); // the 0.5 SOL floor
+    }
+    await keeperProgram.methods
+      .beginUnstake()
+      .accounts({
+        authority: retiredKeeper.publicKey,
+        registry: keeperRegistry,
+        operator: keeperOperator(retiredKeeper),
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([retiredKeeper])
+      .rpc();
+    const reg = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
+    assert.equal(reg.activeCount - before, 3);
 
     // No window has ever opened, so there is no window slot to take.
     await fundAll([wallet], LAMPORTS_PER_SOL);
@@ -404,7 +459,18 @@ describe("tao-mining", () => {
     earlyTx = await sendOrdinaryTx(wallet);
 
     await expectAnchorError(() => openWindow(keepers[0], 0), "NotInGenesis");
-    await expectAnchorError(() => startGenesis(Keypair.generate()), "NotAKeeper");
+
+    // Genesis needs a staked indexer as well as keepers.
+    const idxBefore = (await indexerProgram.account.indexerRegistry.fetch(indexerRegistry)).activeCount;
+    if (idxBefore === 0) {
+      await expectAnchorError(() => startGenesis(keepers[0]), "NoIndexers");
+    }
+    await fundAll([indexer], 2 * LAMPORTS_PER_SOL);
+    await registerOperator(indexerProgram, indexerRegistry, indexer, 1.0); // the 1.0 SOL floor
+
+    // Only an active, staked keeper can start it: not a stranger, not a retired keeper.
+    await expectAnchorError(() => startGenesis(Keypair.generate()), "AccountNotInitialized");
+    await expectAnchorError(() => startGenesis(retiredKeeper), "NotAKeeper");
 
     await startGenesis(keepers[0]);
     let config = await fetchConfig();
@@ -419,7 +485,8 @@ describe("tao-mining", () => {
     }
     await waitForChainTime(conn, startsAt);
 
-    await expectAnchorError(() => openWindow(Keypair.generate(), 0), "NotAKeeper");
+    await expectAnchorError(() => openWindow(Keypair.generate(), 0), "AccountNotInitialized");
+    await expectAnchorError(() => openWindow(retiredKeeper, 0), "NotAKeeper");
     await openWindow(keepers[0], 0);
     windowIndex = new BN(0);
     windowPda = windowPdaFor(0);
@@ -489,7 +556,8 @@ describe("tao-mining", () => {
       "InvalidFactSeed"
     );
     // A non-keeper can't vote.
-    await expectAnchorError(() => vote(Keypair.generate()), "NotAKeeper");
+    await expectAnchorError(() => vote(Keypair.generate()), "AccountNotInitialized");
+    await expectAnchorError(() => vote(retiredKeeper), "NotAKeeper");
 
     // --- keeper consensus: 1 of 3 is not enough ---------------------------------
     await vote(keepers[0]);
@@ -599,7 +667,8 @@ describe("tao-mining", () => {
 
     await waitForChainTime(conn, closesAt);
 
-    await expectAnchorError(() => closeWindow(Keypair.generate(), 0), "NotAKeeper");
+    await expectAnchorError(() => closeWindow(Keypair.generate(), 0), "AccountNotInitialized");
+    await expectAnchorError(() => closeWindow(retiredKeeper, 0), "NotAKeeper");
     await closeWindow(keepers[1], 0);
 
     const closed = await program.account.miningWindow.fetch(windowPda);
@@ -752,6 +821,7 @@ describe("tao-mining", () => {
       .finalizeWindow()
       .accounts({
         keeper: keeper.publicKey,
+        keeperOperator: keeperOperator(keeper),
         config: configPda,
         window: windowPdaFor(index),
         taoMint,
@@ -798,7 +868,8 @@ describe("tao-mining", () => {
     assert.property(win.status, "closed");
     assert.equal(win.participants, 3);
 
-    await expectAnchorError(() => finalizeWindow(Keypair.generate(), 0), "NotAKeeper");
+    await expectAnchorError(() => finalizeWindow(Keypair.generate(), 0), "AccountNotInitialized");
+    await expectAnchorError(() => finalizeWindow(retiredKeeper, 0), "NotAKeeper");
     await expectAnchorError(() => drawLottery(0), "LotteryNotPending");
     await waitForChainTime(conn, win.closedAt.toNumber() + 22); // grace + resolution margin
 

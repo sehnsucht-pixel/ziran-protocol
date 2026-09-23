@@ -4,10 +4,9 @@
 //! This is the core security-critical program in TAO Protocol - see
 //! ARCHITECTURE.md §1.2 and §1.3 before touching anything in `instructions/`.
 //!
-//! Build order (ARCHITECTURE.md §6): this program is step 2, built and reviewed in
-//! isolation before tao-keeper/tao-indexer exist. Its embedded keeper allowlist
-//! (see `constants::MAX_KEEPERS`, `instructions::register_keeper`) is a deliberate,
-//! temporary stand-in for that dependency - do not mistake it for the real design.
+//! Keepers and indexers are registered and staked in the tao-keeper / tao-indexer
+//! programs (build order step 3); this program reads their accounts to check who
+//! may act (see keepers.rs).
 
 use anchor_lang::prelude::*;
 
@@ -15,6 +14,7 @@ pub mod character_hex_table;
 pub mod constants;
 pub mod errors;
 pub mod instructions;
+pub mod keepers;
 pub mod maturation;
 pub mod rewards;
 pub mod state;
@@ -31,11 +31,6 @@ pub mod tao_mining {
 
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
         instructions::initialize_handler(ctx)
-    }
-
-    /// TEMPORARY - see instructions::register_keeper doc comment.
-    pub fn register_keeper(ctx: Context<RegisterKeeper>) -> Result<()> {
-        instructions::register_keeper_handler(ctx)
     }
 
     pub fn bless_wallet(ctx: Context<BlessWallet>) -> Result<()> {
