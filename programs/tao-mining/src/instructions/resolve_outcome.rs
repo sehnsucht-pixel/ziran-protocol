@@ -41,7 +41,11 @@ pub fn resolve_outcome_handler(ctx: Context<ResolveOutcome>) -> Result<()> {
         .landing_slot
         .checked_add(RESOLUTION_DELAY_SLOTS)
         .ok_or(MiningError::Overflow)?;
-    require!(clock.slot >= target_slot, MiningError::ResolutionNotYetDue);
+    // Strictly greater: the SlotHashes sysvar a bank at slot N sees holds entries for
+    // slots < N only (each new bank appends its *parent's* hash). At clock.slot ==
+    // target_slot the target's hash does not exist yet, and the lookup below would
+    // fail with a misleading SlotHashExpired instead of "not yet due".
+    require!(clock.slot > target_slot, MiningError::ResolutionNotYetDue);
     require!(
         clock.slot.saturating_sub(target_slot) < SLOT_HASHES_MAX_ENTRIES,
         MiningError::SlotHashExpired
