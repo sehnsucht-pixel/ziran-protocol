@@ -17,8 +17,28 @@ pub struct ProtocolConfig {
     /// Wallets blessed so far (0..=MAX_BLESSED_WALLETS).
     pub blessed_wallet_count: u32,
 
-    /// Next mining window index to be opened.
+    /// Next mining window index to be opened. Window i mines character i, so during
+    /// Genesis this always equals `characters_revealed` whenever no window is open.
     pub next_window_index: u64,
+
+    /// Protocol phase (ARCHITECTURE.md §1.8).
+    pub phase: ProtocolPhase,
+    /// When Genesis mining may begin: set by `start_genesis` to now + the 24h
+    /// countdown. 0 until then.
+    pub genesis_starts_at: i64,
+    /// True while a mining window is open. Only one window is ever open at a time.
+    pub window_open: bool,
+    /// Earliest on-chain timestamp at which the next window may be opened: the end of
+    /// the Genesis countdown, the close of the previous window, or - after a chapter's
+    /// last character - the end of the 12h meditation.
+    pub next_window_earliest_at: i64,
+
+    /// The durations this program was built with (constants.rs), recorded at
+    /// `initialize` so any deployment's timing is publicly verifiable on-chain - and
+    /// so a mistaken `test-timing` build is impossible to miss.
+    pub window_duration_secs: i64,
+    pub meditation_duration_secs: i64,
+    pub genesis_countdown_secs: i64,
 
     /// TEMPORARY (see constants::MAX_KEEPERS doc comment): embedded keeper allowlist
     /// used until tao-keeper's registry exists and this program CPIs into it instead.
@@ -26,6 +46,18 @@ pub struct ProtocolConfig {
     pub keepers: Vec<Pubkey>,
 
     pub bump: u8,
+}
+
+/// ARCHITECTURE.md §1.8. The countdown is `Genesis` with `now < genesis_starts_at`.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
+pub enum ProtocolPhase {
+    /// Before `start_genesis`: no windows, no mining.
+    PreGenesis,
+    /// Active mining, one character per window (countdown first).
+    Genesis,
+    /// All 5,288 characters revealed. No new TAO is minted. (Ceremonial mining and
+    /// chapter-transition burns are built later.)
+    EternalJourney,
 }
 
 /// Per-wallet blessing record. PDA at seeds = [b"blessing", wallet.key()].
@@ -57,8 +89,22 @@ pub enum WindowStatus {
 #[derive(InitSpace)]
 pub struct MiningWindow {
     pub window_index: u64,
-    pub opened_at_slot: u64,
     pub status: WindowStatus,
+
+    /// Chapter (1..=81) of `target_character_index`.
+    pub chapter: u8,
+
+    /// Slot and timestamp at which `open_window` ran. Only transactions that landed
+    /// strictly after `opened_at_slot` count for this window (a transaction in the
+    /// same slot can't be ordered against the open).
+    pub opened_at_slot: u64,
+    pub opened_at: i64,
+    /// Earliest timestamp at which `close_window` may run (opened_at + 3h).
+    pub closes_at: i64,
+    /// Slot and timestamp at which `close_window` ran (0 while open). Only
+    /// transactions that landed strictly before `closed_at_slot` count.
+    pub closed_at_slot: u64,
+    pub closed_at: i64,
 
     /// The character this window is mining for, fixed at `open_window` time as a
     /// snapshot of `ProtocolConfig.characters_revealed`. Facts in this window are

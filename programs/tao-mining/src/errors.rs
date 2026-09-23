@@ -49,4 +49,28 @@ pub enum MiningError {
 
     #[msg("The wallet was not yet blessed when the reported transaction landed.")]
     NotBlessedAtLandingSlot,
+
+    #[msg("Genesis has not been started, or the protocol is past Genesis.")]
+    NotInGenesis,
+
+    #[msg("Genesis has already been started.")]
+    GenesisAlreadyStarted,
+
+    #[msg("At least one keeper must be registered before Genesis can start.")]
+    NoKeepers,
+
+    #[msg("A mining window is already open.")]
+    WindowAlreadyOpen,
+
+    #[msg("Too early to open the next window (Genesis countdown or chapter meditation still running).")]
+    NextWindowNotYetDue,
+
+    #[msg("This window's 3-hour duration has not yet elapsed.")]
+    WindowStillOpen,
+
+    #[msg("This window is not open.")]
+    WindowNotOpen,
+
+    #[msg("The reported transaction did not land while this window was open.")]
+    FactOutsideWindow,
 }

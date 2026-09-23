@@ -442,7 +442,7 @@ BLESSING_COST = 0.1  # SOL per wallet (fixed, immutable)
 
 ### Slot Availability
 
-Slots decrease as chapters progress:
+Slots are opened **per mining window** (one window per character), and the number per window decreases as chapters progress. Unused slots in a window are gone forever; no blessings during meditation:
 
 ```python
 def get_slots_available():
@@ -451,10 +451,10 @@ def get_slots_available():
     chapter = state.get_current_chapter_number()
     return max(1, 82 - chapter)
 
-# Chapter 1: 81 slots available
-# Chapter 10: 72 slots available
-# Chapter 40: 42 slots available
-# Chapter 81: 1 slot available
+# Each window in Chapter 1: 81 slots available
+# Each window in Chapter 10: 72 slots available
+# Each window in Chapter 40: 42 slots available
+# Each window in Chapter 81: 1 slot available
 ```
 
 **This is now the protocol's sole scarcity/urgency mechanism.** With rewards flat across all characters, shrinking blessing-slot availability is what makes earlier participation more valuable — not a bigger payout. New wallets should understand that blessing early secures a *place* in the mining pool while slots remain plentiful, not a larger *share* of rewards.
@@ -465,8 +465,8 @@ def get_slots_available():
 MAX_BLESSED_SLOTS = 215_859
 
 # Calculation:
-# Sum of slots per chapter (81 + 80 + 79 + ... + 1)
-# = 81 × 82 / 2 × (average per window) ≈ 215,859
+# Sum over chapters of (characters in chapter × slots per window in that chapter)
+# = Σ chapter_length[c] × (82 − c), c = 1..81  = 215,859 exactly
 ```
 
 ### Blessing Fund Flow

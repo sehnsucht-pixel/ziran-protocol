@@ -142,8 +142,10 @@ cp keys/*.json target/deploy/
 ### 3.3 Run the local validator + tests
 
 ```bash
-anchor test
+anchor test -- --features test-timing
 ```
+
+**Always include `-- --features test-timing` for tests.** It builds the programs with short durations (60-second windows, 30-second meditation, 8-second Genesis countdown) so a full window lifecycle runs in about a minute instead of 3 hours. Plain `anchor test` builds real production timing, and the first test fails on purpose with a message telling you to add the flag. **Never deploy a `test-timing` build** — for devnet/mainnet, run plain `anchor build` (the deployed program records its durations on-chain in `ProtocolConfig`, so a wrong build would be publicly visible).
 
 This spins up a fresh `solana-test-validator`, deploys all six programs to it, runs everything in `tests/*.ts`, and tears the validator down when done. This is "tier 1" from ARCHITECTURE.md §6 — where ~90% of iteration should happen, free and unlimited.
 

@@ -12,6 +12,11 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 ## Status
 
-`tao-mining`'s win/loss engine works and is tested end to end against a local validator (`anchor test`, 4 passing): initialize, bless_wallet, open_window, submit_fact, resolve_outcome, checking each mining attempt against the real Tao Te Ching character sequence (`data/chapters.json` → `character_hex_table.rs`) at the correct 1/16 odds (ARCHITECTURE.md §1.3). The test sends an ordinary transaction from a blessed wallet (passive mining), reaches 2-of-3 keeper consensus, waits out the 32-slot resolution delay, and independently re-derives the on-chain outcome from the SlotHashes sysvar. It also checks every guard: bad fact seed, non-keeper, duplicate vote, resolving before consensus / before the delay / twice, unblessed wallets, and transactions sent before a wallet was blessed. Skipped-slot handling in `resolve_outcome` is covered by Rust unit tests (`cargo test -p tao-mining --lib`).
+`tao-mining`'s win/loss engine and window lifecycle work and are tested end to end against a local validator (`anchor test -- --features test-timing`, 6 passing; the flag shortens 3-hour windows to 60 seconds for testing — see docs/WALKTHROUGHS.md §3.3):
 
-**Not yet implemented** (tracked in ARCHITECTURE.md §5/§7): blessing SOL collection + per-chapter slot decay, the window-level reward-distribution instruction (`finalize_window`) + SPL token mint, the maturation/acceleration formula, and window/meditation timing enforcement.
+- **Window lifecycle (§1.8):** `start_genesis` → countdown → `open_window` → window duration → `close_window` reveals the character → next window (after a 12h meditation at chapter ends). Keeper-driven, on-chain timestamps.
+- **Win/loss engine (§1.3):** a blessed wallet's ordinary transaction (passive mining) → 2-of-3 keeper consensus → 32-slot resolution delay → on-chain outcome against the real Tao Te Ching character sequence at 1/16 odds, independently re-derived off-chain by the test from the SlotHashes sysvar.
+- **Guards, all tested:** bad fact seed, non-keeper, duplicate vote, resolving before consensus / before the delay / twice, unblessed wallets, transactions sent before blessing, transactions outside the window's open period, windows opening during countdown / overlapping / closing early.
+- **Rust unit tests** (`cargo test -p tao-mining --lib`): skipped-slot handling in `resolve_outcome`, and the chapter-boundary/meditation rule across all 5,288 characters.
+
+**Not yet implemented** (tracked in ARCHITECTURE.md §5/§7), in build order: blessing economics (0.1 SOL + per-window slot limit), maturation & acceleration, then `finalize_window` + automatic payouts + the TAO SPL mint.

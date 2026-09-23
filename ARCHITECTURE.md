@@ -99,11 +99,16 @@ match        = your_guess == expected_hex              # exactly 1/16 (6.25%) od
 ### 1.5 Blessing economics
 
 - Cost: **0.1 SOL, immutable**, one-time per wallet, permanent. 100% of blessing SOL → AMM liquidity (60% to TAO/SOL pool, 40% converted into the TAO/USDC pool) — not to any team, not to treasury operations.
-- **Slot availability decays per chapter**, and — now that reward is flat (§1.1) — this is the protocol's *sole* scarcity/urgency mechanism (blessing early secures a *place*, not a bigger *share*):
+- **Slot availability is per window (per character) and decays by chapter**, and — now that reward is flat (§1.1) — this is the protocol's *sole* scarcity/urgency mechanism (blessing early secures a *place*, not a bigger *share*):
   ```
-  slots_available(chapter) = max(1, 82 - chapter)   # chapter 1 → 81 slots, chapter 81 → 1 slot
+  slots_available(window) = max(1, 82 - chapter_of(window))   # every window in chapter 1 → 81 new slots; every window in chapter 81 → 1
   ```
-- Hard cap across the protocol's lifetime: **215,859** max blessed wallets (sum of the per-chapter series).
+- Hard cap across the protocol's lifetime: **215,859** max blessed wallets = Σ over chapters of `chapter_length × (82 − chapter)`, verified exactly against `data/chapters.json` (2026-09-22). (The Tokenomics doc's old "81 + 80 + … + 1" comment was wrong — that sums to only 3,321.)
+- **Unused slots in a window are gone forever** — they do not carry over. This is what makes the scarcity exact. (the dev, 2026-09-22 — "always part of the design".)
+- **No blessings during meditation**, just as there is no mining (the dev, 2026-09-22).
+- **The wallet being blessed signs and pays for itself.** Permissionless, open-source, no KYC; the protocol never custodies anyone's funds (the dev, 2026-09-22).
+- **Where blessing SOL lands:** by deployment, the SOL goes straight into the protocol's own AMM pools (`tao-amm`, SOL and USDC pairs per the docs). Until `tao-amm` is built, a temporary program-owned vault PDA holds it, with no withdrawal path except into the AMM. **Build-list item:** replace the vault with direct AMM deposit when `tao-amm` lands (§7).
+- **The 40% TAO/USDC share** is the protocol making a trade (SOL → USDC) to fund itself — the dev does not consider that a violation of "no external dependencies". Mechanism to be designed with `tao-amm` (build order step 4).
 - **Not yet implemented in `tao-mining`:** `bless_wallet` currently enforces only the global 215,859 cap: it does not collect the 0.1 SOL payment, and does not enforce the per-chapter decaying slot limit (it would need to know the current chapter, derived from `characters_revealed` via `CHAPTER_LENGTHS` in `character_hex_table.rs`, which the mapping now supports). Both are open items (§7) — the SOL transfer in particular has nowhere correct to land yet since `tao-treasury`/`tao-amm` are still stubs (build order steps 4).
 
 ### 1.6 Reward distribution (per character, once a window resolves)
@@ -127,6 +132,12 @@ Character Reward (100%)
 
 Every payout (hash/participation/lottery) is then scaled by the receiving wallet's **maturation** (§1.7) — the matured portion goes to the wallet, the unmatured remainder goes to treasury.
 
+**Decisions (the dev, 2026-09-22):**
+- **Payouts are automatic** — keepers crank a permissionless per-wallet payout instruction; nobody ever has to "claim". (Scales to any number of participants: running per-window tallies as facts resolve, `finalize_window` locks the rates, payouts go out in batches.)
+- **Lottery: one entry per wallet** (all participants, hash winners included), drawn from the hash of a slot *after* the window closes — unpredictable, same anti-grinding principle as §1.3.
+- **TAO token: classic SPL Token program** (not Token-2022), **9 decimals** (Solana standard). Mint authority is a `tao-mining` PDA only; the code enforces the 100M cap exactly (rounding dust → treasury, final character's payout adjusted so total supply is exactly 100,000,000 TAO); mint authority is destroyed permanently after character 5,288.
+- **Late facts:** a short grace period after a window closes lets its last facts resolve; after that, finalization runs and further facts for that window are rejected.
+
 **Not yet implemented in `tao-mining`:** none of this distribution logic exists yet. It requires (a) a `finalize_window` instruction that aggregates every fact belonging to a window once it closes, (b) an actual TAO SPL token mint + wallet token accounts to pay into, and (c) reading each winning/participating wallet's maturation. This is meaningfully more work than the win/loss engine that exists today and is the natural next slice after tao-mining's current skeleton gets a real `anchor test` run (see README "Status").
 
 ### 1.7 Maturation & acceleration
@@ -137,6 +148,7 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 
 - Starts at 50%, reaches 100% at day 70 (natural, no acceleration).
 - Acceleration: up to **8** purchases, each **+5%** maturation instantly, **3-day (24-window) cooldown** between purchases, cost **doubles each time starting at 0.01 SOL** (0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL; 2.55 SOL cumulative for all 8). Fastest possible full maturation via acceleration alone: 21 days (7 cooldowns × 3 days).
+- **Decisions (the dev, 2026-09-22):** rate is exactly 50%⁄70 days (the docs' rounded 0.714%/day would only reach 99.98% at day 70); all maturation/acceleration time is measured from on-chain timestamps to the second (`BlessingRecord` stores the blessing timestamp); **maturation can never exceed 100%** — a boost that would cross 100% is capped there, and a boost on an already-100% wallet is rejected; **no cooldown before the first boost**, only between boosts; acceleration SOL goes directly into AMM liquidity (same temporary vault as blessing SOL until `tao-amm` exists).
 - Maturation stays with the *wallet*, not the tokens — if TAO transfers to another wallet, the recipient earns future rewards at *their own* wallet's maturation, not the sender's.
 - `tao-mining`'s `BlessingRecord` already tracks `blessed_at_slot`, `accelerations`, `last_acceleration_slot` — the maturation *formula* and an `accelerate` instruction aren't implemented yet (needed before §1.6's reward distribution can scale payouts correctly).
 
@@ -145,7 +157,12 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 - **Genesis** (~2 years): active mining. One character per **3-hour window**. **12-hour meditation** (4 windows) between chapters — mining paused, chapter-transition burns (Eternal Journey only, see below) execute at the boundary.
 - Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown.
 - **Eternal Journey** (forever, after all 5,288 characters revealed): no new TAO minted; mining becomes ceremonial (characters cycle); automatic burns execute per chapter transition (up to 90M TAO burned, floor 10M); protocol runs indefinitely on AMM fees alone.
-- None of window-duration enforcement, meditation-period gating, or phase transitions are implemented in `tao-mining` yet — `open_window` currently only checks that characters remain and snapshots the target character (§1.3); it doesn't yet check that the prior window's 3-hour duration elapsed or that a meditation period isn't active.
+- **Decisions (the dev, 2026-09-22):**
+  - **Keepers drive the clock:** the keepers on duty for a window close it; the keepers next in rotation open the next window (early on, likely the same keepers). Until `tao-keeper` rotation exists (step 3), any registered keeper may open/close. *Open question for step 3:* a liveness fallback (e.g. any registered keeper may act once a window is overdue by some delay) so the protocol can't stall if the on-duty keepers vanish.
+  - **Time source:** Solana's on-chain clock timestamp (to the second), not slot counts.
+  - **Genesis countdown:** built now, gated on the (temporary) keeper list; the "≥1 indexer" requirement is added in step 3.
+- **Window lifecycle (as built):** window *i* mines character *i*. `start_genesis` → 24h countdown → `open_window` → 3h → `close_window`, which reveals the character (`characters_revealed += 1`) and, if it was the last character of its chapter, starts the 12h meditation before the next `open_window` is allowed. Reward settlement (`finalize_window`, §1.6) happens after close and does not block the next window from opening.
+- **Which transactions count for a window:** `submit_fact` only accepts transactions that landed strictly after the slot the window opened in, and strictly before the slot it closed in (same-slot ordering can't be determined, so it's excluded — the same rule as blessing-before-transaction). A keeper can't report an old transaction into a new window.
 
 ### 1.9 Operator economics (keepers & indexers)
 
@@ -250,7 +267,7 @@ tao-protocol/
 Sequenced so the core mechanism can be reviewed before everything else is built on top of it:
 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
-2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator; **not yet built**: blessing SOL collection + per-chapter slot decay (§1.5), the `finalize_window` reward-distribution instruction + SPL token mint (§1.6), the maturation formula + `accelerate` instruction (§1.7), window-duration/meditation-period enforcement (§1.8). Those four are the rest of step 2 before moving to step 3.
+2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator; **not yet built**: blessing SOL collection + per-chapter slot decay (§1.5), the `finalize_window` reward-distribution instruction + SPL token mint (§1.6), the maturation formula + `accelerate` instruction (§1.7). Those remaining pieces are the rest of step 2 before moving to step 3.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`.
 4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**.
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
@@ -279,7 +296,10 @@ Three-tier ladder:
 - [x] AMM fee floor (§1.4) — resolved: **0.15%**, not 0.10%. All four `-v2.md` docs corrected to read 0.15%–0.50% wherever they stated the AMM fee floor/range; their unrelated indexer-stake 0.10% mentions were left as-is.
 - [x] `anchor test` runs the win/loss engine end to end (2026-09-22); test runner switched from yarn to npm.
 - [x] Skipped resolution slots (use first produced slot at/after target) and on-chain blessing verification in `submit_fact` — both decided by the dev and implemented 2026-09-22.
-- [ ] `tao-mining` step 2 isn't fully done — four pieces remain, listed in §5's step-2 entry: blessing SOL collection + per-chapter slot decay, `finalize_window` + reward distribution + SPL token mint, maturation formula + `accelerate`, window/meditation timing enforcement.
+- [ ] **Build-list:** replace the temporary blessing/acceleration SOL vault with direct deposit into `tao-amm`'s pools once `tao-amm` exists (§1.5).
+- [ ] **Step 3 decision:** keeper-rotation liveness fallback (§1.8).
+- [x] Window timing & chapters (step 2a): `start_genesis`, `open_window`/`close_window`, countdown, meditation, window-bounded facts — 2026-09-22.
+- [ ] `tao-mining` step 2 isn't fully done — three pieces remain, in order (§5): blessing economics (0.1 SOL + per-window slot limit), maturation formula + `accelerate`, `finalize_window` + automatic payouts + TAO SPL mint.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.
 - [ ] Old repo (`sehnsucht-pixel/tao-protocol`) can be deleted once `chapters.json` is confirmed carried forward (done, see above).

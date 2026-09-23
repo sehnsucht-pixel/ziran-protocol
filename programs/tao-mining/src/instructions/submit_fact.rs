@@ -4,7 +4,7 @@ use solana_sha256_hasher::hash;
 
 use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
 use crate::errors::MiningError;
-use crate::state::{BlessingRecord, MiningFact, MiningWindow, ProtocolConfig};
+use crate::state::{BlessingRecord, MiningFact, MiningWindow, ProtocolConfig, WindowStatus};
 
 /// Keepers vote on the *fact* `(wallet, signature, landing_slot)` only.
 ///
@@ -88,6 +88,22 @@ pub fn submit_fact_handler(
     require!(
         hash(&tx_signature).to_bytes() == fact_seed,
         MiningError::InvalidFactSeed
+    );
+
+    // Only transactions that landed while this window was open count: strictly after
+    // the slot it opened in, and - once closed - strictly before the slot it closed
+    // in (same-slot ordering can't be determined, so it's excluded). This stops a
+    // keeper from reporting an old transaction into a new window. A landing slot in
+    // the future is impossible and rejected too. ARCHITECTURE.md §1.8.
+    let window = &ctx.accounts.window;
+    let current_slot = Clock::get()?.slot;
+    let before_close = match window.status {
+        WindowStatus::Open => landing_slot <= current_slot,
+        WindowStatus::Closed => landing_slot < window.closed_at_slot,
+    };
+    require!(
+        landing_slot > window.opened_at_slot && before_close,
+        MiningError::FactOutsideWindow
     );
 
     // The wallet must have been blessed before the reported transaction landed -

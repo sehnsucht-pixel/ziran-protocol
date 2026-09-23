@@ -16,6 +16,7 @@ pub mod constants;
 pub mod errors;
 pub mod instructions;
 pub mod state;
+pub mod timing;
 
 use instructions::*;
 
@@ -38,8 +39,19 @@ pub mod tao_mining {
         instructions::bless_wallet_handler(ctx)
     }
 
+    /// Pre-Genesis -> Genesis: starts the 24h countdown. Keeper-triggered.
+    pub fn start_genesis(ctx: Context<StartGenesis>) -> Result<()> {
+        instructions::start_genesis_handler(ctx)
+    }
+
+    /// Keeper-triggered; see ARCHITECTURE.md §1.8.
     pub fn open_window(ctx: Context<OpenWindow>) -> Result<()> {
         instructions::open_window_handler(ctx)
+    }
+
+    /// Keeper-triggered once the window's 3 hours are up; reveals its character.
+    pub fn close_window(ctx: Context<CloseWindow>) -> Result<()> {
+        instructions::close_window_handler(ctx)
     }
 
     /// Keepers report the fact `(wallet, signature, landing_slot)` only - never a

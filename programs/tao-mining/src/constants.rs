@@ -47,3 +47,32 @@ pub const KEEPER_CONSENSUS_DENOMINATOR: u64 = 3;
 /// this allowlist should be replaced with a CPI read of that program's registry
 /// (rotation size governable 3-11 per ARCHITECTURE.md §2) rather than living here.
 pub const MAX_KEEPERS: usize = 11;
+
+// ---------------------------------------------------------------------------------
+// Window timing (ARCHITECTURE.md §1.8). All durations are in seconds, measured
+// against Solana's on-chain clock timestamp (Clock::unix_timestamp), not slots.
+//
+// The `test-timing` cargo feature swaps in short durations so the local-validator
+// test suite can run whole windows in about a minute instead of 3 hours. It exists
+// ONLY for `anchor test -- --features test-timing`. A build with it must never be
+// deployed to devnet or mainnet: `initialize` logs a loud warning and records the
+// durations it was built with in ProtocolConfig, so any deployment's timing is
+// publicly visible on-chain.
+// ---------------------------------------------------------------------------------
+
+/// One mining window per character: 3 hours.
+#[cfg(not(feature = "test-timing"))]
+pub const WINDOW_DURATION_SECS: i64 = 3 * 60 * 60;
+/// Meditation between chapters: 12 hours (4 windows), no mining and no blessing.
+#[cfg(not(feature = "test-timing"))]
+pub const MEDITATION_DURATION_SECS: i64 = 12 * 60 * 60;
+/// Pre-Genesis -> Genesis countdown: 8 windows (24 hours).
+#[cfg(not(feature = "test-timing"))]
+pub const GENESIS_COUNTDOWN_SECS: i64 = 8 * WINDOW_DURATION_SECS;
+
+#[cfg(feature = "test-timing")]
+pub const WINDOW_DURATION_SECS: i64 = 60;
+#[cfg(feature = "test-timing")]
+pub const MEDITATION_DURATION_SECS: i64 = 30;
+#[cfg(feature = "test-timing")]
+pub const GENESIS_COUNTDOWN_SECS: i64 = 8;

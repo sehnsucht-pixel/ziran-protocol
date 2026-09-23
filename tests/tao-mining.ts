@@ -1,14 +1,22 @@
 // Integration tests for tao-mining, run against solana-test-validator via
 // `anchor test` (see docs/WALKTHROUGHS.md).
 //
-// Covers the win/loss engine end to end, the way it will run for real:
+// MUST be run with short test timings (3-hour windows are 60 seconds):
+//   anchor test -- --features test-timing
+//
+// Covers, the way it will run for real:
 //   initialize -> register_keeper (x3, dev-only stub) -> bless_wallet ->
-//   open_window -> the blessed wallet sends an ORDINARY transaction (passive
-//   mining, ARCHITECTURE.md §1.2 - there is no mine() instruction) ->
+//   start_genesis -> countdown -> open_window (window 0 = character 0) ->
+//   the blessed wallet sends an ORDINARY transaction (passive mining,
+//   ARCHITECTURE.md §1.2 - there is no mine() instruction) ->
 //   submit_fact (2 of 3 keepers, reaching 2/3 consensus) ->
-//   wait out RESOLUTION_DELAY_SLOTS -> resolve_outcome
-// plus the guards: facts about unblessed wallets, or about transactions sent
-// before a wallet was blessed, are refused on-chain.
+//   wait out RESOLUTION_DELAY_SLOTS -> resolve_outcome ->
+//   window duration elapses -> close_window (character revealed) -> next window
+// plus the guards: facts about unblessed wallets, about transactions sent before a
+// wallet was blessed, or about transactions outside the window's open period are
+// refused on-chain; windows can't open during the countdown, overlap, or close
+// early. (The chapter-end meditation rule is covered by Rust unit tests in
+// timing.rs - chapter 1 alone is 59 windows.)
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
 // and data/chapters.json, so the test proves the on-chain result is the correct
@@ -66,6 +74,19 @@ async function readSlotHash(conn: Connection, slot: number): Promise<Buffer> {
   throw new Error(`slot ${slot} not present in SlotHashes`);
 }
 
+/** On-chain clock time (the same clock Clock::unix_timestamp reads). */
+async function chainTime(conn: Connection): Promise<number> {
+  const t = await conn.getBlockTime(await conn.getSlot("confirmed"));
+  if (t === null) throw new Error("no block time");
+  return t;
+}
+
+async function waitForChainTime(conn: Connection, ts: number): Promise<void> {
+  while ((await chainTime(conn)) < ts) {
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
 async function waitForSlotAbove(conn: Connection, slot: number): Promise<void> {
   while ((await conn.getSlot("confirmed")) <= slot) {
     await new Promise((r) => setTimeout(r, 200));
@@ -101,8 +122,50 @@ describe("tao-mining", () => {
   // Shared across tests: the keeper set and the blessed wallet that mines.
   const keepers = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
   const wallet = Keypair.generate();
-  let windowIndex: BN; // the window opened by the win/loss engine test
+  let windowIndex: BN; // window 0, where the mining tests run
   let windowPda: PublicKey;
+  // A transaction the blessed wallet sends before window 0 opens.
+  let earlyTx: { sigBytes: Buffer; landingSlot: number };
+  // A fact with one keeper vote that landed inside window 0; voted on again after close.
+  let pendingFact: { wallet: PublicKey; sigBytes: Buffer; landingSlot: number };
+
+  const windowPdaFor = (index: BN | number) =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("window"), u64Le(index)],
+      program.programId
+    )[0];
+
+  function openWindow(keeper: Keypair, index: BN | number) {
+    return program.methods
+      .openWindow()
+      .accounts({
+        payer: provider.wallet.publicKey,
+        keeper: keeper.publicKey,
+        config: configPda,
+        window: windowPdaFor(index),
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([keeper])
+      .rpc();
+  }
+
+  function closeWindow(keeper: Keypair, index: BN | number) {
+    return program.methods
+      .closeWindow()
+      .accounts({ keeper: keeper.publicKey, config: configPda, window: windowPdaFor(index) })
+      .signers([keeper])
+      .rpc();
+  }
+
+  function startGenesis(keeper: Keypair) {
+    return program.methods
+      .startGenesis()
+      .accounts({ keeper: keeper.publicKey, config: configPda })
+      .signers([keeper])
+      .rpc();
+  }
+
+  const fetchConfig = () => program.account.protocolConfig.fetch(configPda);
 
   /** Fund `kp` and have it send an ordinary 1-lamport transfer to itself - a
    *  passive mining attempt. Returns what an indexer would observe. */
@@ -197,9 +260,18 @@ describe("tao-mining", () => {
       })
       .rpc();
 
-    const config = await program.account.protocolConfig.fetch(configPda);
+    const config = await fetchConfig();
     assert.equal(config.charactersRevealed, 0);
     assert.equal(config.blessedWalletCount, 0);
+    assert.property(config.phase, "preGenesis");
+    assert.isFalse(config.windowOpen);
+    // The durations the program was built with are public on-chain. This suite
+    // needs the short test ones.
+    assert.isAtMost(
+      config.windowDurationSecs.toNumber(),
+      120,
+      "production timing build - run: anchor test -- --features test-timing"
+    );
   });
 
   it("registers keepers (dev-only stub) and blesses a wallet", async () => {
@@ -226,28 +298,55 @@ describe("tao-mining", () => {
     assert.equal(config.blessedWalletCount, 1);
   });
 
-  it("win/loss engine: open_window -> passive tx -> submit_fact -> resolve_outcome", async () => {
-    // --- open_window -----------------------------------------------------------
-    const cfgBefore = await program.account.protocolConfig.fetch(configPda);
-    windowIndex = new BN(cfgBefore.nextWindowIndex.toString());
-    [windowPda] = PublicKey.findProgramAddressSync(
-      [Buffer.from("window"), u64Le(windowIndex)],
-      program.programId
-    );
+  it("genesis: countdown gates the first window; windows can't overlap", async () => {
+    // A transaction the blessed wallet sends before any window exists.
+    earlyTx = await sendOrdinaryTx(wallet);
 
-    await program.methods
-      .openWindow()
-      .accounts({
-        payer: provider.wallet.publicKey,
-        config: configPda,
-        window: windowPda,
-        systemProgram: SystemProgram.programId,
-      })
-      .rpc();
+    await expectAnchorError(() => openWindow(keepers[0], 0), "NotInGenesis");
+    await expectAnchorError(() => startGenesis(Keypair.generate()), "NotAKeeper");
+
+    await startGenesis(keepers[0]);
+    let config = await fetchConfig();
+    assert.property(config.phase, "genesis");
+    const startsAt = config.genesisStartsAt.toNumber();
+    assert.equal(config.nextWindowEarliestAt.toNumber(), startsAt);
+    await expectAnchorError(() => startGenesis(keepers[0]), "GenesisAlreadyStarted");
+
+    // Countdown still running.
+    if ((await chainTime(conn)) < startsAt - 1) {
+      await expectAnchorError(() => openWindow(keepers[0], 0), "NextWindowNotYetDue");
+    }
+    await waitForChainTime(conn, startsAt);
+
+    await expectAnchorError(() => openWindow(Keypair.generate(), 0), "NotAKeeper");
+    await openWindow(keepers[0], 0);
+    windowIndex = new BN(0);
+    windowPda = windowPdaFor(0);
 
     const win = await program.account.miningWindow.fetch(windowPda);
-    assert.equal(win.windowIndex.toString(), windowIndex.toString());
-    assert.equal(win.targetCharacterIndex, cfgBefore.charactersRevealed);
+    assert.equal(win.windowIndex.toNumber(), 0);
+    assert.equal(win.targetCharacterIndex, 0);
+    assert.equal(win.chapter, 1);
+    assert.property(win.status, "open");
+    config = await fetchConfig();
+    assert.equal(
+      win.closesAt.toNumber() - win.openedAt.toNumber(),
+      config.windowDurationSecs.toNumber()
+    );
+    assert.isTrue(config.windowOpen);
+
+    // Only one window at a time.
+    await expectAnchorError(() => openWindow(keepers[0], 1), "WindowAlreadyOpen");
+
+    // The transaction from before the window opened doesn't count for it.
+    await expectAnchorError(
+      () => submitFact(keepers[0], wallet.publicKey, earlyTx.sigBytes, earlyTx.landingSlot),
+      "FactOutsideWindow"
+    );
+  });
+
+  it("win/loss engine: passive tx -> submit_fact -> resolve_outcome", async () => {
+    const win = await program.account.miningWindow.fetch(windowPda);
 
     // --- the blessed wallet transacts normally (passive mining) ----------------
     // A plain 1-lamport transfer to itself. Nothing TAO-specific is called.
@@ -348,5 +447,53 @@ describe("tao-mining", () => {
       factPdaFor(windowIndex, sha256(next.sigBytes))
     );
     assert.isTrue(fact.wallet.equals(late.publicKey));
+    pendingFact = { wallet: late.publicKey, ...next };
+  });
+
+  it("close_window: after the window's duration, reveals the character; next window opens", async () => {
+    const win = await program.account.miningWindow.fetch(windowPda);
+    const closesAt = win.closesAt.toNumber();
+
+    if ((await chainTime(conn)) < closesAt - 1) {
+      await expectAnchorError(() => closeWindow(keepers[1], 0), "WindowStillOpen");
+    }
+    await waitForChainTime(conn, closesAt);
+
+    await expectAnchorError(() => closeWindow(Keypair.generate(), 0), "NotAKeeper");
+    await closeWindow(keepers[1], 0);
+
+    const closed = await program.account.miningWindow.fetch(windowPda);
+    assert.property(closed.status, "closed");
+    assert.isAbove(closed.closedAtSlot.toNumber(), closed.openedAtSlot.toNumber());
+    let config = await fetchConfig();
+    assert.equal(config.charactersRevealed, 1);
+    assert.isFalse(config.windowOpen);
+    // Character 0 isn't the end of chapter 1: no meditation, next window may open now.
+    assert.equal(config.nextWindowEarliestAt.toNumber(), closed.closedAt.toNumber());
+    await expectAnchorError(() => closeWindow(keepers[1], 0), "WindowNotOpen");
+
+    // Facts that landed while the window was open are still accepted after close
+    // (keepers report with a lag)...
+    await submitFact(keepers[1], pendingFact.wallet, pendingFact.sigBytes, pendingFact.landingSlot);
+    const fact = await program.account.miningFact.fetch(
+      factPdaFor(windowIndex, sha256(pendingFact.sigBytes))
+    );
+    assert.isTrue(fact.consensusFinalized);
+
+    // ...but a transaction that landed after close doesn't count for this window.
+    const after = await sendOrdinaryTx(wallet);
+    await expectAnchorError(
+      () => submitFact(keepers[0], wallet.publicKey, after.sigBytes, after.landingSlot),
+      "FactOutsideWindow"
+    );
+
+    // The next window (character 1) opens right away, by a different keeper.
+    await openWindow(keepers[2], 1);
+    const next = await program.account.miningWindow.fetch(windowPdaFor(1));
+    assert.equal(next.targetCharacterIndex, 1);
+    assert.equal(next.chapter, 1);
+    config = await fetchConfig();
+    assert.isTrue(config.windowOpen);
+    assert.equal(config.nextWindowIndex.toNumber(), 2);
   });
 });

@@ -1,8 +1,10 @@
 pub mod bless_wallet;
+pub mod close_window;
 pub mod initialize;
 pub mod open_window;
 pub mod register_keeper;
 pub mod resolve_outcome;
+pub mod start_genesis;
 pub mod submit_fact;
 
 // Anchor's #[derive(Accounts)] macro emits a sibling `__client_accounts_*` module
@@ -12,8 +14,10 @@ pub mod submit_fact;
 // Each module's handler fn is named uniquely (`bless_wallet_handler`, etc., not a
 // shared `handler`) specifically so this glob doesn't produce name collisions.
 pub use bless_wallet::*;
+pub use close_window::*;
 pub use initialize::*;
 pub use open_window::*;
 pub use register_keeper::*;
 pub use resolve_outcome::*;
+pub use start_genesis::*;
 pub use submit_fact::*;
