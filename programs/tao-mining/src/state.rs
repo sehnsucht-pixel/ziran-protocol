@@ -39,6 +39,8 @@ pub struct ProtocolConfig {
     /// Total blessing SOL (lamports) paid into the liquidity vault. Public running
     /// total; the vault's own balance is the authoritative figure.
     pub blessing_lamports_collected: u64,
+    /// Total acceleration SOL (lamports) paid into the same liquidity vault.
+    pub acceleration_lamports_collected: u64,
 
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
@@ -77,9 +79,11 @@ pub struct BlessingRecord {
     pub blessed_at: i64,
     /// The window whose blessing slot this wallet took.
     pub blessed_in_window: u64,
-    /// Number of acceleration purchases applied (0..=8 per ARCHITECTURE.md §2).
+    /// Number of acceleration purchases applied (0..=8, ARCHITECTURE.md §1.7).
     pub accelerations: u8,
-    pub last_acceleration_slot: u64,
+    /// Timestamp of the most recent acceleration (0 if none) - the 3-day cooldown
+    /// runs from here.
+    pub last_acceleration_at: i64,
     pub bump: u8,
 }
 

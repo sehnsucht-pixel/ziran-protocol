@@ -17,7 +17,10 @@
 // refused on-chain; windows can't open during the countdown, overlap, or close
 // early. Blessing (step 2b): the wallet signs and pays exactly 0.1 SOL into the
 // liquidity vault, only while a window is open, up to the window's 82 - chapter
-// slots. (The chapter-end meditation rule is covered by Rust unit tests in
+// slots. Acceleration (step 2c): the wallet pays 0.01 SOL doubling each time into
+// the same vault, no cooldown before the first, cooldown after, refused at 100%.
+// (Under test-timing, maturation takes 30 s instead of 70 days and the cooldown is
+// 4 s instead of 3 days; the production values are unit-tested in maturation.rs.) (The chapter-end meditation rule is covered by Rust unit tests in
 // timing.rs - chapter 1 alone is 59 windows.)
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
@@ -130,6 +133,8 @@ describe("tao-mining", () => {
   let earlyTx: { sigBytes: Buffer; landingSlot: number };
   // A fact with one keeper vote that landed inside window 0; voted on again after close.
   let pendingFact: { wallet: PublicKey; sigBytes: Buffer; landingSlot: number };
+  // Wallets blessed moments ago in window 1 (by the blessing-slots test).
+  let freshlyBlessed: Keypair[] = [];
 
   const windowPdaFor = (index: BN | number) =>
     PublicKey.findProgramAddressSync(
@@ -572,6 +577,7 @@ describe("tao-mining", () => {
 
     // The first 81 bless (concurrently - order doesn't matter), filling the window.
     await Promise.all(crowd.slice(0, 81).map((kp) => bless(kp, 1)));
+    freshlyBlessed = crowd.slice(0, 81);
     const full = await program.account.miningWindow.fetch(windowPdaFor(1));
     assert.equal(full.blessingsUsed, 81);
 
@@ -584,6 +590,65 @@ describe("tao-mining", () => {
     assert.equal(
       after.blessingLamportsCollected.toNumber() - before.blessingLamportsCollected.toNumber(),
       81 * BLESSING_COST
+    );
+  });
+
+  it("accelerate: 0.01 SOL doubling, no wait for the first, cooldown after, refused at 100%", async () => {
+    function accelerate(kp: Keypair, recordOwner: PublicKey = kp.publicKey) {
+      return program.methods
+        .accelerate()
+        .accounts({
+          wallet: kp.publicKey,
+          config: configPda,
+          blessingRecord: blessingPdaFor(recordOwner),
+          liquidityVault: vaultPda,
+          systemProgram: SystemProgram.programId,
+        })
+        .signers([kp])
+        .rpc();
+    }
+
+    // Not blessed: nothing to accelerate.
+    const stranger = Keypair.generate();
+    await fundAll([stranger], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => accelerate(stranger), "AccountNotInitialized");
+
+    // `wallet` was blessed in window 0, more than a (test-timing) maturation period
+    // ago: it's at 100%, so the protocol refuses to take its SOL.
+    await expectAnchorError(() => accelerate(wallet), "AlreadyFullyMatured");
+
+    const kp = freshlyBlessed[0];
+    const vault0 = await vaultBalance();
+    const cfg0 = await fetchConfig();
+
+    // First acceleration: immediately, 0.01 SOL.
+    await accelerate(kp);
+    let rec = await program.account.blessingRecord.fetch(blessingPdaFor(kp.publicKey));
+    assert.equal(rec.accelerations, 1);
+    assert.equal((await vaultBalance()) - vault0, 10_000_000);
+
+    // Second one right away: cooldown.
+    await expectAnchorError(() => accelerate(kp), "AccelerationCooldown");
+
+    // A wallet can only accelerate its own blessing.
+    await expectAnchorError(() => accelerate(freshlyBlessed[1], kp.publicKey), "ConstraintSeeds");
+
+    // After the cooldown: second acceleration costs double, 0.02 SOL.
+    await waitForChainTime(conn, rec.lastAccelerationAt.toNumber() + 4);
+    await accelerate(kp);
+    rec = await program.account.blessingRecord.fetch(blessingPdaFor(kp.publicKey));
+    assert.equal(rec.accelerations, 2);
+    assert.equal((await vaultBalance()) - vault0, 30_000_000);
+
+    const cfg1 = await fetchConfig();
+    assert.equal(
+      cfg1.accelerationLamportsCollected.toNumber() - cfg0.accelerationLamportsCollected.toNumber(),
+      30_000_000
+    );
+    // Blessing money and acceleration money are tracked separately.
+    assert.equal(
+      cfg1.blessingLamportsCollected.toNumber(),
+      cfg0.blessingLamportsCollected.toNumber()
     );
   });
 });

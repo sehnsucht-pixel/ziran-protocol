@@ -1,0 +1,88 @@
+use anchor_lang::prelude::*;
+use anchor_lang::system_program;
+
+use crate::errors::MiningError;
+use crate::maturation::{acceleration_cost, maturation, AccelerationRefusal};
+use crate::state::{BlessingRecord, ProtocolConfig};
+
+/// A blessed wallet buys +5% maturation instantly (ARCHITECTURE.md §1.7).
+///
+/// - The wallet itself signs and pays: 0.01 SOL for the first acceleration, doubling
+///   each time (up to 8; 2.55 SOL for all of them).
+/// - No wait before the first; 3 days between each one after.
+/// - Refused once the wallet is at 100%. A boost that would cross 100% is allowed
+///   and simply capped there (maturation never exceeds 100%).
+/// - The SOL goes to the same liquidity vault as blessing SOL - the protocol's
+///   grassroots bootstrap liquidity (TEMPORARY vault until tao-amm exists).
+///
+/// Allowed at any time once blessed, including between windows and during
+/// meditation: it doesn't take a window slot or touch mining.
+#[derive(Accounts)]
+pub struct Accelerate<'info> {
+    #[account(mut)]
+    pub wallet: Signer<'info>,
+
+    #[account(mut, seeds = [b"config"], bump = config.bump)]
+    pub config: Account<'info, ProtocolConfig>,
+
+    #[account(
+        mut,
+        seeds = [b"blessing", wallet.key().as_ref()],
+        bump = blessing_record.bump,
+    )]
+    pub blessing_record: Account<'info, BlessingRecord>,
+
+    #[account(mut, seeds = [b"liquidity_vault"], bump)]
+    pub liquidity_vault: SystemAccount<'info>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn accelerate_handler(ctx: Context<Accelerate>) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let record = &mut ctx.accounts.blessing_record;
+
+    let cost = acceleration_cost(
+        record.blessed_at,
+        record.accelerations,
+        record.last_acceleration_at,
+        now,
+    )
+    .map_err(|refusal| match refusal {
+        AccelerationRefusal::MaxReached => error!(MiningError::MaxAccelerationsReached),
+        AccelerationRefusal::CooldownActive => error!(MiningError::AccelerationCooldown),
+        AccelerationRefusal::FullyMatured => error!(MiningError::AlreadyFullyMatured),
+    })?;
+
+    system_program::transfer(
+        CpiContext::new(
+            ctx.accounts.system_program.to_account_info(),
+            system_program::Transfer {
+                from: ctx.accounts.wallet.to_account_info(),
+                to: ctx.accounts.liquidity_vault.to_account_info(),
+            },
+        ),
+        cost,
+    )?;
+
+    record.accelerations = record
+        .accelerations
+        .checked_add(1)
+        .ok_or(MiningError::Overflow)?;
+    record.last_acceleration_at = now;
+
+    let config = &mut ctx.accounts.config;
+    config.acceleration_lamports_collected = config
+        .acceleration_lamports_collected
+        .checked_add(cost)
+        .ok_or(MiningError::Overflow)?;
+
+    msg!(
+        "Wallet {} acceleration {}/8 for {} lamports; maturation now {} (1e9 = 100%)",
+        record.wallet,
+        record.accelerations,
+        cost,
+        maturation(record.blessed_at, now, record.accelerations)
+    );
+    Ok(())
+}

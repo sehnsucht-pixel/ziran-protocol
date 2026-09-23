@@ -31,6 +31,7 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.genesis_starts_at = 0;
     config.window_open = false;
     config.blessing_lamports_collected = 0;
+    config.acceleration_lamports_collected = 0;
     config.next_window_earliest_at = 0;
     config.window_duration_secs = WINDOW_DURATION_SECS;
     config.meditation_duration_secs = MEDITATION_DURATION_SECS;

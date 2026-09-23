@@ -82,3 +82,33 @@ pub const WINDOW_DURATION_SECS: i64 = 60;
 pub const MEDITATION_DURATION_SECS: i64 = 30;
 #[cfg(feature = "test-timing")]
 pub const GENESIS_COUNTDOWN_SECS: i64 = 8;
+
+// ---------------------------------------------------------------------------------
+// Maturation & acceleration (ARCHITECTURE.md §1.7).
+// ---------------------------------------------------------------------------------
+
+/// Fixed-point 100% for maturation: 1e9 = 100% (so 1 unit = 0.0000001%). Integer
+/// math only - no floats anywhere in consensus-critical code.
+pub const MATURATION_ONE: u64 = 1_000_000_000;
+/// Every blessed wallet starts at 50%.
+pub const MATURATION_START: u64 = MATURATION_ONE / 2;
+/// Each acceleration adds 5% instantly.
+pub const ACCELERATION_BONUS: u64 = MATURATION_ONE / 20;
+/// At most 8 accelerations per wallet.
+pub const MAX_ACCELERATIONS: u8 = 8;
+/// First acceleration costs 0.01 SOL; each one after costs double the last
+/// (0.01, 0.02, 0.04 ... 1.28 SOL; 2.55 SOL for all 8).
+pub const ACCELERATION_BASE_COST_LAMPORTS: u64 = 10_000_000;
+
+/// Natural maturation: 50% -> 100% linearly over exactly 70 days (the dev, 2026-09-22:
+/// exactly 50%/70 days, not the docs' rounded 0.714%/day, which only reaches 99.98%).
+#[cfg(not(feature = "test-timing"))]
+pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
+/// Wait between accelerations: 3 days (24 windows). None before the first one.
+#[cfg(not(feature = "test-timing"))]
+pub const ACCELERATION_COOLDOWN_SECS: i64 = 3 * 24 * 60 * 60;
+
+#[cfg(feature = "test-timing")]
+pub const MATURATION_PERIOD_SECS: i64 = 30;
+#[cfg(feature = "test-timing")]
+pub const ACCELERATION_COOLDOWN_SECS: i64 = 4;

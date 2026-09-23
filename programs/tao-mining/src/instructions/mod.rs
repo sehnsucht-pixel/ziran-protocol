@@ -1,3 +1,4 @@
+pub mod accelerate;
 pub mod bless_wallet;
 pub mod close_window;
 pub mod initialize;
@@ -13,6 +14,7 @@ pub mod submit_fact;
 // module and `use instructions::*` in lib.rs, so we glob-reexport everything here.
 // Each module's handler fn is named uniquely (`bless_wallet_handler`, etc., not a
 // shared `handler`) specifically so this glob doesn't produce name collisions.
+pub use accelerate::*;
 pub use bless_wallet::*;
 pub use close_window::*;
 pub use initialize::*;

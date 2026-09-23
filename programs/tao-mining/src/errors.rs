@@ -76,4 +76,13 @@ pub enum MiningError {
 
     #[msg("All of this window's blessing slots are taken.")]
     BlessingSlotsFull,
+
+    #[msg("This wallet has already used all 8 accelerations.")]
+    MaxAccelerationsReached,
+
+    #[msg("3 days must pass between accelerations.")]
+    AccelerationCooldown,
+
+    #[msg("This wallet is already fully matured (100%).")]
+    AlreadyFullyMatured,
 }

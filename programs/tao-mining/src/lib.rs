@@ -15,6 +15,7 @@ pub mod character_hex_table;
 pub mod constants;
 pub mod errors;
 pub mod instructions;
+pub mod maturation;
 pub mod state;
 pub mod timing;
 
@@ -42,6 +43,11 @@ pub mod tao_mining {
     /// Pre-Genesis -> Genesis: starts the 24h countdown. Keeper-triggered.
     pub fn start_genesis(ctx: Context<StartGenesis>) -> Result<()> {
         instructions::start_genesis_handler(ctx)
+    }
+
+    /// A blessed wallet buys +5% maturation (ARCHITECTURE.md §1.7).
+    pub fn accelerate(ctx: Context<Accelerate>) -> Result<()> {
+        instructions::accelerate_handler(ctx)
     }
 
     /// Keeper-triggered; see ARCHITECTURE.md §1.8.
