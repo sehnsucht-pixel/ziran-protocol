@@ -6,6 +6,12 @@
 use crate::character_hex_table::CHAPTER_LENGTHS;
 use crate::constants::{MEDITATION_DURATION_SECS, TOTAL_CHARACTERS};
 
+/// Blessing slots each window in `chapter` opens: 81 in chapter 1 down to 1 in
+/// chapter 81 (ARCHITECTURE.md §1.5). Unused slots are gone when the window closes.
+pub fn blessing_slots_for_chapter(chapter: u8) -> u8 {
+    82u8.saturating_sub(chapter).max(1)
+}
+
 /// Chapter (1..=81) containing the 0-indexed character `char_index`, and whether it
 /// is that chapter's last character. `None` if `char_index` is past the end.
 pub fn chapter_position(char_index: u32) -> Option<(u8, bool)> {
@@ -68,6 +74,17 @@ mod tests {
             .filter(|&i| next_window_earliest_at(i, 0) == Some(MEDITATION_DURATION_SECS))
             .count();
         assert_eq!(meditations, 80); // ...but the last one ends Genesis, not a meditation.
+    }
+
+    #[test]
+    fn blessing_slots_per_window_sum_to_the_lifetime_cap() {
+        assert_eq!(blessing_slots_for_chapter(1), 81);
+        assert_eq!(blessing_slots_for_chapter(10), 72);
+        assert_eq!(blessing_slots_for_chapter(81), 1);
+        let total: u32 = (0..TOTAL_CHARACTERS)
+            .map(|i| u32::from(blessing_slots_for_chapter(chapter_position(i).unwrap().0)))
+            .sum();
+        assert_eq!(total, crate::constants::MAX_BLESSED_WALLETS);
     }
 
     #[test]

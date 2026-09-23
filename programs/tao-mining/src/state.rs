@@ -36,6 +36,10 @@ pub struct ProtocolConfig {
     /// The durations this program was built with (constants.rs), recorded at
     /// `initialize` so any deployment's timing is publicly verifiable on-chain - and
     /// so a mistaken `test-timing` build is impossible to miss.
+    /// Total blessing SOL (lamports) paid into the liquidity vault. Public running
+    /// total; the vault's own balance is the authoritative figure.
+    pub blessing_lamports_collected: u64,
+
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,
@@ -65,9 +69,14 @@ pub enum ProtocolPhase {
 #[derive(InitSpace)]
 pub struct BlessingRecord {
     pub wallet: Pubkey,
-    /// Slot at which this wallet was blessed - maturation curve (ARCHITECTURE.md §2,
-    /// "starts 50%, +0.714%/day to 100% over 70 days") is computed off this.
+    /// Slot at which this wallet was blessed. submit_fact uses it: only transactions
+    /// that landed strictly after this slot are mining attempts.
     pub blessed_at_slot: u64,
+    /// On-chain timestamp (to the second) of the blessing. Maturation (ARCHITECTURE.md
+    /// §1.7: 50% -> 100% over 70 days) is computed from this.
+    pub blessed_at: i64,
+    /// The window whose blessing slot this wallet took.
+    pub blessed_in_window: u64,
     /// Number of acceleration purchases applied (0..=8 per ARCHITECTURE.md §2).
     pub accelerations: u8,
     pub last_acceleration_slot: u64,
@@ -101,6 +110,11 @@ pub struct MiningWindow {
     pub opened_at: i64,
     /// Earliest timestamp at which `close_window` may run (opened_at + 3h).
     pub closes_at: i64,
+
+    /// Blessing slots this window opened (82 - chapter; ARCHITECTURE.md §1.5) and how
+    /// many were taken. Untaken slots are gone forever when the window closes.
+    pub blessing_slots: u8,
+    pub blessings_used: u8,
     /// Slot and timestamp at which `close_window` ran (0 while open). Only
     /// transactions that landed strictly before `closed_at_slot` count.
     pub closed_at_slot: u64,

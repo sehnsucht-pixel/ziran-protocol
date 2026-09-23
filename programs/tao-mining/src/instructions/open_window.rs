@@ -3,7 +3,7 @@ use anchor_lang::prelude::*;
 use crate::constants::TOTAL_CHARACTERS;
 use crate::errors::MiningError;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
-use crate::timing::chapter_position;
+use crate::timing::{blessing_slots_for_chapter, chapter_position};
 
 /// Opens the next mining window (ARCHITECTURE.md §1.8). Window i mines character i.
 ///
@@ -67,6 +67,8 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
         .unix_timestamp
         .checked_add(config.window_duration_secs)
         .ok_or(MiningError::Overflow)?;
+    window.blessing_slots = blessing_slots_for_chapter(chapter);
+    window.blessings_used = 0;
     window.closed_at_slot = 0;
     window.closed_at = 0;
     // Snapshot the mining target now - see MiningWindow::target_character_index.

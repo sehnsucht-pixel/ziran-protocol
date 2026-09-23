@@ -10,8 +10,14 @@ pub const TOTAL_CHARACTERS: u32 = 5_288;
 /// Total chapters. ARCHITECTURE.md §3.
 pub const TOTAL_CHAPTERS: u16 = 81;
 
-/// Maximum number of wallets that can ever be blessed. ARCHITECTURE.md §1.1.
+/// Maximum number of wallets that can ever be blessed. ARCHITECTURE.md §1.5.
+/// Equals the sum over every window of its blessing slots (`82 - chapter` each) -
+/// verified by the unit test in timing.rs. With unused slots lost forever, this is a
+/// ceiling that is only reached if every window's slots fill.
 pub const MAX_BLESSED_WALLETS: u32 = 215_859;
+
+/// Blessing cost: 0.1 SOL, immutable, one-time per wallet. ARCHITECTURE.md §1.5.
+pub const BLESSING_COST_LAMPORTS: u64 = 100_000_000;
 
 /// Flat reward per character, expressed as an exact fraction to avoid rounding drift
 /// across 5,288 payouts (18,910.741301059003 TAO/character = 12,500,000 / 661).

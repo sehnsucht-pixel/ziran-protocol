@@ -15,7 +15,9 @@
 // plus the guards: facts about unblessed wallets, about transactions sent before a
 // wallet was blessed, or about transactions outside the window's open period are
 // refused on-chain; windows can't open during the countdown, overlap, or close
-// early. (The chapter-end meditation rule is covered by Rust unit tests in
+// early. Blessing (step 2b): the wallet signs and pays exactly 0.1 SOL into the
+// liquidity vault, only while a window is open, up to the window's 82 - chapter
+// slots. (The chapter-end meditation rule is covered by Rust unit tests in
 // timing.rs - chapter 1 alone is 59 windows.)
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
@@ -167,6 +169,42 @@ describe("tao-mining", () => {
 
   const fetchConfig = () => program.account.protocolConfig.fetch(configPda);
 
+  const BLESSING_COST = 100_000_000; // lamports (0.1 SOL)
+  const [vaultPda] = PublicKey.findProgramAddressSync(
+    [Buffer.from("liquidity_vault")],
+    program.programId
+  );
+  // "processed" to match the commitment `.rpc()` confirms at (AnchorProvider default).
+  const vaultBalance = () => conn.getBalance(vaultPda, "processed");
+
+  /** Fund many wallets from the test provider, a batch of transfers per transaction.
+   *  Retries on "Blockhash not found" - a known local-validator race when a fresh
+   *  blockhash hasn't reached the bank that simulates the transaction yet. */
+  async function fundAll(kps: Keypair[], lamports: number) {
+    const payer = (provider.wallet as any).payer as Keypair;
+    for (let i = 0; i < kps.length; i += 15) {
+      for (let attempt = 1; ; attempt++) {
+        const tx = new Transaction();
+        for (const kp of kps.slice(i, i + 15)) {
+          tx.add(
+            SystemProgram.transfer({
+              fromPubkey: payer.publicKey,
+              toPubkey: kp.publicKey,
+              lamports,
+            })
+          );
+        }
+        try {
+          await sendAndConfirmTransaction(conn, tx, [payer], { commitment: "confirmed" });
+          break;
+        } catch (e: any) {
+          if (attempt >= 5 || !String(e).includes("Blockhash not found")) throw e;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+    }
+  }
+
   /** Fund `kp` and have it send an ordinary 1-lamport transfer to itself - a
    *  passive mining attempt. Returns what an indexer would observe. */
   async function sendOrdinaryTx(kp: Keypair) {
@@ -237,16 +275,19 @@ describe("tao-mining", () => {
       .rpc();
   }
 
-  async function bless(w: PublicKey) {
-    await program.methods
+  /** The wallet blesses itself (signs and pays) in window `index`. */
+  function bless(kp: Keypair, index: BN | number = windowIndex) {
+    return program.methods
       .blessWallet()
       .accounts({
-        payer: provider.wallet.publicKey,
-        wallet: w,
+        wallet: kp.publicKey,
         config: configPda,
-        blessingRecord: blessingPdaFor(w),
+        window: windowPdaFor(index),
+        blessingRecord: blessingPdaFor(kp.publicKey),
+        liquidityVault: vaultPda,
         systemProgram: SystemProgram.programId,
       })
+      .signers([kp])
       .rpc();
   }
 
@@ -274,7 +315,7 @@ describe("tao-mining", () => {
     );
   });
 
-  it("registers keepers (dev-only stub) and blesses a wallet", async () => {
+  it("registers keepers (dev-only stub); no blessing before any window exists", async () => {
     for (const k of keepers) {
       await program.methods
         .registerKeeper()
@@ -286,16 +327,13 @@ describe("tao-mining", () => {
         .rpc();
     }
 
-    await bless(wallet.publicKey);
-
-    const record = await program.account.blessingRecord.fetch(
-      blessingPdaFor(wallet.publicKey)
-    );
-    assert.ok(record.wallet.equals(wallet.publicKey));
-
-    const config = await program.account.protocolConfig.fetch(configPda);
+    const config = await fetchConfig();
     assert.equal(config.keepers.length, 3);
-    assert.equal(config.blessedWalletCount, 1);
+
+    // No window has ever opened, so there is no window slot to take.
+    await fundAll([wallet], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => bless(wallet, 0), "AccountNotInitialized");
+    assert.equal((await fetchConfig()).blessedWalletCount, 0);
   });
 
   it("genesis: countdown gates the first window; windows can't overlap", async () => {
@@ -337,6 +375,26 @@ describe("tao-mining", () => {
 
     // Only one window at a time.
     await expectAnchorError(() => openWindow(keepers[0], 1), "WindowAlreadyOpen");
+
+    // --- blessing (step 2b): the wallet signs and pays exactly 0.1 SOL -------------
+    assert.equal(win.blessingSlots, 81); // chapter 1: 82 - 1
+    assert.equal(win.blessingsUsed, 0);
+    const vaultBefore = await vaultBalance();
+    const walletBefore = await conn.getBalance(wallet.publicKey, "processed");
+    await bless(wallet);
+    assert.equal((await vaultBalance()) - vaultBefore, BLESSING_COST);
+    assert.isAtLeast(walletBefore - (await conn.getBalance(wallet.publicKey, "processed")), BLESSING_COST);
+
+    const record = await program.account.blessingRecord.fetch(blessingPdaFor(wallet.publicKey));
+    assert.ok(record.wallet.equals(wallet.publicKey));
+    assert.equal(record.blessedInWindow.toNumber(), 0);
+    assert.isAtLeast(record.blessedAt.toNumber(), win.openedAt.toNumber());
+    assert.equal((await program.account.miningWindow.fetch(windowPda)).blessingsUsed, 1);
+    config = await fetchConfig();
+    assert.equal(config.blessedWalletCount, 1);
+    assert.equal(config.blessingLamportsCollected.toNumber(), BLESSING_COST);
+    // One blessing per wallet, ever.
+    await expectAnchorError(() => bless(wallet), "already in use");
 
     // The transaction from before the window opened doesn't count for it.
     await expectAnchorError(
@@ -432,7 +490,7 @@ describe("tao-mining", () => {
     // transaction doesn't count either.
     const late = Keypair.generate();
     const l = await sendOrdinaryTx(late);
-    await bless(late.publicKey);
+    await bless(late);
     const record = await program.account.blessingRecord.fetch(blessingPdaFor(late.publicKey));
     assert.isAtLeast(record.blessedAtSlot.toNumber(), l.landingSlot);
     await expectAnchorError(
@@ -487,6 +545,11 @@ describe("tao-mining", () => {
       "FactOutsideWindow"
     );
 
+    // No blessing between windows (or during meditation): no window is open.
+    const between = Keypair.generate();
+    await fundAll([between], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => bless(between, 0), "WindowNotOpen");
+
     // The next window (character 1) opens right away, by a different keeper.
     await openWindow(keepers[2], 1);
     const next = await program.account.miningWindow.fetch(windowPdaFor(1));
@@ -495,5 +558,32 @@ describe("tao-mining", () => {
     config = await fetchConfig();
     assert.isTrue(config.windowOpen);
     assert.equal(config.nextWindowIndex.toNumber(), 2);
+  });
+
+  it("blessing slots: a chapter-1 window takes exactly 81, then refuses", async () => {
+    const win1 = await program.account.miningWindow.fetch(windowPdaFor(1));
+    assert.equal(win1.blessingSlots, 81);
+    const before = await fetchConfig();
+    const vaultBefore = await vaultBalance();
+
+    // 82 fresh wallets, each with enough for the blessing + its record's rent + fees.
+    const crowd = Array.from({ length: 82 }, () => Keypair.generate());
+    await fundAll(crowd, 0.2 * LAMPORTS_PER_SOL);
+
+    // The first 81 bless (concurrently - order doesn't matter), filling the window.
+    await Promise.all(crowd.slice(0, 81).map((kp) => bless(kp, 1)));
+    const full = await program.account.miningWindow.fetch(windowPdaFor(1));
+    assert.equal(full.blessingsUsed, 81);
+
+    // The 82nd is refused: it has to wait for the next window.
+    await expectAnchorError(() => bless(crowd[81], 1), "BlessingSlotsFull");
+
+    const after = await fetchConfig();
+    assert.equal(after.blessedWalletCount - before.blessedWalletCount, 81);
+    assert.equal((await vaultBalance()) - vaultBefore, 81 * BLESSING_COST);
+    assert.equal(
+      after.blessingLamportsCollected.toNumber() - before.blessingLamportsCollected.toNumber(),
+      81 * BLESSING_COST
+    );
   });
 });

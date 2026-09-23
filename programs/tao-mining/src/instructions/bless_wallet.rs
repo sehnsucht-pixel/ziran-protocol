@@ -1,58 +1,112 @@
 use anchor_lang::prelude::*;
+use anchor_lang::system_program;
 
-use crate::constants::MAX_BLESSED_WALLETS;
+use crate::constants::{BLESSING_COST_LAMPORTS, MAX_BLESSED_WALLETS};
 use crate::errors::MiningError;
-use crate::state::{BlessingRecord, ProtocolConfig};
+use crate::state::{BlessingRecord, MiningWindow, ProtocolConfig, WindowStatus};
 
+/// Blesses the signing wallet (ARCHITECTURE.md §1.5).
+///
+/// - The wallet blesses itself: it signs and pays the 0.1 SOL (plus the rent for its
+///   BlessingRecord). Permissionless, no KYC, and nobody can bless a wallet without
+///   its owner's signature.
+/// - Only while a mining window is open - never during the Genesis countdown,
+///   between windows, or during a chapter's meditation.
+/// - Each window has `82 - chapter` blessing slots; when they're taken, blessing
+///   waits for the next window. Untaken slots are lost when the window closes.
+/// - The 0.1 SOL goes to the liquidity vault PDA. TEMPORARY until tao-amm exists:
+///   no instruction can withdraw from it, and it will be replaced by a direct deposit
+///   into the protocol's own AMM pools (ARCHITECTURE.md §1.5 / §7 build list).
+///
+/// Blessing is a one-time wallet action; it is NOT a mining action. Mining stays
+/// passive: after blessing, any ordinary transaction the wallet sends is an attempt.
 #[derive(Accounts)]
 pub struct BlessWallet<'info> {
+    /// The wallet being blessed, paying for its own blessing.
     #[account(mut)]
-    pub payer: Signer<'info>,
-
-    /// The wallet being blessed. Does not need to sign - blessing is something done
-    /// *to* a wallet (e.g. by the protocol's fair-launch distribution flow), not an
-    /// action the wallet itself takes. See ARCHITECTURE.md §1.2: blessed wallets never
-    /// call a special instruction to mine: any ordinary transaction they send is what
-    /// makes them eligible, observed off-chain.
-    /// CHECK: no data is read from this account; it is only used to derive the PDA
-    /// and stored as a pubkey.
-    pub wallet: UncheckedAccount<'info>,
+    pub wallet: Signer<'info>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, ProtocolConfig>,
 
+    /// The currently open window, whose blessing slot this takes.
+    #[account(
+        mut,
+        seeds = [b"window", window.window_index.to_le_bytes().as_ref()],
+        bump = window.bump,
+    )]
+    pub window: Account<'info, MiningWindow>,
+
     #[account(
         init,
-        payer = payer,
+        payer = wallet,
         space = 8 + BlessingRecord::INIT_SPACE,
         seeds = [b"blessing", wallet.key().as_ref()],
         bump,
     )]
     pub blessing_record: Account<'info, BlessingRecord>,
 
+    /// Holds blessing (and later acceleration) SOL until tao-amm exists. A plain
+    /// system-owned PDA: this program has no instruction that moves SOL out of it.
+    #[account(mut, seeds = [b"liquidity_vault"], bump)]
+    pub liquidity_vault: SystemAccount<'info>,
+
     pub system_program: Program<'info, System>,
 }
 
 pub fn bless_wallet_handler(ctx: Context<BlessWallet>) -> Result<()> {
+    let window = &mut ctx.accounts.window;
+    require!(window.status == WindowStatus::Open, MiningError::WindowNotOpen);
+    require!(
+        window.blessings_used < window.blessing_slots,
+        MiningError::BlessingSlotsFull
+    );
     let config = &mut ctx.accounts.config;
     require!(
         config.blessed_wallet_count < MAX_BLESSED_WALLETS,
         MiningError::BlessedWalletCapReached
     );
 
+    system_program::transfer(
+        CpiContext::new(
+            ctx.accounts.system_program.to_account_info(),
+            system_program::Transfer {
+                from: ctx.accounts.wallet.to_account_info(),
+                to: ctx.accounts.liquidity_vault.to_account_info(),
+            },
+        ),
+        BLESSING_COST_LAMPORTS,
+    )?;
+
     let clock = Clock::get()?;
     let record = &mut ctx.accounts.blessing_record;
     record.wallet = ctx.accounts.wallet.key();
     record.blessed_at_slot = clock.slot;
+    record.blessed_at = clock.unix_timestamp;
+    record.blessed_in_window = window.window_index;
     record.accelerations = 0;
     record.last_acceleration_slot = 0;
     record.bump = ctx.bumps.blessing_record;
 
+    window.blessings_used = window
+        .blessings_used
+        .checked_add(1)
+        .ok_or(MiningError::Overflow)?;
     config.blessed_wallet_count = config
         .blessed_wallet_count
         .checked_add(1)
         .ok_or(MiningError::Overflow)?;
+    config.blessing_lamports_collected = config
+        .blessing_lamports_collected
+        .checked_add(BLESSING_COST_LAMPORTS)
+        .ok_or(MiningError::Overflow)?;
 
-    msg!("Blessed wallet {}", record.wallet);
+    msg!(
+        "Blessed wallet {} in window {} ({}/{} slots)",
+        record.wallet,
+        window.window_index,
+        window.blessings_used,
+        window.blessing_slots
+    );
     Ok(())
 }

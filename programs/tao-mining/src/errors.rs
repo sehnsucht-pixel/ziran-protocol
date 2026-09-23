@@ -73,4 +73,7 @@ pub enum MiningError {
 
     #[msg("The reported transaction did not land while this window was open.")]
     FactOutsideWindow,
+
+    #[msg("All of this window's blessing slots are taken.")]
+    BlessingSlotsFull,
 }
