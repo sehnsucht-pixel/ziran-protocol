@@ -17,6 +17,7 @@ pub mod instructions;
 pub mod keepers;
 pub mod maturation;
 pub mod rewards;
+pub mod rotation;
 pub mod state;
 pub mod timing;
 pub mod token;
@@ -50,6 +51,12 @@ pub mod tao_mining {
     /// Keeper-triggered; see ARCHITECTURE.md §1.8.
     pub fn open_window(ctx: Context<OpenWindow>) -> Result<()> {
         instructions::open_window_handler(ctx)
+    }
+
+    /// Permissionless: draws a window's 7-keeper rotation from a future slot hash; the
+    /// previous window's keepers hand over to it.
+    pub fn draw_rotation(ctx: Context<DrawRotation>) -> Result<()> {
+        instructions::draw_rotation_handler(ctx)
     }
 
     /// Keeper-triggered once the window's 3 hours are up; reveals its character.

@@ -115,4 +115,22 @@ pub enum MiningError {
 
     #[msg("This window's rewards aren't fully paid out yet.")]
     WindowNotSettled,
+
+    #[msg("This keeper isn't on duty for this window (and the liveness fallback hasn't started).")]
+    NotOnDuty,
+
+    #[msg("This keeper isn't in the group judging this fact.")]
+    NotInRotation,
+
+    #[msg("No keepers are on duty yet: this window's rotation hasn't been drawn.")]
+    RotationNotDrawn,
+
+    #[msg("This window's rotation has already been drawn.")]
+    RotationAlreadyDrawn,
+
+    #[msg("The rotation's future slot hasn't been produced yet.")]
+    RotationNotYetDue,
+
+    #[msg("Opening this window requires the previous window's account.")]
+    PreviousWindowRequired,
 }

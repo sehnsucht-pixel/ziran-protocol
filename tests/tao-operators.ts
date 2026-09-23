@@ -6,6 +6,8 @@
 // Covers: stake floors (0.5 SOL keepers, 1.0 SOL indexers), one registration per
 // operator, adding stake, unstaking (off duty immediately), the cooldown before
 // withdrawal, withdrawal returning the full stake, and re-registering afterwards.
+// Step 3b: heartbeats (one per 3-hour period, idempotent), and the keeper list -
+// active keepers only, with the last entry moving into an unstaking keeper's slot.
 
 import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
@@ -73,13 +75,27 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
     describe(name, () => {
       const prog: any = (anchor.workspace as any)[name];
       const registry = PublicKey.findProgramAddressSync([Buffer.from("registry")], prog.programId)[0];
-      const operatorOf = (kp: Keypair) =>
-        PublicKey.findProgramAddressSync([Buffer.from("operator"), kp.publicKey.toBuffer()], prog.programId)[0];
+      const operatorOf = (kp: Keypair | PublicKey) =>
+        PublicKey.findProgramAddressSync(
+          [Buffer.from("operator"), (kp instanceof Keypair ? kp.publicKey : kp).toBuffer()],
+          prog.programId
+        )[0];
+      // tao-keeper also maintains the keeper list used to draw rotations.
+      const keeperList =
+        kind === "keeper"
+          ? PublicKey.findProgramAddressSync([Buffer.from("keeper_list")], prog.programId)[0]
+          : null;
+      const listAcct = keeperList ? { keeperList } : {};
+      async function listed(): Promise<PublicKey[]> {
+        const info = await conn.getAccountInfo(keeperList!, "processed");
+        const count = (await prog.account.keeperList.fetch(keeperList!)).count;
+        return Array.from({ length: count }, (_, i) => new PublicKey(info!.data.subarray(16 + 32 * i, 48 + 32 * i)));
+      }
 
       const register = (kp: Keypair, sol: number) =>
         prog.methods
           .register(new BN(Math.round(sol * LAMPORTS_PER_SOL)))
-          .accounts({ authority: kp.publicKey, registry, operator: operatorOf(kp), systemProgram: SystemProgram.programId })
+          .accounts({ authority: kp.publicKey, registry, ...listAcct, operator: operatorOf(kp), systemProgram: SystemProgram.programId })
           .signers([kp])
           .rpc();
       const modify = (method: string, kp: Keypair, ...args: any[]) =>
@@ -87,6 +103,27 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           .accounts({ authority: kp.publicKey, registry, operator: operatorOf(kp), systemProgram: SystemProgram.programId })
           .signers([kp])
           .rpc();
+      /** begin_unstake; for keepers, passes the list and the last-listed keeper to move. */
+      async function unstake(kp: Keypair, moved?: PublicKey | null) {
+        let extra: any = {};
+        if (keeperList) {
+          if (moved === undefined) {
+            const l = await listed();
+            const last = l[l.length - 1];
+            moved = last.equals(kp.publicKey) ? null : last;
+          }
+          extra = { keeperList, movedOperator: moved ? operatorOf(moved) : null };
+        } else {
+          extra = { systemProgram: SystemProgram.programId };
+        }
+        return prog.methods
+          .beginUnstake()
+          .accounts({ authority: kp.publicKey, registry, operator: operatorOf(kp), ...extra })
+          .signers([kp])
+          .rpc();
+      }
+      const heartbeat = (kp: Keypair) =>
+        prog.methods.heartbeat().accounts({ authority: kp.publicKey, operator: operatorOf(kp) }).signers([kp]).rpc();
       const withdraw = (kp: Keypair) =>
         prog.methods
           .withdraw()
@@ -102,7 +139,7 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         if (!(await conn.getAccountInfo(registry, "processed"))) {
           await prog.methods
             .initializeRegistry()
-            .accounts({ payer: payer.publicKey, registry, systemProgram: SystemProgram.programId })
+            .accounts({ payer: payer.publicKey, registry, ...listAcct, systemProgram: SystemProgram.programId })
             .rpc();
         }
         // The registry exists once; a second initialization is refused.
@@ -110,7 +147,7 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           () =>
             prog.methods
               .initializeRegistry()
-              .accounts({ payer: payer.publicKey, registry, systemProgram: SystemProgram.programId })
+              .accounts({ payer: payer.publicKey, registry, ...listAcct, systemProgram: SystemProgram.programId })
               .rpc(),
           "already in use"
         );
@@ -149,22 +186,36 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         await expectAnchorError(
           () =>
             prog.methods
-              .beginUnstake()
+              .addStake(new BN(1000))
               .accounts({ authority: stranger.publicKey, registry, operator: operatorOf(op), systemProgram: SystemProgram.programId })
               .signers([stranger])
               .rpc(),
           "ConstraintSeeds"
         );
 
+        // Heartbeat: records presence for the current 3-hour period; a second one in
+        // the same period changes nothing.
+        await heartbeat(op);
+        rec = await operatorAccount.fetch(operatorOf(op));
+        assert.equal(rec.presenceBits.toNumber() & 1, 1);
+        const period = rec.lastHeartbeatPeriod.toNumber();
+        await heartbeat(op);
+        const rec2 = await operatorAccount.fetch(operatorOf(op));
+        assert.equal(rec2.presenceBits.toString(), rec.presenceBits.toString());
+        assert.equal(rec2.lastHeartbeatPeriod.toNumber(), period);
+
         // Withdrawing requires unstaking first.
         await expectAnchorError(() => withdraw(op), "NotUnstaking");
 
         // Unstake: off duty immediately, stake locked until the cooldown ends.
-        await modify("beginUnstake", op);
+        if (keeperList) assert.isTrue((await listed()).some((k) => k.equals(op.publicKey)));
+        await unstake(op);
+        if (keeperList) assert.isFalse((await listed()).some((k) => k.equals(op.publicKey)));
         rec = await operatorAccount.fetch(operatorOf(op));
         assert.property(rec.status, "unstaking");
         assert.equal(await activeCount(), count0);
-        await expectAnchorError(() => modify("beginUnstake", op), "NotActive");
+        await expectAnchorError(() => unstake(op, null), "NotActive");
+        await expectAnchorError(() => heartbeat(op), "NotActive");
         await expectAnchorError(() => modify("addStake", op, new BN(1000)), "NotActive");
         await expectAnchorError(() => withdraw(op), "CooldownActive");
 
@@ -183,6 +234,30 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         await register(op, floorSol);
         assert.equal(await activeCount(), count0 + 1);
       });
+
+      if (kind === "keeper") {
+        it("keeper list: unstaking from the middle moves the last keeper into the gap", async () => {
+          const [a, b] = [Keypair.generate(), Keypair.generate()];
+          await fund(a, 2);
+          await fund(b, 2);
+          await register(a, 0.5);
+          await register(b, 0.5); // b is now last
+          const before = await listed();
+          const aIndex = (await operatorAccount.fetch(operatorOf(a))).listIndex;
+          assert.isTrue(before[aIndex].equals(a.publicKey));
+
+          // The moved keeper must be passed, and must really be the last one.
+          await expectAnchorError(() => unstake(a, null), "MovedOperatorRequired");
+          await expectAnchorError(() => unstake(a, before[0]), "MovedOperatorMismatch");
+
+          await unstake(a, b.publicKey);
+          const after = await listed();
+          assert.equal(after.length, before.length - 1);
+          assert.isTrue(after[aIndex].equals(b.publicKey)); // b took a's slot
+          assert.equal((await operatorAccount.fetch(operatorOf(b))).listIndex, aIndex);
+          assert.isFalse(after.some((k) => k.equals(a.publicKey)));
+        });
+      }
     });
   }
 });

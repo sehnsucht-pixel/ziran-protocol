@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::constants::MAX_FACT_VOTES;
 
+
 /// Global protocol state. Singleton PDA at seeds = [b"config"].
 #[account]
 #[derive(InitSpace)]
@@ -131,6 +132,19 @@ pub struct MiningWindow {
     /// Earliest timestamp at which `close_window` may run (opened_at + 3h).
     pub closes_at: i64,
 
+    // --- Keeper duty (ARCHITECTURE.md §1.9, decisions B-D, K). ---
+    /// The keepers on duty when this window opened: the previous window's on-duty
+    /// keepers, who stay on until this window's own rotation is drawn and then pass
+    /// the mantle (the dev, 2026-09-22). Empty for window 0.
+    pub inherited_rotation: [Pubkey; MAX_FACT_VOTES],
+    pub inherited_len: u8,
+    /// This window's own rotation (up to 7 keepers), drawn by `draw_rotation` from the
+    /// first produced slot at or after `rotation_target_slot`.
+    pub rotation: [Pubkey; MAX_FACT_VOTES],
+    pub rotation_len: u8,
+    pub rotation_drawn: bool,
+    pub rotation_target_slot: u64,
+
     // --- Running tallies, updated as facts reach consensus and resolve (§1.6). ---
     /// Distinct wallets with at least one consensus-confirmed attempt. Each gets a
     /// participant index (0..participants) for the lottery draw.
@@ -234,6 +248,9 @@ pub struct MiningFact {
     /// `target_character_index`, kept here for convenient per-fact auditing).
     pub target_character_index: u32,
 
+    /// The keeper group whose votes decide this fact (see Committee).
+    pub committee: Committee,
+
     /// Who paid this account's rent (the first reporting keeper's fee payer). Refunded
     /// by `close_fact` once the window is settled.
     pub rent_payer: Pubkey,
@@ -265,4 +282,33 @@ pub struct Participation {
     /// Who paid this account's rent (refunded when it's closed at payout).
     pub rent_payer: Pubkey,
     pub bump: u8,
+}
+
+/// Which keeper group judges a fact: the one on duty when its first vote arrived.
+/// A fact started before the handover is finished by the inherited keepers; one
+/// started after it by the newly drawn rotation - so no fact's votes are ever split
+/// between two groups.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
+pub enum Committee {
+    Inherited,
+    Drawn,
+}
+
+impl MiningWindow {
+    pub fn committee(&self, which: Committee) -> &[Pubkey] {
+        match which {
+            Committee::Inherited => &self.inherited_rotation[..self.inherited_len as usize],
+            Committee::Drawn => &self.rotation[..self.rotation_len as usize],
+        }
+    }
+
+    /// The keepers on duty right now: the drawn rotation once it exists, the
+    /// inherited keepers until then.
+    pub fn on_duty(&self) -> &[Pubkey] {
+        if self.rotation_drawn {
+            self.committee(Committee::Drawn)
+        } else {
+            self.committee(Committee::Inherited)
+        }
+    }
 }

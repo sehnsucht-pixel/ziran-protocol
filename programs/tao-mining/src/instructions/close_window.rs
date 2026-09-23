@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 
+use crate::constants::LIVENESS_FALLBACK_SECS;
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
@@ -9,8 +10,9 @@ use crate::timing::next_window_earliest_at;
 /// (ARCHITECTURE.md §1.8). Exactly one character is revealed per window, whether or
 /// not anyone matched it.
 ///
-/// Closed by a keeper - in the full design, the keepers on duty for this window.
-/// Until rotation exists (step 3b), any active, staked keeper.
+/// Closed by a keeper on duty for this window (its drawn rotation, or the carried-over
+/// keepers if it hasn't been drawn) - or, once it's 30 minutes overdue, any active,
+/// staked keeper (liveness fallback, §1.9 decision D).
 ///
 /// Sets when the next window may open: immediately, or after the 12h meditation if
 /// this was the last character of a chapter. After the 5,288th character, Genesis
@@ -49,6 +51,12 @@ pub fn close_window_handler(ctx: Context<CloseWindow>) -> Result<()> {
 
     let clock = Clock::get()?;
     require!(clock.unix_timestamp >= window.closes_at, MiningError::WindowStillOpen);
+    let overdue =
+        clock.unix_timestamp >= window.closes_at.saturating_add(LIVENESS_FALLBACK_SECS);
+    require!(
+        window.on_duty().contains(&ctx.accounts.keeper.key()) || overdue,
+        MiningError::NotOnDuty
+    );
 
     window.status = WindowStatus::Closed;
     window.closed_at_slot = clock.slot;

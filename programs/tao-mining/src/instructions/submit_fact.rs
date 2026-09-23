@@ -11,7 +11,8 @@ use crate::keepers::require_active_keeper;
 use crate::maturation::maturation;
 use crate::rewards::participation_score;
 use crate::state::{
-    BlessingRecord, MiningFact, MiningWindow, Participation, ProtocolConfig, WindowStatus,
+    BlessingRecord, Committee, MiningFact, MiningWindow, Participation, ProtocolConfig,
+    WindowStatus,
 };
 
 /// Keepers vote on the *fact* `(wallet, signature, landing_slot)` only.
@@ -41,12 +42,6 @@ pub struct SubmitFact<'info> {
     )]
     pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
 
-    #[account(
-        seeds = [tao_keeper::REGISTRY_SEED],
-        bump = keeper_registry.bump,
-        seeds::program = tao_keeper::ID,
-    )]
-    pub keeper_registry: Box<Account<'info, tao_keeper::KeeperRegistry>>,
 
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Account<'info, ProtocolConfig>,
@@ -179,6 +174,12 @@ pub fn submit_fact_handler(
         fact.outcome_slot = 0;
         fact.target_character_index = accounts.window.target_character_index;
         fact.rent_payer = accounts.payer.key();
+        // Judged by whichever keeper group is on duty at its first vote (§1.9 K).
+        fact.committee = if accounts.window.rotation_drawn {
+            Committee::Drawn
+        } else {
+            Committee::Inherited
+        };
         fact.bump = ctx.bumps.fact;
     } else {
         require_eq!(fact.wallet, wallet, MiningError::WindowMismatch);
@@ -190,11 +191,18 @@ pub fn submit_fact_handler(
         !fact.votes.contains(&accounts.keeper.key()),
         MiningError::DuplicateVote
     );
+    // Only the fact's committee votes on it; consensus is 2/3 of that committee
+    // (5 of a 7-keeper rotation; all keepers serve while there are 7 or fewer).
+    let committee = accounts.window.committee(fact.committee);
+    require!(!committee.is_empty(), MiningError::RotationNotDrawn);
+    require!(
+        committee.contains(&accounts.keeper.key()),
+        MiningError::NotInRotation
+    );
     require!(fact.votes.len() < MAX_FACT_VOTES, MiningError::TooManyVotes);
     fact.votes.push(accounts.keeper.key());
 
-    // 2/3 consensus, evaluated against the number of active keepers right now.
-    let keeper_count = u64::from(accounts.keeper_registry.active_count);
+    let keeper_count = committee.len() as u64;
     let votes = fact.votes.len() as u64;
     let threshold_met = votes
         .checked_mul(KEEPER_CONSENSUS_DENOMINATOR)

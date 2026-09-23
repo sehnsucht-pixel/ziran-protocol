@@ -130,13 +130,21 @@ describe("tao-mining", () => {
   const operatorPda = (prog: any, authority: PublicKey) =>
     PublicKey.findProgramAddressSync([Buffer.from("operator"), authority.toBuffer()], prog.programId)[0];
   const keeperOperator = (k: Keypair) => operatorPda(keeperProgram, k.publicKey);
+  const keeperList = PublicKey.findProgramAddressSync([Buffer.from("keeper_list")], keeperProgram.programId)[0];
+  const isKeeperProgram = (prog: any) => prog.programId.equals(keeperProgram.programId);
 
-  /** Creates a registry unless another test file already did. */
+  /** Creates a registry (and, for tao-keeper, the keeper list) unless another test
+   *  file already did. */
   async function ensureRegistry(prog: any, registry: PublicKey) {
     if (await conn.getAccountInfo(registry, "processed")) return;
     await prog.methods
       .initializeRegistry()
-      .accounts({ payer: provider.wallet.publicKey, registry, systemProgram: SystemProgram.programId })
+      .accounts({
+        payer: provider.wallet.publicKey,
+        registry,
+        ...(isKeeperProgram(prog) ? { keeperList } : {}),
+        systemProgram: SystemProgram.programId,
+      })
       .rpc();
   }
   /** Stakes and registers `kp` as an operator in tao-keeper or tao-indexer. */
@@ -146,12 +154,40 @@ describe("tao-mining", () => {
       .accounts({
         authority: kp.publicKey,
         registry,
+        ...(isKeeperProgram(prog) ? { keeperList } : {}),
         operator: operatorPda(prog, kp.publicKey),
         systemProgram: SystemProgram.programId,
       })
       .signers([kp])
       .rpc();
   }
+  /** The keeper list's entries (raw layout: 16-byte header, then 32-byte keys). */
+  async function listedKeepers(): Promise<PublicKey[]> {
+    const info = await conn.getAccountInfo(keeperList, "processed");
+    const count = (await keeperProgram.account.keeperList.fetch(keeperList)).count;
+    return Array.from({ length: count }, (_, i) =>
+      new PublicKey(info!.data.subarray(16 + 32 * i, 48 + 32 * i))
+    );
+  }
+  /** Unstakes a keeper; if it isn't last in the list, the last keeper moves into its slot. */
+  async function unstakeKeeper(kp: Keypair) {
+    const list = await listedKeepers();
+    const last = list[list.length - 1];
+    await keeperProgram.methods
+      .beginUnstake()
+      .accounts({
+        authority: kp.publicKey,
+        registry: keeperRegistry,
+        keeperList,
+        operator: keeperOperator(kp),
+        movedOperator: last.equals(kp.publicKey) ? null : operatorPda(keeperProgram, last),
+      })
+      .signers([kp])
+      .rpc();
+  }
+  /** Permissionless: draw a window's keeper rotation once its future slot exists. */
+  const drawRotation = (index: BN | number) =>
+    program.methods.drawRotation().accounts({ window: windowPdaFor(index), keeperList }).rpc();
 
   const [configPda] = PublicKey.findProgramAddressSync(
     [Buffer.from("config")],
@@ -189,6 +225,7 @@ describe("tao-mining", () => {
         keeper: keeper.publicKey,
         keeperOperator: keeperOperator(keeper),
         config: configPda,
+        previousWindow: Number(index.toString()) > 0 ? windowPdaFor(Number(index.toString()) - 1) : null,
         window: windowPdaFor(index),
         systemProgram: SystemProgram.programId,
       })
@@ -345,7 +382,6 @@ describe("tao-mining", () => {
         payer: provider.wallet.publicKey,
         keeper: keeper.publicKey,
         keeperOperator: keeperOperator(keeper),
-        keeperRegistry,
         config: configPda,
         window: windowPdaFor(idx),
         blessingRecord: blessingPdaFor(w),
@@ -435,18 +471,13 @@ describe("tao-mining", () => {
     for (const k of [...keepers, retiredKeeper]) {
       await registerOperator(keeperProgram, keeperRegistry, k, 0.5); // the 0.5 SOL floor
     }
-    await keeperProgram.methods
-      .beginUnstake()
-      .accounts({
-        authority: retiredKeeper.publicKey,
-        registry: keeperRegistry,
-        operator: keeperOperator(retiredKeeper),
-        systemProgram: SystemProgram.programId,
-      })
-      .signers([retiredKeeper])
-      .rpc();
+    await unstakeKeeper(retiredKeeper);
     const reg = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
     assert.equal(reg.activeCount - before, 3);
+    // The keeper list holds exactly the active keepers.
+    const listed = await listedKeepers();
+    for (const k of keepers) assert.isTrue(listed.some((x) => x.equals(k.publicKey)));
+    assert.isFalse(listed.some((x) => x.equals(retiredKeeper.publicKey)));
 
     // No window has ever opened, so there is no window slot to take.
     await fundAll([wallet], LAMPORTS_PER_SOL);
@@ -534,6 +565,29 @@ describe("tao-mining", () => {
       () => submitFact(keepers[0], wallet.publicKey, earlyTx.sigBytes, earlyTx.landingSlot),
       "FactOutsideWindow"
     );
+
+    // --- keeper rotation (step 3b) -------------------------------------------------
+    // Window 0 has no previous keepers to carry over, so nobody is on duty until its
+    // rotation is drawn from a slot that didn't exist when it opened.
+    let w0 = await program.account.miningWindow.fetch(windowPda);
+    assert.equal(w0.inheritedLen, 0);
+    assert.isFalse(w0.rotationDrawn);
+    const t = await sendOrdinaryTx(wallet);
+    if ((await conn.getSlot("processed")) < w0.rotationTargetSlot.toNumber() - 2) {
+      await expectAnchorError(
+        () => submitFact(keepers[0], wallet.publicKey, t.sigBytes, t.landingSlot),
+        "RotationNotDrawn"
+      );
+      await expectAnchorError(() => drawRotation(0), "RotationNotYetDue");
+    }
+    await waitForSlotAbove(conn, w0.rotationTargetSlot.toNumber());
+    await drawRotation(0);
+    await expectAnchorError(() => drawRotation(0), "RotationAlreadyDrawn");
+    w0 = await program.account.miningWindow.fetch(windowPda);
+    assert.isTrue(w0.rotationDrawn);
+    // 3 active keepers (7 or fewer): all of them serve; the retired one doesn't.
+    const duty = w0.rotation.slice(0, w0.rotationLen).map((k: PublicKey) => k.toBase58()).sort();
+    assert.deepEqual(duty, keepers.map((k) => k.publicKey.toBase58()).sort());
   });
 
   it("win/loss engine: passive tx -> submit_fact -> resolve_outcome", async () => {
@@ -702,7 +756,12 @@ describe("tao-mining", () => {
     await expectAnchorError(() => bless(between, 0), "WindowNotOpen");
 
     // The next window (character 1) opens right away, by a different keeper.
+    // Opened by one of window 0's on-duty keepers, who carry over into window 1
+    // until its own rotation is drawn (the handover, §1.9 K).
     await openWindow(keepers[2], 1);
+    const w1 = await program.account.miningWindow.fetch(windowPdaFor(1));
+    assert.equal(w1.inheritedLen, 3);
+    assert.isFalse(w1.rotationDrawn);
     const next = await program.account.miningWindow.fetch(windowPdaFor(1));
     assert.equal(next.targetCharacterIndex, 1);
     assert.equal(next.chapter, 1);
@@ -974,11 +1033,48 @@ describe("tao-mining", () => {
     // no consensus, so it never becomes a participant.
     const lonely = freshlyBlessed[1];
     const tx = await sendOrdinaryTx(lonely);
+    // Voted before window 1's rotation is drawn: judged by the carried-over keepers.
     await submitFact(keepers[0], lonely.publicKey, tx.sigBytes, tx.landingSlot, undefined, 1);
+    const lonelyFactRec = await program.account.miningFact.fetch(factPdaFor(1, sha256(tx.sigBytes)));
+    assert.property(lonelyFactRec.committee, "inherited");
 
-    const win1 = await program.account.miningWindow.fetch(windowPdaFor(1));
+    // Six more keepers join (9 active): window 1's rotation is 7 of them.
+    const extra = Array.from({ length: 6 }, () => Keypair.generate());
+    await fundAll(extra, LAMPORTS_PER_SOL);
+    for (const k of extra) await registerOperator(keeperProgram, keeperRegistry, k, 0.5);
+    const everyone = [...keepers, ...extra];
+    await drawRotation(1);
+    let win1 = await program.account.miningWindow.fetch(windowPdaFor(1));
+    const onDuty: string[] = win1.rotation.slice(0, win1.rotationLen).map((k: PublicKey) => k.toBase58());
+    assert.equal(onDuty.length, 7);
+    assert.equal(new Set(onDuty).size, 7);
+    const offDuty = everyone.filter((k) => !onDuty.includes(k.publicKey.toBase58()));
+    const onDutyKp = everyone.filter((k) => onDuty.includes(k.publicKey.toBase58()));
+    assert.equal(offDuty.length, 2);
+
+    // The carried-over group still judges the fact it started; newcomers can't vote on it.
+    const newcomer = extra.find((k) => !keepers.includes(k))!;
+    await expectAnchorError(
+      () => submitFact(newcomer, lonely.publicKey, tx.sigBytes, tx.landingSlot, undefined, 1),
+      "NotInRotation"
+    );
+    // A new fact after the draw is judged by the new rotation only.
+    const other = freshlyBlessed[2];
+    const tx2 = await sendOrdinaryTx(other);
+    await expectAnchorError(
+      () => submitFact(offDuty[0], other.publicKey, tx2.sigBytes, tx2.landingSlot, undefined, 1),
+      "NotInRotation"
+    );
+    await submitFact(onDutyKp[0], other.publicKey, tx2.sigBytes, tx2.landingSlot, undefined, 1);
+    const otherFact = await program.account.miningFact.fetch(factPdaFor(1, sha256(tx2.sigBytes)));
+    assert.property(otherFact.committee, "drawn");
+    assert.isFalse(otherFact.consensusFinalized); // 1 of 7: needs 5
+
+    // Closing: only the on-duty rotation, until the liveness fallback kicks in.
     await waitForChainTime(conn, win1.closesAt.toNumber());
-    await closeWindow(keepers[0], 1);
+    await expectAnchorError(() => closeWindow(offDuty[0], 1), "NotOnDuty");
+    await waitForChainTime(conn, win1.closesAt.toNumber() + 8); // test-timing fallback
+    await closeWindow(offDuty[0], 1);
     await expectAnchorError(() => finalizeWindow(keepers[0], 1), "FinalizeNotYetDue");
 
     const closed = await program.account.miningWindow.fetch(windowPdaFor(1));

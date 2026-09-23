@@ -2,7 +2,8 @@
 //!
 //! Indexers are the data layer: they watch the chain continuously (not rotated),
 //! feed keepers the mining facts they observe, and serve protocol history/APIs for
-//! UIs. On-chain they only stake, send heartbeats (step 3b) and earn fee rewards
+//! UIs. On-chain they only stake, send heartbeats (one per 3-hour period; uptime =
+//! share of the last 56 periods, 95% needed for fee eligibility) and earn fee rewards
 //! (step 4) - keepers remain the only ones who submit facts (the dev, 2026-09-22).
 //!
 //! Stake (>= 1.0 SOL floor) is held in the indexer's own IndexerOperator account, owned by
@@ -23,8 +24,51 @@ pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 5;
 
+/// Uptime needed for fee-reward eligibility: 95% (governable 90-99%, step 4).
+pub const INDEXER_UPTIME_THRESHOLD_BPS: u32 = 9_500;
+
+/// Heartbeat period: 3 hours of on-chain time (one window's length).
+#[cfg(not(feature = "test-timing"))]
+pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const HEARTBEAT_PERIOD_SECS: i64 = 60;
+
+/// Uptime is measured over the last 56 periods (7 days).
+pub const UPTIME_PERIODS: u32 = 56;
+
 pub const REGISTRY_SEED: &[u8] = b"registry";
 pub const OPERATOR_SEED: &[u8] = b"operator";
+
+// Heartbeats & uptime - identical to tao-keeper's (unit-tested there and below).
+/// The 3-hour period `unix_timestamp` falls in.
+pub fn period_of(unix_timestamp: i64) -> i64 {
+    unix_timestamp.div_euclid(HEARTBEAT_PERIOD_SECS)
+}
+
+/// Records a heartbeat in `period` into a presence bitmap (bit 0 = the most recent
+/// recorded period, bit k = k periods before it). Idempotent within a period.
+pub fn record_presence(bits: u64, last_period: i64, period: i64) -> (u64, i64) {
+    if period <= last_period {
+        return (bits | 1, last_period); // same period again (or clock oddity): no change
+    }
+    let shift = period - last_period;
+    let shifted = if shift >= 64 { 0 } else { bits << shift };
+    (shifted | 1, period)
+}
+
+/// Uptime in basis points (10,000 = 100%) at `now_period`: heartbeats in the last
+/// 56 periods, over the number of those periods since registration.
+pub fn uptime_bps(bits: u64, last_period: i64, registered_period: i64, now_period: i64) -> u32 {
+    let window = i64::from(UPTIME_PERIODS)
+        .min(now_period - registered_period + 1)
+        .max(1);
+    // Bitmap as of now: shift out periods that passed without a heartbeat.
+    let age = now_period - last_period;
+    let current = if (0..64).contains(&age) { bits << age } else { 0 };
+    let mask = if window >= 64 { u64::MAX } else { (1u64 << window) - 1 };
+    let present = (current & mask).count_ones();
+    (u64::from(present) * 10_000 / window as u64) as u32
+}
 
 #[program]
 pub mod tao_indexer {
@@ -56,12 +100,16 @@ pub mod tao_indexer {
             stake_lamports,
         )?;
 
+        let now = Clock::get()?.unix_timestamp;
         let operator = &mut ctx.accounts.operator;
         operator.authority = ctx.accounts.authority.key();
         operator.stake_lamports = stake_lamports;
         operator.status = IndexerStatus::Active;
-        operator.registered_at = Clock::get()?.unix_timestamp;
+        operator.registered_at = now;
         operator.unstake_unlocks_at = 0;
+        operator.registered_period = period_of(now);
+        operator.presence_bits = 0;
+        operator.last_heartbeat_period = period_of(now);
         operator.bump = ctx.bumps.operator;
 
         let registry = &mut ctx.accounts.registry;
@@ -97,6 +145,18 @@ pub mod tao_indexer {
             .total_staked_lamports
             .checked_add(lamports)
             .ok_or(IndexerError::Overflow)?;
+        Ok(())
+    }
+
+    /// Records the indexer's presence for the current 3-hour period.
+    pub fn heartbeat(ctx: Context<Heartbeat>) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        require!(operator.status == IndexerStatus::Active, IndexerError::NotActive);
+        let period = period_of(Clock::get()?.unix_timestamp);
+        let (bits, last) =
+            record_presence(operator.presence_bits, operator.last_heartbeat_period, period);
+        operator.presence_bits = bits;
+        operator.last_heartbeat_period = last;
         Ok(())
     }
 
@@ -162,6 +222,11 @@ pub struct IndexerOperator {
     pub registered_at: i64,
     /// When the stake can be withdrawn (0 unless unstaking).
     pub unstake_unlocks_at: i64,
+    /// Heartbeat period of registration, and presence bitmap (bit 0 = the period
+    /// `last_heartbeat_period`, bit k = k periods earlier).
+    pub registered_period: i64,
+    pub presence_bits: u64,
+    pub last_heartbeat_period: i64,
     pub bump: u8,
 }
 
@@ -169,6 +234,21 @@ impl IndexerOperator {
     /// Whether this operator may act as an indexer right now.
     pub fn is_active(&self) -> bool {
         self.status == IndexerStatus::Active && self.stake_lamports >= INDEXER_STAKE_FLOOR_LAMPORTS
+    }
+
+    /// Uptime (basis points) over the last 7 days of heartbeat periods.
+    pub fn uptime_bps(&self, now: i64) -> u32 {
+        uptime_bps(
+            self.presence_bits,
+            self.last_heartbeat_period,
+            self.registered_period,
+            period_of(now),
+        )
+    }
+
+    /// Eligible for fee rewards (step 4): active and uptime >= 95%.
+    pub fn is_fee_eligible(&self, now: i64) -> bool {
+        self.is_active() && self.uptime_bps(now) >= INDEXER_UPTIME_THRESHOLD_BPS
     }
 }
 
@@ -215,6 +295,18 @@ pub struct ModifyOperator<'info> {
 }
 
 #[derive(Accounts)]
+pub struct Heartbeat<'info> {
+    pub authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [OPERATOR_SEED, authority.key().as_ref()],
+        bump = operator.bump,
+        has_one = authority,
+    )]
+    pub operator: Account<'info, IndexerOperator>,
+}
+
+#[derive(Accounts)]
 pub struct Withdraw<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -242,4 +334,24 @@ pub enum IndexerError {
     CooldownActive,
     #[msg("Arithmetic overflow.")]
     Overflow,
+}
+
+#[cfg(all(test, not(feature = "test-timing")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ninety_five_percent_threshold() {
+        // 54 of 56 periods = 96.4% (eligible); 53 of 56 = 94.6% (not).
+        let p = 1_000;
+        for (present, eligible) in [(54, true), (53, false)] {
+            let mut bits = 0;
+            let mut last = p;
+            for q in p..p + present {
+                (bits, last) = record_presence(bits, last, q);
+            }
+            let up = uptime_bps(bits, last, p - 100, p + 55);
+            assert_eq!(up >= INDEXER_UPTIME_THRESHOLD_BPS, eligible, "{present}/56 -> {up}");
+        }
+    }
 }

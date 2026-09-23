@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::TOTAL_CHARACTERS;
+use crate::constants::{LIVENESS_FALLBACK_SECS, MAX_FACT_VOTES, ROTATION_DELAY_SLOTS, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
@@ -8,8 +8,12 @@ use crate::timing::{blessing_slots_for_chapter, chapter_position};
 
 /// Opens the next mining window (ARCHITECTURE.md §1.8). Window i mines character i.
 ///
-/// Opened by a keeper - in the full design, the keepers next up in rotation. Until
-/// rotation exists (step 3b), any active, staked keeper may.
+/// Who may open it (§1.9, decisions D/K/L, the dev 2026-09-22):
+/// - window 0: any active, staked keeper;
+/// - afterwards: a keeper on duty for the previous window - the outgoing keepers
+///   open the next window and stay on duty in it until its own rotation is drawn,
+///   then pass the mantle;
+/// - liveness fallback: once the window is 30 minutes overdue, any active keeper.
 ///
 /// Allowed only during Genesis, when no window is open, and once
 /// `next_window_earliest_at` has passed (end of the Genesis countdown, the previous
@@ -30,7 +34,15 @@ pub struct OpenWindow<'info> {
     pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
-    pub config: Account<'info, ProtocolConfig>,
+    pub config: Box<Account<'info, ProtocolConfig>>,
+
+    /// The previous window (required for every window after window 0): its on-duty
+    /// keepers are who may open this one, and who carry over into it.
+    #[account(
+        seeds = [b"window", config.next_window_index.saturating_sub(1).to_le_bytes().as_ref()],
+        bump = previous_window.bump,
+    )]
+    pub previous_window: Option<Box<Account<'info, MiningWindow>>>,
 
     #[account(
         init,
@@ -39,14 +51,14 @@ pub struct OpenWindow<'info> {
         seeds = [b"window", config.next_window_index.to_le_bytes().as_ref()],
         bump,
     )]
-    pub window: Account<'info, MiningWindow>,
+    pub window: Box<Account<'info, MiningWindow>>,
 
     pub system_program: Program<'info, System>,
 }
 
 pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
-    let config = &mut ctx.accounts.config;
     require_active_keeper(&ctx.accounts.keeper_operator)?;
+    let config = &mut ctx.accounts.config;
     require!(config.phase == ProtocolPhase::Genesis, MiningError::NotInGenesis);
     require!(!config.window_open, MiningError::WindowAlreadyOpen);
     require!(
@@ -59,6 +71,26 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
         clock.unix_timestamp >= config.next_window_earliest_at,
         MiningError::NextWindowNotYetDue
     );
+
+    // Duty: who may open, and who carries over.
+    let mut inherited = [Pubkey::default(); MAX_FACT_VOTES];
+    let mut inherited_len = 0u8;
+    if config.next_window_index > 0 {
+        let previous = ctx
+            .accounts
+            .previous_window
+            .as_ref()
+            .ok_or(MiningError::PreviousWindowRequired)?;
+        let on_duty = previous.on_duty();
+        let overdue = clock.unix_timestamp
+            >= config.next_window_earliest_at.saturating_add(LIVENESS_FALLBACK_SECS);
+        require!(
+            on_duty.contains(&ctx.accounts.keeper.key()) || overdue,
+            MiningError::NotOnDuty
+        );
+        inherited[..on_duty.len()].copy_from_slice(on_duty);
+        inherited_len = on_duty.len() as u8;
+    }
 
     let target = config.characters_revealed;
     let (chapter, _) = chapter_position(target).ok_or(MiningError::AllCharactersRevealed)?;
@@ -77,6 +109,14 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     window.blessings_used = 0;
     window.closed_at_slot = 0;
     window.closed_at = 0;
+    window.inherited_rotation = inherited;
+    window.inherited_len = inherited_len;
+    window.rotation_len = 0;
+    window.rotation_drawn = false;
+    window.rotation_target_slot = clock
+        .slot
+        .checked_add(ROTATION_DELAY_SLOTS)
+        .ok_or(MiningError::Overflow)?;
     // Snapshot the mining target now - see MiningWindow::target_character_index.
     window.target_character_index = target;
     window.bump = ctx.bumps.window;
@@ -88,11 +128,13 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
         .ok_or(MiningError::Overflow)?;
 
     msg!(
-        "Opened mining window {} (chapter {}, character {}), closes at {}",
+        "Opened mining window {} (chapter {}, character {}), closes at {}; {} keepers carried over, rotation at slot >= {}",
         window.window_index,
         chapter,
         target,
-        window.closes_at
+        window.closes_at,
+        inherited_len,
+        window.rotation_target_slot
     );
     Ok(())
 }

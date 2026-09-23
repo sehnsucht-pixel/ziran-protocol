@@ -138,3 +138,21 @@ pub const FINALIZE_DELAY_SECS: i64 = FACT_SUBMISSION_GRACE_SECS + 16;
 /// can pick a finalization moment that favours a particular participant (the same
 /// anti-grinding principle as mining, ARCHITECTURE.md §1.3).
 pub const LOTTERY_DELAY_SLOTS: u64 = 32;
+
+// ---------------------------------------------------------------------------------
+// Keeper rotation (ARCHITECTURE.md §1.9, decisions B-D, K).
+// ---------------------------------------------------------------------------------
+
+/// Keepers on duty per window (governable 3-11 in step 4; 7 by default).
+pub const ROTATION_SIZE: u32 = 7;
+
+/// A window's rotation is drawn from the hash of the first produced slot at least
+/// this many slots after the window opens - unknowable when it opens (decision C).
+pub const ROTATION_DELAY_SLOTS: u64 = 32;
+
+/// If the keepers on duty haven't opened/closed a window this long after it was due,
+/// any active, staked keeper may (decision D).
+#[cfg(not(feature = "test-timing"))]
+pub const LIVENESS_FALLBACK_SECS: i64 = 30 * 60;
+#[cfg(feature = "test-timing")]
+pub const LIVENESS_FALLBACK_SECS: i64 = 8;
