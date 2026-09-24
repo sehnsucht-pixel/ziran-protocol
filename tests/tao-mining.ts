@@ -48,8 +48,6 @@ import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 
-// Must match programs/tao-mining/src/constants.rs.
-const RESOLUTION_DELAY_SLOTS = 32;
 
 
 const sha256 = (data: Buffer): Buffer =>
@@ -643,7 +641,10 @@ describe("tao-mining", () => {
     assert.equal(fact.targetCharacterIndex, win.targetCharacterIndex);
 
     // --- outcome can't be resolved before the future slot exists ----------------
-    const targetSlot = landingSlot + RESOLUTION_DELAY_SLOTS;
+    // The delay the program was built with (150 slots in production, 40 under
+    // test-timing) is public in the config.
+    const delay = (await fetchConfig()).resolutionDelaySlots.toNumber();
+    const targetSlot = landingSlot + delay;
     if ((await conn.getSlot("processed")) < targetSlot - 2) {
       await expectAnchorError(resolve, "ResolutionNotYetDue");
     }
@@ -1186,6 +1187,35 @@ describe("tao-mining", () => {
     // Barred for good: can't be slashed twice, can't act, can't unstake or withdraw.
     await expectAnchorError(() => slash(factA, factB, keepers[0]), "AlreadySlashed");
     await expectAnchorError(() => signal("signalPause", keepers[0]), "NotAKeeper");
+  });
+
+  it("facts must be first reported before their outcome slot exists (no backdating)", async () => {
+    const delay = (await fetchConfig()).resolutionDelaySlots.toNumber();
+    const reporter = keepers[1]; // on duty in window 2 (all 7 active keepers serve)
+
+    // Reported promptly: accepted.
+    const prompt = await sendOrdinaryTx(freshlyBlessed[4]);
+    await submitFact(reporter, freshlyBlessed[4].publicKey, prompt.sigBytes, prompt.landingSlot, undefined, 2);
+
+    // Reported only after its deciding slot exists - when a committee could already
+    // see whether it wins: refused. (This is the gap a colluding committee could
+    // otherwise use to pick winners by backdating the landing slot.)
+    const late = await sendOrdinaryTx(freshlyBlessed[5]);
+    await waitForSlotAbove(conn, late.landingSlot + delay);
+    await expectAnchorError(
+      () => submitFact(reporter, freshlyBlessed[5].publicKey, late.sigBytes, late.landingSlot, undefined, 2),
+      "FactReportedTooLate"
+    );
+    // ...and backdating a fresh transaction's landing slot doesn't get around it.
+    const fresh = await sendOrdinaryTx(freshlyBlessed[6]);
+    const backdated = fresh.landingSlot - delay;
+    const w2 = await program.account.miningWindow.fetch(windowPdaFor(2));
+    if (backdated > w2.openedAtSlot.toNumber()) {
+      await expectAnchorError(
+        () => submitFact(reporter, freshlyBlessed[6].publicKey, fresh.sigBytes, backdated, undefined, 2),
+        "FactReportedTooLate"
+      );
+    }
   });
 
   it("emergency pause: 2/3 of active keepers pause mining and blessing, and resume it", async () => {

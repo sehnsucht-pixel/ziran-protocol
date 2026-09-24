@@ -46,7 +46,7 @@ CONFIG = {
     'maturation_daily_increase': 0.00714, # 0.714% per day → 100% at day 70
     'reward_per_char': 18_910.741301,     # Flat reward per character (100M / 5,288), same every chapter
     'amm_fee_rate': 0.0030,               # 0.30% trading fee (default, governable)
-    'resolution_delay_slots': 32,         # Anti-grinding: slots to wait before reading the resolving blockhash (~13-15s)
+    'resolution_delay_slots': 150,        # Anti-grinding: slots to wait before reading the resolving blockhash (~1 minutes)
 }
 ```
 
@@ -79,10 +79,10 @@ Both values are concatenated as raw bytes before hashing — not their base58 te
 ### Resolution Delay
 
 ```python
-CONFIG['resolution_delay_slots'] = 32   # ~13-15 seconds; matches Solana's own "finalized" lockout window
+CONFIG['resolution_delay_slots'] = 150  # ~1 minute; a fact's first report must arrive before this slot
 ```
 
-Waiting ~32 slots means the resolving blockhash comes from a leader who wasn't even chosen yet when the wallet's transaction landed — no single validator can grind their own slot's composition to bias the result, since they don't control which future slot the outcome depends on. Outcomes resolve a few seconds after confirmation rather than instantly; against a 3-hour mining window this delay is negligible and is absorbed automatically by end-of-window processing (see Mining Phase Process below).
+Waiting ~150 slots means the resolving blockhash comes from a leader who wasn't even chosen yet when the wallet's transaction landed — no single validator can grind their own slot's composition to bias the result, since they don't control which future slot the outcome depends on. A fact's first keeper report must also arrive before that slot, so every fact is committed before its outcome can be known — a colluding committee can't backdate a landing slot to pick winners. Outcomes resolve about a minute after confirmation rather than instantly; against a 3-hour mining window this delay is negligible and is absorbed automatically by end-of-window processing (see Mining Phase Process below).
 
 ### Hash Matching Algorithm
 
@@ -1064,7 +1064,7 @@ P(win) = 1/16 = 6.25% per transaction
 ```
 outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 your_guess = outcome_hash[-1]   # single hex nibble, 0-f
-future_blockhash = SlotHashes[landing_slot + 32]   # ~13-15s after confirmation
+future_blockhash = SlotHashes[landing_slot + 150]  # ~1 minute after confirmation
 ```
 
 ### Character Reward (Flat)

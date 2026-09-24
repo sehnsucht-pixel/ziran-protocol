@@ -67,6 +67,8 @@ pub struct ProtocolConfig {
     /// Keepers who have signalled for the next flip (pause or resume) this epoch.
     pub pause_signals: u32,
 
+    /// RESOLUTION_DELAY_SLOTS as built (public, like the durations below).
+    pub resolution_delay_slots: u64,
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,

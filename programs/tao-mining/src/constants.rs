@@ -27,16 +27,25 @@ pub const BLESSING_COST_LAMPORTS: u64 = 100_000_000;
 pub const REWARD_NUMERATOR: u128 = 12_500_000;
 pub const REWARD_DENOMINATOR: u128 = 661;
 
-/// Slots to wait after a transaction lands before its mining outcome can be resolved.
+/// Slots between a transaction landing and the slot whose hash decides its outcome.
 /// The outcome hash binds to the hash of the first produced slot at or after
 /// `landing_slot + RESOLUTION_DELAY_SLOTS` (skipped slots have no hash - see
 /// instructions/resolve_outcome.rs::find_outcome_slot), which does not exist at
 /// signing time and therefore cannot be ground offline. ARCHITECTURE.md §1.3.
 ///
+/// A fact's FIRST keeper vote must also arrive before that slot (submit_fact), so a
+/// fact is always committed before its outcome can be known - otherwise a colluding
+/// committee could report a backdated landing slot whose outcome hash already exists
+/// and pick winners (the dev, 2026-09-23, decision O). 150 slots (~1 minute) gives
+/// honest keepers time to report; outcomes resolve about a minute after a transaction.
+///
 /// `SlotHashes` only retains the most recent 512 *produced* slots, so a fact must be
 /// resolved while that history still reaches back to its target slot; after that it
 /// is expired (MiningError::SlotHashExpired) and can never be resolved.
-pub const RESOLUTION_DELAY_SLOTS: u64 = 32;
+#[cfg(not(feature = "test-timing"))]
+pub const RESOLUTION_DELAY_SLOTS: u64 = 150;
+#[cfg(feature = "test-timing")]
+pub const RESOLUTION_DELAY_SLOTS: u64 = 40;
 
 /// Keeper consensus threshold numerator/denominator (2/3). ARCHITECTURE.md §1.2/§1.3.
 pub const KEEPER_CONSENSUS_NUMERATOR: u64 = 2;

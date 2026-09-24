@@ -2,7 +2,8 @@ use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::constants::{
-    GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, TAO_DECIMALS, WINDOW_DURATION_SECS,
+    GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, RESOLUTION_DELAY_SLOTS, TAO_DECIMALS,
+    WINDOW_DURATION_SECS,
 };
 use crate::state::{ProtocolConfig, ProtocolPhase};
 use crate::token::MINT_AUTHORITY_SEED;
@@ -80,6 +81,7 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.pause_epoch = 0;
     config.pause_signals = 0;
     config.next_window_earliest_at = 0;
+    config.resolution_delay_slots = RESOLUTION_DELAY_SLOTS;
     config.window_duration_secs = WINDOW_DURATION_SECS;
     config.meditation_duration_secs = MEDITATION_DURATION_SECS;
     config.genesis_countdown_secs = GENESIS_COUNTDOWN_SECS;

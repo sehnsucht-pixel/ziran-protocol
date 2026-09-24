@@ -4,7 +4,7 @@ use solana_sha256_hasher::hash;
 
 use crate::constants::{
     FACT_SUBMISSION_GRACE_SECS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
-    MAX_FACT_VOTES,
+    MAX_FACT_VOTES, RESOLUTION_DELAY_SLOTS,
 };
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
@@ -164,6 +164,15 @@ pub fn submit_fact_handler(
 
     // First submission for this (window, signature) initializes the fact record.
     if !fact.initialized {
+        // Commit before the outcome is knowable (decision O): the first report must
+        // arrive before the slot whose hash decides this fact exists.
+        require!(
+            clock.slot
+                < landing_slot
+                    .checked_add(RESOLUTION_DELAY_SLOTS)
+                    .ok_or(MiningError::Overflow)?,
+            MiningError::FactReportedTooLate
+        );
         fact.initialized = true;
         fact.window_index = window_index;
         fact.wallet = wallet;

@@ -58,10 +58,11 @@ Correct model:
 outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 ```
 
-- `future_blockhash` = the hash of the **first produced slot at or after** `landing_slot + resolution_delay_slots` (default `resolution_delay_slots = 32`), read from Solana's `SlotHashes` sysvar. Usually that is exactly the target slot; "first produced at or after" handles the few percent of slots whose leader skips them (no block, so no hash ever exists for that slot) — without it, those facts could never resolve. Equally unknowable at signing time, so the anti-grinding property is unchanged. (the dev's decision, 2026-09-22.) The slot actually used is recorded on the fact as `outcome_slot`.
+- `future_blockhash` = the hash of the **first produced slot at or after** `landing_slot + resolution_delay_slots` (default `resolution_delay_slots = 150` — raised from 32 on 2026-09-23, see decision O below), read from Solana's `SlotHashes` sysvar. Usually that is exactly the target slot; "first produced at or after" handles the few percent of slots whose leader skips them (no block, so no hash ever exists for that slot) — without it, those facts could never resolve. Equally unknowable at signing time, so the anti-grinding property is unchanged. (the dev's decision, 2026-09-22.) The slot actually used is recorded on the fact as `outcome_slot`.
 - `SlotHashes` retains only the last 512 produced slots: a fact must be resolved while that history still reaches back to its target slot, or it expires permanently (`SlotHashExpired`).
 - This value doesn't exist at signing time, so it can't be precomputed or ground offline, and no single validator controls it.
-- Mining resolves ~15 seconds after a transaction lands (~32 slots), not instantly.
+- Mining resolves ~1 minute after a transaction lands (~150 slots), not instantly.
+- **Decision O (the dev, 2026-09-23): commit before the outcome is knowable.** A fact's *first* keeper vote must arrive before its target slot (`landing_slot + resolution_delay_slots`); later confirming votes may come after, since the first vote already fixed the fact's content. Without this, a colluding 2/3 committee could report a backdated landing slot whose outcome hash already existed and pick winners. The delay was raised from 32 to 150 slots (~1 minute) so honest keepers have time to report. `ProtocolConfig.resolution_delay_slots` records the built value on-chain.
 - Chosen over a VRF/oracle solution: no external dependency, consistent with "deploy once, immutable, no admin keys."
 
 **Design refinement — how this interacts with passive mining + keeper consensus:**
@@ -71,7 +72,7 @@ outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 **Resolution — split what needs consensus from what needs zero trust:**
 
 1. **Reported fact** (what indexers report, keepers vote 2/3 on): *"wallet X sent transaction with signature S, and it landed at slot N."* Legitimately something only off-chain observation can establish (an on-chain program can't see arbitrary transactions it wasn't invoked by) — so it's the correct and *only* thing that requires consensus.
-2. **Computed outcome** (must NEVER be reported/voted on — computed on-chain by the program itself): once `(signature, landing_slot)` is finalized by consensus, the on-chain program computes `SHA256(S ‖ SlotHashes[N + 32])[-1]` directly, reading the sysvar itself. No indexer or keeper ever asserts win/loss — the program derives it deterministically from data it verifies independently.
+2. **Computed outcome** (must NEVER be reported/voted on — computed on-chain by the program itself): once `(signature, landing_slot)` is finalized by consensus, the on-chain program computes `SHA256(S ‖ SlotHashes[N + 150])[-1]` directly, reading the sysvar itself. No indexer or keeper ever asserts win/loss — the program derives it deterministically from data it verifies independently.
 
 **Blessing is verified on-chain, not trusted to keepers:** `submit_fact` requires the reported wallet's `BlessingRecord` PDA to exist, and requires the wallet to have been blessed strictly before the reported `landing_slot` (a transaction from before blessing is not a mining attempt). Keepers attest to what they observed; the chain decides whether it counts. (the dev's decision, 2026-09-22.)
 
@@ -344,7 +345,7 @@ Three-tier ladder:
 - [x] Step 3a: keeper/indexer registries with staking and 7-day unstake cooldown; `tao-mining`'s temporary keeper list removed — 2026-09-22.
 - [x] Step 3b: rotation (with the dev's handover design), consensus among the rotation, liveness fallback, heartbeats & uptime — 2026-09-22.
 - [x] Step 3c: slashing for double-reporting, emergency pause — 2026-09-23. **Step 3 complete.**
-- [ ] **Open question (raised 2026-09-23): committee backdating.** A 2/3 committee that colludes can report a fact with a landing slot far enough in the past that its outcome slot's hash is already known, and so pick winning signatures — the anti-grinding fix assumes the first report arrives *before* the outcome is knowable. Proposed fix: the first vote on a fact must arrive before its target slot (landing + resolution delay), with the delay raised so keepers have time to report. Awaiting the dev's decision.
+- [x] **Committee backdating gap** (found 2026-09-23) — closed by decision O (§1.3): first report before the target slot; resolution delay 150 slots.
 - [x] Window timing & chapters (step 2a): `start_genesis`, `open_window`/`close_window`, countdown, meditation, window-bounded facts — 2026-09-22.
 - [x] Blessing economics (step 2b): 0.1 SOL self-paid into the liquidity vault, open-window only, `82 − chapter` slots per window — 2026-09-22.
 - [x] Maturation & acceleration (step 2c): exact 70-day curve, `accelerate` with doubling cost, cooldown and 100% cap — 2026-09-22.

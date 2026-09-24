@@ -133,7 +133,7 @@ Your Guess = SHA256(transaction_signature ‖ future_blockhash)[-1]
 Match = Your Guess == Expected Hex
 ```
 
-`future_blockhash` comes from a Solana block roughly 32 slots (~13-15 seconds) after your transaction confirms, produced by a validator not yet chosen when you signed. Since hex values range 0-f (16 values), each transaction has exactly 1/16 (6.25%) probability of matching—regardless of hardware, wealth, or sophistication, and the outcome can't be known or influenced ahead of time.
+`future_blockhash` comes from a Solana block roughly 150 slots (~1 minute) after your transaction confirms, produced by a validator not yet chosen when you signed. Since hex values range 0-f (16 values), each transaction has exactly 1/16 (6.25%) probability of matching—regardless of hardware, wealth, or sophistication, and the outcome can't be known or influenced ahead of time.
 
 ### Anti-Whale Protection Through Mathematics
 

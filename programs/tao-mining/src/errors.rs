@@ -140,6 +140,9 @@ pub enum MiningError {
     #[msg("The protocol isn't paused.")]
     NotPaused,
 
+    #[msg("Too late to report this fact: its outcome slot has been reached, so it must be first reported before then.")]
+    FactReportedTooLate,
+
     #[msg("This keeper has already signalled this round.")]
     AlreadySignalled,
 
