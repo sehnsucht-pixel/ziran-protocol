@@ -15,7 +15,7 @@ This is not another DeFi project competing for your attention and capital. This 
 **Core Principles:**
 - No team to pay. No marketing budget. No treasury raids.
 - 100M TAO total supply, up to 90M burned over time
-- 0.1 SOL blessing fee grants permanent mining rights
+- 0.1 SOL blessing gift grants permanent mining rights
 - 1 blessed wallet = 1 base governance vote (time-weighted, not token-weighted)
 - Deploy once, run forever
 
@@ -105,7 +105,7 @@ Lao Tzu taught three treasures. TAO embodies all three:
 
 **Step 1: Bless a Wallet**
 - Pay 0.1 SOL one time
-- 100% of blessing fees fund AMM liquidity
+- 100% of blessing gifts fund AMM liquidity
 - Wallet is now "blessed" permanently
 - Up to 215,859 total blessed slots available
 
@@ -285,7 +285,7 @@ Governance is limited to technical parameters within strict bounds:
 
 | Parameter | Default | Floor | Cap | Unit |
 |-----------|---------|-------|-----|------|
-| AMM Swap Fee | 0.30% | 0.15% | 0.50% | % |
+| AMM Swap Fee | 0.30% | 0.10% | 0.50% | % |
 | Keeper Stake | 0.05% variable | 0.5 SOL | 2.5 SOL | Hybrid |
 | Indexer Stake | 0.10% variable | 1.0 SOL | 5.0 SOL | Hybrid |
 | Keeper Uptime | 90% | 85% | 99% | % |
@@ -322,8 +322,8 @@ The following are immutable (hard-coded, cannot be modified):
 
 ### Income Sources
 
-1. **Blessing Fees:** 100% of 0.1 SOL per blessing → AMM liquidity
-2. **AMM Trading Fees:** 0.30% per swap (governable 0.10-0.50%)
+1. **Blessing Gifts:** 100% of 0.1 SOL per blessing → AMM liquidity
+2. **AMM Trading Fees:** 0.30% per swap (governable 0.10%-0.50%)
 
 ### Fee Distribution
 
@@ -387,7 +387,7 @@ Keepers validate mining results and maintain consensus.
 - Grace period: 14 days for underfunded stake
 - Slashing: Only for malicious behavior, not downtime
 
-**Rewards:** 4% of total trading fees (10% of protocol's 40%)
+**Rewards:** 4% of the trading fees earned by protocol-owned liquidity (10% of protocol's 40%)
 
 ### Indexers (Data Layer)
 
@@ -403,7 +403,7 @@ Indexers provide historical data and API access.
 - Provide queryable historical data
 - Power UI dashboards and analytics
 
-**Rewards:** 16% of total trading fees (40% of protocol's 40%)
+**Rewards:** 16% of the trading fees earned by protocol-owned liquidity (40% of protocol's 40%)
 
 ### Pre-Genesis Requirements
 
@@ -592,7 +592,7 @@ A journey that educates as it distributes.
 | Meditation Period | 12 hours |
 | Full Maturation | 70 days |
 | Starting Maturation | 50% |
-| AMM Fee | 0.30% default (governable 0.10-0.50%) |
+| AMM Fee | 0.30% default (governable 0.10%-0.50%) |
 | Wind-Down Threshold | 60% |
 | Emergency Threshold | 67% (2/3 keepers) |
 

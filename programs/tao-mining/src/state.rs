@@ -160,7 +160,7 @@ pub struct MiningWindow {
     // --- Keeper duty (ARCHITECTURE.md §1.9, decisions B-D, K). ---
     /// The keepers on duty when this window opened: the previous window's on-duty
     /// keepers, who stay on until this window's own rotation is drawn and then pass
-    /// the mantle (the dev, 2026-09-22). Empty for window 0.
+    /// the mantle (dev, 2026-09-22). Empty for window 0.
     pub inherited_rotation: [Pubkey; MAX_FACT_VOTES],
     pub inherited_len: u8,
     /// This window's own rotation (up to 7 keepers), drawn by `draw_rotation` from the

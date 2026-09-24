@@ -65,7 +65,7 @@ pub(crate) enum OutcomeSlotLookup {
 /// exact slot would make every fact whose target happened to be skipped permanently
 /// unresolvable. The first produced slot at or after the target is just as
 /// unknowable at signing time, so the anti-grinding property (ARCHITECTURE.md §1.3)
-/// is unchanged. the dev's decision, 2026-09-22.
+/// is unchanged. The dev's decision, 2026-09-22.
 ///
 /// `entries` is the SlotHashes sysvar as stored: sorted by slot, newest first, and
 /// holding only *produced* slots (the most recent 512 of them).

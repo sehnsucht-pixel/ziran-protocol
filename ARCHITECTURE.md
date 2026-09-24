@@ -62,7 +62,7 @@ outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 - `SlotHashes` retains only the last 512 produced slots: a fact must be resolved while that history still reaches back to its target slot, or it expires permanently (`SlotHashExpired`).
 - This value doesn't exist at signing time, so it can't be precomputed or ground offline, and no single validator controls it.
 - Mining resolves ~1 minute after a transaction lands (~150 slots), not instantly.
-- **Decision O (the dev, 2026-09-23): commit before the outcome is knowable.** A fact's *first* keeper vote must arrive before its target slot (`landing_slot + resolution_delay_slots`); later confirming votes may come after, since the first vote already fixed the fact's content. Without this, a colluding 2/3 committee could report a backdated landing slot whose outcome hash already existed and pick winners. The delay was raised from 32 to 150 slots (~1 minute) so honest keepers have time to report. `ProtocolConfig.resolution_delay_slots` records the built value on-chain.
+- **Decision O (dev, 2026-09-23): commit before the outcome is knowable.** A fact's *first* keeper vote must arrive before its target slot (`landing_slot + resolution_delay_slots`); later confirming votes may come after, since the first vote already fixed the fact's content. Without this, a colluding 2/3 committee could report a backdated landing slot whose outcome hash already existed and pick winners. The delay was raised from 32 to 150 slots (~1 minute) so honest keepers have time to report. `ProtocolConfig.resolution_delay_slots` records the built value on-chain.
 - Chosen over a VRF/oracle solution: no external dependency, consistent with "deploy once, immutable, no admin keys."
 
 **Design refinement — how this interacts with passive mining + keeper consensus:**
@@ -90,14 +90,20 @@ match        = your_guess == expected_hex              # exactly 1/16 (6.25%) od
 
 **Important architectural note this surfaced:** a single mining window can have *multiple* hash-winner wallets (anyone whose fact resolves to a matching nibble), and exactly **one** character is revealed per window regardless of how many wallets matched — the 54% hash pool is then split equally among all of that window's winners (§1.6). `tao-mining`'s current `resolve_outcome` instruction only determines win/loss for a single fact; it deliberately does **not** advance `characters_revealed` or touch any reward pool. Aggregating every fact in a window, advancing the character exactly once, and running the full reward-distribution formula (§1.6) is a separate, not-yet-built instruction — tracked as `finalize_window` in the open items (§7).
 
-### 1.4 AMM fee floor: 0.15%, not 0.10% — RESOLVED (the dev's call)
+### 1.4 AMM fee floor: 0.10% — RESOLVED (dev's call, revised 2026-09-24)
+
+- **Current decision (dev, 2026-09-24): the governable AMM fee range is 0.10%–0.50%, default 0.30%.** This reverses the earlier 0.15% decision below. All four `-v2.md` docs now read 0.10%–0.50% wherever they state the AMM fee range. `tao-amm` (step 4b) must enforce a **0.10%** floor.
+
+*History (kept for the audit trail):*
 
 - `docs/TAO-PASSOVER.md` (the handoff that started this rebuild) claims the old repo's `config/protocol.ts` and `TAO-Protocol-Extraction.md` both specified a **0.15%** floor, and that the four whitepaper docs had been incorrectly standardized to 0.10% and needed fixing.
 - The four delivered `-v2.md` docs consistently state **0.10%** instead — `TAO-Technical-Architecture-v2.md` (`AMM_CONFIG`), `TAO-Tokenomics-v2.md` (`AMM_CONFIG`, twice), `TAO-Vision-Whitepaper-v2.md` (governance bounds table), and `TAO-User-Guide-v2.md` (quick reference and governance section) all say **0.10%–0.50%**, default 0.30%.
-- **Decision (the dev, this session): 0.15% is correct.** The four delivered whitepaper docs carried the same uncorrected 0.10% error the passover doc described; every AMM-fee-floor mention across all four (`TAO-Technical-Architecture-v2.md`'s `amm_swap_fee.min`, `TAO-Tokenomics-v2.md`'s `AMM_CONFIG`/`AMM_FEE_DEFAULT`, `TAO-Vision-Whitepaper-v2.md`'s governance bounds table, `TAO-User-Guide-v2.md`'s three mentions) has been corrected to 0.15%–0.50%. Their *other* 0.10% mentions — the unrelated indexer-stake variable rate — were left untouched; that 0.10% is a different parameter that happens to share the same numeral and was never in question.
-- Nothing in `tao-mining` currently hard-codes this value (AMM isn't built yet — `tao-amm` is still a stub, build order step 4); when it is built, its `CONFIG`/governable-params floor must be **0.15%**, not 0.10%.
+- **Decision (dev, this session): 0.15% is correct.** The four delivered whitepaper docs carried the same uncorrected 0.10% error the passover doc described; every AMM-fee-floor mention across all four (`TAO-Technical-Architecture-v2.md`'s `amm_swap_fee.min`, `TAO-Tokenomics-v2.md`'s `AMM_CONFIG`/`AMM_FEE_DEFAULT`, `TAO-Vision-Whitepaper-v2.md`'s governance bounds table, `TAO-User-Guide-v2.md`'s three mentions) has been corrected to 0.15%–0.50%. Their *other* 0.10% mentions — the unrelated indexer-stake variable rate — were left untouched; that 0.10% is a different parameter that happens to share the same numeral and was never in question.
+- *(Superseded 2026-09-24: the floor is 0.10%, see the current decision at the top of this section.)*
 
 ### 1.5 Blessing economics
+
+- **Terminology (dev, 2026-09-24):** the 0.1 SOL is a **blessing gift**, never a "fee". People give the gift to the protocol, and the protocol blesses their wallet. The docs use "blessing gift" throughout.
 
 - Cost: **0.1 SOL, immutable**, one-time per wallet, permanent. 100% of blessing SOL → AMM liquidity (60% to TAO/SOL pool, 40% converted into the TAO/USDC pool) — not to any team, not to treasury operations.
 - **Slot availability is per window (per character) and decays by chapter**, and — now that reward is flat (§1.1) — this is the protocol's *sole* scarcity/urgency mechanism (blessing early secures a *place*, not a bigger *share*):
@@ -105,9 +111,9 @@ match        = your_guess == expected_hex              # exactly 1/16 (6.25%) od
   slots_available(window) = max(1, 82 - chapter_of(window))   # every window in chapter 1 → 81 new slots; every window in chapter 81 → 1
   ```
 - Hard cap across the protocol's lifetime: **215,859** max blessed wallets = Σ over chapters of `chapter_length × (82 − chapter)`, verified exactly against `data/chapters.json` (2026-09-22). (The Tokenomics doc's old "81 + 80 + … + 1" comment was wrong — that sums to only 3,321.)
-- **Unused slots in a window are gone forever** — they do not carry over. This is what makes the scarcity exact. (the dev, 2026-09-22 — "always part of the design".)
-- **No blessings during meditation**, just as there is no mining (the dev, 2026-09-22).
-- **The wallet being blessed signs and pays for itself.** Permissionless, open-source, no KYC; the protocol never custodies anyone's funds (the dev, 2026-09-22).
+- **Unused slots in a window are gone forever** — they do not carry over. This is what makes the scarcity exact. (dev, 2026-09-22 — "always part of the design".)
+- **No blessings during meditation**, just as there is no mining (dev, 2026-09-22).
+- **The wallet being blessed signs and pays for itself.** Permissionless, open-source, no KYC; the protocol never custodies anyone's funds (dev, 2026-09-22).
 - **Where blessing SOL lands:** by deployment, the SOL goes straight into the protocol's own AMM pools (`tao-amm`, SOL and USDC pairs per the docs). Until `tao-amm` is built, a temporary program-owned vault PDA holds it, with no withdrawal path except into the AMM. **Build-list item:** replace the vault with direct AMM deposit when `tao-amm` lands (§7).
 - **The 40% TAO/USDC share** is the protocol making a trade (SOL → USDC) to fund itself — the dev does not consider that a violation of "no external dependencies". Mechanism to be designed with `tao-amm` (build order step 4).
 - **Implemented (step 2b, 2026-09-22):** `bless_wallet` — the wallet signs and pays exactly 0.1 SOL into the `liquidity_vault` PDA (seeds `[b"liquidity_vault"]`; no instruction can withdraw from it), only while a window is open, up to that window's `82 − chapter` slots (`MiningWindow.blessing_slots` / `blessings_used`), one blessing per wallet ever, global 215,859 cap as a backstop. `BlessingRecord` records the blessing slot, timestamp (to the second, for maturation) and window. `ProtocolConfig.blessing_lamports_collected` is a public running total. The slot formula is unit-tested to sum to exactly 215,859 across all 5,288 windows.
@@ -133,7 +139,7 @@ Character Reward (100%)
 
 Every payout (hash/participation/lottery) is then scaled by the receiving wallet's **maturation** (§1.7) — the matured portion goes to the wallet, the unmatured remainder goes to treasury.
 
-**Decisions (the dev, 2026-09-22):**
+**Decisions (dev, 2026-09-22):**
 - **Payouts are automatic** — keepers crank a permissionless per-wallet payout instruction; nobody ever has to "claim". (Scales to any number of participants: running per-window tallies as facts resolve, `finalize_window` locks the rates, payouts go out in batches.)
 - **Lottery: one entry per wallet** (all participants, hash winners included), drawn from the hash of a slot *after* the window closes — unpredictable, same anti-grinding principle as §1.3.
 - **TAO token: classic SPL Token program** (not Token-2022), **9 decimals** (Solana standard). Mint authority is a `tao-mining` PDA only; the code enforces the 100M cap exactly (rounding dust → treasury, final character's payout adjusted so total supply is exactly 100,000,000 TAO); mint authority is destroyed permanently after character 5,288.
@@ -141,11 +147,11 @@ Every payout (hash/participation/lottery) is then scaled by the receiving wallet
 
 **Implemented (step 2d, 2026-09-22):**
 - **TAO mint** (created in `initialize`): classic SPL Token, 9 decimals, no freeze authority, mint authority = `mint_authority` PDA. Every mint goes through `token.rs::mint_tao`, which enforces the 100,000,000 TAO cap; the authority is destroyed when the 5,288th window settles. Per-character reward = 18,910.741301059 TAO; the last character also gets the 8-base-unit remainder, so the total is exactly 100M (unit-tested).
-- **Treasury TAO account** `treasury_tao`, owned by the `treasury_authority` PDA — no instruction signs for it, so TAO can't leave until `tao-treasury` exists (§7 build list).
-- **Wallet TAO accounts** are created at blessing, paid by the wallet (~0.002 SOL rent, refundable if the wallet ever closes it). the dev, 2026-09-22.
-- **Running tallies** in each `MiningWindow` (participants, hash winners, total attempts^0.7 score), updated by `submit_fact` when an attempt reaches consensus (every consensus-confirmed attempt counts, resolved or not — the dev, 2026-09-22) and by `resolve_outcome` when an attempt matches. Per-wallet `Participation` records (`[b"participation", window, wallet]`) hold attempts, win flag, lottery index and maturation.
+- **Treasury TAO account** `treasury_tao`: since step 4a this is the TAO waiting room, owned by `tao-treasury`'s `authority` PDA (§1.11).
+- **Wallet TAO accounts** are created at blessing, paid by the wallet (~0.002 SOL rent, refundable if the wallet ever closes it). (dev, 2026-09-22.)
+- **Running tallies** in each `MiningWindow` (participants, hash winners, total attempts^0.7 score), updated by `submit_fact` when an attempt reaches consensus (every consensus-confirmed attempt counts, resolved or not — dev, 2026-09-22) and by `resolve_outcome` when an attempt matches. Per-wallet `Participation` records (`[b"participation", window, wallet]`) hold attempts, win flag, lottery index and maturation.
 - **Maturation for payouts** is the wallet's maturation as of its latest consensus-confirmed attempt in the window (Claude's call — the spec doesn't say when it's measured; this measures it at mining time, so a boost bought after a window can't raise that window's payout).
-- **Timeline after close:** facts accepted for 10 minutes (`FACT_SUBMISSION_GRACE_SECS`, the dev 2026-09-22) → `finalize_window` (keeper) from 11 minutes, which locks the pools and mints the treasury's 10% → `draw_lottery` (anyone) from the first produced slot ≥ 32 slots later (re-arms if nobody draws before that hash ages out) → `distribute_reward` (anyone; keepers crank it) per wallet: matured share to the wallet, unmatured to treasury, record closed with its rent refunded; the last payout sends rounding dust to the treasury so the window mints exactly its reward.
+- **Timeline after close:** facts accepted for 10 minutes (`FACT_SUBMISSION_GRACE_SECS`, dev 2026-09-22) → `finalize_window` (keeper) from 11 minutes, which locks the pools and mints the treasury's 10% → `draw_lottery` (anyone) from the first produced slot ≥ 32 slots later (re-arms if nobody draws before that hash ages out) → `distribute_reward` (anyone; keepers crank it) per wallet: matured share to the wallet, unmatured to treasury, record closed with its rent refunded; the last payout sends rounding dust to the treasury so the window mints exactly its reward.
 - **Pools with no eligible recipient go to the treasury** (Claude's call, 2026-09-22 — the spec doesn't cover it): no non-winning participants → participation pool; no participants at all → the whole reward. Every character's full reward is therefore always minted.
 - `attempts^0.7` is integer fixed point (`rewards.rs`), within 1e-8 of the exact value, never rounding up.
 
@@ -157,7 +163,7 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 
 - Starts at 50%, reaches 100% at day 70 (natural, no acceleration).
 - Acceleration: up to **8** purchases, each **+5%** maturation instantly, **3-day (24-window) cooldown** between purchases, cost **doubles each time starting at 0.01 SOL** (0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL; 2.55 SOL cumulative for all 8). Fastest possible full maturation via acceleration alone: 21 days (7 cooldowns × 3 days).
-- **Decisions (the dev, 2026-09-22):** rate is exactly 50%⁄70 days (the docs' rounded 0.714%/day would only reach 99.98% at day 70); all maturation/acceleration time is measured from on-chain timestamps to the second (`BlessingRecord` stores the blessing timestamp); **maturation can never exceed 100%** — a boost that would cross 100% is capped there, and a boost on an already-100% wallet is rejected; **no cooldown before the first boost**, only between boosts; acceleration SOL goes directly into AMM liquidity (same temporary vault as blessing SOL until `tao-amm` exists).
+- **Decisions (dev, 2026-09-22):** rate is exactly 50%⁄70 days (the docs' rounded 0.714%/day would only reach 99.98% at day 70); all maturation/acceleration time is measured from on-chain timestamps to the second (`BlessingRecord` stores the blessing timestamp); **maturation can never exceed 100%** — a boost that would cross 100% is capped there, and a boost on an already-100% wallet is rejected; **no cooldown before the first boost**, only between boosts; acceleration SOL goes directly into AMM liquidity (same temporary vault as blessing SOL until `tao-amm` exists).
 - Maturation stays with the *wallet*, not the tokens — if TAO transfers to another wallet, the recipient earns future rewards at *their own* wallet's maturation, not the sender's.
 - **Implemented (step 2c, 2026-09-22):** `maturation.rs` holds the formula as integer fixed-point (1e9 = 100%, rounds down, exactly 100% at exactly 70 days), used by `accelerate` now and by payouts in step 2d. `accelerate`: the wallet signs and pays `0.01 SOL << n` into the liquidity vault; refused after 8, within 3 days of the previous one (none before the first), or at 100%. `BlessingRecord` stores `blessed_at` and `last_acceleration_at` timestamps; `ProtocolConfig.acceleration_lamports_collected` is tracked separately from blessing SOL. Unit tests pin the production values: 50%→75%→100% at days 0/35/70, +5% per boost, cap, costs summing to 2.55 SOL, the cooldown edge, and the docs' "21 days fastest" claim.
 
@@ -166,8 +172,8 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 - **Genesis** (~2 years): active mining. One character per **3-hour window**. **12-hour meditation** (4 windows) between chapters — mining paused, chapter-transition burns (Eternal Journey only, see below) execute at the boundary.
 - Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown.
 - **Eternal Journey** (forever, after all 5,288 characters revealed): no new TAO minted; mining becomes ceremonial (characters cycle); automatic burns execute per chapter transition (up to 90M TAO burned, floor 10M); protocol runs indefinitely on AMM fees alone.
-- **Burn timing (the dev, 2026-09-23):** burns happen **only in the Eternal Journey, at the end of each chapter**. During Genesis, fee income is reinvested into the AMM and pays the operators; nothing burns. (What share of the TAO fees burns in the Eternal Journey — the dev recalls all of it; `TAO-Tokenomics-v2.md` says 50% burn / 50% to pools — is open for step 4e.) This supersedes the roadmap chat's "burn at each window close".
-- **Decisions (the dev, 2026-09-22):**
+- **Burn timing (dev, 2026-09-23):** burns happen **only in the Eternal Journey, at the end of each chapter**. During Genesis, fee income is reinvested into the AMM and pays the operators; nothing burns. (What share of the TAO fees burns in the Eternal Journey — the dev recalls all of it; `TAO-Tokenomics-v2.md` says 50% burn / 50% to pools — is open for step 4e.) This supersedes the roadmap chat's "burn at each window close".
+- **Decisions (dev, 2026-09-22):**
   - **Keepers drive the clock:** the keepers on duty for a window close it; the keepers next in rotation open the next window (early on, likely the same keepers). With rotation (step 3b): the on-duty keepers open/close, handing over as in §1.9 K; 30 minutes overdue → any active keeper (§1.9 D).
   - **Time source:** Solana's on-chain clock timestamp (to the second), not slot counts.
   - **Genesis countdown:** built now, gated on the (temporary) keeper list; the "≥1 indexer" requirement is added in step 3.
@@ -185,11 +191,11 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 | Stake cap | 2.5 SOL | 5.0 SOL |
 | Uptime threshold | 90% (governable 85–99%) | 95% (governable 90–99%) |
 | Role | Rotates, 7 per window (governable 3–11); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
-| Fee share | 4% of total AMM trading fees | 16% of total AMM trading fees |
+| Fee share | 4% of the fees earned by protocol-owned liquidity | 16% of the fees earned by protocol-owned liquidity |
 | Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
 | Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
 
-**Step 3 decisions (the dev, 2026-09-22 — all as recommended):**
+**Step 3 decisions (dev, 2026-09-22 — all as recommended):**
 - **A. Unstaking:** 7-day cooldown before stake is returned; the operator is off duty immediately. (Resolves the conflict with §2's "immediate unstake" legacy note — that note is superseded.)
 - **B. Fact consensus:** only the window's rotation keepers vote; consensus = 2/3 of the rotation (5 of 7). If fewer than 7 keepers are active, all serve.
 - **C. Rotation selection:** the rotation is drawn from the hash of a slot that doesn't exist yet when the window opens (same anti-grinding principle as §1.3).
@@ -198,18 +204,18 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - **F. Stake amounts:** the SOL floors (0.5 keeper, 1.0 indexer) are enforced now; the variable share-of-assets part needs a SOL price and arrives with `tao-amm` (step 4).
 - **G. Slashing:** full stake slashed, to protocol-owned liquidity (counted as treasury assets), for provable double-reporting (vouching for two different versions of the same transaction). Other cases deferred. *(Wording made consistent with the 3c build — step 4a decision T, 2026-09-23; this line previously said "to the treasury".)*
 - **H. Fee rewards (4% / 16% of AMM fees):** step 3 tracks eligibility only; payouts come with `tao-amm` (step 4).
-  - **Clarified (the dev, 2026-09-23):** operators are paid only from fees the protocol's own AMM collects — the protocol has no way to capture fees from anywhere else. (Exactly how outside LPs' share is treated within the protocol's pools — the docs' "fair fee model" — is a 4b decision.)
+  - **Clarified (dev, 2026-09-23):** operators are paid only from fees the protocol's own AMM collects — the protocol has no way to capture fees from anywhere else. **Confirmed (dev, 2026-09-24 — the docs' "fair fee model", 4b decision AA):** anyone who adds liquidity to the protocol's AMM keeps **all** the fees their liquidity earns. Operators, and the treasury's share, are paid only from the fees earned by **protocol-owned liquidity**: of those fees, 60% stays in the pool and 40% goes to operations (treasury 50%, indexers 40%, keepers 10% of that 40%). So "4% / 16% of fees" means 4% / 16% of the protocol-owned liquidity's fees.
 - **I. Indexers on-chain:** stake, heartbeat and earn only; they feed keepers off-chain, and keepers remain the only ones who submit facts.
 - **J. Emergency pause:** built in step 3 — 2/3 of active keepers signalling pauses mining and blessing. The governance wind-down is step 4.
 
-**Step 3b decisions (the dev, 2026-09-22):**
+**Step 3b decisions (dev, 2026-09-22):**
 - **K. Handover (the dev's design):** the previous window's on-duty keepers stay on duty in the new window until its own rotation is drawn, then pass the mantle — no gap with nobody on duty. Each fact is judged by the group on duty when its *first* vote arrived (the carried-over keepers or the drawn rotation), so no fact's votes are ever split between two groups. Window 0 has no previous group: voting waits for its first draw (~13 s, once).
 - **L. Who opens/closes:** follows from K — the closing window's on-duty keepers close it and open the next one; the 30-minute fallback (D) covers both; window 0 can be opened by any active keeper; `finalize_window` stays open to any active keeper (its result doesn't depend on who runs it).
 - **M. Presence = heartbeat only** (bends E): a keeper's/indexer's software sends one tiny heartbeat transaction per 3-hour period. Votes don't count automatically — that would make `tao-keeper` and `tao-mining` depend on each other.
 - **N. Uptime in 3-hour periods of on-chain time** (bends E slightly): the share of the last 56 periods with a heartbeat, counting only periods since registration. Operators heartbeat through meditations too.
-- **Keeper list size: 1,000** (the dev: "built for it, probably will never be needed — but I've been surprised before"); raising it is a one-constant upgrade.
+- **Keeper list size: 1,000** (dev: "built for it, probably will never be needed — but I've been surprised before"); raising it is a one-constant upgrade.
 
-**Step 3c decisions (the dev, 2026-09-23 — as recommended):**
+**Step 3c decisions (dev, 2026-09-23 — as recommended):**
 - **Un-pausing:** the same 2/3 of active keepers signal to resume. A pause still in force after 7 days is "expired" and step 4's governance wind-down takes over — the protocol must never sit paused forever.
 - **No reporter bounty:** the whole slashed stake goes to protocol-owned liquidity; nobody is paid for catching a double-report (a bounty would give keepers a reason to hunt each other).
 
@@ -230,7 +236,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 ### 1.10 Governance & wind-down
 
 - **Time-weighted voting**, not token-weighted: base votes by wallet age (0–6mo: 1, 6–12mo: 2, 1–2yr: 3, 2yr+: 4) plus **+1** activity bonus if the wallet mined in the last 30 days. Max vote power: 5.
-- Governable, within bounds: AMM swap fee (0.10–0.50%, default 0.30% — see §1.4 conflict), keeper/indexer stake variable rate and SOL floor/cap, keeper/indexer uptime thresholds, keeper rotation size (3–11).
+- Governable, within bounds: AMM swap fee (0.10–0.50%, default 0.30% — §1.4), keeper/indexer stake variable rate and SOL floor/cap, keeper/indexer uptime thresholds, keeper rotation size (3–11).
 - Immutable, no governance path to change: total supply, blessing cost, reward rate/split percentages, maturation timeline, mining probability (1/16), the character sequence itself, burn floor (10M).
 - **Voluntary wind-down:** 60% of blessed wallets voting FOR → 7-day LP withdrawal grace period → terminal state.
 - **Emergency wind-down:** 2/3 (67%) of active keepers signaling → immediate, for critical failures (exploits, unrecoverable bugs) only.
@@ -239,15 +245,15 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 
 ### 1.11 Treasury (`tao-treasury`, step 4a)
 
-**Step 4 split (the dev, 2026-09-23 — as proposed):** **4a** `tao-treasury` · **4b** `tao-amm` (pools, swaps, LP, fee, price) · **4c** wiring (blessing/acceleration/slashed SOL into the pools, the 40% USDC conversion, operator fee payouts, variable operator stake) · **4d** `tao-governance` (proposals, votes, bounded parameters, wind-down, terminal state, burn-to-claim, upgrade process — may split further) · **4e** Eternal Journey (ceremonial mining, chapter burns).
+**Step 4 split (dev, 2026-09-23 — as proposed):** **4a** `tao-treasury` · **4b** `tao-amm` (pools, swaps, LP, fee, price) · **4c** wiring (blessing/acceleration/slashed SOL into the pools, the 40% USDC conversion, operator fee payouts, variable operator stake) · **4d** `tao-governance` (proposals, votes, bounded parameters, wind-down, terminal state, burn-to-claim, upgrade process — may split further) · **4e** Eternal Journey (ceremonial mining, chapter burns).
 
-**Step 4a decisions (the dev, 2026-09-23 — all as recommended):**
+**Step 4a decisions (dev, 2026-09-23 — all as recommended):**
 - **P. Scope:** the treasury holds the SOL and USDC **reserves** (what backs TAO) and a **TAO waiting room**, publishes them, and in 4a has **no instruction that moves anything out**. No admin key can move anything. The ways out are all coded rules, added later (restated per the dev's clarification, 2026-09-23):
   - **SOL/USDC reserves:** drained only by a sunset — governance wind-down → terminal state → burn-to-claim (4d).
   - **TAO waiting room:** TAO is *not* a reserve and doesn't back itself; it only lives in the AMM. The waiting room exists because TAO minted to the protocol (the 10% allocation, unmatured remainders, unclaimed pools, dust) can't enter a pool on its own. Its only way out is into the protocol's pools (4c); at sunset any protocol TAO is burned.
   - **Operator fee pools** (4c) are a separate bucket from the reserves, paid out to eligible keepers and indexers.
-- **Waiting room stays under `tao-treasury` (the dev, 2026-09-23).**
-- **Pairing — decided now, built in 4c (the dev, 2026-09-23):** at each window's settlement, **all** TAO waiting is paired immediately into the protocol's pools with whatever blessing/acceleration SOL came in; 40% of that SOL is swapped to USDC for the TAO/USDC pool. The protocol never holds TAO back to steer the price: early prices will be volatile and smooth out as the pools grow. (This supersedes the Technical Architecture doc's "20% of treasury TAO" bootstrap.) **Mechanics for 4c:** (1) a pool can only take both tokens at its current price ratio — whatever is left over on one side has to be swapped in, which moves the price, e.g. a window with TAO but no new SOL pushes the TAO price down; (2) the very first deposit sets the starting price; (3) the SOL→USDC swap needs USDC liquidity the protocol doesn't have at launch (the open issue from the handoff); (4) TAO is minted at `finalize_window` and as each payout goes out, not at close, so "at close" in practice means as the window settles.
+- **Waiting room stays under `tao-treasury` (dev, 2026-09-23).**
+- **Pairing — decided now, built in 4c (dev, 2026-09-23):** at each window's settlement, **all** TAO waiting is paired immediately into the protocol's pools with whatever blessing/acceleration SOL came in; 40% of that SOL is swapped to USDC for the TAO/USDC pool. The protocol never holds TAO back to steer the price: early prices will be volatile and smooth out as the pools grow. (This supersedes the Technical Architecture doc's "20% of treasury TAO" bootstrap.) **Mechanics for 4c:** (1) a pool can only take both tokens at its current price ratio — whatever is left over on one side has to be swapped in, which moves the price, e.g. a window with TAO but no new SOL pushes the TAO price down; (2) the very first deposit sets the starting price; (3) the SOL→USDC swap needs USDC liquidity the protocol doesn't have at launch (the open issue from the handoff); (4) TAO is minted at `finalize_window` and as each payout goes out, not at close, so "at close" in practice means as the window settles.
 - **Q. How TAO gets there:** `tao-mining` still creates the waiting-room TAO account (PDA `[b"treasury_tao"]`) at `initialize`, since it creates the mint in the same instruction — but the account's token authority is `tao-treasury`'s `authority` PDA. `tao-mining` can mint into it; only `tao-treasury` could ever move TAO out.
 - **R. Reserves:** a SOL reserve and a USDC reserve are created now, empty until fee income arrives (4b/4c). The USDC mint is fixed in code to the real mainnet USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`, 6 decimals); only a `test-timing` build accepts a stand-in (a local validator has no real USDC).
 - **S. TAO by source:** `tao-mining` keeps public running totals of TAO minted to the waiting room — the 10% allocation, unmatured remainders, unclaimed pools (nobody eligible), rounding dust. They always sum to the treasury's TAO; the account balance stays authoritative.
@@ -299,7 +305,7 @@ Two legacy files (`server.py`, a ~9,776-line Flask economic simulation, and `tao
 - Old UI hardcoding numbers that drift from backend truth (e.g. "80% approval" copy vs. actual 60% logic) — build UI copy to always derive from on-chain state, never hardcode duplicated numbers.
 - CLMM-style concentrated-liquidity math — scope creep beyond the specified plain dual constant-product pools; leave out unless explicitly revisited.
 
-server.py's 0.10% AMM fee floor is the same 0.10%-vs-0.15% question as §1.4 — resolved: 0.15% is correct, server.py (and the delivered whitepaper docs) carry the same uncorrected error.
+server.py's 0.10% AMM fee floor is the same 0.10%-vs-0.15% question as §1.4. It was first resolved as 0.15%, then revised by the dev on 2026-09-24 to **0.10%**, the value server.py already used.
 
 ---
 
@@ -374,7 +380,7 @@ Three-tier ladder:
 
 - [x] `data/chapters.json` added, and validated end to end: `full_text` (5,288 chars) × `hex_mappings` (796 unique chars) compiled into `programs/tao-mining/src/character_hex_table.rs`'s `CHARACTER_HEX` table; nibble distribution checked roughly even across 0-f.
 - [x] Four `-v2.md` whitepaper docs added to `docs/`.
-- [x] AMM fee floor (§1.4) — resolved: **0.15%**, not 0.10%. All four `-v2.md` docs corrected to read 0.15%–0.50% wherever they stated the AMM fee floor/range; their unrelated indexer-stake 0.10% mentions were left as-is.
+- [x] AMM fee floor (§1.4): resolved as 0.15% on 2026-09-22, then **revised to 0.10% on 2026-09-24**. All four `-v2.md` docs read 0.10%–0.50%.
 - [x] `anchor test` runs the win/loss engine end to end (2026-09-22); test runner switched from yarn to npm.
 - [x] Skipped resolution slots (use first produced slot at/after target) and on-chain blessing verification in `submit_fact` — both decided by the dev and implemented 2026-09-22.
 - [ ] **Build-list:** replace the temporary blessing/acceleration SOL vault with direct deposit into `tao-amm`'s pools once `tao-amm` exists (§1.5).
@@ -389,7 +395,8 @@ Three-tier ladder:
 - [x] Settlement & TAO token (step 2d): mint with on-chain 100M cap, `finalize_window`, `draw_lottery`, automatic `distribute_reward` — 2026-09-22. **Step 2 complete; awaiting sign-off.**
 - [x] **Fact rent reclamation** (found and fixed 2026-09-22): `MiningFact` records its `rent_payer`; permissionless `close_fact` closes any fact once its window is settled and refunds the ~0.0043 SOL rent to that payer. Keepers are meant to crank it after payouts, like `distribute_reward`.
 - [x] **Build-list:** the TAO waiting room (formerly the temporary treasury TAO account) now belongs to `tao-treasury` (step 4a, 2026-09-23, §1.11).
-- [ ] **AMM fee floor — needs the dev's confirmation (raised 2026-09-23):** the dev asked to keep the governable range at 0.10–0.50%. That reverses his own §1.4 decision (0.15%), which the four docs were corrected to match. The docs are unchanged until he confirms. Two lines of `TAO-Vision-Whitepaper-v2.md` (326, 595) still say 0.10% either way.
+- [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
+- [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.
 - [ ] Old repo (`sehnsucht-pixel/tao-protocol`) can be deleted once `chapters.json` is confirmed carried forward (done, see above).

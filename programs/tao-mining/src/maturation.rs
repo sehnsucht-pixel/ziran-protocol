@@ -36,7 +36,7 @@ pub enum AccelerationRefusal {
 
 /// Validates the wallet's next acceleration at time `now` and returns its cost in
 /// lamports. `last_acceleration_at` is ignored for the first one (no cooldown before
-/// the first boost - the dev, 2026-09-22).
+/// the first boost - dev, 2026-09-22).
 pub fn acceleration_cost(
     blessed_at: i64,
     accelerations: u8,

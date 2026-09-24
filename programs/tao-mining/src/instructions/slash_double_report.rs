@@ -7,7 +7,7 @@ use crate::state::MiningFact;
 pub const SLASHER_SEED: &[u8] = b"slasher";
 
 /// Slashes a keeper proven to have double-reported (ARCHITECTURE.md §1.9 decision G,
-/// the dev 2026-09-22). Permissionless: anyone can submit the evidence.
+/// dev 2026-09-22). Permissionless: anyone can submit the evidence.
 ///
 /// The proof: two different fact records for the same transaction signature, and the
 /// keeper's vote on both. A real transaction lands exactly once, in one slot, so two
@@ -16,7 +16,7 @@ pub const SLASHER_SEED: &[u8] = b"slasher";
 /// this entirely from its own records.
 ///
 /// The keeper's whole stake goes to the liquidity vault (protocol-owned; no reporter
-/// bounty - the dev, 2026-09-22) and it is barred for good, via tao-keeper's `slash`,
+/// bounty - dev, 2026-09-22) and it is barred for good, via tao-keeper's `slash`,
 /// which only accepts calls signed by this program's `slasher` PDA.
 ///
 /// Evidence must be submitted while both facts still exist (they can be closed for

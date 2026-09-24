@@ -487,11 +487,13 @@ MAX_BLESSED_SLOTS = 215_859
 
 ```python
 AMM_CONFIG = {
-    'fee_rate': 0.0030,  # 0.30% default (governable: 0.15% - 0.50%)
+    'fee_rate': 0.0030,  # 0.30% default (governable: 0.10% - 0.50%)
 }
 ```
 
 ### Fee Distribution Waterfall
+
+This waterfall applies to the fees earned by **protocol-owned liquidity**. Anyone else who adds liquidity keeps 100% of the fees their liquidity earns (see Fair Fee Model below). While the protocol owns all of the liquidity, as at launch, "Total" below means all fees.
 
 ```
 Trading Fee (0.30% of swap value, default):
@@ -576,7 +578,7 @@ price_in_sol = total_base_sol_equivalent / total_tao
 
 | Source | Flow | Destination |
 |--------|------|-------------|
-| Blessing Fees | 100% | AMM Liquidity |
+| Blessing Gifts | 100% | AMM Liquidity |
 | Reward Allocation | 10% of emissions | Treasury TAO |
 | Unmatured Rewards | Variable | Treasury TAO |
 | Protocol Fees | 20% of swap fees | Reserve Vaults |
@@ -651,7 +653,7 @@ KEEPER_CONFIG = {
     },
     'uptime_threshold': 90.0,     # % required (governable: 85-99%)
     'rotation_size': 7,           # keepers per window (governable: 3-11)
-    'reward_share': 0.04,         # 4% of total fees (10% of protocol's 40%)
+    'reward_share': 0.04,         # 4% of protocol-owned liquidity's fees (10% of protocol's 40%)
 }
 ```
 
@@ -685,7 +687,7 @@ INDEXER_CONFIG = {
         'cap': 5.0,          # SOL maximum
     },
     'uptime_threshold': 95.0,     # % required (governable: 90-99%)
-    'reward_share': 0.16,         # 16% of total fees (40% of protocol's 40%)
+    'reward_share': 0.16,         # 16% of protocol-owned liquidity's fees (40% of protocol's 40%)
 }
 ```
 
@@ -902,7 +904,7 @@ ACCELERATION_BONUS = 0.05
 ACCELERATION_COOLDOWN_WINDOWS = 24
 
 # Fees
-AMM_FEE_DEFAULT = 0.0030  # 0.30% (governable 0.15% - 0.50%)
+AMM_FEE_DEFAULT = 0.0030  # 0.30% (governable 0.10% - 0.50%)
 LP_FEE_SHARE = 0.60
 PROTOCOL_FEE_SHARE = 0.40
 TREASURY_FEE_SHARE = 0.50  # of protocol

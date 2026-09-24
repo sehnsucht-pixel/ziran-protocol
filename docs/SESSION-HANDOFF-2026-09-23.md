@@ -1,7 +1,7 @@
 # TAO Protocol — Session Handoff (2026-09-23 → start of step 4)
 
 Attach this file at the start of a fresh chat. It carries three things:
-1. **How to work with the dev** — the method that made the 2026-09-22/23 session go well. the dev asked explicitly for it to be kept identically. Follow it exactly.
+1. **How to work with the dev** — the method that made the 2026-09-22/23 session go well. The dev asked explicitly for it to be kept identically. Follow it exactly.
 2. **Where the project stands**: steps 2 and 3 complete, tested and pushed.
 3. **How the sandbox was set up and what bit us**, so nothing gets re-diagnosed from scratch.
 
@@ -16,7 +16,7 @@ Attach this file at the start of a fresh chat. It carries three things:
 **The rhythm for every piece of work:**
 
 1. **Split big steps into small pieces.** For example, step 2 was 2a–2d and step 3 was 3a–3c. Each piece gets built, tested, delivered and pushed before the next begins.
-2. **Before building each piece, lay out the design as lettered or numbered decisions**, each with a **"Recommended:"** option and a one-line reason. the dev replies "all recommended" or lists exceptions (e.g. "K: …, M: recommended"). Continue the lettering across a step: step 3 used A–O.
+2. **Before building each piece, lay out the design as lettered or numbered decisions**, each with a **"Recommended:"** option and a one-line reason. The dev replies "all recommended" or lists exceptions (e.g. "K: …, M: recommended"). Continue the lettering across a step: step 3 used A–O.
    - Flag every **spec contradiction** between the docs, and every place a Solana or Anchor constraint forces a choice he didn't make. When the cleanest build *bends* one of his decisions, say so in plain words ("bends decision E") and offer the alternative.
    - Flag your own **judgment calls** on things the spec doesn't cover, and record them as "Claude's call" in `ARCHITECTURE.md`.
    - When he proposes something better (he did in 3b, decision K, the keeper handover), say so, adopt it, and credit it to him in the docs.
@@ -173,15 +173,15 @@ Keep it in a file and run it by path. **Never** put `pkill -f solana-test-valida
    - the governance and wind-down sections of `TAO-Vision-Whitepaper-v2.md` and `TAO-Technical-Architecture-v2.md`.
 3. **Propose a split of step 4 into pieces**, then lay out the **first piece's decisions** in the lettered **Recommended:** format. Continue the lettering from P, since step 3 used A–O. A likely split, for the dev to confirm:
    - **4a `tao-treasury`:** takes over the treasury TAO and protocol SOL/USDC reserves; asset backing.
-   - **4b `tao-amm`:** dual TAO/SOL and TAO/USDC constant-product pools. Fee 0.30% default, governable between 0.15% and 0.50%. 60% to LPs, 40% to the protocol.
+   - **4b `tao-amm`:** dual TAO/SOL and TAO/USDC constant-product pools. Fee 0.30% default, governable between 0.10% and 0.50% (floor changed from 0.15% on 2026-09-24, see ARCHITECTURE.md §1.4). 60% to LPs, 40% to the protocol.
    - **4c wiring:** blessing, acceleration and slashed SOL go into the pools; the 60/40 SOL/USDC blessing split; operator fee payouts; the variable stake part.
    - **4d `tao-governance`:** time-weighted voting, bounded governable parameters, voluntary wind-down (60%), and what happens after an expired pause.
    - **4e the Eternal Journey:** ceremonial mining, and chapter-transition burns (floor 10M).
 4. Decisions already made that step 4 must honour (all in `ARCHITECTURE.md`):
-   - **AMM fee floor 0.15%.**
-   - **Bootstrap liquidity only from blessing and acceleration fees.**
-   - **Converting SOL to USDC is fine.** the dev: "the protocol is simply making a trade to fund itself."
+   - **AMM fee floor 0.10%** (was 0.15% when this handoff was written; changed 2026-09-24, see ARCHITECTURE.md §1.4).
+   - **Bootstrap liquidity only from blessing gifts and acceleration fees.**
+   - **Converting SOL to USDC is fine.** dev: "the protocol is simply making a trade to fund itself."
    - **An immutable genesis config for the economic constants**, plus a tiered upgrade authority. This is from the roadmap chat; check `ARCHITECTURE.md` or ask if it's not recorded there.
    - **No admin keys.**
    - **Slashed SOL and unmatured TAO go to the treasury.**
-5. Open design issue to raise in 4c: the **40% TAO/USDC share of blessing SOL** needs an actual SOL→USDC trade. Before the protocol's own TAO/USDC pool has liquidity, that means an external market or a deferred conversion. the dev hasn't picked a mechanism yet.
+5. Open design issue to raise in 4c: the **40% TAO/USDC share of blessing SOL** needs an actual SOL→USDC trade. Before the protocol's own TAO/USDC pool has liquidity, that means an external market or a deferred conversion. The dev hasn't picked a mechanism yet.

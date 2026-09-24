@@ -9,7 +9,7 @@ use crate::state::{MiningWindow, Participation, ProtocolConfig, WindowStatus};
 use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
 
 /// Pays one wallet its reward for one window - automatically, no claiming
-/// (the dev, 2026-09-22). Keepers crank this for every participant; it's permissionless
+/// (dev, 2026-09-22). Keepers crank this for every participant; it's permissionless
 /// and deterministic, so anyone can, and nobody can pay a wallet twice (the
 /// participation record is closed here, refunding its rent to whoever created it).
 ///

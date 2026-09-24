@@ -4,7 +4,7 @@
 //! feed keepers the mining facts they observe, and serve protocol history/APIs for
 //! UIs. On-chain they only stake, send heartbeats (one per 3-hour period; uptime =
 //! share of the last 56 periods, 95% needed for fee eligibility) and earn fee rewards
-//! (step 4) - keepers remain the only ones who submit facts (the dev, 2026-09-22).
+//! (step 4) - keepers remain the only ones who submit facts (dev, 2026-09-22).
 //!
 //! Stake (>= 1.0 SOL floor) is held in the indexer's own IndexerOperator account, owned by
 //! this program. Unstaking takes it off duty immediately; the stake can be withdrawn

@@ -21,7 +21,7 @@ test-timing = []
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
-# The TAO token: classic SPL Token program (not Token-2022 - the dev, 2026-09-22) plus
+# The TAO token: classic SPL Token program (not Token-2022 - dev, 2026-09-22) plus
 # associated token accounts for each wallet's TAO. Default features stay on only
 # because Anchor's generated account-validation code references anchor-spl's
 # token_2022/token_interface modules; the program itself uses classic SPL Token only.

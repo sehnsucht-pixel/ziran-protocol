@@ -226,7 +226,7 @@ pub fn submit_fact_handler(
 
         // The attempt is now confirmed: count it toward the wallet's participation
         // in this window (ARCHITECTURE.md §1.6). Every confirmed attempt counts,
-        // whether or not its outcome later resolves in time (the dev, 2026-09-22).
+        // whether or not its outcome later resolves in time (dev, 2026-09-22).
         let window = &mut accounts.window;
         if !participation.counted {
             participation.counted = true;

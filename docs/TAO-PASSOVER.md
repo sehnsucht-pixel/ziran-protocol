@@ -56,7 +56,7 @@ outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
 
 **CRITICAL DESIGN REFINEMENT discovered this session — how this interacts with passive mining + keeper consensus:**
 
-the dev correctly identified a subtlety: 2/3 keeper consensus alone does NOT fix grinding. Consensus only verifies that keepers *agree on what indexers reported* — it says nothing about whether the underlying value being agreed upon was unpredictable. If indexers were still computing `SHA256(signature)` themselves and just reporting a win/loss, colluding or even just careless indexers could still report a pre-ground winning signature as a legitimate win, and keepers would happily reach consensus on a lie (or an ambiguous truth).
+The dev correctly identified a subtlety: 2/3 keeper consensus alone does NOT fix grinding. Consensus only verifies that keepers *agree on what indexers reported* — it says nothing about whether the underlying value being agreed upon was unpredictable. If indexers were still computing `SHA256(signature)` themselves and just reporting a win/loss, colluding or even just careless indexers could still report a pre-ground winning signature as a legitimate win, and keepers would happily reach consensus on a lie (or an ambiguous truth).
 
 **The resolution — split what needs consensus from what needs zero trust:**
 

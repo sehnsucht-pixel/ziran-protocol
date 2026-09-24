@@ -5,7 +5,7 @@ use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{PauseSignal, ProtocolConfig};
 
-/// Keeper emergency pause (ARCHITECTURE.md §1.9 decision J, the dev 2026-09-22).
+/// Keeper emergency pause (ARCHITECTURE.md §1.9 decision J, dev 2026-09-22).
 ///
 /// - `signal_pause`: an active keeper votes to pause. When 2/3 of active keepers have
 ///   signalled, the protocol pauses: no new windows, blessings, fact reports or

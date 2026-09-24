@@ -659,7 +659,7 @@ def process_operator_payouts():
 self.governable_params = {
     'amm_swap_fee': {
         'current': 0.30,  # 0.30%
-        'min': 0.15,
+        'min': 0.10,
         'max': 0.50,
         'unit': '%',
         'description': 'AMM swap fee percentage'

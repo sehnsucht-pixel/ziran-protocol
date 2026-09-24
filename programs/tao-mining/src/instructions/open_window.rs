@@ -8,7 +8,7 @@ use crate::timing::{blessing_slots_for_chapter, chapter_position};
 
 /// Opens the next mining window (ARCHITECTURE.md §1.8). Window i mines character i.
 ///
-/// Who may open it (§1.9, decisions D/K/L, the dev 2026-09-22):
+/// Who may open it (§1.9, decisions D/K/L, dev 2026-09-22):
 /// - window 0: any active, staked keeper;
 /// - afterwards: a keeper on duty for the previous window - the outgoing keepers
 ///   open the next window and stay on duty in it until its own rotation is drawn,

@@ -36,7 +36,7 @@ pub const REWARD_DENOMINATOR: u128 = 661;
 /// A fact's FIRST keeper vote must also arrive before that slot (submit_fact), so a
 /// fact is always committed before its outcome can be known - otherwise a colluding
 /// committee could report a backdated landing slot whose outcome hash already exists
-/// and pick winners (the dev, 2026-09-23, decision O). 150 slots (~1 minute) gives
+/// and pick winners (dev, 2026-09-23, decision O). 150 slots (~1 minute) gives
 /// honest keepers time to report; outcomes resolve about a minute after a transaction.
 ///
 /// `SlotHashes` only retains the most recent 512 *produced* slots, so a fact must be
@@ -103,7 +103,7 @@ pub const MAX_ACCELERATIONS: u8 = 8;
 /// (0.01, 0.02, 0.04 ... 1.28 SOL; 2.55 SOL for all 8).
 pub const ACCELERATION_BASE_COST_LAMPORTS: u64 = 10_000_000;
 
-/// Natural maturation: 50% -> 100% linearly over exactly 70 days (the dev, 2026-09-22:
+/// Natural maturation: 50% -> 100% linearly over exactly 70 days (dev, 2026-09-22:
 /// exactly 50%/70 days, not the docs' rounded 0.714%/day, which only reaches 99.98%).
 #[cfg(not(feature = "test-timing"))]
 pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
@@ -120,7 +120,7 @@ pub const ACCELERATION_COOLDOWN_SECS: i64 = 4;
 // TAO token & reward settlement (ARCHITECTURE.md §1.1, §1.6).
 // ---------------------------------------------------------------------------------
 
-/// TAO decimals: 9, the Solana standard (the dev, 2026-09-22).
+/// TAO decimals: 9, the Solana standard (dev, 2026-09-22).
 pub const TAO_DECIMALS: u8 = 9;
 /// Total TAO that will ever exist: 100,000,000 TAO in base units. Enforced on every
 /// mint; the mint authority is destroyed once all 5,288 windows are settled.
@@ -128,7 +128,7 @@ pub const TAO_TOTAL_SUPPLY_UNITS: u64 = 100_000_000 * 1_000_000_000;
 
 /// After a window closes, keepers may still report its facts for this long (they
 /// observe and report with a lag). Only transactions that landed while the window
-/// was open are accepted, whenever they're reported. (the dev, 2026-09-22: 10 minutes.)
+/// was open are accepted, whenever they're reported. (dev, 2026-09-22: 10 minutes.)
 #[cfg(not(feature = "test-timing"))]
 pub const FACT_SUBMISSION_GRACE_SECS: i64 = 10 * 60;
 /// Earliest `finalize_window` after close: the submission grace plus a minute for

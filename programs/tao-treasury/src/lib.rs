@@ -1,6 +1,6 @@
 //! tao-treasury - custody of the protocol's own assets (ARCHITECTURE.md §1.11).
 //!
-//! Step 4a (the dev, 2026-09-23, decisions P-W): the treasury holds
+//! Step 4a (dev, 2026-09-23, decisions P-W): the treasury holds
 //! - the SOL reserve and USDC reserve - what backs TAO. They receive the
 //!   treasury's share of AMM fees once tao-amm exists (4b/4c), and can be drained
 //!   only by a sunset (governance wind-down -> burn-to-claim, 4d);

@@ -7,15 +7,15 @@
 //!
 //! Stake is held in the keeper's own KeeperOperator account, which this program owns,
 //! so no person (including the protocol's author) can move it. Unstaking takes the
-//! keeper off duty immediately; the stake can only be withdrawn 7 days later (the dev,
+//! keeper off duty immediately; the stake can only be withdrawn 7 days later (dev,
 //! 2026-09-22), so an operator can't pull its stake right after misbehaving.
 //!
 //! The KeeperList (step 3b) is the on-chain list of every active keeper that
-//! tao-mining draws each window's rotation from - up to 1,000 keepers (the dev,
+//! tao-mining draws each window's rotation from - up to 1,000 keepers (dev,
 //! 2026-09-22), raisable later with a one-constant upgrade.
 //!
 //! Heartbeats (step 3b): an operator is "present" for a 3-hour period of on-chain
-//! time if it sent a heartbeat in it (the dev, 2026-09-22, decisions M/N). Uptime is
+//! time if it sent a heartbeat in it (dev, 2026-09-22, decisions M/N). Uptime is
 //! the share of the last 56 periods (7 days) with a heartbeat, counting only periods
 //! since registration. Below 90% a keeper isn't eligible for fee rewards (step 4);
 //! stake is never slashed for downtime.
@@ -31,7 +31,7 @@ declare_id!("GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk");
 /// Minimum keeper stake: 0.5 SOL (ARCHITECTURE.md §1.9).
 pub const KEEPER_STAKE_FLOOR_LAMPORTS: u64 = 500_000_000;
 
-/// Most keepers the list can hold (the dev, 2026-09-22).
+/// Most keepers the list can hold (dev, 2026-09-22).
 pub const MAX_LISTED_KEEPERS: u32 = 1_000;
 
 /// Uptime needed for fee-reward eligibility: 90% (governable 85-99%, step 4).

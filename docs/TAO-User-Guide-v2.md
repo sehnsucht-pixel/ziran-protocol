@@ -13,7 +13,7 @@ No team allocation. No VC funding. No presale. Just the text, the code, and the 
 ### What You Need
 
 - A Solana wallet (Phantom or Solflare recommended)
-- 0.1 SOL for the one-time blessing fee
+- 0.1 SOL for the one-time blessing gift
 - A small amount of additional SOL for transactions
 
 ### Step 1: Connect Your Wallet
@@ -28,7 +28,7 @@ Before you can mine, your wallet needs a one-time "blessing":
 2. Click "Bless Wallet"
 3. Confirm the transaction (0.1 SOL)
 
-This registers your wallet with the protocol permanently. The blessing fee goes 100% to AMM liquidity—not to any team.
+This registers your wallet with the protocol permanently. The blessing gift goes 100% to AMM liquidity—not to any team.
 
 There are a maximum of 215,859 blessing slots available across the entire protocol lifetime.
 
@@ -148,7 +148,7 @@ The **Swap** page lets you trade:
 - TAO ↔ SOL
 - TAO ↔ USDC
 
-The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.15% - 0.50%).
+The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.10% - 0.50%).
 
 ### Fee Distribution
 
@@ -233,7 +233,7 @@ TAO uses **time-weighted governance**, not token-weighted:
 
 Governance can adjust certain parameters within strict bounds:
 
-- AMM fees (0.15% - 0.50%)
+- AMM fees (0.10% - 0.50%)
 - Operator parameters
 - Technical adjustments
 
@@ -300,7 +300,7 @@ To discourage pump-and-dump behavior. New wallets must demonstrate commitment be
 
 Yes, tokens transfer normally. Your maturation stays with your wallet (not the tokens). The recipient earns based on *their* wallet's maturation.
 
-### What's the blessing fee used for?
+### What's the blessing gift used for?
 
 100% goes to AMM liquidity. It's not profit for anyone—it bootstraps the trading pools.
 
@@ -328,7 +328,7 @@ Yes, tokens transfer normally. Your maturation stays with your wallet (not the t
 | Total Characters | 5,288 |
 | Starting Maturation | 50% |
 | Full Maturation | 70 days |
-| AMM Fee | 0.30% (governable 0.15%-0.50%) |
+| AMM Fee | 0.30% (governable 0.10%-0.50%) |
 | Burn Floor | 10,000,000 TAO |
 | Wind-Down Threshold | 60% of blessed wallets |
 | Emergency Threshold | 67% of keepers |
