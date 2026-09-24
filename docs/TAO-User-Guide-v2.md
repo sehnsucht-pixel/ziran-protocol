@@ -307,8 +307,9 @@ Yes, tokens transfer normally. Your maturation stays with your wallet (not the t
 ### How do I know this is safe?
 
 - All code is open source
-- Programs are deployed immutably on Solana
-- No admin keys or upgrade authority
+- No admin keys: no person can move protocol funds, mint TAO or change the rules
+- The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed at deployment; no vote or key can change them
+- Program code can be upgraded only through a public patch approved by governance vote and a timelock, for bug fixes (design in progress; see ARCHITECTURE.md §1.12)
 - Protocol runs autonomously
 
 ---

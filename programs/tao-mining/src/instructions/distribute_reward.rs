@@ -144,6 +144,10 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
 
     mint_tao(config, &token_program, &mint, &accounts.wallet_tao.to_account_info(), &authority, bump, matured)?;
     mint_tao(config, &token_program, &mint, &treasury, &authority, bump, unmatured)?;
+    config.treasury_tao_unmatured = config
+        .treasury_tao_unmatured
+        .checked_add(unmatured)
+        .ok_or(MiningError::Overflow)?;
     window.minted = window.minted.checked_add(gross).ok_or(MiningError::Overflow)?;
     window.participants_paid = window
         .participants_paid
@@ -165,6 +169,10 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
             .checked_sub(window.minted)
             .ok_or(MiningError::Overflow)?;
         mint_tao(config, &token_program, &mint, &treasury, &authority, bump, dust)?;
+        config.treasury_tao_dust = config
+            .treasury_tao_dust
+            .checked_add(dust)
+            .ok_or(MiningError::Overflow)?;
         window.minted = window.reward_total;
         window.status = WindowStatus::Settled;
         config.windows_settled = config

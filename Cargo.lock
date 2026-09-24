@@ -2818,6 +2818,7 @@ dependencies = [
  "solana-sysvar",
  "tao-indexer",
  "tao-keeper",
+ "tao-treasury",
  "zeroize",
 ]
 
@@ -2826,6 +2827,7 @@ name = "tao-treasury"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
+ "anchor-spl",
 ]
 
 [[package]]

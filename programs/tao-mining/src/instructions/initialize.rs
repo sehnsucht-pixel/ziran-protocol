@@ -52,9 +52,10 @@ pub struct Initialize<'info> {
     )]
     pub treasury_tao: Box<Account<'info, TokenAccount>>,
 
-    /// CHECK: PDA that owns the treasury's TAO account. TEMPORARY until tao-treasury
-    /// exists; no instruction in this program ever signs with it, so TAO can't leave.
-    #[account(seeds = [b"treasury_authority"], bump)]
+    /// CHECK: tao-treasury's `authority` PDA, which owns the treasury's TAO account
+    /// (step 4a, decision Q). This program can mint into the account but never
+    /// signs for it, so only tao-treasury could ever move the TAO.
+    #[account(seeds = [tao_treasury::AUTHORITY_SEED], bump, seeds::program = tao_treasury::ID)]
     pub treasury_authority: UncheckedAccount<'info>,
 
     pub token_program: Program<'info, Token>,
@@ -75,6 +76,10 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.tao_mint = ctx.accounts.tao_mint.key();
     config.treasury_tao = ctx.accounts.treasury_tao.key();
     config.tao_minted = 0;
+    config.treasury_tao_allocation = 0;
+    config.treasury_tao_unmatured = 0;
+    config.treasury_tao_unclaimed = 0;
+    config.treasury_tao_dust = 0;
     config.windows_settled = 0;
     config.paused = false;
     config.paused_at = 0;

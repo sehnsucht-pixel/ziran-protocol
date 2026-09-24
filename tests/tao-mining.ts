@@ -26,6 +26,9 @@
 // each window's reward minted exactly (reward math unit-tested in rewards.rs). (The chapter-end meditation rule is covered by Rust unit tests in
 // timing.rs - chapter 1 alone is 59 windows.) Step 3c: double-reporting is slashed
 // from on-chain evidence; 2/3 of keepers can pause and resume the protocol.
+// Step 4a: tao-treasury owns the treasury's TAO (tao-mining can mint into it, never
+// move it), opens SOL and USDC reserves, and has no instruction that moves anything
+// out; tao-mining's per-source totals add up to the treasury's balance exactly.
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
 // and data/chapters.json, so the test proves the on-chain result is the correct
@@ -273,7 +276,58 @@ describe("tao-mining", () => {
   const taoMint = pda("tao_mint");
   const mintAuthority = pda("mint_authority");
   const treasuryTao = pda("treasury_tao");
-  const treasuryAuthority = pda("treasury_authority");
+  // --- tao-treasury (step 4a): owns the treasury's TAO; SOL and USDC reserves ------
+  const treasuryProgram: any = anchor.workspace.TaoTreasury;
+  const tpda = (seed: string) =>
+    PublicKey.findProgramAddressSync([Buffer.from(seed)], treasuryProgram.programId)[0];
+  const treasuryAuthority = tpda("authority");
+  const treasuryState = tpda("treasury");
+  const solReserve = tpda("sol_reserve");
+  const usdcReserve = tpda("usdc_reserve");
+
+  /** A classic SPL mint built from raw instructions (no extra npm dependency):
+   *  the local validator has no real USDC, so the test build accepts a stand-in. */
+  async function createMint(decimals: number): Promise<PublicKey> {
+    const mint = Keypair.generate();
+    const payer = (provider.wallet as any).payer as Keypair;
+    const data = Buffer.alloc(35);
+    data.writeUInt8(20, 0); // InitializeMint2
+    data.writeUInt8(decimals, 1);
+    payer.publicKey.toBuffer().copy(data, 2);
+    data.writeUInt8(0, 34); // no freeze authority
+    const tx = new Transaction().add(
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: mint.publicKey,
+        lamports: await conn.getMinimumBalanceForRentExemption(82),
+        space: 82,
+        programId: TOKEN_PROGRAM_ID,
+      }),
+      new anchor.web3.TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [{ pubkey: mint.publicKey, isSigner: false, isWritable: true }],
+        data,
+      })
+    );
+    await sendAndConfirmTransaction(conn, tx, [payer, mint], { commitment: "processed" });
+    return mint.publicKey;
+  }
+
+  const initializeTreasury = (usdcMint: PublicKey) =>
+    treasuryProgram.methods
+      .initialize()
+      .accounts({
+        payer: provider.wallet.publicKey,
+        treasury: treasuryState,
+        authority: treasuryAuthority,
+        taoAccount: treasuryTao,
+        usdcMint,
+        usdcReserve,
+        solReserve,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .rpc();
   const taoAccountOf = (owner: PublicKey) =>
     anchor.utils.token.associatedAddress({ mint: taoMint, owner });
   const taoBalance = async (account: PublicKey): Promise<bigint> =>
@@ -463,6 +517,48 @@ describe("tao-mining", () => {
       120,
       "production timing build - run: anchor test -- --features test-timing"
     );
+  });
+
+  it("tao-treasury: holds the TAO waiting room and the SOL/USDC reserves; nothing can leave", async () => {
+    // The treasury's TAO account (created by tao-mining) belongs to tao-treasury's
+    // authority PDA - not to anything tao-mining can sign for (decision Q).
+    const taoInfo = await conn.getParsedAccountInfo(treasuryTao, "processed");
+    const tao = (taoInfo.value!.data as any).parsed.info;
+    assert.equal(tao.owner, treasuryAuthority.toBase58());
+    assert.equal(tao.mint, taoMint.toBase58());
+
+    // USDC must have USDC's 6 decimals. (The production build also pins the real
+    // mainnet USDC mint; a test-timing build can't, see tao-treasury's lib.rs.)
+    const notUsdc = await createMint(9);
+    await expectAnchorError(() => initializeTreasury(notUsdc), "NotUsdc");
+
+    const usdcMint = await createMint(6);
+    await initializeTreasury(usdcMint);
+    const t = await treasuryProgram.account.treasury.fetch(treasuryState);
+    assert.ok(t.taoMint.equals(taoMint));
+    assert.ok(t.taoAccount.equals(treasuryTao));
+    assert.ok(t.usdcMint.equals(usdcMint));
+    assert.ok(t.usdcReserve.equals(usdcReserve));
+    assert.ok(t.solReserve.equals(solReserve));
+
+    // USDC reserve: empty, owned by the same authority PDA.
+    const usdc = (((await conn.getParsedAccountInfo(usdcReserve, "processed")).value!.data) as any).parsed.info;
+    assert.equal(usdc.owner, treasuryAuthority.toBase58());
+    assert.equal(usdc.mint, usdcMint.toBase58());
+    assert.equal(usdc.tokenAmount.amount, "0");
+    // SOL reserve: exists, holding only its rent floor (not counted as reserves).
+    const floor = await conn.getMinimumBalanceForRentExemption(0);
+    assert.equal(t.solReserveRentFloor.toNumber(), floor);
+    assert.equal(await conn.getBalance(solReserve, "processed"), floor);
+
+    // Setup happens once; nobody can run it again (no admin, no re-pointing).
+    let again = false;
+    try { await initializeTreasury(usdcMint); again = true; } catch (_) {}
+    assert.isFalse(again, "a second initialize must fail");
+
+    // Decision P: in 4a the treasury has no instruction that moves anything out.
+    const ixs = treasuryProgram.idl.instructions.map((i: any) => i.name);
+    assert.deepEqual(ixs, ["initialize"]);
   });
 
   it("keepers stake in tao-keeper (one retires); no blessing before any window exists", async () => {
@@ -1088,6 +1184,7 @@ describe("tao-mining", () => {
     const closed = await program.account.miningWindow.fetch(windowPdaFor(1));
     await waitForChainTime(conn, closed.closedAt.toNumber() + 22);
     const treasuryBefore = await taoBalance(treasuryTao);
+    const sourcesBefore = await fetchConfig();
     await finalizeWindow(keepers[0], 1);
 
     const settled = await program.account.miningWindow.fetch(windowPdaFor(1));
@@ -1095,6 +1192,20 @@ describe("tao-mining", () => {
     assert.equal(settled.participants, 0);
     assert.equal((await taoBalance(treasuryTao)) - treasuryBefore, REWARD);
     assert.equal(await taoSupply(), REWARD * BigInt(2));
+    // Decision S: by source, that was the 10% allocation plus 90% unclaimed; and the
+    // running totals always add up to exactly the treasury's TAO balance.
+    const cfg = await fetchConfig();
+    const alloc = (REWARD * BigInt(10)) / BigInt(100);
+    assert.equal(BigInt(cfg.treasuryTaoAllocation.toString()) - BigInt(sourcesBefore.treasuryTaoAllocation.toString()), alloc);
+    assert.equal(BigInt(cfg.treasuryTaoUnclaimed.toString()) - BigInt(sourcesBefore.treasuryTaoUnclaimed.toString()), REWARD - alloc);
+    assert.equal(cfg.treasuryTaoUnmatured.toString(), sourcesBefore.treasuryTaoUnmatured.toString());
+    const bySource =
+      BigInt(cfg.treasuryTaoAllocation.toString()) +
+      BigInt(cfg.treasuryTaoUnmatured.toString()) +
+      BigInt(cfg.treasuryTaoUnclaimed.toString()) +
+      BigInt(cfg.treasuryTaoDust.toString());
+    assert.equal(bySource, await taoBalance(treasuryTao));
+    assert.isTrue(BigInt(cfg.treasuryTaoUnmatured.toString()) > BigInt(0), "window 0's under-matured wallet sent some TAO to the treasury");
     assert.equal((await fetchConfig()).windowsSettled, 2);
 
     // The unconfirmed attempt's record earns nothing; closing it refunds its rent.

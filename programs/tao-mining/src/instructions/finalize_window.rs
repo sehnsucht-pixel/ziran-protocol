@@ -4,7 +4,7 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 use crate::constants::{FINALIZE_DELAY_SECS, LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
-use crate::rewards::{reward_for_character, split_reward};
+use crate::rewards::{reward_for_character, split_reward, treasury_allocation};
 use crate::state::{MiningWindow, ProtocolConfig, WindowStatus};
 use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
 
@@ -85,6 +85,15 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
         pools.treasury,
     )?;
     window.minted = pools.treasury;
+    let allocation = treasury_allocation(reward);
+    config.treasury_tao_allocation = config
+        .treasury_tao_allocation
+        .checked_add(allocation)
+        .ok_or(MiningError::Overflow)?;
+    config.treasury_tao_unclaimed = config
+        .treasury_tao_unclaimed
+        .checked_add(pools.treasury - allocation)
+        .ok_or(MiningError::Overflow)?;
 
     if window.participants == 0 {
         window.status = WindowStatus::Settled;

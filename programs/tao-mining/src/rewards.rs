@@ -31,6 +31,13 @@ pub struct RewardPools {
     pub lottery: u64,
 }
 
+/// The treasury's fixed 10% allocation of a character's reward (§1.6), rounded down
+/// exactly as `split_reward` does. Whatever else `split_reward` gives the treasury is
+/// a pool with nobody to pay (tracked separately - step 4a, decision S).
+pub fn treasury_allocation(reward: u64) -> u64 {
+    (u128::from(reward) * 10 / 100) as u64
+}
+
 /// Splits `reward` for a window (§1.6):
 /// - no hash winners -> the 54% hash pool rolls into participation (85.5%);
 /// - a pool with nobody eligible to receive it (no non-winning participants for
@@ -41,7 +48,7 @@ pub struct RewardPools {
 /// Rounding: treasury, hash and lottery round down; participation takes the rest.
 pub fn split_reward(reward: u64, hash_winners: u32, non_winners: u32, participants: u32) -> RewardPools {
     let r = u128::from(reward);
-    let mut treasury = (r * 10 / 100) as u64;
+    let mut treasury = treasury_allocation(reward);
     let mut hash = (r * 54 / 100) as u64;
     let mut lottery = (r * 45 / 1000) as u64;
     let mut participation = reward - treasury - hash - lottery;
@@ -188,6 +195,25 @@ mod tests {
             split_reward(r, 0, 0, 0),
             RewardPools { treasury: r, hash: 0, participation: 0, lottery: 0 }
         );
+    }
+
+    #[test]
+    fn treasury_share_is_the_10_percent_allocation_plus_any_unclaimed_pools() {
+        let r = reward_for_character(0);
+        let alloc = treasury_allocation(r);
+        assert_eq!(alloc, (u128::from(r) * 10 / 100) as u64);
+        // Normal window: the treasury gets exactly its allocation.
+        assert_eq!(split_reward(r, 1, 3, 4).treasury, alloc);
+        assert_eq!(split_reward(r, 0, 3, 3).treasury, alloc);
+        // Everyone matched: the participation pool is unclaimed.
+        let p = split_reward(r, 2, 0, 2);
+        let full = split_reward(r, 1, 1, 2);
+        assert_eq!(p.treasury - alloc, full.participation);
+        // Nobody participated: everything beyond the allocation is unclaimed.
+        assert_eq!(split_reward(r, 0, 0, 0).treasury - alloc, r - alloc);
+        // Last character (carries the remainder units) too.
+        let last = reward_for_character(TOTAL_CHARACTERS - 1);
+        assert_eq!(split_reward(last, 1, 1, 2).treasury, treasury_allocation(last));
     }
 
     #[test]

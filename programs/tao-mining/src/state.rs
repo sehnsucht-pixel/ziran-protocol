@@ -47,10 +47,22 @@ pub struct ProtocolConfig {
     /// `mint_authority` PDA - only this program can mint - and is destroyed once all
     /// 5,288 windows are settled.
     pub tao_mint: Pubkey,
-    /// The treasury's TAO account. TEMPORARY until tao-treasury exists: owned by the
-    /// `treasury_authority` PDA, which no instruction in this program ever signs for
-    /// a transfer, so nothing can move TAO out of it yet.
+    /// The TAO waiting room (PDA `[b"treasury_tao"]`): protocol TAO waiting to be
+    /// paired into the AMM pools (step 4c) - not a reserve. Its token authority is
+    /// tao-treasury's `authority` PDA (step 4a, decision Q): this program can mint
+    /// into it but can never move TAO out of it; only tao-treasury could.
     pub treasury_tao: Pubkey,
+    /// Public running totals of the TAO minted to the treasury, by source (step 4a,
+    /// decision S). They always sum to the TAO this program has sent the treasury.
+    /// The treasury account's own balance remains the authoritative figure.
+    /// The fixed 10% of every character's reward.
+    pub treasury_tao_allocation: u64,
+    /// The unmatured part of wallets' payouts (maturation below 100%).
+    pub treasury_tao_unmatured: u64,
+    /// Pools with nobody eligible to receive them (e.g. no participants at all).
+    pub treasury_tao_unclaimed: u64,
+    /// Rounding remainders, so each window mints exactly its reward.
+    pub treasury_tao_dust: u64,
     /// Total TAO (base units) ever minted. Can never exceed TAO_TOTAL_SUPPLY_UNITS.
     pub tao_minted: u64,
     /// Windows whose rewards are fully paid out.
