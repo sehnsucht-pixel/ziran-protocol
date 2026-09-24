@@ -59,6 +59,7 @@ pub struct OpenWindow<'info> {
 pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     require_active_keeper(&ctx.accounts.keeper_operator)?;
     let config = &mut ctx.accounts.config;
+    require!(!config.paused, MiningError::ProtocolPaused);
     require!(config.phase == ProtocolPhase::Genesis, MiningError::NotInGenesis);
     require!(!config.window_open, MiningError::WindowAlreadyOpen);
     require!(

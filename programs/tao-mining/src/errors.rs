@@ -133,4 +133,16 @@ pub enum MiningError {
 
     #[msg("Opening this window requires the previous window's account.")]
     PreviousWindowRequired,
+
+    #[msg("The protocol is paused (emergency pause by 2/3 of keepers).")]
+    ProtocolPaused,
+
+    #[msg("The protocol isn't paused.")]
+    NotPaused,
+
+    #[msg("This keeper has already signalled this round.")]
+    AlreadySignalled,
+
+    #[msg("Not double-reporting: the two facts must be different records of the same transaction, both vouched for by this keeper.")]
+    NotDoubleReport,
 }

@@ -56,6 +56,17 @@ pub struct ProtocolConfig {
     /// Windows whose rewards are fully paid out.
     pub windows_settled: u32,
 
+    // --- Emergency pause (ARCHITECTURE.md §1.9 J). ---
+    /// While true: no windows open, no blessings, no fact reports, no accelerations.
+    /// Closing, resolving, finalizing and paying out already-running windows go on.
+    pub paused: bool,
+    pub paused_at: i64,
+    /// Bumped every time the pause state flips, so signals for the previous flip
+    /// stop counting.
+    pub pause_epoch: u32,
+    /// Keepers who have signalled for the next flip (pause or resume) this epoch.
+    pub pause_signals: u32,
+
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,
@@ -311,4 +322,15 @@ impl MiningWindow {
             self.committee(Committee::Inherited)
         }
     }
+}
+
+/// One keeper's pause/resume signal. PDA at seeds = [b"pause_signal", keeper].
+/// A signal counts only for the epoch it was cast in (see ProtocolConfig).
+#[account]
+#[derive(InitSpace)]
+pub struct PauseSignal {
+    pub keeper: Pubkey,
+    /// `pause_epoch + 1` of the epoch signalled in (0 = never signalled).
+    pub signalled_epoch_plus_one: u32,
+    pub bump: u8,
 }

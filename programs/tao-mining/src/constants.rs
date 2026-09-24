@@ -156,3 +156,14 @@ pub const ROTATION_DELAY_SLOTS: u64 = 32;
 pub const LIVENESS_FALLBACK_SECS: i64 = 30 * 60;
 #[cfg(feature = "test-timing")]
 pub const LIVENESS_FALLBACK_SECS: i64 = 8;
+
+// ---------------------------------------------------------------------------------
+// Emergency pause (ARCHITECTURE.md §1.9 decision J).
+// ---------------------------------------------------------------------------------
+
+/// A pause that hasn't been lifted after this long is "expired": step 4's governance
+/// wind-down takes over from there. The protocol must never sit paused forever.
+#[cfg(not(feature = "test-timing"))]
+pub const PAUSE_MAX_SECS: i64 = 7 * 24 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const PAUSE_MAX_SECS: i64 = 20;

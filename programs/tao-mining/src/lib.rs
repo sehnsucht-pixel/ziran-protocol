@@ -80,6 +80,23 @@ pub mod tao_mining {
         instructions::distribute_reward_handler(ctx)
     }
 
+    /// A keeper signals for an emergency pause; 2/3 of active keepers pauses mining,
+    /// blessing, fact reports and accelerations (ARCHITECTURE.md §1.9 J).
+    pub fn signal_pause(ctx: Context<SignalPause>) -> Result<()> {
+        instructions::signal_pause_handler(ctx)
+    }
+
+    /// While paused: a keeper signals to resume; 2/3 of active keepers lifts it.
+    pub fn signal_resume(ctx: Context<SignalPause>) -> Result<()> {
+        instructions::signal_resume_handler(ctx)
+    }
+
+    /// Permissionless: slashes a keeper proven (from two of its own on-chain votes) to
+    /// have double-reported a transaction (ARCHITECTURE.md §1.9 G).
+    pub fn slash_double_report(ctx: Context<SlashDoubleReport>) -> Result<()> {
+        instructions::slash_double_report_handler(ctx)
+    }
+
     /// Permissionless: once a window is settled, closes one of its facts and refunds
     /// the rent to whoever paid it.
     pub fn close_fact(ctx: Context<CloseFact>) -> Result<()> {

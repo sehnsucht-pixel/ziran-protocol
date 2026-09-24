@@ -52,6 +52,14 @@ pub const HEARTBEAT_PERIOD_SECS: i64 = 60;
 /// Uptime is measured over the last 56 periods (7 days).
 pub const UPTIME_PERIODS: u32 = 56;
 
+/// tao-mining's program ID. Only tao-mining, signing as its `slasher` PDA after
+/// verifying on-chain evidence, may slash a keeper; slashed SOL can only go to
+/// tao-mining's liquidity vault (protocol-owned, no withdrawal path). Held as a
+/// constant rather than a crate dependency, since tao-mining depends on this crate.
+pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
+pub const SLASHER_SEED: &[u8] = b"slasher";
+pub const LIQUIDITY_VAULT_SEED: &[u8] = b"liquidity_vault";
+
 pub const REGISTRY_SEED: &[u8] = b"registry";
 pub const OPERATOR_SEED: &[u8] = b"operator";
 pub const KEEPER_LIST_SEED: &[u8] = b"keeper_list";
@@ -277,6 +285,54 @@ pub mod tao_keeper {
         Ok(())
     }
 
+    /// Slashes a keeper's entire stake (ARCHITECTURE.md §1.9 decision G) - callable only
+    /// by tao-mining, after it has verified on-chain proof of double-reporting. The
+    /// stake goes to tao-mining's liquidity vault; the keeper is removed from duty
+    /// for good (status Slashed: it can never act or withdraw again).
+    pub fn slash(ctx: Context<Slash>) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        require!(operator.status != KeeperStatus::Slashed, KeeperError::AlreadySlashed);
+
+        if operator.status == KeeperStatus::Active {
+            // Remove from the keeper list, exactly as begin_unstake does.
+            let list = &mut ctx.accounts.keeper_list;
+            let last = list.count.checked_sub(1).ok_or(KeeperError::Overflow)?;
+            let removed = operator.list_index;
+            if removed != last {
+                let moved = ctx
+                    .accounts
+                    .moved_operator
+                    .as_mut()
+                    .ok_or(KeeperError::MovedOperatorRequired)?;
+                let list_info = list.to_account_info();
+                let mut data = list_info.try_borrow_mut_data()?;
+                let last_key = keeper_list_entry(&data, last).ok_or(KeeperError::Overflow)?;
+                require_keys_eq!(moved.authority, last_key, KeeperError::MovedOperatorMismatch);
+                require_eq!(moved.list_index, last, KeeperError::MovedOperatorMismatch);
+                write_list_entry(&mut data, removed, &last_key)?;
+                moved.list_index = removed;
+            }
+            list.count = last;
+            let registry = &mut ctx.accounts.registry;
+            registry.active_count = registry.active_count.checked_sub(1).ok_or(KeeperError::Overflow)?;
+        }
+
+        let stake = operator.stake_lamports;
+        operator.sub_lamports(stake)?;
+        ctx.accounts.liquidity_vault.add_lamports(stake)?;
+        let registry = &mut ctx.accounts.registry;
+        registry.total_staked_lamports = registry
+            .total_staked_lamports
+            .checked_sub(stake)
+            .ok_or(KeeperError::Overflow)?;
+
+        operator.stake_lamports = 0;
+        operator.status = KeeperStatus::Slashed;
+        operator.list_index = u32::MAX;
+        msg!("Keeper {} slashed: {} lamports to the liquidity vault", operator.authority, stake);
+        Ok(())
+    }
+
     /// After the cooldown: closes the KeeperOperator account, returning the stake (and
     /// its rent) to the keeper.
     pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
@@ -319,6 +375,8 @@ pub struct KeeperList {
 pub enum KeeperStatus {
     Active,
     Unstaking,
+    /// Proven to have double-reported; stake taken, permanently barred.
+    Slashed,
 }
 
 /// One keeper. PDA at seeds = [b"operator", authority]. Holds the keeper's stake as
@@ -445,6 +503,27 @@ pub struct BeginUnstake<'info> {
 }
 
 #[derive(Accounts)]
+pub struct Slash<'info> {
+    /// tao-mining's slasher PDA: proves the call comes from tao-mining's evidence check.
+    #[account(seeds = [SLASHER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub slasher: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, KeeperRegistry>,
+    #[account(mut, seeds = [KEEPER_LIST_SEED], bump = keeper_list.bump)]
+    pub keeper_list: Account<'info, KeeperList>,
+    /// The keeper being slashed.
+    #[account(mut)]
+    pub operator: Account<'info, KeeperOperator>,
+    /// The keeper currently last in the list (see begin_unstake). Not needed if the
+    /// slashed keeper is last, or already unstaking.
+    #[account(mut)]
+    pub moved_operator: Option<Account<'info, KeeperOperator>>,
+    /// CHECK: tao-mining's liquidity vault PDA (a plain system account); receives the stake.
+    #[account(mut, seeds = [LIQUIDITY_VAULT_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub liquidity_vault: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
 pub struct Withdraw<'info> {
     #[account(mut)]
     pub authority: Signer<'info>,
@@ -478,6 +557,8 @@ pub enum KeeperError {
     MovedOperatorRequired,
     #[msg("moved_operator is not the keeper currently last in the list.")]
     MovedOperatorMismatch,
+    #[msg("This keeper has already been slashed.")]
+    AlreadySlashed,
 }
 
 #[cfg(all(test, not(feature = "test-timing")))]

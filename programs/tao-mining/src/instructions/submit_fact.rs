@@ -103,6 +103,7 @@ pub fn submit_fact_handler(
     fact_seed: [u8; 32],
 ) -> Result<()> {
     require_active_keeper(&ctx.accounts.keeper_operator)?;
+    require!(!ctx.accounts.config.paused, MiningError::ProtocolPaused);
     require_eq!(
         ctx.accounts.window.window_index,
         window_index,

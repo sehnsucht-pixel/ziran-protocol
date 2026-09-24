@@ -24,7 +24,8 @@
 // Settlement (step 2d): finalize_window -> draw_lottery -> automatic per-wallet
 // distribute_reward; every payout re-derived off-chain from the spec formulas, and
 // each window's reward minted exactly (reward math unit-tested in rewards.rs). (The chapter-end meditation rule is covered by Rust unit tests in
-// timing.rs - chapter 1 alone is 59 windows.)
+// timing.rs - chapter 1 alone is 59 windows.) Step 3c: double-reporting is slashed
+// from on-chain evidence; 2/3 of keepers can pause and resume the protocol.
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
 // and data/chapters.json, so the test proves the on-chain result is the correct
@@ -208,6 +209,10 @@ describe("tao-mining", () => {
   let pendingFact: { wallet: PublicKey; sigBytes: Buffer; landingSlot: number };
   // Wallets blessed moments ago in window 1 (by the blessing-slots test).
   let freshlyBlessed: Keypair[] = [];
+  // The wallet's real mining transaction in window 0 (evidence for the slashing test).
+  let minedSigBytes: Buffer;
+  // The six keepers that join in window 1.
+  let extraKeepers: Keypair[] = [];
   // Blessed just before window 0 closed; mines once (partially matured payout).
   let ripe: Keypair;
 
@@ -596,6 +601,7 @@ describe("tao-mining", () => {
     // --- the blessed wallet transacts normally (passive mining) ----------------
     // A plain 1-lamport transfer to itself. Nothing TAO-specific is called.
     const { sigBytes, landingSlot } = await sendOrdinaryTx(wallet);
+    minedSigBytes = sigBytes;
 
     // What an indexer observes and keepers attest to: (wallet, signature, slot).
     const factPda = factPdaFor(windowIndex, sha256(sigBytes));
@@ -1022,10 +1028,10 @@ describe("tao-mining", () => {
     await closeFact(pendingFactPda, 0);
     assert.isNull(await conn.getAccountInfo(pendingFactPda, "processed"));
     const payerAfter = await conn.getBalance(provider.wallet.publicKey, "processed");
-    // Refund minus the 5000-lamport tx fee. (A range, not an exact figure: the test
-    // provider's balance also picks up tiny credits from the local validator itself.)
-    assert.isAtLeast(payerAfter - payerBefore, rent - 5000);
-    assert.isAtMost(payerAfter - payerBefore, rent);
+    // Refund minus the 5000-lamport tx fee, within ±1000 lamports: the test provider
+    // is also the local validator's funding account, and its balance drifts by a few
+    // dozen lamports in either direction for reasons unrelated to this refund.
+    assert.approximately(payerAfter - payerBefore, rent - 5000, 1000);
   });
 
   it("settlement: a window with no participants settles straight to the treasury", async () => {
@@ -1040,6 +1046,7 @@ describe("tao-mining", () => {
 
     // Six more keepers join (9 active): window 1's rotation is 7 of them.
     const extra = Array.from({ length: 6 }, () => Keypair.generate());
+    extraKeepers = extra;
     await fundAll(extra, LAMPORTS_PER_SOL);
     for (const k of extra) await registerOperator(keeperProgram, keeperRegistry, k, 0.5);
     const everyone = [...keepers, ...extra];
@@ -1099,5 +1106,123 @@ describe("tao-mining", () => {
     const lonelyFact = factPdaFor(1, sha256(tx.sigBytes));
     await closeFact(lonelyFact, 1);
     assert.isNull(await conn.getAccountInfo(lonelyFact, "processed"));
+  });
+
+  // --- Step 3c: slashing & emergency pause ---------------------------------------------
+
+  function signal(kind: "signalPause" | "signalResume", k: Keypair) {
+    return program.methods[kind]()
+      .accounts({
+        keeper: k.publicKey,
+        keeperOperator: keeperOperator(k),
+        keeperRegistry,
+        config: configPda,
+        signal: PublicKey.findProgramAddressSync([Buffer.from("pause_signal"), k.publicKey.toBuffer()], program.programId)[0],
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([k])
+      .rpc();
+  }
+
+  async function slash(factA: PublicKey, factB: PublicKey, accused: Keypair) {
+    const list = await listedKeepers();
+    const last = list[list.length - 1];
+    return program.methods
+      .slashDoubleReport()
+      .accounts({
+        factA,
+        factB,
+        keeper: accused.publicKey,
+        keeperOperator: keeperOperator(accused),
+        keeperRegistry,
+        keeperList,
+        movedOperator: last.equals(accused.publicKey) ? null : operatorPda(keeperProgram, last),
+        slasher: PublicKey.findProgramAddressSync([Buffer.from("slasher")], program.programId)[0],
+        liquidityVault: vaultPda,
+        taoKeeperProgram: keeperProgram.programId,
+      })
+      .rpc();
+  }
+
+  it("slashing: a keeper that vouches for the same transaction twice loses its whole stake", async () => {
+    // Back to 7 active keepers so window 2's rotation is everyone (deterministic test).
+    await unstakeKeeper(extraKeepers[4]);
+    await unstakeKeeper(extraKeepers[5]);
+    assert.equal((await listedKeepers()).length, 7);
+
+    // Window 2 opens (window 1 closed long ago, so the liveness fallback lets any
+    // active keeper open it) and its rotation is drawn: all 7.
+    await openWindow(keepers[0], 2);
+    const w2 = await program.account.miningWindow.fetch(windowPdaFor(2));
+    await waitForSlotAbove(conn, w2.rotationTargetSlot.toNumber());
+    await drawRotation(2);
+
+    // The lie: keepers[0] vouches that the wallet's window-0 mining transaction
+    // landed during window 2. It already vouched for its true landing in window 0.
+    const fakeLanding = await conn.getSlot("processed");
+    await submitFact(keepers[0], wallet.publicKey, minedSigBytes, fakeLanding, undefined, 2);
+    const factA = factPdaFor(0, sha256(minedSigBytes));
+    const factB = factPdaFor(2, sha256(minedSigBytes));
+    const a = await program.account.miningFact.fetch(factA);
+    const b = await program.account.miningFact.fetch(factB);
+    assert.deepEqual(Buffer.from(a.txSignature), Buffer.from(b.txSignature));
+    assert.notEqual(a.landingSlot.toNumber(), b.landingSlot.toNumber());
+
+    // Evidence must actually prove it: same fact twice, or a keeper who didn't vote on both.
+    await expectAnchorError(() => slash(factA, factA, keepers[0]), "NotDoubleReport");
+    await expectAnchorError(() => slash(factA, factB, keepers[2]), "NotDoubleReport");
+
+    // Anyone can submit the proof. The whole 0.5 SOL stake goes to the liquidity vault.
+    const vaultBefore = await vaultBalance();
+    const activeBefore = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).activeCount;
+    await slash(factA, factB, keepers[0]);
+    assert.equal((await vaultBalance()) - vaultBefore, 0.5 * LAMPORTS_PER_SOL);
+    const op = await keeperProgram.account.keeperOperator.fetch(keeperOperator(keepers[0]));
+    assert.property(op.status, "slashed");
+    assert.equal(op.stakeLamports.toNumber(), 0);
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).activeCount, activeBefore - 1);
+    assert.isFalse((await listedKeepers()).some((k) => k.equals(keepers[0].publicKey)));
+
+    // Barred for good: can't be slashed twice, can't act, can't unstake or withdraw.
+    await expectAnchorError(() => slash(factA, factB, keepers[0]), "AlreadySlashed");
+    await expectAnchorError(() => signal("signalPause", keepers[0]), "NotAKeeper");
+  });
+
+  it("emergency pause: 2/3 of active keepers pause mining and blessing, and resume it", async () => {
+    // 6 active keepers now: 2/3 is 4 signals.
+    const signallers = [keepers[1], keepers[2], extraKeepers[0], extraKeepers[1]];
+    await expectAnchorError(() => signal("signalResume", keepers[1]), "NotPaused");
+
+    for (const k of signallers.slice(0, 3)) await signal("signalPause", k);
+    let config = await fetchConfig();
+    assert.isFalse(config.paused); // 3 of 6 isn't enough
+    assert.equal(config.pauseSignals, 3);
+    await expectAnchorError(() => signal("signalPause", keepers[1]), "AlreadySignalled");
+
+    await signal("signalPause", signallers[3]);
+    config = await fetchConfig();
+    assert.isTrue(config.paused);
+    assert.isAbove(config.pausedAt.toNumber(), 0);
+
+    // Paused: no blessings, no fact reports, no accelerations.
+    const newcomer = Keypair.generate();
+    await fundAll([newcomer], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => bless(newcomer, 2), "ProtocolPaused");
+    const t = await sendOrdinaryTx(freshlyBlessed[3]);
+    await expectAnchorError(
+      () => submitFact(keepers[1], freshlyBlessed[3].publicKey, t.sigBytes, t.landingSlot, undefined, 2),
+      "ProtocolPaused"
+    );
+    await expectAnchorError(() => signal("signalPause", extraKeepers[2]), "ProtocolPaused");
+
+    // Resume: the same 2/3.
+    for (const k of signallers) await signal("signalResume", k);
+    config = await fetchConfig();
+    assert.isFalse(config.paused);
+    assert.equal(config.pauseSignals, 0);
+
+    // Running again: the same blessing now goes through.
+    await bless(newcomer, 2);
+    assert.isNotNull(await conn.getAccountInfo(blessingPdaFor(newcomer.publicKey), "processed"));
   });
 });

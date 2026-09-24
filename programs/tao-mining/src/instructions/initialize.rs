@@ -75,6 +75,10 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.treasury_tao = ctx.accounts.treasury_tao.key();
     config.tao_minted = 0;
     config.windows_settled = 0;
+    config.paused = false;
+    config.paused_at = 0;
+    config.pause_epoch = 0;
+    config.pause_signals = 0;
     config.next_window_earliest_at = 0;
     config.window_duration_secs = WINDOW_DURATION_SECS;
     config.meditation_duration_secs = MEDITATION_DURATION_SECS;
