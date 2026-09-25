@@ -15,19 +15,27 @@
 //! - the operator fee pools (decision VV): keeper and indexer pools, one token
 //!   account per mint (SOL, USDC, TAO). Payouts arrive in step 4c-ii.
 //! - the USDC side's queue: 40% of each pairing's SOL and TAO, set aside for the
-//!   TAO/USDC pool until step 4c-i-b converts the SOL to USDC through Jupiter.
+//!   TAO/USDC pool, plus the USDC that keepers deliver for that SOL (step 4c-i-b).
 //!
 //! Every way anything leaves is a coded rule, and there is no admin key:
 //! - `pair_liquidity` (decisions GG, HH, XX): once per settled window, anyone may
 //!   pair ALL pending SOL and waiting-room TAO - 60% into the TAO/SOL pool now, 40%
 //!   into the USDC queue. Only ever into the protocol's own pool, never to a person.
-//! - Nothing else moves funds yet. Operator payouts (4c-ii), the USDC conversion
-//!   (4c-i-b) and the sunset (4d) arrive as their own coded rules.
+//! - `begin_usdc_conversion` / `finish_usdc_conversion` (decisions NN, ZZ, AAA,
+//!   BBB): Jupiter's "flash-fill" pattern. In ONE transaction, queued SOL is lent to
+//!   whoever runs it, they swap it (through Jupiter), and at least 99% of its Pyth
+//!   SOL/USD value must come back as USDC - or the whole transaction reverts.
+//! - `pair_usdc_liquidity` (decision DDD): all converted USDC with all queued TAO
+//!   into the TAO/USDC pool.
+//! - Nothing else moves funds yet. Operator payouts (4c-ii) and the sunset (4d)
+//!   arrive as their own coded rules.
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 use anchor_spl::token::{self, Mint, SyncNative, Token, TokenAccount, Transfer};
 use tao_amm::program::TaoAmm;
+
+pub mod pyth;
 
 declare_id!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
 
@@ -52,6 +60,7 @@ pub const PENDING_SOL_SEED: &[u8] = b"pending_sol";
 pub const PAIRING_SOL_SEED: &[u8] = b"pairing_sol";
 pub const USDC_QUEUE_SOL_SEED: &[u8] = b"usdc_queue_sol";
 pub const USDC_QUEUE_TAO_SEED: &[u8] = b"usdc_queue_tao";
+pub const USDC_QUEUE_USDC_SEED: &[u8] = b"usdc_queue_usdc";
 pub const KEEPER_POOL_SEED: &[u8] = b"keeper_pool";
 pub const INDEXER_POOL_SEED: &[u8] = b"indexer_pool";
 /// tao-mining's seed for the treasury's TAO waiting room.
@@ -124,11 +133,12 @@ pub mod tao_treasury {
     /// on its way into the TAO/SOL pool, and the USDC side's SOL and TAO queue.
     pub fn initialize_pairing_accounts(ctx: Context<InitializePairingAccounts>) -> Result<()> {
         let a = &ctx.accounts;
-        let (p, qs, qt) = (a.pairing_sol.key(), a.usdc_queue_sol.key(), a.usdc_queue_tao.key());
+        let (p, qs, qt, qu) = (a.pairing_sol.key(), a.usdc_queue_sol.key(), a.usdc_queue_tao.key(), a.usdc_queue_usdc.key());
         let t = &mut ctx.accounts.treasury;
         t.pairing_sol = p;
         t.usdc_queue_sol = qs;
         t.usdc_queue_tao = qt;
+        t.usdc_queue_usdc = qu;
         Ok(())
     }
 
@@ -162,13 +172,7 @@ pub mod tao_treasury {
         let pending_seeds: &[&[u8]] = &[PENDING_SOL_SEED, &[a.treasury.pending_sol_bump]];
 
         // Manipulation guard: spot vs. the time-weighted average since last pairing.
-        let pool = &a.sol_pool;
-        if pool.open && a.treasury.observed_at > 0 && now > a.treasury.observed_at {
-            let spot = tao_amm::math::price_q64(pool.quote_reserve, pool.tao_reserve).ok_or(TreasuryError::Overflow)?;
-            let cum_now = pool.price_cumulative_q64.wrapping_add(spot.wrapping_mul((now - pool.last_update).max(0) as u128));
-            let twap = cum_now.wrapping_sub(a.treasury.observed_cumulative) / ((now - a.treasury.observed_at) as u128);
-            require!(within_deviation(spot, twap), TreasuryError::PriceDeviates);
-        }
+        price_guard(&a.sol_pool, a.treasury.observed_cumulative, a.treasury.observed_at, now)?;
 
         // 1. Pending SOL: 60% into the pairing account, 40% into the USDC queue (both
         //    wrapped SOL). The pending account keeps its rent floor.
@@ -256,6 +260,142 @@ pub mod tao_treasury {
         );
         Ok(())
     }
+
+    /// Step 1 of a USDC conversion (decisions NN, ZZ, AAA, BBB). Anyone may run
+    /// it. Lends `amount` of the queued SOL (wrapped) to the caller, who swaps it
+    /// however they like - normally through Jupiter - within the same transaction.
+    /// Only allowed if `finish_usdc_conversion` comes later in this same
+    /// transaction; that step takes back at least 99% of the SOL's value at Pyth's
+    /// SOL/USD price, in USDC. If it can't, the whole transaction - this loan
+    /// included - is undone. Any surplus stays with the caller as their pay.
+    pub fn begin_usdc_conversion(ctx: Context<BeginUsdcConversion>, amount: u64) -> Result<()> {
+        let a = &ctx.accounts;
+        require!(!a.treasury.conversion_active, TreasuryError::ConversionActive);
+        require!(amount > 0 && amount <= a.usdc_queue_sol.amount, TreasuryError::NothingToConvert);
+
+        // The finishing step must be a later top-level instruction of this program.
+        let ix_sysvar = a.instructions.to_account_info();
+        let here = solana_instructions_sysvar::load_current_index_checked(&ix_sysvar)? as usize;
+        let mut finished = false;
+        let mut i = here + 1;
+        while let Ok(ix) = solana_instructions_sysvar::load_instruction_at_checked(i, &ix_sysvar) {
+            if ix.program_id == crate::ID && ix.data.get(..8) == Some(instruction::FinishUsdcConversion::DISCRIMINATOR) {
+                finished = true;
+                break;
+            }
+            i += 1;
+        }
+        require!(finished, TreasuryError::FinishMissing);
+
+        // Decision BBB: Pyth's sponsored SOL/USD price, fully verified, fresh, tight.
+        let now = Clock::get()?.unix_timestamp;
+        let data = a.pyth_sol_usd.try_borrow_data()?;
+        let price = pyth::read_sol_usd(&data, now).map_err(|r| {
+            msg!("Pyth price refused: {:?}", r);
+            error!(TreasuryError::PriceRefused)
+        })?;
+        drop(data);
+        let min_usdc = pyth::min_usdc_for(amount, &price).ok_or(TreasuryError::Overflow)?;
+        require!(min_usdc > 0, TreasuryError::NothingToConvert);
+
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        token::transfer(
+            CpiContext::new_with_signer(
+                a.token_program.to_account_info(),
+                Transfer { from: a.usdc_queue_sol.to_account_info(), to: a.converter_sol.to_account_info(), authority: a.authority.to_account_info() },
+                &[auth_seeds],
+            ),
+            amount,
+        )?;
+        let converter = a.converter.key();
+        let t = &mut ctx.accounts.treasury;
+        t.conversion_active = true;
+        t.conversion_converter = converter;
+        t.conversion_lamports = amount;
+        t.conversion_min_usdc = min_usdc;
+        msg!("USDC conversion: {} lamports lent at ${}e{}; at least {} USDC units due", amount, price.price, price.exponent, min_usdc);
+        Ok(())
+    }
+
+    /// Step 3 of a USDC conversion: the same caller hands over at least the minimum
+    /// USDC (exactly the minimum is taken) into the treasury's USDC queue.
+    pub fn finish_usdc_conversion(ctx: Context<FinishUsdcConversion>) -> Result<()> {
+        let a = &ctx.accounts;
+        require!(a.treasury.conversion_active, TreasuryError::NoConversion);
+        require_keys_eq!(a.converter.key(), a.treasury.conversion_converter, TreasuryError::NoConversion);
+        let due = a.treasury.conversion_min_usdc;
+        token::transfer(
+            CpiContext::new(
+                a.token_program.to_account_info(),
+                Transfer { from: a.converter_usdc.to_account_info(), to: a.usdc_queue_usdc.to_account_info(), authority: a.converter.to_account_info() },
+            ),
+            due,
+        )?;
+        let t = &mut ctx.accounts.treasury;
+        t.sol_converted = t.sol_converted.saturating_add(t.conversion_lamports);
+        t.usdc_received = t.usdc_received.saturating_add(due);
+        t.conversion_active = false;
+        t.conversion_lamports = 0;
+        t.conversion_min_usdc = 0;
+        msg!("USDC conversion finished: {} USDC units received", due);
+        Ok(())
+    }
+
+    /// Permissionless crank (decision DDD): pairs ALL converted USDC with ALL queued
+    /// TAO into the TAO/USDC pool. The first pairing opens the pool; later ones pair
+    /// everything at the pool's ratio (zapping the excess side), behind the same 5%
+    /// price guard as the TAO/SOL pairing.
+    pub fn pair_usdc_liquidity(ctx: Context<PairUsdcLiquidity>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let a = &ctx.accounts;
+        let (usdc_in, tao_in) = (a.usdc_queue_usdc.amount, a.usdc_queue_tao.amount);
+        let opens = !a.usdc_pool.open;
+        require!(if opens { usdc_in > 0 && tao_in > 0 } else { usdc_in > 0 || tao_in > 0 }, TreasuryError::NothingToPair);
+        price_guard(&a.usdc_pool, a.treasury.usdc_observed_cumulative, a.treasury.usdc_observed_at, now)?;
+
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        let cpi = tao_amm::cpi::accounts::AddProtocolLiquidity {
+            depositor: a.authority.to_account_info(),
+            config: a.amm_config.to_account_info(),
+            pool: a.usdc_pool.to_account_info(),
+            tao_vault: a.tao_vault.to_account_info(),
+            quote_vault: a.quote_vault.to_account_info(),
+            lp_mint: a.lp_mint.to_account_info(),
+            protocol_lp: a.protocol_lp.to_account_info(),
+            depositor_tao: a.usdc_queue_tao.to_account_info(),
+            depositor_quote: a.usdc_queue_usdc.to_account_info(),
+            token_program: a.token_program.to_account_info(),
+        };
+        tao_amm::cpi::add_protocol_liquidity(CpiContext::new_with_signer(a.amm_program.to_account_info(), cpi, &[auth_seeds]), tao_in, usdc_in, 0)?;
+
+        ctx.accounts.usdc_pool.reload()?;
+        ctx.accounts.usdc_queue_usdc.reload()?;
+        ctx.accounts.usdc_queue_tao.reload()?;
+        let (open, cum, last) = (ctx.accounts.usdc_pool.open, ctx.accounts.usdc_pool.price_cumulative_q64, ctx.accounts.usdc_pool.last_update);
+        let usdc_used = usdc_in - ctx.accounts.usdc_queue_usdc.amount;
+        let tao_used = tao_in - ctx.accounts.usdc_queue_tao.amount;
+        let t = &mut ctx.accounts.treasury;
+        if open && last == now {
+            t.usdc_observed_cumulative = cum;
+            t.usdc_observed_at = now;
+        }
+        t.usdc_paired = t.usdc_paired.saturating_add(usdc_used);
+        t.tao_paired_usdc = t.tao_paired_usdc.saturating_add(tao_used);
+        msg!("Paired {} USDC units + {} TAO units into TAO/USDC", usdc_used, tao_used);
+        Ok(())
+    }
+}
+
+/// Refuses a pairing while a pool's spot price is more than 5% off its time-weighted
+/// average since the treasury's last observation of it.
+fn price_guard(pool: &tao_amm::Pool, observed_cumulative: u128, observed_at: i64, now: i64) -> Result<()> {
+    if pool.open && observed_at > 0 && now > observed_at {
+        let spot = tao_amm::math::price_q64(pool.quote_reserve, pool.tao_reserve).ok_or(TreasuryError::Overflow)?;
+        let cum_now = pool.price_cumulative_q64.wrapping_add(spot.wrapping_mul((now - pool.last_update).max(0) as u128));
+        let twap = cum_now.wrapping_sub(observed_cumulative) / ((now - observed_at) as u128);
+        require!(within_deviation(spot, twap), TreasuryError::PriceDeviates);
+    }
+    Ok(())
 }
 
 /// |spot - twap| <= 5% of twap.
@@ -301,6 +441,21 @@ pub struct Treasury {
     pub tao_paired: u64,
     pub sol_queued_for_usdc: u64,
     pub tao_queued_for_usdc: u64,
+    /// Converted USDC waiting to be paired into TAO/USDC.
+    pub usdc_queue_usdc: Pubkey,
+    /// A conversion in progress (only ever within one transaction).
+    pub conversion_active: bool,
+    pub conversion_converter: Pubkey,
+    pub conversion_lamports: u64,
+    pub conversion_min_usdc: u64,
+    /// The TAO/USDC pool's price accumulator and time at the last USDC pairing.
+    pub usdc_observed_cumulative: u128,
+    pub usdc_observed_at: i64,
+    /// Public running totals (USDC side).
+    pub sol_converted: u64,
+    pub usdc_received: u64,
+    pub usdc_paired: u64,
+    pub tao_paired_usdc: u64,
     pub authority_bump: u8,
     pub pending_sol_bump: u8,
     pub bump: u8,
@@ -382,8 +537,12 @@ pub struct InitializePairingAccounts<'info> {
     pub authority: UncheckedAccount<'info>,
     #[account(address = treasury.tao_mint)]
     pub tao_mint: Box<Account<'info, Mint>>,
+    #[account(address = treasury.usdc_mint)]
+    pub usdc_mint: Box<Account<'info, Mint>>,
     #[account(address = NATIVE_MINT)]
     pub native_mint: Box<Account<'info, Mint>>,
+    #[account(init, payer = payer, seeds = [USDC_QUEUE_USDC_SEED], bump, token::mint = usdc_mint, token::authority = authority)]
+    pub usdc_queue_usdc: Box<Account<'info, TokenAccount>>,
     #[account(init, payer = payer, seeds = [PAIRING_SOL_SEED], bump, token::mint = native_mint, token::authority = authority)]
     pub pairing_sol: Box<Account<'info, TokenAccount>>,
     #[account(init, payer = payer, seeds = [USDC_QUEUE_SOL_SEED], bump, token::mint = native_mint, token::authority = authority)]
@@ -444,6 +603,74 @@ pub struct PairLiquidity<'info> {
     pub system_program: Program<'info, System>,
 }
 
+#[derive(Accounts)]
+pub struct BeginUsdcConversion<'info> {
+    /// Whoever runs the conversion (normally a keeper with a Jupiter route).
+    pub converter: Signer<'info>,
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; signs the loan.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, address = treasury.usdc_queue_sol)]
+    pub usdc_queue_sol: Box<Account<'info, TokenAccount>>,
+    /// The converter's wrapped-SOL account, receiving the loan.
+    #[account(mut, token::mint = NATIVE_MINT, token::authority = converter)]
+    pub converter_sol: Box<Account<'info, TokenAccount>>,
+    /// CHECK: Pyth's sponsored SOL/USD price account - pinned address and owner;
+    /// the data is checked in pyth::read_sol_usd.
+    #[account(address = pyth::SOL_USD_PRICE_ACCOUNT, owner = pyth::PYTH_RECEIVER_ID)]
+    pub pyth_sol_usd: UncheckedAccount<'info>,
+    /// CHECK: the instructions sysvar (address-checked).
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct FinishUsdcConversion<'info> {
+    pub converter: Signer<'info>,
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    #[account(mut, token::authority = converter)]
+    pub converter_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = treasury.usdc_queue_usdc)]
+    pub usdc_queue_usdc: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct PairUsdcLiquidity<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; signs the deposit.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, address = treasury.usdc_queue_usdc)]
+    pub usdc_queue_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = treasury.usdc_queue_tao)]
+    pub usdc_queue_tao: Box<Account<'info, TokenAccount>>,
+    /// CHECK: tao-amm validates its config.
+    pub amm_config: UncheckedAccount<'info>,
+    /// The protocol's TAO/USDC pool (seeds under tao-amm, with the treasury's USDC mint).
+    #[account(mut, seeds = [tao_amm::POOL_SEED, treasury.usdc_mint.as_ref()], bump = usdc_pool.bump, seeds::program = tao_amm::ID)]
+    pub usdc_pool: Box<Account<'info, tao_amm::Pool>>,
+    /// CHECK: validated by tao-amm.
+    #[account(mut)]
+    pub tao_vault: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-amm.
+    #[account(mut)]
+    pub quote_vault: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-amm.
+    #[account(mut)]
+    pub lp_mint: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-amm.
+    #[account(mut)]
+    pub protocol_lp: UncheckedAccount<'info>,
+    pub amm_program: Program<'info, TaoAmm>,
+    pub token_program: Program<'info, Token>,
+}
+
 #[error_code]
 pub enum TreasuryError {
     #[msg("Not the USDC mint")]
@@ -454,6 +681,18 @@ pub enum TreasuryError {
     PriceDeviates,
     #[msg("Math overflow")]
     Overflow,
+    #[msg("A USDC conversion is already in progress in this transaction")]
+    ConversionActive,
+    #[msg("No USDC conversion in progress (or a different caller)")]
+    NoConversion,
+    #[msg("Nothing queued to convert (or amount too large)")]
+    NothingToConvert,
+    #[msg("finish_usdc_conversion must come later in the same transaction")]
+    FinishMissing,
+    #[msg("Pyth's SOL/USD price is missing, stale, unverified or too uncertain")]
+    PriceRefused,
+    #[msg("Nothing queued to pair")]
+    NothingToPair,
 }
 
 #[cfg(test)]

@@ -43,14 +43,6 @@ pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTD
 pub const TAO_DECIMALS: u8 = 9;
 pub const USDC_DECIMALS: u8 = 6;
 
-/// Test builds only (never deployed): a stand-in for tao-treasury's authority as the
-/// protocol's depositor, because the treasury's pairing instruction arrives in step
-/// 4c. The key is derived in tests/tao-pools.ts from a published phrase, so it is
-/// public on purpose and no key file is committed; production builds don't
-/// contain it at all.
-#[cfg(feature = "test-timing")]
-pub const TEST_PROTOCOL_DEPOSITOR: Pubkey = pubkey!("4sLZAogeX1TFoa9RgJPM7xywkyKs4KdciR5Z9XbEBmhW");
-
 pub const CONFIG_SEED: &[u8] = b"amm_config";
 pub const POOL_SEED: &[u8] = b"pool";
 pub const TAO_VAULT_SEED: &[u8] = b"tao_vault";
@@ -402,14 +394,10 @@ fn protocol_deposit_all(pool: &mut Pool, tao: u64, quote: u64, fee_bps: u16) -> 
 
 fn require_protocol_depositor(key: &Pubkey) -> Result<()> {
     let (treasury_authority, _) = Pubkey::find_program_address(&[TREASURY_AUTHORITY_SEED], &TAO_TREASURY_ID);
-    if *key == treasury_authority {
-        return Ok(());
-    }
-    #[cfg(feature = "test-timing")]
-    if *key == TEST_PROTOCOL_DEPOSITOR {
-        return Ok(());
-    }
-    err!(AmmError::NotProtocolDepositor)
+    // Only tao-treasury's authority - in tests too, since step 4c-i-b (the treasury
+    // now opens both pools itself).
+    require_keys_eq!(*key, treasury_authority, AmmError::NotProtocolDepositor);
+    Ok(())
 }
 
 /// Time-weighted price (decision EE): adds price x seconds since the last update to

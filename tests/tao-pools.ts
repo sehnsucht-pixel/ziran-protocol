@@ -7,9 +7,11 @@
 // closed. Traders here get TAO the real way: by buying it from the pool.
 //
 // Test-build stand-ins (never deployed): a 6-decimal mint as USDC (the treasury's),
-// and - until step 4c-i-b's Jupiter conversion can open the TAO/USDC pool - a test
-// key derived from a published phrase as the protocol's depositor for that pool.
-// Production builds pin real USDC and accept only tao-treasury's authority.
+// and a fixture for Pyth's SOL/USD price account at its real address
+// (tests/fixtures/make-pyth-fixture.cjs). The Jupiter swap inside a USDC
+// conversion is played by a converter that already holds USDC - the program never
+// calls Jupiter, it only checks what comes back. Production builds pin real USDC,
+// and only tao-treasury's authority can ever deposit protocol liquidity.
 //
 // Every number is re-derived off-chain with the same integer formulas.
 
@@ -19,13 +21,13 @@ import {
   Keypair,
   LAMPORTS_PER_SOL,
   PublicKey,
+  SYSVAR_INSTRUCTIONS_PUBKEY,
   SystemProgram,
   Transaction,
   TransactionInstruction,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { assert } from "chai";
-import { createHash } from "crypto";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -38,7 +40,21 @@ async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   assert.fail(`expected ${code}, but the transaction succeeded`);
 }
 
+/** For raw transactions: expect failure, matching the error text or program logs. */
+async function expectTxError(fn: () => Promise<unknown>, needle: string) {
+  try {
+    await fn();
+  } catch (err: any) {
+    const text = String(err) + " " + (err?.transactionLogs ?? err?.logs ?? []).join(" ");
+    assert.include(text.toLowerCase(), needle.toLowerCase(), `expected ${needle}, got: ${text}`);
+    return;
+  }
+  assert.fail(`expected ${needle}, but the transaction succeeded`);
+}
+
 const TOKEN_PROGRAM_ID = anchor.utils.token.TOKEN_PROGRAM_ID;
+// Pyth's sponsored SOL/USD price account; locally a fixture (tests/fixtures/).
+const PYTH_SOL_USD = new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
 const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
 const SOL = BigInt(1_000_000_000);
 const USDC = BigInt(1_000_000);
@@ -64,11 +80,6 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
   const treasuryProgram: any = anchor.workspace.TaoTreasury;
   const miningId: PublicKey = (anchor.workspace.TaoMining as any).programId;
 
-  // Test-only stand-in for the treasury's authority on the TAO/USDC pool (see
-  // TEST_PROTOCOL_DEPOSITOR in tao-amm): derived from a published phrase.
-  const depositor = Keypair.fromSeed(
-    createHash("sha256").update("tao-protocol TEST-ONLY protocol depositor stand-in (never valid in production builds)").digest()
-  );
   const trader = Keypair.generate();
   const lper = Keypair.generate();
   const stranger = Keypair.generate();
@@ -182,7 +193,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
   };
 
   it("setup: the TAO/SOL pool was opened by the treasury's pairing; TAO/USDC stays closed until the protocol's first deposit", async () => {
-    for (const k of [depositor, trader, lper, stranger]) {
+    for (const k of [trader, lper, stranger]) {
       await send([SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: k.publicKey, lamports: 50 * LAMPORTS_PER_SOL })], [payer]);
     }
     const cfg = await amm.account.ammConfig.fetch(config, "processed");
@@ -207,9 +218,6 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     acc.lpTao = await tokenAccount(taoMint, lper.publicKey);
     acc.lpSol = await tokenAccount(NATIVE_MINT, lper.publicKey, BigInt(20) * SOL);
     acc.lpLp = await tokenAccount(acct("lp_mint", solPool), lper.publicKey);
-    acc.depTao = await tokenAccount(taoMint, depositor.publicKey);
-    acc.depSol = await tokenAccount(NATIVE_MINT, depositor.publicKey, BigInt(20) * SOL);
-    acc.depUsdc = await tokenAccount(usdcMint, depositor.publicKey);
     acc.stTao = await tokenAccount(taoMint, stranger.publicKey);
     acc.stUsdc = await tokenAccount(usdcMint, stranger.publicKey);
     await mintTo(usdcMint, acc.stUsdc, BigInt(10) * USDC);
@@ -337,22 +345,78 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal((await balance(acc.lpSol)) - s0, wantSol);
   });
 
-  it("TAO/USDC opens with the protocol's first deposit (test stand-in until 4c-i-b), setting SOL near $150", async () => {
-    // The stand-in buys TAO, then deposits it with USDC so SOL is worth ~$150.
-    let p = await fetchPool(solPool);
-    const e = expectedSwap(BigInt(5) * SOL, big(p.quoteReserve), big(p.taoReserve));
-    await swap(solPool, depositor, BigInt(5) * SOL, e.out, false, acc.depSol, acc.depTao);
-    p = await fetchPool(solPool);
-    const tao = await balance(acc.depTao);
-    // USDC per TAO = (SOL per TAO) x $150.
-    const usdc = (tao * big(p.quoteReserve) * BigInt(150) * USDC) / (big(p.taoReserve) * SOL);
-    await mintTo(usdcMint, acc.depUsdc, usdc);
-    await addProtocol(usdcPool, depositor, tao, usdc, acc.depTao, acc.depUsdc);
+  it("USDC conversion (flash-fill): queued SOL is lent and at least 99% of its Pyth value must come back as USDC in the same transaction", async () => {
+    const conv = Keypair.generate();
+    await send([SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: conv.publicKey, lamports: LAMPORTS_PER_SOL })], [payer]);
+    const convSol = await tokenAccount(NATIVE_MINT, conv.publicKey);
+    const convUsdc = await tokenAccount(usdcMint, conv.publicKey);
+    const queueSol = tpda(Buffer.from("usdc_queue_sol"));
+    const queueUsdc = tpda(Buffer.from("usdc_queue_usdc"));
+    const L = await balance(queueSol);
+    assert.isTrue(L > BigInt(0), "40% of the first pairing's SOL is queued");
+    // Pyth fixture: SOL = $150 (exponent -8). Minimum = value x 99%, rounded down.
+    const minUsdc = (((L * BigInt(15_000_000_000)) / BigInt(100_000_000_000)) * BigInt(9_900)) / BigInt(10_000);
+
+    const begin = (amount: bigint, pyth = PYTH_SOL_USD) => treasuryProgram.methods.beginUsdcConversion(bn(amount)).accounts({
+      converter: conv.publicKey, treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")),
+      usdcQueueSol: queueSol, converterSol: convSol, pythSolUsd: pyth, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, tokenProgram: TOKEN_PROGRAM_ID,
+    });
+    const finish = () => treasuryProgram.methods.finishUsdcConversion().accounts({
+      converter: conv.publicKey, treasury: tpda(Buffer.from("treasury")), converterUsdc: convUsdc, usdcQueueUsdc: queueUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+    });
+
+    // Without the finishing step in the same transaction, nothing is lent.
+    await expectAnchorError(() => begin(L).signers([conv]).rpc(), "FinishMissing");
+    // Only Pyth's pinned SOL/USD account, owned by Pyth's receiver, is accepted as
+    // the price (an account anywhere else fails the owner or address pin).
+    const fakePrice = Keypair.generate().publicKey;
+    await expectAnchorError(() => begin(L, fakePrice).signers([conv]).rpc(), "Constraint");
+    // Finishing with nothing started is refused.
+    await expectAnchorError(() => finish().signers([conv]).rpc(), "NoConversion");
+    // A converter who doesn't deliver the USDC: the whole transaction is undone.
+    await expectTxError(async () => send([await begin(L).instruction(), await finish().instruction()], [payer, conv]), "insufficient funds");
+    assert.equal(await balance(queueSol), L, "the loan was undone with the transaction");
+    assert.equal(await balance(convSol), BigInt(0));
+
+    // Success. (Locally, "the Jupiter swap" is the converter already holding USDC -
+    // the program never calls Jupiter, it only checks what comes back.)
+    await mintTo(usdcMint, convUsdc, minUsdc + BigInt(1_000_000)); // $1 more than due
+    await send([await begin(L).instruction(), await finish().instruction()], [payer, conv]);
+    assert.equal(await balance(queueSol), BigInt(0));
+    assert.equal(await balance(convSol), L, "the SOL went to the converter");
+    assert.equal(await balance(queueUsdc), minUsdc, "exactly the minimum came back");
+    assert.equal(await balance(convUsdc), BigInt(1_000_000), "any surplus is the converter's pay");
+    const t = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
+    assert.isFalse(t.conversionActive);
+    assert.equal(big(t.solConverted), L);
+    assert.equal(big(t.usdcReceived), minUsdc);
+    console.log(`      converted ${Number(L) / 1e9} SOL -> ${Number(minUsdc) / 1e6} USDC (99% of $150/SOL)`);
+  });
+
+  it("pair_usdc_liquidity: ALL converted USDC and ALL queued TAO open the TAO/USDC pool", async () => {
+    const queueUsdc = tpda(Buffer.from("usdc_queue_usdc"));
+    const queueTao = tpda(Buffer.from("usdc_queue_tao"));
+    const [U, T] = [await balance(queueUsdc), await balance(queueTao)];
+    const pair = () => treasuryProgram.methods.pairUsdcLiquidity().accounts({
+      treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")), usdcQueueUsdc: queueUsdc, usdcQueueTao: queueTao,
+      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
+    }).rpc();
+    await pair();
     const u = await fetchPool(usdcPool);
     assert.isTrue(u.open);
-    assert.equal(big(u.taoReserve), tao);
-    assert.equal(big(u.quoteReserve), usdc);
-    assert.equal(await balance(acct("protocol_lp", usdcPool)), isqrt(tao * usdc) - BigInt(1000));
+    assert.equal(big(u.taoReserve), T);
+    assert.equal(big(u.quoteReserve), U);
+    assert.equal(await balance(acct("protocol_lp", usdcPool)), isqrt(T * U) - BigInt(1000));
+    assert.equal(await balance(queueUsdc), BigInt(0));
+    assert.equal(await balance(queueTao), BigInt(0));
+    await expectAnchorError(() => pair(), "NothingToPair");
+    // The implied SOL price (USDC per TAO / SOL per TAO) lands in the same ballpark
+    // as Pyth's $150, because both pools came from 60/40 slices of the same flows
+    // (the SOL pool has since moved with the trades above).
+    const sp = await fetchPool(solPool);
+    const implied = (Number(U) / 1e6 / (Number(T) / 1e9)) / (Number(big(sp.quoteReserve)) / Number(big(sp.taoReserve)));
+    console.log(`      opened TAO/USDC at ${Number(U) / 1e6} USDC : ${Number(T) / 1e9} TAO; implied SOL $${implied.toFixed(2)}`);
+    assert.isTrue(implied > 15 && implied < 1500, `implied SOL $${implied}`);
   });
 
   it("the fee can only be changed by tao-governance", async () => {
@@ -403,7 +467,6 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal(big(q.totalValueMicroUsdc), total);
     assert.equal(big(q.taoSupply), supply);
     assert.equal(big(q.backingMicroUsdcPerTao), (total * ONE) / supply);
-    assert.approximately(Number(solPrice) / 1e6, 150, 5);
     console.log(`      SOL $${(Number(solPrice) / 1e6).toFixed(2)}; backing $${(Number(q.backingMicroUsdcPerTao) / 1e6).toFixed(6)} per TAO`);
   });
 });

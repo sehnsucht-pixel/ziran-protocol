@@ -27,3 +27,6 @@ anchor-spl = "0.32.1"
 # tao-amm: pairing deposits into the protocol's pools (step 4c-i-a). "cpi" builds it
 # as a plain library; tao-amm never depends back on this crate.
 tao-amm = { path = "../tao-amm", features = ["cpi"] }
+# Reading the transaction's instruction list, so a USDC conversion can only start if
+# its finishing step is in the same transaction (step 4c-i-b, decision ZZ).
+solana-instructions-sysvar = "2.2"

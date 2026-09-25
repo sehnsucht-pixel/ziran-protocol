@@ -609,8 +609,8 @@ describe("tao-mining", () => {
       tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
     await treasuryProgram.methods.initializePairingAccounts().accounts({
-      payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority, taoMint, nativeMint: NATIVE_MINT,
-      pairingSol, usdcQueueSol, usdcQueueTao, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+      payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority, taoMint, usdcMint, nativeMint: NATIVE_MINT,
+      usdcQueueUsdc: tpda("usdc_queue_usdc"), pairingSol, usdcQueueSol, usdcQueueTao, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
     for (const role of ["keeper_pool", "indexer_pool"]) {
       for (const mint of [NATIVE_MINT, usdcMint, taoMint]) {
@@ -621,11 +621,15 @@ describe("tao-mining", () => {
     }
 
     // Every way anything leaves the treasury is a coded rule: pairing into the
-    // protocol's own pool. The rest is setup and the settlement notice.
+    // protocol's own pools, and the atomic USDC conversion (step 4c-i-b). The rest is
+    // setup and the settlement notice.
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
-    assert.deepEqual(ixs, ["initialize", "initialize_operator_pools", "initialize_pairing_accounts", "pair_liquidity", "record_settlement"]);
+    assert.deepEqual(ixs, [
+      "begin_usdc_conversion", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
+      "initialize_pairing_accounts", "pair_liquidity", "pair_usdc_liquidity", "record_settlement",
+    ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
     const stranger = Keypair.generate();
     await expectAnchorError(

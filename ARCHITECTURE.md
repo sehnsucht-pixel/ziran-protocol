@@ -311,7 +311,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - **1,000 LP units are locked forever at each first deposit**, so a pool can never be emptied back to zero (the standard defence against first-depositor rounding tricks).
   - **The protocol's LP tokens sit in an account the pool itself controls, not in `tao-treasury`** (bends CC slightly). Burning units to pay operations needs the owner's signature, and `tao-treasury` has no instructions. No instruction withdraws the position; it counts as a treasury asset, and 4d's sunset releases it.
   - **The fee vaults were stand-ins until 4c.** *Removed in 4c-i-a:* collection now routes straight to the treasury (§1.14).
-- **Test build only** (`test-timing`, never deployed): any 9-decimal mint stands in for TAO, any 6-decimal mint for USDC, and a test key for the treasury's authority. That key is derived in `tests/tao-pools.ts` from a published phrase, so it is public on purpose; no key file is committed, per the repo's never-commit-keys rule. Production builds pin the real TAO mint (`tao-mining`'s `[b"tao_mint"]`), real USDC, and the treasury authority.
+- **Test build only** (`test-timing`, never deployed): any 9-decimal mint stands in for TAO, any 6-decimal mint for USDC, and a test key for the treasury's authority. That key was derived in `tests/tao-pools.ts` from a published phrase, so no key file was committed. *Removed in 4c-i-b (§1.15): only the real treasury authority can deposit now.* Production builds pin the real TAO mint (`tao-mining`'s `[b"tao_mint"]`), real USDC, and the treasury authority.
 - **Bug found and fixed while testing:** once the fees owed got down to a fraction of one lamport, `collect_protocol_fees` still burned a few protocol LP units while settling nothing, so it could be called over and over. The settled amount now rounds up (still never more than owed), so every successful call shrinks the debt and repeated calls stop. A regression unit test covers it.
 
 **Open for 4c (flagged 2026-09-24):**
@@ -365,7 +365,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - Rounding dust stays with the depositor for next time. A pairing too small to mint one LP unit takes nothing, rather than failing.
 - **Collection routing** (decision WW): `collect_protocol_fees` sends the cashed-out LP value straight to the treasury (SOL/USDC reserve, waiting room) and the operator pools. Every destination is pinned by PDA seeds, and the AMM's temporary fee vaults are gone.
 - **Pairing price guard** (Claude's call, flagged 2026-09-24): pairing is refused while the TAO/SOL pool's spot price is more than **5%** away from its time-weighted average since the last pairing. Otherwise someone could push the price just before the crank's zap swap and profit at the protocol's expense. Whoever retries later succeeds once arbitrage has pulled the price back.
-- **AMM initialize** now pins the real TAO mint in test builds too, since tests pair real TAO. The only test stand-ins left are USDC and the TAO/USDC pool's depositor, until 4c-i-b.
+- **AMM initialize** now pins the real TAO mint in test builds too, since tests pair real TAO. The only test stand-ins left are USDC and the TAO/USDC pool's depositor. (The depositor stand-in was removed in 4c-i-b, §1.15.)
 
 **Observed in testing: early pairings move the price hard** (flagged for the dev, 2026-09-24):
 - Early in Genesis the treasury receives far more TAO than there is blessing SOL to pair it with.
@@ -374,6 +374,43 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - This is the dev's accepted "pair everything, no holding back" rule working as designed. The magnitude is recorded here so it's a known consequence, not a surprise.
 
 **Honest limits:** the pairing price guard's refusal path is unit-tested only. An integration test would need a third settlement after a manipulated price, which the test flow doesn't produce.
+
+### 1.15 USDC conversion and TAO/USDC pairing (step 4c-i-b)
+
+**Step 4c-i-b decisions (dev, 2026-09-24 — all as recommended):**
+- **ZZ. A conversion is one transaction, Jupiter's "flash-fill" way.**
+  - `begin_usdc_conversion` lends up to all the queued SOL to whoever runs it. It checks the transaction's instruction list and refuses unless `finish_usdc_conversion` comes later in the same transaction.
+  - The caller swaps the SOL, normally through Jupiter.
+  - `finish_usdc_conversion` takes the USDC due into the treasury's USDC queue. If it can't, the whole transaction, loan included, is undone.
+  - Anyone may run it. The program never calls Jupiter; it only checks what comes back.
+- **AAA. USDC due = SOL × Pyth's SOL/USD price × 99%**, rounded down. The program can only enforce a minimum, so any surplus is the caller's pay. The most the protocol can lose on a conversion is 1%.
+- **BBB. Pyth checks.** The price must come from Pyth's sponsored SOL/USD account:
+  - at the pinned address `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`, which is re-derived in a unit test as the push oracle's `[shard 0, feed id]` PDA;
+  - owned by the Pyth receiver program `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`;
+  - with the SOL/USD feed id `ef0d8b6f…c280b56d` (confirmed against Pyth's Hermes API);
+  - fully verified, no older than 60 seconds, and with a confidence band within 1% of the price.
+- **CCC. Keep Pyth as the check permanently** (bends OO). A SOL price derived through the protocol's two TAO pools would be much easier to manipulate than Pyth while those pools are thin.
+- **DDD. `pair_usdc_liquidity`** (permissionless): all converted USDC plus all queued TAO go into the TAO/USDC pool.
+  - The first pairing opens the pool. Later ones zap the excess side, behind the same 5% price guard as TAO/SOL.
+  - It isn't gated on settlements, because conversions are keeper-driven.
+- **EEE. How it's tested:**
+  - A converter that already holds USDC plays the Jupiter swap.
+  - A fixture of the Pyth price account is loaded at the real address (`tests/fixtures/make-pyth-fixture.cjs`, and `[[test.validator.account]]` in `Anchor.toml`).
+  - Parsing, freshness, confidence and the minimum math are unit-tested.
+  - The AMM's TAO/USDC depositor stand-in is **removed**: only `tao-treasury`'s authority can deposit protocol liquidity, tests included.
+  - Real Jupiter and real Pyth still need testing on devnet or a mainnet fork before mainnet.
+
+**Implemented (step 4c-i-b, 2026-09-24):**
+- **Reading Pyth:** `tao-treasury/src/pyth.rs` reads the `PriceUpdateV2` bytes directly (layout from Pyth's source). Pyth's SDK crate lists support only up to Anchor 0.31.
+- **New accounts and fields:** the treasury gains the USDC queue account (`[b"usdc_queue_usdc"]`), a per-transaction conversion record, the TAO/USDC price observation, and public totals (SOL converted, USDC received, USDC and TAO paired).
+- **Unverified from the sandbox:** it has no mainnet access, so I couldn't check which program owns the sponsored SOL/USD account on mainnet. The code requires Pyth's receiver program. If that's wrong, conversions are refused (fails safe), and a devnet test shows it.
+
+**Observed in testing: the TAO/USDC pool's opening price** (flagged for the dev, 2026-09-24):
+- The first TAO/USDC deposit is set by the queue's own ratio (USDC received ÷ TAO queued), not by the TAO/SOL pool's price at that moment.
+- They agree when the queue was built, since both are 40/60 slices of the same flows. They drift apart as TAO/SOL trades in the meantime.
+- In the test, TAO/SOL had been pushed up by trades, and TAO/USDC opened at about a fifth of it (implied SOL ≈ $28 against Pyth's $150).
+- Arbitrageurs then close the gap, and that value goes to them rather than the protocol.
+- **A possible fix, for the dev to decide:** open TAO/USDC at the TAO/SOL time-weighted price × Pyth, depositing only what matches and zapping the rest later.
 
 ---
 
@@ -453,7 +490,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15).
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -493,7 +530,9 @@ Three-tier ladder:
 - [x] **Build-list:** the TAO waiting room (formerly the temporary treasury TAO account) now belongs to `tao-treasury` (step 4a, 2026-09-23, §1.11).
 - [x] **Build-list (4c-i-a):** operations fees routed 50/40/10 in both tokens; pairing drives `add_protocol_liquidity` from `tao-treasury` (2026-09-24, §1.14).
 - [x] **Build-list:** the temporary blessing/acceleration SOL vault is replaced by the treasury's pending SOL, paired into the pools (2026-09-24, §1.14).
-- [ ] **Next (4c-i-b):** Jupiter flash-fill conversion of the USDC queue, the Pyth SOL/USD check, pairing into TAO/USDC; then remove the TAO/USDC test depositor stand-in.
+- [x] **4c-i-b:** flash-fill USDC conversion (Pyth-checked), TAO/USDC pairing, depositor stand-in removed (2026-09-24, §1.15).
+- [ ] **Before mainnet:** exercise a real Jupiter route and the real Pyth SOL/USD account on devnet or a mainnet fork (confirm the account's owner program, §1.15).
+- [ ] **Decide:** the TAO/USDC opening price (§1.15 observation).
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

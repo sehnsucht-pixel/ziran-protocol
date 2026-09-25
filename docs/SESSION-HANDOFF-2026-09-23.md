@@ -131,7 +131,8 @@ cd $S/tp
 pkill -f solana-test-validator; sleep 2
 ARGS=""; for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance; do
   id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2); ARGS="$ARGS --bpf-program $id target/deploy/$p.so"; done
-rm -rf $S/ledger; nohup solana-test-validator --reset --quiet --ledger $S/ledger $ARGS > $S/validator.log 2>&1 &
+rm -rf $S/ledger; nohup solana-test-validator --reset --quiet --ledger $S/ledger $ARGS \
+  --account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE tests/fixtures/pyth-sol-usd.json > $S/validator.log 2>&1 &   # Pyth fixture since 4c-i-b
 for i in $(seq 1 60); do solana slot -u localhost >/dev/null 2>&1 && break; sleep 1; done
 anchor test --skip-local-validator --skip-build --skip-deploy 2>&1 | grep -v -E 'MODULE_TYPELESS|Reparsing|To eliminate|trace-warnings|punycode'
 ```

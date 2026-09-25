@@ -17,7 +17,7 @@ default = []
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # Short window/meditation/countdown durations for local tests only - NEVER deploy a
 # build with this feature. See constants.rs.
-test-timing = []  # here: stand-in TAO/USDC mints and protocol depositor for local tests
+test-timing = []  # here: accept a stand-in USDC mint (a local validator has no real USDC)
 
 [dependencies]
 anchor-lang = "0.32.1"
