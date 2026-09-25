@@ -6,7 +6,7 @@ use crate::constants::{MATURATION_ONE, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
 use crate::rewards::participation_score;
 use crate::state::{MiningWindow, Participation, ProtocolConfig, WindowStatus};
-use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
+use crate::token::{mint_tao, notify_settlement, revoke_mint_authority, MINT_AUTHORITY_SEED, TREASURY_NOTIFIER_SEED};
 
 /// Pays one wallet its reward for one window - automatically, no claiming
 /// (dev, 2026-09-22). Keepers crank this for every participant; it's permissionless
@@ -23,7 +23,8 @@ use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
 /// unmatured remainder to the treasury.
 ///
 /// When the last participant is paid, any rounding dust goes to the treasury, so the
-/// window's full character reward is minted exactly. When the last of all 5,288
+/// window's full character reward is minted exactly, and tao-treasury is notified so
+/// the window's TAO can be paired (step 4c-i-a). When the last of all 5,288
 /// windows settles, the TAO mint authority is destroyed forever.
 ///
 /// A participation record that never reached consensus (a fact that didn't get 2/3
@@ -86,6 +87,14 @@ pub struct DistributeReward<'info> {
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
+
+    /// CHECK: tao-treasury's record; validated by tao-treasury (settlement notice).
+    #[account(mut)]
+    pub treasury: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs settlement notices.
+    #[account(seeds = [TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
 }
 
 /// The wallet's gross (pre-maturation) reward for the window.
@@ -180,6 +189,12 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
             .checked_add(1)
             .ok_or(MiningError::Overflow)?;
         msg!("Window {} settled ({} rounding units to treasury)", window.window_index, dust);
+        notify_settlement(
+            &accounts.treasury_program.to_account_info(),
+            &accounts.treasury.to_account_info(),
+            &accounts.treasury_notifier.to_account_info(),
+            ctx.bumps.treasury_notifier,
+        )?;
         if config.windows_settled == TOTAL_CHARACTERS {
             revoke_mint_authority(&token_program, &mint, &authority, bump)?;
             msg!("All 5,288 windows settled - TAO mint authority destroyed");

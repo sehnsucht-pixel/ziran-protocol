@@ -29,6 +29,9 @@
 // Step 4a: tao-treasury owns the treasury's TAO (tao-mining can mint into it, never
 // move it), opens SOL and USDC reserves, and has no instruction that moves anything
 // out; tao-mining's per-source totals add up to the treasury's balance exactly.
+// Step 4c-i-a: blessing SOL lands in the treasury's pending SOL; each settled window
+// lets the treasury pair ALL of it with ALL waiting TAO into the TAO/SOL pool (60%)
+// and queue 40% for TAO/USDC - including a TAO-only window, zapped in whole.
 //
 // and independently re-derives the outcome off-chain from the SlotHashes sysvar
 // and data/chapters.json, so the test proves the on-chain result is the correct
@@ -284,6 +287,41 @@ describe("tao-mining", () => {
   const treasuryState = tpda("treasury");
   const solReserve = tpda("sol_reserve");
   const usdcReserve = tpda("usdc_reserve");
+  const pendingSol = tpda("pending_sol");
+  const pairingSol = tpda("pairing_sol");
+  const usdcQueueSol = tpda("usdc_queue_sol");
+  const usdcQueueTao = tpda("usdc_queue_tao");
+  const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
+  const opPool = (role: string, mint: PublicKey) =>
+    PublicKey.findProgramAddressSync([Buffer.from(role), mint.toBuffer()], treasuryProgram.programId)[0];
+  const treasuryNotifier = pda("treasury_notifier");
+  // Accounts every settling instruction passes, for the treasury's settlement notice.
+  const notice = () => ({ treasury: treasuryState, treasuryNotifier, treasuryProgram: treasuryProgram.programId });
+
+  // --- tao-amm (step 4b; wired to the treasury in 4c-i-a) -------------------------
+  const amm: any = anchor.workspace.TaoAmm;
+  const apda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, amm.programId)[0];
+  const ammConfig = apda(Buffer.from("amm_config"));
+  const poolFor = (quote: PublicKey) => apda(Buffer.from("pool"), quote.toBuffer());
+  const solPool = poolFor(NATIVE_MINT);
+  const poolAcct = (seed: string, pool: PublicKey) => apda(Buffer.from(seed), pool.toBuffer());
+  let usdcMintForTests: PublicKey;
+  const pairLiquidity = () =>
+    treasuryProgram.methods.pairLiquidity().accounts({
+      treasury: treasuryState, authority: treasuryAuthority, pendingSol, pairingSol, usdcQueueSol, usdcQueueTao,
+      waitingRoom: treasuryTao, ammConfig, solPool,
+      taoVault: poolAcct("tao_vault", solPool), quoteVault: poolAcct("quote_vault", solPool),
+      lpMint: poolAcct("lp_mint", solPool), protocolLp: poolAcct("protocol_lp", solPool),
+      ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    }).rpc();
+  const lamports = async (a: PublicKey) => BigInt(await conn.getBalance(a, "processed"));
+  const tokenAmount = async (a: PublicKey) => BigInt((await conn.getTokenAccountBalance(a, "processed")).value.amount);
+  function isqrt(n: bigint): bigint {
+    if (n < BigInt(2)) return n;
+    let x = n, y = (x + BigInt(1)) / BigInt(2);
+    while (y < x) { x = y; y = (x + n / x) / BigInt(2); }
+    return x;
+  }
 
   /** A classic SPL mint built from raw instructions (no extra npm dependency):
    *  the local validator has no real USDC, so the test build accepts a stand-in. */
@@ -322,8 +360,10 @@ describe("tao-mining", () => {
         authority: treasuryAuthority,
         taoAccount: treasuryTao,
         usdcMint,
+        nativeMint: NATIVE_MINT,
         usdcReserve,
         solReserve,
+        pendingSol,
         tokenProgram: TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
       })
@@ -341,10 +381,9 @@ describe("tao-mining", () => {
     )[0];
 
   const BLESSING_COST = 100_000_000; // lamports (0.1 SOL)
-  const [vaultPda] = PublicKey.findProgramAddressSync(
-    [Buffer.from("liquidity_vault")],
-    program.programId
-  );
+  // Blessing gifts, accelerations and slashed stake land in tao-treasury's pending
+  // SOL (step 4c-i-a), to be paired into the pools at each window's settlement.
+  const vaultPda = pendingSol;
   // "processed" to match the commitment `.rpc()` confirms at (AnchorProvider default).
   const vaultBalance = () => conn.getBalance(vaultPda, "processed");
 
@@ -459,7 +498,7 @@ describe("tao-mining", () => {
         config: configPda,
         window: windowPdaFor(index),
         blessingRecord: blessingPdaFor(kp.publicKey),
-        liquidityVault: vaultPda,
+        pendingSol: vaultPda,
         taoMint,
         walletTao: taoAccountOf(kp.publicKey),
         tokenProgram: TOKEN_PROGRAM_ID,
@@ -519,9 +558,9 @@ describe("tao-mining", () => {
     );
   });
 
-  it("tao-treasury: holds the TAO waiting room and the SOL/USDC reserves; nothing can leave", async () => {
-    // The treasury's TAO account (created by tao-mining) belongs to tao-treasury's
-    // authority PDA - not to anything tao-mining can sign for (decision Q).
+  it("tao-treasury + tao-amm setup: reserves, pending SOL, operator pools, the protocol's pools", async () => {
+    // The waiting room (created by tao-mining) belongs to tao-treasury's authority
+    // PDA - not to anything tao-mining can sign for (decision Q).
     const taoInfo = await conn.getParsedAccountInfo(treasuryTao, "processed");
     const tao = (taoInfo.value!.data as any).parsed.info;
     assert.equal(tao.owner, treasuryAuthority.toBase58());
@@ -533,6 +572,7 @@ describe("tao-mining", () => {
     await expectAnchorError(() => initializeTreasury(notUsdc), "NotUsdc");
 
     const usdcMint = await createMint(6);
+    usdcMintForTests = usdcMint;
     await initializeTreasury(usdcMint);
     const t = await treasuryProgram.account.treasury.fetch(treasuryState);
     assert.ok(t.taoMint.equals(taoMint));
@@ -540,25 +580,77 @@ describe("tao-mining", () => {
     assert.ok(t.usdcMint.equals(usdcMint));
     assert.ok(t.usdcReserve.equals(usdcReserve));
     assert.ok(t.solReserve.equals(solReserve));
+    assert.ok(t.pendingSol.equals(pendingSol));
 
-    // USDC reserve: empty, owned by the same authority PDA.
-    const usdc = (((await conn.getParsedAccountInfo(usdcReserve, "processed")).value!.data) as any).parsed.info;
-    assert.equal(usdc.owner, treasuryAuthority.toBase58());
-    assert.equal(usdc.mint, usdcMint.toBase58());
-    assert.equal(usdc.tokenAmount.amount, "0");
-    // SOL reserve: exists, holding only its rent floor (not counted as reserves).
+    // Reserves: empty token accounts owned by the authority PDA - USDC, and SOL as
+    // wrapped SOL (decision UU).
+    for (const [acct, mint] of [[usdcReserve, usdcMint], [solReserve, NATIVE_MINT]] as [PublicKey, PublicKey][]) {
+      const info = (((await conn.getParsedAccountInfo(acct, "processed")).value!.data) as any).parsed.info;
+      assert.equal(info.owner, treasuryAuthority.toBase58());
+      assert.equal(info.mint, mint.toBase58());
+      assert.equal(info.tokenAmount.amount, "0");
+    }
+    // Pending SOL (decision TT): exists, holding only its rent floor.
     const floor = await conn.getMinimumBalanceForRentExemption(0);
-    assert.equal(t.solReserveRentFloor.toNumber(), floor);
-    assert.equal(await conn.getBalance(solReserve, "processed"), floor);
+    assert.equal(t.pendingSolRentFloor.toNumber(), floor);
+    assert.equal(await conn.getBalance(pendingSol, "processed"), floor);
 
     // Setup happens once; nobody can run it again (no admin, no re-pointing).
     let again = false;
     try { await initializeTreasury(usdcMint); again = true; } catch (_) {}
     assert.isFalse(again, "a second initialize must fail");
 
-    // Decision P: in 4a the treasury has no instruction that moves anything out.
-    const ixs = treasuryProgram.idl.instructions.map((i: any) => i.name);
-    assert.deepEqual(ixs, ["initialize"]);
+    // Operator fee pools (decision VV) and the pairing accounts.
+    await treasuryProgram.methods.initializeOperatorPools().accounts({
+      payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority,
+      taoMint, usdcMint, nativeMint: NATIVE_MINT,
+      keeperPoolSol: opPool("keeper_pool", NATIVE_MINT), keeperPoolUsdc: opPool("keeper_pool", usdcMint), keeperPoolTao: opPool("keeper_pool", taoMint),
+      indexerPoolSol: opPool("indexer_pool", NATIVE_MINT), indexerPoolUsdc: opPool("indexer_pool", usdcMint), indexerPoolTao: opPool("indexer_pool", taoMint),
+      tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    }).rpc();
+    await treasuryProgram.methods.initializePairingAccounts().accounts({
+      payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority, taoMint, nativeMint: NATIVE_MINT,
+      pairingSol, usdcQueueSol, usdcQueueTao, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    }).rpc();
+    for (const role of ["keeper_pool", "indexer_pool"]) {
+      for (const mint of [NATIVE_MINT, usdcMint, taoMint]) {
+        const info = (((await conn.getParsedAccountInfo(opPool(role, mint), "processed")).value!.data) as any).parsed.info;
+        assert.equal(info.owner, treasuryAuthority.toBase58());
+        assert.equal(info.mint, mint.toBase58());
+      }
+    }
+
+    // Every way anything leaves the treasury is a coded rule: pairing into the
+    // protocol's own pool. The rest is setup and the settlement notice.
+    // (The TS client camel-cases IDL names; normalise to snake_case either way.)
+    const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
+    const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
+    assert.deepEqual(ixs, ["initialize", "initialize_operator_pools", "initialize_pairing_accounts", "pair_liquidity", "record_settlement"]);
+    // Only tao-mining can send a settlement notice; nothing to pair yet.
+    const stranger = Keypair.generate();
+    await expectAnchorError(
+      () => treasuryProgram.methods.recordSettlement().accounts({ notifier: stranger.publicKey, treasury: treasuryState }).signers([stranger]).rpc(),
+      "ConstraintSeeds"
+    );
+
+    // tao-amm: the real TAO mint only (tests included), then both pools (closed).
+    const sixDec = await createMint(6);
+    await expectAnchorError(
+      () => amm.methods.initialize().accounts({ payer: provider.wallet.publicKey, config: ammConfig, taoMint: sixDec, systemProgram: SystemProgram.programId }).rpc(),
+      "WrongMint"
+    );
+    await amm.methods.initialize().accounts({ payer: provider.wallet.publicKey, config: ammConfig, taoMint, systemProgram: SystemProgram.programId }).rpc();
+    for (const quoteMint of [NATIVE_MINT, usdcMint]) {
+      const pool = poolFor(quoteMint);
+      await amm.methods.createPool().accounts({
+        payer: provider.wallet.publicKey, config: ammConfig, taoMint, quoteMint, pool,
+        taoVault: poolAcct("tao_vault", pool), quoteVault: poolAcct("quote_vault", pool),
+        lpMint: poolAcct("lp_mint", pool), protocolLp: poolAcct("protocol_lp", pool),
+        tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+      }).rpc();
+      assert.isFalse((await amm.account.pool.fetch(pool, "processed")).open);
+    }
+    await expectAnchorError(() => pairLiquidity(), "NoNewSettlement");
   });
 
   it("keepers stake in tao-keeper (one retires); no blessing before any window exists", async () => {
@@ -909,7 +1001,7 @@ describe("tao-mining", () => {
           wallet: kp.publicKey,
           config: configPda,
           blessingRecord: blessingPdaFor(recordOwner),
-          liquidityVault: vaultPda,
+          pendingSol: vaultPda,
           systemProgram: SystemProgram.programId,
         })
         .signers([kp])
@@ -990,6 +1082,7 @@ describe("tao-mining", () => {
         treasuryTao,
         mintAuthority,
         tokenProgram: TOKEN_PROGRAM_ID,
+        ...notice(),
       })
       .signers([keeper])
       .rpc();
@@ -1020,6 +1113,7 @@ describe("tao-mining", () => {
         tokenProgram: TOKEN_PROGRAM_ID,
         associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
         systemProgram: SystemProgram.programId,
+        ...notice(),
       })
       .rpc();
   }
@@ -1131,6 +1225,38 @@ describe("tao-mining", () => {
     assert.approximately(payerAfter - payerBefore, rent - 5000, 1000);
   });
 
+  it("pairing: window 0 settles -> ALL pending SOL and waiting TAO paired; 60% opens the TAO/SOL pool, 40% queued for USDC", async () => {
+    let t = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(t.settlementsRecorded, 1, "window 0's last payout notified the treasury");
+    const floor = BigInt(t.pendingSolRentFloor.toString());
+    const P = (await lamports(pendingSol)) - floor; // blessing gifts + accelerations
+    const W = await tokenAmount(treasuryTao); // window 0's allocation + unmatured + dust
+    assert.isTrue(P > BigInt(0) && W > BigInt(0));
+    const solNow = (P * BigInt(60)) / BigInt(100), taoNow = (W * BigInt(60)) / BigInt(100);
+
+    await pairLiquidity();
+
+    // The first pairing opens the pool at whatever ratio came in (decision FF).
+    const p = await amm.account.pool.fetch(solPool, "processed");
+    assert.isTrue(p.open);
+    assert.equal(BigInt(p.quoteReserve.toString()), solNow);
+    assert.equal(BigInt(p.taoReserve.toString()), taoNow);
+    assert.equal(await tokenAmount(poolAcct("protocol_lp", solPool)), isqrt(solNow * taoNow) - BigInt(1000));
+    // 40% of each is queued for the TAO/USDC pool (converted in step 4c-i-b).
+    assert.equal(await tokenAmount(usdcQueueSol), P - solNow);
+    assert.equal(await tokenAmount(usdcQueueTao), W - taoNow);
+    // Nothing is held back: pending SOL is back to its floor, the waiting room empty.
+    assert.equal(await lamports(pendingSol), floor);
+    assert.equal(await tokenAmount(treasuryTao), BigInt(0));
+    t = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(BigInt(t.solPaired.toString()), solNow);
+    assert.equal(BigInt(t.taoPaired.toString()), taoNow);
+    console.log(`      opened TAO/SOL at ${Number(solNow) / 1e9} SOL : ${Number(taoNow) / 1e9} TAO; queued ${Number(P - solNow) / 1e9} SOL + ${Number(W - taoNow) / 1e9} TAO for USDC`);
+
+    // Once per settled window (decision XX).
+    await expectAnchorError(() => pairLiquidity(), "NoNewSettlement");
+  });
+
   it("settlement: a window with no participants settles straight to the treasury", async () => {
     // One of window 1's blessed wallets transacts, but only one keeper reports it:
     // no consensus, so it never becomes a participant.
@@ -1204,7 +1330,9 @@ describe("tao-mining", () => {
       BigInt(cfg.treasuryTaoUnmatured.toString()) +
       BigInt(cfg.treasuryTaoUnclaimed.toString()) +
       BigInt(cfg.treasuryTaoDust.toString());
-    assert.equal(bySource, await taoBalance(treasuryTao));
+    // Everything minted to the treasury is either still waiting, or was paired/queued.
+    const tr = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(bySource, (await taoBalance(treasuryTao)) + BigInt(tr.taoPaired.toString()) + BigInt(tr.taoQueuedForUsdc.toString()));
     assert.isTrue(BigInt(cfg.treasuryTaoUnmatured.toString()) > BigInt(0), "window 0's under-matured wallet sent some TAO to the treasury");
     assert.equal((await fetchConfig()).windowsSettled, 2);
 
@@ -1250,11 +1378,40 @@ describe("tao-mining", () => {
         keeperList,
         movedOperator: last.equals(accused.publicKey) ? null : operatorPda(keeperProgram, last),
         slasher: PublicKey.findProgramAddressSync([Buffer.from("slasher")], program.programId)[0],
-        liquidityVault: vaultPda,
+        pendingSol: vaultPda,
         taoKeeperProgram: keeperProgram.programId,
       })
       .rpc();
   }
+
+  it("pairing: TAO with no new SOL is zapped in whole - the price moves down, nobody's share is diluted", async () => {
+    const t0 = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(t0.settlementsRecorded, 2);
+    const floor = BigInt(t0.pendingSolRentFloor.toString());
+    assert.equal(await lamports(pendingSol), floor, "no new SOL since the last pairing");
+    const W = await tokenAmount(treasuryTao); // window 1's whole reward
+    const taoNow = (W * BigInt(60)) / BigInt(100);
+    const p0 = await amm.account.pool.fetch(solPool, "processed");
+    const [rt0, rq0, L0] = [BigInt(p0.taoReserve.toString()), BigInt(p0.quoteReserve.toString()), BigInt(p0.lpSupply.toString())];
+
+    await pairLiquidity();
+
+    const p1 = await amm.account.pool.fetch(solPool, "processed");
+    const [rt1, rq1, L1] = [BigInt(p1.taoReserve.toString()), BigInt(p1.quoteReserve.toString()), BigInt(p1.lpSupply.toString())];
+    // Decision HH: all of it went in (half swapped, half deposited), SOL side untouched.
+    assert.equal(rq1, rq0);
+    const used = rt1 - rt0;
+    const dust = taoNow - used;
+    assert.isTrue(dust >= BigInt(0) && dust * BigInt(1_000_000) < taoNow, `left over ${dust} of ${taoNow}`);
+    assert.equal(await tokenAmount(treasuryTao), dust, "only rounding dust waits for next time");
+    // The TAO price fell (more TAO, same SOL) - as expected for TAO arriving alone.
+    assert.isTrue(rq1 * rt0 < rq0 * rt1);
+    // Existing LP units are not diluted: sqrt(k) per LP unit never falls.
+    assert.isTrue(isqrt(rt1 * rq1) * L0 >= isqrt(rt0 * rq0) * L1);
+    assert.isTrue(L1 > L0, "the protocol received LP units for it");
+    assert.equal(await tokenAmount(usdcQueueTao), BigInt(t0.taoQueuedForUsdc.toString()) + (W - taoNow));
+    console.log(`      zapped ${Number(used) / 1e9} TAO in; TAO price ${(Number(rq0) / Number(rt0)).toExponential(4)} -> ${(Number(rq1) / Number(rt1)).toExponential(4)} SOL`);
+  });
 
   it("slashing: a keeper that vouches for the same transaction twice loses its whole stake", async () => {
     // Back to 7 active keepers so window 2's rotation is everyone (deterministic test).

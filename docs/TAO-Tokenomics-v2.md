@@ -326,6 +326,8 @@ During trading, TAO fees accumulate from sell transactions (when users sell TAO 
 
 At each chapter completion during Eternal Journey, the burn vault is emptied and all accumulated TAO is permanently burned.
 
+**Also into the burn vault (dev, 2026-09-24):** in the Eternal Journey, the TAO half of the treasury's share of collected protocol fees goes to the burn vault. With no blessing SOL left to pair it with, burning it is the Eternal Journey design. (Exactly what share of trader-paid TAO fees burns, 50% as above or all of it, is settled in step 4e.)
+
 ```
 TAO Sell → Fee collected in TAO → 50% burn vault / 50% pools → Chapter end → Burn
 ```
@@ -494,6 +496,10 @@ AMM_CONFIG = {
 ### Fee Distribution Waterfall
 
 This waterfall applies to the fees earned by **protocol-owned liquidity**. Anyone else who adds liquidity keeps 100% of the fees their liquidity earns (see Fair Fee Model below). While the protocol owns all of the liquidity, as at launch, "Total" below means all fees.
+
+**As built (ARCHITECTURE.md §1.14, dev 2026-09-24):** the protocol's 40% is cashed out of its own LP position proportionally, so it arrives half in SOL/USDC and half in TAO. Every part of it splits 50/40/10 in both tokens.
+- **Keepers and indexers** are paid in SOL/USDC and TAO. No TAO is ever minted for them; it's TAO traders paid in as fees.
+- **The treasury's share:** its SOL/USDC goes to the reserves. Its TAO is paired back into the pools during Genesis, or goes to the chapter burn vault in the Eternal Journey.
 
 ```
 Trading Fee (0.30% of swap value, default):

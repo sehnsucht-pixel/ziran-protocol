@@ -11,7 +11,9 @@
 //! protocol-owned liquidity - is owed in the quote token and later cashed out of the
 //! protocol's own LP position only (`collect_protocol_fees`), so outside LPs keep
 //! 100% of what their liquidity earns. TAO paid as fees stays in the pool during
-//! Genesis (step 4e decides the Eternal Journey burn).
+//! Genesis (step 4e decides the Eternal Journey burn). Collected fees go straight to
+//! tao-treasury (step 4c-i-a, decision WW): 50% treasury (SOL/USDC to its reserves,
+//! TAO to its waiting room), 40% indexer pool, 10% keeper pool - in both tokens.
 //!
 //! Positions (decision CC): standard LP tokens per pool. The protocol's LP tokens are
 //! held in an AMM account that no instruction lets anyone withdraw from; they count
@@ -55,14 +57,17 @@ pub const TAO_VAULT_SEED: &[u8] = b"tao_vault";
 pub const QUOTE_VAULT_SEED: &[u8] = b"quote_vault";
 pub const LP_MINT_SEED: &[u8] = b"lp_mint";
 pub const PROTOCOL_LP_SEED: &[u8] = b"protocol_lp";
-pub const FEE_QUOTE_SEED: &[u8] = b"fee_quote";
-pub const FEE_TAO_SEED: &[u8] = b"fee_tao";
 /// tao-governance's signer PDA (step 4d) - the only key that can change the fee.
 pub const GOVERNANCE_AUTHORITY_SEED: &[u8] = b"governance_authority";
 /// tao-treasury's authority PDA - the protocol's depositor (step 4c pairing).
 pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
 pub const TREASURY_SOL_RESERVE_SEED: &[u8] = b"sol_reserve";
 pub const TREASURY_USDC_RESERVE_SEED: &[u8] = b"usdc_reserve";
+/// tao-treasury's operator fee pools, one token account per mint (decision VV).
+pub const TREASURY_KEEPER_POOL_SEED: &[u8] = b"keeper_pool";
+pub const TREASURY_INDEXER_POOL_SEED: &[u8] = b"indexer_pool";
+/// tao-mining's seed for the treasury's TAO waiting room.
+pub const TREASURY_TAO_SEED: &[u8] = b"treasury_tao";
 
 #[program]
 pub mod tao_amm {
@@ -72,11 +77,10 @@ pub mod tao_amm {
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
         let mint = &ctx.accounts.tao_mint;
         require!(mint.decimals == TAO_DECIMALS, AmmError::WrongMint);
-        #[cfg(not(feature = "test-timing"))]
-        {
-            let (tao_mint, _) = Pubkey::find_program_address(&[b"tao_mint"], &TAO_MINING_ID);
-            require_keys_eq!(mint.key(), tao_mint, AmmError::WrongMint);
-        }
+        // Always the real TAO mint - tests included, since step 4c-i-a pairs real
+        // TAO from the treasury's waiting room.
+        let (tao_mint, _) = Pubkey::find_program_address(&[b"tao_mint"], &TAO_MINING_ID);
+        require_keys_eq!(mint.key(), tao_mint, AmmError::WrongMint);
         let c = &mut ctx.accounts.config;
         c.tao_mint = mint.key();
         c.fee_bps = DEFAULT_FEE_BPS;
@@ -84,8 +88,8 @@ pub mod tao_amm {
         Ok(())
     }
 
-    /// Creates one pool (TAO/SOL or TAO/USDC) with its vaults, LP mint, the
-    /// protocol's LP account and the operations-fee vaults. Permissionless; each
+    /// Creates one pool (TAO/SOL or TAO/USDC) with its vaults, LP mint and the
+    /// protocol's LP account. Permissionless; each
     /// pool can exist once. It stays closed until the protocol's first deposit.
     pub fn create_pool(ctx: Context<CreatePool>) -> Result<()> {
         let q = &ctx.accounts.quote_mint;
@@ -99,51 +103,58 @@ pub mod tao_amm {
         let quote_mint = q.key();
         let bump = ctx.bumps.pool;
         let a = ctx.accounts;
-        let keys = (a.tao_vault.key(), a.quote_vault.key(), a.lp_mint.key(), a.protocol_lp.key(), a.fee_quote_vault.key(), a.fee_tao_vault.key());
+        let keys = (a.tao_vault.key(), a.quote_vault.key(), a.lp_mint.key(), a.protocol_lp.key());
         let p = &mut a.pool;
         p.quote_mint = quote_mint;
-        (p.tao_vault, p.quote_vault, p.lp_mint, p.protocol_lp, p.fee_quote_vault, p.fee_tao_vault) = keys;
+        (p.tao_vault, p.quote_vault, p.lp_mint, p.protocol_lp) = keys;
         p.bump = bump;
         msg!("Pool created: TAO/{}", p.quote_mint);
         Ok(())
     }
 
-    /// The protocol adds liquidity (step 4c: tao-treasury pairing the TAO waiting
-    /// room with blessing SOL). Only the protocol's depositor may call it. The first
-    /// deposit sets the pool's starting price and opens it (decision FF); later ones
-    /// go in at the pool's ratio, and whatever doesn't fit stays with the depositor.
+    /// The protocol adds liquidity - tao-treasury pairing its TAO waiting room with
+    /// blessing SOL (step 4c-i-a). Only the protocol's depositor may call it.
+    /// - The first deposit sets the pool's starting price and opens it (decision FF).
+    /// - Later deposits pair EVERYTHING (decision HH): the part that matches the
+    ///   pool's ratio goes in directly; the excess side is "zapped" - just enough of
+    ///   it swapped inside the pool that the rest matches the new ratio - and
+    ///   deposited too. The swap moves the price like any trade (a window with TAO
+    ///   but no new SOL pushes the TAO price down). Its fee stays in the pool and
+    ///   owes no operations share. Rounding dust stays with the depositor.
     pub fn add_protocol_liquidity(ctx: Context<AddProtocolLiquidity>, tao_amount: u64, quote_amount: u64, min_lp: u64) -> Result<()> {
         require_protocol_depositor(&ctx.accounts.depositor.key())?;
         let now = Clock::get()?.unix_timestamp;
+        let fee_bps = ctx.accounts.config.fee_bps;
         let pool = &mut ctx.accounts.pool;
         accrue_price(pool, now);
 
         let (lp, tao_in, quote_in) = if !pool.open {
             let lp = first_deposit_lp(tao_amount, quote_amount).ok_or(AmmError::DepositTooSmall)?;
             pool.lp_supply = lp + MINIMUM_LIQUIDITY;
+            pool.tao_reserve = tao_amount;
+            pool.quote_reserve = quote_amount;
             pool.open = true;
             pool.last_update = now;
             (lp, tao_amount, quote_amount)
         } else {
-            let by_tao = u128::from(tao_amount) * u128::from(pool.lp_supply) / u128::from(pool.tao_reserve);
-            let by_quote = u128::from(quote_amount) * u128::from(pool.lp_supply) / u128::from(pool.quote_reserve);
-            let lp = u64::try_from(by_tao.min(by_quote)).map_err(|_| error!(AmmError::MathOverflow))?;
-            require!(lp > 0, AmmError::DepositTooSmall);
-            let t = deposit_for_lp(lp, pool.tao_reserve, pool.lp_supply).ok_or(AmmError::MathOverflow)?;
-            let q = deposit_for_lp(lp, pool.quote_reserve, pool.lp_supply).ok_or(AmmError::MathOverflow)?;
-            require!(t <= tao_amount && q <= quote_amount, AmmError::SlippageExceeded);
-            pool.lp_supply = pool.lp_supply.checked_add(lp).ok_or(AmmError::MathOverflow)?;
+            let (lp, t, q) = protocol_deposit_all(pool, tao_amount, quote_amount, fee_bps)?;
+            if lp == 0 {
+                // Too little to mint even one LP unit: take nothing, so a tiny pairing
+                // never blocks the treasury's crank. It carries over to next time.
+                msg!("Protocol liquidity: too small to deposit, carried over");
+                return Ok(());
+            }
             (lp, t, q)
         };
+        require!(lp > 0, AmmError::DepositTooSmall);
         require!(lp >= min_lp, AmmError::SlippageExceeded);
-        pool.tao_reserve = pool.tao_reserve.checked_add(tao_in).ok_or(AmmError::MathOverflow)?;
-        pool.quote_reserve = pool.quote_reserve.checked_add(quote_in).ok_or(AmmError::MathOverflow)?;
 
         let a = &ctx.accounts;
         pay_in(&a.token_program, &a.depositor_tao, &a.tao_vault, &a.depositor, tao_in)?;
         pay_in(&a.token_program, &a.depositor_quote, &a.quote_vault, &a.depositor, quote_in)?;
         mint_lp(&a.token_program, &a.lp_mint, &a.protocol_lp, &a.pool, lp)?;
         msg!("Protocol liquidity: {} TAO units + {} quote units -> {} LP", tao_in, quote_in, lp);
+        emit!(ProtocolLiquidityAdded { pool: ctx.accounts.pool.key(), tao_in, quote_in, lp });
         Ok(())
     }
 
@@ -235,10 +246,11 @@ pub mod tao_amm {
     }
 
     /// Permissionless crank: cashes in just enough of the protocol's OWN LP units to
-    /// pay the operations fees owed, half in the quote token and half in TAO, into
-    /// the pool's fee vaults (routed to treasury reserves and operator pools in 4c).
-    /// A proportional withdrawal of protocol units leaves every other LP unit's share
-    /// of the pool unchanged.
+    /// pay the operations fees owed - half in the quote token, half in TAO (a
+    /// proportional withdrawal, which leaves every other LP unit's share of the pool
+    /// unchanged) - and routes both straight to tao-treasury (decision WW): 50% to
+    /// the treasury (quote to its SOL or USDC reserve, TAO to its waiting room), 40%
+    /// to the indexer pool, 10% to the keeper pool.
     pub fn collect_protocol_fees(ctx: Context<CollectProtocolFees>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let protocol_lp = ctx.accounts.protocol_lp.amount;
@@ -264,8 +276,14 @@ pub mod tao_amm {
             ),
             burn,
         )?;
-        pay_out(&a.token_program, &a.tao_vault, &a.fee_tao_vault, &a.pool, t)?;
-        pay_out(&a.token_program, &a.quote_vault, &a.fee_quote_vault, &a.pool, q)?;
+        let (qt, qi, qk) = split_ops(q);
+        let (tt, ti, tk) = split_ops(t);
+        pay_out(&a.token_program, &a.quote_vault, &a.treasury_quote_reserve, &a.pool, qt)?;
+        pay_out(&a.token_program, &a.quote_vault, &a.indexer_pool_quote, &a.pool, qi)?;
+        pay_out(&a.token_program, &a.quote_vault, &a.keeper_pool_quote, &a.pool, qk)?;
+        pay_out(&a.token_program, &a.tao_vault, &a.treasury_waiting_room, &a.pool, tt)?;
+        pay_out(&a.token_program, &a.tao_vault, &a.indexer_pool_tao, &a.pool, ti)?;
+        pay_out(&a.token_program, &a.tao_vault, &a.keeper_pool_tao, &a.pool, tk)?;
         msg!("Protocol fees collected: {} LP -> {} quote + {} TAO units (settled {})", burn, q, t, settled);
         Ok(())
     }
@@ -290,7 +308,7 @@ pub mod tao_amm {
 
         let protocol_sol = mul_div(u128::from(sp.quote_reserve), u128::from(a.sol_protocol_lp.amount), u128::from(sp.lp_supply)).ok_or(AmmError::MathOverflow)?;
         let protocol_usdc = mul_div(u128::from(up.quote_reserve), u128::from(a.usdc_protocol_lp.amount), u128::from(up.lp_supply)).ok_or(AmmError::MathOverflow)?;
-        let reserve_sol = u128::from(a.treasury_sol_reserve.lamports().saturating_sub(Rent::get()?.minimum_balance(0)));
+        let reserve_sol = u128::from(a.treasury_sol_reserve.amount);
         let reserve_usdc = u128::from(a.treasury_usdc_reserve.amount);
 
         // SOL price in micro-USDC per SOL, via TAO: (USDC per TAO) / (SOL per TAO).
@@ -323,6 +341,64 @@ pub mod tao_amm {
 }
 
 // --- helpers --------------------------------------------------------------------
+
+/// Decision HH: deposit everything into an open pool - the matching part directly,
+/// then the excess side zapped (swapped in just enough, inside the pool, that the rest
+/// matches the new ratio) and deposited. Updates reserves and LP supply; returns
+/// (LP minted, TAO taken, quote taken). Whatever rounding leaves over is not taken.
+fn protocol_deposit_all(pool: &mut Pool, tao: u64, quote: u64, fee_bps: u16) -> Result<(u64, u64, u64)> {
+    let ovf = || error!(AmmError::MathOverflow);
+    // 1. The part that matches the pool's ratio.
+    let by_tao = u128::from(tao) * u128::from(pool.lp_supply) / u128::from(pool.tao_reserve);
+    let by_quote = u128::from(quote) * u128::from(pool.lp_supply) / u128::from(pool.quote_reserve);
+    let mut lp = u64::try_from(by_tao.min(by_quote)).map_err(|_| ovf())?;
+    let (mut t, mut q) = (0u64, 0u64);
+    if lp > 0 {
+        t = deposit_for_lp(lp, pool.tao_reserve, pool.lp_supply).ok_or_else(ovf)?.min(tao);
+        q = deposit_for_lp(lp, pool.quote_reserve, pool.lp_supply).ok_or_else(ovf)?.min(quote);
+        pool.tao_reserve = pool.tao_reserve.checked_add(t).ok_or_else(ovf)?;
+        pool.quote_reserve = pool.quote_reserve.checked_add(q).ok_or_else(ovf)?;
+        pool.lp_supply = pool.lp_supply.checked_add(lp).ok_or_else(ovf)?;
+    }
+    // 2. Zap the excess side.
+    let (tao_left, quote_left) = (tao - t, quote - q);
+    let tao_excess = tao_left > 0 && (quote_left == 0 || u128::from(tao_left) * u128::from(pool.quote_reserve) > u128::from(quote_left) * u128::from(pool.tao_reserve));
+    let (x, r_in, r_out) = if tao_excess { (tao_left, pool.tao_reserve, pool.quote_reserve) } else { (quote_left, pool.quote_reserve, pool.tao_reserve) };
+    let s = zap_swap_amount(x, r_in, fee_bps);
+    if s > 0 {
+        if let Some((out, _fee)) = swap_out(s, r_in, r_out, fee_bps) {
+            if out > 0 && out < r_out {
+                let (r_in2, r_out2) = (r_in + s, r_out - out);
+                // Deposit (x - s) of the input side with `out` of the other side.
+                let by_in = u128::from(x - s) * u128::from(pool.lp_supply) / u128::from(r_in2);
+                let by_out = u128::from(out) * u128::from(pool.lp_supply) / u128::from(r_out2);
+                let mut lp2 = u64::try_from(by_in.min(by_out)).map_err(|_| ovf())?;
+                let mut need_in = deposit_for_lp(lp2, r_in2, pool.lp_supply).ok_or_else(ovf)?;
+                while lp2 > 0 && need_in > x - s {
+                    lp2 -= 1;
+                    need_in = deposit_for_lp(lp2, r_in2, pool.lp_supply).ok_or_else(ovf)?;
+                }
+                if lp2 > 0 {
+                    // The swapped-out tokens never leave the vault: they're deposited
+                    // straight back (any sub-unit remainder stays in the reserve).
+                    // Net: the input side grows by s + need_in; the other side is
+                    // unchanged.
+                    let used = s + need_in;
+                    if tao_excess {
+                        pool.tao_reserve = pool.tao_reserve.checked_add(used).ok_or_else(ovf)?;
+                        t += used;
+                    } else {
+                        pool.quote_reserve = pool.quote_reserve.checked_add(used).ok_or_else(ovf)?;
+                        q += used;
+                    }
+                    pool.lp_supply = pool.lp_supply.checked_add(lp2).ok_or_else(ovf)?;
+                    lp += lp2;
+                }
+            }
+        }
+    }
+    Ok((lp, t, q))
+}
 
 fn require_protocol_depositor(key: &Pubkey) -> Result<()> {
     let (treasury_authority, _) = Pubkey::find_program_address(&[TREASURY_AUTHORITY_SEED], &TAO_TREASURY_ID);
@@ -401,10 +477,6 @@ pub struct Pool {
     /// The protocol-owned LP position (counted as treasury assets). No instruction
     /// withdraws from it; `collect_protocol_fees` only cashes in the operations cut.
     pub protocol_lp: Pubkey,
-    /// Operations fees collected, waiting to be routed in step 4c (treasury reserve
-    /// 50%, indexers 40%, keepers 10%; the TAO half to the treasury's waiting room).
-    pub fee_quote_vault: Pubkey,
-    pub fee_tao_vault: Pubkey,
     /// Reserves as accounted by the pool (fees included). Tokens sent to a vault
     /// directly are not reserves.
     pub tao_reserve: u64,
@@ -425,6 +497,14 @@ pub struct Pool {
     pub price_cumulative_q64: u128,
     pub last_update: i64,
     pub bump: u8,
+}
+
+#[event]
+pub struct ProtocolLiquidityAdded {
+    pub pool: Pubkey,
+    pub tao_in: u64,
+    pub quote_in: u64,
+    pub lp: u64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
@@ -471,10 +551,6 @@ pub struct CreatePool<'info> {
     pub lp_mint: Box<Account<'info, Mint>>,
     #[account(init, payer = payer, seeds = [PROTOCOL_LP_SEED, pool.key().as_ref()], bump, token::mint = lp_mint, token::authority = pool)]
     pub protocol_lp: Box<Account<'info, TokenAccount>>,
-    #[account(init, payer = payer, seeds = [FEE_QUOTE_SEED, pool.key().as_ref()], bump, token::mint = quote_mint, token::authority = pool)]
-    pub fee_quote_vault: Box<Account<'info, TokenAccount>>,
-    #[account(init, payer = payer, seeds = [FEE_TAO_SEED, pool.key().as_ref()], bump, token::mint = tao_mint, token::authority = pool)]
-    pub fee_tao_vault: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
@@ -482,6 +558,8 @@ pub struct CreatePool<'info> {
 #[derive(Accounts)]
 pub struct AddProtocolLiquidity<'info> {
     pub depositor: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, AmmConfig>>,
     #[account(mut, seeds = [POOL_SEED, pool.quote_mint.as_ref()], bump = pool.bump)]
     pub pool: Box<Account<'info, Pool>>,
     #[account(mut, address = pool.tao_vault)]
@@ -571,10 +649,26 @@ pub struct CollectProtocolFees<'info> {
     pub lp_mint: Box<Account<'info, Mint>>,
     #[account(mut, address = pool.protocol_lp)]
     pub protocol_lp: Box<Account<'info, TokenAccount>>,
-    #[account(mut, address = pool.fee_quote_vault)]
-    pub fee_quote_vault: Box<Account<'info, TokenAccount>>,
-    #[account(mut, address = pool.fee_tao_vault)]
-    pub fee_tao_vault: Box<Account<'info, TokenAccount>>,
+    /// The treasury's reserve for this pool's quote token: its SOL reserve for the
+    /// TAO/SOL pool, its USDC reserve for the TAO/USDC pool.
+    #[account(
+        mut,
+        seeds = [if pool.quote_mint == NATIVE_MINT { TREASURY_SOL_RESERVE_SEED } else { TREASURY_USDC_RESERVE_SEED }],
+        bump,
+        seeds::program = TAO_TREASURY_ID,
+    )]
+    pub treasury_quote_reserve: Box<Account<'info, TokenAccount>>,
+    /// The treasury's TAO waiting room (tao-mining's `[b"treasury_tao"]` PDA).
+    #[account(mut, seeds = [TREASURY_TAO_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub treasury_waiting_room: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [TREASURY_INDEXER_POOL_SEED, pool.quote_mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
+    pub indexer_pool_quote: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [TREASURY_INDEXER_POOL_SEED, tao_vault.mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
+    pub indexer_pool_tao: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [TREASURY_KEEPER_POOL_SEED, pool.quote_mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
+    pub keeper_pool_quote: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [TREASURY_KEEPER_POOL_SEED, tao_vault.mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
+    pub keeper_pool_tao: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
 }
 
@@ -599,9 +693,9 @@ pub struct QuoteBacking<'info> {
     pub sol_protocol_lp: Box<Account<'info, TokenAccount>>,
     #[account(address = usdc_pool.protocol_lp)]
     pub usdc_protocol_lp: Box<Account<'info, TokenAccount>>,
-    /// CHECK: tao-treasury's SOL reserve (a system account PDA); only its balance is read.
+    /// tao-treasury's SOL reserve (wrapped SOL, step 4c-i-a decision UU).
     #[account(seeds = [TREASURY_SOL_RESERVE_SEED], bump, seeds::program = TAO_TREASURY_ID)]
-    pub treasury_sol_reserve: UncheckedAccount<'info>,
+    pub treasury_sol_reserve: Box<Account<'info, TokenAccount>>,
     #[account(seeds = [TREASURY_USDC_RESERVE_SEED], bump, seeds::program = TAO_TREASURY_ID)]
     pub treasury_usdc_reserve: Box<Account<'info, TokenAccount>>,
     #[account(address = config.tao_mint)]

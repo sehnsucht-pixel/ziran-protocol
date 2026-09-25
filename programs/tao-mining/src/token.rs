@@ -69,3 +69,22 @@ pub fn revoke_mint_authority<'info>(
         None,
     )
 }
+
+/// PDA that signs settlement notices to tao-treasury (step 4c-i-a, decision XX).
+pub const TREASURY_NOTIFIER_SEED: &[u8] = b"treasury_notifier";
+
+/// Tells tao-treasury a window has fully settled - all its TAO minted - which allows
+/// one pairing of the treasury's pending SOL and waiting-room TAO into the pools.
+pub fn notify_settlement<'info>(
+    treasury_program: &AccountInfo<'info>,
+    treasury: &AccountInfo<'info>,
+    notifier: &AccountInfo<'info>,
+    notifier_bump: u8,
+) -> Result<()> {
+    let seeds: &[&[u8]] = &[TREASURY_NOTIFIER_SEED, &[notifier_bump]];
+    tao_treasury::cpi::record_settlement(CpiContext::new_with_signer(
+        treasury_program.clone(),
+        tao_treasury::cpi::accounts::RecordSettlement { notifier: notifier.clone(), treasury: treasury.clone() },
+        &[seeds],
+    ))
+}

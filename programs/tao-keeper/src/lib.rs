@@ -53,12 +53,14 @@ pub const HEARTBEAT_PERIOD_SECS: i64 = 60;
 pub const UPTIME_PERIODS: u32 = 56;
 
 /// tao-mining's program ID. Only tao-mining, signing as its `slasher` PDA after
-/// verifying on-chain evidence, may slash a keeper; slashed SOL can only go to
-/// tao-mining's liquidity vault (protocol-owned, no withdrawal path). Held as a
-/// constant rather than a crate dependency, since tao-mining depends on this crate.
+/// verifying on-chain evidence, may slash a keeper. Held as a constant rather than a
+/// crate dependency, since tao-mining depends on this crate.
 pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
 pub const SLASHER_SEED: &[u8] = b"slasher";
-pub const LIQUIDITY_VAULT_SEED: &[u8] = b"liquidity_vault";
+/// Slashed SOL can only go to tao-treasury's pending SOL (protocol-owned liquidity,
+/// paired into the pools - step 4c-i-a). Also a constant, for the same reason.
+pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
+pub const PENDING_SOL_SEED: &[u8] = b"pending_sol";
 
 pub const REGISTRY_SEED: &[u8] = b"registry";
 pub const OPERATOR_SEED: &[u8] = b"operator";
@@ -287,7 +289,7 @@ pub mod tao_keeper {
 
     /// Slashes a keeper's entire stake (ARCHITECTURE.md §1.9 decision G) - callable only
     /// by tao-mining, after it has verified on-chain proof of double-reporting. The
-    /// stake goes to tao-mining's liquidity vault; the keeper is removed from duty
+    /// stake goes to tao-treasury's pending SOL; the keeper is removed from duty
     /// for good (status Slashed: it can never act or withdraw again).
     pub fn slash(ctx: Context<Slash>) -> Result<()> {
         let operator = &mut ctx.accounts.operator;
@@ -319,7 +321,7 @@ pub mod tao_keeper {
 
         let stake = operator.stake_lamports;
         operator.sub_lamports(stake)?;
-        ctx.accounts.liquidity_vault.add_lamports(stake)?;
+        ctx.accounts.pending_sol.add_lamports(stake)?;
         let registry = &mut ctx.accounts.registry;
         registry.total_staked_lamports = registry
             .total_staked_lamports
@@ -329,7 +331,7 @@ pub mod tao_keeper {
         operator.stake_lamports = 0;
         operator.status = KeeperStatus::Slashed;
         operator.list_index = u32::MAX;
-        msg!("Keeper {} slashed: {} lamports to the liquidity vault", operator.authority, stake);
+        msg!("Keeper {} slashed: {} lamports to the treasury's pending SOL", operator.authority, stake);
         Ok(())
     }
 
@@ -518,9 +520,9 @@ pub struct Slash<'info> {
     /// slashed keeper is last, or already unstaking.
     #[account(mut)]
     pub moved_operator: Option<Account<'info, KeeperOperator>>,
-    /// CHECK: tao-mining's liquidity vault PDA (a plain system account); receives the stake.
-    #[account(mut, seeds = [LIQUIDITY_VAULT_SEED], bump, seeds::program = TAO_MINING_ID)]
-    pub liquidity_vault: UncheckedAccount<'info>,
+    /// CHECK: tao-treasury's pending SOL (a plain system account PDA); receives the stake.
+    #[account(mut, seeds = [PENDING_SOL_SEED], bump, seeds::program = TAO_TREASURY_ID)]
+    pub pending_sol: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]

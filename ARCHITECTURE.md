@@ -114,7 +114,7 @@ match        = your_guess == expected_hex              # exactly 1/16 (6.25%) od
 - **Unused slots in a window are gone forever** — they do not carry over. This is what makes the scarcity exact. (dev, 2026-09-22 — "always part of the design".)
 - **No blessings during meditation**, just as there is no mining (dev, 2026-09-22).
 - **The wallet being blessed signs and pays for itself.** Permissionless, open-source, no KYC; the protocol never custodies anyone's funds (dev, 2026-09-22).
-- **Where blessing SOL lands:** by deployment, the SOL goes straight into the protocol's own AMM pools (`tao-amm`, SOL and USDC pairs per the docs). Until `tao-amm` is built, a temporary program-owned vault PDA holds it, with no withdrawal path except into the AMM. **Build-list item:** replace the vault with direct AMM deposit when `tao-amm` lands (§7).
+- **Where blessing SOL lands:** in `tao-treasury`'s pending SOL, and from there into the protocol's own pools at each window's settlement: 60% to TAO/SOL now, 40% queued for TAO/USDC (step 4c-i-a, §1.14).
 - **The 40% TAO/USDC share** is the protocol making a trade (SOL → USDC) to fund itself — the dev does not consider that a violation of "no external dependencies". Mechanism to be designed with `tao-amm` (build order step 4).
 - **Implemented (step 2b, 2026-09-22):** `bless_wallet` — the wallet signs and pays exactly 0.1 SOL into the `liquidity_vault` PDA (seeds `[b"liquidity_vault"]`; no instruction can withdraw from it), only while a window is open, up to that window's `82 − chapter` slots (`MiningWindow.blessing_slots` / `blessings_used`), one blessing per wallet ever, global 215,859 cap as a backstop. `BlessingRecord` records the blessing slot, timestamp (to the second, for maturation) and window. `ProtocolConfig.blessing_lamports_collected` is a public running total. The slot formula is unit-tested to sum to exactly 215,859 across all 5,288 windows.
 
@@ -310,13 +310,70 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - **SOL is held as wrapped SOL**, so both pools run identical code. Wallet software wraps and unwraps SOL within the same transaction, which is standard practice.
   - **1,000 LP units are locked forever at each first deposit**, so a pool can never be emptied back to zero (the standard defence against first-depositor rounding tricks).
   - **The protocol's LP tokens sit in an account the pool itself controls, not in `tao-treasury`** (bends CC slightly). Burning units to pay operations needs the owner's signature, and `tao-treasury` has no instructions. No instruction withdraws the position; it counts as a treasury asset, and 4d's sunset releases it.
-  - **The fee vaults are stand-ins until 4c**, the same pattern as the liquidity vault. They're excluded from backing until 4c routes them.
+  - **The fee vaults were stand-ins until 4c.** *Removed in 4c-i-a:* collection now routes straight to the treasury (§1.14).
 - **Test build only** (`test-timing`, never deployed): any 9-decimal mint stands in for TAO, any 6-decimal mint for USDC, and a test key for the treasury's authority. That key is derived in `tests/tao-pools.ts` from a published phrase, so it is public on purpose; no key file is committed, per the repo's never-commit-keys rule. Production builds pin the real TAO mint (`tao-mining`'s `[b"tao_mint"]`), real USDC, and the treasury authority.
 - **Bug found and fixed while testing:** once the fees owed got down to a fraction of one lamport, `collect_protocol_fees` still burned a few protocol LP units while settling nothing, so it could be called over and over. The settled amount now rounds up (still never more than owed), so every successful call shrinks the debt and repeated calls stop. A regression unit test covers it.
 
 **Open for 4c (flagged 2026-09-24):**
-- **The operations cut arrives half in TAO**, because it's a proportional withdrawal, which is what keeps outside LPs whole. 4c must decide whether to sell that TAO half for SOL/USDC so operators and the reserve get the full value, or re-pair it into the pools. Re-pairing leaves operations with only half the value.
+- **The operations cut arrives half in TAO:** *resolved by PP (d), §1.14.* Operators are paid in both tokens, and the treasury's TAO half is reinvested (Genesis) or burned (Eternal Journey).
 - **The emergency pause doesn't cover the AMM.** Keepers' 2/3 pause stops mining and blessing, but trading and LP withdrawals continue. Freezing withdrawals would trap users' funds; pausing swaps is a separate choice.
+
+### 1.14 Wiring (step 4c-i-a): fee routing and pairing into the TAO/SOL pool
+
+**Step 4c decisions (dev, 2026-09-24):**
+- **GG. Pairing is a permissionless crank** that runs once a window has settled (keepers crank it like payouts).
+- **HH. "Pair everything"** means: deposit what matches the pool's ratio, swap just enough of the excess side, and deposit that too.
+- **II. The SOL→USDC trade goes through Jupiter** (built in 4c-i-b).
+- **JJ. Operator pay:** the operations share splits treasury 50% / indexers 40% / keepers 10%. Operator pools hold back a 20% runway reserve and pay out daily to operators above their uptime threshold, automatically, with no claiming (payouts in 4c-ii).
+  - *Checked in the docs for the dev:* 60% of protocol-owned liquidity's fees stays in the pool (auto-compounds), which 4b already does. During Genesis, 100% of TAO fees stays in the pool, which is also already built.
+- **KK / PP. Operators are paid in SOL/USDC *and TAO* — option (d).** The operations cut comes out of the protocol's LP position proportionally (half SOL/USDC, half TAO), which keeps outside LPs whole. Every collected cut splits 50/40/10 **in both tokens**.
+  - Operators receive both tokens directly: their full documented 4% / 16%, with no TAO sold by the protocol.
+  - This isn't paying with new tokens: no TAO is minted for operators. It's TAO traders already paid in as fees.
+  - Downsides noted: operator income swings with TAO's price, and operators who sell their TAO spread that price pressure out.
+- **QQ. The treasury's 50% goes to the SOL/USDC reserves** (the backing floor), not back into the AMM. Its TAO half goes to the waiting room.
+- **RR (a). Where the treasury's TAO goes, by phase:**
+  - **Genesis:** the waiting room, paired with blessing SOL.
+  - **Eternal Journey:** the **chapter burn vault**, burned at each chapter's end, respecting the 10M floor. No SOL comes in after Genesis, and this is the Eternal Journey burn design: TAO collected as fees from the protocol's holdings is burned at the end of every chapter.
+  - At the handover, TAO still waiting is paired with the last SOL, and the remainder goes to the burn vault. Built in 4e.
+- **LL. Variable operator stake:** max(floor, min(cap, assets × rate ÷ SOL price)), using a 24-hour time-weighted price. Operators who fall short get 14 days of grace, then lose fee eligibility; they're never slashed for this (4c-ii).
+- **MM. The emergency pause also stops swaps and protocol deposits**, but never LP withdrawals (4c-ii).
+- **NN. The USDC conversion runs Jupiter's "flash-fill" way** (4c-i-b). In one transaction: the program releases the queued SOL, a keeper swaps it through Jupiter, and the program's closing step requires at least a minimum amount of USDC to land in the treasury, or the whole transaction fails. The program never calls Jupiter itself; Jupiter's own docs warn that calling it from inside a program often fails on Solana's transaction size limit.
+- **OO. That minimum is checked against the Pyth oracle's SOL/USD price** until the protocol's own time-weighted SOL price exists (both pools open), then against the protocol's own price.
+- **SS. 4c is split:**
+  - **4c-i-a:** fee routing, plus pairing into the TAO/SOL pool (this piece).
+  - **4c-i-b:** the Jupiter conversion, the Pyth check, and pairing into the TAO/USDC pool.
+  - **4c-ii:** operator payouts, variable stake, and the pause covering the AMM.
+- **TT. The blessing/acceleration/slashed SOL vault moves into `tao-treasury`** as its *pending SOL*, which settles U from 4a.
+- **UU. The SOL reserve is wrapped SOL** (Claude's call), so every flow is a token transfer. It's unwrapped at sunset.
+- **VV. The operator fee pools live in `tao-treasury`**: a keeper pool and an indexer pool, each with one account per token (SOL, USDC, TAO).
+- **WW. Collection pays out directly** (taken as recommended; it's the mechanics of PP (d) + QQ).
+- **XX. How pairing runs:**
+  - It can be run once per settled window.
+  - All pending SOL and all waiting TAO split 60/40: 60% into the TAO/SOL pool now, 40% queued for TAO/USDC.
+  - The first pairing opens the pool at whatever ratio came in.
+- **YY. The Eternal Journey switch (RR a)** is built in 4e.
+
+**Implemented (step 4c-i-a, 2026-09-24):**
+- **Pending SOL:** `bless_wallet`, `accelerate` and `tao-keeper::slash` now pay into `tao-treasury`'s **pending SOL** (a system-account PDA, `[b"pending_sol"]`, opened with its rent floor). `tao-mining`'s liquidity vault is gone.
+- **Settlement notices:** when a window fully settles (its last payout, or a finalize with no participants), `tao-mining` notifies the treasury (`record_settlement`, signed by `tao-mining`'s `[b"treasury_notifier"]` PDA; nobody else can). Each notice allows one pairing.
+- **`tao-treasury::pair_liquidity`** (permissionless):
+  - Moves all pending SOL (above the rent floor) out: 60% into its wrapped-SOL pairing account, 40% into the USDC queue. It also moves 40% of the waiting-room TAO into the USDC queue.
+  - Pairs the rest into the TAO/SOL pool through `tao-amm::add_protocol_liquidity`, signed by the treasury's authority PDA.
+  - Several settlements since the last pairing are caught up in one go.
+- **The zap** (`tao-amm`, decision HH): after the matching part is deposited, the excess side is swapped in using the standard closed-form amount, then deposited at the new ratio.
+  - The swapped tokens never physically leave the vault. The zap's fee stays in the pool and owes no operations share.
+  - Rounding dust stays with the depositor for next time. A pairing too small to mint one LP unit takes nothing, rather than failing.
+- **Collection routing** (decision WW): `collect_protocol_fees` sends the cashed-out LP value straight to the treasury (SOL/USDC reserve, waiting room) and the operator pools. Every destination is pinned by PDA seeds, and the AMM's temporary fee vaults are gone.
+- **Pairing price guard** (Claude's call, flagged 2026-09-24): pairing is refused while the TAO/SOL pool's spot price is more than **5%** away from its time-weighted average since the last pairing. Otherwise someone could push the price just before the crank's zap swap and profit at the protocol's expense. Whoever retries later succeeds once arbitrage has pulled the price back.
+- **AMM initialize** now pins the real TAO mint in test builds too, since tests pair real TAO. The only test stand-ins left are USDC and the TAO/USDC pool's depositor, until 4c-i-b.
+
+**Observed in testing: early pairings move the price hard** (flagged for the dev, 2026-09-24):
+- Early in Genesis the treasury receives far more TAO than there is blessing SOL to pair it with.
+- **Example:** window 1 had no participants, so its whole reward went to the treasury. Zapping 60% of it (11,346 TAO) into a pool holding 3,654 TAO with no new SOL dropped the TAO price by about **76%** (0.00138 → 0.00034 SOL).
+- Even in normal windows, the 10% allocation plus unmatured rewards (wallets start at 50% maturation) can be around half of each character's reward.
+- This is the dev's accepted "pair everything, no holding back" rule working as designed. The magnitude is recorded here so it's a known consequence, not a surprise.
+
+**Honest limits:** the pairing price guard's refusal path is unit-tested only. An integration test would need a third settlement after a manipulated price, which the test flow doesn't produce.
 
 ---
 
@@ -396,7 +453,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14).
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -423,7 +480,6 @@ Three-tier ladder:
 - [x] AMM fee floor (§1.4): resolved as 0.15% on 2026-09-22, then **revised to 0.10% on 2026-09-24**. All four `-v2.md` docs read 0.10%–0.50%.
 - [x] `anchor test` runs the win/loss engine end to end (2026-09-22); test runner switched from yarn to npm.
 - [x] Skipped resolution slots (use first produced slot at/after target) and on-chain blessing verification in `submit_fact` — both decided by the dev and implemented 2026-09-22.
-- [ ] **Build-list:** replace the temporary blessing/acceleration SOL vault with direct deposit into `tao-amm`'s pools once `tao-amm` exists (§1.5).
 - [x] **Step 3 decisions** A–J recorded in §1.9 (2026-09-22), including the keeper-rotation liveness fallback (D).
 - [x] Step 3a: keeper/indexer registries with staking and 7-day unstake cooldown; `tao-mining`'s temporary keeper list removed — 2026-09-22.
 - [x] Step 3b: rotation (with the dev's handover design), consensus among the rotation, liveness fallback, heartbeats & uptime — 2026-09-22.
@@ -435,7 +491,9 @@ Three-tier ladder:
 - [x] Settlement & TAO token (step 2d): mint with on-chain 100M cap, `finalize_window`, `draw_lottery`, automatic `distribute_reward` — 2026-09-22. **Step 2 complete; awaiting sign-off.**
 - [x] **Fact rent reclamation** (found and fixed 2026-09-22): `MiningFact` records its `rent_payer`; permissionless `close_fact` closes any fact once its window is settled and refunds the ~0.0043 SOL rent to that payer. Keepers are meant to crank it after payouts, like `distribute_reward`.
 - [x] **Build-list:** the TAO waiting room (formerly the temporary treasury TAO account) now belongs to `tao-treasury` (step 4a, 2026-09-23, §1.11).
-- [ ] **Build-list (4c):** route the AMM's operations-fee vaults (treasury reserve 50% / indexers 40% / keepers 10%; the TAO half per the open item in §1.13), and drive `add_protocol_liquidity` from `tao-treasury`'s pairing.
+- [x] **Build-list (4c-i-a):** operations fees routed 50/40/10 in both tokens; pairing drives `add_protocol_liquidity` from `tao-treasury` (2026-09-24, §1.14).
+- [x] **Build-list:** the temporary blessing/acceleration SOL vault is replaced by the treasury's pending SOL, paired into the pools (2026-09-24, §1.14).
+- [ ] **Next (4c-i-b):** Jupiter flash-fill conversion of the USDC queue, the Pyth SOL/USD check, pairing into TAO/USDC; then remove the TAO/USDC test depositor stand-in.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

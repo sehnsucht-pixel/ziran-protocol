@@ -15,7 +15,7 @@ pub const SLASHER_SEED: &[u8] = b"slasher";
 /// true - a keeper who vouched for both vouched for something false. The chain checks
 /// this entirely from its own records.
 ///
-/// The keeper's whole stake goes to the liquidity vault (protocol-owned; no reporter
+/// The keeper's whole stake goes to tao-treasury's pending SOL (protocol-owned; no reporter
 /// bounty - dev, 2026-09-22) and it is barred for good, via tao-keeper's `slash`,
 /// which only accepts calls signed by this program's `slasher` PDA.
 ///
@@ -51,9 +51,10 @@ pub struct SlashDoubleReport<'info> {
     #[account(seeds = [SLASHER_SEED], bump)]
     pub slasher: UncheckedAccount<'info>,
 
-    /// Receives the slashed stake.
-    #[account(mut, seeds = [b"liquidity_vault"], bump)]
-    pub liquidity_vault: SystemAccount<'info>,
+    /// Receives the slashed stake: tao-treasury's pending SOL (protocol-owned
+    /// liquidity, paired into the pools - step 4c-i-a).
+    #[account(mut, seeds = [tao_treasury::PENDING_SOL_SEED], bump, seeds::program = tao_treasury::ID)]
+    pub pending_sol: SystemAccount<'info>,
 
     pub tao_keeper_program: Program<'info, TaoKeeper>,
 }
@@ -77,7 +78,7 @@ pub fn slash_double_report_handler(ctx: Context<SlashDoubleReport>) -> Result<()
         keeper_list: ctx.accounts.keeper_list.to_account_info(),
         operator: ctx.accounts.keeper_operator.to_account_info(),
         moved_operator: ctx.accounts.moved_operator.as_ref().map(|m| m.to_account_info()),
-        liquidity_vault: ctx.accounts.liquidity_vault.to_account_info(),
+        pending_sol: ctx.accounts.pending_sol.to_account_info(),
     };
     tao_keeper::cpi::slash(CpiContext::new_with_signer(
         ctx.accounts.tao_keeper_program.to_account_info(),

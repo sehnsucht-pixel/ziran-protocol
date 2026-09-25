@@ -41,4 +41,10 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - Every swap and withdrawal has a minimum-out.
 - Each pool keeps a time-weighted price, and a read-only quote gives the backing per TAO.
 
-**26 passing overall.**
+**4c-i-a done:** the protocol now funds its own liquidity (ARCHITECTURE.md §1.14).
+- Blessing gifts, accelerations and slashed stake land in the treasury's pending SOL.
+- When each window settles, a crank pairs **all** of it with **all** the waiting TAO: 60% into the TAO/SOL pool (the first pairing opens it), 40% queued for TAO/USDC.
+- Whatever doesn't match the pool's ratio is swapped in and deposited too.
+- The protocol's fee cut is routed 50% to the treasury (reserves / waiting room), 40% to indexers and 10% to keepers, in SOL/USDC and TAO.
+
+**27 passing overall.**

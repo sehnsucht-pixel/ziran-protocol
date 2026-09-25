@@ -16,9 +16,8 @@ use crate::state::{BlessingRecord, MiningWindow, ProtocolConfig, WindowStatus};
 ///   between windows, or during a chapter's meditation.
 /// - Each window has `82 - chapter` blessing slots; when they're taken, blessing
 ///   waits for the next window. Untaken slots are lost when the window closes.
-/// - The 0.1 SOL goes to the liquidity vault PDA. TEMPORARY until tao-amm exists:
-///   no instruction can withdraw from it, and it will be replaced by a direct deposit
-///   into the protocol's own AMM pools (ARCHITECTURE.md §1.5 / §7 build list).
+/// - The 0.1 SOL blessing gift goes to tao-treasury's pending SOL, which is paired
+///   into the protocol's own AMM pools at each window's settlement (step 4c-i-a).
 ///
 /// - It also creates the wallet's TAO token account (if it doesn't already have
 ///   one), paid by the wallet: ~0.002 SOL of Solana rent, refundable to the wallet if
@@ -52,10 +51,10 @@ pub struct BlessWallet<'info> {
     )]
     pub blessing_record: Account<'info, BlessingRecord>,
 
-    /// Holds blessing (and later acceleration) SOL until tao-amm exists. A plain
-    /// system-owned PDA: this program has no instruction that moves SOL out of it.
-    #[account(mut, seeds = [b"liquidity_vault"], bump)]
-    pub liquidity_vault: SystemAccount<'info>,
+    /// tao-treasury's pending SOL (step 4c-i-a, decision TT): blessing gifts and
+    /// acceleration payments wait there to be paired into the protocol's pools.
+    #[account(mut, seeds = [tao_treasury::PENDING_SOL_SEED], bump, seeds::program = tao_treasury::ID)]
+    pub pending_sol: SystemAccount<'info>,
 
     #[account(address = config.tao_mint)]
     pub tao_mint: Box<Account<'info, Mint>>,
@@ -93,7 +92,7 @@ pub fn bless_wallet_handler(ctx: Context<BlessWallet>) -> Result<()> {
             ctx.accounts.system_program.to_account_info(),
             system_program::Transfer {
                 from: ctx.accounts.wallet.to_account_info(),
-                to: ctx.accounts.liquidity_vault.to_account_info(),
+                to: ctx.accounts.pending_sol.to_account_info(),
             },
         ),
         BLESSING_COST_LAMPORTS,

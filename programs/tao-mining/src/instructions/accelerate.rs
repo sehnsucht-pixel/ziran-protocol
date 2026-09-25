@@ -12,8 +12,8 @@ use crate::state::{BlessingRecord, ProtocolConfig};
 /// - No wait before the first; 3 days between each one after.
 /// - Refused once the wallet is at 100%. A boost that would cross 100% is allowed
 ///   and simply capped there (maturation never exceeds 100%).
-/// - The SOL goes to the same liquidity vault as blessing SOL - the protocol's
-///   grassroots bootstrap liquidity (TEMPORARY vault until tao-amm exists).
+/// - The SOL goes to tao-treasury's pending SOL, with the blessing gifts - the
+///   protocol's grassroots liquidity, paired into its pools (step 4c-i-a).
 ///
 /// Allowed at any time once blessed, including between windows and during
 /// meditation: it doesn't take a window slot or touch mining.
@@ -32,8 +32,10 @@ pub struct Accelerate<'info> {
     )]
     pub blessing_record: Account<'info, BlessingRecord>,
 
-    #[account(mut, seeds = [b"liquidity_vault"], bump)]
-    pub liquidity_vault: SystemAccount<'info>,
+    /// tao-treasury's pending SOL (step 4c-i-a, decision TT): blessing gifts and
+    /// acceleration payments wait there to be paired into the protocol's pools.
+    #[account(mut, seeds = [tao_treasury::PENDING_SOL_SEED], bump, seeds::program = tao_treasury::ID)]
+    pub pending_sol: SystemAccount<'info>,
 
     pub system_program: Program<'info, System>,
 }
@@ -60,7 +62,7 @@ pub fn accelerate_handler(ctx: Context<Accelerate>) -> Result<()> {
             ctx.accounts.system_program.to_account_info(),
             system_program::Transfer {
                 from: ctx.accounts.wallet.to_account_info(),
-                to: ctx.accounts.liquidity_vault.to_account_info(),
+                to: ctx.accounts.pending_sol.to_account_info(),
             },
         ),
         cost,

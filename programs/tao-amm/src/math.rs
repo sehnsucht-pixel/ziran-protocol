@@ -121,6 +121,38 @@ pub fn protocol_fee_burn(owed_quote: u64, quote_reserve: u64, lp_supply: u64, pr
     (burn, settled.min(owed_quote))
 }
 
+/// Single-sided "zap" (decision HH): how much of a leftover `x` to swap into a pool
+/// whose input-side reserve is `r_in`, so that what's left and what the swap returns
+/// match the pool's new ratio and can be deposited together. The standard closed
+/// form, with the fee charged on the input and kept in the pool:
+///   s = (sqrt(r (r (2-f)^2 + 4 x (1-f))) - r (2-f)) / (2 (1-f))
+/// In basis points (a = 1 - f, b = 2 - f, both x 10,000). Rounded down and never
+/// more than `x`; any tiny remainder stays with the depositor for next time.
+pub fn zap_swap_amount(x: u64, r_in: u64, fee_bps: u16) -> u64 {
+    if x == 0 || r_in == 0 {
+        return 0;
+    }
+    let (r, x) = (u128::from(r_in), u128::from(x));
+    let a = BPS - u128::from(fee_bps);
+    let b = 2 * BPS - u128::from(fee_bps);
+    let inner = r * b * b + 4 * x * a * BPS; // <= ~1e27 for any real reserves
+    let root = match r.checked_mul(inner) {
+        Some(p) => isqrt(p),
+        // Beyond u128: sqrt(r) x sqrt(inner) (a hair low, so still never too much).
+        None => isqrt(r) * isqrt(inner),
+    };
+    let s = root.saturating_sub(r * b) / (2 * a);
+    (s.min(x)) as u64
+}
+
+/// Splits a collected operations amount 50 / 40 / 10 (decision WW): (treasury,
+/// indexers, keepers). The operator shares round down; the treasury takes the rest.
+pub fn split_ops(amount: u64) -> (u64, u64, u64) {
+    let indexers = (u128::from(amount) * 40 / 100) as u64;
+    let keepers = (u128::from(amount) * 10 / 100) as u64;
+    (amount - indexers - keepers, indexers, keepers)
+}
+
 /// Q64.64 price of TAO in quote units per TAO unit (reserve ratio), for the
 /// time-weighted average. None if the pool is empty.
 pub fn price_q64(quote_reserve: u64, tao_reserve: u64) -> Option<u128> {
@@ -309,6 +341,40 @@ mod tests {
         lp -= burn;
         let after = (u128::from(rq) * 1_000_000 / u128::from(lp), u128::from(rt) * 1_000_000 / u128::from(lp));
         assert!(after.0 >= before.0 && after.1 >= before.1);
+    }
+
+    #[test]
+    fn zap_leaves_the_rest_matching_the_new_ratio() {
+        // Pool 6.6 SOL : 12,500 TAO; 10,000 TAO arrives with no SOL (a quiet window).
+        let (rt, rq) = (12_500 * TAO, 6_600_000_000u64);
+        let x = 10_000 * TAO;
+        let s = zap_swap_amount(x, rt, 30);
+        assert!(s > 0 && s < x);
+        let (out, _) = swap_out(s, rt, rq, 30).unwrap();
+        let (rt2, rq2) = (rt + s, rq - out);
+        // What's left (x - s TAO, out SOL) matches the post-swap ratio to ~1e-9.
+        let lhs = u128::from(x - s) * u128::from(rq2);
+        let rhs = u128::from(out) * u128::from(rt2);
+        let diff = lhs.abs_diff(rhs) as f64 / rhs as f64;
+        assert!(diff < 1e-6, "ratio mismatch {diff}");
+        // Roughly half is swapped (a bit more than half, because of fee + impact).
+        assert!(s > x / 2 - x / 5 && s < x / 2 + x / 5);
+        // Degenerate inputs.
+        assert_eq!(zap_swap_amount(0, rt, 30), 0);
+        assert_eq!(zap_swap_amount(x, 0, 30), 0);
+        // Huge reserves: falls back without overflow and never exceeds x.
+        let big = zap_swap_amount(u64::MAX / 2, u64::MAX / 2, 30);
+        assert!(big <= u64::MAX / 2 && big > 0);
+    }
+
+    #[test]
+    fn ops_split_is_50_40_10_with_rounding_to_the_treasury() {
+        assert_eq!(split_ops(1_000), (500, 400, 100));
+        assert_eq!(split_ops(7), (5, 2, 0)); // indexers 2.8 -> 2, keepers 0.7 -> 0; treasury the rest
+        let (t, i, k) = split_ops(123_456_789);
+        assert_eq!(t + i + k, 123_456_789);
+        assert_eq!(i, 49_382_715);
+        assert_eq!(k, 12_345_678);
     }
 
     #[test]

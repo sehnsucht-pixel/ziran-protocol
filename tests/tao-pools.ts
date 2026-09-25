@@ -1,14 +1,15 @@
-// Integration tests for tao-amm (ARCHITECTURE.md §1.13, step 4b). Run with the rest:
+// Integration tests for tao-amm (ARCHITECTURE.md §1.13 step 4b, §1.14 step 4c-i-a).
+// Run with the rest:
 //   anchor test -- --features test-timing
 //
-// Runs after tao-mining.ts (file order), which initializes tao-treasury - the
-// backing quote reads the treasury's reserves.
+// Runs after tao-mining.ts (file order). By then the treasury has paired real TAO
+// and blessing SOL into the TAO/SOL pool, and the TAO/USDC pool exists but is
+// closed. Traders here get TAO the real way: by buying it from the pool.
 //
-// A local validator has no real TAO or USDC and step 4c's treasury pairing doesn't
-// exist yet, so the test build accepts stand-ins: a 9-decimal mint as TAO, a
-// 6-decimal mint as USDC, and a test key derived from a published phrase as the
-// protocol's depositor. Production builds pin the real TAO mint, real USDC and tao-treasury's
-// authority - see tao-amm's lib.rs. SOL is real wrapped SOL.
+// Test-build stand-ins (never deployed): a 6-decimal mint as USDC (the treasury's),
+// and - until step 4c-i-b's Jupiter conversion can open the TAO/USDC pool - a test
+// key derived from a published phrase as the protocol's depositor for that pool.
+// Production builds pin real USDC and accept only tao-treasury's authority.
 //
 // Every number is re-derived off-chain with the same integer formulas.
 
@@ -39,10 +40,8 @@ async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
 
 const TOKEN_PROGRAM_ID = anchor.utils.token.TOKEN_PROGRAM_ID;
 const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
-const TAO = BigInt(1_000_000_000);
 const SOL = BigInt(1_000_000_000);
 const USDC = BigInt(1_000_000);
-const MIN_LIQ = BigInt(1_000);
 const Q64 = BigInt(1) << BigInt(64);
 const U128 = BigInt(1) << BigInt(128);
 
@@ -62,10 +61,11 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
   const conn = provider.connection;
   const payer = (provider.wallet as any).payer as Keypair;
   const amm: any = anchor.workspace.TaoAmm;
-  const treasuryProgramId: PublicKey = (anchor.workspace.TaoTreasury as any).programId;
+  const treasuryProgram: any = anchor.workspace.TaoTreasury;
+  const miningId: PublicKey = (anchor.workspace.TaoMining as any).programId;
 
-  // Test-only stand-in for the treasury's authority (see TEST_PROTOCOL_DEPOSITOR in
-  // tao-amm): derived from a published phrase, so no key file is ever committed.
+  // Test-only stand-in for the treasury's authority on the TAO/USDC pool (see
+  // TEST_PROTOCOL_DEPOSITOR in tao-amm): derived from a published phrase.
   const depositor = Keypair.fromSeed(
     createHash("sha256").update("tao-protocol TEST-ONLY protocol depositor stand-in (never valid in production builds)").digest()
   );
@@ -74,9 +74,15 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
   const stranger = Keypair.generate();
 
   const apda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, amm.programId)[0];
+  const tpda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, treasuryProgram.programId)[0];
   const config = apda(Buffer.from("amm_config"));
   const poolFor = (quote: PublicKey) => apda(Buffer.from("pool"), quote.toBuffer());
   const acct = (seed: string, pool: PublicKey) => apda(Buffer.from(seed), pool.toBuffer());
+  const taoMint = PublicKey.findProgramAddressSync([Buffer.from("tao_mint")], miningId)[0];
+  const waitingRoom = PublicKey.findProgramAddressSync([Buffer.from("treasury_tao")], miningId)[0];
+  const opPool = (role: string, mint: PublicKey) => tpda(Buffer.from(role), mint.toBuffer());
+  const solPool = poolFor(NATIVE_MINT);
+  let usdcMint: PublicKey, usdcPool: PublicKey;
 
   // --- raw SPL Token instructions (no extra npm dependency) ----------------------
   async function send(ixs: TransactionInstruction[], signers: Keypair[]) {
@@ -126,10 +132,6 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
   }
   const balance = async (a: PublicKey) => BigInt((await conn.getTokenAccountBalance(a, "processed")).value.amount);
   const fetchPool = (p: PublicKey) => amm.account.pool.fetch(p, "processed");
-
-  // --- state shared across the tests ---------------------------------------------
-  let taoMint: PublicKey, usdcMint: PublicKey;
-  let solPool: PublicKey, usdcPool: PublicKey;
   const acc: Record<string, PublicKey> = {};
 
   const poolAccounts = (pool: PublicKey) => ({
@@ -138,38 +140,35 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     quoteVault: acct("quote_vault", pool),
     lpMint: acct("lp_mint", pool),
     protocolLp: acct("protocol_lp", pool),
-    feeQuoteVault: acct("fee_quote", pool),
-    feeTaoVault: acct("fee_tao", pool),
   });
-
-  const createPool = (quoteMint: PublicKey) =>
-    amm.methods.createPool().accounts({
-      payer: payer.publicKey, config, taoMint, quoteMint, ...poolAccounts(poolFor(quoteMint)),
-      tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-    }).rpc();
-
-  const addProtocol = (pool: PublicKey, who: Keypair, tao: bigint, quote: bigint, srcTao: PublicKey, srcQuote: PublicKey, minLp = BigInt(0)) =>
-    amm.methods.addProtocolLiquidity(bn(tao), bn(quote), bn(minLp)).accounts({
-      depositor: who.publicKey, ...poolAccounts(pool), depositorTao: srcTao, depositorQuote: srcQuote, tokenProgram: TOKEN_PROGRAM_ID,
+  const addProtocol = (pool: PublicKey, who: Keypair, tao: bigint, quote: bigint, srcTao: PublicKey, srcQuote: PublicKey) =>
+    amm.methods.addProtocolLiquidity(bn(tao), bn(quote), bn(0)).accounts({
+      depositor: who.publicKey, config, ...poolAccounts(pool), depositorTao: srcTao, depositorQuote: srcQuote, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([who]).rpc();
-
   const addLiquidity = (pool: PublicKey, who: Keypair, lp: bigint, maxTao: bigint, maxQuote: bigint, t: PublicKey, q: PublicKey, l: PublicKey) =>
     amm.methods.addLiquidity(bn(lp), bn(maxTao), bn(maxQuote)).accounts({
       user: who.publicKey, ...poolAccounts(pool), userTao: t, userQuote: q, userLp: l, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([who]).rpc();
-
   const removeLiquidity = (pool: PublicKey, who: Keypair, lp: bigint, l: PublicKey, t: PublicKey, q: PublicKey) =>
     amm.methods.removeLiquidity(bn(lp), bn(0), bn(0)).accounts({
       user: who.publicKey, ...poolAccounts(pool), userLp: l, userTao: t, userQuote: q, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([who]).rpc();
-
   const swap = (pool: PublicKey, who: Keypair, amountIn: bigint, minOut: bigint, taoIn: boolean, src: PublicKey, dst: PublicKey) =>
     amm.methods.swap(bn(amountIn), bn(minOut), taoIn).accounts({
       user: who.publicKey, config, ...poolAccounts(pool), userSource: src, userDestination: dst, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([who]).rpc();
-
-  const collect = (pool: PublicKey) =>
-    amm.methods.collectProtocolFees().accounts({ ...poolAccounts(pool), tokenProgram: TOKEN_PROGRAM_ID }).rpc();
+  const collectAccounts = (pool: PublicKey, quoteMint: PublicKey) => ({
+    ...poolAccounts(pool),
+    treasuryQuoteReserve: tpda(Buffer.from(quoteMint.equals(NATIVE_MINT) ? "sol_reserve" : "usdc_reserve")),
+    treasuryWaitingRoom: waitingRoom,
+    indexerPoolQuote: opPool("indexer_pool", quoteMint),
+    indexerPoolTao: opPool("indexer_pool", taoMint),
+    keeperPoolQuote: opPool("keeper_pool", quoteMint),
+    keeperPoolTao: opPool("keeper_pool", taoMint),
+    tokenProgram: TOKEN_PROGRAM_ID,
+  });
+  const collect = (pool: PublicKey, quoteMint: PublicKey) =>
+    amm.methods.collectProtocolFees().accounts(collectAccounts(pool, quoteMint)).rpc();
 
   /** Off-chain replica of math::swap_out. */
   function expectedSwap(amountIn: bigint, rIn: bigint, rOut: bigint, feeBps = BigInt(30)) {
@@ -177,77 +176,92 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     const net = amountIn - fee;
     return { out: (rOut * net) / (rIn + net), fee };
   }
+  const split = (x: bigint) => {
+    const i = (x * BigInt(40)) / BigInt(100), k = (x * BigInt(10)) / BigInt(100);
+    return { treasury: x - i - k, indexers: i, keepers: k };
+  };
 
-  it("setup: pools stay closed until the protocol's first deposit (decision FF)", async () => {
+  it("setup: the TAO/SOL pool was opened by the treasury's pairing; TAO/USDC stays closed until the protocol's first deposit", async () => {
     for (const k of [depositor, trader, lper, stranger]) {
-      await send([SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: k.publicKey, lamports: 5_000 * LAMPORTS_PER_SOL })], [payer]);
+      await send([SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: k.publicKey, lamports: 50 * LAMPORTS_PER_SOL })], [payer]);
     }
-    taoMint = await createMint(9);
-    usdcMint = await createMint(6);
-
-    // TAO must have 9 decimals.
-    const sixDec = await createMint(6);
-    await expectAnchorError(() => amm.methods.initialize().accounts({ payer: payer.publicKey, config, taoMint: sixDec, systemProgram: SystemProgram.programId }).rpc(), "WrongMint");
-    await amm.methods.initialize().accounts({ payer: payer.publicKey, config, taoMint, systemProgram: SystemProgram.programId }).rpc();
     const cfg = await amm.account.ammConfig.fetch(config, "processed");
+    assert.ok(cfg.taoMint.equals(taoMint), "the real TAO mint");
     assert.equal(cfg.feeBps, 30); // 0.30% default
+    const t = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
+    usdcMint = t.usdcMint;
+    usdcPool = poolFor(usdcMint);
+    assert.isTrue((await fetchPool(solPool)).open);
+    assert.isFalse((await fetchPool(usdcPool)).open);
 
     // Only SOL or USDC can be the quote side (a 9-decimal mint is neither).
     const other = await createMint(9);
-    await expectAnchorError(() => createPool(other), "WrongMint");
-    await createPool(NATIVE_MINT);
-    await createPool(usdcMint);
-    solPool = poolFor(NATIVE_MINT);
-    usdcPool = poolFor(usdcMint);
-    assert.isFalse((await fetchPool(solPool)).open);
+    await expectAnchorError(() => amm.methods.createPool().accounts({
+      payer: payer.publicKey, config, taoMint, quoteMint: other, ...poolAccounts(poolFor(other)),
+      tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    }).rpc(), "WrongMint");
 
-    // Token accounts: the protocol depositor's, a trader's, an outside LP's, a stranger's.
-    acc.depTao = await tokenAccount(taoMint, depositor.publicKey);
-    acc.depSol = await tokenAccount(NATIVE_MINT, depositor.publicKey, BigInt(2_000) * SOL);
-    acc.depUsdc = await tokenAccount(usdcMint, depositor.publicKey);
-    await mintTo(taoMint, acc.depTao, BigInt(3_000_000) * TAO);
-    await mintTo(usdcMint, acc.depUsdc, BigInt(150_000) * USDC);
+    // Token accounts. Everyone who wants TAO buys it from the TAO/SOL pool.
     acc.trTao = await tokenAccount(taoMint, trader.publicKey);
-    acc.trSol = await tokenAccount(NATIVE_MINT, trader.publicKey, BigInt(100) * SOL);
-    await mintTo(taoMint, acc.trTao, BigInt(50_000) * TAO);
+    acc.trSol = await tokenAccount(NATIVE_MINT, trader.publicKey, BigInt(20) * SOL);
     acc.lpTao = await tokenAccount(taoMint, lper.publicKey);
-    acc.lpSol = await tokenAccount(NATIVE_MINT, lper.publicKey, BigInt(500) * SOL);
+    acc.lpSol = await tokenAccount(NATIVE_MINT, lper.publicKey, BigInt(20) * SOL);
     acc.lpLp = await tokenAccount(acct("lp_mint", solPool), lper.publicKey);
-    await mintTo(taoMint, acc.lpTao, BigInt(500_000) * TAO);
+    acc.depTao = await tokenAccount(taoMint, depositor.publicKey);
+    acc.depSol = await tokenAccount(NATIVE_MINT, depositor.publicKey, BigInt(20) * SOL);
+    acc.depUsdc = await tokenAccount(usdcMint, depositor.publicKey);
     acc.stTao = await tokenAccount(taoMint, stranger.publicKey);
-    acc.stSol = await tokenAccount(NATIVE_MINT, stranger.publicKey, BigInt(10) * SOL);
-    await mintTo(taoMint, acc.stTao, BigInt(10_000) * TAO);
+    acc.stUsdc = await tokenAccount(usdcMint, stranger.publicKey);
+    await mintTo(usdcMint, acc.stUsdc, BigInt(10) * USDC);
+    acc.stLp = await tokenAccount(acct("lp_mint", usdcPool), stranger.publicKey);
 
     // Closed pool: no outside liquidity, no trading, and a stranger can't set the price.
-    await expectAnchorError(() => addLiquidity(solPool, lper, BigInt(1_000), BigInt(1) << BigInt(60), BigInt(1) << BigInt(60), acc.lpTao, acc.lpSol, acc.lpLp), "PoolNotOpen");
-    await expectAnchorError(() => swap(solPool, trader, SOL, BigInt(0), false, acc.trSol, acc.trTao), "PoolNotOpen");
-    await expectAnchorError(() => addProtocol(solPool, stranger, BigInt(1) * TAO, BigInt(1), acc.stTao, acc.stSol), "NotProtocolDepositor");
+    await expectAnchorError(() => addLiquidity(usdcPool, stranger, BigInt(1_000), BigInt(1) << BigInt(60), BigInt(1) << BigInt(60), acc.stTao, acc.stUsdc, acc.stLp), "PoolNotOpen");
+    await expectAnchorError(() => swap(usdcPool, stranger, USDC, BigInt(0), false, acc.stUsdc, acc.stTao), "PoolNotOpen");
+    await expectAnchorError(() => addProtocol(usdcPool, stranger, BigInt(1), USDC, acc.stTao, acc.stUsdc), "NotProtocolDepositor");
+    // ...nor add protocol liquidity to the open TAO/SOL pool.
+    const stSol = await tokenAccount(NATIVE_MINT, stranger.publicKey, SOL);
+    await expectAnchorError(() => addProtocol(solPool, stranger, BigInt(0), SOL, acc.stTao, stSol), "NotProtocolDepositor");
   });
 
-  it("first protocol deposit sets the price; LP goes to the protocol's account; 1,000 units locked", async () => {
-    // 1,000 SOL : 1,000,000 TAO (0.001 SOL per TAO) and 150,000 USDC : 1,000,000 TAO
-    // ($0.15 per TAO) - i.e. SOL at $150.
-    await addProtocol(solPool, depositor, BigInt(1_000_000) * TAO, BigInt(1_000) * SOL, acc.depTao, acc.depSol);
-    await addProtocol(usdcPool, depositor, BigInt(1_000_000) * TAO, BigInt(150_000) * USDC, acc.depTao, acc.depUsdc);
-
+  it("swaps: constant product, fee stays in the pool, min-out enforced; only protocol-owned liquidity owes operations", async () => {
+    // Buy TAO with 1 SOL. (The protocol owns all of this pool so far.)
     const p = await fetchPool(solPool);
-    assert.isTrue(p.open);
-    assert.equal(big(p.taoReserve), BigInt(1_000_000) * TAO);
-    assert.equal(big(p.quoteReserve), BigInt(1_000) * SOL);
-    const root = isqrt(BigInt(1_000_000) * TAO * BigInt(1_000) * SOL);
-    assert.equal(big(p.lpSupply), root);
-    assert.equal(await balance(acct("protocol_lp", solPool)), root - MIN_LIQ);
-    assert.equal(await balance(acct("tao_vault", solPool)), BigInt(1_000_000) * TAO);
-    assert.equal(await balance(acct("quote_vault", solPool)), BigInt(1_000) * SOL);
+    const protocolLp = await balance(acct("protocol_lp", solPool));
+    const { out, fee } = expectedSwap(SOL, big(p.quoteReserve), big(p.taoReserve));
+    await expectAnchorError(() => swap(solPool, trader, SOL, out + BigInt(1), false, acc.trSol, acc.trTao), "SlippageExceeded");
+    await swap(solPool, trader, SOL, out, false, acc.trSol, acc.trTao);
+    assert.equal(await balance(acc.trTao), out);
+    const p1 = await fetchPool(solPool);
+    assert.equal(big(p1.quoteReserve), big(p.quoteReserve) + SOL); // fee included
+    assert.equal(big(p1.taoReserve), big(p.taoReserve) - out);
+    const owed = (fee * BigInt(4) * protocolLp) / (BigInt(10) * big(p.lpSupply));
+    assert.equal(big(p1.opsOwedQuote) - big(p.opsOwedQuote), owed);
+    console.log(`      1 SOL -> ${Number(out) / 1e9} TAO; fee ${Number(fee) / 1e9} SOL, ${Number(owed) / 1e9} SOL owed to operations`);
+
+    // Sell a tenth of it back: the TAO fee stays in the pool (Genesis) and owes nothing.
+    const sell = out / BigInt(10);
+    const e2 = expectedSwap(sell, big(p1.taoReserve), big(p1.quoteReserve));
+    const s0 = await balance(acc.trSol);
+    await swap(solPool, trader, sell, e2.out, true, acc.trTao, acc.trSol);
+    assert.equal((await balance(acc.trSol)) - s0, e2.out);
+    const p2 = await fetchPool(solPool);
+    assert.equal(big(p2.taoFeesTotal) - big(p1.taoFeesTotal), e2.fee);
+    assert.equal(big(p2.opsOwedQuote), big(p1.opsOwedQuote));
+    assert.isTrue(big(p2.taoReserve) * big(p2.quoteReserve) > big(p.taoReserve) * big(p.quoteReserve), "k never falls");
   });
 
-  it("outside LP joins at the pool's ratio and can't touch the protocol's LP", async () => {
-    const p = await fetchPool(solPool);
+  it("outside LP joins at the pool's ratio, keeps all its fees, and can't touch the protocol's LP", async () => {
+    // Get TAO the real way, then add liquidity worth about a quarter of the pool.
+    let p = await fetchPool(solPool);
+    const e = expectedSwap(BigInt(4) * SOL, big(p.quoteReserve), big(p.taoReserve));
+    await swap(solPool, lper, BigInt(4) * SOL, e.out, false, acc.lpSol, acc.lpTao);
+    p = await fetchPool(solPool);
     const L = big(p.lpSupply);
-    const lp = L / BigInt(4); // a quarter as much again: the protocol then owns ~80%
+    const taoHeld = await balance(acc.lpTao);
+    const lp = (taoHeld * L) / big(p.taoReserve);
     const wantTao = ceilDiv(lp * big(p.taoReserve), L);
     const wantSol = ceilDiv(lp * big(p.quoteReserve), L);
-    // Too-low maximums are refused.
     await expectAnchorError(() => addLiquidity(solPool, lper, lp, wantTao - BigInt(1), wantSol, acc.lpTao, acc.lpSol, acc.lpLp), "SlippageExceeded");
     const [t0, s0] = [await balance(acc.lpTao), await balance(acc.lpSol)];
     await addLiquidity(solPool, lper, lp, wantTao, wantSol, acc.lpTao, acc.lpSol, acc.lpLp);
@@ -255,128 +269,119 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal(s0 - (await balance(acc.lpSol)), wantSol);
     assert.equal(await balance(acc.lpLp), lp);
 
+    // A trade now: the operations share counts only the protocol's part of the pool.
+    const before = await fetchPool(solPool);
+    const protocolLp = await balance(acct("protocol_lp", solPool));
+    const t = expectedSwap(BigInt(2) * SOL, big(before.quoteReserve), big(before.taoReserve));
+    await swap(solPool, trader, BigInt(2) * SOL, t.out, false, acc.trSol, acc.trTao);
+    const after = await fetchPool(solPool);
+    const owed = (t.fee * BigInt(4) * protocolLp) / (BigInt(10) * big(before.lpSupply));
+    assert.equal(big(after.opsOwedQuote) - big(before.opsOwedQuote), owed);
+    assert.isTrue(owed < (t.fee * BigInt(4)) / BigInt(10), "less than 40% of the whole fee: the outside LP keeps its part");
+
     // Nobody can withdraw the protocol's position: its LP account belongs to the pool.
     await expectAnchorError(() => removeLiquidity(solPool, lper, BigInt(1), acct("protocol_lp", solPool), acc.lpTao, acc.lpSol), "ConstraintTokenOwner");
   });
 
-  it("swaps: constant product, fee stays in the pool, min-out enforced; only protocol-owned liquidity owes operations", async () => {
-    // Buy TAO with 10 SOL.
-    let p = await fetchPool(solPool);
-    const protocolLp = await balance(acct("protocol_lp", solPool));
-    const { out, fee } = expectedSwap(BigInt(10) * SOL, big(p.quoteReserve), big(p.taoReserve));
-    await expectAnchorError(() => swap(solPool, trader, BigInt(10) * SOL, out + BigInt(1), false, acc.trSol, acc.trTao), "SlippageExceeded");
-    const t0 = await balance(acc.trTao);
-    await swap(solPool, trader, BigInt(10) * SOL, out, false, acc.trSol, acc.trTao);
-    assert.equal((await balance(acc.trTao)) - t0, out);
-    const p1 = await fetchPool(solPool);
-    assert.equal(big(p1.quoteReserve), big(p.quoteReserve) + BigInt(10) * SOL); // fee included
-    assert.equal(big(p1.taoReserve), big(p.taoReserve) - out);
-    assert.equal(big(p1.quoteFeesTotal), fee);
-    // Decision AA: 40% x fee x protocol's share of the LP - the outside LP's part is untouched.
-    const owed = (fee * BigInt(4) * protocolLp) / (BigInt(10) * big(p.lpSupply));
-    assert.equal(big(p1.opsOwedQuote), owed);
-    assert.isTrue(owed < (fee * BigInt(4)) / BigInt(10), "less than 40% of the whole fee: outside LPs keep theirs");
-    console.log(`      10 SOL -> ${Number(out) / 1e9} TAO; fee ${Number(fee) / 1e9} SOL, ${Number(owed) / 1e9} SOL owed to operations`);
-
-    // Sell 5,000 TAO: the TAO fee stays in the pool (Genesis) and owes nothing.
-    const e2 = expectedSwap(BigInt(5_000) * TAO, big(p1.taoReserve), big(p1.quoteReserve));
-    const s0 = await balance(acc.trSol);
-    await swap(solPool, trader, BigInt(5_000) * TAO, e2.out, true, acc.trTao, acc.trSol);
-    assert.equal((await balance(acc.trSol)) - s0, e2.out);
-    const p2 = await fetchPool(solPool);
-    assert.equal(big(p2.taoFeesTotal), e2.fee);
-    assert.equal(big(p2.opsOwedQuote), owed);
-    // k never falls.
-    assert.isTrue(big(p2.taoReserve) * big(p2.quoteReserve) > big(p.taoReserve) * big(p.quoteReserve));
-  });
-
-  it("collect_protocol_fees cashes in only protocol LP; every other LP unit keeps its full share", async () => {
+  it("collect_protocol_fees: cashes in only protocol LP and routes it 50/40/10 to the treasury, indexers and keepers", async () => {
     const p = await fetchPool(solPool);
     const pl0 = await balance(acct("protocol_lp", solPool));
     const L = big(p.lpSupply), rq = big(p.quoteReserve), rt = big(p.taoReserve);
     const owed = big(p.opsOwedQuote);
     const burn = (L * owed) / (BigInt(2) * rq);
     const qOut = (burn * rq) / L, tOut = (burn * rt) / L;
+    const dest = collectAccounts(solPool, NATIVE_MINT);
+    const before: Record<string, bigint> = {};
+    for (const k of ["treasuryQuoteReserve", "treasuryWaitingRoom", "indexerPoolQuote", "indexerPoolTao", "keeperPoolQuote", "keeperPoolTao"]) {
+      before[k] = await balance((dest as any)[k]);
+    }
 
-    await collect(solPool);
+    await collect(solPool, NATIVE_MINT);
     const p1 = await fetchPool(solPool);
     assert.equal(pl0 - (await balance(acct("protocol_lp", solPool))), burn);
-    assert.equal(await balance(acct("fee_quote", solPool)), qOut);
-    assert.equal(await balance(acct("fee_tao", solPool)), tOut);
     assert.equal(big(p1.lpSupply), L - burn);
-    // Settled = the burned units' worth rounded up (so the debt always shrinks); the
-    // tokens withdrawn round down, so any difference stays with the pool's LPs.
+    // Decision WW: both tokens split 50/40/10; the treasury's TAO goes to the waiting room.
+    const q = split(qOut), tt = split(tOut);
+    const got = async (k: string) => (await balance((dest as any)[k])) - before[k];
+    assert.equal(await got("treasuryQuoteReserve"), q.treasury);
+    assert.equal(await got("indexerPoolQuote"), q.indexers);
+    assert.equal(await got("keeperPoolQuote"), q.keepers);
+    assert.equal(await got("treasuryWaitingRoom"), tt.treasury);
+    assert.equal(await got("indexerPoolTao"), tt.indexers);
+    assert.equal(await got("keeperPoolTao"), tt.keepers);
+    console.log(`      collected ${Number(qOut) / 1e9} SOL + ${Number(tOut) / 1e9} TAO: reserve ${Number(q.treasury) / 1e9} SOL, indexers ${Number(q.indexers) / 1e9}, keepers ${Number(q.keepers) / 1e9}`);
+    // Settled rounds up (the debt always shrinks); withdrawals round down.
     let settled = ceilDiv(BigInt(2) * burn * rq, L);
     if (settled > owed) settled = owed;
     assert.equal(big(p1.opsOwedQuote), owed - settled);
-    assert.isTrue(BigInt(2) * qOut <= owed);
     // Each remaining LP unit is backed by at least as much of each token as before.
     assert.isTrue(big(p1.quoteReserve) * L >= rq * big(p1.lpSupply));
     assert.isTrue(big(p1.taoReserve) * L >= rt * big(p1.lpSupply));
-    // Nothing left worth an LP unit: a second call is refused.
-    await expectAnchorError(() => collect(solPool), "NothingToCollect");
+    await expectAnchorError(() => collect(solPool, NATIVE_MINT), "NothingToCollect");
+    // Fees can't be routed anywhere else: a stranger's account in place of the reserve.
+    const fake = await tokenAccount(NATIVE_MINT, stranger.publicKey);
+    await swap(solPool, trader, SOL, BigInt(1), false, acc.trSol, acc.trTao);
+    await expectAnchorError(
+      () => amm.methods.collectProtocolFees().accounts({ ...dest, treasuryQuoteReserve: fake }).rpc(),
+      "ConstraintSeeds"
+    );
 
     // The outside LP leaves with exactly its share of the pool - fees included.
+    const p2 = await fetchPool(solPool);
     const lp = await balance(acc.lpLp);
-    const wantTao = (lp * big(p1.taoReserve)) / big(p1.lpSupply);
-    const wantSol = (lp * big(p1.quoteReserve)) / big(p1.lpSupply);
+    const wantTao = (lp * big(p2.taoReserve)) / big(p2.lpSupply);
+    const wantSol = (lp * big(p2.quoteReserve)) / big(p2.lpSupply);
     const [t0, s0] = [await balance(acc.lpTao), await balance(acc.lpSol)];
     await removeLiquidity(solPool, lper, lp, acc.lpLp, acc.lpTao, acc.lpSol);
     assert.equal((await balance(acc.lpTao)) - t0, wantTao);
     assert.equal((await balance(acc.lpSol)) - s0, wantSol);
   });
 
-  it("later protocol deposits go in at the pool's ratio; the rest stays with the depositor", async () => {
-    const p = await fetchPool(solPool);
-    const L = big(p.lpSupply);
-    // Offer 10 SOL and far more TAO than fits: only the matching TAO is taken.
-    const lp = (BigInt(10) * SOL * L) / big(p.quoteReserve);
-    const t = ceilDiv(lp * big(p.taoReserve), L), q = ceilDiv(lp * big(p.quoteReserve), L);
-    const [t0, s0, pl0] = [await balance(acc.depTao), await balance(acc.depSol), await balance(acct("protocol_lp", solPool))];
-    await addProtocol(solPool, depositor, BigInt(100_000) * TAO, BigInt(10) * SOL, acc.depTao, acc.depSol);
-    assert.equal(t0 - (await balance(acc.depTao)), t);
-    assert.equal(s0 - (await balance(acc.depSol)), q);
-    assert.equal((await balance(acct("protocol_lp", solPool))) - pl0, lp);
+  it("TAO/USDC opens with the protocol's first deposit (test stand-in until 4c-i-b), setting SOL near $150", async () => {
+    // The stand-in buys TAO, then deposits it with USDC so SOL is worth ~$150.
+    let p = await fetchPool(solPool);
+    const e = expectedSwap(BigInt(5) * SOL, big(p.quoteReserve), big(p.taoReserve));
+    await swap(solPool, depositor, BigInt(5) * SOL, e.out, false, acc.depSol, acc.depTao);
+    p = await fetchPool(solPool);
+    const tao = await balance(acc.depTao);
+    // USDC per TAO = (SOL per TAO) x $150.
+    const usdc = (tao * big(p.quoteReserve) * BigInt(150) * USDC) / (big(p.taoReserve) * SOL);
+    await mintTo(usdcMint, acc.depUsdc, usdc);
+    await addProtocol(usdcPool, depositor, tao, usdc, acc.depTao, acc.depUsdc);
+    const u = await fetchPool(usdcPool);
+    assert.isTrue(u.open);
+    assert.equal(big(u.taoReserve), tao);
+    assert.equal(big(u.quoteReserve), usdc);
+    assert.equal(await balance(acct("protocol_lp", usdcPool)), isqrt(tao * usdc) - BigInt(1000));
   });
 
   it("the fee can only be changed by tao-governance", async () => {
-    const [fake] = PublicKey.findProgramAddressSync([Buffer.from("governance_authority")], amm.programId);
     await expectAnchorError(
       () => amm.methods.setFee(20).accounts({ governanceAuthority: stranger.publicKey, config }).signers([stranger]).rpc(),
       "ConstraintSeeds"
     );
-    assert.ok(fake); // (a PDA of any other program can't sign here either)
     assert.equal((await amm.account.ammConfig.fetch(config, "processed")).feeBps, 30);
   });
 
   it("time-weighted price: the accumulator grows by price x seconds (decision EE)", async () => {
     const p0 = await fetchPool(usdcPool);
     await new Promise((r) => setTimeout(r, 2500));
-    // Any trade updates it; buy a little TAO with USDC.
-    const tr = await tokenAccount(usdcMint, trader.publicKey);
-    await mintTo(usdcMint, tr, BigInt(100) * USDC);
-    const trTao = await tokenAccount(taoMint, trader.publicKey);
-    await swap(usdcPool, trader, BigInt(10) * USDC, BigInt(1), false, tr, trTao);
+    await mintTo(usdcMint, acc.stUsdc, BigInt(100) * USDC);
+    await swap(usdcPool, stranger, BigInt(1) * USDC, BigInt(1), false, acc.stUsdc, acc.stTao);
     const p1 = await fetchPool(usdcPool);
     const dt = big(p1.lastUpdate) - big(p0.lastUpdate);
     assert.isTrue(dt >= BigInt(2), `elapsed ${dt}s`);
     const price = (big(p0.quoteReserve) * Q64) / big(p0.taoReserve);
     assert.equal((big(p1.priceCumulativeQ64) - big(p0.priceCumulativeQ64) + U128) % U128, (price * dt) % U128);
-    // Average over the gap = the pool's price then: $0.15 per TAO (0.15 micro-USDC per unit).
-    const avg = Number((big(p1.priceCumulativeQ64) - big(p0.priceCumulativeQ64)) / dt) / Number(Q64);
-    assert.approximately(avg * 1e3, 0.15, 1e-9); // quote units per TAO unit x 1000 = USDC per TAO
   });
 
   it("backing per TAO: treasury reserves + the SOL/USDC side of protocol LP, over TAO supply (decision V)", async () => {
-    const tpda = (s: string) => PublicKey.findProgramAddressSync([Buffer.from(s)], treasuryProgramId)[0];
     const q = await amm.methods.quoteBacking().accounts({
-      config,
-      solPool,
-      usdcPool,
+      config, solPool, usdcPool,
       solProtocolLp: acct("protocol_lp", solPool),
       usdcProtocolLp: acct("protocol_lp", usdcPool),
-      treasurySolReserve: tpda("sol_reserve"),
-      treasuryUsdcReserve: tpda("usdc_reserve"),
+      treasurySolReserve: tpda(Buffer.from("sol_reserve")),
+      treasuryUsdcReserve: tpda(Buffer.from("usdc_reserve")),
       taoMint,
     }).view();
 
@@ -385,11 +390,12 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     const pSol = (big(sp.quoteReserve) * (await balance(acct("protocol_lp", solPool)))) / big(sp.lpSupply);
     const pUsdc = (big(up.quoteReserve) * (await balance(acct("protocol_lp", usdcPool)))) / big(up.lpSupply);
     const solPrice = (big(up.quoteReserve) * big(sp.taoReserve) * ONE) / (big(up.taoReserve) * big(sp.quoteReserve));
-    const reserveSol = BigInt(await conn.getBalance(tpda("sol_reserve"), "processed")) - BigInt(await conn.getMinimumBalanceForRentExemption(0));
-    const reserveUsdc = await balance(tpda("usdc_reserve"));
+    const reserveSol = await balance(tpda(Buffer.from("sol_reserve")));
+    const reserveUsdc = await balance(tpda(Buffer.from("usdc_reserve")));
     const total = pUsdc + reserveUsdc + ((pSol + reserveSol) * solPrice) / ONE;
     const supply = BigInt((await conn.getTokenSupply(taoMint, "processed")).value.amount);
 
+    assert.isTrue(reserveSol > BigInt(0), "the treasury's share of collected fees is in the SOL reserve");
     assert.equal(big(q.protocolLpSol), pSol);
     assert.equal(big(q.protocolLpUsdc), pUsdc);
     assert.equal(big(q.reserveSol), reserveSol);
@@ -397,7 +403,6 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal(big(q.totalValueMicroUsdc), total);
     assert.equal(big(q.taoSupply), supply);
     assert.equal(big(q.backingMicroUsdcPerTao), (total * ONE) / supply);
-    // SOL near $150 (the pools' implied price after the trades above).
     assert.approximately(Number(solPrice) / 1e6, 150, 5);
     console.log(`      SOL $${(Number(solPrice) / 1e6).toFixed(2)}; backing $${(Number(q.backingMicroUsdcPerTao) / 1e6).toFixed(6)} per TAO`);
   });

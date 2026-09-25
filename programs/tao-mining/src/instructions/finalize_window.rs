@@ -6,7 +6,7 @@ use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::rewards::{reward_for_character, split_reward, treasury_allocation};
 use crate::state::{MiningWindow, ProtocolConfig, WindowStatus};
-use crate::token::{mint_tao, revoke_mint_authority, MINT_AUTHORITY_SEED};
+use crate::token::{mint_tao, notify_settlement, revoke_mint_authority, MINT_AUTHORITY_SEED, TREASURY_NOTIFIER_SEED};
 
 /// Locks in a closed window's rewards (ARCHITECTURE.md §1.6), once the 10-minute fact
 /// reporting grace period and a resolution margin have passed. Keeper-triggered.
@@ -50,6 +50,14 @@ pub struct FinalizeWindow<'info> {
     pub mint_authority: UncheckedAccount<'info>,
 
     pub token_program: Program<'info, Token>,
+
+    /// CHECK: tao-treasury's record; validated by tao-treasury (settlement notice).
+    #[account(mut)]
+    pub treasury: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs settlement notices.
+    #[account(seeds = [TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
 }
 
 pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
@@ -111,6 +119,12 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
             msg!("All 5,288 windows settled - TAO mint authority destroyed");
         }
         msg!("Window {} had no participants: full reward to treasury", window.window_index);
+        notify_settlement(
+            &accounts.treasury_program.to_account_info(),
+            &accounts.treasury.to_account_info(),
+            &accounts.treasury_notifier.to_account_info(),
+            ctx.bumps.treasury_notifier,
+        )?;
     } else {
         window.status = WindowStatus::Finalized;
         window.lottery_target_slot = clock
