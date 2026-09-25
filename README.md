@@ -34,4 +34,11 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - There is **no instruction that moves anything out**. The ways out come later as coded rules: reserves only at a sunset, and waiting TAO only into the pools.
 - `tao-mining` publishes running totals of the waiting-room TAO by source (the 10% allocation, unmatured, unclaimed pools, rounding dust). The test proves they add up to its balance exactly.
 
-**17 passing overall.**
+**4b done:** `tao-amm`, the protocol's own TAO/SOL and TAO/USDC pools (ARCHITECTURE.md §1.13).
+- Constant-product swaps with a 0.30% fee, bounded 0.10–0.50%; only governance can change it.
+- A pool opens only with the protocol's first deposit, which sets its price.
+- Anyone can add liquidity and keeps all the fees their liquidity earns. The protocol's operations cut (40% of what protocol-owned liquidity earns) is cashed out of the protocol's own LP position only.
+- Every swap and withdrawal has a minimum-out.
+- Each pool keeps a time-weighted price, and a read-only quote gives the backing per TAO.
+
+**26 passing overall.**

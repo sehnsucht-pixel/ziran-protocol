@@ -278,6 +278,46 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 
 `TAO-User-Guide-v2.md` previously said "Programs are deployed immutably… No admin keys or upgrade authority", which contradicts this decision. It was corrected in 4a.
 
+### 1.13 AMM (`tao-amm`, step 4b)
+
+**Step 4b decisions (dev, 2026-09-24 — all as recommended):**
+- **Y. Two independent pools**, TAO/SOL and TAO/USDC. Each swap uses the pool the trader picks, and arbitrage keeps the two prices aligned. *Bends the spec:* the Technical Architecture doc's `sync_pool_prices` rewrites both pools' reserves to an average, which would move value between LPs, so it isn't built.
+- **Z. One fee for both pools**, default 0.30%, bounded **0.10%–0.50%** in code (§1.4). Only `tao-governance` can change it (4d).
+- **AA. Fair fee model:** anyone who adds liquidity keeps all of the fees their liquidity earns. Of the fees earned by protocol-owned liquidity, 60% stays in the pool and 40% goes to operations: treasury reserve 50%, indexers 40%, keepers 10% (§1.9 H).
+- **BB. Fees are paid in the token the trader puts in.** The operations share of SOL/USDC fees is owed to the protocol. TAO paid as fees stays in the pool during Genesis (4e decides the Eternal Journey burn).
+- **CC. Standard LP tokens per pool.** Anyone can add or remove liquidity at the pool's ratio. The protocol's position is LP tokens.
+- **DD. Minimum-out on every swap and withdrawal**, and no cap on trade size.
+- **EE. Time-weighted price** for anything the protocol decides with a price, such as operator stake; spot price is for display only.
+- **FF. The protocol's first deposit sets each pool's starting price and opens it.** Until then nobody else can add liquidity or trade.
+
+**Implemented (step 4b, 2026-09-24):**
+- **Instructions:** `initialize` (records the TAO mint and a 0.30% fee), `create_pool`, `add_protocol_liquidity`, `add_liquidity`, `remove_liquidity`, `swap`, `collect_protocol_fees`, `set_fee`, and `quote_backing` (read-only).
+- **Pools** (PDA `[b"pool", quote_mint]`):
+  - Each pool is the authority of its TAO and quote vaults, its LP mint (9 decimals), the protocol's LP account and two operations-fee vaults.
+  - Reserves are the pool's own accounting, with fees included. Tokens sent straight to a vault are not reserves.
+  - Swaps are constant product. The whole input, fee included, goes into the pool, so `k` only grows. The fee is rounded up, the output rounded down.
+- **How the operations cut is taken without touching outside LPs** (decision AA; Claude's design):
+  - Every SOL/USDC-in swap adds `40% × fee × protocol LP ÷ all LP` to a running debt, `ops_owed_quote`.
+  - Permissionless `collect_protocol_fees` pays that debt by cashing in just enough of the **protocol's own** LP units: a proportional withdrawal, which leaves every other LP unit's share of the pool unchanged (unit- and integration-tested).
+  - The payout lands in the pool's fee vaults, half in the quote token and half in TAO.
+- **Protocol depositor:** only `tao-treasury`'s `authority` PDA may call `add_protocol_liquidity`; its pairing arrives in 4c. The first deposit opens the pool (`sqrt(TAO × quote)` LP). Later deposits go in at the pool's ratio, and the remainder stays with the depositor.
+- **Time-weighted price:** each pool keeps `price_cumulative_q64`, a running total of price × seconds updated before every reserve change. The average over any stretch of time is the difference between two readings divided by the seconds between them.
+- **`quote_backing`** (read-only, decision V): backing per TAO in micro-USDC, from the pools' spot prices.
+  - Counted: the treasury's SOL reserve (minus its rent floor) and USDC reserve, plus the SOL/USDC side of the protocol's LP positions.
+  - SOL is priced through TAO: USDC-per-TAO ÷ SOL-per-TAO.
+  - Divided by TAO supply. TAO held anywhere is not counted as backing.
+- **Claude's calls (flagged 2026-09-24):**
+  - **SOL is held as wrapped SOL**, so both pools run identical code. Wallet software wraps and unwraps SOL within the same transaction, which is standard practice.
+  - **1,000 LP units are locked forever at each first deposit**, so a pool can never be emptied back to zero (the standard defence against first-depositor rounding tricks).
+  - **The protocol's LP tokens sit in an account the pool itself controls, not in `tao-treasury`** (bends CC slightly). Burning units to pay operations needs the owner's signature, and `tao-treasury` has no instructions. No instruction withdraws the position; it counts as a treasury asset, and 4d's sunset releases it.
+  - **The fee vaults are stand-ins until 4c**, the same pattern as the liquidity vault. They're excluded from backing until 4c routes them.
+- **Test build only** (`test-timing`, never deployed): any 9-decimal mint stands in for TAO, any 6-decimal mint for USDC, and a test key for the treasury's authority. That key is derived in `tests/tao-pools.ts` from a published phrase, so it is public on purpose; no key file is committed, per the repo's never-commit-keys rule. Production builds pin the real TAO mint (`tao-mining`'s `[b"tao_mint"]`), real USDC, and the treasury authority.
+- **Bug found and fixed while testing:** once the fees owed got down to a fraction of one lamport, `collect_protocol_fees` still burned a few protocol LP units while settling nothing, so it could be called over and over. The settled amount now rounds up (still never more than owed), so every successful call shrinks the debt and repeated calls stop. A regression unit test covers it.
+
+**Open for 4c (flagged 2026-09-24):**
+- **The operations cut arrives half in TAO**, because it's a proportional withdrawal, which is what keeps outside LPs whole. 4c must decide whether to sell that TAO half for SOL/USDC so operators and the reserve get the full value, or re-pair it into the pools. Re-pairing leaves operations with only half the value.
+- **The emergency pause doesn't cover the AMM.** Keepers' 2/3 pause stops mining and blessing, but trading and LP withdrawals continue. Freezing withdrawals would trap users' funds; pausing swaps is a separate choice.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -356,7 +396,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13).
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -395,6 +435,7 @@ Three-tier ladder:
 - [x] Settlement & TAO token (step 2d): mint with on-chain 100M cap, `finalize_window`, `draw_lottery`, automatic `distribute_reward` — 2026-09-22. **Step 2 complete; awaiting sign-off.**
 - [x] **Fact rent reclamation** (found and fixed 2026-09-22): `MiningFact` records its `rent_payer`; permissionless `close_fact` closes any fact once its window is settled and refunds the ~0.0043 SOL rent to that payer. Keepers are meant to crank it after payouts, like `distribute_reward`.
 - [x] **Build-list:** the TAO waiting room (formerly the temporary treasury TAO account) now belongs to `tao-treasury` (step 4a, 2026-09-23, §1.11).
+- [ ] **Build-list (4c):** route the AMM's operations-fee vaults (treasury reserve 50% / indexers 40% / keepers 10%; the TAO half per the open item in §1.13), and drive `add_protocol_liquidity` from `tao-treasury`'s pairing.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

@@ -277,6 +277,8 @@ class UnifiedLiquidityAMM:
 
 ### Pool Bootstrapping
 
+> **As decided (ARCHITECTURE.md §1.11, dev 2026-09-23):** the "20% of treasury TAO" below is superseded. At each window's settlement, **all** the TAO waiting in the treasury is paired with whatever blessing and acceleration SOL came in (40% of it converted to USDC). The protocol's first deposit sets each pool's starting price.
+
 ```python
 def bootstrap_amm_pools():
     """Initialize AMM pools with accumulated SOL and treasury TAO"""
@@ -384,6 +386,8 @@ def get_price_usd(self) -> float:
 ```
 
 ### Cross-Pool Arbitrage
+
+> **As built (ARCHITECTURE.md §1.13, decision Y):** the pools are independent. The protocol does not rewrite reserves to an average price, as the sketch below does, because that would move value between LPs. Ordinary arbitrage trades keep the two pools' prices aligned.
 
 ```python
 def sync_pool_prices(self):
