@@ -57,4 +57,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - Only operators who operated that day are paid, in proportion to the 3-hour periods they were present, as long as they're active and above their 7-day uptime.
 - A crank runs the roll call and the payouts automatically, with no claiming.
 
-**30 passing overall** (about 6 minutes: the payout test lives through a real, test-length day).
+**4c-ii-b done** (ARCHITECTURE.md §1.17). **Step 4c complete.**
+- Operator stake now grows with the protocol: max(floor, min(cap, assets × rate ÷ SOL price)), priced with Pyth's averaged SOL/USD price and refreshed daily. Keepers pay 0.5–2.5 SOL, indexers 1–5 SOL.
+- An operator that falls short keeps working, but after 14 days it earns nothing until it tops up. It's never slashed.
+- The keepers' emergency pause now also stops trading and new liquidity; withdrawals always keep working.
+
+**31 passing overall** (about 7 minutes).

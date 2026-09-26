@@ -18,6 +18,22 @@ declare_id!("EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a");
 /// Minimum indexer stake: 1.0 SOL (ARCHITECTURE.md §1.9).
 pub const INDEXER_STAKE_FLOOR_LAMPORTS: u64 = 1_000_000_000;
 
+/// Stake cap: the variable requirement never exceeds 5.0 SOL (ARCHITECTURE.md
+/// §1.9; the requirement itself is pushed by tao-treasury, step 4c-ii-b).
+pub const INDEXER_STAKE_CAP_LAMPORTS: u64 = 5_000_000_000;
+
+/// Grace period for an operator whose stake falls below the requirement: 14 days,
+/// then no fee pay until topped up (never slashed - decision LLL/PPP).
+#[cfg(not(feature = "test-timing"))]
+pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const STAKE_GRACE_SECS: i64 = 10;
+
+/// tao-treasury's program ID and authority seed: only its authority PDA may set the
+/// stake requirement (step 4c-ii-b). A constant, since tao-treasury depends on this crate.
+pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
+pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
+
 /// Unstake cooldown: 7 days (56 windows).
 #[cfg(not(feature = "test-timing"))]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60;
@@ -80,6 +96,7 @@ pub mod tao_indexer {
         let registry = &mut ctx.accounts.registry;
         registry.active_count = 0;
         registry.total_staked_lamports = 0;
+        registry.required_stake_lamports = INDEXER_STAKE_FLOOR_LAMPORTS;
         registry.bump = ctx.bumps.registry;
         Ok(())
     }
@@ -89,6 +106,11 @@ pub mod tao_indexer {
         require!(
             stake_lamports >= INDEXER_STAKE_FLOOR_LAMPORTS,
             IndexerError::StakeBelowFloor
+        );
+        // The current requirement (floor, or more as protocol assets grow - 4c-ii-b).
+        require!(
+            stake_lamports >= ctx.accounts.registry.required_stake_lamports,
+            IndexerError::StakeBelowRequirement
         );
         system_program::transfer(
             CpiContext::new(
@@ -110,6 +132,7 @@ pub mod tao_indexer {
         operator.unstake_unlocks_at = 0;
         operator.registered_period = period_of(now);
         operator.presence_bits = 0;
+        operator.underfunded_since = 0;
         operator.last_heartbeat_period = period_of(now);
         operator.bump = ctx.bumps.operator;
 
@@ -139,13 +162,44 @@ pub mod tao_indexer {
             ),
             lamports,
         )?;
+        let required = ctx.accounts.registry.required_stake_lamports;
         let operator = &mut ctx.accounts.operator;
         operator.stake_lamports = operator.stake_lamports.checked_add(lamports).ok_or(IndexerError::Overflow)?;
+        if operator.stake_lamports >= required {
+            operator.underfunded_since = 0; // topped up: grace mark cleared
+        }
         let registry = &mut ctx.accounts.registry;
         registry.total_staked_lamports = registry
             .total_staked_lamports
             .checked_add(lamports)
             .ok_or(IndexerError::Overflow)?;
+        Ok(())
+    }
+
+    /// Step 4c-ii-b: sets the stake requirement, between the floor and the cap. Only
+    /// tao-treasury's authority PDA can sign this (its permissionless crank computes
+    /// the requirement from protocol assets and Pyth's averaged SOL price).
+    pub fn set_required_stake(ctx: Context<SetRequiredStake>, lamports: u64) -> Result<()> {
+        let r = lamports.clamp(INDEXER_STAKE_FLOOR_LAMPORTS, INDEXER_STAKE_CAP_LAMPORTS);
+        ctx.accounts.registry.required_stake_lamports = r;
+        msg!("Indexer stake requirement: {} lamports", r);
+        Ok(())
+    }
+
+    /// Permissionless crank (decision PPP): marks an active indexer whose stake is
+    /// below the requirement - its 14-day grace starts now - or clears the mark once
+    /// it's back above. After the grace it earns no fee pay until topped up; it is
+    /// never slashed for this.
+    pub fn check_stake(ctx: Context<CheckStake>) -> Result<()> {
+        let required = ctx.accounts.registry.required_stake_lamports;
+        let now = Clock::get()?.unix_timestamp;
+        let operator = &mut ctx.accounts.operator;
+        if operator.stake_lamports >= required {
+            operator.underfunded_since = 0;
+        } else if operator.underfunded_since == 0 {
+            operator.underfunded_since = now;
+            msg!("Indexer {} below the stake requirement; grace until {}", operator.authority, now + STAKE_GRACE_SECS);
+        }
         Ok(())
     }
 
@@ -202,6 +256,9 @@ pub struct IndexerRegistry {
     pub active_count: u32,
     /// Total SOL staked by all indexers not yet withdrawn (lamports).
     pub total_staked_lamports: u64,
+    /// Current stake requirement: the floor, or more as protocol assets grow (set by
+    /// tao-treasury, step 4c-ii-b), never above the cap.
+    pub required_stake_lamports: u64,
     pub bump: u8,
 }
 
@@ -228,10 +285,18 @@ pub struct IndexerOperator {
     pub registered_period: i64,
     pub presence_bits: u64,
     pub last_heartbeat_period: i64,
+    /// When the stake was first found below the requirement (0 = it isn't). After
+    /// STAKE_GRACE_SECS, no fee pay until topped up (step 4c-ii-b).
+    pub underfunded_since: i64,
     pub bump: u8,
 }
 
 impl IndexerOperator {
+    /// Whether the stake grace period has run out as of `at` (decision PPP).
+    pub fn grace_expired(&self, at: i64) -> bool {
+        self.underfunded_since > 0 && at >= self.underfunded_since.saturating_add(STAKE_GRACE_SECS)
+    }
+
     /// Whether this operator may act as an indexer right now.
     pub fn is_active(&self) -> bool {
         self.status == IndexerStatus::Active && self.stake_lamports >= INDEXER_STAKE_FLOOR_LAMPORTS
@@ -323,6 +388,23 @@ pub struct Withdraw<'info> {
     pub operator: Account<'info, IndexerOperator>,
 }
 
+#[derive(Accounts)]
+pub struct SetRequiredStake<'info> {
+    /// tao-treasury's authority PDA - nobody else can produce this signature.
+    #[account(seeds = [TREASURY_AUTHORITY_SEED], bump, seeds::program = TAO_TREASURY_ID)]
+    pub treasury_authority: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, IndexerRegistry>,
+}
+
+#[derive(Accounts)]
+pub struct CheckStake<'info> {
+    #[account(seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, IndexerRegistry>,
+    #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
+    pub operator: Account<'info, IndexerOperator>,
+}
+
 #[error_code]
 pub enum IndexerError {
     #[msg("Stake is below the indexer floor (1.0 SOL).")]
@@ -335,6 +417,8 @@ pub enum IndexerError {
     CooldownActive,
     #[msg("Arithmetic overflow.")]
     Overflow,
+    #[msg("Stake is below the current requirement.")]
+    StakeBelowRequirement,
 }
 
 #[cfg(all(test, not(feature = "test-timing")))]

@@ -31,6 +31,18 @@ declare_id!("GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk");
 /// Minimum keeper stake: 0.5 SOL (ARCHITECTURE.md §1.9).
 pub const KEEPER_STAKE_FLOOR_LAMPORTS: u64 = 500_000_000;
 
+/// Stake cap: the variable requirement never exceeds 2.5 SOL (ARCHITECTURE.md
+/// §1.9; the requirement itself is pushed by tao-treasury, step 4c-ii-b).
+pub const KEEPER_STAKE_CAP_LAMPORTS: u64 = 2_500_000_000;
+
+/// Grace period for an operator whose stake falls below the requirement: 14 days,
+/// then no fee pay until topped up (never slashed - decision LLL/PPP).
+#[cfg(not(feature = "test-timing"))]
+pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const STAKE_GRACE_SECS: i64 = 10;
+pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
+
 /// Most keepers the list can hold (dev, 2026-09-22).
 pub const MAX_LISTED_KEEPERS: u32 = 1_000;
 
@@ -137,6 +149,7 @@ pub mod tao_keeper {
         let registry = &mut ctx.accounts.registry;
         registry.active_count = 0;
         registry.total_staked_lamports = 0;
+        registry.required_stake_lamports = KEEPER_STAKE_FLOOR_LAMPORTS;
         registry.bump = ctx.bumps.registry;
         let list = &mut ctx.accounts.keeper_list;
         list.count = 0;
@@ -150,6 +163,11 @@ pub mod tao_keeper {
         require!(
             stake_lamports >= KEEPER_STAKE_FLOOR_LAMPORTS,
             KeeperError::StakeBelowFloor
+        );
+        // The current requirement (floor, or more as protocol assets grow - 4c-ii-b).
+        require!(
+            stake_lamports >= ctx.accounts.registry.required_stake_lamports,
+            KeeperError::StakeBelowRequirement
         );
         let count = ctx.accounts.keeper_list.count;
         require!(count < MAX_LISTED_KEEPERS, KeeperError::KeeperListFull);
@@ -199,6 +217,7 @@ pub mod tao_keeper {
         operator.list_index = count;
         operator.registered_period = period_of(now);
         operator.presence_bits = 0;
+        operator.underfunded_since = 0;
         operator.last_heartbeat_period = period_of(now);
         operator.bump = ctx.bumps.operator;
 
@@ -228,13 +247,44 @@ pub mod tao_keeper {
             ),
             lamports,
         )?;
+        let required = ctx.accounts.registry.required_stake_lamports;
         let operator = &mut ctx.accounts.operator;
         operator.stake_lamports = operator.stake_lamports.checked_add(lamports).ok_or(KeeperError::Overflow)?;
+        if operator.stake_lamports >= required {
+            operator.underfunded_since = 0; // topped up: grace mark cleared
+        }
         let registry = &mut ctx.accounts.registry;
         registry.total_staked_lamports = registry
             .total_staked_lamports
             .checked_add(lamports)
             .ok_or(KeeperError::Overflow)?;
+        Ok(())
+    }
+
+    /// Step 4c-ii-b: sets the stake requirement, between the floor and the cap. Only
+    /// tao-treasury's authority PDA can sign this (its permissionless crank computes
+    /// the requirement from protocol assets and Pyth's averaged SOL price).
+    pub fn set_required_stake(ctx: Context<SetRequiredStake>, lamports: u64) -> Result<()> {
+        let r = lamports.clamp(KEEPER_STAKE_FLOOR_LAMPORTS, KEEPER_STAKE_CAP_LAMPORTS);
+        ctx.accounts.registry.required_stake_lamports = r;
+        msg!("Keeper stake requirement: {} lamports", r);
+        Ok(())
+    }
+
+    /// Permissionless crank (decision PPP): marks an active keeper whose stake is
+    /// below the requirement - its 14-day grace starts now - or clears the mark once
+    /// it's back above. After the grace it earns no fee pay until topped up; it is
+    /// never slashed for this.
+    pub fn check_stake(ctx: Context<CheckStake>) -> Result<()> {
+        let required = ctx.accounts.registry.required_stake_lamports;
+        let now = Clock::get()?.unix_timestamp;
+        let operator = &mut ctx.accounts.operator;
+        if operator.stake_lamports >= required {
+            operator.underfunded_since = 0;
+        } else if operator.underfunded_since == 0 {
+            operator.underfunded_since = now;
+            msg!("Keeper {} below the stake requirement; grace until {}", operator.authority, now + STAKE_GRACE_SECS);
+        }
         Ok(())
     }
 
@@ -362,6 +412,9 @@ pub struct KeeperRegistry {
     pub active_count: u32,
     /// Total SOL staked by all keepers not yet withdrawn (lamports).
     pub total_staked_lamports: u64,
+    /// Current stake requirement: the floor, or more as protocol assets grow (set by
+    /// tao-treasury, step 4c-ii-b), never above the cap.
+    pub required_stake_lamports: u64,
     pub bump: u8,
 }
 
@@ -401,10 +454,18 @@ pub struct KeeperOperator {
     pub registered_period: i64,
     pub presence_bits: u64,
     pub last_heartbeat_period: i64,
+    /// When the stake was first found below the requirement (0 = it isn't). After
+    /// STAKE_GRACE_SECS, no fee pay until topped up (step 4c-ii-b).
+    pub underfunded_since: i64,
     pub bump: u8,
 }
 
 impl KeeperOperator {
+    /// Whether the stake grace period has run out as of `at` (decision PPP).
+    pub fn grace_expired(&self, at: i64) -> bool {
+        self.underfunded_since > 0 && at >= self.underfunded_since.saturating_add(STAKE_GRACE_SECS)
+    }
+
     /// Whether this operator may act as a keeper right now.
     pub fn is_active(&self) -> bool {
         self.status == KeeperStatus::Active && self.stake_lamports >= KEEPER_STAKE_FLOOR_LAMPORTS
@@ -542,6 +603,23 @@ pub struct Withdraw<'info> {
     pub operator: Account<'info, KeeperOperator>,
 }
 
+#[derive(Accounts)]
+pub struct SetRequiredStake<'info> {
+    /// tao-treasury's authority PDA - nobody else can produce this signature.
+    #[account(seeds = [TREASURY_AUTHORITY_SEED], bump, seeds::program = TAO_TREASURY_ID)]
+    pub treasury_authority: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, KeeperRegistry>,
+}
+
+#[derive(Accounts)]
+pub struct CheckStake<'info> {
+    #[account(seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, KeeperRegistry>,
+    #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
+    pub operator: Account<'info, KeeperOperator>,
+}
+
 #[error_code]
 pub enum KeeperError {
     #[msg("Stake is below the keeper floor (0.5 SOL).")]
@@ -554,6 +632,8 @@ pub enum KeeperError {
     CooldownActive,
     #[msg("Arithmetic overflow.")]
     Overflow,
+    #[msg("Stake is below the current requirement.")]
+    StakeBelowRequirement,
     #[msg("The keeper list is full (1,000 keepers).")]
     KeeperListFull,
     #[msg("Pass the KeeperOperator of the keeper currently last in the list.")]
@@ -569,6 +649,29 @@ mod tests {
     use super::*;
 
     const P: i64 = 1_000; // an arbitrary period number
+
+    #[test]
+    fn stake_grace_lasts_14_days() {
+        let mut op = KeeperOperator {
+            authority: Pubkey::default(),
+            stake_lamports: KEEPER_STAKE_FLOOR_LAMPORTS,
+            status: KeeperStatus::Active,
+            registered_at: 0,
+            unstake_unlocks_at: 0,
+            list_index: 0,
+            registered_period: 0,
+            presence_bits: 0,
+            last_heartbeat_period: 0,
+            underfunded_since: 0,
+            bump: 0,
+        };
+        assert!(!op.grace_expired(i64::MAX / 2), "never marked: no grace to expire");
+        op.underfunded_since = 1_000_000;
+        assert_eq!(STAKE_GRACE_SECS, 14 * 24 * 60 * 60);
+        assert!(!op.grace_expired(1_000_000 + STAKE_GRACE_SECS - 1));
+        assert!(op.grace_expired(1_000_000 + STAKE_GRACE_SECS));
+        assert!(KEEPER_STAKE_CAP_LAMPORTS == 2_500_000_000 && KEEPER_STAKE_FLOOR_LAMPORTS == 500_000_000);
+    }
 
     #[test]
     fn heartbeat_bitmap_shifts_by_elapsed_periods() {

@@ -51,6 +51,9 @@ pub const LP_MINT_SEED: &[u8] = b"lp_mint";
 pub const PROTOCOL_LP_SEED: &[u8] = b"protocol_lp";
 /// tao-governance's signer PDA (step 4d) - the only key that can change the fee.
 pub const GOVERNANCE_AUTHORITY_SEED: &[u8] = b"governance_authority";
+/// tao-mining's PDA that relays the keepers' emergency pause to the AMM (step
+/// 4c-ii-b, decision MMM/QQQ).
+pub const MINING_AMM_PAUSER_SEED: &[u8] = b"amm_pauser";
 /// tao-treasury's authority PDA - the protocol's depositor (step 4c pairing).
 pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
 pub const TREASURY_SOL_RESERVE_SEED: &[u8] = b"sol_reserve";
@@ -76,6 +79,7 @@ pub mod tao_amm {
         let c = &mut ctx.accounts.config;
         c.tao_mint = mint.key();
         c.fee_bps = DEFAULT_FEE_BPS;
+        c.paused = false;
         c.bump = ctx.bumps.config;
         Ok(())
     }
@@ -115,6 +119,7 @@ pub mod tao_amm {
     ///   owes no operations share. Rounding dust stays with the depositor.
     pub fn add_protocol_liquidity(ctx: Context<AddProtocolLiquidity>, tao_amount: u64, quote_amount: u64, min_lp: u64) -> Result<()> {
         require_protocol_depositor(&ctx.accounts.depositor.key())?;
+        require!(!ctx.accounts.config.paused, AmmError::Paused);
         let now = Clock::get()?.unix_timestamp;
         let fee_bps = ctx.accounts.config.fee_bps;
         let pool = &mut ctx.accounts.pool;
@@ -154,6 +159,7 @@ pub mod tao_amm {
     /// LP units, paying at most `max_tao` / `max_quote` (rounded up in the pool's
     /// favour). They keep 100% of the fees their liquidity earns.
     pub fn add_liquidity(ctx: Context<AddLiquidity>, lp_amount: u64, max_tao: u64, max_quote: u64) -> Result<()> {
+        require!(!ctx.accounts.config.paused, AmmError::Paused);
         let now = Clock::get()?.unix_timestamp;
         let pool = &mut ctx.accounts.pool;
         require!(pool.open, AmmError::PoolNotOpen);
@@ -205,6 +211,7 @@ pub mod tao_amm {
     /// TAO for the quote token; false buys TAO.
     pub fn swap(ctx: Context<Swap>, amount_in: u64, min_out: u64, tao_in: bool) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
+        require!(!ctx.accounts.config.paused, AmmError::Paused);
         let fee_bps = ctx.accounts.config.fee_bps;
         let protocol_lp = ctx.accounts.protocol_lp.amount;
         let pool = &mut ctx.accounts.pool;
@@ -277,6 +284,15 @@ pub mod tao_amm {
         pay_out(&a.token_program, &a.tao_vault, &a.indexer_pool_tao, &a.pool, ti)?;
         pay_out(&a.token_program, &a.tao_vault, &a.keeper_pool_tao, &a.pool, tk)?;
         msg!("Protocol fees collected: {} LP -> {} quote + {} TAO units (settled {})", burn, q, t, settled);
+        Ok(())
+    }
+
+    /// The keepers' emergency pause, relayed by tao-mining (step 4c-ii-b, decisions
+    /// MMM/QQQ). While paused: no swaps, no new liquidity (outside or protocol). LP
+    /// withdrawals and fee collection always keep working, so no funds are trapped.
+    pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
+        ctx.accounts.config.paused = paused;
+        msg!("AMM {}", if paused { "PAUSED" } else { "resumed" });
         Ok(())
     }
 
@@ -450,6 +466,8 @@ pub struct AmmConfig {
     pub tao_mint: Pubkey,
     /// Swap fee for both pools, in basis points (30 = 0.30%), 10..=50.
     pub fee_bps: u16,
+    /// The keepers' emergency pause, relayed by tao-mining (step 4c-ii-b).
+    pub paused: bool,
     pub bump: u8,
 }
 
@@ -568,6 +586,8 @@ pub struct AddProtocolLiquidity<'info> {
 #[derive(Accounts)]
 pub struct AddLiquidity<'info> {
     pub user: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, AmmConfig>>,
     #[account(mut, seeds = [POOL_SEED, pool.quote_mint.as_ref()], bump = pool.bump)]
     pub pool: Box<Account<'info, Pool>>,
     #[account(mut, address = pool.tao_vault)]
@@ -661,6 +681,16 @@ pub struct CollectProtocolFees<'info> {
 }
 
 #[derive(Accounts)]
+pub struct SetPaused<'info> {
+    /// tao-mining's pauser PDA - only tao-mining can produce this signature, and only
+    /// when the keepers' 2/3 pause (or resume) takes effect.
+    #[account(seeds = [MINING_AMM_PAUSER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub pauser: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, AmmConfig>>,
+}
+
+#[derive(Accounts)]
 pub struct SetFee<'info> {
     /// tao-governance's signer PDA - nobody else can produce this signature.
     #[account(seeds = [GOVERNANCE_AUTHORITY_SEED], bump, seeds::program = TAO_GOVERNANCE_ID)]
@@ -708,6 +738,8 @@ pub enum AmmError {
     NothingToCollect,
     #[msg("Math overflow")]
     MathOverflow,
+    #[msg("The protocol is paused (keepers' emergency pause)")]
+    Paused,
 }
 
 #[cfg(test)]

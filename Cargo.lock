@@ -2817,6 +2817,7 @@ dependencies = [
  "anchor-spl",
  "solana-sha256-hasher",
  "solana-sysvar",
+ "tao-amm",
  "tao-indexer",
  "tao-keeper",
  "tao-treasury",

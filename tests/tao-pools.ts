@@ -158,7 +158,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     }).signers([who]).rpc();
   const addLiquidity = (pool: PublicKey, who: Keypair, lp: bigint, maxTao: bigint, maxQuote: bigint, t: PublicKey, q: PublicKey, l: PublicKey) =>
     amm.methods.addLiquidity(bn(lp), bn(maxTao), bn(maxQuote)).accounts({
-      user: who.publicKey, ...poolAccounts(pool), userTao: t, userQuote: q, userLp: l, tokenProgram: TOKEN_PROGRAM_ID,
+      user: who.publicKey, config, ...poolAccounts(pool), userTao: t, userQuote: q, userLp: l, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([who]).rpc();
   const removeLiquidity = (pool: PublicKey, who: Keypair, lp: bigint, l: PublicKey, t: PublicKey, q: PublicKey) =>
     amm.methods.removeLiquidity(bn(lp), bn(0), bn(0)).accounts({
@@ -359,7 +359,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
 
     const begin = (amount: bigint, pyth = PYTH_SOL_USD) => treasuryProgram.methods.beginUsdcConversion(bn(amount)).accounts({
       converter: conv.publicKey, treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")),
-      usdcQueueSol: queueSol, converterSol: convSol, pythSolUsd: pyth, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, tokenProgram: TOKEN_PROGRAM_ID,
+      usdcQueueSol: queueSol, converterSol: convSol, pythSolUsd: pyth, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, ammConfig: config, tokenProgram: TOKEN_PROGRAM_ID,
     });
     const finish = () => treasuryProgram.methods.finishUsdcConversion().accounts({
       converter: conv.publicKey, treasury: tpda(Buffer.from("treasury")), converterUsdc: convUsdc, usdcQueueUsdc: queueUsdc, tokenProgram: TOKEN_PROGRAM_ID,

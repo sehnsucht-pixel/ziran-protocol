@@ -629,7 +629,7 @@ describe("tao-mining", () => {
     assert.deepEqual(ixs, [
       "begin_usdc_conversion", "close_payout_day", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
       "initialize_pairing_accounts", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
-      "record_settlement", "roll_call",
+      "record_settlement", "refresh_stake_requirements", "roll_call",
     ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
     const stranger = Keypair.generate();
@@ -1363,6 +1363,9 @@ describe("tao-mining", () => {
         keeperRegistry,
         config: configPda,
         signal: PublicKey.findProgramAddressSync([Buffer.from("pause_signal"), k.publicKey.toBuffer()], program.programId)[0],
+        ammConfig,
+        ammPauser: pda("amm_pauser"),
+        ammProgram: amm.programId,
         systemProgram: SystemProgram.programId,
       })
       .signers([k])
@@ -1491,7 +1494,7 @@ describe("tao-mining", () => {
     }
   });
 
-  it("emergency pause: 2/3 of active keepers pause mining and blessing, and resume it", async () => {
+  it("emergency pause: 2/3 of active keepers pause mining, blessing and the AMM, and resume it", async () => {
     // 6 active keepers now: 2/3 is 4 signals.
     const signallers = [keepers[1], keepers[2], extraKeepers[0], extraKeepers[1]];
     await expectAnchorError(() => signal("signalResume", keepers[1]), "NotPaused");
@@ -1518,11 +1521,37 @@ describe("tao-mining", () => {
     );
     await expectAnchorError(() => signal("signalPause", extraKeepers[2]), "ProtocolPaused");
 
+    // Step 4c-ii-b: the pause reached the AMM - no swaps while paused.
+    assert.isTrue((await amm.account.ammConfig.fetch(ammConfig, "processed")).paused);
+    const wsol = Keypair.generate();
+    const initAcct = Buffer.alloc(33);
+    initAcct.writeUInt8(18, 0); // InitializeAccount3
+    newcomer.publicKey.toBuffer().copy(initAcct, 1);
+    await sendAndConfirmTransaction(conn, new Transaction().add(
+      SystemProgram.createAccount({
+        fromPubkey: provider.wallet.publicKey, newAccountPubkey: wsol.publicKey, space: 165, programId: TOKEN_PROGRAM_ID,
+        lamports: (await conn.getMinimumBalanceForRentExemption(165)) + LAMPORTS_PER_SOL / 10,
+      }),
+      new anchor.web3.TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [{ pubkey: wsol.publicKey, isSigner: false, isWritable: true }, { pubkey: NATIVE_MINT, isSigner: false, isWritable: false }],
+        data: initAcct,
+      })
+    ), [(provider.wallet as any).payer, wsol], { commitment: "processed" });
+    const swapSome = () => amm.methods.swap(new BN(10_000_000), new BN(1), false).accounts({
+      user: newcomer.publicKey, config: ammConfig, pool: solPool,
+      taoVault: poolAcct("tao_vault", solPool), quoteVault: poolAcct("quote_vault", solPool), protocolLp: poolAcct("protocol_lp", solPool),
+      userSource: wsol.publicKey, userDestination: treasuryTao, tokenProgram: TOKEN_PROGRAM_ID,
+    }).signers([newcomer]).rpc();
+    await expectAnchorError(swapSome, "Paused");
+
     // Resume: the same 2/3.
     for (const k of signallers) await signal("signalResume", k);
     config = await fetchConfig();
     assert.isFalse(config.paused);
     assert.equal(config.pauseSignals, 0);
+    assert.isFalse((await amm.account.ammConfig.fetch(ammConfig, "processed")).paused, "the resume reached the AMM too");
+    await swapSome(); // trading works again (0.01 SOL of TAO, sent to the waiting room)
 
     // Running again: the same blessing now goes through.
     await bless(newcomer, 2);

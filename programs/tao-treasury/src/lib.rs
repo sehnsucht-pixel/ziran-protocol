@@ -39,6 +39,7 @@ use tao_amm::program::TaoAmm;
 
 pub mod payouts;
 pub mod pyth;
+pub mod stake;
 
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
@@ -276,6 +277,8 @@ pub mod tao_treasury {
     /// included - is undone. Any surplus stays with the caller as their pay.
     pub fn begin_usdc_conversion(ctx: Context<BeginUsdcConversion>, amount: u64) -> Result<()> {
         let a = &ctx.accounts;
+        // Decision QQQ: no conversions while the keepers' emergency pause is on.
+        require!(!a.amm_config.paused, TreasuryError::Paused);
         require!(!a.treasury.conversion_active, TreasuryError::ConversionActive);
         require!(amount > 0 && amount <= a.usdc_queue_sol.amount, TreasuryError::NothingToConvert);
 
@@ -469,10 +472,12 @@ pub mod tao_treasury {
         let end = day_end(day);
         require!(now >= end && now < end + payouts::ROLL_CALL_SECS, TreasuryError::NotRollCall);
         let authority = ctx.accounts.operator_authority.key();
-        let op = operator_state(role, &ctx.accounts.operator.to_account_info(), &authority).ok_or(TreasuryError::NotEligible)?;
+        let op = operator_state(role, &ctx.accounts.operator.to_account_info(), &authority, end).ok_or(TreasuryError::NotEligible)?;
         let (_, last) = payouts::day_periods(day);
         let uptime = payouts::uptime_bps_as_of(op.bits, op.last_period, op.registered_period, last, tao_keeper::UPTIME_PERIODS);
         require!(op.active && uptime >= op.threshold_bps, TreasuryError::NotEligible);
+        // Decision PPP: past its 14-day stake grace (as of the day's end), no pay.
+        require!(!op.grace_expired_at_day_end, TreasuryError::StakeGraceExpired);
         let weight = payouts::periods_present_in_day(op.bits, op.last_period, day);
         require!(weight > 0, TreasuryError::NotPresent);
 
@@ -500,7 +505,7 @@ pub mod tao_treasury {
         require!(now >= day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallNotOver);
         let a = &ctx.accounts;
         let authority = a.entry.authority;
-        let active = operator_state(role, &a.operator.to_account_info(), &authority).map(|o| o.active).unwrap_or(false);
+        let active = operator_state(role, &a.operator.to_account_info(), &authority, now).map(|o| o.active).unwrap_or(false);
         let (w, total) = (a.entry.weight, a.payout_day.total_weight);
         let shares: Vec<u64> = (0..3).map(|i| payouts::share(a.payout_day.available[i], w, total)).collect();
 
@@ -548,6 +553,66 @@ pub mod tao_treasury {
         }
         Ok(())
     }
+
+    /// Step 4c-ii-b (decisions LL, KKK, NNN, OOO), permissionless, at most once per
+    /// payout day: values protocol assets - the SOL/USDC reserves plus the SOL/USDC
+    /// side of the protocol's LP positions - with Pyth's averaged SOL/USD price, and
+    /// pushes the operator stake requirements:
+    ///   required = max(floor, min(cap, assets x rate / SOL price))
+    /// (keepers 0.05%, 0.5-2.5 SOL; indexers 0.10%, 1-5 SOL).
+    pub fn refresh_stake_requirements(ctx: Context<RefreshStakeRequirements>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let today = payouts::day_of_period(tao_keeper::period_of(now));
+        require!(today > ctx.accounts.treasury.last_stake_refresh_day, TreasuryError::AlreadyRefreshed);
+
+        let a = &ctx.accounts;
+        let data = a.pyth_sol_usd.try_borrow_data()?;
+        let ema = pyth::read_sol_usd_ema(&data, now).map_err(|r| {
+            msg!("Pyth EMA price refused: {:?}", r);
+            error!(TreasuryError::PriceRefused)
+        })?;
+        drop(data);
+        let sol_micro = pyth::micro_usdc_per_sol(&ema).ok_or(TreasuryError::Overflow)?;
+        let lp_side = |pool: &tao_amm::Pool, lp: u64| -> u128 {
+            if !pool.open || pool.lp_supply == 0 {
+                return 0;
+            }
+            u128::from(pool.quote_reserve) * u128::from(lp) / u128::from(pool.lp_supply)
+        };
+        let sol_total = u128::from(a.sol_reserve.amount) + lp_side(&a.sol_pool, a.sol_protocol_lp.amount);
+        let usdc_total = u128::from(a.usdc_reserve.amount) + lp_side(&a.usdc_pool, a.usdc_protocol_lp.amount);
+        let assets = usdc_total + tao_amm::math::mul_div(sol_total, sol_micro, 1_000_000_000).ok_or(TreasuryError::Overflow)?;
+
+        let keeper_req = stake::required_lamports(assets, stake::KEEPER_RATE_BPS, sol_micro, tao_keeper::KEEPER_STAKE_FLOOR_LAMPORTS, tao_keeper::KEEPER_STAKE_CAP_LAMPORTS)
+            .ok_or(TreasuryError::Overflow)?;
+        let indexer_req = stake::required_lamports(assets, stake::INDEXER_RATE_BPS, sol_micro, tao_indexer::INDEXER_STAKE_FLOOR_LAMPORTS, tao_indexer::INDEXER_STAKE_CAP_LAMPORTS)
+            .ok_or(TreasuryError::Overflow)?;
+
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        tao_keeper::cpi::set_required_stake(
+            CpiContext::new_with_signer(
+                a.keeper_program.to_account_info(),
+                tao_keeper::cpi::accounts::SetRequiredStake { treasury_authority: a.authority.to_account_info(), registry: a.keeper_registry.to_account_info() },
+                &[auth_seeds],
+            ),
+            keeper_req,
+        )?;
+        tao_indexer::cpi::set_required_stake(
+            CpiContext::new_with_signer(
+                a.indexer_program.to_account_info(),
+                tao_indexer::cpi::accounts::SetRequiredStake { treasury_authority: a.authority.to_account_info(), registry: a.indexer_registry.to_account_info() },
+                &[auth_seeds],
+            ),
+            indexer_req,
+        )?;
+        let t = &mut ctx.accounts.treasury;
+        t.last_stake_refresh_day = today;
+        t.protocol_assets_micro_usdc = u64::try_from(assets).unwrap_or(u64::MAX);
+        t.keeper_required_stake = keeper_req;
+        t.indexer_required_stake = indexer_req;
+        msg!("Protocol assets {} micro-USDC at SOL {} micro-USDC: keeper stake {} lamports, indexer {}", assets, sol_micro, keeper_req, indexer_req);
+        Ok(())
+    }
 }
 
 /// When payout `day` ends, in on-chain seconds.
@@ -558,6 +623,7 @@ fn day_end(day: i64) -> i64 {
 
 struct OperatorState {
     active: bool,
+    grace_expired_at_day_end: bool,
     bits: u64,
     last_period: i64,
     registered_period: i64,
@@ -566,7 +632,7 @@ struct OperatorState {
 
 /// Reads a keeper's or indexer's registration (checked to be the real PDA, owned by
 /// the right program). None if it doesn't exist (e.g. withdrawn) or doesn't match.
-fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey) -> Option<OperatorState> {
+fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64) -> Option<OperatorState> {
     let program = if role == KEEPER_ROLE { tao_keeper::ID } else if role == INDEXER_ROLE { tao_indexer::ID } else { return None };
     let (pda, _) = Pubkey::find_program_address(&[tao_keeper::OPERATOR_SEED, authority.as_ref()], &program);
     if info.key() != pda || *info.owner != program {
@@ -577,6 +643,7 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey) -> Option<Op
         let o = tao_keeper::KeeperOperator::try_deserialize(&mut &data[..]).ok()?;
         Some(OperatorState {
             active: o.is_active(),
+            grace_expired_at_day_end: o.grace_expired(day_end),
             bits: o.presence_bits,
             last_period: o.last_heartbeat_period,
             registered_period: o.registered_period,
@@ -586,6 +653,7 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey) -> Option<Op
         let o = tao_indexer::IndexerOperator::try_deserialize(&mut &data[..]).ok()?;
         Some(OperatorState {
             active: o.is_active(),
+            grace_expired_at_day_end: o.grace_expired(day_end),
             bits: o.presence_bits,
             last_period: o.last_heartbeat_period,
             registered_period: o.registered_period,
@@ -676,6 +744,12 @@ pub struct Treasury {
     /// [SOL, USDC, TAO] (step 4c-ii-a).
     pub keeper_committed: [u64; 3],
     pub indexer_committed: [u64; 3],
+    /// Stake requirements (step 4c-ii-b): last refresh day, the asset value used,
+    /// and what was pushed to the registries.
+    pub last_stake_refresh_day: i64,
+    pub protocol_assets_micro_usdc: u64,
+    pub keeper_required_stake: u64,
+    pub indexer_required_stake: u64,
     pub authority_bump: u8,
     pub pending_sol_bump: u8,
     pub bump: u8,
@@ -844,6 +918,9 @@ pub struct BeginUsdcConversion<'info> {
     /// CHECK: the instructions sysvar (address-checked).
     #[account(address = solana_instructions_sysvar::ID)]
     pub instructions: UncheckedAccount<'info>,
+    /// tao-amm's config, read for the emergency pause.
+    #[account(seeds = [tao_amm::CONFIG_SEED], bump = amm_config.bump, seeds::program = tao_amm::ID)]
+    pub amm_config: Box<Account<'info, tao_amm::AmmConfig>>,
     pub token_program: Program<'info, Token>,
 }
 
@@ -991,6 +1068,38 @@ pub struct ClosePayoutDay<'info> {
     pub opener: UncheckedAccount<'info>,
 }
 
+#[derive(Accounts)]
+pub struct RefreshStakeRequirements<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; signs the requirement updates.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(address = treasury.sol_reserve)]
+    pub sol_reserve: Box<Account<'info, TokenAccount>>,
+    #[account(address = treasury.usdc_reserve)]
+    pub usdc_reserve: Box<Account<'info, TokenAccount>>,
+    #[account(seeds = [tao_amm::POOL_SEED, NATIVE_MINT.as_ref()], bump = sol_pool.bump, seeds::program = tao_amm::ID)]
+    pub sol_pool: Box<Account<'info, tao_amm::Pool>>,
+    #[account(seeds = [tao_amm::POOL_SEED, treasury.usdc_mint.as_ref()], bump = usdc_pool.bump, seeds::program = tao_amm::ID)]
+    pub usdc_pool: Box<Account<'info, tao_amm::Pool>>,
+    #[account(address = sol_pool.protocol_lp)]
+    pub sol_protocol_lp: Box<Account<'info, TokenAccount>>,
+    #[account(address = usdc_pool.protocol_lp)]
+    pub usdc_protocol_lp: Box<Account<'info, TokenAccount>>,
+    /// CHECK: Pyth's sponsored SOL/USD price account (pinned address and owner).
+    #[account(address = pyth::SOL_USD_PRICE_ACCOUNT, owner = pyth::PYTH_RECEIVER_ID)]
+    pub pyth_sol_usd: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-keeper (registry PDA).
+    #[account(mut)]
+    pub keeper_registry: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-indexer (registry PDA).
+    #[account(mut)]
+    pub indexer_registry: UncheckedAccount<'info>,
+    pub keeper_program: Program<'info, tao_keeper::program::TaoKeeper>,
+    pub indexer_program: Program<'info, tao_indexer::program::TaoIndexer>,
+}
+
 #[error_code]
 pub enum TreasuryError {
     #[msg("Not the USDC mint")]
@@ -1031,6 +1140,12 @@ pub enum TreasuryError {
     NotPresent,
     #[msg("Some of this day's payouts are still pending")]
     PayoutsPending,
+    #[msg("The protocol is paused (keepers' emergency pause)")]
+    Paused,
+    #[msg("Stake requirements were already refreshed today")]
+    AlreadyRefreshed,
+    #[msg("Stake has been below the requirement for longer than the 14-day grace")]
+    StakeGraceExpired,
 }
 
 #[cfg(test)]

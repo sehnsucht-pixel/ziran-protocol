@@ -232,4 +232,97 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     assert.deepEqual((await balances(1)).map(String), indexerPool0.map((b, i) => b - iWant[i]).map(String), "20% stays as the runway");
     await close(1, day);
   });
+
+  it("stake requirement: once a day, protocol assets x Pyth's averaged SOL price; registration and grace follow it (step 4c-ii-b)", async () => {
+    const accounts = async () => {
+      const amm: any = anchor.workspace.TaoAmm;
+      const apda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, amm.programId)[0];
+      const solPool = apda(Buffer.from("pool"), NATIVE_MINT.toBuffer());
+      const usdcPool = apda(Buffer.from("pool"), usdcMint.toBuffer());
+      return {
+        amm, solPool, usdcPool,
+        acc: {
+          treasury: treasuryState, authority: tpda(Buffer.from("authority")),
+          solReserve: tpda(Buffer.from("sol_reserve")), usdcReserve: tpda(Buffer.from("usdc_reserve")),
+          solPool, usdcPool,
+          solProtocolLp: apda(Buffer.from("protocol_lp"), solPool.toBuffer()), usdcProtocolLp: apda(Buffer.from("protocol_lp"), usdcPool.toBuffer()),
+          pythSolUsd: new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"),
+          keeperRegistry: registryOf(keeperProg), indexerRegistry: registryOf(indexerProg),
+          keeperProgram: keeperProg.programId, indexerProgram: indexerProg.programId,
+        },
+      };
+    };
+    const { amm, acc } = await accounts();
+    const refresh = () => treasury.methods.refreshStakeRequirements().accounts(acc).rpc();
+    // Off-chain replica: assets (micro-USDC) = USDC side + SOL side x $150 (fixture EMA).
+    const expected = async () => {
+      const side = async (pool: PublicKey, lp: PublicKey) => {
+        const p = await amm.account.pool.fetch(pool, "processed");
+        return p.open ? (big(p.quoteReserve) * (await balance(lp))) / big(p.lpSupply) : BigInt(0);
+      };
+      const sol = (await balance(acc.solReserve)) + (await side(acc.solPool, acc.solProtocolLp));
+      const usdc = (await balance(acc.usdcReserve)) + (await side(acc.usdcPool, acc.usdcProtocolLp));
+      const assets = usdc + (sol * BigInt(150_000_000)) / BigInt(1_000_000_000);
+      const req = (rate: bigint, floor: bigint, cap: bigint) => {
+        let l = (assets * rate * BigInt(1_000_000_000)) / (BigInt(150_000_000) * BigInt(10_000));
+        if (l > cap) l = cap;
+        return l < floor ? floor : l;
+      };
+      const SOL = BigInt(LAMPORTS_PER_SOL);
+      return { assets, keeper: req(BigInt(5), SOL / BigInt(2), (SOL * BigInt(5)) / BigInt(2)), indexer: req(BigInt(10), SOL, SOL * BigInt(5)) };
+    };
+
+    // Today: the protocol is small, so both requirements sit at their floors.
+    let want = await expected();
+    await refresh();
+    let t = await treasury.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(big(t.protocolAssetsMicroUsdc), want.assets);
+    assert.equal(big(t.keeperRequiredStake), want.keeper);
+    assert.equal(big(t.keeperRequiredStake), BigInt(LAMPORTS_PER_SOL / 2), "keeper floor");
+    assert.equal(big((await keeperProg.account.keeperRegistry.fetch(registryOf(keeperProg), "processed")).requiredStakeLamports), want.keeper);
+    assert.equal(big((await indexerProg.account.indexerRegistry.fetch(registryOf(indexerProg), "processed")).requiredStakeLamports), want.indexer);
+    await expectAnchorError(() => refresh(), "AlreadyRefreshed");
+    // Only the treasury can set a requirement.
+    const stranger = Keypair.generate();
+    await expectAnchorError(
+      () => keeperProg.methods.setRequiredStake(new BN(1)).accounts({ treasuryAuthority: stranger.publicKey, registry: registryOf(keeperProg) }).signers([stranger]).rpc(),
+      "ConstraintSeeds"
+    );
+
+    // The protocol grows: $10M lands in the USDC reserve. Next day's refresh hits the caps.
+    const data = Buffer.alloc(9);
+    data.writeUInt8(7, 0); // MintTo (the test USDC's mint authority is the test wallet)
+    data.writeBigUInt64LE(BigInt(10_000_000) * BigInt(1_000_000), 1);
+    await sendAndConfirmTransaction(conn, new Transaction().add(new anchor.web3.TransactionInstruction({
+      programId: TOKEN_PROGRAM_ID,
+      keys: [{ pubkey: usdcMint, isSigner: false, isWritable: true }, { pubkey: acc.usdcReserve, isSigner: false, isWritable: true }, { pubkey: payer.publicKey, isSigner: true, isWritable: false }],
+      data,
+    })), [payer], { commitment: "processed" });
+    const today = Math.floor(Math.floor((await chainTime()) / PERIOD) / DAY_PERIODS);
+    await waitForTime((today + 1) * DAY_PERIODS * PERIOD);
+    want = await expected();
+    await refresh();
+    t = await treasury.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(big(t.keeperRequiredStake), BigInt(2.5 * LAMPORTS_PER_SOL), "keeper cap: 2.5 SOL");
+    assert.equal(big(t.indexerRequiredStake), BigInt(5 * LAMPORTS_PER_SOL), "indexer cap: 5 SOL");
+    assert.equal(big(t.keeperRequiredStake), want.keeper);
+
+    // New keepers must meet it.
+    const E = Keypair.generate();
+    await fund([E], 3);
+    await expectAnchorError(() => registerKeeper(E), "StakeBelowRequirement");
+    // A (0.5 SOL) is now short: the crank starts its 14-day grace (10 s in test builds).
+    const checkStake = (kp: Keypair) => keeperProg.methods.checkStake().accounts({ registry: registryOf(keeperProg), operator: opPda(keeperProg, kp) }).rpc();
+    await checkStake(A);
+    const marked = big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince);
+    assert.isTrue(marked > BigInt(0));
+    await checkStake(A);
+    assert.equal(big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince), marked, "the grace doesn't restart");
+    // Topping up clears it.
+    await keeperProg.methods.addStake(new BN(2 * LAMPORTS_PER_SOL)).accounts({
+      authority: A.publicKey, registry: registryOf(keeperProg), operator: opPda(keeperProg, A), systemProgram: SystemProgram.programId,
+    }).signers([A]).rpc();
+    assert.equal(big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince), BigInt(0));
+    console.log(`      assets $${(Number(want.assets) / 1e6).toLocaleString()} -> keeper stake ${Number(t.keeperRequiredStake) / 1e9} SOL, indexer ${Number(t.indexerRequiredStake) / 1e9} SOL`);
+  });
 });

@@ -425,7 +425,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - Everyone present all day gets an equal share, and a brief outage costs only that part of the day.
 - **III.** Each day pays out **80%** of the role's pool. The remaining 20% rolls on as a running reserve.
 - **JJJ.** An operator must still be active when paid. A share not paid stays in the pool.
-- **KKK.** Variable stake values assets with **Pyth's averaged (EMA) SOL/USD price**, not a 24-hour average from the protocol's thin pools (slightly bends LL). Built in 4c-ii-b.
+- **KKK.** Variable stake values assets with **Pyth's averaged (EMA) SOL/USD price**, not a 24-hour average from the protocol's thin pools (slightly bends LL). Built in 4c-ii-b (§1.17).
 - **LLL.** A permissionless crank recomputes the stake requirement. New registrations must meet it, and an operator found short gets 14 days of grace, then no fee pay until topped up. Never slashed. Built in 4c-ii-b.
 - **MMM.** The pause stops swaps, new liquidity and USDC conversions, but never LP withdrawals or fee collection. Built in 4c-ii-b.
 
@@ -445,6 +445,37 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 **Claude's calls (flagged 2026-09-25):**
 - **Operators are paid in wrapped SOL** (plus USDC and TAO), straight to their associated token accounts. Their software can unwrap it.
 - **Only the day that just ended can be opened.** If nobody opens a day during its roll call, that day pays nothing, and the funds simply roll into the next day. Keepers' software is expected to crank this daily.
+
+### 1.17 Variable operator stake and the pause covering the AMM (step 4c-ii-b)
+
+**Step 4c-ii-b decisions (dev, 2026-09-26 — all as recommended):**
+- **NNN.** A permissionless treasury crank computes the stake requirement and pushes it to `tao-keeper` / `tao-indexer`, which accept it only from the treasury's authority PDA.
+- **OOO.** Protocol assets are defined as for backing: the treasury's SOL/USDC reserves plus the SOL/USDC side of the protocol's LP positions, valued with Pyth's averaged (EMA) SOL/USD price. Refreshed at most once per payout day.
+- **PPP. Enforcement:**
+  - Registration must meet the current requirement.
+  - A permissionless crank marks an operator whose stake is short. Its 14-day grace starts then.
+  - After the grace, the operator gets no roll-call pay until it tops up. Adding stake clears the mark. Never slashed.
+- **QQQ.** Each time keepers flip the pause, `tao-mining` relays it to `tao-amm`. While paused, the AMM refuses swaps and new liquidity (outside or protocol), and the treasury refuses USDC conversions and pairing. LP withdrawals and fee collection keep working.
+
+**Implemented (step 4c-ii-b, 2026-09-26):**
+- **`tao-treasury::refresh_stake_requirements`:** assets = SOL/USDC reserves + LP SOL/USDC sides, SOL valued at Pyth's EMA (same freshness and confidence checks as the spot price).
+  - Requirement = max(floor, min(cap, assets × rate ÷ SOL price)).
+  - Keepers: 0.05%, 0.5–2.5 SOL. Indexers: 0.10%, 1–5 SOL.
+  - The results are recorded on the treasury, then pushed through `set_required_stake`, which only the treasury's authority can sign.
+  - The math (`stake.rs`) is unit-tested against the Tokenomics examples ($100k → floors, $10M → caps) and an in-between case.
+- **Registries:** they gain `required_stake_lamports`, which starts at the floor. `register` requires it.
+- **Operators:** they gain `underfunded_since`.
+  - Permissionless `check_stake` marks or clears it, and `add_stake` clears it once the operator is back above the requirement.
+  - The roll call refuses an operator whose grace (14 days; 10 seconds in test builds) had run out by the day's end.
+  - `is_active` is unchanged: an underfunded operator can keep working through its grace; only its pay stops afterwards.
+- **The pause relay:**
+  - `tao-amm` gains a `paused` flag and `set_paused`, which only `tao-mining`'s `[b"amm_pauser"]` PDA can sign.
+  - `signal_pause` / `signal_resume` relay the flip when 2/3 is reached.
+  - `swap`, `add_liquidity` and `add_protocol_liquidity` refuse while paused, so pairing refuses too. `begin_usdc_conversion` checks it explicitly.
+  - `remove_liquidity` and `collect_protocol_fees` don't check it.
+- **Honest limits:**
+  - The grace-expiry refusal inside the roll call is unit-tested only (the grace rule) and follows the same path as the other roll-call refusals. An integration test would need a second payout day after the grace, which adds several minutes.
+  - The variable part can only exceed the floor in tests by giving the treasury large reserves. The test does exactly that: it mints $10M of test USDC into the reserve and checks the caps.
 
 ---
 
@@ -524,7 +555,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.**
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -568,7 +599,8 @@ Three-tier ladder:
 - [ ] **Before mainnet:** exercise a real Jupiter route and the real Pyth SOL/USD account on devnet or a mainnet fork (confirm the account's owner program, §1.15).
 - [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
 - [x] **Operator fee payouts** (4% / 16%): daily, by periods present (4c-ii-a, 2026-09-25, §1.16).
-- [ ] **Next (4c-ii-b):** variable operator stake (Pyth EMA), the 14-day grace, and the pause covering the AMM.
+- [x] **4c-ii-b:** variable operator stake (Pyth EMA), 14-day grace, pause covering the AMM (2026-09-26, §1.17).
+- [x] **Variable operator stake** (was waiting on a SOL price since step 3, decision F) — built.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

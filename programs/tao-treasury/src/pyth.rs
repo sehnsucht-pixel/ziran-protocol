@@ -58,10 +58,19 @@ fn i64_at(d: &[u8], o: usize) -> Option<i64> {
     Some(i64::from_le_bytes(d.get(o..o + 8)?.try_into().ok()?))
 }
 
-/// Parses and checks a PriceUpdateV2 account's data (decision BBB): the right
-/// account type, fully verified, the SOL/USD feed, no older than 60 s, positive,
-/// confidence within 1%, a sane exponent.
-pub fn read_sol_usd(data: &[u8], now: i64) -> std::result::Result<PythPrice, PriceRefusal> {
+/// The fields of a PriceUpdateV2 that passed the structural checks: the right
+/// account type, fully verified, the SOL/USD feed, no older than 60 s, a sane
+/// exponent.
+struct Fields {
+    price: i64,
+    conf: u64,
+    exponent: i32,
+    publish_time: i64,
+    ema_price: i64,
+    ema_conf: u64,
+}
+
+fn parse(data: &[u8], now: i64) -> std::result::Result<Fields, PriceRefusal> {
     if data.len() < 8 + 32 + 1 || data[..8] != PRICE_UPDATE_V2_DISCRIMINATOR {
         return Err(PriceRefusal::Malformed);
     }
@@ -74,23 +83,56 @@ pub fn read_sol_usd(data: &[u8], now: i64) -> std::result::Result<PythPrice, Pri
     if feed != SOL_USD_FEED_ID {
         return Err(PriceRefusal::WrongFeed);
     }
-    let price = i64_at(data, msg + 32).ok_or(PriceRefusal::Malformed)?;
-    let conf = i64_at(data, msg + 40).ok_or(PriceRefusal::Malformed)? as u64;
-    let exponent = i32::from_le_bytes(data.get(msg + 48..msg + 52).ok_or(PriceRefusal::Malformed)?.try_into().unwrap());
-    let publish_time = i64_at(data, msg + 52).ok_or(PriceRefusal::Malformed)?;
-    if publish_time.saturating_add(MAX_PRICE_AGE_SECS) < now {
+    let f = Fields {
+        price: i64_at(data, msg + 32).ok_or(PriceRefusal::Malformed)?,
+        conf: i64_at(data, msg + 40).ok_or(PriceRefusal::Malformed)? as u64,
+        exponent: i32::from_le_bytes(data.get(msg + 48..msg + 52).ok_or(PriceRefusal::Malformed)?.try_into().unwrap()),
+        publish_time: i64_at(data, msg + 52).ok_or(PriceRefusal::Malformed)?,
+        ema_price: i64_at(data, msg + 68).ok_or(PriceRefusal::Malformed)?,
+        ema_conf: i64_at(data, msg + 76).ok_or(PriceRefusal::Malformed)? as u64,
+    };
+    if f.publish_time.saturating_add(MAX_PRICE_AGE_SECS) < now {
         return Err(PriceRefusal::Stale);
     }
+    if !(-18..=0).contains(&f.exponent) {
+        return Err(PriceRefusal::BadExponent);
+    }
+    Ok(f)
+}
+
+/// A positive price whose confidence band is within 1%.
+fn checked(price: i64, conf: u64, f: &Fields) -> std::result::Result<PythPrice, PriceRefusal> {
     if price <= 0 {
         return Err(PriceRefusal::NotPositive);
     }
     if u128::from(conf) * 10_000 > (price as u128) * MAX_CONF_BPS {
         return Err(PriceRefusal::TooUncertain);
     }
-    if !(-18..=0).contains(&exponent) {
-        return Err(PriceRefusal::BadExponent);
+    Ok(PythPrice { price, conf, exponent: f.exponent, publish_time: f.publish_time })
+}
+
+/// Pyth's current SOL/USD price (decision BBB): fully verified, SOL/USD, no older
+/// than 60 s, positive, confidence within 1%, a sane exponent.
+pub fn read_sol_usd(data: &[u8], now: i64) -> std::result::Result<PythPrice, PriceRefusal> {
+    let f = parse(data, now)?;
+    checked(f.price, f.conf, &f)
+}
+
+/// Pyth's averaged (EMA) SOL/USD price (decision KKK), with the same checks.
+pub fn read_sol_usd_ema(data: &[u8], now: i64) -> std::result::Result<PythPrice, PriceRefusal> {
+    let f = parse(data, now)?;
+    checked(f.ema_price, f.ema_conf, &f)
+}
+
+/// SOL's price in micro-USDC per SOL (6 decimals) from a Pyth price.
+pub fn micro_usdc_per_sol(p: &PythPrice) -> Option<u128> {
+    let shift = 6 + p.exponent; // exponent in -18..=0
+    let price = p.price as u128;
+    if shift >= 0 {
+        price.checked_mul(10u128.checked_pow(shift as u32)?)
+    } else {
+        Some(price / 10u128.checked_pow((-shift) as u32)?)
     }
-    Ok(PythPrice { price, conf, exponent, publish_time })
 }
 
 /// Minimum USDC units (6 decimals) the keeper must deliver for `lamports` of SOL
@@ -209,6 +251,16 @@ mod tests {
         assert_eq!(t, 1_000_000_000_000);
         assert!((149_999_000..=150_000_000).contains(&u), "{u}");
         assert_eq!(amounts_at_price(1, 1, 0), None);
+    }
+
+    #[test]
+    fn ema_price_is_read_and_checked() {
+        let d = good();
+        let ema = read_sol_usd_ema(&d, NOW).unwrap();
+        assert_eq!((ema.price, ema.exponent), (15_000_000_000, -8)); // fixture: EMA = spot
+        assert_eq!(micro_usdc_per_sol(&ema), Some(150_000_000));
+        // Stale is still refused.
+        assert_eq!(read_sol_usd_ema(&d, NOW + 56), Err(PriceRefusal::Stale));
     }
 
     #[test]

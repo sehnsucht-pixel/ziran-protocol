@@ -12,6 +12,9 @@ use crate::state::{PauseSignal, ProtocolConfig};
 ///   accelerations. Windows already running can still close, resolve, finalize and
 ///   pay out, so nobody's earned rewards are frozen.
 /// - `signal_resume`: while paused, the same 2/3 of active keepers lift it.
+/// - Both are relayed to tao-amm when they take effect (step 4c-ii-b): paused, the
+///   AMM refuses swaps and new liquidity, and tao-treasury refuses USDC conversions
+///   and pairing; LP withdrawals and fee collection always keep working.
 /// - A pause still in force after 7 days is "expired" (`pause_expired`); from there
 ///   step 4's governance wind-down takes over. It must never sit paused forever.
 ///
@@ -48,8 +51,20 @@ pub struct SignalPause<'info> {
     )]
     pub signal: Box<Account<'info, PauseSignal>>,
 
+    /// tao-amm's config: the pause is relayed to the AMM when it takes effect (step
+    /// 4c-ii-b) - swaps and new liquidity stop; withdrawals never do.
+    /// CHECK: validated by tao-amm (PDA seeds).
+    #[account(mut)]
+    pub amm_config: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs the relay.
+    #[account(seeds = [AMM_PAUSER_SEED], bump)]
+    pub amm_pauser: UncheckedAccount<'info>,
+    pub amm_program: Program<'info, tao_amm::program::TaoAmm>,
+
     pub system_program: Program<'info, System>,
 }
+
+pub const AMM_PAUSER_SEED: &[u8] = b"amm_pauser";
 
 /// Whether a pause has outlasted its 7-day limit (for step 4's governance wind-down).
 pub fn pause_expired(config: &ProtocolConfig, now: i64) -> bool {
@@ -89,6 +104,18 @@ fn signal(ctx: Context<SignalPause>, want_paused_now: bool) -> Result<()> {
         config.pause_epoch = this_round;
         config.pause_signals = 0;
         msg!("Protocol {}", if want_paused_now { "PAUSED" } else { "resumed" });
+        let seeds: &[&[u8]] = &[AMM_PAUSER_SEED, &[ctx.bumps.amm_pauser]];
+        tao_amm::cpi::set_paused(
+            CpiContext::new_with_signer(
+                ctx.accounts.amm_program.to_account_info(),
+                tao_amm::cpi::accounts::SetPaused {
+                    pauser: ctx.accounts.amm_pauser.to_account_info(),
+                    config: ctx.accounts.amm_config.to_account_info(),
+                },
+                &[seeds],
+            ),
+            want_paused_now,
+        )?;
     }
     Ok(())
 }
