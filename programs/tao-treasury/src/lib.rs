@@ -333,6 +333,7 @@ pub mod tao_treasury {
         )?;
         let t = &mut ctx.accounts.treasury;
         t.sol_converted = t.sol_converted.saturating_add(t.conversion_lamports);
+        t.conversions_done = t.conversions_done.saturating_add(1);
         t.usdc_received = t.usdc_received.saturating_add(due);
         t.conversion_active = false;
         t.conversion_lamports = 0;
@@ -341,17 +342,48 @@ pub mod tao_treasury {
         Ok(())
     }
 
-    /// Permissionless crank (decision DDD): pairs ALL converted USDC with ALL queued
-    /// TAO into the TAO/USDC pool. The first pairing opens the pool; later ones pair
-    /// everything at the pool's ratio (zapping the excess side), behind the same 5%
-    /// price guard as the TAO/SOL pairing.
+    /// Permissionless crank (decisions DDD, FFF): pairs the converted USDC and the
+    /// queued TAO into the TAO/USDC pool.
+    /// - Opening (FFF, dev 2026-09-25): the first deposit is priced at the TAO/SOL
+    ///   pool's time-weighted price x Pyth's SOL/USD, not by the queue's own ratio,
+    ///   so the protocol doesn't hand arbitrageurs a gap between its two pools. Only
+    ///   what matches that price goes in; the rest waits for later pairings.
+    /// - After that, once per completed conversion: everything at the pool's ratio,
+    ///   zapping the excess side, behind the same 5% price guard as TAO/SOL.
     pub fn pair_usdc_liquidity(ctx: Context<PairUsdcLiquidity>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let a = &ctx.accounts;
-        let (usdc_in, tao_in) = (a.usdc_queue_usdc.amount, a.usdc_queue_tao.amount);
+        let (mut usdc_in, mut tao_in) = (a.usdc_queue_usdc.amount, a.usdc_queue_tao.amount);
         let opens = !a.usdc_pool.open;
-        require!(if opens { usdc_in > 0 && tao_in > 0 } else { usdc_in > 0 || tao_in > 0 }, TreasuryError::NothingToPair);
-        price_guard(&a.usdc_pool, a.treasury.usdc_observed_cumulative, a.treasury.usdc_observed_at, now)?;
+        if opens {
+            require!(usdc_in > 0 && tao_in > 0, TreasuryError::NothingToPair);
+            // TAO/SOL time-weighted price (lamports per TAO unit, Q64.64) since the
+            // treasury's last TAO/SOL pairing - spot if no time has passed.
+            let sp = &a.sol_pool;
+            require!(sp.open && a.treasury.observed_at > 0, TreasuryError::SolPoolNotReady);
+            let spot = tao_amm::math::price_q64(sp.quote_reserve, sp.tao_reserve).ok_or(TreasuryError::Overflow)?;
+            let sol_per_tao = if now > a.treasury.observed_at {
+                let cum_now = sp.price_cumulative_q64.wrapping_add(spot.wrapping_mul((now - sp.last_update).max(0) as u128));
+                cum_now.wrapping_sub(a.treasury.observed_cumulative) / ((now - a.treasury.observed_at) as u128)
+            } else {
+                spot
+            };
+            let data = a.pyth_sol_usd.try_borrow_data()?;
+            let sol_usd = pyth::read_sol_usd(&data, now).map_err(|r| {
+                msg!("Pyth price refused: {:?}", r);
+                error!(TreasuryError::PriceRefused)
+            })?;
+            drop(data);
+            let target = pyth::usdc_per_tao_q64(sol_per_tao, &sol_usd).ok_or(TreasuryError::Overflow)?;
+            let (t, u) = pyth::amounts_at_price(tao_in, usdc_in, target).ok_or(TreasuryError::Overflow)?;
+            require!(t > 0 && u > 0, TreasuryError::NothingToPair);
+            msg!("Opening TAO/USDC at {} (Q64 USDC units per TAO unit): {} TAO units + {} USDC units", target, t, u);
+            (tao_in, usdc_in) = (t, u);
+        } else {
+            require!(a.treasury.conversions_done > a.treasury.conversions_paired, TreasuryError::NothingToPair);
+            require!(usdc_in > 0 || tao_in > 0, TreasuryError::NothingToPair);
+            price_guard(&a.usdc_pool, a.treasury.usdc_observed_cumulative, a.treasury.usdc_observed_at, now)?;
+        }
 
         let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
         let cpi = tao_amm::cpi::accounts::AddProtocolLiquidity {
@@ -379,6 +411,7 @@ pub mod tao_treasury {
             t.usdc_observed_cumulative = cum;
             t.usdc_observed_at = now;
         }
+        t.conversions_paired = t.conversions_done;
         t.usdc_paired = t.usdc_paired.saturating_add(usdc_used);
         t.tao_paired_usdc = t.tao_paired_usdc.saturating_add(tao_used);
         msg!("Paired {} USDC units + {} TAO units into TAO/USDC", usdc_used, tao_used);
@@ -456,6 +489,10 @@ pub struct Treasury {
     pub usdc_received: u64,
     pub usdc_paired: u64,
     pub tao_paired_usdc: u64,
+    /// Conversions completed, and those whose USDC has been paired (after the pool
+    /// opens, each conversion allows one pairing - decision FFF).
+    pub conversions_done: u32,
+    pub conversions_paired: u32,
     pub authority_bump: u8,
     pub pending_sol_bump: u8,
     pub bump: u8,
@@ -655,6 +692,12 @@ pub struct PairUsdcLiquidity<'info> {
     /// The protocol's TAO/USDC pool (seeds under tao-amm, with the treasury's USDC mint).
     #[account(mut, seeds = [tao_amm::POOL_SEED, treasury.usdc_mint.as_ref()], bump = usdc_pool.bump, seeds::program = tao_amm::ID)]
     pub usdc_pool: Box<Account<'info, tao_amm::Pool>>,
+    /// The TAO/SOL pool, read for its time-weighted price when TAO/USDC opens.
+    #[account(seeds = [tao_amm::POOL_SEED, NATIVE_MINT.as_ref()], bump = sol_pool.bump, seeds::program = tao_amm::ID)]
+    pub sol_pool: Box<Account<'info, tao_amm::Pool>>,
+    /// CHECK: Pyth's sponsored SOL/USD price account (pinned address and owner).
+    #[account(address = pyth::SOL_USD_PRICE_ACCOUNT, owner = pyth::PYTH_RECEIVER_ID)]
+    pub pyth_sol_usd: UncheckedAccount<'info>,
     /// CHECK: validated by tao-amm.
     #[account(mut)]
     pub tao_vault: UncheckedAccount<'info>,
@@ -693,6 +736,8 @@ pub enum TreasuryError {
     PriceRefused,
     #[msg("Nothing queued to pair")]
     NothingToPair,
+    #[msg("The TAO/SOL pool must be open and observed before TAO/USDC can open")]
+    SolPoolNotReady,
 }
 
 #[cfg(test)]

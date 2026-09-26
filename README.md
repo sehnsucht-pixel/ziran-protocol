@@ -49,7 +49,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **4c-i-b done:** the TAO/USDC side (ARCHITECTURE.md §1.15).
 - Anyone can convert the queued SOL to USDC in one all-or-nothing transaction: the protocol lends the SOL, they swap it (through Jupiter), and at least 99% of its value at Pyth's SOL/USD price must come back as USDC, or nothing happens.
-- A crank then pairs all the USDC with all the queued TAO into TAO/USDC.
+- A crank then pairs the USDC with the queued TAO into TAO/USDC. The pool opens at TAO/SOL's time-weighted price × Pyth, so the two pools start in line.
 - Only the treasury can ever deposit protocol liquidity.
 
 **28 passing overall.**

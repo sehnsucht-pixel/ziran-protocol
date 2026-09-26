@@ -103,6 +103,31 @@ pub fn min_usdc_for(lamports: u64, p: &PythPrice) -> Option<u64> {
     u64::try_from(value * MIN_OUT_BPS / 10_000).ok()
 }
 
+/// Decision FFF: the TAO/USDC opening price, in Q64.64 USDC units per TAO unit,
+/// from the TAO/SOL price (Q64.64 lamports per TAO unit) and Pyth's SOL/USD.
+/// USDC units per lamport = price x 10^exponent x 10^6 / 10^9 = price / 10^(3 - exponent).
+pub fn usdc_per_tao_q64(sol_per_tao_q64: u128, p: &PythPrice) -> Option<u128> {
+    let denom = 10u128.checked_pow(u32::try_from(3 - p.exponent).ok()?)?;
+    tao_amm::math::mul_div(sol_per_tao_q64, p.price as u128, denom)
+}
+
+/// The largest (TAO, USDC) deposit out of what's available that sits at `price_q64`
+/// (USDC units per TAO unit, Q64.64), rounded down. The other side's remainder
+/// waits for later pairings.
+pub fn amounts_at_price(tao: u64, usdc: u64, price_q64: u128) -> Option<(u64, u64)> {
+    if price_q64 == 0 {
+        return None;
+    }
+    let one = 1u128 << 64;
+    let tao_for_all_usdc = tao_amm::math::mul_div(u128::from(usdc), one, price_q64)?;
+    if tao_for_all_usdc <= u128::from(tao) {
+        Some((tao_for_all_usdc as u64, usdc))
+    } else {
+        let usdc_for_all_tao = tao_amm::math::mul_div(u128::from(tao), price_q64, one)?;
+        Some((tao, u64::try_from(usdc_for_all_tao).ok()?))
+    }
+}
+
 #[cfg(test)]
 pub(crate) fn encode(price: i64, conf: u64, exponent: i32, publish_time: i64, full: bool, feed: [u8; 32]) -> Vec<u8> {
     let mut d = PRICE_UPDATE_V2_DISCRIMINATOR.to_vec();
@@ -164,6 +189,26 @@ mod tests {
         bad[0] ^= 1;
         assert_eq!(read_sol_usd(&bad, NOW), Err(PriceRefusal::Malformed));
         assert_eq!(read_sol_usd(&good()[..60], NOW), Err(PriceRefusal::Malformed));
+    }
+
+    #[test]
+    fn opening_price_is_the_sol_price_times_pyth() {
+        let p = read_sol_usd(&good(), NOW).unwrap(); // $150
+        // TAO at 0.001 SOL = 1_000_000 lamports per 1e9 TAO units -> $0.15 per TAO
+        // = 150_000 USDC units per 1e9 TAO units.
+        let sol_per_tao = (1u128 << 64) / 1_000; // 0.001 lamports per TAO unit
+        let target = usdc_per_tao_q64(sol_per_tao, &p).unwrap();
+        let usdc_per_1e9_tao = (target * 1_000_000_000) >> 64;
+        assert!((149_999..=150_000).contains(&(usdc_per_1e9_tao as u64)), "{usdc_per_1e9_tao}");
+        // 10,000 TAO and 500 USDC queued at $0.15: only 3,333.33 TAO fits; USDC all in.
+        let (t, u) = amounts_at_price(10_000_000_000_000, 500_000_000, target).unwrap();
+        assert_eq!(u, 500_000_000);
+        assert!((3_333_333_333_000..=3_333_333_340_000).contains(&t), "{t}");
+        // 1,000 TAO and 500 USDC: all the TAO fits, only $150 of the USDC.
+        let (t, u) = amounts_at_price(1_000_000_000_000, 500_000_000, target).unwrap();
+        assert_eq!(t, 1_000_000_000_000);
+        assert!((149_999_000..=150_000_000).contains(&u), "{u}");
+        assert_eq!(amounts_at_price(1, 1, 0), None);
     }
 
     #[test]

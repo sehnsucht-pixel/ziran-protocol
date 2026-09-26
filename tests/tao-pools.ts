@@ -393,30 +393,53 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     console.log(`      converted ${Number(L) / 1e9} SOL -> ${Number(minUsdc) / 1e6} USDC (99% of $150/SOL)`);
   });
 
-  it("pair_usdc_liquidity: ALL converted USDC and ALL queued TAO open the TAO/USDC pool", async () => {
+  it("pair_usdc_liquidity opens TAO/USDC at TAO/SOL's time-weighted price x Pyth (decision FFF); the rest waits", async () => {
     const queueUsdc = tpda(Buffer.from("usdc_queue_usdc"));
     const queueTao = tpda(Buffer.from("usdc_queue_tao"));
     const [U, T] = [await balance(queueUsdc), await balance(queueTao)];
     const pair = () => treasuryProgram.methods.pairUsdcLiquidity().accounts({
       treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")), usdcQueueUsdc: queueUsdc, usdcQueueTao: queueTao,
-      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
+      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), solPool, pythSolUsd: PYTH_SOL_USD,
+      ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
     }).rpc();
-    await pair();
-    const u = await fetchPool(usdcPool);
-    assert.isTrue(u.open);
-    assert.equal(big(u.taoReserve), T);
-    assert.equal(big(u.quoteReserve), U);
-    assert.equal(await balance(acct("protocol_lp", usdcPool)), isqrt(T * U) - BigInt(1000));
-    assert.equal(await balance(queueUsdc), BigInt(0));
-    assert.equal(await balance(queueTao), BigInt(0));
-    await expectAnchorError(() => pair(), "NothingToPair");
-    // The implied SOL price (USDC per TAO / SOL per TAO) lands in the same ballpark
-    // as Pyth's $150, because both pools came from 60/40 slices of the same flows
-    // (the SOL pool has since moved with the trades above).
     const sp = await fetchPool(solPool);
-    const implied = (Number(U) / 1e6 / (Number(T) / 1e9)) / (Number(big(sp.quoteReserve)) / Number(big(sp.taoReserve)));
-    console.log(`      opened TAO/USDC at ${Number(U) / 1e6} USDC : ${Number(T) / 1e9} TAO; implied SOL $${implied.toFixed(2)}`);
-    assert.isTrue(implied > 15 && implied < 1500, `implied SOL $${implied}`);
+    const tr = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
+    const sig = await pair();
+
+    // Re-derive the opening price for the transaction's on-chain time: TAO/SOL's
+    // average price since the treasury's last TAO/SOL pairing x $150 (Pyth fixture).
+    let txInfo: any = null;
+    for (let i = 0; i < 60 && !txInfo; i++) {
+      txInfo = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      if (!txInfo) await new Promise((r) => setTimeout(r, 500));
+    }
+    const logged = (txInfo!.meta!.logMessages ?? []).join("\n").match(/Opening TAO\/USDC at (\d+)/);
+    assert.ok(logged, "opening price logged");
+    const target = BigInt(logged![1]);
+    const spot = (big(sp.quoteReserve) * Q64) / big(sp.taoReserve);
+    const expectedAt = (now: bigint) => {
+      const cum = (big(sp.priceCumulativeQ64) + spot * (now - big(sp.lastUpdate))) % U128;
+      const twap = ((cum - big(tr.observedCumulative) + U128) % U128) / (now - big(tr.observedAt));
+      return (twap * BigInt(15_000_000_000)) / BigInt(100_000_000_000);
+    };
+    const bt = BigInt(txInfo!.blockTime!);
+    const candidates = [BigInt(-2), BigInt(-1), BigInt(0), BigInt(1), BigInt(2)].map((d) => expectedAt(bt + d));
+    assert.include(candidates.map(String), target.toString(), "opening price = TAO/SOL time-weighted price x Pyth");
+
+    // Only what fits that price went in; the other side's remainder waits.
+    const taoForAllUsdc = (U * Q64) / target;
+    const [t, u] = taoForAllUsdc <= T ? [taoForAllUsdc, U] : [T, (T * target) / Q64];
+    const pool = await fetchPool(usdcPool);
+    assert.isTrue(pool.open);
+    assert.equal(big(pool.taoReserve), t);
+    assert.equal(big(pool.quoteReserve), u);
+    assert.equal(await balance(acct("protocol_lp", usdcPool)), isqrt(t * u) - BigInt(1000));
+    assert.equal(await balance(queueUsdc), U - u);
+    assert.equal(await balance(queueTao), T - t);
+    // The leftover waits for the next conversion (once per conversion after opening).
+    await expectAnchorError(() => pair(), "NothingToPair");
+    const usdcPerTao = Number((target * BigInt(1_000_000_000)) / Q64) / 1e6;
+    console.log(`      opened TAO/USDC at $${usdcPerTao.toFixed(6)} per TAO: ${Number(t) / 1e9} TAO + ${Number(u) / 1e6} USDC; ${Number(T - t) / 1e9} TAO waits`);
   });
 
   it("the fee can only be changed by tao-governance", async () => {

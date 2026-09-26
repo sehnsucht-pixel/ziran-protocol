@@ -390,9 +390,9 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - with the SOL/USD feed id `ef0d8b6f…c280b56d` (confirmed against Pyth's Hermes API);
   - fully verified, no older than 60 seconds, and with a confidence band within 1% of the price.
 - **CCC. Keep Pyth as the check permanently** (bends OO). A SOL price derived through the protocol's two TAO pools would be much easier to manipulate than Pyth while those pools are thin.
-- **DDD. `pair_usdc_liquidity`** (permissionless): all converted USDC plus all queued TAO go into the TAO/USDC pool.
-  - The first pairing opens the pool. Later ones zap the excess side, behind the same 5% price guard as TAO/SOL.
-  - It isn't gated on settlements, because conversions are keeper-driven.
+- **DDD. `pair_usdc_liquidity`** (permissionless): converted USDC plus queued TAO go into the TAO/USDC pool.
+  - The first pairing opens the pool, priced per FFF below. Later ones zap the excess side, behind the same 5% price guard as TAO/SOL.
+  - It isn't gated on settlements, because conversions are keeper-driven; after opening, it runs once per conversion.
 - **EEE. How it's tested:**
   - A converter that already holds USDC plays the Jupiter swap.
   - A fixture of the Pyth price account is loaded at the real address (`tests/fixtures/make-pyth-fixture.cjs`, and `[[test.validator.account]]` in `Anchor.toml`).
@@ -406,11 +406,15 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - **Unverified from the sandbox:** it has no mainnet access, so I couldn't check which program owns the sponsored SOL/USD account on mainnet. The code requires Pyth's receiver program. If that's wrong, conversions are refused (fails safe), and a devnet test shows it.
 
 **Observed in testing: the TAO/USDC pool's opening price** (flagged for the dev, 2026-09-24):
-- The first TAO/USDC deposit is set by the queue's own ratio (USDC received ÷ TAO queued), not by the TAO/SOL pool's price at that moment.
-- They agree when the queue was built, since both are 40/60 slices of the same flows. They drift apart as TAO/SOL trades in the meantime.
-- In the test, TAO/SOL had been pushed up by trades, and TAO/USDC opened at about a fifth of it (implied SOL ≈ $28 against Pyth's $150).
-- Arbitrageurs then close the gap, and that value goes to them rather than the protocol.
-- **A possible fix, for the dev to decide:** open TAO/USDC at the TAO/SOL time-weighted price × Pyth, depositing only what matches and zapping the rest later.
+- As first built, the first TAO/USDC deposit was set by the queue's own ratio (USDC received ÷ TAO queued), not by TAO/SOL's price at that moment.
+- The two drift apart as TAO/SOL trades in the meantime. In the test, TAO/USDC opened at about a fifth of TAO/SOL's price, and arbitrageurs would take that gap from the protocol.
+
+**FFF. Anchor the opening to TAO/SOL (dev, 2026-09-25).** Implemented the same day:
+- `pair_usdc_liquidity` opens the pool at **TAO/SOL's time-weighted price (since the treasury's last TAO/SOL pairing) × Pyth's SOL/USD**.
+- It deposits the largest amount of the queue that sits exactly at that price. The other side's remainder waits.
+- After opening, USDC pairing runs **once per completed conversion**, so the remainder is paired later, with the next conversion's USDC, not zapped straight away.
+- The test re-derives the opening price from the pool's own price record and the transaction's time, to the unit.
+- *Honest limit:* anchoring to an average means that if TAO/SOL moved sharply just before the opening, the average trails the live price, and a smaller gap remains until arbitrage closes it. The live price was rejected as the anchor because it can be pushed around within a single transaction.
 
 ---
 
@@ -532,7 +536,7 @@ Three-tier ladder:
 - [x] **Build-list:** the temporary blessing/acceleration SOL vault is replaced by the treasury's pending SOL, paired into the pools (2026-09-24, §1.14).
 - [x] **4c-i-b:** flash-fill USDC conversion (Pyth-checked), TAO/USDC pairing, depositor stand-in removed (2026-09-24, §1.15).
 - [ ] **Before mainnet:** exercise a real Jupiter route and the real Pyth SOL/USD account on devnet or a mainnet fork (confirm the account's owner program, §1.15).
-- [ ] **Decide:** the TAO/USDC opening price (§1.15 observation).
+- [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
