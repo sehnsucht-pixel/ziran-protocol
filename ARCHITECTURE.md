@@ -416,6 +416,36 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - The test re-derives the opening price from the pool's own price record and the transaction's time, to the unit.
 - *Honest limit:* anchoring to an average means that if TAO/SOL moved sharply just before the opening, the average trails the live price, and a smaller gap remains until arbitrage closes it. The live price was rejected as the anchor because it can be pushed around within a single transaction.
 
+### 1.16 Daily operator payouts (step 4c-ii-a)
+
+**Step 4c-ii decisions (dev, 2026-09-25):**
+- **GGG. 4c-ii is split:** **4c-ii-a** operator payouts (this piece), and **4c-ii-b** variable stake plus the pause covering the AMM.
+- **HHH. Daily payouts in two cranked steps** (roll call, then payout), with no claiming.
+  - **(c), the dev:** only operators who operated during that 24-hour period are paid for it, **in proportion to the heartbeat periods they were present** (1–8 of the day's 8).
+  - Everyone present all day gets an equal share, and a brief outage costs only that part of the day.
+- **III.** Each day pays out **80%** of the role's pool. The remaining 20% rolls on as a running reserve.
+- **JJJ.** An operator must still be active when paid. A share not paid stays in the pool.
+- **KKK.** Variable stake values assets with **Pyth's averaged (EMA) SOL/USD price**, not a 24-hour average from the protocol's thin pools (slightly bends LL). Built in 4c-ii-b.
+- **LLL.** A permissionless crank recomputes the stake requirement. New registrations must meet it, and an operator found short gets 14 days of grace, then no fee pay until topped up. Never slashed. Built in 4c-ii-b.
+- **MMM.** The pause stops swaps, new liquidity and USDC conversions, but never LP withdrawals or fee collection. Built in 4c-ii-b.
+
+**Implemented (step 4c-ii-a, 2026-09-25; `tao-treasury/src/payouts.rs`):**
+- **A payout day** is 8 heartbeat periods: 24 hours of on-chain time, about a minute in test builds.
+- **`open_payout_day(role, day)`** (permissionless, only for the day that just ended, during its roll call): sets aside 80% of the role's pool that isn't already set aside for an earlier day, in SOL, USDC and TAO. `Treasury.keeper_committed` / `indexer_committed` track what's set aside, so days never overlap.
+- **`roll_call(role, day)`** (permissionless, during the 24-hour roll call; 12 seconds in test builds), per operator:
+  - It must be **active**.
+  - It must meet its **7-day uptime threshold** (90% keepers, 95% indexers), **measured as of the day's last period**, so a heartbeat sent after the day doesn't disturb it.
+  - It must be **present** in at least one of the day's periods. Its weight is the number of periods present.
+- **`pay_operator(role, day)`** (permissionless, after the roll call): pays weight ÷ total weight of each token straight to the operator's own token accounts, which are created on first payout if missing.
+  - An operator no longer active (unstaking, slashed or withdrawn) gets nothing, and its share stays in the pool.
+  - The entry is closed and its rent refunded to whoever ran the roll call.
+- **`close_payout_day`** returns any rounding remainder to the pool's free balance and refunds the day's rent.
+- **Test builds:** heartbeat periods are now **8 seconds**, down from 60, so a test "day" is about a minute. Production is unchanged at 3 hours.
+
+**Claude's calls (flagged 2026-09-25):**
+- **Operators are paid in wrapped SOL** (plus USDC and TAO), straight to their associated token accounts. Their software can unwrap it.
+- **Only the day that just ended can be opened.** If nobody opens a day during its roll call, that day pays nothing, and the funds simply roll into the next day. Keepers' software is expected to crank this daily.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -494,7 +524,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16).
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -537,6 +567,8 @@ Three-tier ladder:
 - [x] **4c-i-b:** flash-fill USDC conversion (Pyth-checked), TAO/USDC pairing, depositor stand-in removed (2026-09-24, §1.15).
 - [ ] **Before mainnet:** exercise a real Jupiter route and the real Pyth SOL/USD account on devnet or a mainnet fork (confirm the account's owner program, §1.15).
 - [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
+- [x] **Operator fee payouts** (4% / 16%): daily, by periods present (4c-ii-a, 2026-09-25, §1.16).
+- [ ] **Next (4c-ii-b):** variable operator stake (Pyth EMA), the 14-day grace, and the pause covering the AMM.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

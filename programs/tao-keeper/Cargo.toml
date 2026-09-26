@@ -17,7 +17,7 @@ default = []
 idl-build = ["anchor-lang/idl-build"]
 # Short window/meditation/countdown durations for local tests only - NEVER deploy a
 # build with this feature. See constants.rs.
-test-timing = []  # no-op here; exists so workspace-wide `anchor test -- --features test-timing` builds
+test-timing = []  # short unstake cooldown and heartbeat periods for local tests - NEVER deploy
 
 [dependencies]
 anchor-lang = "0.32.1"

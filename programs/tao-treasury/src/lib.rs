@@ -27,15 +27,21 @@
 //!   SOL/USD value must come back as USDC - or the whole transaction reverts.
 //! - `pair_usdc_liquidity` (decision DDD): all converted USDC with all queued TAO
 //!   into the TAO/USDC pool.
-//! - Nothing else moves funds yet. Operator payouts (4c-ii) and the sunset (4d)
-//!   arrive as their own coded rules.
+//! - `open_payout_day` / `roll_call` / `pay_operator` (step 4c-ii-a): each day, 80%
+//!   of the keeper and indexer pools is paid to the operators who operated that
+//!   day, in proportion to the periods they were present (see payouts.rs).
+//! - Nothing else moves funds. The sunset (4d) arrives as its own coded rule.
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 use anchor_spl::token::{self, Mint, SyncNative, Token, TokenAccount, Transfer};
 use tao_amm::program::TaoAmm;
 
+pub mod payouts;
 pub mod pyth;
+
+use anchor_spl::associated_token::AssociatedToken;
+use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
 
 declare_id!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
 
@@ -417,6 +423,179 @@ pub mod tao_treasury {
         msg!("Paired {} USDC units + {} TAO units into TAO/USDC", usdc_used, tao_used);
         Ok(())
     }
+
+    /// Step 4c-ii-a, step 1 of a payout day (permissionless): once `day` is over
+    /// (it must be the day just ended, during its roll call), sets aside 80% of what
+    /// the role's pool holds beyond what earlier days already set aside, in each of
+    /// SOL, USDC and TAO. The other 20% rolls on as the runway reserve (III).
+    pub fn open_payout_day(ctx: Context<OpenPayoutDay>, role: u8, day: i64) -> Result<()> {
+        require!(role == KEEPER_ROLE || role == INDEXER_ROLE, TreasuryError::BadRole);
+        let now = Clock::get()?.unix_timestamp;
+        let period = tao_keeper::period_of(now);
+        require!(day == payouts::day_of_period(period) - 1, TreasuryError::NotPayoutDay);
+        require!(now < day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallOver);
+
+        let a = &ctx.accounts;
+        let balances = [a.pool_sol.amount, a.pool_usdc.amount, a.pool_tao.amount];
+        let payer = a.payer.key();
+        let t = &mut ctx.accounts.treasury;
+        let committed = if role == KEEPER_ROLE { &mut t.keeper_committed } else { &mut t.indexer_committed };
+        let mut available = [0u64; 3];
+        for i in 0..3 {
+            let free = balances[i].saturating_sub(committed[i]);
+            available[i] = free * payouts::PAYOUT_PCT / 100;
+            committed[i] += available[i];
+        }
+        let pd = &mut ctx.accounts.payout_day;
+        pd.role = role;
+        pd.day = day;
+        pd.available = available;
+        pd.settled = [0; 3];
+        pd.total_weight = 0;
+        pd.entries = 0;
+        pd.entries_settled = 0;
+        pd.opener = payer;
+        pd.bump = ctx.bumps.payout_day;
+        msg!("Payout day {} (role {}): set aside {:?} [SOL, USDC, TAO units]", day, role, available);
+        Ok(())
+    }
+
+    /// Step 2 (permissionless crank, during the roll call): puts one operator on the
+    /// day's roll - if it's active, met its 7-day uptime threshold as of the day's
+    /// end, and was present for at least one of the day's 8 periods. Its weight is
+    /// the number of those periods (the dev's (c)).
+    pub fn roll_call(ctx: Context<RollCall>, role: u8, day: i64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let end = day_end(day);
+        require!(now >= end && now < end + payouts::ROLL_CALL_SECS, TreasuryError::NotRollCall);
+        let authority = ctx.accounts.operator_authority.key();
+        let op = operator_state(role, &ctx.accounts.operator.to_account_info(), &authority).ok_or(TreasuryError::NotEligible)?;
+        let (_, last) = payouts::day_periods(day);
+        let uptime = payouts::uptime_bps_as_of(op.bits, op.last_period, op.registered_period, last, tao_keeper::UPTIME_PERIODS);
+        require!(op.active && uptime >= op.threshold_bps, TreasuryError::NotEligible);
+        let weight = payouts::periods_present_in_day(op.bits, op.last_period, day);
+        require!(weight > 0, TreasuryError::NotPresent);
+
+        let payout_day = ctx.accounts.payout_day.key();
+        let payer = ctx.accounts.payer.key();
+        let e = &mut ctx.accounts.entry;
+        e.payout_day = payout_day;
+        e.authority = authority;
+        e.weight = weight;
+        e.rent_payer = payer;
+        e.bump = ctx.bumps.entry;
+        let pd = &mut ctx.accounts.payout_day;
+        pd.total_weight += u32::from(weight);
+        pd.entries += 1;
+        msg!("Roll call day {}: {} present {}/8 periods (uptime {} bps)", day, authority, weight, uptime);
+        Ok(())
+    }
+
+    /// Step 3 (permissionless crank, after the roll call): pays one operator its
+    /// share - weight / total weight of each set-aside token - straight to its own
+    /// token accounts. If it's no longer active, nothing is paid and its share stays
+    /// in the pool for future days (JJJ). The entry is closed, refunding its rent.
+    pub fn pay_operator(ctx: Context<PayOperator>, role: u8, day: i64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        require!(now >= day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallNotOver);
+        let a = &ctx.accounts;
+        let authority = a.entry.authority;
+        let active = operator_state(role, &a.operator.to_account_info(), &authority).map(|o| o.active).unwrap_or(false);
+        let (w, total) = (a.entry.weight, a.payout_day.total_weight);
+        let shares: Vec<u64> = (0..3).map(|i| payouts::share(a.payout_day.available[i], w, total)).collect();
+
+        if active {
+            let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+            let pairs = [(&a.pool_sol, &a.dest_sol), (&a.pool_usdc, &a.dest_usdc), (&a.pool_tao, &a.dest_tao)];
+            for (i, (from, to)) in pairs.into_iter().enumerate() {
+                if shares[i] == 0 {
+                    continue;
+                }
+                token::transfer(
+                    CpiContext::new_with_signer(
+                        a.token_program.to_account_info(),
+                        Transfer { from: from.to_account_info(), to: to.to_account_info(), authority: a.authority.to_account_info() },
+                        &[auth_seeds],
+                    ),
+                    shares[i],
+                )?;
+            }
+        }
+        let t = &mut ctx.accounts.treasury;
+        let committed = if role == KEEPER_ROLE { &mut t.keeper_committed } else { &mut t.indexer_committed };
+        let pd = &mut ctx.accounts.payout_day;
+        for i in 0..3 {
+            committed[i] = committed[i].saturating_sub(shares[i]);
+            pd.settled[i] += shares[i];
+        }
+        pd.entries_settled += 1;
+        msg!("Payout day {}: {} {} [SOL, USDC, TAO units] {:?}", day, authority, if active { "paid" } else { "inactive, share kept in pool:" }, shares);
+        Ok(())
+    }
+
+    /// Permissionless, once every entry is settled: closes the day, returning its
+    /// rounding remainder to the pool's free balance and its rent to the opener.
+    pub fn close_payout_day(ctx: Context<ClosePayoutDay>, role: u8, day: i64) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        require!(now >= day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallNotOver);
+        let pd = &ctx.accounts.payout_day;
+        require!(pd.entries_settled == pd.entries, TreasuryError::PayoutsPending);
+        let rest: Vec<u64> = (0..3).map(|i| pd.available[i] - pd.settled[i]).collect();
+        let t = &mut ctx.accounts.treasury;
+        let committed = if role == KEEPER_ROLE { &mut t.keeper_committed } else { &mut t.indexer_committed };
+        for i in 0..3 {
+            committed[i] = committed[i].saturating_sub(rest[i]);
+        }
+        Ok(())
+    }
+}
+
+/// When payout `day` ends, in on-chain seconds.
+fn day_end(day: i64) -> i64 {
+    let (_, last) = payouts::day_periods(day);
+    (last + 1) * tao_keeper::HEARTBEAT_PERIOD_SECS
+}
+
+struct OperatorState {
+    active: bool,
+    bits: u64,
+    last_period: i64,
+    registered_period: i64,
+    threshold_bps: u32,
+}
+
+/// Reads a keeper's or indexer's registration (checked to be the real PDA, owned by
+/// the right program). None if it doesn't exist (e.g. withdrawn) or doesn't match.
+fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey) -> Option<OperatorState> {
+    let program = if role == KEEPER_ROLE { tao_keeper::ID } else if role == INDEXER_ROLE { tao_indexer::ID } else { return None };
+    let (pda, _) = Pubkey::find_program_address(&[tao_keeper::OPERATOR_SEED, authority.as_ref()], &program);
+    if info.key() != pda || *info.owner != program {
+        return None;
+    }
+    let data = info.try_borrow_data().ok()?;
+    if role == KEEPER_ROLE {
+        let o = tao_keeper::KeeperOperator::try_deserialize(&mut &data[..]).ok()?;
+        Some(OperatorState {
+            active: o.is_active(),
+            bits: o.presence_bits,
+            last_period: o.last_heartbeat_period,
+            registered_period: o.registered_period,
+            threshold_bps: tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS,
+        })
+    } else {
+        let o = tao_indexer::IndexerOperator::try_deserialize(&mut &data[..]).ok()?;
+        Some(OperatorState {
+            active: o.is_active(),
+            bits: o.presence_bits,
+            last_period: o.last_heartbeat_period,
+            registered_period: o.registered_period,
+            threshold_bps: tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS,
+        })
+    }
+}
+
+fn role_pool_seed(role: u8) -> &'static [u8] {
+    if role == KEEPER_ROLE { KEEPER_POOL_SEED } else { INDEXER_POOL_SEED }
 }
 
 /// Refuses a pairing while a pool's spot price is more than 5% off its time-weighted
@@ -493,6 +672,10 @@ pub struct Treasury {
     /// opens, each conversion allows one pairing - decision FFF).
     pub conversions_done: u32,
     pub conversions_paired: u32,
+    /// Operator pool amounts set aside for payout days not yet settled:
+    /// [SOL, USDC, TAO] (step 4c-ii-a).
+    pub keeper_committed: [u64; 3],
+    pub indexer_committed: [u64; 3],
     pub authority_bump: u8,
     pub pending_sol_bump: u8,
     pub bump: u8,
@@ -714,6 +897,100 @@ pub struct PairUsdcLiquidity<'info> {
     pub token_program: Program<'info, Token>,
 }
 
+#[derive(Accounts)]
+#[instruction(role: u8, day: i64)]
+pub struct OpenPayoutDay<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    #[account(init, payer = payer, space = 8 + PayoutDay::INIT_SPACE, seeds = [PAYOUT_DAY_SEED, role.to_le_bytes().as_ref(), day.to_le_bytes().as_ref()], bump)]
+    pub payout_day: Box<Account<'info, PayoutDay>>,
+    #[account(seeds = [role_pool_seed(role), NATIVE_MINT.as_ref()], bump)]
+    pub pool_sol: Box<Account<'info, TokenAccount>>,
+    #[account(seeds = [role_pool_seed(role), treasury.usdc_mint.as_ref()], bump)]
+    pub pool_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(seeds = [role_pool_seed(role), treasury.tao_mint.as_ref()], bump)]
+    pub pool_tao: Box<Account<'info, TokenAccount>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(role: u8, day: i64)]
+pub struct RollCall<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [PAYOUT_DAY_SEED, role.to_le_bytes().as_ref(), day.to_le_bytes().as_ref()], bump = payout_day.bump)]
+    pub payout_day: Box<Account<'info, PayoutDay>>,
+    /// CHECK: the operator's signing key (only its address is used).
+    pub operator_authority: UncheckedAccount<'info>,
+    /// CHECK: the operator's registration in tao-keeper or tao-indexer; its PDA,
+    /// owner and contents are checked in `operator_state`.
+    pub operator: UncheckedAccount<'info>,
+    #[account(init, payer = payer, space = 8 + PayoutEntry::INIT_SPACE, seeds = [PAYOUT_ENTRY_SEED, payout_day.key().as_ref(), operator_authority.key().as_ref()], bump)]
+    pub entry: Box<Account<'info, PayoutEntry>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(role: u8, day: i64)]
+pub struct PayOperator<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; signs the payouts.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, seeds = [PAYOUT_DAY_SEED, role.to_le_bytes().as_ref(), day.to_le_bytes().as_ref()], bump = payout_day.bump)]
+    pub payout_day: Box<Account<'info, PayoutDay>>,
+    #[account(mut, close = rent_payer, seeds = [PAYOUT_ENTRY_SEED, payout_day.key().as_ref(), entry.authority.as_ref()], bump = entry.bump)]
+    pub entry: Box<Account<'info, PayoutEntry>>,
+    /// CHECK: receives the entry's rent refund; must be whoever paid it.
+    #[account(mut, address = entry.rent_payer)]
+    pub rent_payer: UncheckedAccount<'info>,
+    /// CHECK: the operator's registration (checked in `operator_state`; may no
+    /// longer exist, in which case nothing is paid).
+    pub operator: UncheckedAccount<'info>,
+    /// CHECK: the operator's signing key - owner of the accounts paid into.
+    #[account(address = entry.authority)]
+    pub operator_authority: UncheckedAccount<'info>,
+    #[account(mut, seeds = [role_pool_seed(role), NATIVE_MINT.as_ref()], bump)]
+    pub pool_sol: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [role_pool_seed(role), treasury.usdc_mint.as_ref()], bump)]
+    pub pool_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(mut, seeds = [role_pool_seed(role), treasury.tao_mint.as_ref()], bump)]
+    pub pool_tao: Box<Account<'info, TokenAccount>>,
+    #[account(address = NATIVE_MINT)]
+    pub native_mint: Box<Account<'info, Mint>>,
+    #[account(address = treasury.usdc_mint)]
+    pub usdc_mint: Box<Account<'info, Mint>>,
+    #[account(address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    /// The operator's own token accounts (created if missing, paid by the cranker).
+    #[account(init_if_needed, payer = payer, associated_token::mint = native_mint, associated_token::authority = operator_authority)]
+    pub dest_sol: Box<Account<'info, TokenAccount>>,
+    #[account(init_if_needed, payer = payer, associated_token::mint = usdc_mint, associated_token::authority = operator_authority)]
+    pub dest_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(init_if_needed, payer = payer, associated_token::mint = tao_mint, associated_token::authority = operator_authority)]
+    pub dest_tao: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+#[instruction(role: u8, day: i64)]
+pub struct ClosePayoutDay<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    #[account(mut, close = opener, seeds = [PAYOUT_DAY_SEED, role.to_le_bytes().as_ref(), day.to_le_bytes().as_ref()], bump = payout_day.bump)]
+    pub payout_day: Box<Account<'info, PayoutDay>>,
+    /// CHECK: receives the day's rent refund; must be whoever opened it.
+    #[account(mut, address = payout_day.opener)]
+    pub opener: UncheckedAccount<'info>,
+}
+
 #[error_code]
 pub enum TreasuryError {
     #[msg("Not the USDC mint")]
@@ -738,6 +1015,22 @@ pub enum TreasuryError {
     NothingToPair,
     #[msg("The TAO/SOL pool must be open and observed before TAO/USDC can open")]
     SolPoolNotReady,
+    #[msg("Role must be 0 (keepers) or 1 (indexers)")]
+    BadRole,
+    #[msg("Only the payout day that just ended can be opened")]
+    NotPayoutDay,
+    #[msg("This payout day's roll call is over")]
+    RollCallOver,
+    #[msg("Not during this payout day's roll call")]
+    NotRollCall,
+    #[msg("The roll call isn't over yet")]
+    RollCallNotOver,
+    #[msg("Operator isn't active or didn't meet its uptime threshold")]
+    NotEligible,
+    #[msg("Operator wasn't present for any of the day's periods")]
+    NotPresent,
+    #[msg("Some of this day's payouts are still pending")]
+    PayoutsPending,
 }
 
 #[cfg(test)]

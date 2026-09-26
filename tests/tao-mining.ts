@@ -621,14 +621,15 @@ describe("tao-mining", () => {
     }
 
     // Every way anything leaves the treasury is a coded rule: pairing into the
-    // protocol's own pools, and the atomic USDC conversion (step 4c-i-b). The rest is
-    // setup and the settlement notice.
+    // protocol's own pools, the atomic USDC conversion (step 4c-i-b), and daily
+    // operator payouts (step 4c-ii-a). The rest is setup and the settlement notice.
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
     assert.deepEqual(ixs, [
-      "begin_usdc_conversion", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
-      "initialize_pairing_accounts", "pair_liquidity", "pair_usdc_liquidity", "record_settlement",
+      "begin_usdc_conversion", "close_payout_day", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
+      "initialize_pairing_accounts", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
+      "record_settlement", "roll_call",
     ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
     const stranger = Keypair.generate();

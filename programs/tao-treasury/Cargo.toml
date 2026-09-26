@@ -14,13 +14,17 @@ no-idl = []
 no-log-ix-name = []
 cpi = ["no-entrypoint"]
 default = []
-idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "tao-amm/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "tao-amm/idl-build", "tao-keeper/idl-build", "tao-indexer/idl-build"]
 # Short window/meditation/countdown durations for local tests only - NEVER deploy a
 # build with this feature. See constants.rs.
-test-timing = []  # here: accept a stand-in USDC mint (a local validator has no real USDC)
+# here: accept a stand-in USDC mint, a short roll call, and the operator programs' short
+# heartbeat periods (forwarded so the treasury counts periods exactly as they do).
+test-timing = ["tao-keeper/test-timing", "tao-indexer/test-timing"]
 
 [dependencies]
-anchor-lang = "0.32.1"
+# init-if-needed: operators' own token accounts are created on first payout if missing
+# (associated token accounts - the same use as tao-mining's wallet TAO accounts).
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 # Default features stay on: Anchor's generated code references anchor-spl's token_2022
 # module. The treasury uses classic SPL Token only.
 anchor-spl = "0.32.1"
@@ -30,3 +34,7 @@ tao-amm = { path = "../tao-amm", features = ["cpi"] }
 # Reading the transaction's instruction list, so a USDC conversion can only start if
 # its finishing step is in the same transaction (step 4c-i-b, decision ZZ).
 solana-instructions-sysvar = "2.2"
+# The operator registries: payouts read keepers' and indexers' registrations and
+# heartbeat records (step 4c-ii-a). Neither depends back on this crate.
+tao-keeper = { path = "../tao-keeper", features = ["cpi"] }
+tao-indexer = { path = "../tao-indexer", features = ["cpi"] }

@@ -6,7 +6,7 @@
 // Covers: stake floors (0.5 SOL keepers, 1.0 SOL indexers), one registration per
 // operator, adding stake, unstaking (off duty immediately), the cooldown before
 // withdrawal, withdrawal returning the full stake, and re-registering afterwards.
-// Step 3b: heartbeats (one per 3-hour period, idempotent), and the keeper list -
+// Step 3b: heartbeats (one per 3-hour period - 8 s in test builds - idempotent), and the keeper list -
 // active keepers only, with the last entry moving into an unstaking keeper's slot.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -194,15 +194,19 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         );
 
         // Heartbeat: records presence for the current 3-hour period; a second one in
-        // the same period changes nothing.
-        await heartbeat(op);
-        rec = await operatorAccount.fetch(operatorOf(op));
-        assert.equal(rec.presenceBits.toNumber() & 1, 1);
-        const period = rec.lastHeartbeatPeriod.toNumber();
-        await heartbeat(op);
-        const rec2 = await operatorAccount.fetch(operatorOf(op));
+        // the same period changes nothing. (Test builds use 8-second periods, so if
+        // the pair happens to straddle a period boundary, try again.)
+        let rec2: any;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await heartbeat(op);
+          rec = await operatorAccount.fetch(operatorOf(op));
+          assert.equal(rec.presenceBits.toNumber() & 1, 1);
+          await heartbeat(op);
+          rec2 = await operatorAccount.fetch(operatorOf(op));
+          if (rec2.lastHeartbeatPeriod.toNumber() === rec.lastHeartbeatPeriod.toNumber()) break;
+        }
         assert.equal(rec2.presenceBits.toString(), rec.presenceBits.toString());
-        assert.equal(rec2.lastHeartbeatPeriod.toNumber(), period);
+        assert.equal(rec2.lastHeartbeatPeriod.toNumber(), rec.lastHeartbeatPeriod.toNumber());
 
         // Withdrawing requires unstaking first.
         await expectAnchorError(() => withdraw(op), "NotUnstaking");

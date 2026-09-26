@@ -52,4 +52,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - A crank then pairs the USDC with the queued TAO into TAO/USDC. The pool opens at TAO/SOL's time-weighted price × Pyth, so the two pools start in line.
 - Only the treasury can ever deposit protocol liquidity.
 
-**28 passing overall.**
+**4c-ii-a done:** keepers and indexers are paid daily (ARCHITECTURE.md §1.16).
+- Each day, 80% of each operator pool is paid out in SOL, USDC and TAO, and 20% rolls on as a reserve.
+- Only operators who operated that day are paid, in proportion to the 3-hour periods they were present, as long as they're active and above their 7-day uptime.
+- A crank runs the roll call and the payouts automatically, with no claiming.
+
+**30 passing overall** (about 6 minutes: the payout test lives through a real, test-length day).

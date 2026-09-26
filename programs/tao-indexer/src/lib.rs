@@ -30,8 +30,9 @@ pub const INDEXER_UPTIME_THRESHOLD_BPS: u32 = 9_500;
 /// Heartbeat period: 3 hours of on-chain time (one window's length).
 #[cfg(not(feature = "test-timing"))]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60;
+// Test builds: 8 s, so a payout day (8 periods, step 4c-ii-a) is ~1 minute.
 #[cfg(feature = "test-timing")]
-pub const HEARTBEAT_PERIOD_SECS: i64 = 60;
+pub const HEARTBEAT_PERIOD_SECS: i64 = 8;
 
 /// Uptime is measured over the last 56 periods (7 days).
 pub const UPTIME_PERIODS: u32 = 56;

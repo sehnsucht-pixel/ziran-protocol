@@ -2831,6 +2831,8 @@ dependencies = [
  "anchor-spl",
  "solana-instructions-sysvar",
  "tao-amm",
+ "tao-indexer",
+ "tao-keeper",
 ]
 
 [[package]]
