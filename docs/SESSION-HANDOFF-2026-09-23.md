@@ -1,5 +1,7 @@
 # TAO Protocol — Session Handoff (2026-09-23 → start of step 4)
 
+> **Superseded by `docs/SESSION-HANDOFF-2026-09-26.md`** (start of step 4d). Kept for the record.
+
 Attach this file at the start of a fresh chat. It carries three things:
 1. **How to work with the dev** — the method that made the 2026-09-22/23 session go well. The dev asked explicitly for it to be kept identically. Follow it exactly.
 2. **Where the project stands**: steps 2 and 3 complete, tested and pushed.
