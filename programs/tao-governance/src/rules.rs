@@ -13,7 +13,22 @@ pub const PARAM_ROTATION_SIZE: u8 = 5;
 /// DDDD). Its only value is 1. One wallet, one vote; it passes only if wallets voting
 /// FOR reach 60% of all wallets blessed when it opened; no timelock after it passes.
 pub const PARAM_WIND_DOWN: u8 = 6;
-pub const PARAM_COUNT: usize = 7;
+/// Code changes (step 4d-iii-b, decisions NNNN, OOOO, RRRR, SSSS). The value is the
+/// program's index in `loader::PROGRAM_IDS` (0-5) for an upgrade; 1 for the freeze.
+/// - Upgrade: install the proposal's pinned buffer into one program.
+/// - Emergency upgrade: the same, in the 12-month emergency lane - only while the
+///   keepers have the protocol paused; 2-day vote, 1-day timelock.
+/// - Freeze: remove all six upgrade keys for good.
+/// All three need 2/3 of weighted votes FOR and a 10% quorum.
+pub const PARAM_UPGRADE: u8 = 7;
+pub const PARAM_EMERGENCY_UPGRADE: u8 = 8;
+pub const PARAM_FREEZE: u8 = 9;
+pub const PARAM_COUNT: usize = 10;
+
+/// Whether a proposal changes code (upgrade, emergency upgrade, freeze).
+pub fn is_code_change(param: u8) -> bool {
+    matches!(param, PARAM_UPGRADE | PARAM_EMERGENCY_UPGRADE | PARAM_FREEZE)
+}
 
 /// Inclusive bounds for each governable setting, or None for an unknown one.
 /// - AMM swap fee: 0.10%-0.50% (§1.4).
@@ -30,6 +45,8 @@ pub fn bounds(param: u8) -> Option<(u64, u64)> {
         PARAM_INDEXER_UPTIME_BPS => Some((9_000, 9_900)),
         PARAM_ROTATION_SIZE => Some((3, 11)),
         PARAM_WIND_DOWN => Some((1, 1)),
+        PARAM_UPGRADE | PARAM_EMERGENCY_UPGRADE => Some((0, 5)),
+        PARAM_FREEZE => Some((1, 1)),
         _ => None,
     }
 }
@@ -55,6 +72,13 @@ pub const ACTIVITY_WINDOW_SECS: i64 = 30 * DAY;
 /// A wind-down passes with wallets FOR >= 60% of the wallets eligible (CCCC).
 pub const WIND_DOWN_BPS: u64 = 6_000;
 
+/// Code changes (OOOO, Claude's call): 10% quorum, and FOR at least 2/3 of the
+/// weighted votes.
+pub const UPGRADE_QUORUM_BPS: u64 = 1_000;
+
+/// The emergency lane (SSSS) is open for 12 months after Genesis starts.
+pub const EMERGENCY_LANE_SECS: i64 = 365 * DAY;
+
 /// Voting runs 7 days (SSS); a passed change waits a 2-day timelock (TTT).
 #[cfg(not(feature = "test-timing"))]
 pub const VOTING_PERIOD_SECS: i64 = 7 * DAY;
@@ -64,6 +88,69 @@ pub const TIMELOCK_SECS: i64 = 2 * DAY;
 pub const VOTING_PERIOD_SECS: i64 = 40;
 #[cfg(feature = "test-timing")]
 pub const TIMELOCK_SECS: i64 = 10;
+
+/// The emergency lane: 2-day vote, 1-day timelock (SSSS).
+#[cfg(not(feature = "test-timing"))]
+pub const EMERGENCY_VOTING_SECS: i64 = 2 * DAY;
+#[cfg(not(feature = "test-timing"))]
+pub const EMERGENCY_TIMELOCK_SECS: i64 = DAY;
+#[cfg(feature = "test-timing")]
+pub const EMERGENCY_VOTING_SECS: i64 = 15;
+#[cfg(feature = "test-timing")]
+pub const EMERGENCY_TIMELOCK_SECS: i64 = 5;
+
+pub fn voting_secs(param: u8) -> i64 {
+    if param == PARAM_EMERGENCY_UPGRADE { EMERGENCY_VOTING_SECS } else { VOTING_PERIOD_SECS }
+}
+
+/// No timelock for a wind-down (DDDD); 1 day in the emergency lane; 2 days otherwise.
+pub fn timelock_secs(param: u8) -> i64 {
+    match param {
+        PARAM_WIND_DOWN => 0,
+        PARAM_EMERGENCY_UPGRADE => EMERGENCY_TIMELOCK_SECS,
+        _ => TIMELOCK_SECS,
+    }
+}
+
+/// The emergency lane is open until 12 months after Genesis starts (and before it).
+pub fn emergency_lane_open(genesis_starts_at: i64, now: i64) -> bool {
+    genesis_starts_at == 0 || now < genesis_starts_at.saturating_add(EMERGENCY_LANE_SECS)
+}
+
+/// Normal upgrades and the freeze also need at least this many wallets voting
+/// (decision UUUU): just after launch 10% is only a handful of wallets. The emergency
+/// lane is exempt, so an early bug can still be fixed while paused. (8 in test builds,
+/// where the suite has a few dozen wallets.)
+#[cfg(not(feature = "test-timing"))]
+pub const MIN_CODE_CHANGE_VOTERS: u32 = 100;
+#[cfg(feature = "test-timing")]
+pub const MIN_CODE_CHANGE_VOTERS: u32 = 8;
+
+/// Quorum for this kind of proposal: 10% for code changes (plus the voter minimum for
+/// normal upgrades and the freeze), 5% otherwise.
+pub fn quorum_for(param: u8, voters: u32, eligible: u32) -> bool {
+    let bps = if is_code_change(param) { UPGRADE_QUORUM_BPS } else { QUORUM_BPS };
+    let floor = if param == PARAM_UPGRADE || param == PARAM_FREEZE { MIN_CODE_CHANGE_VOTERS } else { 1 };
+    voters >= floor && voters > 0 && u64::from(voters) * 10_000 >= u64::from(eligible) * bps
+}
+
+/// Once the protocol is winding down, only code changes can be proposed (decision
+/// TTTT): a bug in the wind-down, the terminal state or burn-to-claim must stay
+/// fixable while funds are at stake. Setting changes and a second wind-down can't.
+pub fn allowed_while_winding_down(param: u8) -> bool {
+    is_code_change(param)
+}
+
+/// The emergency lane needs the protocol stopped: a keeper pause, or a wind-down
+/// (which already stops everything, and after which keepers can't pause any more).
+pub fn emergency_stop_in_force(paused: bool, wound_down: bool) -> bool {
+    paused || wound_down
+}
+
+/// Code changes pass with quorum and FOR >= 2/3 of the weighted votes.
+pub fn code_change_passes(votes_for: u64, votes_against: u64, quorum: bool) -> bool {
+    quorum && votes_for > 0 && u128::from(votes_for) * 3 >= (u128::from(votes_for) + u128::from(votes_against)) * 2
+}
 
 /// Voting power (decision RRR): 1-4 by time since blessing (0-6 months, 6-12 months,
 /// 1-2 years, 2+ years), plus 1 if one of its mining attempts reached consensus in
@@ -186,6 +273,58 @@ mod tests {
     }
 
     #[test]
+    fn code_changes_need_two_thirds_and_ten_percent() {
+        // 10% (the emergency lane has no voter minimum, so it shows the percentage alone).
+        assert!(quorum_for(PARAM_EMERGENCY_UPGRADE, 10, 100));
+        assert!(!quorum_for(PARAM_EMERGENCY_UPGRADE, 9, 100));
+        assert!(quorum_for(PARAM_UPGRADE, 1_000, 10_000));
+        assert!(!quorum_for(PARAM_UPGRADE, 999, 10_000));
+        assert!(quorum_for(PARAM_AMM_FEE_BPS, 5, 100), "settings stay at 5%");
+        assert!(quorum_for(PARAM_FREEZE, 22_500, 225_000));
+        assert!(!quorum_for(PARAM_EMERGENCY_UPGRADE, 22_499, 225_000));
+        assert!(code_change_passes(2, 1, true), "exactly 2/3");
+        assert!(!code_change_passes(199, 101, true), "just under 2/3");
+        assert!(!code_change_passes(10, 0, false), "no quorum");
+        assert!(!code_change_passes(0, 0, true));
+        assert!(is_code_change(PARAM_UPGRADE) && is_code_change(PARAM_EMERGENCY_UPGRADE) && is_code_change(PARAM_FREEZE));
+        assert!(!is_code_change(PARAM_WIND_DOWN) && !is_code_change(PARAM_AMM_FEE_BPS));
+    }
+
+    #[test]
+    fn voter_minimum_and_wind_down_rules() {
+        // A tiny early electorate: 10% of 50 wallets is 5, but a normal upgrade needs 100.
+        #[cfg(not(feature = "test-timing"))]
+        {
+            assert!(!quorum_for(PARAM_UPGRADE, 99, 50));
+            assert!(quorum_for(PARAM_UPGRADE, 100, 50));
+            assert!(!quorum_for(PARAM_FREEZE, 99, 500));
+            assert!(quorum_for(PARAM_EMERGENCY_UPGRADE, 5, 50), "the emergency lane is exempt");
+            assert!(quorum_for(PARAM_AMM_FEE_BPS, 3, 50), "settings: 5%, no minimum");
+        }
+        assert!(allowed_while_winding_down(PARAM_UPGRADE));
+        assert!(allowed_while_winding_down(PARAM_EMERGENCY_UPGRADE));
+        assert!(allowed_while_winding_down(PARAM_FREEZE));
+        assert!(!allowed_while_winding_down(PARAM_AMM_FEE_BPS));
+        assert!(!allowed_while_winding_down(PARAM_WIND_DOWN));
+        assert!(emergency_stop_in_force(true, false) && emergency_stop_in_force(false, true));
+        assert!(!emergency_stop_in_force(false, false));
+    }
+
+    #[test]
+    fn emergency_lane_is_fast_and_expires_after_12_months() {
+        #[cfg(not(feature = "test-timing"))]
+        {
+            assert_eq!(voting_secs(PARAM_EMERGENCY_UPGRADE) + timelock_secs(PARAM_EMERGENCY_UPGRADE), 3 * 24 * 3600);
+            assert_eq!(voting_secs(PARAM_UPGRADE) + timelock_secs(PARAM_UPGRADE), 9 * 24 * 3600);
+        }
+        assert_eq!(timelock_secs(PARAM_WIND_DOWN), 0);
+        let g = 1_800_000_000;
+        assert!(emergency_lane_open(0, g), "before Genesis");
+        assert!(emergency_lane_open(g, g + EMERGENCY_LANE_SECS - 1));
+        assert!(!emergency_lane_open(g, g + EMERGENCY_LANE_SECS));
+    }
+
+    #[test]
     fn bounds_match_the_spec() {
         assert_eq!(bounds(PARAM_AMM_FEE_BPS), Some((10, 50)));
         assert_eq!(bounds(PARAM_KEEPER_STAKE_RATE_BPS), Some((0, 10)));
@@ -194,7 +333,8 @@ mod tests {
         assert_eq!(bounds(PARAM_INDEXER_UPTIME_BPS), Some((9_000, 9_900)));
         assert_eq!(bounds(PARAM_ROTATION_SIZE), Some((3, 11)));
         assert_eq!(bounds(PARAM_COUNT as u8), None);
-        assert_eq!(PARAM_WIND_DOWN as usize, PARAM_COUNT - 1);
+        assert_eq!(PARAM_FREEZE as usize, PARAM_COUNT - 1);
+        assert_eq!(bounds(PARAM_UPGRADE), Some((0, 5)));
         // Today's values sit inside their bounds.
         let today = [30, 5, 10, 9_000, 9_500, 7];
         for (p, v) in today.iter().enumerate() {

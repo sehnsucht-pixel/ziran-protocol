@@ -87,4 +87,12 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - A permanent on-chain record, written once, of the fixed economics and the exact Tao Te Ching text (by SHA-256 hash). Nothing can ever change it.
 - The test re-derives the text hash and the hex-table hash from `data/chapters.json`, so the chain provably mines the canonical text.
 
-**42 passing overall** (about 10–11 minutes).
+**4d-iii-b done:** upgrades and the freeze (ARCHITECTURE.md §1.21). **Step 4d complete.**
+- At launch every program's upgrade key goes to governance, so no person can change the code.
+- Anyone can upload a patch. A proposal pins those exact bytes, and it needs 2/3 of weighted votes and a 10% quorum. After a 2-day timelock it installs itself.
+- For the first 12 months, while the keepers have the protocol paused, an emergency lane lands a fix in about 3 days instead of 9.
+- A freeze proposal (same bar) removes every upgrade key for good.
+
+**4d-iv done** (ARCHITECTURE.md §1.21): once winding down, only code changes can be proposed, so a bug in burn-to-claim stays fixable. Normal upgrades and the freeze also need at least 100 wallets voting; the emergency lane is exempt.
+
+**44 passing overall** (about 12 minutes).

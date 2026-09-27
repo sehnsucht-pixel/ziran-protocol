@@ -15,7 +15,8 @@
 //!
 //! Step 4d-ii-a: a wind-down is a proposal too (code 6): one wallet, one vote, passes
 //! when wallets FOR reach 60% of all eligible wallets, no timelock; applied through
-//! tao-mining. Once winding down, nothing more can be proposed.
+//! tao-mining. Once winding down, only code changes can be proposed (TTTT), so a bug
+//! in the wind-down or burn-to-claim stays fixable.
 //!
 //! No admin keys: `initialize` stores nothing with power, and every instruction here
 //! is either a blessed wallet acting for itself or a permissionless crank.
@@ -23,7 +24,9 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
+pub mod loader;
 pub mod rules;
+use anchor_lang::solana_program::program::invoke_signed;
 use rules::*;
 
 declare_id!("FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF");
@@ -54,15 +57,52 @@ pub mod tao_governance {
 
     /// A blessed wallet proposes setting `param` to `value`, posting a 2 SOL bond.
     /// `proposal_id` must be the next id (it addresses the new account).
-    pub fn create_proposal(ctx: Context<CreateProposal>, proposal_id: u64, param: u8, value: u64) -> Result<()> {
+    ///
+    /// Code changes (step 4d-iii-b) pass two remaining accounts:
+    /// - upgrade / emergency upgrade (value = program index): the buffer holding the
+    ///   new program, whose write authority must already be governance's signer PDA -
+    ///   so from here on nobody but governance can change or close it, and the vote is
+    ///   on exactly those bytes - then the target program's ProgramData account, whose
+    ///   upgrade authority must be governance's signer PDA;
+    /// - freeze: nothing extra.
+    /// An emergency upgrade is only accepted while the protocol is stopped - a keeper
+    /// pause, or a wind-down - within 12 months of Genesis (SSSS, TTTT). Normal upgrades
+    /// and the freeze also need at least 100 wallets voting (UUUU).
+    pub fn create_proposal<'info>(ctx: Context<'_, '_, 'info, 'info, CreateProposal<'info>>, proposal_id: u64, param: u8, value: u64) -> Result<()> {
+        let remaining = ctx.remaining_accounts;
         let a = ctx.accounts;
-        // Once winding down, nothing can be proposed (FFFF).
-        require!(a.mining_config.wound_down_at == 0, GovernanceError::WoundDown);
+        // Once winding down, only code changes can be proposed (FFFF, amended by TTTT).
+        let winding_down = a.mining_config.wound_down_at != 0;
+        require!(!winding_down || allowed_while_winding_down(param), GovernanceError::WoundDown);
         require_eq!(proposal_id, a.config.next_proposal_id, GovernanceError::ProposalIdMismatch);
         let (lo, hi) = bounds(param).ok_or(GovernanceError::UnknownParameter)?;
         require!((lo..=hi).contains(&value), GovernanceError::ValueOutOfBounds);
         require!(a.config.open_by_param[param as usize] == 0, GovernanceError::ParameterBusy);
         require!(a.proposer_state.open_proposal == 0, GovernanceError::ProposerBusy);
+
+        let clock = Clock::get()?;
+        let (mut buffer, mut buffer_len) = (Pubkey::default(), 0u64);
+        if is_code_change(param) {
+            require!(!a.config.frozen, GovernanceError::Frozen);
+        }
+        if param == PARAM_EMERGENCY_UPGRADE {
+            require!(emergency_stop_in_force(a.mining_config.paused, winding_down), GovernanceError::NotPausedForEmergency);
+            require!(emergency_lane_open(a.mining_config.genesis_starts_at, clock.unix_timestamp), GovernanceError::EmergencyLaneClosed);
+        }
+        if param == PARAM_UPGRADE || param == PARAM_EMERGENCY_UPGRADE {
+            require!(remaining.len() >= 2, GovernanceError::MissingAccounts);
+            let (buf, pd) = (&remaining[0], &remaining[1]);
+            let authority = Pubkey::find_program_address(&[GOVERNANCE_AUTHORITY_SEED], &crate::ID).0;
+            let program = loader::PROGRAM_IDS[value as usize];
+            require_keys_eq!(pd.key(), loader::programdata_address(&program), GovernanceError::NotUpgradeable);
+            require_keys_eq!(*pd.owner, loader::LOADER_ID, GovernanceError::NotUpgradeable);
+            require!(loader::programdata_authority(&pd.try_borrow_data()?) == Some(Some(authority)), GovernanceError::NotUpgradeable);
+            require_keys_eq!(*buf.owner, loader::LOADER_ID, GovernanceError::BufferNotPinned);
+            let data = buf.try_borrow_data()?;
+            require!(loader::buffer_authority(&data) == Some(Some(authority)), GovernanceError::BufferNotPinned);
+            buffer = buf.key();
+            buffer_len = (data.len() - loader::BUFFER_METADATA_LEN) as u64;
+        }
 
         system_program::transfer(
             CpiContext::new(
@@ -72,7 +112,6 @@ pub mod tao_governance {
             PROPOSAL_BOND_LAMPORTS,
         )?;
 
-        let clock = Clock::get()?;
         let p = &mut a.proposal;
         p.id = proposal_id;
         p.proposer = a.proposer.key();
@@ -80,7 +119,7 @@ pub mod tao_governance {
         p.value = value;
         p.created_at = clock.unix_timestamp;
         p.created_slot = clock.slot;
-        p.voting_ends_at = clock.unix_timestamp.checked_add(VOTING_PERIOD_SECS).ok_or(GovernanceError::Overflow)?;
+        p.voting_ends_at = clock.unix_timestamp.checked_add(voting_secs(param)).ok_or(GovernanceError::Overflow)?;
         p.executable_at = 0;
         // Quorum is measured against the wallets that may vote on it (YYY): those
         // blessed by now.
@@ -91,6 +130,8 @@ pub mod tao_governance {
         p.status = ProposalStatus::Voting;
         p.bond_lamports = PROPOSAL_BOND_LAMPORTS;
         p.bump = ctx.bumps.proposal;
+        p.buffer = buffer;
+        p.buffer_len = buffer_len;
 
         let s = &mut a.proposer_state;
         s.wallet = a.proposer.key();
@@ -146,16 +187,26 @@ pub mod tao_governance {
     /// - rejected: the proposal and the proposer's marker close now, rent (and the
     ///   bond, if refunded) back to the proposer; the setting is free for new proposals.
     /// A forfeited bond goes to tao-treasury's pending SOL either way.
-    pub fn finalize_proposal(ctx: Context<FinalizeProposal>, proposal_id: u64) -> Result<()> {
+    ///
+    /// A rejected upgrade also closes its buffer, returning the uploader's SOL to the
+    /// proposer: pass the buffer and the loader program as remaining accounts.
+    pub fn finalize_proposal<'info>(ctx: Context<'_, '_, 'info, 'info, FinalizeProposal<'info>>, proposal_id: u64) -> Result<()> {
+        let remaining = ctx.remaining_accounts;
         let a = ctx.accounts;
         let now = Clock::get()?.unix_timestamp;
         require!(a.proposal.status == ProposalStatus::Voting, GovernanceError::NotVoting);
         require!(now >= a.proposal.voting_ends_at, GovernanceError::VotingStillOpen);
 
         let (vf, va) = (a.proposal.votes_for, a.proposal.votes_against);
-        let quorum = quorum_met(a.proposal.voters, a.proposal.eligible_wallets);
-        let wind_down = a.proposal.param == PARAM_WIND_DOWN;
-        let passed = if wind_down { wind_down_passes(vf, a.proposal.eligible_wallets) } else { passes(vf, va, quorum) };
+        let param = a.proposal.param;
+        let quorum = quorum_for(param, a.proposal.voters, a.proposal.eligible_wallets);
+        let passed = if param == PARAM_WIND_DOWN {
+            wind_down_passes(vf, a.proposal.eligible_wallets)
+        } else if is_code_change(param) {
+            code_change_passes(vf, va, quorum)
+        } else {
+            passes(vf, va, quorum)
+        };
         let refunded = bond_refunded(vf, va, quorum);
 
         if !refunded {
@@ -178,18 +229,26 @@ pub mod tao_governance {
 
         if passed {
             a.proposal.status = ProposalStatus::Passed;
-            // A wind-down has no timelock: its 7-day LP withdrawal period is the time to
-            // react (DDDD).
-            a.proposal.executable_at = if wind_down {
-                a.proposal.voting_ends_at
-            } else {
-                a.proposal.voting_ends_at.checked_add(TIMELOCK_SECS).ok_or(GovernanceError::Overflow)?
-            };
+            // No timelock for a wind-down (its 7-day LP withdrawal period is the time to
+            // react, DDDD); 1 day in the emergency lane (SSSS); 2 days otherwise.
+            a.proposal.executable_at =
+                a.proposal.voting_ends_at.checked_add(timelock_secs(param)).ok_or(GovernanceError::Overflow)?;
             msg!("Proposal {} passed ({} for / {} against); executable at {}", proposal_id, vf, va, a.proposal.executable_at);
         } else {
             a.proposal.status = ProposalStatus::Rejected;
             a.config.open_by_param[a.proposal.param as usize] = 0;
             let proposer = a.proposer.to_account_info();
+            if a.proposal.buffer != Pubkey::default() {
+                require!(remaining.len() >= 2, GovernanceError::MissingAccounts);
+                require_keys_eq!(remaining[0].key(), a.proposal.buffer, GovernanceError::WrongBuffer);
+                require_keys_eq!(remaining[1].key(), loader::LOADER_ID, GovernanceError::WrongTargetProgram);
+                let seeds: &[&[u8]] = &[GOVERNANCE_AUTHORITY_SEED, &[a.config.authority_bump]];
+                invoke_signed(
+                    &loader::close_buffer_ix(a.proposal.buffer, proposer.key(), a.governance_authority.key()),
+                    &[remaining[0].clone(), proposer.clone(), a.governance_authority.to_account_info(), remaining[1].clone()],
+                    &[seeds],
+                )?;
+            }
             a.proposer_state.close(proposer.clone())?;
             a.proposal.close(proposer)?;
             msg!("Proposal {} rejected ({} for / {} against, quorum {}); bond {}", proposal_id, vf, va, quorum,
@@ -237,6 +296,36 @@ pub mod tao_governance {
                     ),
                     u16::try_from(value).map_err(|_| GovernanceError::ValueOutOfBounds)?,
                 )?;
+            }
+            PARAM_UPGRADE | PARAM_EMERGENCY_UPGRADE => {
+                // target = the program's ProgramData; remaining: the program, the pinned
+                // buffer, the rent and clock sysvars. Leftover buffer SOL goes to the
+                // proposer (who paid for the upload).
+                require_keys_eq!(program, loader::LOADER_ID, GovernanceError::WrongTargetProgram);
+                let program_id = loader::PROGRAM_IDS[value as usize];
+                require_keys_eq!(target.key(), loader::programdata_address(&program_id), GovernanceError::NotUpgradeable);
+                require!(remaining.len() >= 4, GovernanceError::MissingAccounts);
+                require_keys_eq!(remaining[0].key(), program_id, GovernanceError::NotUpgradeable);
+                require_keys_eq!(remaining[1].key(), a.proposal.buffer, GovernanceError::WrongBuffer);
+                let proposer = a.proposer.to_account_info();
+                invoke_signed(
+                    &loader::upgrade_ix(target.key(), program_id, a.proposal.buffer, proposer.key(), authority.key()),
+                    &[target.clone(), remaining[0].clone(), remaining[1].clone(), proposer, remaining[2].clone(), remaining[3].clone(), authority.clone(), program_info.clone()],
+                    &[signer_seeds],
+                )?;
+                msg!("Program {} upgraded from buffer {} ({} bytes)", program_id, a.proposal.buffer, a.proposal.buffer_len);
+            }
+            PARAM_FREEZE => {
+                // The six ProgramData accounts, in PROGRAM_IDS order, as remaining
+                // accounts (target: any of them). Each loses its upgrade key for good.
+                require_keys_eq!(program, loader::LOADER_ID, GovernanceError::WrongTargetProgram);
+                require!(remaining.len() >= 6, GovernanceError::MissingAccounts);
+                for (i, pd) in remaining.iter().take(6).enumerate() {
+                    require_keys_eq!(pd.key(), loader::programdata_address(&loader::PROGRAM_IDS[i]), GovernanceError::NotUpgradeable);
+                    invoke_signed(&loader::freeze_ix(pd.key(), authority.key()), &[pd.clone(), authority.clone(), program_info.clone()], &[signer_seeds])?;
+                }
+                a.config.frozen = true;
+                msg!("All six programs frozen: no upgrade is possible ever again");
             }
             PARAM_WIND_DOWN => {
                 require_keys_eq!(program, tao_mining::ID, GovernanceError::WrongTargetProgram);
@@ -405,6 +494,9 @@ pub struct FinalizeProposal<'info> {
     /// tao-treasury's pending SOL, where a forfeited bond goes (WWW-c).
     #[account(mut, seeds = [tao_treasury::PENDING_SOL_SEED], bump, seeds::program = tao_treasury::ID)]
     pub pending_sol: SystemAccount<'info>,
+    /// CHECK: this program's signer PDA (no data); closes a rejected upgrade's buffer.
+    #[account(seeds = [GOVERNANCE_AUTHORITY_SEED], bump = config.authority_bump)]
+    pub governance_authority: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -462,6 +554,8 @@ pub struct GovernanceConfig {
     /// Bump of the `governance_authority` signer PDA.
     pub authority_bump: u8,
     pub bump: u8,
+    /// Set by a passed freeze (RRRR): no code change can ever be proposed again.
+    pub frozen: bool,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
@@ -498,6 +592,10 @@ pub struct Proposal {
     /// The bond this account still holds: 2 SOL, or 0 once forfeited.
     pub bond_lamports: u64,
     pub bump: u8,
+    /// An upgrade's pinned buffer (governance holds its write authority, so its bytes
+    /// can't change) and the length of the program in it; default otherwise.
+    pub buffer: Pubkey,
+    pub buffer_len: u64,
 }
 
 /// PDA `[b"proposer", wallet]`: exists while the wallet has an open proposal.
@@ -589,10 +687,22 @@ pub enum GovernanceError {
     TimelockNotOver,
     #[msg("Wrong program for this proposal's setting")]
     WrongTargetProgram,
-    #[msg("The protocol is winding down: nothing more can be proposed")]
+    #[msg("The protocol is winding down: only code changes can be proposed")]
     WoundDown,
-    #[msg("Missing the accounts the wind-down needs (AMM config, AMM pauser, AMM program, treasury, treasury notifier, treasury program)")]
+    #[msg("Missing accounts for this proposal (see the instruction's notes)")]
     MissingAccounts,
+    #[msg("The programs are frozen: no code change can be proposed")]
+    Frozen,
+    #[msg("That program isn't upgradeable by governance (wrong ProgramData, or its upgrade key isn't governance's)")]
+    NotUpgradeable,
+    #[msg("The buffer's write authority must be governance's signer PDA, so its bytes can't change")]
+    BufferNotPinned,
+    #[msg("Not the proposal's buffer")]
+    WrongBuffer,
+    #[msg("The emergency lane is only open while the keepers have the protocol paused")]
+    NotPausedForEmergency,
+    #[msg("The emergency lane closed 12 months after Genesis")]
+    EmergencyLaneClosed,
 }
 
 #[cfg(test)]

@@ -320,7 +320,7 @@ Yes, tokens transfer normally. Your maturation stays with your wallet (not the t
 - All code is open source
 - No admin keys: no person can move protocol funds, mint TAO or change the rules
 - The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed at deployment; no vote or key can change them
-- Program code can be upgraded only through a public patch approved by governance vote and a timelock, for bug fixes (design in progress; see ARCHITECTURE.md §1.12)
+- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, a 7-day vote and a 2-day timelock. For the first 12 months, while the keepers have paused the protocol for an emergency, a fix can land in about 3 days (2-day vote, 1-day timelock) with the same bar. Governance holds every upgrade key; no person does. A freeze vote can remove the upgrade keys forever (see ARCHITECTURE.md §1.21)
 - Protocol runs autonomously
 
 ---

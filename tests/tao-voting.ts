@@ -31,6 +31,7 @@ import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import { assert } from "chai";
+import { execSync } from "child_process";
 
 const u64Le = (n: number | BN): Buffer => new BN(n.toString()).toArrayLike(Buffer, "le", 8);
 
@@ -154,7 +155,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   const proposalPda = (id: number) => gpda(Buffer.from("proposal"), u64Le(id));
   const proposerPda = (w: PublicKey) => gpda(Buffer.from("proposer"), w.toBuffer());
   const votePda = (id: number, w: PublicKey) => gpda(Buffer.from("vote"), u64Le(id), w.toBuffer());
-  const PARAM = { ammFee: 0, keeperStakeRate: 1, indexerStakeRate: 2, keeperUptime: 3, indexerUptime: 4, rotationSize: 5, windDown: 6 };
+  const PARAM = { ammFee: 0, keeperStakeRate: 1, indexerStakeRate: 2, keeperUptime: 3, indexerUptime: 4, rotationSize: 5, windDown: 6, upgrade: 7, emergencyUpgrade: 8, freeze: 9 };
   const BOND = BigInt(2 * LAMPORTS_PER_SOL);
   const DAY = 24 * 60 * 60;
 
@@ -172,6 +173,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   const finalizeProposal = (id: number, proposer: PublicKey) =>
     gov.methods.finalizeProposal(new BN(id)).accounts({
       config: govConfig, proposal: proposalPda(id), proposerState: proposerPda(proposer), proposer, pendingSol,
+      governanceAuthority: gpda(Buffer.from("governance_authority")),
     }).rpc();
   const closeVote = (kp: Keypair, id: number) =>
     gov.methods.closeVote(new BN(id)).accounts({ voter: kp.publicKey, voteRecord: votePda(id, kp.publicKey) })
@@ -218,7 +220,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
 
     // Only blessed wallets; only known settings; only values inside the bounds.
     await expectAnchorError(() => propose(stranger, 1, PARAM.ammFee, 25), "AccountNotInitialized");
-    await expectAnchorError(() => propose(proposerA, 1, 9, 25), "UnknownParameter");
+    await expectAnchorError(() => propose(proposerA, 1, 10, 25), "UnknownParameter");
     await expectAnchorError(() => propose(proposerA, 1, PARAM.ammFee, 60), "ValueOutOfBounds");
     await expectAnchorError(() => propose(proposerA, 1, PARAM.ammFee, 9), "ValueOutOfBounds");
     await expectAnchorError(() => propose(proposerA, 1, PARAM.rotationSize, 12), "ValueOutOfBounds");
@@ -248,7 +250,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     await propose(proposerB, 2, PARAM.keeperUptime, 9500);
     await propose(proposerC, 3, PARAM.rotationSize, 5);
     const g = await gov.account.governanceConfig.fetch(govConfig);
-    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 2, 0, 3, 0]);
+    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 2, 0, 3, 0, 0, 0, 0]);
     assert.equal(g.nextProposalId.toNumber(), 4);
   });
 
@@ -337,7 +339,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const g = await gov.account.governanceConfig.fetch(govConfig);
     assert.equal(g.bondsForfeitedLamports.toString(), BOND.toString());
     // Rejected settings are free again; the passed one stays locked until applied.
-    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
     // Freed: the losing proposer can propose again.
     await propose(proposerB, 4, PARAM.keeperUptime, 9200);
@@ -386,7 +388,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.isTrue(pHeld > BOND);
     assert.isNull(await conn.getAccountInfo(proposalPda(1), "processed"));
     assert.isNull(await conn.getAccountInfo(proposerPda(proposerA.publicKey), "processed"));
-    assert.deepEqual((await gov.account.governanceConfig.fetch(govConfig)).openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 4, 0, 0, 0]);
+    assert.deepEqual((await gov.account.governanceConfig.fetch(govConfig)).openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 4, 0, 0, 0, 0, 0, 0]);
   });
 
   it("apply: stake rate, uptime thresholds and rotation size change through tao-treasury and tao-mining - even while keepers have mining paused", async () => {
@@ -445,7 +447,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(t.indexerStakeRateBps, 10, "untouched");
     assert.equal((await fetchConfig()).rotationSize, 5);
     const g = await gov.account.governanceConfig.fetch(govConfig);
-    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     assert.equal(g.nextProposalId.toNumber(), 8);
 
     // Only governance can call the setters.
@@ -471,6 +473,140 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const drawn = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
     assert.isTrue(drawn.rotationDrawn);
     assert.equal(drawn.rotationLen, 5);
+  });
+
+  // --- Step 4d-iii-b: code changes - upgrades, the emergency lane, the freeze ----------
+
+  const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+  const PROGRAMS = [anchor.workspace.TaoMining, anchor.workspace.TaoKeeper, anchor.workspace.TaoIndexer, treasuryProgram, amm, gov].map((p: any) => p.programId as PublicKey);
+  const programData = (id: PublicKey) => PublicKey.findProgramAddressSync([id.toBuffer()], LOADER)[0];
+  const govAuthority = () => gpda(Buffer.from("governance_authority"));
+  const upgradeAuthorityOf = async (id: PublicKey) => {
+    const d = (await conn.getAccountInfo(programData(id), "processed"))!.data;
+    return d[12] === 1 ? new PublicKey(d.subarray(13, 45)) : null;
+  };
+  const lastDeploySlot = async (id: PublicKey) => Number((await conn.getAccountInfo(programData(id), "processed"))!.data.readBigUInt64LE(4));
+  const cli = (args: string) => execSync(`solana ${args} -u ${conn.rpcEndpoint} --commitment confirmed`, { encoding: "utf8" });
+  /** Uploads a program as a buffer (anyone can); optionally hands its write authority to governance. */
+  function writeBuffer(so: string, pin: boolean): PublicKey {
+    const out = JSON.parse(cli(`program write-buffer target/deploy/${so} --output json-compact`));
+    const buf = new PublicKey(out.buffer);
+    if (pin) cli(`program set-buffer-authority ${buf.toBase58()} --new-buffer-authority ${govAuthority().toBase58()}`);
+    return buf;
+  }
+  const proposeCode = (kp: Keypair, id: number, param: number, value: number, buffer?: PublicKey, index?: number) =>
+    gov.methods.createProposal(new BN(id), param, new BN(value)).accounts({
+      proposer: kp.publicKey, blessingRecord: blessingPdaFor(kp.publicKey), miningConfig: configPda,
+      config: govConfig, proposal: proposalPda(id), proposerState: proposerPda(kp.publicKey),
+      systemProgram: SystemProgram.programId,
+    }).remainingAccounts(buffer ? [
+      { pubkey: buffer, isWritable: false, isSigner: false },
+      { pubkey: programData(PROGRAMS[index ?? value]), isWritable: false, isSigner: false },
+    ] : []).signers([kp]).rpc();
+  const executeUpgrade = (id: number, proposer: PublicKey, index: number, buffer: PublicKey) =>
+    gov.methods.executeProposal(new BN(id)).accounts({
+      config: govConfig, proposal: proposalPda(id), proposerState: proposerPda(proposer), proposer,
+      governanceAuthority: govAuthority(), target: programData(PROGRAMS[index]), targetProgram: LOADER,
+    }).remainingAccounts([
+      { pubkey: PROGRAMS[index], isWritable: true, isSigner: false },
+      { pubkey: buffer, isWritable: true, isSigner: false },
+      { pubkey: anchor.web3.SYSVAR_RENT_PUBKEY, isWritable: false, isSigner: false },
+      { pubkey: anchor.web3.SYSVAR_CLOCK_PUBKEY, isWritable: false, isSigner: false },
+    ]).rpc();
+
+  it("code changes: at launch governance takes every upgrade key; an upgrade pins its exact buffer, needs 2/3 and 10%, and installs after the timelock; the emergency lane (only while paused) takes 3 days, not 9 - governance can even upgrade itself", async () => {
+    // Launch handover (NNNN): whoever deployed hands each program's upgrade key to
+    // governance's signer PDA - after this no person can upgrade anything.
+    const deployer = (provider.wallet as any).payer as Keypair;
+    for (const id of PROGRAMS) {
+      if ((await upgradeAuthorityOf(id))?.equals(govAuthority())) continue;
+      await anchor.web3.sendAndConfirmTransaction(conn, new anchor.web3.Transaction().add(new anchor.web3.TransactionInstruction({
+        programId: LOADER,
+        keys: [
+          { pubkey: programData(id), isWritable: true, isSigner: false },
+          { pubkey: deployer.publicKey, isWritable: false, isSigner: true },
+          { pubkey: govAuthority(), isWritable: false, isSigner: false },
+        ],
+        data: Buffer.from([4, 0, 0, 0]),
+      })), [deployer], { commitment: "confirmed" });
+      assert.isTrue((await upgradeAuthorityOf(id))!.equals(govAuthority()));
+    }
+
+    // Anyone uploads the patch. A buffer anyone else can still write to is refused:
+    // the vote must be on bytes that can't change.
+    const [pU, pE, pF] = [voters[voters.length - 5], voters[voters.length - 6], voters[voters.length - 7]];
+    await fundAll([pU, pE, pF], 3 * LAMPORTS_PER_SOL);
+    const loose = writeBuffer("tao_indexer.so", false);
+    await expectAnchorError(() => proposeCode(pU, 8, PARAM.upgrade, 2, loose), "BufferNotPinned");
+    cli(`program close ${loose.toBase58()}`); // its uploader can still close it (and could have changed it)
+    const indexerBuf = writeBuffer("tao_indexer.so", true);
+    await expectAnchorError(() => proposeCode(pU, 8, PARAM.upgrade, 2, indexerBuf, 0), "NotUpgradeable");
+    await expectAnchorError(() => proposeCode(pE, 8, PARAM.emergencyUpgrade, 5, indexerBuf), "NotPausedForEmergency");
+    await proposeCode(pU, 8, PARAM.upgrade, 2, indexerBuf); // #8: upgrade tao-indexer (normal lane)
+
+    // The emergency lane: only during a keeper pause. #9 upgrades governance itself.
+    for (const k of pauseSquad) await m.signal("signalPause", k);
+    const govBuf = writeBuffer("tao_governance.so", true);
+    await proposeCode(pE, 9, PARAM.emergencyUpgrade, 5, govBuf);
+    for (const k of pauseSquad) await m.signal("signalResume", k);
+    await proposeCode(pF, 10, PARAM.freeze, 1); // #10: freeze everything (after the upgrades land)
+    const [p9, p10] = [await fetchProposal(8), await fetchProposal(9)];
+    assert.equal(p9.votingEndsAt.toNumber() - p9.createdAt.toNumber(), 40, "normal: 7 days (40 s in test builds)");
+    assert.equal(p10.votingEndsAt.toNumber() - p10.createdAt.toNumber(), 15, "emergency: 2 days (15 s in test builds)");
+    assert.isTrue(new PublicKey(p9.buffer).equals(indexerBuf));
+
+    // 10% quorum and 2/3 FOR: q FOR and one AGAINST on each.
+    for (const id of [8, 9, 10]) {
+      const q = Math.ceil(((await fetchProposal(id)).eligibleWallets * 10) / 100);
+      await Promise.all(voters.slice(0, q).map((kp) => castVote(kp, id, true)));
+      await castVote(voters[q], id, false);
+    }
+
+    // Emergency: 1-day timelock (5 s here). Governance upgrades its own program.
+    await waitForChainTime(conn, p10.votingEndsAt.toNumber() + 1);
+    await finalizeProposal(9, pE.publicKey);
+    const e = await fetchProposal(9);
+    assert.property(e.status, "passed");
+    assert.equal(e.executableAt.toNumber() - e.votingEndsAt.toNumber(), 5);
+    await waitForChainTime(conn, e.executableAt.toNumber());
+    const govSlot = await lastDeploySlot(PROGRAMS[5]);
+    await executeUpgrade(9, pE.publicKey, 5, govBuf);
+    assert.isAbove(await lastDeploySlot(PROGRAMS[5]), govSlot, "tao-governance was upgraded by its own vote");
+    assert.isNull(await conn.getAccountInfo(govBuf, "processed"), "the buffer was consumed");
+
+    // Normal lane: 2-day timelock (10 s here), then tao-indexer is upgraded.
+    await waitForChainTime(conn, p9.votingEndsAt.toNumber() + 1);
+    await finalizeProposal(8, pU.publicKey);
+    const n = await fetchProposal(8);
+    assert.equal(n.executableAt.toNumber() - n.votingEndsAt.toNumber(), 10);
+    await expectAnchorError(() => executeUpgrade(8, pU.publicKey, 2, indexerBuf), "TimelockNotOver");
+    await waitForChainTime(conn, n.executableAt.toNumber());
+    const idxSlot = await lastDeploySlot(PROGRAMS[2]);
+    const before = await lamports(pU.publicKey);
+    await executeUpgrade(8, pU.publicKey, 2, indexerBuf);
+    assert.isAbove(await lastDeploySlot(PROGRAMS[2]), idxSlot, "tao-indexer upgraded");
+    assert.isTrue((await lamports(pU.publicKey)) - before > BOND, "bond, rent and the buffer's leftover SOL back to the proposer");
+    // The upgraded program still works: an indexer registry read goes through.
+    assert.ok(await anchor.workspace.TaoIndexer.account.indexerRegistry.fetch(
+      PublicKey.findProgramAddressSync([Buffer.from("registry")], PROGRAMS[2])[0], "processed"));
+  });
+
+  it("the freeze: with the same high bar, all six upgrade keys are gone for good, and no code change can be proposed again", async () => {
+    const p11 = await fetchProposal(10);
+    await waitForChainTime(conn, p11.votingEndsAt.toNumber() + 1);
+    await finalizeProposal(10, voters[voters.length - 7].publicKey);
+    await waitForChainTime(conn, (await fetchProposal(10)).executableAt.toNumber());
+    await gov.methods.executeProposal(new BN(10)).accounts({
+      config: govConfig, proposal: proposalPda(10), proposerState: proposerPda(voters[voters.length - 7].publicKey),
+      proposer: voters[voters.length - 7].publicKey, governanceAuthority: govAuthority(),
+      target: programData(PROGRAMS[0]), targetProgram: LOADER,
+    }).remainingAccounts(PROGRAMS.map((id) => ({ pubkey: programData(id), isWritable: true, isSigner: false }))).rpc();
+    for (const id of PROGRAMS) assert.isNull(await upgradeAuthorityOf(id), `${id.toBase58()} is immutable`);
+    assert.isTrue((await gov.account.governanceConfig.fetch(govConfig)).frozen);
+    const late = writeBuffer("tao_amm.so", false);
+    await expectAnchorError(() => proposeCode(voters[voters.length - 5], 11, PARAM.upgrade, 4, late), "Frozen");
+    await expectAnchorError(() => proposeCode(voters[voters.length - 5], 11, PARAM.freeze, 1), "Frozen");
+    cli(`program close ${late.toBase58()}`); // tidy up the unused buffer
   });
 
   // --- Step 4d-ii-a: wind-down ----------------------------------------------------------
@@ -519,32 +655,32 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   it("voluntary wind-down: one wallet, one vote; passes at 60% of ALL eligible wallets, with no timelock; then blessing, windows, pauses and proposals stop and the AMM stays paused", async () => {
     const proposer = voters[voters.length - 4];
     await fundAll([proposer], 3 * LAMPORTS_PER_SOL);
-    await expectAnchorError(() => propose(proposer, 8, PARAM.windDown, 2), "ValueOutOfBounds");
-    await propose(proposer, 8, PARAM.windDown, 1);
-    const p8 = await fetchProposal(8);
+    await expectAnchorError(() => propose(proposer, 11, PARAM.windDown, 2), "ValueOutOfBounds");
+    await propose(proposer, 11, PARAM.windDown, 1);
+    const p8 = await fetchProposal(11);
     const need = Math.ceil((p8.eligibleWallets * 60) / 100);
     const crowd = [wallet, ...freshlyBlessed];
     assert.isAtLeast(crowd.length, need, "enough blessed wallets to reach 60%");
 
     // The mining wallet would weigh 2 on a setting; on a wind-down every wallet is 1.
-    await castVote(wallet, 8, true);
-    assert.equal((await gov.account.voteRecord.fetch(votePda(8, wallet.publicKey))).weight.toNumber(), 1);
+    await castVote(wallet, 11, true);
+    assert.equal((await gov.account.voteRecord.fetch(votePda(11, wallet.publicKey))).weight.toNumber(), 1);
     const yes = crowd.slice(1, need);
     await fundAll(yes, 0.01 * LAMPORTS_PER_SOL); // the vote receipts' rent
-    for (let i = 0; i < yes.length; i += 20) await Promise.all(yes.slice(i, i + 20).map((kp) => castVote(kp, 8, true)));
-    const tally = await fetchProposal(8);
+    for (let i = 0; i < yes.length; i += 20) await Promise.all(yes.slice(i, i + 20).map((kp) => castVote(kp, 11, true)));
+    const tally = await fetchProposal(11);
     assert.equal(tally.votesFor.toNumber(), need, "FOR counts wallets");
 
     await waitForChainTime(conn, tally.votingEndsAt.toNumber() + 1);
-    await finalizeProposal(8, proposer.publicKey);
-    const passed = await fetchProposal(8);
+    await finalizeProposal(11, proposer.publicKey);
+    const passed = await fetchProposal(11);
     assert.property(passed.status, "passed");
     assert.equal(passed.executableAt.toNumber(), passed.votingEndsAt.toNumber(), "no timelock: the 7-day LP withdrawal period is the time to react");
 
     // Applied through tao-mining, which also keeps the AMM paused.
     const execWindDown = (remaining: boolean) =>
-      gov.methods.executeProposal(new BN(8)).accounts({
-        config: govConfig, proposal: proposalPda(8), proposerState: proposerPda(proposer.publicKey), proposer: proposer.publicKey,
+      gov.methods.executeProposal(new BN(11)).accounts({
+        config: govConfig, proposal: proposalPda(11), proposerState: proposerPda(proposer.publicKey), proposer: proposer.publicKey,
         governanceAuthority: gpda(Buffer.from("governance_authority")), target: configPda, targetProgram: program.programId,
       }).remainingAccounts(remaining ? [
         { pubkey: ammConfig, isWritable: true, isSigner: false },
@@ -562,13 +698,17 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(c.windDownReason, 1, "by vote");
     assert.isTrue((await amm.account.ammConfig.fetch(ammConfig, "processed")).paused, "trading and new liquidity stop");
     assert.isTrue((await lamports(proposer.publicKey)) - before > BOND, "bond and rent back");
-    assert.isNull(await conn.getAccountInfo(proposalPda(8), "processed"));
+    assert.isNull(await conn.getAccountInfo(proposalPda(11), "processed"));
 
     // Final: nothing new starts, and the pause machinery can't lift the AMM's pause.
     const late = Keypair.generate();
     await fundAll([late], LAMPORTS_PER_SOL);
     await expectAnchorError(() => bless(late, 3), "WoundDown");
-    await expectAnchorError(() => propose(proposerB, 9, PARAM.ammFee, 30), "WoundDown");
+    await expectAnchorError(() => propose(proposerB, 12, PARAM.ammFee, 30), "WoundDown");
+    // Decision TTTT: code changes are still allowed while winding down - here they
+    // get past the wind-down check and stop only because the programs were frozen.
+    await expectAnchorError(() => proposeCode(proposerB, 12, PARAM.upgrade, 4), "Frozen");
+    await expectAnchorError(() => proposeCode(proposerB, 12, PARAM.freeze, 1), "Frozen");
     await expectAnchorError(() => m.signal("signalPause", pauseSquad[0]), "WoundDown");
     await expectAnchorError(() => signalWindDown(pauseSquad[0]), "WoundDown");
     await expectAnchorError(windDownExpiredPause, "WoundDown");

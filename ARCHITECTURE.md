@@ -172,7 +172,7 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 - **Genesis** (~2 years): active mining. One character per **3-hour window**. **12-hour meditation** (4 windows) between chapters — mining paused, chapter-transition burns (Eternal Journey only, see below) execute at the boundary.
 - Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown.
 - **Eternal Journey** (forever, after all 5,288 characters revealed): no new TAO minted; mining becomes ceremonial (characters cycle); automatic burns execute per chapter transition (up to 90M TAO burned, floor 10M); protocol runs indefinitely on AMM fees alone.
-- **Burn timing (dev, 2026-09-23):** burns happen **only in the Eternal Journey, at the end of each chapter**. During Genesis, fee income is reinvested into the AMM and pays the operators; nothing burns. (What share of the TAO fees burns in the Eternal Journey — the dev recalls all of it; `TAO-Tokenomics-v2.md` says 50% burn / 50% to pools — is open for step 4e.) This supersedes the roadmap chat's "burn at each window close".
+- **Burn timing (dev, 2026-09-23):** burns happen **only in the Eternal Journey, at the end of each chapter**. During Genesis, fee income is reinvested into the AMM and pays the operators; nothing burns. (The share is **50% burn / 50% back to liquidity** — decision VVVV, 2026-09-27, §1.21; matches `TAO-Tokenomics-v2.md`.) This supersedes the roadmap chat's "burn at each window close".
 - **Decisions (dev, 2026-09-22):**
   - **Keepers drive the clock:** the keepers on duty for a window close it; the keepers next in rotation open the next window (early on, likely the same keepers). With rotation (step 3b): the on-duty keepers open/close, handing over as in §1.9 K; 30 minutes overdue → any active keeper (§1.9 D).
   - **Time source:** Solana's on-chain clock timestamp (to the second), not slot counts.
@@ -537,7 +537,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - **CCCC. Voluntary threshold — the docs' literal reading:** one wallet, one vote, and FOR must reach **60% of all wallets blessed when the vote opened**. Wallets that don't vote (including lost keys) count as "no". *Honest flag, accepted:* at hundreds of thousands of wallets this may never be reachable; a sunset can't be undone, and the keepers' emergency path covers real disasters.
 - **DDDD. Same machinery as other proposals:** 2 SOL bond, 7-day vote, only wallets blessed before it opened, one wind-down proposal at a time. **No timelock** once it passes: the 7-day LP withdrawal period is the time to react.
 - **EEEE. Emergency wind-down, option (a):** 2/3 of active keepers signal, and it takes effect immediately. A pause still in force after its limit also starts it, and **the pause limit goes from 7 to 14 days**. *Contradiction resolved:* the step-3c 7-day limit was shorter than a public bug fix's path (a 7-day vote plus a 2-day timelock), so a pause meant to fix a bug would have forced a wind-down before the fix could land.
-- **FFFF. What stops:** new blessings, accelerations, window openings, swaps and new liquidity. The window already open still closes, settles and pays. LP withdrawals always work. Nothing more can be proposed.
+- **FFFF. What stops:** new blessings, accelerations, window openings, swaps and new liquidity. The window already open still closes, settles and pays. LP withdrawals always work. Nothing more can be proposed. *(Amended by TTTT, 2026-09-27: code changes — upgrades, emergency upgrades, the freeze — can still be proposed; §1.21.)*
 - **HHHH. Minting ends for good:** once every opened window has settled, mining's TAO mint authority is removed permanently, so the supply is fixed for burn-to-claim.
 
 **Implemented (step 4d-ii-a, 2026-09-26):**
@@ -607,8 +607,13 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - Anyone can submit, the dev included. No person is privileged.
   - It expires on its own 12 months after Genesis starts.
 
-**Also raised to the dev (2026-09-26), not yet decided:**
-- A minimum number of voting wallets for upgrades, because the 10% quorum is only a handful of wallets just after launch, when governance is easiest to capture.
+**Decided (dev, 2026-09-27 — all as recommended):**
+- **TTTT. Code changes stay possible during a wind-down.** Upgrade, emergency-upgrade and freeze proposals are still accepted once winding down, with the same bar; setting changes and a second wind-down are not. *Amends FFFF.* Otherwise a bug in the wind-down, the terminal state or burn-to-claim could never be fixed while funds are at stake.
+  - *Claude's call:* a wind-down counts as "the protocol is stopped" for the emergency lane, so the lane works during a wind-down too (after a wind-down begins, keepers can't pause any more).
+- **UUUU. A voter minimum for upgrades:** normal upgrades and the freeze also need **at least 100 wallets voting**, on top of 10%. The emergency lane is exempt, so an early bug can still be fixed while paused. Honest consequence: until 100 wallets vote, only the emergency lane can upgrade anything. (Test builds use 8 voters; the production 100 is unit-tested.)
+- **VVVV. Eternal Journey burn share: 50%** of the TAO fees at each chapter's end, the other 50% back into liquidity. This matches `TAO-Tokenomics-v2.md` and the dev's own words from November 2025 ("the protocol burns 50% of the tao collected in fees. the other 50% obviously goes back into liquidity"). Built in 4e.
+
+**Also raised to the dev (2026-09-26):**
 - **Before mainnet** (dev's question on post-launch fixes): a long devnet run with production timing on the Athena tower; mainnet-fork tests for Jupiter and Pyth; an outside security audit (recommended); and keeper software that signals a pause on impossible states.
 
 **Implemented (step 4d-iii-a, 2026-09-26): the genesis record.**
@@ -624,6 +629,36 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - a flag that is true only for a test build.
 - No instruction writes to it afterwards; the integration test checks that `record_genesis` is the only instruction that touches the account.
 - Unit tests pin the recorded split to what `split_reward` actually pays, and the text hash to the file. The integration test re-derives both hashes from `data/chapters.json` off-chain and compares.
+
+**Implemented (step 4d-iii-b, 2026-09-26): upgrades, the emergency lane, the freeze.**
+- **Three new proposal kinds in `tao-governance`:** upgrade (code 7), emergency upgrade (8) and freeze (9). For an upgrade, the value is the program's index (0 mining, 1 keeper, 2 indexer, 3 treasury, 4 AMM, 5 governance).
+- **Creating an upgrade** takes the buffer and the target's ProgramData account:
+  - The target's upgrade key must already be governance's signer PDA.
+  - **The buffer's write authority must also be governance's PDA.** From then on nobody but governance can change or close it, so the vote is on exactly those bytes.
+  - *Bends NNNN's wording:* the proposal pins the buffer this way rather than by hashing it on-chain (hashing a program-sized buffer inside one transaction risks the compute limit). The guarantee is the same: the bytes can't change. Anyone can dump the buffer and check its SHA-256 off-chain.
+- **Emergency upgrades** are accepted only while mining is paused and within 12 months of Genesis starting.
+- **Voting, finalizing and applying:**
+  - Code changes need a 10% quorum and FOR of at least 2/3 of weighted votes. Voting and timelock: 7 + 2 days normally; 2 + 1 days in the emergency lane (40 s + 10 s and 15 s + 5 s in test builds).
+  - A rejected upgrade closes its buffer, and the uploader's SOL goes to the proposer.
+  - `execute_proposal` calls the loader's `Upgrade`, signed by governance's PDA; the buffer's leftover SOL goes to the proposer (who paid for the upload).
+  - A freeze calls `SetAuthority` with no new authority on all six ProgramData accounts. Governance then records `frozen`, and no code change can be proposed again.
+- **`loader.rs`:** the upgradeable loader's layouts and the three instructions, with no SDK dependency; unit-tested, and the six program ids are checked against `Anchor.toml`.
+- **Launch step (for the deploy checklist):** after deploying, run `solana program set-upgrade-authority <program> --new-upgrade-authority <governance_authority PDA>` for each of the six programs. Deploy with a generous `--max-len` so later patches fit (a bigger patch otherwise needs the program extended first).
+- **Tests:**
+  - They perform the launch handover.
+  - A buffer that isn't pinned is refused, and so is an emergency upgrade while not paused.
+  - A normal upgrade of `tao-indexer`, and an emergency upgrade, made during a pause, of **`tao-governance` itself**. Both install (the deploy slot moves forward, and the buffer is consumed).
+  - Then the freeze: all six upgrade keys are gone, and new code proposals are refused.
+- **Honest limits:**
+  - The tests upgrade programs to their own bytes. That proves the mechanism, not a behaviour change.
+  - A *rejected* upgrade's buffer-closing path is only compiled and reviewed, not integration-tested (it would need another 50-second vote cycle).
+  - *Resolved by TTTT (2026-09-27, step 4d-iv):* code changes can now be proposed during a wind-down.
+
+**Implemented (step 4d-iv, 2026-09-27): TTTT and UUUU.**
+- `create_proposal` refuses only setting changes and a new wind-down once winding down (`allowed_while_winding_down`).
+- The emergency lane accepts a keeper pause *or* a wind-down (`emergency_stop_in_force`).
+- `quorum_for` adds the 100-voter minimum (`MIN_CODE_CHANGE_VOTERS`) for normal upgrades and the freeze.
+- **Tests:** unit tests cover all three rules at production values. The integration test shows that after the wind-down, a setting change is still refused as `WoundDown`, while an upgrade or freeze proposal gets past that check and is refused only because the programs were frozen earlier in the suite.
 
 ---
 
@@ -703,7 +738,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.** **4d-iii-a done** (2026-09-26: the genesis record; §1.21).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.** **4d-iii-a done** (2026-09-26: the genesis record; §1.21). **4d-iii-b done** (2026-09-26: governance-held upgrade keys, upgrade proposals, the 12-month emergency lane, the freeze; §1.21). **Step 4d complete.** **4d-iv done** (2026-09-27: code changes allowed during a wind-down; 100-voter minimum for upgrades; §1.21).
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes). *(dev, 2026-09-26: the daemons and the simulation bot run on the Athena tower, not a laptop — room for many randomized simulated users and long stress runs.)*
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code). *(dev, 2026-09-26: the old `tao-ui.jsx` is the layout reference; the look changes, in the spirit of the token design. The 81 interactive chapter pages (`tao_chapter_N.html`) go with the UI; chapters 1 and 2 were checked character-for-character against `data/chapters.json`, and all 81 get that check when added — an older package was built from a 5,205-character text.)*
 
@@ -754,7 +789,9 @@ Three-tier ladder:
 - [x] **4d-ii-a:** wind-down triggers, what stops, minting retired (2026-09-26, §1.19). Pause limit now 14 days (EEEE).
 - [x] **4d-ii-b:** terminal state after the 7-day LP withdrawal period; burn-to-claim in kind (2026-09-26, §1.20).
 - [x] **4d-iii-a:** the genesis record (2026-09-26, §1.21).
-- [ ] **4d-iii-b:** upgrade proposals (governance holds the keys; 2/3 + 10%; 2-day timelock), the 12-month emergency lane, and the freeze (§1.21).
+- [x] **4d-iii-b:** upgrade proposals (governance holds the keys; 2/3 + 10%; 2-day timelock), the 12-month emergency lane, and the freeze (2026-09-26, §1.21). **Step 4d complete.**
+- [x] **4d-iv:** TTTT (code changes during a wind-down) and UUUU (100-voter minimum), 2026-09-27, §1.21.
+- [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
