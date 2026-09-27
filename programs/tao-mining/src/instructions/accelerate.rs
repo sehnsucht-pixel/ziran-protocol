@@ -42,6 +42,7 @@ pub struct Accelerate<'info> {
 
 pub fn accelerate_handler(ctx: Context<Accelerate>) -> Result<()> {
     require!(!ctx.accounts.config.paused, MiningError::ProtocolPaused);
+    require!(ctx.accounts.config.wound_down_at == 0, MiningError::WoundDown);
     let now = Clock::get()?.unix_timestamp;
     let record = &mut ctx.accounts.blessing_record;
 

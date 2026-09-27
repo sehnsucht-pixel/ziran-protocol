@@ -175,9 +175,11 @@ pub const LIVENESS_FALLBACK_SECS: i64 = 8;
 // Emergency pause (ARCHITECTURE.md §1.9 decision J).
 // ---------------------------------------------------------------------------------
 
-/// A pause that hasn't been lifted after this long is "expired": step 4's governance
-/// wind-down takes over from there. The protocol must never sit paused forever.
+/// A pause that hasn't been lifted after this long is "expired": anyone can then start
+/// the emergency wind-down. The protocol must never sit paused forever. 14 days (dev,
+/// 2026-09-26, decision EEEE; was 7) so a public bug fix - a 7-day vote plus a 2-day
+/// timelock - can land before the pause runs out.
 #[cfg(not(feature = "test-timing"))]
-pub const PAUSE_MAX_SECS: i64 = 7 * 24 * 60 * 60;
+pub const PAUSE_MAX_SECS: i64 = 14 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const PAUSE_MAX_SECS: i64 = 20;

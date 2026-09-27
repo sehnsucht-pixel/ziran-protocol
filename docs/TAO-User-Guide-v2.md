@@ -264,19 +264,20 @@ These are immutable:
 If the community decides to end the protocol:
 
 **Voluntary Wind-Down:**
-- Requires 60% of blessed wallets voting FOR
+- Requires 60% of all blessed wallets voting FOR (one wallet, one vote; wallets that don't vote count as no), during a 7-day vote with a 2 SOL bond
 - 7-day LP withdrawal grace period
 - Then terminal state begins
 
 **Emergency Wind-Down:**
-- Requires 2/3 (67%) of active keepers signaling
+- Requires 2/3 (67%) of active keepers signaling, during an emergency pause
 - For critical failures only (exploits, unrecoverable bugs)
+- A pause still in force after 14 days also starts it: the protocol never sits paused forever
 
 ### Terminal State
 
 When wind-down is finalized:
 
-1. Mining stops
+1. Mining stops: no new blessings or windows (the window already open still settles and pays), no trading or new liquidity, no new proposals; TAO minting then ends for good
 2. LP withdrawal period (7 days)
 3. All protocol assets consolidated
 4. Protocol TAO burned (increases per-TAO claim value)

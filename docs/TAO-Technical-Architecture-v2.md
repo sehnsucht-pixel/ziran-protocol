@@ -874,6 +874,8 @@ def start_meditation():
 
 ### Wind-Down Governance
 
+**As built (step 4d-ii-a, ARCHITECTURE.md §1.19):** a voluntary wind-down is a governance proposal (2 SOL bond, 7-day vote, only wallets blessed before it opened) that passes when wallets voting FOR reach 60% of all eligible wallets (one wallet, one vote), with no timelock. The emergency wind-down is 2/3 of active keepers signalling during a keeper pause; a pause still in force after 14 days lets anyone start it. Either way: no new blessings, accelerations, windows, pauses or proposals; the AMM stays paused (withdrawals always work); the open window still settles; then the TAO mint authority is retired for good. The Python below is the legacy simulation's logic, kept for reference.
+
 ```python
 # Voluntary wind-down (community initiated)
 self.wind_down_proposal_active = False

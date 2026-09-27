@@ -151,4 +151,19 @@ pub enum MiningError {
 
     #[msg("Keeper rotation size must be 3-11.")]
     RotationSizeOutOfBounds,
+
+    #[msg("The protocol is winding down.")]
+    WoundDown,
+
+    #[msg("The pause has not lasted 14 days yet.")]
+    PauseNotExpired,
+
+    #[msg("Every opened window must be settled first.")]
+    WindowsNotSettled,
+
+    #[msg("TAO minting has already ended.")]
+    MintAlreadyRetired,
+
+    #[msg("Only possible once the protocol is winding down.")]
+    NotWoundDown,
 }

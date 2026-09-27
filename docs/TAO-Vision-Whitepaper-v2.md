@@ -438,13 +438,14 @@ TAO monitors mechanical integrity, not price movements:
 ### Wind-Down Governance
 
 **Voluntary Wind-Down (Community Initiated):**
-- Requires 60% of blessed wallets voting FOR
+- Requires 60% of all blessed wallets voting FOR (one wallet, one vote; wallets that don't vote count as no), during a 7-day vote with a 2 SOL bond
 - 7-day LP withdrawal grace period
 - Then terminal state begins
 
 **Emergency Wind-Down (Keeper Initiated):**
-- Requires 2/3 (67%) of active keepers signaling
+- Requires 2/3 (67%) of active keepers signaling, during an emergency pause
 - For critical failures only (exploits, unrecoverable bugs)
+- A pause still in force after 14 days also starts it: the protocol never sits paused forever
 - Immediate protection for users
 
 ### Terminal State

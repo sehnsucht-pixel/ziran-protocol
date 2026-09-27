@@ -216,7 +216,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - **Keeper list size: 1,000** (dev: "built for it, probably will never be needed — but I've been surprised before"); raising it is a one-constant upgrade.
 
 **Step 3c decisions (dev, 2026-09-23 — as recommended):**
-- **Un-pausing:** the same 2/3 of active keepers signal to resume. A pause still in force after 7 days is "expired" and step 4's governance wind-down takes over — the protocol must never sit paused forever.
+- **Un-pausing:** the same 2/3 of active keepers signal to resume. A pause still in force after 7 days is "expired" and step 4's governance wind-down takes over — the protocol must never sit paused forever. *(Limit raised to 14 days, and an expired pause lets anyone start the emergency wind-down — decision EEEE, 2026-09-26, §1.19.)*
 - **No reporter bounty:** the whole slashed stake goes to protocol-owned liquidity; nobody is paid for catching a double-report (a bounty would give keepers a reason to hunt each other).
 
 **Step 3 is built in three pieces:** **3a** registries & staking (A, F, I) — **done 2026-09-22**; **3b** rotation, consensus among the rotation, liveness fallback, heartbeats & uptime (B–E, K–N) — **done 2026-09-22**; **3c** slashing & emergency pause (G, J) — **done 2026-09-23**.
@@ -239,9 +239,9 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - Governable, within bounds: AMM swap fee (0.10–0.50%, default 0.30% — §1.4), keeper/indexer stake variable rate and SOL floor/cap, keeper/indexer uptime thresholds, keeper rotation size (3–11).
 - Immutable, no governance path to change: total supply, blessing cost, reward rate/split percentages, maturation timeline, mining probability (1/16), the character sequence itself, burn floor (10M).
 - **Voluntary wind-down:** 60% of blessed wallets voting FOR → 7-day LP withdrawal grace period → terminal state.
-- **Emergency wind-down:** 2/3 (67%) of active keepers signaling → immediate, for critical failures (exploits, unrecoverable bugs) only.
+- **Emergency wind-down:** 2/3 (67%) of active keepers signaling → immediate, for critical failures (exploits, unrecoverable bugs) only. As built, the signals are given during a keeper pause; a pause lasting 14 days also starts it (§1.19).
 - **Terminal state:** LP withdrawal (7 days) → protocol-owned LP TAO burned (raises per-TAO claim value) → `burn_to_claim`: burn TAO, receive a proportional SOL/USDC split of remaining protocol assets.
-- Proposals and voting are built (step 4d-i-a, §1.18). The stake's SOL floor and cap are **not** governable — only its variable rate is (decision VVV, §1.18). Wind-down, the terminal state and burn-to-claim are step 4d-ii.
+- Proposals, voting and applying changes are built (4d-i, §1.18); the wind-down's start is built (4d-ii-a, §1.19). The stake's SOL floor and cap are **not** governable — only its variable rate is (decision VVV, §1.18). Wind-down, the terminal state and burn-to-claim are step 4d-ii.
 
 ### 1.11 Treasury (`tao-treasury`, step 4a)
 
@@ -528,6 +528,37 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - **Tests:** governance's integration tests moved to `tests/tao-voting.ts`, which runs last (so the settings it changes don't disturb the other files) and reuses the wallets `tao-mining.ts` blessed. It applies all five kinds of change, during a keeper pause, and shows rotation size 5 taking effect at window 3's draw.
 - **Honest limits:** the new stake rate and uptime thresholds are checked as stored, not by running another stake refresh or roll call with them. Those would each need another test "day" (about a minute each). The code change there is reading the stored value instead of a constant.
 
+
+### 1.19 Wind-down: how it starts and what stops (step 4d-ii-a)
+
+**4d-ii split (dev, 2026-09-26 — as proposed):** **4d-ii-a** what starts a wind-down and what stops; **4d-ii-b** the terminal state (after the 7-day LP withdrawal period) and burn-to-claim.
+
+**Step 4d-ii-a decisions (dev, 2026-09-26 — all as recommended):**
+- **CCCC. Voluntary threshold — the docs' literal reading:** one wallet, one vote, and FOR must reach **60% of all wallets blessed when the vote opened**. Wallets that don't vote (including lost keys) count as "no". *Honest flag, accepted:* at hundreds of thousands of wallets this may never be reachable; a sunset can't be undone, and the keepers' emergency path covers real disasters.
+- **DDDD. Same machinery as other proposals:** 2 SOL bond, 7-day vote, only wallets blessed before it opened, one wind-down proposal at a time. **No timelock** once it passes: the 7-day LP withdrawal period is the time to react.
+- **EEEE. Emergency wind-down, option (a):** 2/3 of active keepers signal, and it takes effect immediately. A pause still in force after its limit also starts it, and **the pause limit goes from 7 to 14 days**. *Contradiction resolved:* the step-3c 7-day limit was shorter than a public bug fix's path (a 7-day vote plus a 2-day timelock), so a pause meant to fix a bug would have forced a wind-down before the fix could land.
+- **FFFF. What stops:** new blessings, accelerations, window openings, swaps and new liquidity. The window already open still closes, settles and pays. LP withdrawals always work. Nothing more can be proposed.
+- **HHHH. Minting ends for good:** once every opened window has settled, mining's TAO mint authority is removed permanently, so the supply is fixed for burn-to-claim.
+
+**Implemented (step 4d-ii-a, 2026-09-26):**
+- **`tao-mining`:** `ProtocolConfig` gains `wound_down_at` (0 = running; final once set), `wind_down_reason` (1 vote, 2 keepers, 3 expired pause) and `wind_down_signals`.
+  - `wind_down_by_governance`: only governance's signer PDA.
+  - `signal_wind_down`: an active keeper, **only while paused**; 2/3 of active keepers starts it.
+  - `wind_down_expired_pause`: anyone, once a pause has lasted 14 days (20 seconds in test builds).
+  - All three keep the AMM paused through the same relay the pause uses. From then on `bless_wallet`, `accelerate`, `open_window`, `signal_pause` and `signal_resume` refuse (`WoundDown`), so the AMM's pause can never be lifted. Closing, finalizing, the lottery and payouts of windows already opened carry on.
+  - `retire_mint_authority` (anyone): once winding down, with no window open and every opened window settled, removes the mint authority for good.
+- **`tao-governance`:** a wind-down is a proposal with setting code 6 and value 1. Each wallet's vote weighs 1. It passes when wallets FOR are at least 60% of the wallets eligible, and is executable as soon as voting ends. `execute_proposal` sends it to `tao-mining` with the AMM accounts as remaining accounts. If the keepers or an expired pause already began the wind-down, it just closes the proposal (bond back). `create_proposal` refuses once winding down. The bond rule is unchanged (quorum and at least 25% FOR, counted in wallets).
+- **Claude's calls:**
+  - **The keepers' emergency wind-down happens during a pause.** A keeper emergency is a pause first (immediate protection), then the wind-down signals, which count only within that pause and reset when it's lifted. So stale signals from long-gone keepers can never add up. The docs only say "2/3 of active keepers signaling".
+  - Operator payouts keep running during the LP withdrawal period, since keepers are still needed to settle the last window. What happens to the operator pools at the terminal state is for 4d-ii-b.
+  - A parameter proposal that had already passed can still be applied after the wind-down begins (harmless: the AMM is paused, and no new windows open).
+- **Tests:**
+  - A full voluntary wind-down vote passes at exactly 60% of eligible wallets and is applied.
+  - Everything that must stop is refused afterwards.
+  - The open window still closes and settles, and minting then ends for good.
+  - Keeper signals count and reset across a pause, and an early expired-pause attempt is refused.
+- **Honest limits:** a wind-down can only happen once per test chain, so the keepers' 2/3 path and the expired-pause path are integration-tested up to their thresholds and refusals, not all the way through. Once past their checks, both call the same `start_wind_down` code the voluntary vote runs end to end. The 60% rule is unit-tested at production scale (135,000 of 225,000).
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -606,7 +637,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.**
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19).
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -654,6 +685,8 @@ Three-tier ladder:
 - [x] **Variable operator stake** (was waiting on a SOL price since step 3, decision F) — built.
 - [x] **4d-i-a:** governance proposals, weighted votes, quorum, bond (2026-09-26, §1.18).
 - [x] **4d-i-b:** passed changes applied after the timelock; governed setters in mining and treasury (2026-09-26, §1.18).
+- [x] **4d-ii-a:** wind-down triggers, what stops, minting retired (2026-09-26, §1.19). Pause limit now 14 days (EEEE).
+- [ ] **4d-ii-b:** terminal state after the 7-day LP withdrawal period; burn-to-claim.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

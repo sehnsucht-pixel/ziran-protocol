@@ -75,6 +75,7 @@ pub struct BlessWallet<'info> {
 
 pub fn bless_wallet_handler(ctx: Context<BlessWallet>) -> Result<()> {
     require!(!ctx.accounts.config.paused, MiningError::ProtocolPaused);
+    require!(ctx.accounts.config.wound_down_at == 0, MiningError::WoundDown);
     let window = &mut ctx.accounts.window;
     require!(window.status == WindowStatus::Open, MiningError::WindowNotOpen);
     require!(

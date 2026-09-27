@@ -73,4 +73,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - Applying closes the proposal: the bond and rent go back to the proposer, and the setting is open for new proposals.
 - Governance keeps working while keepers have mining paused.
 
-**37 passing overall** (about 9 minutes).
+**4d-ii-a done:** how a wind-down starts, and what stops (ARCHITECTURE.md §1.19).
+- Three ways in, all final: a vote where wallets FOR reach 60% of all blessed wallets (one wallet, one vote, no timelock); 2/3 of active keepers during a pause; or a pause still in force after 14 days.
+- From then on there are no new blessings, windows, pauses or proposals, and the AMM stays paused (no swaps or new liquidity; withdrawals always work). The window already open still closes, settles and pays.
+- Once every window has settled, anyone can end TAO minting for good, fixing the supply for burn-to-claim (4d-ii-b).
+
+**40 passing overall** (about 10 minutes).

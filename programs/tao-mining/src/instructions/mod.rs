@@ -14,6 +14,7 @@ pub mod set_rotation_size;
 pub mod slash_double_report;
 pub mod start_genesis;
 pub mod submit_fact;
+pub mod wind_down;
 
 // Anchor's #[derive(Accounts)] macro emits a sibling `__client_accounts_*` module
 // next to each Accounts struct, used by the #[program] macro's IDL/CPI codegen; that
@@ -37,3 +38,4 @@ pub use set_rotation_size::*;
 pub use slash_double_report::*;
 pub use start_genesis::*;
 pub use submit_fact::*;
+pub use wind_down::*;

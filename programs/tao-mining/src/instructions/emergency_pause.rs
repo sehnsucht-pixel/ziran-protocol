@@ -15,8 +15,9 @@ use crate::state::{PauseSignal, ProtocolConfig};
 /// - Both are relayed to tao-amm when they take effect (step 4c-ii-b): paused, the
 ///   AMM refuses swaps and new liquidity, and tao-treasury refuses USDC conversions
 ///   and pairing; LP withdrawals and fee collection always keep working.
-/// - A pause still in force after 7 days is "expired" (`pause_expired`); from there
-///   step 4's governance wind-down takes over. It must never sit paused forever.
+/// - A pause still in force after 14 days is "expired" (`pause_expired`): anyone can
+///   then start the emergency wind-down (step 4d-ii-a, decision EEEE; the limit was 7
+///   days until then). It must never sit paused forever.
 ///
 /// Each keeper signals at most once per round; a round ends when the state flips, and
 /// signals from an earlier round no longer count.
@@ -66,7 +67,8 @@ pub struct SignalPause<'info> {
 
 pub const AMM_PAUSER_SEED: &[u8] = b"amm_pauser";
 
-/// Whether a pause has outlasted its 7-day limit (for step 4's governance wind-down).
+/// Whether a pause has outlasted its 14-day limit (then anyone can start the emergency
+/// wind-down, `wind_down_expired_pause`).
 pub fn pause_expired(config: &ProtocolConfig, now: i64) -> bool {
     config.paused && now >= config.paused_at.saturating_add(PAUSE_MAX_SECS)
 }
@@ -74,6 +76,9 @@ pub fn pause_expired(config: &ProtocolConfig, now: i64) -> bool {
 fn signal(ctx: Context<SignalPause>, want_paused_now: bool) -> Result<()> {
     require_active_keeper(&ctx.accounts.keeper_operator)?;
     let config = &mut ctx.accounts.config;
+    // Once winding down, the AMM stays paused for good (step 4d-ii-a): no more pause
+    // rounds, and above all no resume.
+    require!(config.wound_down_at == 0, MiningError::WoundDown);
     // signal_pause only while running; signal_resume only while paused.
     if want_paused_now {
         require!(!config.paused, MiningError::ProtocolPaused);
@@ -103,6 +108,8 @@ fn signal(ctx: Context<SignalPause>, want_paused_now: bool) -> Result<()> {
         config.paused_at = if want_paused_now { Clock::get()?.unix_timestamp } else { 0 };
         config.pause_epoch = this_round;
         config.pause_signals = 0;
+        // Wind-down signals only count within one pause (step 4d-ii-a).
+        config.wind_down_signals = 0;
         msg!("Protocol {}", if want_paused_now { "PAUSED" } else { "resumed" });
         let seeds: &[&[u8]] = &[AMM_PAUSER_SEED, &[ctx.bumps.amm_pauser]];
         tao_amm::cpi::set_paused(

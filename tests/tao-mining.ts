@@ -1568,7 +1568,8 @@ describe("tao-mining", () => {
     (globalThis as any).taoMining = {
       program, configPda, pendingSol, wallet, keepers, extraKeepers, freshlyBlessed,
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
-      fetchConfig, lamports, signal, ammConfig,
+      fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
+      ammPauser: pda("amm_pauser"), ammProgramId: amm.programId,
     };
   });
 });

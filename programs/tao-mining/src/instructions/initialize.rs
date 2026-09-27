@@ -93,6 +93,9 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.genesis_countdown_secs = GENESIS_COUNTDOWN_SECS;
     config.bump = ctx.bumps.config;
     config.rotation_size = DEFAULT_ROTATION_SIZE;
+    config.wound_down_at = 0;
+    config.wind_down_reason = 0;
+    config.wind_down_signals = 0;
 
     #[cfg(feature = "test-timing")]
     msg!("WARNING: test-timing build - short windows, NOT for deployment");

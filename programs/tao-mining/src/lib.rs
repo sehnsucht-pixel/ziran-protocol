@@ -129,6 +129,28 @@ pub mod tao_mining {
         instructions::set_rotation_size_handler(ctx, size)
     }
 
+    /// Only tao-governance: a passed wind-down vote begins the wind-down (step 4d-ii-a).
+    pub fn wind_down_by_governance(ctx: Context<WindDownByGovernance>) -> Result<()> {
+        instructions::wind_down_by_governance_handler(ctx)
+    }
+
+    /// During a pause, a keeper signals for the emergency wind-down; 2/3 of active
+    /// keepers begins it (step 4d-ii-a).
+    pub fn signal_wind_down(ctx: Context<SignalWindDown>) -> Result<()> {
+        instructions::signal_wind_down_handler(ctx)
+    }
+
+    /// Permissionless: a pause still in force after 14 days begins the wind-down.
+    pub fn wind_down_expired_pause(ctx: Context<WindDownExpiredPause>) -> Result<()> {
+        instructions::wind_down_expired_pause_handler(ctx)
+    }
+
+    /// Permissionless, once winding down and every opened window has settled: ends TAO
+    /// minting for good.
+    pub fn retire_mint_authority(ctx: Context<RetireMintAuthority>) -> Result<()> {
+        instructions::retire_mint_authority_handler(ctx)
+    }
+
     /// Permissionless: computes the outcome on-chain from SlotHashes once consensus
     /// and the resolution delay have both been satisfied. See ARCHITECTURE.md §1.3.
     pub fn resolve_outcome(ctx: Context<ResolveOutcome>) -> Result<()> {

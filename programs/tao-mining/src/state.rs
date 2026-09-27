@@ -90,6 +90,17 @@ pub struct ProtocolConfig {
     /// TTT). Only tao-governance's signer PDA can change it (`set_rotation_size`);
     /// a change applies from the next rotation drawn.
     pub rotation_size: u8,
+
+    /// Wind-down (step 4d-ii-a): when it began (0 = running) and why - one of the
+    /// WIND_DOWN_* reasons in wind_down.rs. Final: nothing ever clears it. From then on
+    /// no blessing, acceleration, new window, pause round or resume; the AMM stays
+    /// paused (no swaps or new liquidity; withdrawals always work). The window already
+    /// open still closes, settles and pays.
+    pub wound_down_at: i64,
+    pub wind_down_reason: u8,
+    /// Keepers' emergency wind-down signals in the current pause (reset whenever the
+    /// pause state flips).
+    pub wind_down_signals: u32,
 }
 
 /// ARCHITECTURE.md §1.8. The countdown is `Genesis` with `now < genesis_starts_at`.
@@ -354,5 +365,16 @@ pub struct PauseSignal {
     pub keeper: Pubkey,
     /// `pause_epoch + 1` of the epoch signalled in (0 = never signalled).
     pub signalled_epoch_plus_one: u32,
+    pub bump: u8,
+}
+
+/// A keeper's emergency wind-down signal (step 4d-ii-a). PDA `[b"wind_down_signal",
+/// keeper]`. Counts only within the pause it was given in.
+#[account]
+#[derive(InitSpace)]
+pub struct WindDownSignal {
+    pub keeper: Pubkey,
+    /// `pause_epoch + 1` of the pause signalled in (0 = never signalled).
+    pub signalled_pause_plus_one: u32,
     pub bump: u8,
 }

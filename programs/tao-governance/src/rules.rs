@@ -9,7 +9,11 @@ pub const PARAM_INDEXER_STAKE_RATE_BPS: u8 = 2;
 pub const PARAM_KEEPER_UPTIME_BPS: u8 = 3;
 pub const PARAM_INDEXER_UPTIME_BPS: u8 = 4;
 pub const PARAM_ROTATION_SIZE: u8 = 5;
-pub const PARAM_COUNT: usize = 6;
+/// Not a setting: a proposal to wind the protocol down (step 4d-ii-a, decisions CCCC,
+/// DDDD). Its only value is 1. One wallet, one vote; it passes only if wallets voting
+/// FOR reach 60% of all wallets blessed when it opened; no timelock after it passes.
+pub const PARAM_WIND_DOWN: u8 = 6;
+pub const PARAM_COUNT: usize = 7;
 
 /// Inclusive bounds for each governable setting, or None for an unknown one.
 /// - AMM swap fee: 0.10%-0.50% (§1.4).
@@ -25,6 +29,7 @@ pub fn bounds(param: u8) -> Option<(u64, u64)> {
         PARAM_KEEPER_UPTIME_BPS => Some((8_500, 9_900)),
         PARAM_INDEXER_UPTIME_BPS => Some((9_000, 9_900)),
         PARAM_ROTATION_SIZE => Some((3, 11)),
+        PARAM_WIND_DOWN => Some((1, 1)),
         _ => None,
     }
 }
@@ -46,6 +51,9 @@ pub const YEAR_SECS: i64 = 365 * DAY + DAY / 4;
 pub const SIX_MONTHS_SECS: i64 = YEAR_SECS / 2;
 /// "Mined in the last 30 days" (decision RRR).
 pub const ACTIVITY_WINDOW_SECS: i64 = 30 * DAY;
+
+/// A wind-down passes with wallets FOR >= 60% of the wallets eligible (CCCC).
+pub const WIND_DOWN_BPS: u64 = 6_000;
 
 /// Voting runs 7 days (SSS); a passed change waits a 2-day timelock (TTT).
 #[cfg(not(feature = "test-timing"))]
@@ -78,6 +86,12 @@ pub fn vote_weight(blessed_at: i64, last_mined_at: i64, now: i64) -> u64 {
 /// Quorum (SSS): at least one voter, and voters >= 5% of the eligible wallets.
 pub fn quorum_met(voters: u32, eligible: u32) -> bool {
     voters > 0 && u64::from(voters) * 10_000 >= u64::from(eligible) * QUORUM_BPS
+}
+
+/// A wind-down vote (CCCC): wallets voting FOR are at least 60% of ALL wallets that
+/// were eligible (blessed before it opened) - wallets that didn't vote count as "no".
+pub fn wind_down_passes(wallets_for: u64, eligible: u32) -> bool {
+    wallets_for > 0 && u128::from(wallets_for) * 10_000 >= u128::from(eligible) * u128::from(WIND_DOWN_BPS)
 }
 
 /// Passes (SSS): quorum, and a simple majority of weighted votes. A tie fails.
@@ -161,6 +175,17 @@ mod tests {
     }
 
     #[test]
+    fn wind_down_needs_60_percent_of_all_eligible_wallets() {
+        assert!(wind_down_passes(60, 100));
+        assert!(!wind_down_passes(59, 100), "59 of 100 is short, however few voted against");
+        assert!(wind_down_passes(135_000, 225_000));
+        assert!(!wind_down_passes(134_999, 225_000));
+        assert!(!wind_down_passes(0, 0));
+        assert!(wind_down_passes(1, 1));
+        assert_eq!(bounds(PARAM_WIND_DOWN), Some((1, 1)));
+    }
+
+    #[test]
     fn bounds_match_the_spec() {
         assert_eq!(bounds(PARAM_AMM_FEE_BPS), Some((10, 50)));
         assert_eq!(bounds(PARAM_KEEPER_STAKE_RATE_BPS), Some((0, 10)));
@@ -169,6 +194,7 @@ mod tests {
         assert_eq!(bounds(PARAM_INDEXER_UPTIME_BPS), Some((9_000, 9_900)));
         assert_eq!(bounds(PARAM_ROTATION_SIZE), Some((3, 11)));
         assert_eq!(bounds(PARAM_COUNT as u8), None);
+        assert_eq!(PARAM_WIND_DOWN as usize, PARAM_COUNT - 1);
         // Today's values sit inside their bounds.
         let today = [30, 5, 10, 9_000, 9_500, 7];
         for (p, v) in today.iter().enumerate() {

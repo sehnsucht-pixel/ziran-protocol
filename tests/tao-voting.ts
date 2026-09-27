@@ -18,6 +18,10 @@
 // program (tao-amm fee, tao-treasury stake rates and uptime thresholds, tao-mining
 // rotation size) - also while keepers have the protocol paused - and the proposer
 // gets the bond and rent back.
+// 4d-ii-a: keepers' wind-down signals count only within a pause; a voluntary
+// wind-down vote (one wallet, one vote, 60% of all eligible wallets, no timelock)
+// stops blessing, windows, pauses and trading for good; the open window still
+// settles; then TAO minting ends for good.
 
 import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
@@ -89,7 +93,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   const proposalPda = (id: number) => gpda(Buffer.from("proposal"), u64Le(id));
   const proposerPda = (w: PublicKey) => gpda(Buffer.from("proposer"), w.toBuffer());
   const votePda = (id: number, w: PublicKey) => gpda(Buffer.from("vote"), u64Le(id), w.toBuffer());
-  const PARAM = { ammFee: 0, keeperStakeRate: 1, indexerStakeRate: 2, keeperUptime: 3, indexerUptime: 4, rotationSize: 5 };
+  const PARAM = { ammFee: 0, keeperStakeRate: 1, indexerStakeRate: 2, keeperUptime: 3, indexerUptime: 4, rotationSize: 5, windDown: 6 };
   const BOND = BigInt(2 * LAMPORTS_PER_SOL);
   const DAY = 24 * 60 * 60;
 
@@ -183,7 +187,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     await propose(proposerB, 2, PARAM.keeperUptime, 9500);
     await propose(proposerC, 3, PARAM.rotationSize, 5);
     const g = await gov.account.governanceConfig.fetch(govConfig);
-    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 2, 0, 3]);
+    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 2, 0, 3, 0]);
     assert.equal(g.nextProposalId.toNumber(), 4);
   });
 
@@ -272,7 +276,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const g = await gov.account.governanceConfig.fetch(govConfig);
     assert.equal(g.bondsForfeitedLamports.toString(), BOND.toString());
     // Rejected settings are free again; the passed one stays locked until applied.
-    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 0, 0, 0]);
+    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [1, 0, 0, 0, 0, 0, 0]);
 
     // Freed: the losing proposer can propose again.
     await propose(proposerB, 4, PARAM.keeperUptime, 9200);
@@ -286,6 +290,9 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   });
 
   // --- Step 4d-i-b: applying passed changes -------------------------------------------
+
+  // Keepers able to reach 2/3 together (set by the pause test below).
+  let pauseSquad: Keypair[] = [];
 
   /** Where each setting lives: the owning program and the account its setter changes. */
   const targetFor = (param: number) =>
@@ -318,7 +325,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.isTrue(pHeld > BOND);
     assert.isNull(await conn.getAccountInfo(proposalPda(1), "processed"));
     assert.isNull(await conn.getAccountInfo(proposerPda(proposerA.publicKey), "processed"));
-    assert.deepEqual((await gov.account.governanceConfig.fetch(govConfig)).openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 4, 0, 0]);
+    assert.deepEqual((await gov.account.governanceConfig.fetch(govConfig)).openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 4, 0, 0, 0]);
   });
 
   it("apply: stake rate, uptime thresholds and rotation size change through tao-treasury and tao-mining - even while keepers have mining paused", async () => {
@@ -350,6 +357,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     // keepers signal; other test files left more keepers active, so enough new ones
     // join (at the current stake requirement) to make 2/3.
     const signallers = [keepers[1], keepers[2], ...extraKeepers.slice(0, 4)];
+    pauseSquad = signallers;
     const keeperProgram: any = anchor.workspace.TaoKeeper;
     const kpda = (...s: Buffer[]) => PublicKey.findProgramAddressSync(s, keeperProgram.programId)[0];
     const registry = kpda(Buffer.from("registry"));
@@ -376,7 +384,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(t.indexerStakeRateBps, 10, "untouched");
     assert.equal((await fetchConfig()).rotationSize, 5);
     const g = await gov.account.governanceConfig.fetch(govConfig);
-    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 0, 0, 0]);
+    assert.deepEqual(g.openByParam.map((x: BN) => x.toNumber()), [0, 0, 0, 0, 0, 0, 0]);
     assert.equal(g.nextProposalId.toNumber(), 8);
 
     // Only governance can call the setters.
@@ -402,5 +410,130 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const drawn = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
     assert.isTrue(drawn.rotationDrawn);
     assert.equal(drawn.rotationLen, 5);
+  });
+
+  // --- Step 4d-ii-a: wind-down ----------------------------------------------------------
+
+  const ammPauseAccounts = () => ({ ammConfig, ammPauser: m.ammPauser, ammProgram: m.ammProgramId });
+  const signalWindDown = (k: Keypair) =>
+    program.methods.signalWindDown().accounts({
+      keeper: k.publicKey, keeperOperator: m.keeperOperator(k), keeperRegistry: m.keeperRegistry, config: configPda,
+      signal: PublicKey.findProgramAddressSync([Buffer.from("wind_down_signal"), k.publicKey.toBuffer()], program.programId)[0],
+      ...ammPauseAccounts(), systemProgram: SystemProgram.programId,
+    }).signers([k]).rpc();
+  const windDownExpiredPause = () =>
+    program.methods.windDownExpiredPause().accounts({ config: configPda, ...ammPauseAccounts() }).rpc();
+  const TOKEN_PROGRAM_ID = anchor.utils.token.TOKEN_PROGRAM_ID;
+  const retireMint = () =>
+    program.methods.retireMintAuthority().accounts({
+      config: configPda, taoMint: m.taoMint,
+      mintAuthority: PublicKey.findProgramAddressSync([Buffer.from("mint_authority")], program.programId)[0],
+      tokenProgram: TOKEN_PROGRAM_ID,
+    }).rpc();
+
+  it("emergency wind-down: keepers' signals count only during a pause and reset when it lifts; an expired pause can't be used early", async () => {
+    await expectAnchorError(() => signalWindDown(pauseSquad[0]), "NotPaused");
+    for (const k of pauseSquad) await m.signal("signalPause", k);
+    assert.isTrue((await fetchConfig()).paused);
+
+    // One signal - short of 2/3 - and no signalling twice in the same pause.
+    await signalWindDown(pauseSquad[0]);
+    assert.equal((await fetchConfig()).windDownSignals, 1);
+    await expectAnchorError(() => signalWindDown(pauseSquad[0]), "AlreadySignalled");
+    // The pause is far from its 14-day limit (20 s in test builds).
+    await expectAnchorError(windDownExpiredPause, "PauseNotExpired");
+
+    // Lifting the pause wipes the signals: they never carry over to a later pause.
+    for (const k of pauseSquad) await m.signal("signalResume", k);
+    const c = await fetchConfig();
+    assert.isFalse(c.paused);
+    assert.equal(c.windDownSignals, 0);
+    assert.equal(c.woundDownAt.toNumber(), 0);
+  });
+
+  it("voluntary wind-down: one wallet, one vote; passes at 60% of ALL eligible wallets, with no timelock; then blessing, windows, pauses and proposals stop and the AMM stays paused", async () => {
+    const proposer = voters[voters.length - 4];
+    await fundAll([proposer], 3 * LAMPORTS_PER_SOL);
+    await expectAnchorError(() => propose(proposer, 8, PARAM.windDown, 2), "ValueOutOfBounds");
+    await propose(proposer, 8, PARAM.windDown, 1);
+    const p8 = await fetchProposal(8);
+    const need = Math.ceil((p8.eligibleWallets * 60) / 100);
+    const crowd = [wallet, ...freshlyBlessed];
+    assert.isAtLeast(crowd.length, need, "enough blessed wallets to reach 60%");
+
+    // The mining wallet would weigh 2 on a setting; on a wind-down every wallet is 1.
+    await castVote(wallet, 8, true);
+    assert.equal((await gov.account.voteRecord.fetch(votePda(8, wallet.publicKey))).weight.toNumber(), 1);
+    const yes = crowd.slice(1, need);
+    await fundAll(yes, 0.01 * LAMPORTS_PER_SOL); // the vote receipts' rent
+    for (let i = 0; i < yes.length; i += 20) await Promise.all(yes.slice(i, i + 20).map((kp) => castVote(kp, 8, true)));
+    const tally = await fetchProposal(8);
+    assert.equal(tally.votesFor.toNumber(), need, "FOR counts wallets");
+
+    await waitForChainTime(conn, tally.votingEndsAt.toNumber() + 1);
+    await finalizeProposal(8, proposer.publicKey);
+    const passed = await fetchProposal(8);
+    assert.property(passed.status, "passed");
+    assert.equal(passed.executableAt.toNumber(), passed.votingEndsAt.toNumber(), "no timelock: the 7-day LP withdrawal period is the time to react");
+
+    // Applied through tao-mining, which also keeps the AMM paused.
+    const execWindDown = (remaining: boolean) =>
+      gov.methods.executeProposal(new BN(8)).accounts({
+        config: govConfig, proposal: proposalPda(8), proposerState: proposerPda(proposer.publicKey), proposer: proposer.publicKey,
+        governanceAuthority: gpda(Buffer.from("governance_authority")), target: configPda, targetProgram: program.programId,
+      }).remainingAccounts(remaining ? [
+        { pubkey: ammConfig, isWritable: true, isSigner: false },
+        { pubkey: m.ammPauser, isWritable: false, isSigner: false },
+        { pubkey: m.ammProgramId, isWritable: false, isSigner: false },
+      ] : []).rpc();
+    await expectAnchorError(() => execWindDown(false), "MissingAccounts");
+    const before = await lamports(proposer.publicKey);
+    await execWindDown(true);
+    const c = await fetchConfig();
+    assert.isAbove(c.woundDownAt.toNumber(), 0);
+    assert.equal(c.windDownReason, 1, "by vote");
+    assert.isTrue((await amm.account.ammConfig.fetch(ammConfig, "processed")).paused, "trading and new liquidity stop");
+    assert.isTrue((await lamports(proposer.publicKey)) - before > BOND, "bond and rent back");
+    assert.isNull(await conn.getAccountInfo(proposalPda(8), "processed"));
+
+    // Final: nothing new starts, and the pause machinery can't lift the AMM's pause.
+    const late = Keypair.generate();
+    await fundAll([late], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => bless(late, 3), "WoundDown");
+    await expectAnchorError(() => propose(proposerB, 9, PARAM.ammFee, 30), "WoundDown");
+    await expectAnchorError(() => m.signal("signalPause", pauseSquad[0]), "WoundDown");
+    await expectAnchorError(() => signalWindDown(pauseSquad[0]), "WoundDown");
+    await expectAnchorError(windDownExpiredPause, "WoundDown");
+  });
+
+  it("after the wind-down: the open window still closes and settles, no new one opens; then TAO minting ends for good", async () => {
+    await expectAnchorError(retireMint, "WindowsNotSettled");
+
+    // Window 3 closes: by a keeper on duty if we hold one, else via the liveness
+    // fallback (8 s past its close time in test builds).
+    const w3 = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
+    const onDuty = (w3.rotation as PublicKey[]).slice(0, w3.rotationLen);
+    const mine = pauseSquad.find((k) => onDuty.some((p) => p.equals(k.publicKey)));
+    await waitForChainTime(conn, w3.closesAt.toNumber() + (mine ? 1 : 9));
+    await m.closeWindow(mine ?? keepers[1], 3);
+    await expectAnchorError(() => m.openWindow(mine ?? keepers[1], 4), "WoundDown");
+
+    // Windows 2 and 3 had no confirmed attempts, so each settles at finalize.
+    for (const i of [2, 3]) assert.equal((await program.account.miningWindow.fetch(m.windowPdaFor(i), "processed")).participants, 0);
+    const closed = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
+    await waitForChainTime(conn, closed.closedAt.toNumber() + 23);
+    await m.finalizeWindow(keepers[1], 2);
+    await expectAnchorError(retireMint, "WindowsNotSettled");
+    await m.finalizeWindow(keepers[1], 3);
+    const c = await fetchConfig();
+    assert.equal(c.windowsSettled, c.nextWindowIndex.toNumber());
+
+    // Minting ends: the mint authority is gone, the supply is fixed.
+    const supply = (await conn.getTokenSupply(m.taoMint, "processed")).value.amount;
+    await retireMint();
+    const mint = await conn.getAccountInfo(m.taoMint, "processed");
+    assert.equal(mint!.data.readUInt32LE(0), 0, "no mint authority (COption::None)");
+    assert.equal((await conn.getTokenSupply(m.taoMint, "processed")).value.amount, supply);
+    await expectAnchorError(retireMint, "MintAlreadyRetired");
   });
 });

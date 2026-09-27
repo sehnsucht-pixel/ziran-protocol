@@ -13,6 +13,10 @@
 //! - The bond comes back with quorum and >= 25% FOR; otherwise it goes to the
 //!   treasury's pending SOL. Account rent is always refunded (WWW).
 //!
+//! Step 4d-ii-a: a wind-down is a proposal too (code 6): one wallet, one vote, passes
+//! when wallets FOR reach 60% of all eligible wallets, no timelock; applied through
+//! tao-mining. Once winding down, nothing more can be proposed.
+//!
 //! No admin keys: `initialize` stores nothing with power, and every instruction here
 //! is either a blessed wallet acting for itself or a permissionless crank.
 
@@ -52,6 +56,8 @@ pub mod tao_governance {
     /// `proposal_id` must be the next id (it addresses the new account).
     pub fn create_proposal(ctx: Context<CreateProposal>, proposal_id: u64, param: u8, value: u64) -> Result<()> {
         let a = ctx.accounts;
+        // Once winding down, nothing can be proposed (FFFF).
+        require!(a.mining_config.wound_down_at == 0, GovernanceError::WoundDown);
         require_eq!(proposal_id, a.config.next_proposal_id, GovernanceError::ProposalIdMismatch);
         let (lo, hi) = bounds(param).ok_or(GovernanceError::UnknownParameter)?;
         require!((lo..=hi).contains(&value), GovernanceError::ValueOutOfBounds);
@@ -115,7 +121,8 @@ pub mod tao_governance {
         let record = &a.blessing_record;
         require!(record.blessed_at_slot < p.created_slot, GovernanceError::BlessedAfterProposal);
 
-        let weight = vote_weight(record.blessed_at, record.last_mined_at, now);
+        // A wind-down vote is one wallet, one vote (CCCC); settings are time-weighted.
+        let weight = if p.param == PARAM_WIND_DOWN { 1 } else { vote_weight(record.blessed_at, record.last_mined_at, now) };
         if support {
             p.votes_for = p.votes_for.checked_add(weight).ok_or(GovernanceError::Overflow)?;
         } else {
@@ -147,7 +154,8 @@ pub mod tao_governance {
 
         let (vf, va) = (a.proposal.votes_for, a.proposal.votes_against);
         let quorum = quorum_met(a.proposal.voters, a.proposal.eligible_wallets);
-        let passed = passes(vf, va, quorum);
+        let wind_down = a.proposal.param == PARAM_WIND_DOWN;
+        let passed = if wind_down { wind_down_passes(vf, a.proposal.eligible_wallets) } else { passes(vf, va, quorum) };
         let refunded = bond_refunded(vf, va, quorum);
 
         if !refunded {
@@ -170,8 +178,13 @@ pub mod tao_governance {
 
         if passed {
             a.proposal.status = ProposalStatus::Passed;
-            a.proposal.executable_at =
-                a.proposal.voting_ends_at.checked_add(TIMELOCK_SECS).ok_or(GovernanceError::Overflow)?;
+            // A wind-down has no timelock: its 7-day LP withdrawal period is the time to
+            // react (DDDD).
+            a.proposal.executable_at = if wind_down {
+                a.proposal.voting_ends_at
+            } else {
+                a.proposal.voting_ends_at.checked_add(TIMELOCK_SECS).ok_or(GovernanceError::Overflow)?
+            };
             msg!("Proposal {} passed ({} for / {} against); executable at {}", proposal_id, vf, va, a.proposal.executable_at);
         } else {
             a.proposal.status = ProposalStatus::Rejected;
@@ -195,7 +208,12 @@ pub mod tao_governance {
     /// changes - tao-amm's config (fee), tao-treasury's treasury (stake rates, uptime
     /// thresholds) or tao-mining's config (rotation size). The owning program checks
     /// the account itself.
-    pub fn execute_proposal(ctx: Context<ExecuteProposal>, proposal_id: u64) -> Result<()> {
+    ///
+    /// A passed wind-down goes to tao-mining's `wind_down_by_governance` (target =
+    /// tao-mining's config), with tao-amm's config, tao-mining's `amm_pauser` PDA and
+    /// tao-amm's program passed as the remaining accounts, in that order (step 4d-ii-a).
+    pub fn execute_proposal<'info>(ctx: Context<'_, '_, 'info, 'info, ExecuteProposal<'info>>, proposal_id: u64) -> Result<()> {
+        let remaining = ctx.remaining_accounts;
         let a = ctx.accounts;
         let now = Clock::get()?.unix_timestamp;
         require!(a.proposal.status == ProposalStatus::Passed, GovernanceError::NotPassed);
@@ -218,6 +236,33 @@ pub mod tao_governance {
                     ),
                     u16::try_from(value).map_err(|_| GovernanceError::ValueOutOfBounds)?,
                 )?;
+            }
+            PARAM_WIND_DOWN => {
+                require_keys_eq!(program, tao_mining::ID, GovernanceError::WrongTargetProgram);
+                // If the keepers (or an expired pause) already began the wind-down, the
+                // vote's aim is met: close the proposal without calling tao-mining, so
+                // its bond isn't stuck.
+                require_keys_eq!(*target.owner, tao_mining::ID, GovernanceError::WrongTargetProgram);
+                let already = {
+                    let data = target.try_borrow_data()?;
+                    tao_mining::state::ProtocolConfig::try_deserialize(&mut &data[..])?.wound_down_at != 0
+                };
+                if already {
+                    msg!("Already winding down; closing the proposal");
+                } else {
+                    require!(remaining.len() >= 3, GovernanceError::MissingAccounts);
+                    tao_mining::cpi::wind_down_by_governance(CpiContext::new_with_signer(
+                        program_info,
+                        tao_mining::cpi::accounts::WindDownByGovernance {
+                            config: target,
+                            governance_authority: authority,
+                            amm_config: remaining[0].clone(),
+                            amm_pauser: remaining[1].clone(),
+                            amm_program: remaining[2].clone(),
+                        },
+                        &[signer_seeds],
+                    ))?;
+                }
             }
             PARAM_ROTATION_SIZE => {
                 require_keys_eq!(program, tao_mining::ID, GovernanceError::WrongTargetProgram);
@@ -540,6 +585,10 @@ pub enum GovernanceError {
     TimelockNotOver,
     #[msg("Wrong program for this proposal's setting")]
     WrongTargetProgram,
+    #[msg("The protocol is winding down: nothing more can be proposed")]
+    WoundDown,
+    #[msg("Missing the accounts the wind-down needs (AMM config, AMM pauser, AMM program)")]
+    MissingAccounts,
 }
 
 #[cfg(test)]
