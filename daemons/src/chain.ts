@@ -1,0 +1,161 @@
+// Shared chain access for the TAO daemons (step 5): the connection, the six programs
+// (from the interface files in daemons/idl - decision TTTTT), every PDA the daemons
+// use, key files, and the on-chain clock.
+
+import * as anchor from "@coral-xyz/anchor";
+import {
+  Connection,
+  Keypair,
+  PublicKey,
+  SYSVAR_CLOCK_PUBKEY,
+  SystemProgram,
+} from "@solana/web3.js";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+export const IDL_DIR = path.join(__dirname, "..", "idl");
+
+export const TOKEN_PROGRAM_ID = anchor.utils.token.TOKEN_PROGRAM_ID;
+export const ASSOCIATED_TOKEN_PROGRAM_ID = anchor.utils.token.ASSOCIATED_PROGRAM_ID;
+export const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
+export { SystemProgram };
+
+/** Where keys, databases and logs live: outside the repo (decision RRRRR). */
+export function homeDir(): string {
+  return process.env.TAO_HOME ?? path.join(os.homedir(), ".tao", "localnet");
+}
+export const keysDir = () => path.join(homeDir(), "keys");
+export const coldDir = () => path.join(homeDir(), "cold");
+export const dataDir = () => path.join(homeDir(), "data");
+export const logsDir = () => path.join(homeDir(), "logs");
+
+export function rpcUrl(): string {
+  return process.env.TAO_RPC ?? "http://127.0.0.1:8899";
+}
+
+export function loadKeypair(file: string): Keypair {
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(file, "utf8"))));
+}
+
+/** Loads `dir/name.json`, or creates it (0600) if `create` is set. */
+export function keyFile(dir: string, name: string, create = false): Keypair {
+  const file = path.join(dir, `${name}.json`);
+  if (fs.existsSync(file)) return loadKeypair(file);
+  if (!create) throw new Error(`missing key file ${file}`);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const kp = Keypair.generate();
+  fs.writeFileSync(file, JSON.stringify(Array.from(kp.secretKey)), { mode: 0o600 });
+  return kp;
+}
+
+// Deliberately untyped, as in the tests: typed Anchor clients would need the build's
+// generated types, and `Program<any>` makes the TS compiler choke on Anchor's generics.
+export interface Programs {
+  mining: any;
+  keeper: any;
+  indexer: any;
+  treasury: any;
+  amm: any;
+  governance: any;
+}
+
+export function connect(signer: Keypair): { conn: Connection; provider: anchor.AnchorProvider; programs: Programs } {
+  const conn = new Connection(rpcUrl(), "confirmed");
+  const provider = new anchor.AnchorProvider(conn, new anchor.Wallet(signer), {
+    commitment: "confirmed",
+    preflightCommitment: "confirmed",
+  });
+  const load = (name: string): any =>
+    new anchor.Program(JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8")), provider);
+  const programs: Programs = {
+    mining: load("tao_mining"),
+    keeper: load("tao_keeper"),
+    indexer: load("tao_indexer"),
+    treasury: load("tao_treasury"),
+    amm: load("tao_amm"),
+    governance: load("tao_governance"),
+  };
+  return { conn, provider, programs };
+}
+
+export function u64Le(n: number | bigint | anchor.BN): Buffer {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(BigInt(n.toString()));
+  return b;
+}
+
+/** Every address the daemons derive. */
+export function pdas(p: Programs) {
+  const at = (prog: any, ...seeds: Buffer[]) =>
+    PublicKey.findProgramAddressSync(seeds, prog.programId)[0];
+  const s = (x: string) => Buffer.from(x);
+  const m = (...seeds: Buffer[]) => at(p.mining, ...seeds);
+  const t = (...seeds: Buffer[]) => at(p.treasury, ...seeds);
+  const a = (...seeds: Buffer[]) => at(p.amm, ...seeds);
+  const taoMint = m(s("tao_mint"));
+  return {
+    config: m(s("config")),
+    genesis: m(s("genesis")),
+    taoMint,
+    mintAuthority: m(s("mint_authority")),
+    treasuryTao: m(s("treasury_tao")),
+    treasuryNotifier: m(s("treasury_notifier")),
+    window: (i: number | bigint) => m(s("window"), u64Le(i)),
+    blessing: (w: PublicKey) => m(s("blessing"), w.toBuffer()),
+    participation: (i: number | bigint, w: PublicKey) => m(s("participation"), u64Le(i), w.toBuffer()),
+    fact: (i: number | bigint, sigHash: Buffer) => m(s("fact"), u64Le(i), sigHash),
+    keeperRegistry: at(p.keeper, s("registry")),
+    keeperList: at(p.keeper, s("keeper_list")),
+    keeperOperator: (hot: PublicKey) => at(p.keeper, s("operator"), hot.toBuffer()),
+    indexerRegistry: at(p.indexer, s("registry")),
+    indexerOperator: (hot: PublicKey) => at(p.indexer, s("operator"), hot.toBuffer()),
+    treasury: t(s("treasury")),
+    treasuryAuthority: t(s("authority")),
+    solReserve: t(s("sol_reserve")),
+    usdcReserve: t(s("usdc_reserve")),
+    pendingSol: t(s("pending_sol")),
+    pairingSol: t(s("pairing_sol")),
+    usdcQueueSol: t(s("usdc_queue_sol")),
+    usdcQueueTao: t(s("usdc_queue_tao")),
+    usdcQueueUsdc: t(s("usdc_queue_usdc")),
+    opPool: (role: "keeper_pool" | "indexer_pool", mint: PublicKey) => t(s(role), mint.toBuffer()),
+    ammConfig: a(s("amm_config")),
+    pool: (quote: PublicKey) => a(s("pool"), quote.toBuffer()),
+    poolAcct: (seed: string, pool: PublicKey) => a(s(seed), pool.toBuffer()),
+    taoAccountOf: (owner: PublicKey) => anchor.utils.token.associatedAddress({ mint: taoMint, owner }),
+  };
+}
+export type Pdas = ReturnType<typeof pdas>;
+
+/** The on-chain clock (what Clock::get() returns to programs). */
+export async function chainClock(conn: Connection): Promise<{ slot: number; now: number }> {
+  const info = await conn.getAccountInfo(SYSVAR_CLOCK_PUBKEY, "confirmed");
+  if (!info) throw new Error("Clock sysvar not found");
+  return {
+    slot: Number(info.data.readBigUInt64LE(0)),
+    now: Number(info.data.readBigInt64LE(32)),
+  };
+}
+
+/** The keeper list's entries (raw layout: 16-byte header, then 32-byte keys). */
+export async function listedKeepers(conn: Connection, p: Programs, list: PublicKey): Promise<PublicKey[]> {
+  const info = await conn.getAccountInfo(list, "confirmed");
+  if (!info) return [];
+  const count = info.data.readUInt32LE(8);
+  return Array.from({ length: count }, (_, i) => new PublicKey(info.data.subarray(16 + 32 * i, 48 + 32 * i)));
+}
+
+/** The Anchor error code of a failed call, if there is one. */
+export function errorCode(e: any): string {
+  if (e?.error?.errorCode?.code) return e.error.errorCode.code;
+  const text = [String(e?.message ?? ""), String(e?.transactionMessage ?? ""), ...(e?.logs ?? e?.transactionLogs ?? []), String(e)].join("\n");
+  const code = text.match(/Error Code: (\w+)/)?.[1];
+  if (code) return code;
+  if (text.includes("Unknown action")) return "transaction refused on-chain (no details returned)";
+  return (
+    text.match(/(already in use|Blockhash not found|insufficient (funds|lamports)|AccountNotInitialized)/)?.[1] ??
+    text.split("\n").find((l) => l.trim().length > 0)?.slice(0, 160) ??
+    "unknown error"
+  );
+}

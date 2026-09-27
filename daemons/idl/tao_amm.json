@@ -1,0 +1,1937 @@
+{
+  "address": "BhiNjDQaazzFftdtB7rRHWSPSSVPocLPEPWJ6EDoSd1h",
+  "metadata": {
+    "name": "tao_amm",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "TAO Protocol - tao-amm"
+  },
+  "instructions": [
+    {
+      "name": "add_liquidity",
+      "docs": [
+        "Anyone adds liquidity to an open pool at its current ratio, for `lp_amount`",
+        "LP units, paying at most `max_tao` / `max_quote` (rounded up in the pool's",
+        "favour). They keep 100% of the fees their liquidity earns."
+      ],
+      "discriminator": [
+        181,
+        157,
+        89,
+        67,
+        143,
+        182,
+        52,
+        72
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "user_tao",
+          "writable": true
+        },
+        {
+          "name": "user_quote",
+          "writable": true
+        },
+        {
+          "name": "user_lp",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "lp_amount",
+          "type": "u64"
+        },
+        {
+          "name": "max_tao",
+          "type": "u64"
+        },
+        {
+          "name": "max_quote",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "add_protocol_liquidity",
+      "docs": [
+        "The protocol adds liquidity - tao-treasury pairing its TAO waiting room with",
+        "blessing SOL (step 4c-i-a). Only the protocol's depositor may call it.",
+        "- The first deposit sets the pool's starting price and opens it (decision FF).",
+        "- Later deposits pair EVERYTHING (decision HH): the part that matches the",
+        "pool's ratio goes in directly; the excess side is \"zapped\" - just enough of",
+        "it swapped inside the pool that the rest matches the new ratio - and",
+        "deposited too. The swap moves the price like any trade (a window with TAO",
+        "but no new SOL pushes the TAO price down). Its fee stays in the pool and",
+        "owes no operations share. Rounding dust stays with the depositor."
+      ],
+      "discriminator": [
+        14,
+        152,
+        13,
+        150,
+        32,
+        74,
+        147,
+        71
+      ],
+      "accounts": [
+        {
+          "name": "depositor",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true
+        },
+        {
+          "name": "depositor_tao",
+          "writable": true
+        },
+        {
+          "name": "depositor_quote",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "tao_amount",
+          "type": "u64"
+        },
+        {
+          "name": "quote_amount",
+          "type": "u64"
+        },
+        {
+          "name": "min_lp",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "collect_protocol_fees",
+      "docs": [
+        "Permissionless crank: cashes in just enough of the protocol's OWN LP units to",
+        "pay the operations fees owed - half in the quote token, half in TAO (a",
+        "proportional withdrawal, which leaves every other LP unit's share of the pool",
+        "unchanged) - and routes both straight to tao-treasury (decision WW): 50% to",
+        "the treasury (quote to its SOL or USDC reserve, TAO to its waiting room), 40%",
+        "to the indexer pool, 10% to the keeper pool."
+      ],
+      "discriminator": [
+        22,
+        67,
+        23,
+        98,
+        150,
+        178,
+        70,
+        220
+      ],
+      "accounts": [
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true
+        },
+        {
+          "name": "treasury_quote_reserve",
+          "docs": [
+            "The treasury's reserve for this pool's quote token: its SOL reserve for the",
+            "TAO/SOL pool, its USDC reserve for the TAO/USDC pool."
+          ],
+          "writable": true
+        },
+        {
+          "name": "treasury_waiting_room",
+          "docs": [
+            "The treasury's TAO waiting room (tao-mining's `[b\"treasury_tao\"]` PDA)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  116,
+                  97,
+                  111
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "indexer_pool_quote",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "indexer_pool_tao",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "tao_vault.mint",
+                "account": "TokenAccount"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "keeper_pool_quote",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "keeper_pool_tao",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "tao_vault.mint",
+                "account": "TokenAccount"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "create_pool",
+      "docs": [
+        "Creates one pool (TAO/SOL or TAO/USDC) with its vaults, LP mint and the",
+        "protocol's LP account. Permissionless; each",
+        "pool can exist once. It stays closed until the protocol's first deposit."
+      ],
+      "discriminator": [
+        233,
+        146,
+        209,
+        142,
+        207,
+        104,
+        64,
+        188
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_mint"
+        },
+        {
+          "name": "quote_mint"
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "quote_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  97,
+                  111,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "quote_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  113,
+                  117,
+                  111,
+                  116,
+                  101,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lp_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  112,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  116,
+                  111,
+                  99,
+                  111,
+                  108,
+                  95,
+                  108,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "One-time, permissionless setup: records the TAO mint and the 0.30% default fee."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_mint"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "quote_backing",
+      "docs": [
+        "Read-only (decision V): asset backing per TAO from the pools' spot prices -",
+        "treasury SOL/USDC reserves plus the SOL/USDC side of the protocol's LP",
+        "positions, over TAO supply. TAO itself is not counted. For display."
+      ],
+      "discriminator": [
+        13,
+        17,
+        233,
+        117,
+        43,
+        222,
+        125,
+        161
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "sol_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  155,
+                  136,
+                  87,
+                  254,
+                  171,
+                  129,
+                  132,
+                  251,
+                  104,
+                  127,
+                  99,
+                  70,
+                  24,
+                  192,
+                  53,
+                  218,
+                  196,
+                  57,
+                  220,
+                  26,
+                  235,
+                  59,
+                  85,
+                  152,
+                  160,
+                  240,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "sol_protocol_lp"
+        },
+        {
+          "name": "usdc_protocol_lp"
+        },
+        {
+          "name": "treasury_sol_reserve",
+          "docs": [
+            "tao-treasury's SOL reserve (wrapped SOL, step 4c-i-a decision UU)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  111,
+                  108,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury_usdc_reserve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  100,
+                  99,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "tao_mint"
+        }
+      ],
+      "args": [],
+      "returns": {
+        "defined": {
+          "name": "BackingQuote"
+        }
+      }
+    },
+    {
+      "name": "remove_liquidity",
+      "docs": [
+        "Burns `lp_amount` of the caller's LP units for their share of both reserves",
+        "(rounded down), fees included. The protocol's own LP account can't be used",
+        "here: only the pool itself could sign for it, and this never does."
+      ],
+      "discriminator": [
+        80,
+        85,
+        209,
+        72,
+        24,
+        206,
+        177,
+        108
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "user_lp",
+          "writable": true
+        },
+        {
+          "name": "user_tao",
+          "writable": true
+        },
+        {
+          "name": "user_quote",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "lp_amount",
+          "type": "u64"
+        },
+        {
+          "name": "min_tao",
+          "type": "u64"
+        },
+        {
+          "name": "min_quote",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_fee",
+      "docs": [
+        "Changes the swap fee for both pools, within 0.10%-0.50%. Only tao-governance's",
+        "signer PDA can call this (step 4d)."
+      ],
+      "discriminator": [
+        18,
+        154,
+        24,
+        18,
+        237,
+        214,
+        19,
+        80
+      ],
+      "accounts": [
+        {
+          "name": "governance_authority",
+          "docs": [
+            "tao-governance's signer PDA - nobody else can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  111,
+                  118,
+                  101,
+                  114,
+                  110,
+                  97,
+                  110,
+                  99,
+                  101,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                217,
+                22,
+                161,
+                119,
+                46,
+                114,
+                82,
+                170,
+                13,
+                147,
+                154,
+                73,
+                107,
+                33,
+                65,
+                241,
+                38,
+                2,
+                5,
+                159,
+                174,
+                65,
+                113,
+                1,
+                237,
+                243,
+                193,
+                74,
+                5,
+                18,
+                134,
+                36
+              ]
+            }
+          }
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "fee_bps",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "set_paused",
+      "docs": [
+        "The keepers' emergency pause, relayed by tao-mining (step 4c-ii-b, decisions",
+        "MMM/QQQ). While paused: no swaps, no new liquidity (outside or protocol). LP",
+        "withdrawals and fee collection always keep working, so no funds are trapped."
+      ],
+      "discriminator": [
+        91,
+        60,
+        125,
+        192,
+        176,
+        225,
+        166,
+        218
+      ],
+      "accounts": [
+        {
+          "name": "pauser",
+          "docs": [
+            "tao-mining's pauser PDA - only tao-mining can produce this signature, and only",
+            "when the keepers' 2/3 pause (or resume) takes effect."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  112,
+                  97,
+                  117,
+                  115,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "swap",
+      "docs": [
+        "Swaps `amount_in` (fee included) for at least `min_out`. `tao_in` = true sells",
+        "TAO for the quote token; false buys TAO."
+      ],
+      "discriminator": [
+        248,
+        198,
+        158,
+        145,
+        225,
+        117,
+        135,
+        200
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp"
+        },
+        {
+          "name": "user_source",
+          "writable": true
+        },
+        {
+          "name": "user_destination",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount_in",
+          "type": "u64"
+        },
+        {
+          "name": "min_out",
+          "type": "u64"
+        },
+        {
+          "name": "tao_in",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_protocol_liquidity",
+      "docs": [
+        "The terminal state (step 4d-ii-b, decision IIII): tao-treasury's authority - the",
+        "protocol's depositor, the only key that ever added protocol liquidity - takes",
+        "ALL of the protocol's own LP units out of this pool: their share of both",
+        "reserves (rounded down) goes to the depositor's accounts. Works while paused,",
+        "like any withdrawal. tao-treasury only does this once its 7-day LP withdrawal",
+        "period after a wind-down is over."
+      ],
+      "discriminator": [
+        23,
+        159,
+        142,
+        228,
+        62,
+        220,
+        249,
+        33
+      ],
+      "accounts": [
+        {
+          "name": "depositor",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true
+        },
+        {
+          "name": "depositor_tao",
+          "writable": true
+        },
+        {
+          "name": "depositor_quote",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AmmConfig",
+      "discriminator": [
+        218,
+        244,
+        33,
+        104,
+        203,
+        203,
+        43,
+        111
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "ProtocolLiquidityAdded",
+      "discriminator": [
+        185,
+        126,
+        84,
+        242,
+        248,
+        224,
+        225,
+        54
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "WrongMint",
+      "msg": "Wrong mint for this pool"
+    },
+    {
+      "code": 6001,
+      "name": "PoolNotOpen",
+      "msg": "The pool opens with the protocol's first deposit"
+    },
+    {
+      "code": 6002,
+      "name": "NotProtocolDepositor",
+      "msg": "Only the protocol's depositor (tao-treasury) may add protocol liquidity"
+    },
+    {
+      "code": 6003,
+      "name": "DepositTooSmall",
+      "msg": "Amount too small"
+    },
+    {
+      "code": 6004,
+      "name": "SlippageExceeded",
+      "msg": "Result is worse than the minimum you set"
+    },
+    {
+      "code": 6005,
+      "name": "FeeOutOfBounds",
+      "msg": "Fee must be between 0.10% and 0.50%"
+    },
+    {
+      "code": 6006,
+      "name": "NothingToCollect",
+      "msg": "No protocol fees are owed yet"
+    },
+    {
+      "code": 6007,
+      "name": "MathOverflow",
+      "msg": "Math overflow"
+    },
+    {
+      "code": 6008,
+      "name": "Paused",
+      "msg": "The protocol is paused (keepers' emergency pause)"
+    }
+  ],
+  "types": [
+    {
+      "name": "AmmConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "tao_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps",
+            "docs": [
+              "Swap fee for both pools, in basis points (30 = 0.30%), 10..=50."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "paused",
+            "docs": [
+              "The keepers' emergency pause, relayed by tao-mining (step 4c-ii-b)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "BackingQuote",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "sol_price_micro_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "tao_price_micro_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "protocol_lp_sol",
+            "type": "u64"
+          },
+          {
+            "name": "protocol_lp_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "reserve_sol",
+            "type": "u64"
+          },
+          {
+            "name": "reserve_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "total_value_micro_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "tao_supply",
+            "type": "u64"
+          },
+          {
+            "name": "backing_micro_usdc_per_tao",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "docs": [
+        "One pool, PDA `[b\"pool\", quote_mint]`. It is the authority of its vaults, LP",
+        "mint, the protocol's LP account and its fee vaults."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "quote_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "tao_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "quote_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "lp_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "protocol_lp",
+            "docs": [
+              "The protocol-owned LP position (counted as treasury assets). No instruction",
+              "withdraws from it; `collect_protocol_fees` only cashes in the operations cut."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "tao_reserve",
+            "docs": [
+              "Reserves as accounted by the pool (fees included). Tokens sent to a vault",
+              "directly are not reserves."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "quote_reserve",
+            "type": "u64"
+          },
+          {
+            "name": "lp_supply",
+            "docs": [
+              "All LP units, including MINIMUM_LIQUIDITY locked forever at the first deposit."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "open",
+            "docs": [
+              "False until the protocol's first deposit (decision FF)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "ops_owed_quote",
+            "docs": [
+              "Operations fees owed by protocol-owned liquidity, in quote units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "ops_settled_quote",
+            "docs": [
+              "Operations fees settled so far (public running total)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "quote_fees_total",
+            "docs": [
+              "All swap fees ever charged, by token (public running totals)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "tao_fees_total",
+            "type": "u64"
+          },
+          {
+            "name": "price_cumulative_q64",
+            "docs": [
+              "Sum of (Q64.64 quote-per-TAO price x seconds) - the time-weighted average",
+              "between two readings is their difference over the elapsed time."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "last_update",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProtocolLiquidityAdded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "tao_in",
+            "type": "u64"
+          },
+          {
+            "name": "quote_in",
+            "type": "u64"
+          },
+          {
+            "name": "lp",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

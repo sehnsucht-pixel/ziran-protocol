@@ -116,4 +116,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - After that deadline no votes are accepted. The window's roll then comes from the next 32 blocks, and every attempt in the window is decided against it.
 - The window can't be settled until every confirmed attempt is resolved.
 
-**47 passing overall** (about 16 minutes).
+**5a done: the keeper daemon** (`daemons/`, see `daemons/README.md`).
+- One process per keeper signing key. It sends heartbeats, opens and closes windows, draws rotations, captures each window's outcome roll, resolves, finalizes, draws the lottery, pays out and closes facts, with no one touching it.
+- Each chore has a lead keeper; the others step in one at a time only if it's overdue.
+- `daemons/scripts/e2e-5a.sh` runs the whole thing on a fresh local chain: 7 keepers carry 5 windows to settlement (one keeper is stopped and restarted midway), then checks every window settled and the TAO supply is exact.
+
+**48 passing overall** (about 16 minutes), including a check that the daemons' copies of the program interfaces match the build.

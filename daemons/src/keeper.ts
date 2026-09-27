@@ -1,0 +1,331 @@
+// The keeper daemon (step 5a): one process per keeper signing key (decision OOOOO).
+//
+// Every few seconds (QQQQQ) it reads the chain and does whatever window work is due:
+// heartbeats, opening and closing windows, drawing rotations, capturing each window's
+// outcome roll, resolving confirmed facts, finalizing, drawing the lottery, paying
+// out and closing facts for their rent.
+//
+// Who does a chore (decision PPPPP): each chore has one lead keeper - one of the
+// window's on-duty keepers, picked by window number so the work spreads out. The
+// other on-duty keepers step in if the chore is still undone `stepInSecs` after this
+// daemon first saw it due; off-duty keepers only where the program allows them
+// (after its 30-minute liveness fallback for opening/closing, any time for the
+// permissionless chores) and only after waiting longer still.
+//
+// Fact reporting is not here: indexers report candidate facts and keepers verify and
+// vote on them in step 5b.
+//
+// Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
+//   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
+//   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
+
+import * as anchor from "@coral-xyz/anchor";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import * as fs from "fs";
+import * as path from "path";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  SystemProgram,
+  TOKEN_PROGRAM_ID,
+  chainClock,
+  connect,
+  dataDir,
+  errorCode,
+  keyFile,
+  keysDir,
+  listedKeepers,
+  logsDir,
+  pdas,
+} from "./chain";
+import { Store } from "./store";
+import { Timing, periodOf, timingFor } from "./timing";
+
+/** Errors that just mean someone else already did the chore (or it isn't due yet). */
+const BENIGN = [
+  "WindowAlreadyOpen", "already in use", "WindowNotOpen", "WindowStillOpen", "NextWindowNotYetDue",
+  "RotationAlreadyDrawn", "RotationNotYetDue", "OutcomeRollAlreadyCaptured", "OutcomeRollNotYetDue",
+  "OutcomeAlreadyResolved", "WindowNotClosed", "WindowAlreadyFinalized", "FinalizeNotYetDue",
+  "OutcomesPending", "LotteryNotPending", "LotteryNotYetDue", "AlreadyPaid", "AccountNotInitialized",
+  "WindowNotSettled", "NotOnDuty", "ProtocolPaused",
+];
+
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+
+export class KeeperDaemon {
+  private stopped = false;
+  private lastBalanceWarn = 0;
+  private timing!: Timing;
+  private readonly p;
+  private readonly a;
+  private readonly store: Store;
+  private readonly logFile: string;
+  private readonly conn: Connection;
+
+  constructor(readonly name: string, readonly hot: Keypair) {
+    const { conn, programs } = connect(hot);
+    this.conn = conn;
+    this.p = programs;
+    this.a = pdas(programs);
+    this.store = new Store(path.join(dataDir(), `${name}.sqlite`));
+    fs.mkdirSync(logsDir(), { recursive: true });
+    this.logFile = path.join(logsDir(), `${name}.log`);
+  }
+
+  log(msg: string) {
+    const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
+    console.log(line);
+    fs.appendFileSync(this.logFile, line + "\n");
+  }
+
+  stop() {
+    this.stopped = true;
+  }
+
+  async run() {
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    this.timing = timingFor(cfg.windowDurationSecs.toNumber());
+    this.log(`started: signing key ${this.hot.publicKey.toBase58()}, polling every ${this.timing.pollMs} ms`);
+    while (!this.stopped) {
+      try {
+        await this.tick();
+      } catch (e: any) {
+        this.log(`tick failed: ${errorCode(e)}`);
+      }
+      await new Promise((r) => setTimeout(r, this.timing.pollMs));
+    }
+    this.store.close();
+    this.log("stopped");
+  }
+
+  /** Runs one chore, treating "someone else already did it" as success. */
+  private async act(chore: string, now: number, fn: () => Promise<unknown>): Promise<boolean> {
+    try {
+      await fn();
+      this.store.record(now, chore, true);
+      this.log(`did ${chore}`);
+      return true;
+    } catch (e: any) {
+      const code = errorCode(e);
+      const benign = BENIGN.some((b) => code.includes(b) || String(e).includes(b));
+      this.store.record(now, chore, false, code);
+      this.log(`${chore}: ${benign ? "skipped" : "FAILED"} (${code})`);
+      return false;
+    }
+  }
+
+  /**
+   * Whether this keeper should do `chore` now. `onDuty` is the window's on-duty
+   * group (the lead is picked from it by `index`); `offDutyAllowedAt` is when the
+   * program lets anyone else do it (null: never).
+   */
+  private myTurn(chore: string, now: number, index: number, onDuty: PublicKey[], offDutyAllowedAt: number | null): boolean {
+    const me = this.hot.publicKey;
+    const seen = this.store.firstSeen(chore, now);
+    const n = onDuty.length;
+    const pos = onDuty.findIndex((k) => k.equals(me));
+    const lead = n > 0 ? index % n : 0;
+    if (pos === lead && n > 0) return true; // the lead
+    // Back-ups step in one at a time, in rotation order after the lead, so they don't
+    // all pile in together (Claude's call on the spacing).
+    if (pos >= 0) return now >= seen + ((pos - lead + n) % n) * this.timing.stepInSecs;
+    if (offDutyAllowedAt === null) return false;
+    return now >= Math.max(offDutyAllowedAt, seen + (n + 1) * this.timing.stepInSecs);
+  }
+
+  private onDuty(w: any): PublicKey[] {
+    return w.rotationDrawn ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen);
+  }
+
+  private notice() {
+    return { treasury: this.a.treasury, treasuryNotifier: this.a.treasuryNotifier, treasuryProgram: this.p.treasury.programId };
+  }
+  private keeperAccounts() {
+    return { keeper: this.hot.publicKey, keeperOperator: this.a.keeperOperator(this.hot.publicKey) };
+  }
+
+  async tick() {
+    const { slot, now } = await chainClock(this.conn);
+    const a = this.a;
+    const m = this.p.mining.methods;
+
+    const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
+    if (!op || !("active" in op.status)) {
+      this.log("not an active keeper - nothing to do");
+      return;
+    }
+
+    // Low balance warning (RRRRR): the signing key pays its own transaction fees.
+    const bal = await this.conn.getBalance(this.hot.publicKey);
+    if (bal < 0.05 * LAMPORTS_PER_SOL && now - this.lastBalanceWarn > 600) {
+      this.lastBalanceWarn = now;
+      this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
+    }
+
+    // Heartbeat once per period (§1.9 M).
+    const period = periodOf(now, this.timing);
+    const beatDone = op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1;
+    if (!beatDone) {
+      await this.act(`heartbeat:${period}`, now, () =>
+        this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) }).rpc()
+      );
+    }
+
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+    const running = ("genesis" in cfg.phase || "eternalJourney" in cfg.phase) && cfg.woundDownAt.toNumber() === 0;
+    const next = cfg.nextWindowIndex.toNumber();
+    const listed = await listedKeepers(this.conn, this.p, a.keeperList);
+
+    // --- the open window: rotation draw and close -------------------------------
+    if (cfg.windowOpen) {
+      const i = next - 1;
+      const w: any = await this.p.mining.account.miningWindow.fetch(a.window(i));
+      const duty = this.onDuty(w);
+      if (!w.rotationDrawn && slot > w.rotationTargetSlot.toNumber()) {
+        const group = duty.length ? duty : listed;
+        if (this.myTurn(`rotation:${i}`, now, i, group, now)) {
+          await this.act(`rotation:${i}`, now, () =>
+            m.drawRotation().accounts({ window: a.window(i), keeperList: a.keeperList, config: a.config }).rpc()
+          );
+        }
+      }
+      const closesAt = w.closesAt.toNumber();
+      if (now >= closesAt && this.myTurn(`close:${i}`, now, i, duty, closesAt + this.timing.livenessFallbackSecs)) {
+        await this.act(`close:${i}`, now, () =>
+          m.closeWindow().accounts({ ...this.keeperAccounts(), config: a.config, window: a.window(i), ...this.notice() }).rpc()
+        );
+      }
+    } else if (running && !cfg.paused && now >= cfg.nextWindowEarliestAt.toNumber()) {
+      // --- open the next window ---------------------------------------------------
+      const due = cfg.nextWindowEarliestAt.toNumber();
+      let duty: PublicKey[] = listed; // window 0: any active keeper
+      if (next > 0) duty = this.onDuty(await this.p.mining.account.miningWindow.fetch(a.window(next - 1)));
+      if (this.myTurn(`open:${next}`, now, next, duty, next === 0 ? now : due + this.timing.livenessFallbackSecs)) {
+        await this.act(`open:${next}`, now, () =>
+          m.openWindow().accounts({
+            payer: this.hot.publicKey, ...this.keeperAccounts(), config: a.config,
+            previousWindow: next > 0 ? a.window(next - 1) : null, window: a.window(next),
+            systemProgram: SystemProgram.programId,
+          }).rpc()
+        );
+      }
+    }
+
+    // --- settling closed windows, oldest first ----------------------------------
+    const lastClosed = cfg.windowOpen ? next - 2 : next - 1;
+    let lowest = Number(this.store.get("lowestUnsettled") ?? "0");
+    for (let i = lowest; i <= lastClosed; i++) {
+      const settled = await this.settle(i, slot, now, cfg, listed);
+      if (settled && i === lowest) {
+        lowest = i + 1;
+        this.store.set("lowestUnsettled", lowest);
+      }
+    }
+  }
+
+  /** Does the next due step for window `i`; returns true once it is fully settled
+   *  and its facts are closed. */
+  private async settle(i: number, slot: number, now: number, cfg: any, listed: PublicKey[]): Promise<boolean> {
+    const a = this.a;
+    const m = this.p.mining.methods;
+    const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
+    if (!w) return true; // (fast-forwarded test stubs aside, every index has a window)
+    const duty = this.onDuty(w).length ? this.onDuty(w) : listed;
+    const status = Object.keys(w.status)[0];
+
+    if (status === "closed") {
+      if (w.factsResolved < w.factsConfirmed) {
+        if (!w.rollCaptured) {
+          if (slot > w.rollTargetSlot.toNumber() + 32 && this.myTurn(`roll:${i}`, now, i, duty, now)) {
+            await this.act(`roll:${i}`, now, () => m.captureOutcomeRoll().accounts({ window: a.window(i) }).rpc());
+          }
+        } else if (this.myTurn(`resolve:${i}`, now, i, duty, now)) {
+          for (const f of await this.facts(i)) {
+            // Re-read just before acting: another keeper may have resolved it meanwhile.
+            const fact: any = await this.p.mining.account.miningFact.fetchNullable(f.publicKey);
+            if (!fact || !fact.consensusFinalized || fact.outcomeResolved) continue;
+            await this.act(`resolve:${i}:${f.publicKey.toBase58().slice(0, 8)}`, now, () =>
+              m.resolveOutcome().accounts({ fact: f.publicKey, window: a.window(i), participation: a.participation(i, fact.wallet) }).rpc()
+            );
+          }
+        }
+      } else if (slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber()) {
+        if (this.myTurn(`finalize:${i}`, now, i, duty, now)) {
+          await this.act(`finalize:${i}`, now, () =>
+            m.finalizeWindow().accounts({
+              ...this.keeperAccounts(), config: a.config, window: a.window(i), taoMint: a.taoMint,
+              treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID, ...this.notice(),
+            }).rpc()
+          );
+        }
+      }
+      return false;
+    }
+    if (status === "finalized") {
+      if (slot > w.lotteryTargetSlot.toNumber() && this.myTurn(`lottery:${i}`, now, i, duty, now)) {
+        await this.act(`lottery:${i}`, now, () => m.drawLottery().accounts({ window: a.window(i) }).rpc());
+      }
+      return false;
+    }
+    if (status === "distributing") {
+      if (this.myTurn(`distribute:${i}`, now, i, duty, now)) {
+        const parts = await this.p.mining.account.participation.all([
+          { memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
+        ]);
+        for (const pr of parts) {
+          const rec: any = await this.p.mining.account.participation.fetchNullable(pr.publicKey);
+          if (!rec) continue; // already paid (paying closes the record)
+          await this.act(`distribute:${i}:${rec.wallet.toBase58().slice(0, 8)}`, now, () =>
+            m.distributeReward().accounts({
+              payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
+              rentPayer: rec.rentPayer, wallet: rec.wallet, walletTao: a.taoAccountOf(rec.wallet), taoMint: a.taoMint,
+              treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
+              associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(),
+            }).rpc()
+          );
+        }
+      }
+      return false;
+    }
+    // Settled: close its facts, refunding their rent to whoever paid it.
+    const facts = await this.facts(i);
+    if (facts.length === 0) return true;
+    if (this.myTurn(`closefacts:${i}`, now, i, duty, now)) {
+      for (const f of facts) {
+        const fact: any = await this.p.mining.account.miningFact.fetchNullable(f.publicKey);
+        if (!fact) continue; // already closed
+        await this.act(`closefact:${i}:${f.publicKey.toBase58().slice(0, 8)}`, now, () =>
+          m.closeFact().accounts({ fact: f.publicKey, window: a.window(i), rentPayer: fact.rentPayer }).rpc()
+        );
+      }
+    }
+    return false;
+  }
+
+  private facts(i: number) {
+    // MiningFact: 8-byte discriminator, `initialized` (1 byte), then window_index.
+    return this.p.mining.account.miningFact.all([
+      { memcmp: { offset: 9, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
+    ]);
+  }
+}
+
+function u64(i: number): Buffer {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(BigInt(i));
+  return b;
+}
+
+if (require.main === module) {
+  const name = arg("name");
+  if (!name) {
+    console.error("usage: keeper.ts --name <keeper-name>   (key file: $TAO_HOME/keys/<name>.json)");
+    process.exit(2);
+  }
+  const d = new KeeperDaemon(name, keyFile(keysDir(), name));
+  process.on("SIGTERM", () => d.stop());
+  process.on("SIGINT", () => d.stop());
+  d.run().then(() => process.exit(0));
+}

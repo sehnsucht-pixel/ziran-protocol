@@ -8,13 +8,16 @@
   "devDependencies": {
     "@coral-xyz/anchor": "^0.32.1",
     "@solana/web3.js": "^1.98.0",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/bn.js": "^5.1.5",
     "@types/chai": "^4.3.0",
     "@types/mocha": "^10.0.0",
+    "better-sqlite3": "^11.10.0",
     "bn.js": "^5.2.5",
     "chai": "^4.3.4",
     "mocha": "^10.0.0",
     "ts-mocha": "^10.0.0",
+    "ts-node": "^10.9.2",
     "typescript": "^5.4.0"
   }
 }

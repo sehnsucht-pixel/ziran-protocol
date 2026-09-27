@@ -1,0 +1,59 @@
+// Starts one keeper daemon process per keeper key in $TAO_HOME/keys (decision OOOOO:
+// one signing key per process, the way separate operators will run them).
+//
+//   npx ts-node daemons/scripts/launch-keepers.ts            # all keeper-*.json keys
+//   npx ts-node daemons/scripts/launch-keepers.ts keeper-1 keeper-2
+//
+// Ctrl-C stops them all. Each keeper also logs to $TAO_HOME/logs/<name>.log.
+
+import { ChildProcess, spawn } from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import { keysDir } from "../src/chain";
+
+const KEEPER_SCRIPT = path.join(__dirname, "..", "src", "keeper.ts");
+
+export function launchKeepers(names: string[], quiet = false): ChildProcess[] {
+  return names.map((name) => {
+    const child = spawn(process.execPath, ["-r", "ts-node/register/transpile-only", KEEPER_SCRIPT, "--name", name], {
+      env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --no-deprecation`.trim() },
+      stdio: quiet ? ["ignore", "ignore", "inherit"] : ["ignore", "inherit", "inherit"],
+    });
+    child.on("exit", (code, sig) => {
+      if (!quiet || (code !== 0 && sig !== "SIGTERM")) console.log(`[launcher] ${name} exited (code ${code}, signal ${sig})`);
+    });
+    return child;
+  });
+}
+
+export function stopAll(children: ChildProcess[]): Promise<void> {
+  return Promise.all(
+    children.map(
+      (c) =>
+        new Promise<void>((resolve) => {
+          if (c.exitCode !== null || c.signalCode !== null) return resolve();
+          c.once("exit", () => resolve());
+          c.kill("SIGTERM");
+          setTimeout(() => c.kill("SIGKILL"), 15_000).unref();
+        })
+    )
+  ).then(() => undefined);
+}
+
+if (require.main === module) {
+  let names = process.argv.slice(2);
+  if (names.length === 0) {
+    names = fs.existsSync(keysDir())
+      ? fs.readdirSync(keysDir()).filter((f) => /^keeper-.*\.json$/.test(f)).map((f) => f.replace(/\.json$/, "")).sort()
+      : [];
+  }
+  if (names.length === 0) {
+    console.error(`no keeper keys in ${keysDir()} - run daemons/scripts/localnet-setup.ts first`);
+    process.exit(2);
+  }
+  console.log(`[launcher] starting ${names.join(", ")}`);
+  const children = launchKeepers(names);
+  const shutdown = () => stopAll(children).then(() => process.exit(0));
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
+}

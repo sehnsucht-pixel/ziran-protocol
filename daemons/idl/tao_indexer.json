@@ -1,0 +1,862 @@
+{
+  "address": "EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a",
+  "metadata": {
+    "name": "tao_indexer",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "TAO Protocol - tao-indexer"
+  },
+  "instructions": [
+    {
+      "name": "add_stake",
+      "docs": [
+        "Adds more stake to an active indexer. Anyone may fund it (J3)."
+      ],
+      "discriminator": [
+        58,
+        135,
+        189,
+        105,
+        160,
+        120,
+        165,
+        224
+      ],
+      "accounts": [
+        {
+          "name": "funder",
+          "docs": [
+            "Whoever funds the extra stake - anyone (J3)."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "IndexerOperator"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "begin_unstake",
+      "docs": [
+        "Takes the indexer off duty immediately and starts the 7-day cooldown. Signed",
+        "by the cold key (J2)."
+      ],
+      "discriminator": [
+        156,
+        67,
+        177,
+        83,
+        28,
+        111,
+        174,
+        132
+      ],
+      "accounts": [
+        {
+          "name": "withdraw_authority",
+          "docs": [
+            "The indexer's cold key (J2)."
+          ],
+          "signer": true,
+          "relations": [
+            "operator"
+          ]
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "IndexerOperator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "check_stake",
+      "docs": [
+        "Permissionless crank (decision PPP): marks an active indexer whose stake is",
+        "below the requirement - its 14-day grace starts now - or clears the mark once",
+        "it's back above. After the grace it earns no fee pay until topped up; it is",
+        "never slashed for this."
+      ],
+      "discriminator": [
+        173,
+        147,
+        55,
+        94,
+        117,
+        97,
+        227,
+        142
+      ],
+      "accounts": [
+        {
+          "name": "registry",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "IndexerOperator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "heartbeat",
+      "docs": [
+        "Records the indexer's presence for the current 3-hour period."
+      ],
+      "discriminator": [
+        202,
+        104,
+        56,
+        6,
+        240,
+        170,
+        63,
+        134
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "operator"
+          ]
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_registry",
+      "docs": [
+        "Creates the indexer registry. Once, by anyone."
+      ],
+      "discriminator": [
+        189,
+        181,
+        20,
+        17,
+        174,
+        57,
+        249,
+        59
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "register",
+      "docs": [
+        "Registers the signer as an indexer, staking `stake_lamports` (>= 1.0 SOL).",
+        "`withdraw_authority` is the operator's cold key (decision JJJJJ): only it can",
+        "start an unstake, withdraw the stake, receive daily pay, or name a new cold key.",
+        "It must differ from the signing key."
+      ],
+      "discriminator": [
+        211,
+        124,
+        67,
+        15,
+        211,
+        194,
+        178,
+        240
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "stake_lamports",
+          "type": "u64"
+        },
+        {
+          "name": "withdraw_authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "set_required_stake",
+      "docs": [
+        "Step 4c-ii-b: sets the stake requirement, between the floor and the cap. Only",
+        "tao-treasury's authority PDA can sign this (its permissionless crank computes",
+        "the requirement from protocol assets and Pyth's averaged SOL price)."
+      ],
+      "discriminator": [
+        241,
+        98,
+        76,
+        60,
+        164,
+        136,
+        107,
+        210
+      ],
+      "accounts": [
+        {
+          "name": "treasury_authority",
+          "docs": [
+            "tao-treasury's authority PDA - nobody else can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "lamports",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_withdraw_authority",
+      "docs": [
+        "Names a new cold key (decision JJJJJ, J1). Only the current cold key can do",
+        "this; the new one must differ from the signing key."
+      ],
+      "discriminator": [
+        199,
+        146,
+        140,
+        67,
+        1,
+        90,
+        8,
+        222
+      ],
+      "accounts": [
+        {
+          "name": "withdraw_authority",
+          "signer": true,
+          "relations": [
+            "operator"
+          ]
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "IndexerOperator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_withdraw_authority",
+          "type": "pubkey"
+        }
+      ]
+    },
+    {
+      "name": "withdraw",
+      "docs": [
+        "After the cooldown: closes the IndexerOperator account, returning the stake (and its",
+        "rent) to the indexer's cold key (J3)."
+      ],
+      "discriminator": [
+        183,
+        18,
+        70,
+        156,
+        148,
+        109,
+        161,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "withdraw_authority",
+          "docs": [
+            "The indexer's cold key (J3): signs, and receives the stake and rent."
+          ],
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "operator"
+          ]
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "IndexerOperator"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "IndexerOperator",
+      "discriminator": [
+        235,
+        153,
+        137,
+        186,
+        33,
+        55,
+        206,
+        51
+      ]
+    },
+    {
+      "name": "IndexerRegistry",
+      "discriminator": [
+        98,
+        196,
+        51,
+        51,
+        77,
+        158,
+        129,
+        2
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "StakeBelowFloor",
+      "msg": "Stake is below the indexer floor (1.0 SOL)."
+    },
+    {
+      "code": 6001,
+      "name": "NotActive",
+      "msg": "This indexer is not active."
+    },
+    {
+      "code": 6002,
+      "name": "NotUnstaking",
+      "msg": "This indexer is not unstaking."
+    },
+    {
+      "code": 6003,
+      "name": "CooldownActive",
+      "msg": "The 7-day unstake cooldown hasn't passed yet."
+    },
+    {
+      "code": 6004,
+      "name": "Overflow",
+      "msg": "Arithmetic overflow."
+    },
+    {
+      "code": 6005,
+      "name": "StakeBelowRequirement",
+      "msg": "Stake is below the current requirement."
+    },
+    {
+      "code": 6006,
+      "name": "WithdrawAuthorityMustDiffer",
+      "msg": "The cold (withdraw) key must be set and must differ from the signing key."
+    }
+  ],
+  "types": [
+    {
+      "name": "IndexerOperator",
+      "docs": [
+        "One indexer. PDA at seeds = [b\"operator\", authority]. Holds the indexer's stake as",
+        "lamports on top of its rent."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "docs": [
+              "The indexer's signing key (the \"hot\" key its daemon holds)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "withdraw_authority",
+            "docs": [
+              "The indexer's cold key (decision JJJJJ): unstakes, withdraws, receives pay."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "stake_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "IndexerStatus"
+              }
+            }
+          },
+          {
+            "name": "registered_at",
+            "type": "i64"
+          },
+          {
+            "name": "unstake_unlocks_at",
+            "docs": [
+              "When the stake can be withdrawn (0 unless unstaking)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "registered_period",
+            "docs": [
+              "Heartbeat period of registration, and presence bitmap (bit 0 = the period",
+              "`last_heartbeat_period`, bit k = k periods earlier)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "presence_bits",
+            "type": "u64"
+          },
+          {
+            "name": "last_heartbeat_period",
+            "type": "i64"
+          },
+          {
+            "name": "underfunded_since",
+            "docs": [
+              "When the stake was first found below the requirement (0 = it isn't). After",
+              "STAKE_GRACE_SECS, no fee pay until topped up (step 4c-ii-b)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "IndexerRegistry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "active_count",
+            "docs": [
+              "Indexers currently Active (eligible for duty)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "total_staked_lamports",
+            "docs": [
+              "Total SOL staked by all indexers not yet withdrawn (lamports)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "required_stake_lamports",
+            "docs": [
+              "Current stake requirement: the floor, or more as protocol assets grow (set by",
+              "tao-treasury, step 4c-ii-b), never above the cap."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "IndexerStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Unstaking"
+          }
+        ]
+      }
+    }
+  ]
+}
