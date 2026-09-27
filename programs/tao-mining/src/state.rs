@@ -378,3 +378,45 @@ pub struct WindDownSignal {
     pub signalled_pause_plus_one: u32,
     pub bump: u8,
 }
+
+/// The genesis record (step 4d-iii-a, decision QQQQ). PDA `[b"genesis"]`, created
+/// once by `record_genesis`; no instruction ever writes to it again. See
+/// instructions/genesis_record.rs for what it does and doesn't guarantee.
+#[account]
+#[derive(InitSpace)]
+pub struct GenesisRecord {
+    pub version: u8,
+    pub created_at: i64,
+    /// True only for a `test-timing` build - which must never be deployed.
+    pub test_timing_build: bool,
+    pub total_supply_units: u64,
+    pub tao_decimals: u8,
+    pub total_characters: u32,
+    pub total_chapters: u16,
+    /// Flat reward per character = numerator / denominator TAO (12,500,000 / 661).
+    pub reward_numerator: u64,
+    pub reward_denominator: u64,
+    /// Treasury, hash winners, participation, lottery (bps).
+    pub reward_split_bps: [u16; 4],
+    pub blessing_cost_lamports: u64,
+    pub max_blessed_wallets: u32,
+    pub maturation_start: u64,
+    pub maturation_one: u64,
+    pub maturation_period_secs: i64,
+    pub acceleration_bonus: u64,
+    pub acceleration_base_cost_lamports: u64,
+    pub max_accelerations: u8,
+    pub acceleration_cooldown_secs: i64,
+    /// 16: one nibble in sixteen matches.
+    pub mining_odds_denominator: u8,
+    pub resolution_delay_slots: u64,
+    pub window_duration_secs: i64,
+    pub meditation_duration_secs: i64,
+    pub genesis_countdown_secs: i64,
+    pub burn_floor_units: u64,
+    /// SHA-256 of the full chapter text, and of the per-character hex table the
+    /// program mines against (computed on-chain when the record is written).
+    pub text_sha256: [u8; 32],
+    pub character_hex_sha256: [u8; 32],
+    pub bump: u8,
+}

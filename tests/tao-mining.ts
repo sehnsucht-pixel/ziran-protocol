@@ -560,6 +560,35 @@ describe("tao-mining", () => {
     );
   });
 
+  it("genesis record (step 4d-iii-a): written once by anyone, the fixed economics and the exact text on record for good", async () => {
+    const genesis = pda("genesis");
+    await program.methods.recordGenesis().accounts({ payer: provider.wallet.publicKey, genesis, systemProgram: SystemProgram.programId }).rpc();
+    const g = await program.account.genesisRecord.fetch(genesis);
+    assert.equal(g.totalSupplyUnits.toString(), "100000000000000000");
+    assert.equal(g.totalCharacters, 5288);
+    assert.equal(g.totalChapters, 81);
+    assert.deepEqual(g.rewardSplitBps, [1000, 5400, 3150, 450]);
+    assert.equal(g.blessingCostLamports.toNumber(), BLESSING_COST);
+    assert.equal(g.miningOddsDenominator, 16);
+    assert.equal(g.burnFloorUnits.toString(), "10000000000000000");
+    assert.isTrue(g.testTimingBuild, "this is a test build - never to be deployed");
+    // The text and the hex table the program mines against are exactly data/chapters.json.
+    const data = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "chapters.json"), "utf8"));
+    assert.deepEqual(Buffer.from(g.textSha256), sha256(Buffer.from(data.full_text, "utf8")));
+    const hexTable = Buffer.from(Array.from(data.full_text as string).map((c) => parseInt(data.hex_mappings[c], 16)));
+    assert.equal(hexTable.length, 5288);
+    assert.deepEqual(Buffer.from(g.characterHexSha256), sha256(hexTable));
+    // Only once: there's no way to write it again, and no instruction that edits it.
+    try {
+      await program.methods.recordGenesis().accounts({ payer: provider.wallet.publicKey, genesis, systemProgram: SystemProgram.programId }).rpc();
+      assert.fail("written twice");
+    } catch (e: any) {
+      assert.include(String(e) + (e?.logs ?? []).join("\n"), "already in use");
+    }
+    const writers = program.idl.instructions.filter((i: any) => i.accounts.some((a: any) => a.name === "genesis"));
+    assert.deepEqual(writers.map((i: any) => i.name.replace(/[A-Z]/g, (c: string) => "_" + c.toLowerCase())), ["record_genesis"], "only record_genesis touches it");
+  });
+
   it("tao-treasury + tao-amm setup: reserves, pending SOL, operator pools, the protocol's pools", async () => {
     // The waiting room (created by tao-mining) belongs to tao-treasury's authority
     // PDA - not to anything tao-mining can sign for (decision Q).

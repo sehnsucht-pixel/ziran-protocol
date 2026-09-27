@@ -83,4 +83,8 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - Once that's done and minting has ended, anyone can burn TAO for amount ÷ supply of each vault, paid in kind as SOL and USDC. Every TAO gets the same share whenever it's claimed. No deadline, and no price feed involved.
 - LP withdrawals work forever, so an LP who misses the 7 days can still withdraw and then claim.
 
-**41 passing overall** (about 10–11 minutes).
+**4d-iii-a done:** the genesis record (ARCHITECTURE.md §1.21).
+- A permanent on-chain record, written once, of the fixed economics and the exact Tao Te Ching text (by SHA-256 hash). Nothing can ever change it.
+- The test re-derives the text hash and the hex-table hash from `data/chapters.json`, so the chain provably mines the canonical text.
+
+**42 passing overall** (about 10–11 minutes).

@@ -34,6 +34,12 @@ pub mod tao_mining {
         instructions::initialize_handler(ctx)
     }
 
+    /// Once, by anyone: writes the permanent genesis record of the fixed economics
+    /// (step 4d-iii-a). Nothing can ever change it.
+    pub fn record_genesis(ctx: Context<RecordGenesis>) -> Result<()> {
+        instructions::record_genesis_handler(ctx)
+    }
+
     pub fn bless_wallet(ctx: Context<BlessWallet>) -> Result<()> {
         instructions::bless_wallet_handler(ctx)
     }

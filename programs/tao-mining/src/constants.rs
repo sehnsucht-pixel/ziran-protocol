@@ -19,6 +19,26 @@ pub const MAX_BLESSED_WALLETS: u32 = 215_859;
 /// Blessing cost: 0.1 SOL, immutable, one-time per wallet. ARCHITECTURE.md §1.5.
 pub const BLESSING_COST_LAMPORTS: u64 = 100_000_000;
 
+/// Reward split in basis points: treasury 10%, hash winners 54%, participation 31.5%,
+/// lottery 4.5% (ARCHITECTURE.md §1.6). Recorded in the genesis record; rewards.rs
+/// pays exactly this (unit-tested in genesis_record.rs).
+pub const REWARD_SPLIT_BPS: [u16; 4] = [1_000, 5_400, 3_150, 450];
+
+/// Mining odds: a transaction matches when its outcome nibble equals the character's
+/// hex nibble - 1 in 16 (ARCHITECTURE.md §1.3).
+pub const MINING_ODDS_DENOMINATOR: u8 = 16;
+
+/// The Eternal Journey burns stop once supply reaches 10M TAO (base units; step 4e
+/// uses it). Recorded in the genesis record now.
+pub const BURN_FLOOR_UNITS: u64 = 10_000_000 * 1_000_000_000;
+
+/// SHA-256 of data/chapters.json's `full_text` (UTF-8, 5,288 characters) - the Wang Bi
+/// text this protocol reveals. Checked against the file by a unit test.
+pub const CHAPTER_TEXT_SHA256: [u8; 32] = [
+    0x3c, 0x1d, 0x63, 0xa8, 0x67, 0xb8, 0x8e, 0x50, 0x08, 0x61, 0x1b, 0xac, 0x67, 0xdd, 0x4a, 0x3b,
+    0xc3, 0xbe, 0xfc, 0xd4, 0x34, 0x8c, 0x14, 0xec, 0x14, 0xda, 0x5d, 0xc1, 0x2e, 0x1f, 0x43, 0x77,
+];
+
 /// Flat reward per character, expressed as an exact fraction to avoid rounding drift
 /// across 5,288 payouts (18,910.741301059003 TAO/character = 12,500,000 / 661).
 /// ARCHITECTURE.md §1.1.

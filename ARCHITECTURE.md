@@ -591,6 +591,40 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - The in-kind math is unit-tested over five claims of very different sizes (the same share each time, only a few units of dust left).
 - **Honest limit:** the test chain's USDC reserve holds the payouts test's $10M of stand-in USDC, so the claim amounts in the test log are large. That's test data, not protocol economics.
 
+
+### 1.21 The upgrade process and the genesis record (step 4d-iii)
+
+**Step 4d-iii decisions (dev, 2026-09-26 — all as recommended):**
+- **NNNN. Governance holds every upgrade key.** At launch, each program's upgrade authority is handed to governance's `governance_authority` PDA (one command per program), and after that no person holds it. Anyone can upload a patched program as a buffer. An upgrade proposal pins that exact buffer, the vote is on precisely that code, and once it passes and waits out its timelock, a crank installs it, signed by governance.
+- **OOOO. A higher bar for upgrades (Claude's call; the docs set none):** 2/3 of weighted votes FOR, and a 10% quorum of blessed wallets (settings need a simple majority and 5%).
+- **PPPP. Timelock stays 2 days**, so a fix (7-day vote + 2 days) lands inside the 14-day pause limit (EEEE).
+- **QQQQ. The genesis record:** a permanent account written once at launch, recording the fixed economics and the exact text. With the §1.12 caveat: it binds only code that honours it; the real protection is the public patch, the vote and the timelock.
+- **RRRR. A freeze proposal**, with the same high bar, removes all six upgrade keys for good. It's the community's way to reach true "deploy once, run forever" once it trusts the code.
+- **SSSS. An emergency patch lane for the first 12 months.** The dev floated "dev bug fixes for a set time, then sunset that privilege". Claude advised against a dev-held key (a single target for attackers, it contradicts no-admin-keys, possible legal exposure) and against an automatic freeze (unforgiving). The dev chose Claude's reshaped fast lane:
+  - It's open only while the keepers have the protocol paused (a pause is immediate and stops the damage first).
+  - Voting lasts 2 days and the timelock 1 day, so a fix lands in about 3 days.
+  - It has the same 2/3 and 10% bar.
+  - Anyone can submit, the dev included. No person is privileged.
+  - It expires on its own 12 months after Genesis starts.
+
+**Also raised to the dev (2026-09-26), not yet decided:**
+- A minimum number of voting wallets for upgrades, because the 10% quorum is only a handful of wallets just after launch, when governance is easiest to capture.
+- **Before mainnet** (dev's question on post-launch fixes): a long devnet run with production timing on the Athena tower; mainnet-fork tests for Jupiter and Pyth; an outside security audit (recommended); and keeper software that signals a pause on impossible states.
+
+**Implemented (step 4d-iii-a, 2026-09-26): the genesis record.**
+- `tao-mining::record_genesis`: anyone, once (PDA `[b"genesis"]`, `init`). It records:
+  - supply, decimals, 5,288 characters and 81 chapters;
+  - the flat reward (12,500,000 / 661 TAO) and the reward split (10 / 54 / 31.5 / 4.5% as basis points);
+  - the blessing gift and the wallet cap;
+  - the maturation and acceleration constants and the 1/16 odds;
+  - the resolution delay and the window, meditation and countdown timings;
+  - the 10M burn floor (new constant `BURN_FLOOR_UNITS`, for 4e);
+  - the SHA-256 of the full text (a constant checked against `data/chapters.json` by a unit test);
+  - the SHA-256 of the per-character hex table, computed on-chain from the table the program mines against;
+  - a flag that is true only for a test build.
+- No instruction writes to it afterwards; the integration test checks that `record_genesis` is the only instruction that touches the account.
+- Unit tests pin the recorded split to what `split_reward` actually pays, and the text hash to the file. The integration test re-derives both hashes from `data/chapters.json` off-chain and compares.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -669,9 +703,9 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.**
-5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
-6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.** **4d-iii-a done** (2026-09-26: the genesis record; §1.21).
+5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes). *(dev, 2026-09-26: the daemons and the simulation bot run on the Athena tower, not a laptop — room for many randomized simulated users and long stress runs.)*
+6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code). *(dev, 2026-09-26: the old `tao-ui.jsx` is the layout reference; the look changes, in the spirit of the token design. The 81 interactive chapter pages (`tao_chapter_N.html`) go with the UI; chapters 1 and 2 were checked character-for-character against `data/chapters.json`, and all 81 get that check when added — an older package was built from a 5,205-character text.)*
 
 **Stop and get sign-off after step 2** before proceeding — don't build the whole stack blind.
 
@@ -719,7 +753,8 @@ Three-tier ladder:
 - [x] **4d-i-b:** passed changes applied after the timelock; governed setters in mining and treasury (2026-09-26, §1.18).
 - [x] **4d-ii-a:** wind-down triggers, what stops, minting retired (2026-09-26, §1.19). Pause limit now 14 days (EEEE).
 - [x] **4d-ii-b:** terminal state after the 7-day LP withdrawal period; burn-to-claim in kind (2026-09-26, §1.20).
-- [ ] **4d-iii:** the upgrade process (genesis config, public patch, vote plus timelock), per decision X (§1.12).
+- [x] **4d-iii-a:** the genesis record (2026-09-26, §1.21).
+- [ ] **4d-iii-b:** upgrade proposals (governance holds the keys; 2/3 + 10%; 2-day timelock), the 12-month emergency lane, and the freeze (§1.21).
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.
