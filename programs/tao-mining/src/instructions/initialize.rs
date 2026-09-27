@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::constants::{
-    DEFAULT_ROTATION_SIZE, GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, RESOLUTION_DELAY_SLOTS,
+    DEFAULT_ROTATION_SIZE, GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, FACT_REPORTING_GRACE_SLOTS, OUTCOME_ROLL_SLOTS,
     TAO_DECIMALS,
     WINDOW_DURATION_SECS,
 };
@@ -87,7 +87,8 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.pause_epoch = 0;
     config.pause_signals = 0;
     config.next_window_earliest_at = 0;
-    config.resolution_delay_slots = RESOLUTION_DELAY_SLOTS;
+    config.reporting_grace_slots = FACT_REPORTING_GRACE_SLOTS;
+    config.outcome_roll_slots = OUTCOME_ROLL_SLOTS as u64;
     config.window_duration_secs = WINDOW_DURATION_SECS;
     config.meditation_duration_secs = MEDITATION_DURATION_SECS;
     config.genesis_countdown_secs = GENESIS_COUNTDOWN_SECS;

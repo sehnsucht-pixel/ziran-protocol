@@ -3,8 +3,8 @@ use anchor_lang::prelude::*;
 use solana_sha256_hasher::hash;
 
 use crate::constants::{
-    FACT_SUBMISSION_GRACE_SECS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
-    MAX_FACT_VOTES, RESOLUTION_DELAY_SLOTS,
+    FACT_REPORTING_GRACE_SLOTS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
+    MAX_FACT_VOTES,
 };
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
@@ -126,15 +126,18 @@ pub fn submit_fact_handler(
     // keeper from reporting an old transaction into a new window. A landing slot in
     // the future is impossible and rejected too. ARCHITECTURE.md §1.8.
     //
-    // Facts for a closed window are accepted only during the 10-minute reporting
-    // grace period; once a window is finalized, its facts can no longer change.
+    // Votes for a closed window are accepted only until its reporting deadline
+    // (`closed_at_slot + FACT_REPORTING_GRACE_SLOTS`, decision LLLLL) - every vote,
+    // not just a fact's first: the window's outcome roll comes from blocks after the
+    // deadline, so no fact can be started or completed once any of it can be known
+    // (decision O's principle, applied once per window - KKKKK).
     let clock = Clock::get()?;
     let window = &ctx.accounts.window;
     let before_close = match window.status {
         WindowStatus::Open => landing_slot <= clock.slot,
         WindowStatus::Closed => {
             require!(
-                clock.unix_timestamp <= window.closed_at.saturating_add(FACT_SUBMISSION_GRACE_SECS),
+                clock.slot <= window.closed_at_slot.saturating_add(FACT_REPORTING_GRACE_SLOTS),
                 MiningError::FactSubmissionClosed
             );
             landing_slot < window.closed_at_slot
@@ -166,15 +169,6 @@ pub fn submit_fact_handler(
 
     // First submission for this (window, signature) initializes the fact record.
     if !fact.initialized {
-        // Commit before the outcome is knowable (decision O): the first report must
-        // arrive before the slot whose hash decides this fact exists.
-        require!(
-            clock.slot
-                < landing_slot
-                    .checked_add(RESOLUTION_DELAY_SLOTS)
-                    .ok_or(MiningError::Overflow)?,
-            MiningError::FactReportedTooLate
-        );
         fact.initialized = true;
         fact.window_index = window_index;
         fact.wallet = wallet;
@@ -230,6 +224,10 @@ pub fn submit_fact_handler(
         // in this window (ARCHITECTURE.md §1.6). Every confirmed attempt counts,
         // whether or not its outcome later resolves in time (dev, 2026-09-22).
         let window = &mut accounts.window;
+        window.facts_confirmed = window
+            .facts_confirmed
+            .checked_add(1)
+            .ok_or(MiningError::Overflow)?;
         if !participation.counted {
             participation.counted = true;
             participation.participant_index = window.participants;

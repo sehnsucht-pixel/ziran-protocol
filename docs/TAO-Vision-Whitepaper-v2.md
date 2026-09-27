@@ -129,11 +129,11 @@ TAO determines mining outcomes from a value that doesn't exist yet at the moment
 ```
 Probability = 1/16 per transaction
 Expected Hex = SHA256(current_character)[-1]
-Your Guess = SHA256(transaction_signature ‖ future_blockhash)[-1]
+Your Guess = SHA256(transaction_signature ‖ window_roll)[-1]
 Match = Your Guess == Expected Hex
 ```
 
-`future_blockhash` comes from a Solana block roughly 150 slots (~1 minute) after your transaction confirms, produced by a validator not yet chosen when you signed. Since hex values range 0-f (16 values), each transaction has exactly 1/16 (6.25%) probability of matching—regardless of hardware, wealth, or sophistication, and the outcome can't be known or influenced ahead of time.
+`window_roll` comes from the 32 Solana blocks produced right after the window's reporting deadline (about 30 minutes after the window closes), so none of them exist when you sign. Every attempt in the window is decided against that one roll, and you learn your result after the window, not the moment you transact. Since hex values range 0-f (16 values), each transaction has exactly 1/16 (6.25%) probability of matching—regardless of hardware, wealth, or sophistication, and the outcome can't be known or influenced ahead of time.
 
 ### Anti-Whale Protection Through Mathematics
 

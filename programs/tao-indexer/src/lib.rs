@@ -104,7 +104,14 @@ pub mod tao_indexer {
     }
 
     /// Registers the signer as an indexer, staking `stake_lamports` (>= 1.0 SOL).
-    pub fn register(ctx: Context<Register>, stake_lamports: u64) -> Result<()> {
+    /// `withdraw_authority` is the operator's cold key (decision JJJJJ): only it can
+    /// start an unstake, withdraw the stake, receive daily pay, or name a new cold key.
+    /// It must differ from the signing key.
+    pub fn register(ctx: Context<Register>, stake_lamports: u64, withdraw_authority: Pubkey) -> Result<()> {
+        require!(
+            withdraw_authority != Pubkey::default() && withdraw_authority != ctx.accounts.authority.key(),
+            IndexerError::WithdrawAuthorityMustDiffer
+        );
         require!(
             stake_lamports >= INDEXER_STAKE_FLOOR_LAMPORTS,
             IndexerError::StakeBelowFloor
@@ -128,6 +135,7 @@ pub mod tao_indexer {
         let now = Clock::get()?.unix_timestamp;
         let operator = &mut ctx.accounts.operator;
         operator.authority = ctx.accounts.authority.key();
+        operator.withdraw_authority = withdraw_authority;
         operator.stake_lamports = stake_lamports;
         operator.status = IndexerStatus::Active;
         operator.registered_at = now;
@@ -148,8 +156,8 @@ pub mod tao_indexer {
         Ok(())
     }
 
-    /// Adds more stake to an active indexer.
-    pub fn add_stake(ctx: Context<ModifyOperator>, lamports: u64) -> Result<()> {
+    /// Adds more stake to an active indexer. Anyone may fund it (J3).
+    pub fn add_stake(ctx: Context<AddStake>, lamports: u64) -> Result<()> {
         require!(
             ctx.accounts.operator.status == IndexerStatus::Active,
             IndexerError::NotActive
@@ -158,7 +166,7 @@ pub mod tao_indexer {
             CpiContext::new(
                 ctx.accounts.system_program.to_account_info(),
                 system_program::Transfer {
-                    from: ctx.accounts.authority.to_account_info(),
+                    from: ctx.accounts.funder.to_account_info(),
                     to: ctx.accounts.operator.to_account_info(),
                 },
             ),
@@ -217,8 +225,22 @@ pub mod tao_indexer {
         Ok(())
     }
 
-    /// Takes the indexer off duty immediately and starts the 7-day cooldown.
-    pub fn begin_unstake(ctx: Context<ModifyOperator>) -> Result<()> {
+    /// Names a new cold key (decision JJJJJ, J1). Only the current cold key can do
+    /// this; the new one must differ from the signing key.
+    pub fn set_withdraw_authority(ctx: Context<SetWithdrawAuthority>, new_withdraw_authority: Pubkey) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        require!(
+            new_withdraw_authority != Pubkey::default() && new_withdraw_authority != operator.authority,
+            IndexerError::WithdrawAuthorityMustDiffer
+        );
+        operator.withdraw_authority = new_withdraw_authority;
+        msg!("Indexer {} cold key is now {}", operator.authority, new_withdraw_authority);
+        Ok(())
+    }
+
+    /// Takes the indexer off duty immediately and starts the 7-day cooldown. Signed
+    /// by the cold key (J2).
+    pub fn begin_unstake(ctx: Context<BeginUnstake>) -> Result<()> {
         let operator = &mut ctx.accounts.operator;
         require!(operator.status == IndexerStatus::Active, IndexerError::NotActive);
         operator.status = IndexerStatus::Unstaking;
@@ -233,7 +255,7 @@ pub mod tao_indexer {
     }
 
     /// After the cooldown: closes the IndexerOperator account, returning the stake (and its
-    /// rent) to the indexer.
+    /// rent) to the indexer's cold key (J3).
     pub fn withdraw(ctx: Context<Withdraw>) -> Result<()> {
         let operator = &ctx.accounts.operator;
         require!(operator.status == IndexerStatus::Unstaking, IndexerError::NotUnstaking);
@@ -275,8 +297,10 @@ pub enum IndexerStatus {
 #[account]
 #[derive(InitSpace)]
 pub struct IndexerOperator {
-    /// The indexer's signing key.
+    /// The indexer's signing key (the "hot" key its daemon holds).
     pub authority: Pubkey,
+    /// The indexer's cold key (decision JJJJJ): unstakes, withdraws, receives pay.
+    pub withdraw_authority: Pubkey,
     pub stake_lamports: u64,
     pub status: IndexerStatus,
     pub registered_at: i64,
@@ -342,19 +366,42 @@ pub struct Register<'info> {
 }
 
 #[derive(Accounts)]
-pub struct ModifyOperator<'info> {
+pub struct AddStake<'info> {
+    /// Whoever funds the extra stake - anyone (J3).
     #[account(mut)]
-    pub authority: Signer<'info>,
+    pub funder: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, IndexerRegistry>,
+    #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
+    pub operator: Account<'info, IndexerOperator>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct BeginUnstake<'info> {
+    /// The indexer's cold key (J2).
+    pub withdraw_authority: Signer<'info>,
     #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
     pub registry: Account<'info, IndexerRegistry>,
     #[account(
         mut,
-        seeds = [OPERATOR_SEED, authority.key().as_ref()],
+        seeds = [OPERATOR_SEED, operator.authority.as_ref()],
         bump = operator.bump,
-        has_one = authority,
+        has_one = withdraw_authority,
     )]
     pub operator: Account<'info, IndexerOperator>,
-    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct SetWithdrawAuthority<'info> {
+    pub withdraw_authority: Signer<'info>,
+    #[account(
+        mut,
+        seeds = [OPERATOR_SEED, operator.authority.as_ref()],
+        bump = operator.bump,
+        has_one = withdraw_authority,
+    )]
+    pub operator: Account<'info, IndexerOperator>,
 }
 
 #[derive(Accounts)]
@@ -371,16 +418,17 @@ pub struct Heartbeat<'info> {
 
 #[derive(Accounts)]
 pub struct Withdraw<'info> {
+    /// The indexer's cold key (J3): signs, and receives the stake and rent.
     #[account(mut)]
-    pub authority: Signer<'info>,
+    pub withdraw_authority: Signer<'info>,
     #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
     pub registry: Account<'info, IndexerRegistry>,
     #[account(
         mut,
-        close = authority,
-        seeds = [OPERATOR_SEED, authority.key().as_ref()],
+        close = withdraw_authority,
+        seeds = [OPERATOR_SEED, operator.authority.as_ref()],
         bump = operator.bump,
-        has_one = authority,
+        has_one = withdraw_authority,
     )]
     pub operator: Account<'info, IndexerOperator>,
 }
@@ -416,6 +464,8 @@ pub enum IndexerError {
     Overflow,
     #[msg("Stake is below the current requirement.")]
     StakeBelowRequirement,
+    #[msg("The cold (withdraw) key must be set and must differ from the signing key.")]
+    WithdrawAuthorityMustDiffer,
 }
 
 #[cfg(all(test, not(feature = "test-timing")))]

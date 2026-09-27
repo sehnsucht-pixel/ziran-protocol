@@ -253,6 +253,12 @@ mod tests {
             rotation_target_slot: 0,
             closed_at_slot: 0,
             closed_at: 0,
+            facts_confirmed: 0,
+            facts_resolved: 0,
+            roll_target_slot: 0,
+            roll_first_slot: 0,
+            roll: [0; 32],
+            roll_captured: false,
             target_character_index: 0,
             bump: 0,
         }

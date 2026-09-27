@@ -46,7 +46,8 @@ CONFIG = {
     'maturation_daily_increase': 0.00714, # 0.714% per day → 100% at day 70
     'reward_per_char': 18_910.741301,     # Flat reward per character (100M / 5,288), same every chapter
     'amm_fee_rate': 0.0030,               # 0.30% trading fee (default, governable)
-    'resolution_delay_slots': 150,        # Anti-grinding: slots to wait before reading the resolving blockhash (~1 minutes)
+    'reporting_grace_slots': 4_500,       # Facts reported until ~30 min after a window closes (dev, 2026-09-27)
+    'outcome_roll_slots': 32,             # Anti-grinding: the window's roll hashes the 32 blocks after that deadline
 }
 ```
 
@@ -65,24 +66,26 @@ TOTAL_CHAPTERS = 81         # Complete Tao Te Ching
 
 An earlier version of this design determined mining outcomes from `SHA256(transaction_signature)` alone. That value is fully known to a wallet the instant it signs a transaction — before ever broadcasting it — which lets a sophisticated actor generate many candidate transactions offline, check which one would win, and broadcast only the winner for the cost of one fee. That defeats the "1/16 regardless of hardware, wealth, or sophistication" guarantee the whole mining model depends on.
 
-**Fix:** bind the outcome to a blockhash that does not exist yet at signing time, combined with the transaction's own signature so each attempt still resolves independently of every other:
+**Fix:** bind the outcome to block hashes that do not exist yet at signing time, combined with the transaction's own signature so each attempt still resolves independently of every other. Since 2026-09-27 (decisions KKKKK–MMMMM) this is done **once per window**:
 
 ```
-outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
+window_roll  = SHA256(hashes of the first 32 blocks after the window's reporting deadline)
+outcome_hash = SHA256(tx_signature_bytes ‖ window_roll)
 ```
 
-- `tx_signature_bytes` — the wallet's 64-byte ed25519 signature, fixed the moment they sign. This keeps every transaction's outcome unique (without it, every transaction landing near the same future block would share one outcome).
-- `future_blockhash_bytes` — the 32-byte blockhash of a slot chosen to resolve well *after* the transaction's own confirmation slot (see Resolution Delay below), read on-chain from Solana's `SlotHashes` sysvar. This value doesn't exist when the wallet signs, so there is nothing to pre-compute against.
+- `tx_signature_bytes` — the wallet's 64-byte ed25519 signature, fixed the moment they sign. This keeps every transaction's outcome unique, even though every attempt in the window shares one roll.
+- `window_roll` — computed on-chain from Solana's `SlotHashes` sysvar once 32 blocks exist after the window's reporting deadline, and stored on the window. None of those blocks exist when any wallet signs or any keeper votes, so there is nothing to pre-compute against.
 
 Both values are concatenated as raw bytes before hashing — not their base58 text representations, which would just add an unnecessary encoding step.
 
-### Resolution Delay
+### Reporting Deadline and the Window Roll
 
 ```python
-CONFIG['resolution_delay_slots'] = 150  # ~1 minute; a fact's first report must arrive before this slot
+CONFIG['reporting_grace_slots'] = 4_500  # ~30 minutes after the window closes
+CONFIG['outcome_roll_slots'] = 32        # blocks hashed into the window's roll
 ```
 
-Waiting ~150 slots means the resolving blockhash comes from a leader who wasn't even chosen yet when the wallet's transaction landed — no single validator can grind their own slot's composition to bias the result, since they don't control which future slot the outcome depends on. A fact's first keeper report must also arrive before that slot, so every fact is committed before its outcome can be known — a colluding committee can't backdate a landing slot to pick winners. Outcomes resolve about a minute after confirmation rather than instantly; against a 3-hour mining window this delay is negligible and is absorbed automatically by end-of-window processing (see Mining Phase Process below).
+Keepers may report a window's transactions (only ones that landed while it was open) until the reporting deadline. After it, no vote of any kind is accepted, so every fact is locked in before any block of the roll exists: a colluding committee can't add or complete facts once it could know which would win. The roll's position is fixed by the program when the window closes, so nobody chooses its moment. Keepers can therefore scan blessed wallets on any schedule during the window. Outcomes are known after the deadline rather than about a minute after each transaction. *(Replaces a per-transaction design in which each outcome used the block 150 slots after the transaction and each fact had to be first reported before that block.)*
 
 ### Hash Matching Algorithm
 
@@ -102,7 +105,7 @@ Each Chinese character maps to a hex value (0-f). The mapping is deterministic a
 
 ### Mining Phase Process
 
-Attempts are now recorded in two stages: **record** at confirmation time (nothing about the outcome is knowable yet), and **resolve** once the resolution delay has passed.
+Attempts are recorded in two stages: **record** at confirmation time (nothing about the outcome is knowable yet), and **resolve** once the window's roll exists. *(The sketch below still shows the older per-transaction delay; since 2026-09-27 every attempt in a window resolves against the one window roll described above.)*
 
 ```python
 def record_mining_attempt(wallet, tx_signature: bytes, landing_slot: int):
@@ -622,6 +625,8 @@ operator_unstaking_cooldown_windows = 56  # 7 days at 3 hours/window
 # - Prevents gaming around high-reward windows
 ```
 
+**Operator keys (decision JJJJJ, 2026-09-27):** every keeper and indexer registers with two keys. The **signing key** is the one its daemon holds: heartbeats, fact votes, window duty and pause signals. The **cold key**, kept offline, is the only one that can start an unstake, withdraw the stake, receive daily payouts, or name a new cold key. A stolen signing key therefore can't take any money.
+
 ### Operator Payouts
 
 ```python
@@ -1074,9 +1079,9 @@ P(win) = 1/16 = 6.25% per transaction
 
 ### Mining Outcome (Anti-Grinding)
 ```
-outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
+window_roll = SHA256(the 32 block hashes after the window's reporting deadline)
+outcome_hash = SHA256(tx_signature_bytes ‖ window_roll)
 your_guess = outcome_hash[-1]   # single hex nibble, 0-f
-future_blockhash = SlotHashes[landing_slot + 150]  # ~1 minute after confirmation
 ```
 
 ### Character Reward (Flat)

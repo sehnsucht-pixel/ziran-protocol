@@ -1,30 +1,28 @@
 use anchor_lang::prelude::*;
 use solana_sha256_hasher::hash;
-use solana_sysvar::slot_hashes::{PodSlotHash, PodSlotHashes};
+use solana_sysvar::slot_hashes::PodSlotHash;
 
 use crate::character_hex_table::CHARACTER_HEX;
-use crate::constants::RESOLUTION_DELAY_SLOTS;
 use crate::errors::MiningError;
 use crate::rewards::participation_score;
 use crate::state::{MiningFact, MiningWindow, Participation, WindowStatus};
 
-/// Permissionless by design: once a fact has consensus and its target slot exists,
-/// *anyone* can trigger resolution and get the same, deterministic answer, because
-/// the program computes the outcome itself from on-chain data it reads directly.
-/// This is the second half of the anti-grinding fix (ARCHITECTURE.md §1.3) - no
-/// keeper or indexer input is trusted for the outcome itself, only for the
+/// Permissionless by design: once a fact has consensus and its window's outcome
+/// roll is captured, *anyone* can trigger resolution and get the same, deterministic
+/// answer, because the program computes the outcome itself from on-chain data. This
+/// is the second half of the anti-grinding fix (ARCHITECTURE.md §1.3) - no keeper or
+/// indexer input is trusted for the outcome itself, only for the
 /// (wallet, signature, landing_slot) fact that consensus already finalized.
 ///
-/// No `SlotHashes` account needs to be passed in: `PodSlotHashes::fetch()` uses the
-/// `sol_get_sysvar` syscall to read the sysvar directly, rather than requiring the
-/// ~20KB SlotHashes account in the transaction's account list and
-/// bincode-deserializing all of it.
+/// outcome_hash = SHA256(tx_signature ‖ window roll), where the roll comes from
+/// blocks after the window's reporting deadline (decisions KKKKK-MMMMM,
+/// capture_outcome_roll.rs). There's no time limit: the roll is stored on the window.
 ///
 /// A match makes the wallet one of the window's hash winners (counted once per
 /// wallet, however many of its attempts match): it moves from the participation
 /// tally to the hash-winner tally that finalize_window uses to split rewards
-/// (ARCHITECTURE.md §1.6). Once a window is finalized, its outcomes are locked:
-/// facts still unresolved then simply count as non-matching attempts.
+/// (ARCHITECTURE.md §1.6). `finalize_window` waits until every confirmed fact in the
+/// window is resolved, so no one can settle a window with winners left unresolved.
 #[derive(Accounts)]
 pub struct ResolveOutcome<'info> {
     #[account(mut)]
@@ -45,7 +43,7 @@ pub struct ResolveOutcome<'info> {
     pub participation: Box<Account<'info, Participation>>,
 }
 
-/// Result of looking up which slot's hash resolves a fact.
+/// Result of looking up the first produced slot at or after a target slot.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum OutcomeSlotLookup {
     /// Index into the SlotHashes entries of the resolving slot.
@@ -57,8 +55,8 @@ pub(crate) enum OutcomeSlotLookup {
     Expired,
 }
 
-/// Choose the slot whose hash resolves a fact: the FIRST produced slot at or after
-/// `target_slot` (= landing_slot + RESOLUTION_DELAY_SLOTS).
+/// Find the FIRST produced slot at or after `target_slot` - used for the window's
+/// outcome roll (capture_outcome_roll.rs), the rotation draw and the lottery.
 ///
 /// Why not exactly `target_slot`: Solana leaders sometimes skip their slot (no block,
 /// so no hash is ever recorded for it - a few percent of mainnet slots). Requiring the
@@ -98,36 +96,18 @@ pub fn resolve_outcome_handler(mut ctx: Context<ResolveOutcome>) -> Result<()> {
     let fact = &mut accounts.fact;
     require!(fact.consensus_finalized, MiningError::ConsensusNotReached);
     require!(!fact.outcome_resolved, MiningError::OutcomeAlreadyResolved);
+    require!(accounts.window.roll_captured, MiningError::OutcomeRollNotYetDue);
+    let roll = accounts.window.roll;
+    let roll_first_slot = accounts.window.roll_first_slot;
 
-    let clock = Clock::get()?;
-    let target_slot = fact
-        .landing_slot
-        .checked_add(RESOLUTION_DELAY_SLOTS)
-        .ok_or(MiningError::Overflow)?;
-    // Strictly greater: the SlotHashes sysvar a bank at slot N sees holds entries for
-    // slots < N only (each new bank appends its *parent's* hash), so no slot at or
-    // after the target can be in it before then.
-    require!(clock.slot > target_slot, MiningError::ResolutionNotYetDue);
-
-    let pod_slot_hashes =
-        PodSlotHashes::fetch().map_err(|_| error!(MiningError::SlotHashesUnavailable))?;
-    let entries = pod_slot_hashes
-        .as_slice()
-        .map_err(|_| error!(MiningError::SlotHashesUnavailable))?;
-    let resolving = match find_outcome_slot(entries, target_slot) {
-        OutcomeSlotLookup::Found(i) => entries[i],
-        OutcomeSlotLookup::NotYetAvailable => return err!(MiningError::ResolutionNotYetDue),
-        OutcomeSlotLookup::Expired => return err!(MiningError::SlotHashExpired),
-    };
-
-    // outcome_hash = SHA256(tx_signature_bytes ‖ future_blockhash_bytes)
+    // outcome_hash = SHA256(tx_signature_bytes ‖ window_roll_bytes)
     // your_guess   = outcome_hash's last hex nibble (low 4 bits of the last byte -
     //                the same nibble a hex-string `digest[-1]` would print).
     // TAO-Technical-Architecture-v2.md "Hash Matching Algorithm" / "Appendix: Key
     // Formulas" - this is the exact 1/16 (6.25%) mechanic, not an approximation.
     let mut preimage = [0u8; 64 + 32];
     preimage[..64].copy_from_slice(&fact.tx_signature);
-    preimage[64..].copy_from_slice(resolving.hash.as_ref());
+    preimage[64..].copy_from_slice(&roll);
     let outcome_hash = hash(&preimage);
     let your_guess = outcome_hash.to_bytes()[31] & 0x0F;
 
@@ -137,14 +117,15 @@ pub fn resolve_outcome_handler(mut ctx: Context<ResolveOutcome>) -> Result<()> {
         .ok_or(MiningError::AllCharactersRevealed)?;
 
     fact.outcome_resolved = true;
-    fact.outcome_slot = resolving.slot;
+    fact.outcome_slot = roll_first_slot;
     fact.won = your_guess == expected_hex;
+    let window = &mut accounts.window;
+    window.facts_resolved = window.facts_resolved.checked_add(1).ok_or(MiningError::Overflow)?;
 
     if fact.won {
         let participation = &mut accounts.participation;
         if !participation.won {
             participation.won = true;
-            let window = &mut accounts.window;
             window.hash_winners = window
                 .hash_winners
                 .checked_add(1)
@@ -155,19 +136,17 @@ pub fn resolve_outcome_handler(mut ctx: Context<ResolveOutcome>) -> Result<()> {
                 .ok_or(MiningError::Overflow)?;
         }
         msg!(
-            "Wallet {} matched (nibble {:x}, slot {}) for character index {} - hash winner candidate, hash winner for this window",
+            "Wallet {} matched (nibble {:x}) for character index {} - a hash winner for this window",
             fact.wallet,
             your_guess,
-            resolving.slot,
             fact.target_character_index
         );
     } else {
         msg!(
-            "Wallet {} did not match (got {:x}, needed {:x}, slot {}) for character index {}",
+            "Wallet {} did not match (got {:x}, needed {:x}) for character index {}",
             fact.wallet,
             your_guess,
             expected_hex,
-            resolving.slot,
             fact.target_character_index
         );
     }

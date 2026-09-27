@@ -8,6 +8,8 @@
 // withdrawal, withdrawal returning the full stake, and re-registering afterwards.
 // Step 3b: heartbeats (one per 3-hour period - 8 s in test builds - idempotent), and the keeper list -
 // active keepers only, with the last entry moving into an unstaking keeper's slot.
+// Decision JJJJJ (2026-09-27): a separate cold key - only it unstakes, withdraws
+// (and receives the stake), or names a new cold key; anyone may add stake.
 
 import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
@@ -20,6 +22,7 @@ import {
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { assert } from "chai";
+import { coldOf } from "./cold-keys";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -92,19 +95,22 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         return Array.from({ length: count }, (_, i) => new PublicKey(info!.data.subarray(16 + 32 * i, 48 + 32 * i)));
       }
 
-      const register = (kp: Keypair, sol: number) =>
+      const register = (kp: Keypair, sol: number, cold: PublicKey = coldOf(kp).publicKey) =>
         prog.methods
-          .register(new BN(Math.round(sol * LAMPORTS_PER_SOL)))
+          .register(new BN(Math.round(sol * LAMPORTS_PER_SOL)), cold)
           .accounts({ authority: kp.publicKey, registry, ...listAcct, operator: operatorOf(kp), systemProgram: SystemProgram.programId })
           .signers([kp])
           .rpc();
-      const modify = (method: string, kp: Keypair, ...args: any[]) =>
-        prog.methods[method](...args)
-          .accounts({ authority: kp.publicKey, registry, operator: operatorOf(kp), systemProgram: SystemProgram.programId })
-          .signers([kp])
+      /** add_stake, funded by `funder` (anyone - J3) into `kp`'s registration. */
+      const addStake = (kp: Keypair, lamports: BN, funder: Keypair = kp) =>
+        prog.methods
+          .addStake(lamports)
+          .accounts({ funder: funder.publicKey, registry, operator: operatorOf(kp), systemProgram: SystemProgram.programId })
+          .signers([funder])
           .rpc();
-      /** begin_unstake; for keepers, passes the list and the last-listed keeper to move. */
-      async function unstake(kp: Keypair, moved?: PublicKey | null) {
+      /** begin_unstake, signed by `signer` (the cold key unless a test says otherwise);
+       *  for keepers, passes the list and the last-listed keeper to move. */
+      async function unstake(kp: Keypair, moved?: PublicKey | null, signer: Keypair = coldOf(kp)) {
         let extra: any = {};
         if (keeperList) {
           if (moved === undefined) {
@@ -113,22 +119,26 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
             moved = last.equals(kp.publicKey) ? null : last;
           }
           extra = { keeperList, movedOperator: moved ? operatorOf(moved) : null };
-        } else {
-          extra = { systemProgram: SystemProgram.programId };
         }
         return prog.methods
           .beginUnstake()
-          .accounts({ authority: kp.publicKey, registry, operator: operatorOf(kp), ...extra })
-          .signers([kp])
+          .accounts({ withdrawAuthority: signer.publicKey, registry, operator: operatorOf(kp), ...extra })
+          .signers([signer])
           .rpc();
       }
       const heartbeat = (kp: Keypair) =>
         prog.methods.heartbeat().accounts({ authority: kp.publicKey, operator: operatorOf(kp) }).signers([kp]).rpc();
-      const withdraw = (kp: Keypair) =>
+      const withdraw = (kp: Keypair, signer: Keypair = coldOf(kp)) =>
         prog.methods
           .withdraw()
-          .accounts({ authority: kp.publicKey, registry, operator: operatorOf(kp) })
-          .signers([kp])
+          .accounts({ withdrawAuthority: signer.publicKey, registry, operator: operatorOf(kp) })
+          .signers([signer])
+          .rpc();
+      const setCold = (kp: Keypair, signer: Keypair, next: PublicKey) =>
+        prog.methods
+          .setWithdrawAuthority(next)
+          .accounts({ withdrawAuthority: signer.publicKey, operator: operatorOf(kp) })
+          .signers([signer])
           .rpc();
       // Account types are named per program (KeeperRegistry / IndexerRegistry, ...).
       const registryAccount = prog.account[`${kind}Registry`];
@@ -158,11 +168,15 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
 
         // Below the floor: refused.
         await expectAnchorError(() => register(op, floorSol - 0.01), "StakeBelowFloor");
+        // The cold key must be a different key (JJJJJ).
+        await expectAnchorError(() => register(op, floorSol, op.publicKey), "WithdrawAuthorityMustDiffer");
+        await expectAnchorError(() => register(op, floorSol, PublicKey.default), "WithdrawAuthorityMustDiffer");
 
         // At the floor: registered, Active, stake held in its operator account.
         await register(op, floorSol);
         let rec = await operatorAccount.fetch(operatorOf(op));
         assert.ok(rec.authority.equals(op.publicKey));
+        assert.ok(rec.withdrawAuthority.equals(coldOf(op).publicKey));
         assert.property(rec.status, "active");
         assert.equal(rec.stakeLamports.toNumber(), floorSol * LAMPORTS_PER_SOL);
         const rent = await conn.getMinimumBalanceForRentExemption(
@@ -174,24 +188,28 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         // One registration per operator.
         await expectAnchorError(() => register(op, floorSol), "already in use");
 
-        // Add stake.
-        await modify("addStake", op, new BN(0.25 * LAMPORTS_PER_SOL));
-        rec = await operatorAccount.fetch(operatorOf(op));
-        const staked = (floorSol + 0.25) * LAMPORTS_PER_SOL;
-        assert.equal(rec.stakeLamports.toNumber(), staked);
-
-        // Someone else can't touch this operator's registration.
+        // Add stake - the operator itself, or anyone else (J3).
+        await addStake(op, new BN(0.25 * LAMPORTS_PER_SOL));
         const stranger = Keypair.generate();
         await fund(stranger, 1);
-        await expectAnchorError(
-          () =>
-            prog.methods
-              .addStake(new BN(1000))
-              .accounts({ authority: stranger.publicKey, registry, operator: operatorOf(op), systemProgram: SystemProgram.programId })
-              .signers([stranger])
-              .rpc(),
-          "ConstraintSeeds"
-        );
+        await addStake(op, new BN(1000), stranger);
+        rec = await operatorAccount.fetch(operatorOf(op));
+        const staked = (floorSol + 0.25) * LAMPORTS_PER_SOL + 1000;
+        assert.equal(rec.stakeLamports.toNumber(), staked);
+
+        // Only the cold key unstakes or names a new cold key: not the signing key
+        // (what a daemon holds, so what a thief would steal), not a stranger (J2, J1).
+        await expectAnchorError(() => unstake(op, undefined, op), "ConstraintHasOne");
+        await expectAnchorError(() => unstake(op, undefined, stranger), "ConstraintHasOne");
+        await expectAnchorError(() => setCold(op, op, stranger.publicKey), "ConstraintHasOne");
+        await expectAnchorError(() => setCold(op, stranger, stranger.publicKey), "ConstraintHasOne");
+        await expectAnchorError(() => setCold(op, coldOf(op), op.publicKey), "WithdrawAuthorityMustDiffer");
+        // The cold key can hand over to a new one; the old one loses its powers.
+        const cold2 = Keypair.generate();
+        await setCold(op, coldOf(op), cold2.publicKey);
+        assert.ok((await operatorAccount.fetch(operatorOf(op))).withdrawAuthority.equals(cold2.publicKey));
+        await expectAnchorError(() => unstake(op, undefined, coldOf(op)), "ConstraintHasOne");
+        await setCold(op, cold2, coldOf(op).publicKey);
 
         // Heartbeat: records presence for the current 3-hour period; a second one in
         // the same period changes nothing. (Test builds use 8-second periods, so if
@@ -220,18 +238,23 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         assert.equal(await activeCount(), count0);
         await expectAnchorError(() => unstake(op, null), "NotActive");
         await expectAnchorError(() => heartbeat(op), "NotActive");
-        await expectAnchorError(() => modify("addStake", op, new BN(1000)), "NotActive");
+        await expectAnchorError(() => addStake(op, new BN(1000)), "NotActive");
         await expectAnchorError(() => withdraw(op), "CooldownActive");
 
         // After the cooldown: the full stake (and the account's rent) comes back.
         while ((await chainTime()) < rec.unstakeUnlocksAt.toNumber()) {
           await new Promise((r) => setTimeout(r, 500));
         }
-        const before = await conn.getBalance(op.publicKey, "processed");
+        // Only the cold key withdraws, and the stake goes to it (J3).
+        await expectAnchorError(() => withdraw(op, op), "ConstraintHasOne");
+        const cold = coldOf(op).publicKey;
+        const before = await conn.getBalance(cold, "processed");
+        const hotBefore = await conn.getBalance(op.publicKey, "processed");
         await withdraw(op);
-        const after = await conn.getBalance(op.publicKey, "processed");
+        const after = await conn.getBalance(cold, "processed");
         // Exactly stake + rent (the test provider pays the transaction fee, not the operator).
         assert.equal(after - before, staked + rent);
+        assert.equal(await conn.getBalance(op.publicKey, "processed"), hotBefore, "nothing to the signing key");
         assert.isNull(await conn.getAccountInfo(operatorOf(op), "processed"));
 
         // It can register again later.

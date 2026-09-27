@@ -35,6 +35,7 @@ import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import { assert } from "chai";
+import { coldOf } from "./cold-keys";
 import { execSync } from "child_process";
 
 const u64Le = (n: number | BN): Buffer => new BN(n.toString()).toArrayLike(Buffer, "le", 8);
@@ -434,7 +435,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const joiners = Array.from({ length: Math.max(0, 2 * reg.activeCount - 3 * signallers.length) }, () => Keypair.generate());
     await fundAll(joiners, reg.requiredStakeLamports.toNumber() + LAMPORTS_PER_SOL / 10);
     for (const kp of joiners) {
-      await keeperProgram.methods.register(reg.requiredStakeLamports).accounts({
+      await keeperProgram.methods.register(reg.requiredStakeLamports, coldOf(kp).publicKey).accounts({
         authority: kp.publicKey, registry, keeperList: kpda(Buffer.from("keeper_list")),
         operator: kpda(Buffer.from("operator"), kp.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
       }).signers([kp]).rpc();

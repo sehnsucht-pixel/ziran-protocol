@@ -10,8 +10,9 @@
 //   the blessed wallet sends an ORDINARY transaction (passive mining,
 //   ARCHITECTURE.md §1.2 - there is no mine() instruction) ->
 //   submit_fact (2 of 3 keepers, reaching 2/3 consensus) ->
-//   wait out RESOLUTION_DELAY_SLOTS -> resolve_outcome ->
-//   window duration elapses -> close_window (character revealed) -> next window
+//   window duration elapses -> close_window (character revealed) -> next window ->
+//   reporting deadline -> capture_outcome_roll (32 blocks after the deadline) ->
+//   resolve_outcome for every confirmed fact (decisions KKKKK-MMMMM)
 // plus the guards: facts about unblessed wallets, about transactions sent before a
 // wallet was blessed, or about transactions outside the window's open period are
 // refused on-chain; windows can't open during the countdown, overlap, or close
@@ -35,8 +36,8 @@
 // Step 4d-i: tao-governance's tests live in tao-voting.ts (they run last and reuse
 // the wallets blessed here).
 //
-// and independently re-derives the outcome off-chain from the SlotHashes sysvar
-// and data/chapters.json, so the test proves the on-chain result is the correct
+// and independently re-derives the window's roll and each outcome off-chain from
+// the SlotHashes sysvar and data/chapters.json, so the test proves the on-chain result is the correct
 // one - not merely that the instruction ran.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -52,6 +53,7 @@ import {
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { assert } from "chai";
+import { coldOf } from "./cold-keys";
 import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
@@ -87,6 +89,24 @@ async function readSlotHash(conn: Connection, slot: number): Promise<Buffer> {
     }
   }
   throw new Error(`slot ${slot} not present in SlotHashes`);
+}
+
+/** The hashes of several slots, read from one snapshot of the SlotHashes sysvar. */
+async function readSlotHashes(conn: Connection, slots: number[]): Promise<Buffer[]> {
+  const info = await conn.getAccountInfo(SYSVAR_SLOT_HASHES_PUBKEY, "confirmed");
+  if (!info) throw new Error("SlotHashes sysvar not found");
+  const d = info.data;
+  const len = Number(d.readBigUInt64LE(0));
+  const bySlot = new Map<number, Buffer>();
+  for (let i = 0; i < len; i++) {
+    const off = 8 + i * 40;
+    bySlot.set(Number(d.readBigUInt64LE(off)), Buffer.from(d.subarray(off + 8, off + 40)));
+  }
+  return slots.map((s) => {
+    const h = bySlot.get(s);
+    if (!h) throw new Error(`slot ${s} not present in SlotHashes`);
+    return h;
+  });
 }
 
 /** On-chain clock time (the same clock Clock::unix_timestamp reads). */
@@ -157,7 +177,7 @@ describe("tao-mining", () => {
   /** Stakes and registers `kp` as an operator in tao-keeper or tao-indexer. */
   function registerOperator(prog: any, registry: PublicKey, kp: Keypair, stakeSol: number) {
     return prog.methods
-      .register(new BN(stakeSol * LAMPORTS_PER_SOL))
+      .register(new BN(stakeSol * LAMPORTS_PER_SOL), coldOf(kp).publicKey)
       .accounts({
         authority: kp.publicKey,
         registry,
@@ -183,13 +203,13 @@ describe("tao-mining", () => {
     await keeperProgram.methods
       .beginUnstake()
       .accounts({
-        authority: kp.publicKey,
+        withdrawAuthority: coldOf(kp).publicKey,
         registry: keeperRegistry,
         keeperList,
         operator: keeperOperator(kp),
         movedOperator: last.equals(kp.publicKey) ? null : operatorPda(keeperProgram, last),
       })
-      .signers([kp])
+      .signers([coldOf(kp)])
       .rpc();
   }
   /** Permissionless: draw a window's keeper rotation once its future slot exists. */
@@ -217,10 +237,12 @@ describe("tao-mining", () => {
   let freshlyBlessed: Keypair[] = [];
   // The wallet's real mining transaction in window 0 (evidence for the slashing test).
   let minedSigBytes: Buffer;
+  let minedLandingSlot: number;
   // The six keepers that join in window 1.
   let extraKeepers: Keypair[] = [];
   // Blessed just before window 0 closed; mines once (partially matured payout).
   let ripe: Keypair;
+  let ripeTx: { sigBytes: Buffer; landingSlot: number };
 
   const windowPdaFor = (index: BN | number) =>
     PublicKey.findProgramAddressSync(
@@ -511,6 +533,10 @@ describe("tao-mining", () => {
       .signers([kp])
       .rpc();
   }
+
+  /** Permissionless: capture a closed window's outcome roll. */
+  const captureRoll = (index: BN | number) =>
+    program.methods.captureOutcomeRoll().accounts({ window: windowPdaFor(index) }).rpc();
 
   /** Permissionless: resolve a fact's outcome. */
   function resolveFact(factPda: PublicKey, w: PublicKey, index: BN | number = windowIndex) {
@@ -873,40 +899,13 @@ describe("tao-mining", () => {
     assert.equal((await program.account.miningWindow.fetch(windowPda)).participants, 1);
     assert.equal(fact.targetCharacterIndex, win.targetCharacterIndex);
 
-    // --- outcome can't be resolved before the future slot exists ----------------
-    // The delay the program was built with (150 slots in production, 40 under
-    // test-timing) is public in the config.
-    const delay = (await fetchConfig()).resolutionDelaySlots.toNumber();
-    const targetSlot = landingSlot + delay;
-    if ((await conn.getSlot("processed")) < targetSlot - 2) {
-      await expectAnchorError(resolve, "ResolutionNotYetDue");
-    }
-
-    // --- wait out the delay, then anyone may resolve ------------------------------
-    await waitForSlotAbove(conn, targetSlot);
-    await resolve();
-
-    fact = await program.account.miningFact.fetch(factPda);
-    assert.isTrue(fact.outcomeResolved);
-
-    // --- independently re-derive the outcome off-chain ----------------------------
-    // No skipped slots on a local validator, so the resolving slot is exactly the
-    // target. (Skipped-target handling is covered by the Rust unit tests in
-    // resolve_outcome.rs.)
-    assert.equal(fact.outcomeSlot.toNumber(), targetSlot);
-    const futureHash = await readSlotHash(conn, fact.outcomeSlot.toNumber());
-    const outcomeHash = sha256(Buffer.concat([sigBytes, futureHash]));
-    const nibble = outcomeHash[outcomeHash.length - 1] & 0x0f;
-    const expected = expectedHexFromChaptersJson(fact.targetCharacterIndex);
-    console.log(
-      `      landing slot ${landingSlot}, target slot ${targetSlot}: ` +
-        `got nibble ${nibble.toString(16)}, character ${fact.targetCharacterIndex} ` +
-        `needs ${expected.toString(16)} -> ${nibble === expected ? "WIN" : "no match"}`
-    );
-    assert.equal(fact.won, nibble === expected, "on-chain outcome disagrees with off-chain re-derivation");
-
-    // Resolution is one-shot.
-    await expectAnchorError(resolve, "OutcomeAlreadyResolved");
+    // --- no outcome while the window is open --------------------------------------
+    // Every attempt in a window is decided by one roll, taken from the blocks after
+    // the window's reporting deadline (KKKKK): nothing about it exists yet.
+    await expectAnchorError(resolve, "OutcomeRollNotYetDue");
+    await expectAnchorError(() => captureRoll(0), "WindowNotClosed");
+    minedLandingSlot = landingSlot;
+    // (Resolved, and re-derived off-chain, in the settlement test after the close.)
   });
 
   it("refuses facts about unblessed wallets and pre-blessing transactions", async () => {
@@ -956,6 +955,7 @@ describe("tao-mining", () => {
     await fundAll([ripe], LAMPORTS_PER_SOL);
     await bless(ripe);
     const r = await sendOrdinaryTx(ripe);
+    ripeTx = r;
     await submitFact(keepers[0], ripe.publicKey, r.sigBytes, r.landingSlot);
     await submitFact(keepers[2], ripe.publicKey, r.sigBytes, r.landingSlot);
 
@@ -968,7 +968,13 @@ describe("tao-mining", () => {
     const closed = await program.account.miningWindow.fetch(windowPda);
     assert.property(closed.status, "closed");
     assert.isAbove(closed.closedAtSlot.toNumber(), closed.openedAtSlot.toNumber());
+    // The roll is fixed at close: it starts right after the reporting deadline
+    // (4,500 slots, about 30 minutes, in production; 15 under test-timing).
     let config = await fetchConfig();
+    const grace = config.reportingGraceSlots.toNumber();
+    assert.equal(config.outcomeRollSlots.toNumber(), 32);
+    assert.equal(closed.rollTargetSlot.toNumber(), closed.closedAtSlot.toNumber() + grace + 1);
+    assert.isFalse(closed.rollCaptured);
     assert.equal(config.charactersRevealed, 1);
     assert.isFalse(config.windowOpen);
     // Character 0 isn't the end of chapter 1: no meditation, next window may open now.
@@ -1172,7 +1178,74 @@ describe("tao-mining", () => {
     await expectAnchorError(() => finalizeWindow(Keypair.generate(), 0), "AccountNotInitialized");
     await expectAnchorError(() => finalizeWindow(retiredKeeper, 0), "NotAKeeper");
     await expectAnchorError(() => drawLottery(0), "LotteryNotPending");
-    await waitForChainTime(conn, win.closedAt.toNumber() + 22); // grace + resolution margin
+
+    // --- the reporting deadline, then the window's roll -------------------------
+    const grace = (await fetchConfig()).reportingGraceSlots.toNumber();
+    const deadline = win.closedAtSlot.toNumber() + grace;
+    if ((await conn.getSlot("processed")) < deadline - 3) {
+      await expectAnchorError(() => finalizeWindow(keepers[0], 0), "FinalizeNotYetDue");
+      await expectAnchorError(() => captureRoll(0), "OutcomeRollNotYetDue");
+    }
+    await waitForSlotAbove(conn, deadline + 1);
+    // After the deadline no vote of any kind is accepted - not even one completing a
+    // fact started earlier - so no fact can be picked once the roll can be known.
+    const ripeFact = await program.account.miningFact.fetch(factPdaFor(0, sha256(ripeTx.sigBytes)));
+    assert.equal(ripeFact.votes.length, 2);
+    await expectAnchorError(
+      () => submitFact(keepers[1], ripe.publicKey, ripeTx.sigBytes, ripeTx.landingSlot),
+      "FactSubmissionClosed"
+    );
+    // Three facts are confirmed and none resolved: the window can't be finalized yet.
+    assert.equal(win.factsConfirmed, 3);
+    await expectAnchorError(() => finalizeWindow(keepers[0], 0), "OutcomesPending");
+
+    // The roll needs 32 produced blocks after the deadline.
+    await waitForSlotAbove(conn, win.rollTargetSlot.toNumber() + 33);
+    await captureRoll(0);
+    win = await program.account.miningWindow.fetch(windowPda);
+    if (!win.rollCaptured) {
+      // The earlier tests ran longer than SlotHashes remembers (512 blocks): nobody
+      // captured the roll in time, so it re-armed at the next slot. Capture that one.
+      console.log(`      roll aged out uncaptured; re-armed for slot ${win.rollTargetSlot.toNumber()}`);
+      await waitForSlotAbove(conn, win.rollTargetSlot.toNumber() + 33);
+      await captureRoll(0);
+      win = await program.account.miningWindow.fetch(windowPda);
+    }
+    assert.isTrue(win.rollCaptured);
+    await expectAnchorError(() => captureRoll(0), "OutcomeRollAlreadyCaptured");
+    // No skipped slots on a local validator, so the roll starts exactly at the
+    // target. Re-derive it off-chain: SHA-256 of the 32 slot hashes in order.
+    // (Skipped-slot handling is unit-tested in capture_outcome_roll.rs.)
+    assert.equal(win.rollFirstSlot.toNumber(), win.rollTargetSlot.toNumber());
+    const rollSlots = Array.from({ length: 32 }, (_, k) => win.rollFirstSlot.toNumber() + k);
+    const roll = sha256(Buffer.concat(await readSlotHashes(conn, rollSlots)));
+    assert.deepEqual(Buffer.from(win.roll), roll, "on-chain roll disagrees with off-chain re-derivation");
+
+    // Resolve every confirmed fact (anyone can), re-deriving each outcome off-chain.
+    const confirmed = [
+      { w: wallet.publicKey, sig: minedSigBytes, landing: minedLandingSlot },
+      { w: pendingFact.wallet, sig: pendingFact.sigBytes, landing: pendingFact.landingSlot },
+      { w: ripe.publicKey, sig: ripeTx.sigBytes, landing: ripeTx.landingSlot },
+    ];
+    for (const c of confirmed) {
+      const pda = factPdaFor(0, sha256(c.sig));
+      await resolveFact(pda, c.w, 0);
+      const f = await program.account.miningFact.fetch(pda);
+      assert.isTrue(f.outcomeResolved);
+      assert.equal(f.outcomeSlot.toNumber(), win.rollFirstSlot.toNumber());
+      const h = sha256(Buffer.concat([c.sig, roll]));
+      const nibble = h[h.length - 1] & 0x0f;
+      const expected = expectedHexFromChaptersJson(f.targetCharacterIndex);
+      console.log(
+        `      landing slot ${c.landing}, roll from slot ${win.rollFirstSlot.toNumber()}: ` +
+          `got nibble ${nibble.toString(16)}, character ${f.targetCharacterIndex} ` +
+          `needs ${expected.toString(16)} -> ${nibble === expected ? "WIN" : "no match"}`
+      );
+      assert.equal(f.won, nibble === expected, "on-chain outcome disagrees with off-chain re-derivation");
+      await expectAnchorError(() => resolveFact(pda, c.w, 0), "OutcomeAlreadyResolved");
+    }
+    win = await program.account.miningWindow.fetch(windowPda);
+    assert.equal(win.factsResolved, 3);
 
     const treasuryBefore = await taoBalance(treasuryTao);
     await finalizeWindow(keepers[0], 0);
@@ -1505,33 +1578,26 @@ describe("tao-mining", () => {
     await expectAnchorError(() => signal("signalPause", keepers[0]), "NotAKeeper");
   });
 
-  it("facts must be first reported before their outcome slot exists (no backdating)", async () => {
-    const delay = (await fetchConfig()).resolutionDelaySlots.toNumber();
+  it("facts can be reported any time before the window's reporting deadline (batch scanning)", async () => {
+    // With one roll per window (KKKKK), a fact no longer has to be reported within
+    // about a minute of its transaction: indexers can scan blessed wallets on any
+    // schedule, as long as every fact is in before the window's deadline (FFFFF).
     const reporter = keepers[1]; // on duty in window 2 (all 7 active keepers serve)
-
-    // Reported promptly: accepted.
     const prompt = await sendOrdinaryTx(freshlyBlessed[4]);
     await submitFact(reporter, freshlyBlessed[4].publicKey, prompt.sigBytes, prompt.landingSlot, undefined, 2);
 
-    // Reported only after its deciding slot exists - when a committee could already
-    // see whether it wins: refused. (This is the gap a colluding committee could
-    // otherwise use to pick winners by backdating the landing slot.)
+    // Reported 60 slots after landing - past the old per-transaction limit (40 slots
+    // under test-timing, decision O): accepted now.
     const late = await sendOrdinaryTx(freshlyBlessed[5]);
-    await waitForSlotAbove(conn, late.landingSlot + delay);
+    await waitForSlotAbove(conn, late.landingSlot + 60);
+    await submitFact(reporter, freshlyBlessed[5].publicKey, late.sigBytes, late.landingSlot, undefined, 2);
+    const f = await program.account.miningFact.fetch(factPdaFor(2, sha256(late.sigBytes)));
+    assert.isTrue(f.initialized);
+    // Its outcome still waits for the window's roll.
     await expectAnchorError(
-      () => submitFact(reporter, freshlyBlessed[5].publicKey, late.sigBytes, late.landingSlot, undefined, 2),
-      "FactReportedTooLate"
+      () => resolveFact(factPdaFor(2, sha256(late.sigBytes)), freshlyBlessed[5].publicKey, 2),
+      "ConsensusNotReached"
     );
-    // ...and backdating a fresh transaction's landing slot doesn't get around it.
-    const fresh = await sendOrdinaryTx(freshlyBlessed[6]);
-    const backdated = fresh.landingSlot - delay;
-    const w2 = await program.account.miningWindow.fetch(windowPdaFor(2));
-    if (backdated > w2.openedAtSlot.toNumber()) {
-      await expectAnchorError(
-        () => submitFact(reporter, freshlyBlessed[6].publicKey, fresh.sigBytes, backdated, undefined, 2),
-        "FactReportedTooLate"
-      );
-    }
   });
 
   it("emergency pause: 2/3 of active keepers pause mining, blessing and the AMM, and resume it", async () => {

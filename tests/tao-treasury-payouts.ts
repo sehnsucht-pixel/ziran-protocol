@@ -16,6 +16,7 @@ import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { assert } from "chai";
+import { coldOf } from "./cold-keys";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -92,11 +93,11 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
   const I = Keypair.generate();
 
   const registerKeeper = (kp: Keypair) =>
-    keeperProg.methods.register(new BN(0.5 * LAMPORTS_PER_SOL)).accounts({
+    keeperProg.methods.register(new BN(0.5 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
       authority: kp.publicKey, registry: registryOf(keeperProg), keeperList, operator: opPda(keeperProg, kp), systemProgram: SystemProgram.programId,
     }).signers([kp]).rpc();
   const registerIndexer = (kp: Keypair) =>
-    indexerProg.methods.register(new BN(1 * LAMPORTS_PER_SOL)).accounts({
+    indexerProg.methods.register(new BN(1 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
       authority: kp.publicKey, registry: registryOf(indexerProg), operator: opPda(indexerProg, kp), systemProgram: SystemProgram.programId,
     }).signers([kp]).rpc();
   const heartbeat = (prog: any, kp: Keypair) =>
@@ -113,13 +114,15 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       operator: opPda(role === 0 ? keeperProg : indexerProg, kp), entry: entryOf(pd, kp), systemProgram: SystemProgram.programId,
     }).rpc();
   };
-  const pay = (role: number, day: bigint, kp: Keypair) => {
+  // Pay goes to the operator's cold key (decision JJJJJ); `payee` overrides it to
+  // check that nobody else can be paid.
+  const pay = (role: number, day: bigint, kp: Keypair, payee: Keypair = coldOf(kp)) => {
     const pd = payoutDay(role, day);
     return treasury.methods.payOperator(role, new BN(day.toString())).accounts({
       payer: payer.publicKey, treasury: treasuryState, authority: tpda(Buffer.from("authority")), payoutDay: pd,
       entry: entryOf(pd, kp), rentPayer: payer.publicKey, operator: opPda(role === 0 ? keeperProg : indexerProg, kp),
-      operatorAuthority: kp.publicKey, ...pools(role), nativeMint: NATIVE_MINT, usdcMint, taoMint,
-      destSol: ata(NATIVE_MINT, kp.publicKey), destUsdc: ata(usdcMint, kp.publicKey), destTao: ata(taoMint, kp.publicKey),
+      payee: payee.publicKey, ...pools(role), nativeMint: NATIVE_MINT, usdcMint, taoMint,
+      destSol: ata(NATIVE_MINT, payee.publicKey), destUsdc: ata(usdcMint, payee.publicKey), destTao: ata(taoMint, payee.publicKey),
       tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
   };
@@ -133,8 +136,8 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     const last = new PublicKey(info!.data.subarray(16 + 32 * (count - 1), 48 + 32 * (count - 1)));
     const moved = last.equals(kp.publicKey) ? null : PublicKey.findProgramAddressSync([Buffer.from("operator"), last.toBuffer()], keeperProg.programId)[0];
     return keeperProg.methods.beginUnstake().accounts({
-      authority: kp.publicKey, registry: registryOf(keeperProg), operator: opPda(keeperProg, kp), keeperList, movedOperator: moved,
-    }).signers([kp]).rpc();
+      withdrawAuthority: coldOf(kp).publicKey, registry: registryOf(keeperProg), operator: opPda(keeperProg, kp), keeperList, movedOperator: moved,
+    }).signers([coldOf(kp)]).rpc();
   }
 
   let day: bigint;
@@ -203,15 +206,19 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await expectAnchorError(() => rollCall(0, day, D), "NotRollCall");
 
     const shareOf = (w: number) => want.map((v) => (v * BigInt(w)) / BigInt(21));
+    // Pay goes only to the cold key (JJJJJ): not to the signing key, not to anyone else.
+    await expectAnchorError(() => pay(0, day, A, A), "WrongPayee");
+    await expectAnchorError(() => pay(0, day, A, B), "WrongPayee");
     await pay(0, day, A);
     await pay(0, day, B);
     await pay(0, day, C);
     for (const [kp, w] of [[A, 8], [B, 5]] as [Keypair, number][]) {
-      const got = [await balance(ata(NATIVE_MINT, kp.publicKey)), await balance(ata(usdcMint, kp.publicKey)), await balance(ata(taoMint, kp.publicKey))];
+      const c = coldOf(kp).publicKey;
+      const got = [await balance(ata(NATIVE_MINT, c)), await balance(ata(usdcMint, c)), await balance(ata(taoMint, c))];
       assert.deepEqual(got.map(String), shareOf(w).map(String), `keeper paid ${w}/21 of each token`);
     }
     // C was inactive at payout: paid nothing; its share stayed in the pool.
-    assert.equal(await balance(ata(taoMint, C.publicKey)), BigInt(0));
+    assert.equal(await balance(ata(taoMint, coldOf(C).publicKey)), BigInt(0));
     const paid = [0, 1, 2].map((i) => shareOf(8)[i] + shareOf(5)[i]);
     const after = await balances(0);
     assert.deepEqual(after.map(String), keeperPool0.map((b, i) => b - paid[i]).map(String));
@@ -227,7 +234,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     // Indexers: I alone, present all day, gets the whole 80%.
     await pay(1, day, I);
     const iWant = indexerPool0.map((b) => (b * BigInt(80)) / BigInt(100));
-    const iGot = [await balance(ata(NATIVE_MINT, I.publicKey)), await balance(ata(usdcMint, I.publicKey)), await balance(ata(taoMint, I.publicKey))];
+    const iGot = [await balance(ata(NATIVE_MINT, coldOf(I).publicKey)), await balance(ata(usdcMint, coldOf(I).publicKey)), await balance(ata(taoMint, coldOf(I).publicKey))];
     assert.deepEqual(iGot.map(String), iWant.map(String));
     assert.deepEqual((await balances(1)).map(String), indexerPool0.map((b, i) => b - iWant[i]).map(String), "20% stays as the runway");
     await close(1, day);
@@ -320,7 +327,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     assert.equal(big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince), marked, "the grace doesn't restart");
     // Topping up clears it.
     await keeperProg.methods.addStake(new BN(2 * LAMPORTS_PER_SOL)).accounts({
-      authority: A.publicKey, registry: registryOf(keeperProg), operator: opPda(keeperProg, A), systemProgram: SystemProgram.programId,
+      funder: A.publicKey, registry: registryOf(keeperProg), operator: opPda(keeperProg, A), systemProgram: SystemProgram.programId,
     }).signers([A]).rpc();
     assert.equal(big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince), BigInt(0));
     console.log(`      assets $${(Number(want.assets) / 1e6).toLocaleString()} -> keeper stake ${Number(t.keeperRequiredStake) / 1e9} SOL, indexer ${Number(t.indexerRequiredStake) / 1e9} SOL`);

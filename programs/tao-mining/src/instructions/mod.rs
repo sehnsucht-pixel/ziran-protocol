@@ -1,4 +1,5 @@
 pub mod accelerate;
+pub mod capture_outcome_roll;
 pub mod bless_wallet;
 pub mod close_fact;
 pub mod close_window;
@@ -25,6 +26,7 @@ pub mod wind_down;
 // Each module's handler fn is named uniquely (`bless_wallet_handler`, etc., not a
 // shared `handler`) specifically so this glob doesn't produce name collisions.
 pub use accelerate::*;
+pub use capture_outcome_roll::*;
 pub use bless_wallet::*;
 pub use close_fact::*;
 pub use close_window::*;

@@ -52,25 +52,32 @@ pub const CHAPTER_TEXT_SHA256: [u8; 32] = [
 pub const REWARD_NUMERATOR: u128 = 12_500_000;
 pub const REWARD_DENOMINATOR: u128 = 661;
 
-/// Slots between a transaction landing and the slot whose hash decides its outcome.
-/// The outcome hash binds to the hash of the first produced slot at or after
-/// `landing_slot + RESOLUTION_DELAY_SLOTS` (skipped slots have no hash - see
-/// instructions/resolve_outcome.rs::find_outcome_slot), which does not exist at
-/// signing time and therefore cannot be ground offline. ARCHITECTURE.md §1.3.
+/// How the outcome of every attempt in a window is decided (decisions KKKKK-MMMMM,
+/// dev 2026-09-27; replaces the per-transaction delay of decision O):
 ///
-/// A fact's FIRST keeper vote must also arrive before that slot (submit_fact), so a
-/// fact is always committed before its outcome can be known - otherwise a colluding
-/// committee could report a backdated landing slot whose outcome hash already exists
-/// and pick winners (dev, 2026-09-23, decision O). 150 slots (~1 minute) gives
-/// honest keepers time to report; outcomes resolve about a minute after a transaction.
+/// 1. The window closes at `closed_at_slot`. Keepers may report its facts (only
+///    transactions that landed while it was open) until the **reporting deadline**,
+///    `closed_at_slot + FACT_REPORTING_GRACE_SLOTS`. After it, no vote of any kind is
+///    accepted for the window - so every fact is locked in, and no half-voted fact can
+///    be completed, before anything about the roll exists.
+/// 2. The window's **outcome roll** is SHA-256 of the hashes of the first
+///    OUTCOME_ROLL_SLOTS produced slots after the deadline (skipped slots have no hash
+///    and are passed over). Those blocks don't exist when any transaction is signed or
+///    any fact is voted, so outcomes can't be ground offline or picked by a committee.
+///    The target slot is fixed by the program, so nobody chooses when the roll happens.
+/// 3. Each fact's outcome = SHA-256(tx_signature ‖ roll): its last nibble against the
+///    window's character (1/16 odds, unchanged).
 ///
-/// `SlotHashes` only retains the most recent 512 *produced* slots, so a fact must be
-/// resolved while that history still reaches back to its target slot; after that it
-/// is expired (MiningError::SlotHashExpired) and can never be resolved.
+/// About 30 minutes (dev, LLLLL): 4,500 slots at ~400 ms. Slots are used rather than
+/// seconds so the roll's position is exact.
 #[cfg(not(feature = "test-timing"))]
-pub const RESOLUTION_DELAY_SLOTS: u64 = 150;
+pub const FACT_REPORTING_GRACE_SLOTS: u64 = 4_500;
 #[cfg(feature = "test-timing")]
-pub const RESOLUTION_DELAY_SLOTS: u64 = 40;
+pub const FACT_REPORTING_GRACE_SLOTS: u64 = 15;
+
+/// Produced slots mixed into a window's outcome roll (dev, MMMMM). Each block producer
+/// gets 4 slots in a row, so 32 slots span about 8 producers.
+pub const OUTCOME_ROLL_SLOTS: usize = 32;
 
 /// Keeper consensus threshold numerator/denominator (2/3). ARCHITECTURE.md §1.2/§1.3.
 pub const KEEPER_CONSENSUS_NUMERATOR: u64 = 2;
@@ -151,21 +158,6 @@ pub const TAO_DECIMALS: u8 = 9;
 /// mint; the mint authority is destroyed once all 5,288 windows are settled.
 pub const TAO_TOTAL_SUPPLY_UNITS: u64 = 100_000_000 * 1_000_000_000;
 
-/// After a window closes, keepers may still report its facts for this long (they
-/// observe and report with a lag). Only transactions that landed while the window
-/// was open are accepted, whenever they're reported. (dev, 2026-09-22: 10 minutes.)
-#[cfg(not(feature = "test-timing"))]
-pub const FACT_SUBMISSION_GRACE_SECS: i64 = 10 * 60;
-/// Earliest `finalize_window` after close: the submission grace plus a minute for
-/// the last facts' 32-slot resolution delay. Facts still unresolved then count as
-/// non-matching attempts.
-#[cfg(not(feature = "test-timing"))]
-pub const FINALIZE_DELAY_SECS: i64 = FACT_SUBMISSION_GRACE_SECS + 60;
-
-#[cfg(feature = "test-timing")]
-pub const FACT_SUBMISSION_GRACE_SECS: i64 = 6;
-#[cfg(feature = "test-timing")]
-pub const FINALIZE_DELAY_SECS: i64 = FACT_SUBMISSION_GRACE_SECS + 16;
 
 /// The lottery is drawn from the hash of the first produced slot at least this many
 /// slots after `finalize_window` - unknowable when finalization happens, so no one

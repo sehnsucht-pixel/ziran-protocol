@@ -1,15 +1,16 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::constants::{FINALIZE_DELAY_SECS, LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
+use crate::constants::{FACT_REPORTING_GRACE_SLOTS, LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::rewards::{reward_for_character, split_reward, treasury_allocation};
 use crate::state::{MiningWindow, ProtocolConfig, WindowStatus};
 use crate::token::{mint_tao, notify_settlement, revoke_mint_authority, MINT_AUTHORITY_SEED, TREASURY_NOTIFIER_SEED};
 
-/// Locks in a closed window's rewards (ARCHITECTURE.md §1.6), once the 10-minute fact
-/// reporting grace period and a resolution margin have passed. Keeper-triggered.
+/// Locks in a closed window's rewards (ARCHITECTURE.md §1.6), once the reporting
+/// deadline has passed and every confirmed fact is resolved against the window's
+/// outcome roll (decisions KKKKK-MMMMM). Keeper-triggered.
 ///
 /// - Computes the window's character reward and splits it into pools from the
 ///   running tallies (hash winners, participants, participation score).
@@ -66,9 +67,17 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
     let window = &mut accounts.window;
     require!(window.status == WindowStatus::Closed, MiningError::WindowNotClosed);
     let clock = Clock::get()?;
+    // After the reporting deadline (no fact can change after it), and once every
+    // confirmed fact is resolved against the window's roll (KKKKK) - a window
+    // with no confirmed facts needs no roll.
     require!(
-        clock.unix_timestamp >= window.closed_at.saturating_add(FINALIZE_DELAY_SECS),
+        clock.slot > window.closed_at_slot.saturating_add(FACT_REPORTING_GRACE_SLOTS),
         MiningError::FinalizeNotYetDue
+    );
+    require!(
+        window.facts_resolved == window.facts_confirmed
+            && (window.facts_confirmed == 0 || window.roll_captured),
+        MiningError::OutcomesPending
     );
 
     // Ceremonial (Eternal Journey) windows mint and pay nothing (XXXX).

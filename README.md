@@ -18,7 +18,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - **Blessing (§1.5):** the wallet signs and pays exactly 0.1 SOL into the liquidity vault (a program PDA with no withdrawal path; replaced by direct AMM deposit once `tao-amm` exists), only while a window is open, up to `82 − chapter` slots per window; also creates the wallet's TAO account.
 - **Maturation & acceleration (§1.7):** exactly 50% → 100% over 70 days (integer fixed-point); `accelerate` costs 0.01 SOL doubling each time (8 max) into the same vault, no wait before the first, 3 days between, refused at 100%.
 - **Keepers (§1.9):** every keeper action checks the signer's active, staked registration in `tao-keeper` (step 3a) and that it's on duty for the window (step 3b).
-- **Win/loss engine (§1.3):** a blessed wallet's ordinary transaction (passive mining) → 2-of-3 keeper consensus → 150-slot (~1 minute) resolution delay, with the first report required before it (no backdating) → on-chain outcome at 1/16 odds, independently re-derived off-chain by the test from the SlotHashes sysvar.
+- **Win/loss engine (§1.3):** a blessed wallet's ordinary transaction (passive mining) → 2-of-3 keeper consensus → after the window's reporting deadline, one outcome roll from the next 32 blocks (since 2026-09-27; it replaced a per-transaction 150-slot delay) → on-chain outcome at 1/16 odds, independently re-derived off-chain by the test from the SlotHashes sysvar.
 - **Settlement & TAO token (§1.6):** 9-decimal SPL mint only this program can mint from, capped at exactly 100M TAO on-chain; `finalize_window` → `draw_lottery` (future slot hash) → automatic `distribute_reward` per wallet (54% hash winners / 31.5% by attempts^0.7 / 4.5% lottery / 10% treasury, scaled by maturation) — the test re-derives every payout from the spec formulas and checks each window mints exactly its reward.
 - **Guards, all tested:** blessing before any window / between windows / twice; bad fact seed, non-keeper, duplicate vote; resolving before consensus / before the delay / twice / after finalization; unblessed wallets; transactions before blessing or outside the window; windows opening during countdown / overlapping / closing early; finalizing early; drawing the lottery early; paying a wallet twice; closing a fact before its window is settled.
 - **Rust unit tests** (`cargo test -p tao-mining --lib`, 35): skipped-slot handling, the chapter/meditation rule across all 5,288 characters, blessing slots summing to 215,859, maturation/acceleration at production values, reward totals summing to exactly 100M TAO, the pool split, attempts^0.7 accuracy, and every payout path.
@@ -103,5 +103,17 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 **4e-ii done:** the Eternal Journey's burns (ARCHITECTURE.md §1.22). **Step 4 complete: all six on-chain programs are built.**
 - After Genesis, the TAO the treasury receives is split: half into a burn vault, half back into the pools.
 - At the end of each chapter, anyone can trigger the burn. It never takes supply below 10M TAO, so at most 90M ever burns.
+
+**Step 5 started** (daemons and the simulation bot; decisions BBBBB–MMMMM in ARCHITECTURE.md §1.23).
+
+**JJJJJ done: cold keys for keepers and indexers.**
+- Each operator registers with two keys: the signing key its daemon holds, and a cold key kept offline.
+- Only the cold key can start an unstake, withdraw the stake, receive daily pay, or name a new cold key. Anyone can add stake.
+- A stolen signing key can't take any money; the worst it can do is get that operator slashed, and the stake then goes to protocol liquidity.
+
+**KKKKK done: one outcome roll per window.**
+- Keepers can report a window's transactions any time until about 30 minutes after it closes, so indexers can scan blessed wallets on any schedule.
+- After that deadline no votes are accepted. The window's roll then comes from the next 32 blocks, and every attempt in the window is decided against it.
+- The window can't be settled until every confirmed attempt is resolved.
 
 **47 passing overall** (about 16 minutes).

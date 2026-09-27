@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::LIVENESS_FALLBACK_SECS;
+use crate::constants::{FACT_REPORTING_GRACE_SLOTS, LIVENESS_FALLBACK_SECS};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
@@ -73,6 +73,12 @@ pub fn close_window_handler(ctx: Context<CloseWindow>) -> Result<()> {
     window.status = WindowStatus::Closed;
     window.closed_at_slot = clock.slot;
     window.closed_at = clock.unix_timestamp;
+    // The outcome roll starts at the first slot after the reporting deadline
+    // (decisions KKKKK-MMMMM, constants.rs): fixed here, so nobody picks its moment.
+    window.roll_target_slot = clock
+        .slot
+        .checked_add(FACT_REPORTING_GRACE_SLOTS + 1)
+        .ok_or(MiningError::Overflow)?;
 
     config.window_open = false;
     // In the Eternal Journey the text is already fully revealed; the ceremonial

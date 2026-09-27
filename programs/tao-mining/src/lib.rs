@@ -163,8 +163,14 @@ pub mod tao_mining {
         instructions::retire_mint_authority_handler(ctx)
     }
 
-    /// Permissionless: computes the outcome on-chain from SlotHashes once consensus
-    /// and the resolution delay have both been satisfied. See ARCHITECTURE.md §1.3.
+    /// Permissionless: captures a closed window's outcome roll from the blocks after
+    /// its reporting deadline (decisions KKKKK-MMMMM). See ARCHITECTURE.md §1.3.
+    pub fn capture_outcome_roll(ctx: Context<CaptureOutcomeRoll>) -> Result<()> {
+        instructions::capture_outcome_roll_handler(ctx)
+    }
+
+    /// Permissionless: computes a confirmed fact's outcome on-chain from its
+    /// signature and the window's roll. See ARCHITECTURE.md §1.3.
     pub fn resolve_outcome(ctx: Context<ResolveOutcome>) -> Result<()> {
         instructions::resolve_outcome_handler(ctx)
     }

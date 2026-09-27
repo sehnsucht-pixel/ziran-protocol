@@ -50,6 +50,21 @@ Correct model:
 
 ### 1.3 Anti-grinding fix: delayed blockhash binding (CRITICAL — core security fix)
 
+> **Current design (2026-09-27, decisions KKKKK–MMMMM, §1.23): one outcome roll per window.** The per-transaction delay described below (150 slots, decision O) is **superseded**; it is kept here as history.
+>
+> ```
+> roll         = SHA256(hash of the first 32 produced slots after the window's reporting deadline)
+> outcome_hash = SHA256(tx_signature_bytes ‖ roll)
+> your_guess   = outcome_hash's last hex nibble          # still exactly 1/16
+> ```
+>
+> - **Reporting deadline:** `closed_at_slot + FACT_REPORTING_GRACE_SLOTS` (4,500 slots, about 30 minutes; 15 in test builds). Only transactions that landed while the window was open count, and **no vote of any kind** is accepted after the deadline. So every fact is locked in, and no half-voted fact can be completed, before any block of the roll exists. This is decision O's principle (commit before the outcome is knowable), applied once per window.
+> - **The roll** (`capture_outcome_roll`, anyone): the program takes the first 32 produced slots at or after `roll_target_slot` (the slot after the deadline, fixed by `close_window`, so nobody picks the moment), hashes their hashes in order, and stores the roll on the window. Skipped slots are passed over. If nobody captures it before SlotHashes forgets those slots (512 blocks, about 3.4 minutes), it re-arms at the next slot, as the rotation and lottery draws do.
+> - **Resolving** (`resolve_outcome`, anyone) has no time limit once the roll is stored. `finalize_window` requires every consensus-confirmed fact to be resolved (`OutcomesPending`), so nobody can settle a window with winners left unresolved; a window with no confirmed facts needs no roll.
+> - **Why:** keepers can scan blessed wallets on any schedule during the window (the dev's batching idea, FFFFF), instead of reporting each transaction within about a minute.
+> - **Cost:** people learn win or lose after the window's deadline, not about a minute after their transaction.
+> - **What the 32 slots do and don't do (Claude, honest correction 2026-09-27):** mixing 32 slots means no single *earlier* block producer decides the roll. The producer of the **last** slots still sees the earlier hashes and could try to steer the roll, by choosing which transactions to include or by skipping its slots. It can't choose to be that producer, because the roll's position is fixed by the program and Solana publishes the schedule about two days ahead. That is narrower than the old per-transaction design, where a validator could time its own transactions so their deciding slot fell on its own blocks, every time it produced blocks. No on-chain design without an outside randomness service removes this completely.
+
 **The vulnerability this fixes:** the original mechanism computed the mining outcome as `SHA256(tx_signature)[-1]`. A wallet can sign a transaction locally without broadcasting it, so an attacker could generate many candidate transactions offline, compute the outcome for each, and broadcast only the winner — "grinding," free, offline, undetectable. Open-sourcing the repo doesn't create this vulnerability (the formula was always effectively derivable) but makes it trivial to confirm/exploit.
 
 **The fix:**
@@ -131,7 +146,7 @@ Character Reward (100%)
     │       (if zero hash winners, this entire 54% rolls into Participation instead,
     │       making Participation 85.5% for that character)
     ├─ Participation Pool: 31.5% of total (35% of community)
-    │   └─ weighted by score = attempts^0.7 among non-winning participants
+    │   └─ weighted by score = attempts^0.7 among non-winning participants (kept by the dev, BBBBB)
     │       (diminishing returns on spamming transactions)
     └─ Lottery Pool: 4.5% of total (5% of community)
         └─ ONE wallet, chosen uniformly at random from all participants, takes it all
@@ -151,7 +166,7 @@ Every payout (hash/participation/lottery) is then scaled by the receiving wallet
 - **Wallet TAO accounts** are created at blessing, paid by the wallet (~0.002 SOL rent, refundable if the wallet ever closes it). (dev, 2026-09-22.)
 - **Running tallies** in each `MiningWindow` (participants, hash winners, total attempts^0.7 score), updated by `submit_fact` when an attempt reaches consensus (every consensus-confirmed attempt counts, resolved or not — dev, 2026-09-22) and by `resolve_outcome` when an attempt matches. Per-wallet `Participation` records (`[b"participation", window, wallet]`) hold attempts, win flag, lottery index and maturation.
 - **Maturation for payouts** is the wallet's maturation as of its latest consensus-confirmed attempt in the window (Claude's call — the spec doesn't say when it's measured; this measures it at mining time, so a boost bought after a window can't raise that window's payout).
-- **Timeline after close:** facts accepted for 10 minutes (`FACT_SUBMISSION_GRACE_SECS`, dev 2026-09-22) → `finalize_window` (keeper) from 11 minutes, which locks the pools and mints the treasury's 10% → `draw_lottery` (anyone) from the first produced slot ≥ 32 slots later (re-arms if nobody draws before that hash ages out) → `distribute_reward` (anyone; keepers crank it) per wallet: matured share to the wallet, unmatured to treasury, record closed with its rent refunded; the last payout sends rounding dust to the treasury so the window mints exactly its reward.
+- **Timeline after close:** facts accepted until the reporting deadline, about 30 minutes (`FACT_REPORTING_GRACE_SLOTS`; was 10 minutes, raised by LLLLL on 2026-09-27) → `capture_outcome_roll` (anyone) once 32 blocks after the deadline exist → `resolve_outcome` (anyone) for every confirmed fact → `finalize_window` (keeper), which locks the pools and mints the treasury's 10% → `draw_lottery` (anyone) from the first produced slot ≥ 32 slots later (re-arms if nobody draws before that hash ages out) → `distribute_reward` (anyone; keepers crank it) per wallet: matured share to the wallet, unmatured to treasury, record closed with its rent refunded; the last payout sends rounding dust to the treasury so the window mints exactly its reward.
 - **Pools with no eligible recipient go to the treasury** (Claude's call, 2026-09-22 — the spec doesn't cover it): no non-winning participants → participation pool; no participants at all → the whole reward. Every character's full reward is therefore always minted.
 - `attempts^0.7` is integer fixed point (`rewards.rs`), within 1e-8 of the exact value, never rounding up.
 
@@ -622,7 +637,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - the flat reward (12,500,000 / 661 TAO) and the reward split (10 / 54 / 31.5 / 4.5% as basis points);
   - the blessing gift and the wallet cap;
   - the maturation and acceleration constants and the 1/16 odds;
-  - the resolution delay and the window, meditation and countdown timings;
+  - the reporting grace and roll size (`reporting_grace_slots`, `outcome_roll_slots`; these replaced `resolution_delay_slots` on 2026-09-27, KKKKK) and the window, meditation and countdown timings;
   - the 10M burn floor (new constant `BURN_FLOOR_UNITS`, for 4e);
   - the SHA-256 of the full text (a constant checked against `data/chapters.json` by a unit test);
   - the SHA-256 of the per-character hex table, computed on-chain from the table the program mines against;
@@ -713,6 +728,46 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - **Claude's call:** the pools' half is paired by the existing `pair_liquidity` crank (with its 5% price guard), not zapped in by the routing crank. That keeps one pairing path and one manipulation guard.
 - **Claude's call — the floor in test builds is 1,000 TAO.** A local test chain mints only a few windows' rewards (about 100,000 TAO), far below 10M. With the real floor, no burn could ever happen in the integration tests; the first run showed exactly that, and the test was wrong, not the program. The production 10M floor is unit-tested, and the genesis record of a test build shows the test floor.
 
+### 1.23 Step 5 start: daemon decisions and operator keys (2026-09-27)
+
+**Decisions (dev, 2026-09-27):**
+- **BBBBB. Participation score stays `attempts^0.7`** (as built, §1.6). The dev's reasoning: a wallet that keeps transacting almost always matches (the chance of no match in *n* attempts is (15/16)^*n*: 4% at 50, 0.16% at 100), so the curve mostly shapes shares among light and moderate wallets. The legacy `server.py` used `sqrt(attempts)`; the docs said 0.7, and an early session went with the docs without asking. This decision settles it. **For the simulation bot (dev's observation):** in a crowded window, not matching can pay more than matching. Example (before maturation): 1,000 wallets with 20 attempts each → about 725 winners share the 54% hash pool (about 14 TAO each), while about 275 non-winners share the 31.5% participation pool (about 22 TAO each). People can't choose to lose, but they can choose how many transactions to send; the simulation should look for a learnable "best" attempt count.
+- **CCCCC. Daemons in TypeScript (Node 20),** reusing the Anchor client and program interfaces the tests use.
+- **DDDDD. One `daemons/` folder** with shared code and three programs to run (keeper, indexer, watcher); the simulation bot in `sim/`.
+- **EEEEE. A mining attempt is a transaction that succeeded, with the blessed wallet as its fee payer** (dev's version). Failed transactions and transactions the wallet only co-signed don't count. One transaction counts for at most one wallet.
+- **FFFFF. Watch blessed wallets directly** (dev): the indexer asks for each blessed wallet's own transactions and reads nothing else on the chain. With the shared per-window roll (KKKKK), scanning can rotate through the wallets on any schedule during a window (about 9 lookups a second for 100,000 wallets). Mainnet still needs some RPC endpoint (Athena can't hold a copy of mainnet), but an ordinary, interchangeable one, including one an operator runs, not a specialized streaming service.
+- **GGGGG. Indexers report candidate facts; every keeper checks each one against the chain itself before voting.** This keeps the roles of §1.2 and keeps 2/3 consensus meaningful (keepers that all trust one indexer would prove nothing).
+- **HHHHH. Each daemon keeps its own SQLite file,** so it can resume after a crash without rescanning.
+- **IIIII. First target: a local validator with test timing,** then devnet with production timing once 5a–5d are stable.
+- **JJJJJ. Separate signing and cold keys for operators** (details J1–J3, all as recommended — built 2026-09-27, below).
+- **KKKKK. One shared outcome roll per window,** taken after the window's reporting deadline, replacing the per-transaction roll of §1.3. Keeps both protections: nobody can know the roll when signing (no grinding), and every fact is locked in before the roll exists (decision O's principle, applied once per window). Cost: people learn win or lose after the window's deadline, not about a minute after their transaction. *(Built 2026-09-27; §1.3.)*
+- **LLLLL. Reporting deadline 30 minutes after a window closes** (was 10). Mining in the next window isn't delayed; only that window's payouts come later.
+- **MMMMM. The roll mixes 32 consecutive produced block hashes,** starting at the first block after the deadline, saved on the window in one transaction. Solana gives each block producer 4 slots in a row, so the roll spans about 8 producers (Claude's call, adopted by the dev). *Correction (Claude, 2026-09-27): when proposing this, Claude said all 8 producers would have to collude. That overstated it: the producer of the last slots can still try to steer the roll (§1.3). The fixed roll position is what keeps anyone from choosing to be that producer.*
+
+**Step 5 pieces (Claude, 2026-09-27):** JJJJJ (program change) → KKKKK (program change) → **5a** shared client code and the keeper's window routine → **5b** indexer scanning and the fact pipeline → **5c** treasury, AMM and governance cranks → **5d** auto-pause watcher → **5e** setup on Athena → **5f** simulation bot, long runs and the report.
+
+**What an operator's daemon can and can't do (reviewed 2026-09-27, for the dev's question).** Each daemon holds one key: its operator's signing key. No admin key exists anywhere, so that key can never mint, move treasury/AMM/vault funds, upgrade programs, change settings, or decide outcomes (`test_fast_forward` fails in production builds). What it can do: vote on facts, open/close/finalize windows, heartbeat, and signal a pause or (during a pause) a keeper wind-down. **Risk to plan for at launch:** anyone holding 2/3 of the active keepers' signing keys can pause and then wind down the protocol, and 2/3 of a window's committee can vote invented transactions for their own blessed wallets (they still can't pick outcomes). If one machine holds most keeper keys early on, that machine is the protocol's weak point; the fix is independent operators (5e and the launch checklist).
+
+**Implemented (JJJJJ, 2026-09-27): cold keys for keepers and indexers.**
+- `KeeperOperator` and `IndexerOperator` gain `withdraw_authority`, the operator's **cold key**. `register(stake, withdraw_authority)` sets it; it must be set and must differ from the signing key (`WithdrawAuthorityMustDiffer` — **Claude's call:** enforced, so the split can't be skipped by accident).
+- **J1:** `set_withdraw_authority` — only the current cold key can name a new one.
+- **J2:** `begin_unstake` is signed by the cold key, so a stolen signing key can't knock the operator off duty.
+- **J3:** `withdraw` is signed by the cold key and returns the stake and rent to it. `add_stake` can be funded by anyone. `tao-treasury::pay_operator` pays the day's share only into the cold key's token accounts, read from the registration at payment time (`WrongPayee` otherwise).
+- The signing key keeps everything a daemon needs: heartbeats, votes, window duty, pause signals. It's still the key the registration (PDA) and the keeper list are built on.
+- **If a signing key is stolen:** the cold key starts an unstake (off duty at once, nothing more the thief can do), withdraws after 7 days, and the operator registers again with a new signing key. The thief can still get that operator slashed by double-voting before the unstake; the stake then goes to protocol liquidity, never to the thief.
+- **Tests:** registration refuses a missing or reused cold key; anyone can add stake; the signing key and a stranger can't unstake, withdraw or change the cold key; the cold key can hand over to a new one, after which the old one is powerless; withdrawal pays the cold key exactly stake + rent and the signing key nothing; daily pay goes to the cold key and is refused for the signing key or anyone else. The test suite derives each operator's cold key from its signing key (`tests/cold-keys.ts`); real operators use an unrelated key kept offline.
+
+**Implemented (KKKKK–MMMMM, 2026-09-27): one outcome roll per window.**
+- New constants: `FACT_REPORTING_GRACE_SLOTS` (4,500; 15 under test-timing) and `OUTCOME_ROLL_SLOTS` (32). `RESOLUTION_DELAY_SLOTS`, `FACT_SUBMISSION_GRACE_SECS` and `FINALIZE_DELAY_SECS` are gone. The config and genesis record carry `reporting_grace_slots` and `outcome_roll_slots` instead of `resolution_delay_slots`.
+- `MiningWindow` gains `facts_confirmed`, `facts_resolved`, `roll_target_slot`, `roll_first_slot`, `roll`, `roll_captured`.
+- `close_window` fixes `roll_target_slot` = close slot + grace + 1.
+- `submit_fact`: while the window is open, as before; after close, every vote must come by the deadline slot (`FactSubmissionClosed`). The per-fact "first vote within 150 slots" rule (decision O's check) is removed. Reaching consensus counts `facts_confirmed`.
+- New `capture_outcome_roll` (anyone): the 32-slot roll, with skipped slots passed over and a re-arm if it aged out.
+- `resolve_outcome`: SHA-256(signature ‖ roll); needs the roll (`OutcomeRollNotYetDue`); counts `facts_resolved`. The fact's `outcome_slot` now records the roll's first slot.
+- `finalize_window`: after the deadline slot (`FinalizeNotYetDue`), and only when every confirmed fact is resolved (`OutcomesPending`).
+- **Tests:** Rust unit tests for the roll (the 32 slots in order, skipped slots passed over, waiting for all 32, expiry). Integration: no outcome and no roll while the window is open; the roll's target is fixed at close; after the deadline even a vote completing an earlier fact is refused; finalizing waits for the roll and every resolution; the test re-derives the roll off-chain from SlotHashes and each of window 0's three outcomes from it; a fact reported 60 slots after landing (past the old limit) is accepted.
+- **Honest limit:** a local validator skips no slots, so the skipped-slot path is covered by unit tests only.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -735,7 +790,7 @@ Two legacy files (`server.py`, a ~9,776-line Flask economic simulation, and `tao
 - Active mining loop (wallets generate/test candidate signatures) — incompatible with §1.2, needs full redesign.
 - Plain `SHA256(signature)` hash formula — the exact vulnerability §1.3 fixes.
 - Decaying reward (`chapter_decay = 0.95`) — superseded by §1.1.
-- `sqrt(attempts)` (0.5 exponent) participation weighting — confirmed spec is `attempts^0.7` (§1.6).
+- `sqrt(attempts)` (0.5 exponent) participation weighting — the docs' `attempts^0.7` (§1.6) is what's built; the dev confirmed keeping it on 2026-09-27 (BBBBB, §1.23).
 - `CHAR_TO_HEX` mapping via `i % 16` over sorted characters — a fake placeholder. Use the real mapping in `chapters.json` (§5), now compiled into `character_hex_table.rs`.
 - Old UI hardcoding numbers that drift from backend truth (e.g. "80% approval" copy vs. actual 60% logic) — build UI copy to always derive from on-chain state, never hardcode duplicated numbers.
 - CLMM-style concentrated-liquidity math — scope creep beyond the specified plain dual constant-product pools; leave out unless explicitly revisited.
@@ -822,7 +877,7 @@ Three-tier ladder:
 - [x] Step 3a: keeper/indexer registries with staking and 7-day unstake cooldown; `tao-mining`'s temporary keeper list removed — 2026-09-22.
 - [x] Step 3b: rotation (with the dev's handover design), consensus among the rotation, liveness fallback, heartbeats & uptime — 2026-09-22.
 - [x] Step 3c: slashing for double-reporting, emergency pause — 2026-09-23. **Step 3 complete.**
-- [x] **Committee backdating gap** (found 2026-09-23) — closed by decision O (§1.3): first report before the target slot; resolution delay 150 slots.
+- [x] **Committee backdating gap** (found 2026-09-23) — closed by decision O (§1.3): first report before the target slot; resolution delay 150 slots. *Since 2026-09-27 (KKKKK): closed per window instead — no votes after the reporting deadline, roll from blocks after it.*
 - [x] Window timing & chapters (step 2a): `start_genesis`, `open_window`/`close_window`, countdown, meditation, window-bounded facts — 2026-09-22.
 - [x] Blessing economics (step 2b): 0.1 SOL self-paid into the liquidity vault, open-window only, `82 − chapter` slots per window — 2026-09-22.
 - [x] Maturation & acceleration (step 2c): exact 70-day curve, `accelerate` with doubling cost, cooldown and 100% cap — 2026-09-22.

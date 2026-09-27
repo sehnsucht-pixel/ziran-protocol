@@ -79,8 +79,10 @@ pub struct ProtocolConfig {
     /// Keepers who have signalled for the next flip (pause or resume) this epoch.
     pub pause_signals: u32,
 
-    /// RESOLUTION_DELAY_SLOTS as built (public, like the durations below).
-    pub resolution_delay_slots: u64,
+    /// FACT_REPORTING_GRACE_SLOTS and OUTCOME_ROLL_SLOTS as built (public, like the
+    /// durations below; decisions KKKKK-MMMMM).
+    pub reporting_grace_slots: u64,
+    pub outcome_roll_slots: u64,
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,
@@ -235,6 +237,20 @@ pub struct MiningWindow {
     pub closed_at_slot: u64,
     pub closed_at: i64,
 
+    // --- The window's outcome roll (decisions KKKKK-MMMMM, constants.rs). ---
+    /// Consensus-confirmed facts, and how many of them have been resolved.
+    /// `finalize_window` waits until every confirmed fact is resolved.
+    pub facts_confirmed: u32,
+    pub facts_resolved: u32,
+    /// The roll uses the first OUTCOME_ROLL_SLOTS produced slots at or after this one:
+    /// the slot after the reporting deadline (set by `close_window`; moved later only
+    /// if nobody captured the roll before SlotHashes forgot those slots).
+    pub roll_target_slot: u64,
+    /// The first slot actually used, and the roll itself (valid once captured).
+    pub roll_first_slot: u64,
+    pub roll: [u8; 32],
+    pub roll_captured: bool,
+
     /// The character this window is mining for, fixed at `open_window` time as a
     /// snapshot of `ProtocolConfig.characters_revealed`. Facts in this window are
     /// checked against `CHARACTER_HEX[target_character_index]`
@@ -294,10 +310,9 @@ pub struct MiningFact {
     /// ARCHITECTURE.md open items. This program does not advance
     /// `ProtocolConfig.characters_revealed` on its own.
     pub won: bool,
-    /// The slot whose hash resolved this fact: the first produced slot at or after
-    /// `landing_slot + RESOLUTION_DELAY_SLOTS` (usually exactly that slot; later only
-    /// if the leader skipped it). Recorded so anyone can re-derive the outcome.
-    /// Zero until `outcome_resolved`.
+    /// The first slot of the window roll that resolved this fact (the window's
+    /// `roll_first_slot`), recorded so anyone can re-derive the outcome. Zero until
+    /// `outcome_resolved`.
     pub outcome_slot: u64,
     /// The character index this fact was mining for (copy of the parent window's
     /// `target_character_index`, kept here for convenient per-fact auditing).
@@ -420,7 +435,8 @@ pub struct GenesisRecord {
     pub acceleration_cooldown_secs: i64,
     /// 16: one nibble in sixteen matches.
     pub mining_odds_denominator: u8,
-    pub resolution_delay_slots: u64,
+    pub reporting_grace_slots: u64,
+    pub outcome_roll_slots: u64,
     pub window_duration_secs: i64,
     pub meditation_duration_secs: i64,
     pub genesis_countdown_secs: i64,

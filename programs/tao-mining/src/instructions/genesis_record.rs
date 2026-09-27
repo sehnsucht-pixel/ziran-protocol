@@ -50,7 +50,8 @@ pub fn record_genesis_handler(ctx: Context<RecordGenesis>) -> Result<()> {
     g.max_accelerations = MAX_ACCELERATIONS;
     g.acceleration_cooldown_secs = ACCELERATION_COOLDOWN_SECS;
     g.mining_odds_denominator = MINING_ODDS_DENOMINATOR;
-    g.resolution_delay_slots = RESOLUTION_DELAY_SLOTS;
+    g.reporting_grace_slots = FACT_REPORTING_GRACE_SLOTS;
+    g.outcome_roll_slots = OUTCOME_ROLL_SLOTS as u64;
     g.window_duration_secs = WINDOW_DURATION_SECS;
     g.meditation_duration_secs = MEDITATION_DURATION_SECS;
     g.genesis_countdown_secs = GENESIS_COUNTDOWN_SECS;

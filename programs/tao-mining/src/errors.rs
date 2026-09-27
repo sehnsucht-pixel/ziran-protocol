@@ -23,12 +23,6 @@ pub enum MiningError {
     #[msg("This fact has not yet reached 2/3 keeper consensus.")]
     ConsensusNotReached,
 
-    #[msg("The resolution delay (landing_slot + RESOLUTION_DELAY_SLOTS) has not yet elapsed.")]
-    ResolutionNotYetDue,
-
-    #[msg("The target slot has aged out of the SlotHashes sysvar (older than its last 512 produced slots); this fact cannot be resolved and must be treated as expired.")]
-    SlotHashExpired,
-
     #[msg("This fact's outcome has already been resolved.")]
     OutcomeAlreadyResolved,
 
@@ -140,9 +134,6 @@ pub enum MiningError {
     #[msg("The protocol isn't paused.")]
     NotPaused,
 
-    #[msg("Too late to report this fact: its outcome slot has been reached, so it must be first reported before then.")]
-    FactReportedTooLate,
-
     #[msg("This keeper has already signalled this round.")]
     AlreadySignalled,
 
@@ -178,4 +169,13 @@ pub enum MiningError {
 
     #[msg("Every opened window must be settled, and none open.")]
     NotAllSettled,
+
+    #[msg("This window's outcome roll isn't available yet: it comes from the blocks after the reporting deadline.")]
+    OutcomeRollNotYetDue,
+
+    #[msg("This window's outcome roll has already been captured.")]
+    OutcomeRollAlreadyCaptured,
+
+    #[msg("Every confirmed fact in the window must be resolved against its outcome roll first.")]
+    OutcomesPending,
 }

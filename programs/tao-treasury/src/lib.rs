@@ -790,15 +790,20 @@ pub mod tao_treasury {
     }
 
     /// Step 3 (permissionless crank, after the roll call): pays one operator its
-    /// share - weight / total weight of each set-aside token - straight to its own
-    /// token accounts. If it's no longer active, nothing is paid and its share stays
+    /// share - weight / total weight of each set-aside token - straight to the token
+    /// accounts of its cold key (decision JJJJJ, J3), read from its registration at
+    /// payment time. If it's no longer active, nothing is paid and its share stays
     /// in the pool for future days (JJJ). The entry is closed, refunding its rent.
     pub fn pay_operator(ctx: Context<PayOperator>, role: u8, day: i64) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         require!(now >= day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallNotOver);
         let a = &ctx.accounts;
         let authority = a.entry.authority;
-        let active = operator_state(role, &a.operator.to_account_info(), &authority, now).map(|o| o.active).unwrap_or(false);
+        let op = operator_state(role, &a.operator.to_account_info(), &authority, now);
+        if let Some(o) = &op {
+            require_keys_eq!(a.payee.key(), o.withdraw_authority, TreasuryError::WrongPayee);
+        }
+        let active = op.map(|o| o.active).unwrap_or(false);
         let (w, total) = (a.entry.weight, a.payout_day.total_weight);
         let shares: Vec<u64> = (0..3).map(|i| payouts::share(a.payout_day.available[i], w, total)).collect();
 
@@ -933,6 +938,8 @@ fn day_end(day: i64) -> i64 {
 
 struct OperatorState {
     active: bool,
+    /// The operator's cold key (decision JJJJJ): where its pay goes.
+    withdraw_authority: Pubkey,
     grace_expired_at_day_end: bool,
     bits: u64,
     last_period: i64,
@@ -952,6 +959,7 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
         let o = tao_keeper::KeeperOperator::try_deserialize(&mut &data[..]).ok()?;
         Some(OperatorState {
             active: o.is_active(),
+            withdraw_authority: o.withdraw_authority,
             grace_expired_at_day_end: o.grace_expired(day_end),
             bits: o.presence_bits,
             last_period: o.last_heartbeat_period,
@@ -961,6 +969,7 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
         let o = tao_indexer::IndexerOperator::try_deserialize(&mut &data[..]).ok()?;
         Some(OperatorState {
             active: o.is_active(),
+            withdraw_authority: o.withdraw_authority,
             grace_expired_at_day_end: o.grace_expired(day_end),
             bits: o.presence_bits,
             last_period: o.last_heartbeat_period,
@@ -1390,9 +1399,9 @@ pub struct PayOperator<'info> {
     /// CHECK: the operator's registration (checked in `operator_state`; may no
     /// longer exist, in which case nothing is paid).
     pub operator: UncheckedAccount<'info>,
-    /// CHECK: the operator's signing key - owner of the accounts paid into.
-    #[account(address = entry.authority)]
-    pub operator_authority: UncheckedAccount<'info>,
+    /// CHECK: the operator's cold key (decision JJJJJ) - owner of the accounts paid
+    /// into. Checked in the handler against the registration's `withdraw_authority`.
+    pub payee: UncheckedAccount<'info>,
     #[account(mut, seeds = [role_pool_seed(role), NATIVE_MINT.as_ref()], bump)]
     pub pool_sol: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [role_pool_seed(role), treasury.usdc_mint.as_ref()], bump)]
@@ -1405,12 +1414,12 @@ pub struct PayOperator<'info> {
     pub usdc_mint: Box<Account<'info, Mint>>,
     #[account(address = treasury.tao_mint)]
     pub tao_mint: Box<Account<'info, Mint>>,
-    /// The operator's own token accounts (created if missing, paid by the cranker).
-    #[account(init_if_needed, payer = payer, associated_token::mint = native_mint, associated_token::authority = operator_authority)]
+    /// The cold key's token accounts (created if missing, paid by the cranker).
+    #[account(init_if_needed, payer = payer, associated_token::mint = native_mint, associated_token::authority = payee)]
     pub dest_sol: Box<Account<'info, TokenAccount>>,
-    #[account(init_if_needed, payer = payer, associated_token::mint = usdc_mint, associated_token::authority = operator_authority)]
+    #[account(init_if_needed, payer = payer, associated_token::mint = usdc_mint, associated_token::authority = payee)]
     pub dest_usdc: Box<Account<'info, TokenAccount>>,
-    #[account(init_if_needed, payer = payer, associated_token::mint = tao_mint, associated_token::authority = operator_authority)]
+    #[account(init_if_needed, payer = payer, associated_token::mint = tao_mint, associated_token::authority = payee)]
     pub dest_tao: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
@@ -1727,6 +1736,8 @@ pub enum TreasuryError {
     AlreadyRefreshed,
     #[msg("Stake has been below the requirement for longer than the 14-day grace")]
     StakeGraceExpired,
+    #[msg("Operator pay goes only to the operator's cold (withdraw) key")]
+    WrongPayee,
 }
 
 #[cfg(test)]
