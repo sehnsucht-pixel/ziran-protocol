@@ -188,6 +188,10 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
             .windows_settled
             .checked_add(1)
             .ok_or(MiningError::Overflow)?;
+        let genesis_window = !window.ceremonial;
+        if genesis_window {
+            config.genesis_windows_settled = config.genesis_windows_settled.checked_add(1).ok_or(MiningError::Overflow)?;
+        }
         msg!("Window {} settled ({} rounding units to treasury)", window.window_index, dust);
         notify_settlement(
             &accounts.treasury_program.to_account_info(),
@@ -195,7 +199,10 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
             &accounts.treasury_notifier.to_account_info(),
             ctx.bumps.treasury_notifier,
         )?;
-        if config.windows_settled == TOTAL_CHARACTERS {
+        // Every Genesis window settled (ceremonial ones don't count): no TAO can ever
+        // be minted again (step 4e-i; was `windows_settled`, which now keeps counting
+        // Eternal Journey windows).
+        if genesis_window && config.genesis_windows_settled == TOTAL_CHARACTERS {
             revoke_mint_authority(&token_program, &mint, &authority, bump)?;
             msg!("All 5,288 windows settled - TAO mint authority destroyed");
         }
@@ -219,6 +226,7 @@ mod tests {
         MiningWindow {
             window_index: 0,
             status: WindowStatus::Distributing,
+            ceremonial: false,
             chapter: 1,
             opened_at_slot: 0,
             opened_at: 0,

@@ -4,7 +4,7 @@ use crate::constants::{LIVENESS_FALLBACK_SECS, MAX_FACT_VOTES, ROTATION_DELAY_SL
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
-use crate::timing::{blessing_slots_for_chapter, chapter_position};
+use crate::timing::{blessing_slots_for_chapter, chapter_position, window_target};
 
 /// Opens the next mining window (ARCHITECTURE.md §1.8). Window i mines character i.
 ///
@@ -61,10 +61,12 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     let config = &mut ctx.accounts.config;
     require!(!config.paused, MiningError::ProtocolPaused);
     require!(config.wound_down_at == 0, MiningError::WoundDown);
-    require!(config.phase == ProtocolPhase::Genesis, MiningError::NotInGenesis);
+    // Genesis, then the Eternal Journey's ceremonial windows forever (step 4e-i).
+    let eternal = config.phase == ProtocolPhase::EternalJourney;
+    require!(config.phase == ProtocolPhase::Genesis || eternal, MiningError::NotInGenesis);
     require!(!config.window_open, MiningError::WindowAlreadyOpen);
     require!(
-        config.characters_revealed < TOTAL_CHARACTERS,
+        eternal || config.characters_revealed < TOTAL_CHARACTERS,
         MiningError::AllCharactersRevealed
     );
 
@@ -94,7 +96,8 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
         inherited_len = on_duty.len() as u8;
     }
 
-    let target = config.characters_revealed;
+    // Window i mines character i in Genesis; the Eternal Journey cycles the text.
+    let target = window_target(config.next_window_index);
     let (chapter, _) = chapter_position(target).ok_or(MiningError::AllCharactersRevealed)?;
 
     let window = &mut ctx.accounts.window;
@@ -107,7 +110,9 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
         .unix_timestamp
         .checked_add(config.window_duration_secs)
         .ok_or(MiningError::Overflow)?;
-    window.blessing_slots = blessing_slots_for_chapter(chapter);
+    // No blessings after Genesis (YYYY).
+    window.blessing_slots = if eternal { 0 } else { blessing_slots_for_chapter(chapter) };
+    window.ceremonial = eternal;
     window.blessings_used = 0;
     window.closed_at_slot = 0;
     window.closed_at = 0;

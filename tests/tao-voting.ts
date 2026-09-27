@@ -20,8 +20,12 @@
 // gets the bond and rent back.
 // 4d-ii-a: keepers' wind-down signals count only within a pause; a voluntary
 // wind-down vote (one wallet, one vote, 60% of all eligible wallets, no timelock)
-// stops blessing, windows, pauses and trading for good; the open window still
-// settles; then TAO minting ends for good.
+// stops blessing, windows, pauses and trading for good.
+// 4e-i: fast-forwarded to the last character, Genesis ends (meditation, mint
+// authority destroyed once settled) and the Eternal Journey's ceremonial windows
+// cycle the text, reporting each chapter's end to the treasury.
+// 4e-ii: the treasury's TAO is routed half to the burn vault, half to the pools, and
+// each chapter end burns the vault (10M floor unit-tested).
 // 4d-ii-b: after the 7-day LP withdrawal period (30 s in test builds) the protocol's
 // LP comes out of both pools, every treasury account is swept (SOL/USDC into the
 // claim vaults, protocol TAO burned), claims open, and holders burn TAO for the same
@@ -124,7 +128,8 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   }
   /** Every treasury account the terminal state must empty, by what it holds. */
   const accountsToSweep = (t: any) => ({
-    tao: [t.taoAccount, t.usdcQueueTao, opPool("keeper_pool", t.taoMint), opPool("indexer_pool", t.taoMint)],
+    tao: [t.taoAccount, t.usdcQueueTao, opPool("keeper_pool", t.taoMint), opPool("indexer_pool", t.taoMint),
+      ...(t.burnVault.equals(PublicKey.default) ? [] : [t.burnVault])],
     sol: [t.solReserve, t.pairingSol, t.usdcQueueSol, opPool("keeper_pool", NATIVE_MINT), opPool("indexer_pool", NATIVE_MINT)],
     usdc: [t.usdcQueueUsdc, opPool("keeper_pool", t.usdcMint), opPool("indexer_pool", t.usdcMint)],
   });
@@ -138,6 +143,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
       solReserve: t.solReserve, pairingSol: t.pairingSol, usdcQueueSol: t.usdcQueueSol,
       keeperPoolSol: opPool("keeper_pool", sol), indexerPoolSol: opPool("indexer_pool", sol),
       usdcQueueUsdc: t.usdcQueueUsdc, keeperPoolUsdc: opPool("keeper_pool", usdc), indexerPoolUsdc: opPool("indexer_pool", usdc),
+      burnVault: t.burnVault,
     }).rpc();
   }
   async function claim(kp: Keypair, amount: bigint) {
@@ -475,6 +481,175 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(drawn.rotationLen, 5);
   });
 
+  // --- Step 4e-i: the end of Genesis and the Eternal Journey ---------------------------
+  // Reaching character 5,288 for real would take 5,288 test windows, so the test-only
+  // `test_fast_forward` (which always fails in a production build) skips ahead, as if
+  // the skipped windows had settled with nobody mining.
+
+  const windowOf = (i: number) => program.account.miningWindow.fetch(m.windowPdaFor(i), "processed");
+  const fastForward = (previous: number, stub: number) =>
+    program.methods.testFastForward(new BN(previous), new BN(stub)).accounts({
+      payer: provider.wallet.publicKey, config: configPda, previous: m.windowPdaFor(previous), stub: m.windowPdaFor(stub),
+      systemProgram: SystemProgram.programId,
+    }).rpc();
+  /** A keeper we hold that's on duty for window `i`, if any. */
+  async function onDutyKeeper(i: number): Promise<Keypair | undefined> {
+    const w = await windowOf(i);
+    const duty = (w.rotationDrawn ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen)) as PublicKey[];
+    return pauseSquad.find((k) => duty.some((p) => p.equals(k.publicKey)));
+  }
+  /** Opens window `i`: by a keeper on duty from the previous window, else via the 8-second fallback. */
+  async function openNext(i: number) {
+    const k = await onDutyKeeper(i - 1);
+    if (!k) await waitForChainTime(conn, (await fetchConfig()).nextWindowEarliestAt.toNumber() + 9);
+    await m.openWindow(k ?? keepers[1], i);
+  }
+  /** Closes window `i` once its time is up: by a keeper on duty, else via the fallback. */
+  async function closeWhenDue(i: number) {
+    const w = await windowOf(i);
+    const k = await onDutyKeeper(i);
+    await waitForChainTime(conn, w.closesAt.toNumber() + (k ? 1 : 9));
+    await m.closeWindow(k ?? keepers[1], i);
+  }
+  const mintAuthorityGone = async () => (await conn.getAccountInfo(m.taoMint, "processed"))!.data.readUInt32LE(0) === 0;
+
+  it("the end of Genesis: the 5,288th window closes into a meditation, the Eternal Journey begins, and once it settles TAO minting ends for good", async () => {
+    // Window 3 (open since the rotation test) closes; windows 2 and 3 had no confirmed
+    // attempts, so each settles at finalize.
+    await closeWhenDue(3);
+    for (const i of [2, 3]) assert.equal((await windowOf(i)).participants, 0);
+    await waitForChainTime(conn, (await windowOf(3)).closedAt.toNumber() + 23);
+    await m.finalizeWindow(keepers[1], 2);
+    await m.finalizeWindow(keepers[1], 3);
+    let c = await fetchConfig();
+    assert.equal(c.windowsSettled, c.nextWindowIndex.toNumber());
+
+    // Skip to the very last character (index 5,287), leaving that window to run for real.
+    await fastForward(3, 5286);
+    c = await fetchConfig();
+    assert.equal(c.nextWindowIndex.toNumber(), 5287);
+    assert.equal(c.charactersRevealed, 5287);
+    await openNext(5287);
+    const last = await windowOf(5287);
+    assert.equal(last.targetCharacterIndex, 5287);
+    assert.equal(last.chapter, 81);
+    assert.isFalse(last.ceremonial);
+    assert.equal(last.blessingSlots, 1, "chapter 81: one blessing slot per window");
+
+    await closeWhenDue(5287);
+    c = await fetchConfig();
+    assert.property(c.phase, "eternalJourney");
+    assert.equal(c.charactersRevealed, 5288);
+    const closed = await windowOf(5287);
+    assert.equal(c.nextWindowEarliestAt.toNumber(), closed.closedAt.toNumber() + 30, "the last chapter ends with a meditation too (30 s in test builds)");
+    const t = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.isAbove(t.eternalJourneyAt.toNumber(), 0, "the treasury was told");
+    // Meditating: the first ceremonial window can't open yet.
+    await expectAnchorError(() => m.openWindow(keepers[1], 5288), "NextWindowNotYetDue");
+
+    // Settling the last Genesis window mints its reward (nobody mined: all to the
+    // treasury) - then the mint authority is destroyed.
+    assert.isFalse(await mintAuthorityGone());
+    const supply0 = BigInt((await conn.getTokenSupply(m.taoMint, "processed")).value.amount);
+    await waitForChainTime(conn, closed.closedAt.toNumber() + 23);
+    await m.finalizeWindow(keepers[1], 5287);
+    const base = BigInt(100_000_000) * BigInt(1_000_000_000) / BigInt(5288);
+    const remainder = BigInt(100_000_000) * BigInt(1_000_000_000) % BigInt(5288);
+    assert.equal(BigInt((await conn.getTokenSupply(m.taoMint, "processed")).value.amount) - supply0, base + remainder, "the final character's reward, remainder included");
+    assert.isTrue(await mintAuthorityGone(), "no TAO can ever be minted again");
+    assert.equal((await fetchConfig()).genesisWindowsSettled, 5288);
+
+    // Blessing and acceleration ended with Genesis (YYYY).
+    const late = Keypair.generate();
+    await fundAll([late], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => bless(late, 5287), "BlessingEnded");
+    await expectAnchorError(() => program.methods.accelerate().accounts({
+      wallet: wallet.publicKey, config: configPda, blessingRecord: blessingPdaFor(wallet.publicKey),
+      pendingSol: m.vaultPda, systemProgram: SystemProgram.programId,
+    }).signers([wallet]).rpc(), "AccelerationEnded");
+  });
+
+  it("the Eternal Journey: windows cycle the text from character 1 again, ceremonially - nothing minted, nobody blessed - and each chapter's end is reported to the treasury", async () => {
+    // Skip to the last character of chapter 1, second time round (index 58).
+    await fastForward(5287, 5345);
+    await openNext(5346);
+    const w = await windowOf(5346);
+    assert.equal(w.targetCharacterIndex, 58, "the text cycles: window 5,346 mines character 59 again");
+    assert.equal(w.chapter, 1);
+    assert.isTrue(w.ceremonial);
+    assert.equal(w.blessingSlots, 0);
+    const late = Keypair.generate();
+    await fundAll([late], LAMPORTS_PER_SOL);
+    await expectAnchorError(() => bless(late, 5346), "BlessingEnded");
+
+    await closeWhenDue(5346);
+    const c = await fetchConfig();
+    assert.equal(c.charactersRevealed, 5288, "already fully revealed; not counted again");
+    assert.equal((await treasuryProgram.account.treasury.fetch(treasuryState, "processed")).chaptersEnded, 1, "chapter 1's end reported (a burn is due - step 4e-ii)");
+    const closed = await windowOf(5346);
+    assert.equal(c.nextWindowEarliestAt.toNumber(), closed.closedAt.toNumber() + 30, "meditation between chapters, as in Genesis");
+
+    const supply = (await conn.getTokenSupply(m.taoMint, "processed")).value.amount;
+    await waitForChainTime(conn, closed.closedAt.toNumber() + 23);
+    await m.finalizeWindow(keepers[1], 5346);
+    const settled = await windowOf(5346);
+    assert.property(settled.status, "settled");
+    assert.equal(settled.rewardTotal.toString(), "0", "ceremonial: no reward");
+    assert.equal((await conn.getTokenSupply(m.taoMint, "processed")).value.amount, supply);
+  });
+
+  it("chapter burns (4e-ii): the treasury's TAO is routed half to the burn vault and half to the pools; each chapter end burns the vault", async () => {
+    const burnVault = PublicKey.findProgramAddressSync([Buffer.from("burn_vault")], treasuryProgram.programId)[0];
+    await treasuryProgram.methods.initializeBurnVault().accounts({
+      payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority, taoMint: m.taoMint,
+      burnVault, tokenProgram: TOKEN_PROGRAM, systemProgram: SystemProgram.programId,
+    }).rpc();
+    const t0 = await fetchTreasury();
+    const route = () => treasuryProgram.methods.routeEternalTao().accounts({
+      treasury: treasuryState, authority: treasuryAuthority, waitingRoom: t0.taoAccount, burnVault, taoMint: m.taoMint, tokenProgram: TOKEN_PROGRAM,
+    }).rpc();
+    const burnChapter = () => treasuryProgram.methods.burnChapter().accounts({
+      treasury: treasuryState, authority: treasuryAuthority, burnVault, waitingRoom: t0.taoAccount, taoMint: m.taoMint, tokenProgram: TOKEN_PROGRAM,
+    }).rpc();
+
+    // The waiting room holds TAO the treasury received (the last Genesis window's
+    // reward went there): half to the burn vault, half earmarked for the pools.
+    const w = await tokenAmount(t0.taoAccount);
+    assert.isTrue(w > BigInt(0));
+    await route();
+    const half = w / BigInt(2);
+    assert.equal(await tokenAmount(burnVault), half);
+    let t = await fetchTreasury();
+    assert.equal(BigInt(t.ejTaoForPools.toString()), w - half);
+    await expectAnchorError(route, "NothingToRoute");
+
+    // Pairing takes only the earmarked half - never the burn vault. (Its 5% price
+    // guard may refuse here: the pools' price moved in the pools tests since the
+    // treasury last paired, and the time-weighted average lags. Either way the
+    // vault is untouched; `pairable_tao` is unit-tested.)
+    try {
+      await m.pairLiquidity();
+      t = await fetchTreasury();
+      const leftover = await tokenAmount(t0.taoAccount);
+      assert.equal(BigInt(t.ejTaoForPools.toString()), leftover, "only pairing dust stays earmarked");
+      assert.isTrue(leftover * BigInt(1_000_000) < w, "the earmarked half went into the pools");
+    } catch (e: any) {
+      assert.include(String(e), "PriceDeviates", `unexpected: ${String(e)}`);
+      console.log("      (pairing refused by the 5% price guard on this run - vault check still applies)");
+    }
+    assert.equal(await tokenAmount(burnVault), half, "the burn vault is never paired");
+
+    // Chapter 1's end (reported in the previous test) allows one burn: the whole vault.
+    const supply = await taoSupply();
+    await burnChapter();
+    assert.equal(await taoSupply(), supply - half, "burned for good");
+    assert.equal(await tokenAmount(burnVault), BigInt(0));
+    t = await fetchTreasury();
+    assert.equal(t.chaptersBurned, 1);
+    assert.equal(BigInt(t.taoBurnedChapters.toString()), half);
+    await expectAnchorError(burnChapter, "NoChapterToBurn");
+  });
+
   // --- Step 4d-iii-b: code changes - upgrades, the emergency lane, the freeze ----------
 
   const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
@@ -714,40 +889,19 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     await expectAnchorError(windDownExpiredPause, "WoundDown");
   });
 
-  it("after the wind-down: the open window still closes and settles, no new one opens; then TAO minting ends for good", async () => {
-    await expectAnchorError(retireMint, "WindowsNotSettled");
+  it("after the wind-down: no new window opens, and minting has already ended (with Genesis)", async () => {
+    // Minting ended when the last Genesis window settled (4e-i); a wind-down during
+    // Genesis would end it here instead (retire_mint_authority - condition unit-tested).
+    await expectAnchorError(retireMint, "MintAlreadyRetired");
     // The treasury heard about it: its 7-day LP withdrawal period is running (30 s in
     // test builds), so the terminal state can't start yet.
     const tr = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     assert.equal(tr.woundDownAt.toNumber(), (await fetchConfig()).woundDownAt.toNumber());
     await expectAnchorError(() => withdrawLp(NATIVE_MINT), "NotTerminal");
-
-    // Window 3 closes: by a keeper on duty if we hold one, else via the liveness
-    // fallback (8 s past its close time in test builds).
-    const w3 = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
-    const onDuty = (w3.rotation as PublicKey[]).slice(0, w3.rotationLen);
-    const mine = pauseSquad.find((k) => onDuty.some((p) => p.equals(k.publicKey)));
-    await waitForChainTime(conn, w3.closesAt.toNumber() + (mine ? 1 : 9));
-    await m.closeWindow(mine ?? keepers[1], 3);
-    await expectAnchorError(() => m.openWindow(mine ?? keepers[1], 4), "WoundDown");
-
-    // Windows 2 and 3 had no confirmed attempts, so each settles at finalize.
-    for (const i of [2, 3]) assert.equal((await program.account.miningWindow.fetch(m.windowPdaFor(i), "processed")).participants, 0);
-    const closed = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
-    await waitForChainTime(conn, closed.closedAt.toNumber() + 23);
-    await m.finalizeWindow(keepers[1], 2);
-    await expectAnchorError(retireMint, "WindowsNotSettled");
-    await m.finalizeWindow(keepers[1], 3);
     const c = await fetchConfig();
-    assert.equal(c.windowsSettled, c.nextWindowIndex.toNumber());
-
-    // Minting ends: the mint authority is gone, the supply is fixed.
-    const supply = (await conn.getTokenSupply(m.taoMint, "processed")).value.amount;
-    await retireMint();
-    const mint = await conn.getAccountInfo(m.taoMint, "processed");
-    assert.equal(mint!.data.readUInt32LE(0), 0, "no mint authority (COption::None)");
-    assert.equal((await conn.getTokenSupply(m.taoMint, "processed")).value.amount, supply);
-    await expectAnchorError(retireMint, "MintAlreadyRetired");
+    assert.equal(c.windowsSettled, c.nextWindowIndex.toNumber(), "every window settled");
+    await waitForChainTime(conn, c.nextWindowEarliestAt.toNumber() + 9);
+    await expectAnchorError(() => m.openWindow(keepers[1], c.nextWindowIndex.toNumber()), "WoundDown");
   });
 
   // --- Step 4d-ii-b: the terminal state and burn-to-claim -------------------------------

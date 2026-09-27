@@ -660,6 +660,59 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - `quorum_for` adds the 100-voter minimum (`MIN_CODE_CHANGE_VOTERS`) for normal upgrades and the freeze.
 - **Tests:** unit tests cover all three rules at production values. The integration test shows that after the wind-down, a setting change is still refused as `WoundDown`, while an upgrade or freeze proposal gets past that check and is refused only because the programs were frozen earlier in the suite.
 
+
+### 1.22 The Eternal Journey (step 4e)
+
+**4e split (Claude, 2026-09-27):** **4e-i** mining side (the switch, ceremonial windows, blessing's end, notices to the treasury); **4e-ii** treasury side (the 50/50 split, the burn vault, chapter burns, the 10M floor).
+
+**Step 4e decisions (dev, 2026-09-27 — all as recommended):**
+- **WWWW. What burns:** the TAO the protocol receives from its fee share. At each chapter's end, 50% of it burns and 50% goes back into the pools (VVVV). Trading fees paid in TAO that stay in the pools belong to every LP and aren't the protocol's to burn.
+- **XXXX. Ceremonial mining:** windows keep opening and closing, cycling the text from character 1 again, with the 12-hour meditations between chapters. Facts are still reported and outcomes still resolved and recorded, but nothing is minted or paid and there's no reward (so the lottery pays nothing).
+- **YYYY. Blessing ends with Genesis:** the blessed set is fixed forever. Blessed wallets keep their votes. No new blessings, and no accelerations.
+- **ZZZZ. The chapter burn is a crank,** open to anyone once a chapter's last window has closed. It burns only down to the 10M floor; the rest goes back into the pools.
+- **AAAAA. The switch is automatic** when window 5,288 closes. From then on the treasury's TAO goes to the burn vault instead of being paired.
+- Operators keep earning from AMM fees exactly as in Genesis.
+
+**Implemented (step 4e-i, 2026-09-27):**
+- **The switch:** closing the 5,288th window sets the phase to the Eternal Journey and records `eternal_journey_at`. It also starts a meditation: every chapter end, including chapter 81's, now has one, and `next_window_earliest_at` no longer returns "Genesis over".
+- **Ceremonial windows:**
+  - `open_window` works in both phases. Window *i* mines character *i* mod 5,288 (`window_target`).
+  - An Eternal Journey window is marked `ceremonial`, opens no blessing slots, doesn't count as a new reveal, and finalizes with a reward of 0.
+- **Blessing and acceleration** refuse in the Eternal Journey (`BlessingEnded`, `AccelerationEnded`).
+- **Minting ends** when every *Genesis* window has settled. A new `genesis_windows_settled` counter drives this; `windows_settled` keeps counting ceremonial windows. *A bug this would otherwise have caused:* if the first ceremonial window had settled before the last Genesis window, the old counter would have destroyed the mint authority while that Genesis window still had rewards to mint.
+- **Notices to the treasury** (`close_window` now takes the treasury accounts): `record_eternal_journey` once, and `record_chapter_end` at each ceremonial chapter end. Each chapter end will allow one burn (4e-ii).
+- **`test_fast_forward` (Claude's call, flagged to the dev):** reaching character 5,288 for real would take 5,288 test windows (days). This test-only instruction jumps the counter forward by writing one settled stub window carrying the previous window's keepers.
+  - It **always fails in a production build** (`TestOnly`). The `test-timing` build that allows it must never be deployed, and the genesis record states publicly which kind of build is live.
+  - In Genesis it stops at least one window short of the end, so the real switch is what's tested.
+- **Tests** (the Eternal Journey block in `tests/tao-voting.ts`):
+  - Fast-forward to the last character, which runs for real: chapter 81, one blessing slot.
+  - Its close switches to the Eternal Journey with a meditation and tells the treasury.
+  - Settling it mints exactly the final character's reward (the 8-unit remainder included) and then destroys the mint authority.
+  - Blessing and acceleration are refused.
+  - Fast-forward to character 59 of chapter 1, second time round: the window is ceremonial with no blessing slots. Its close reports chapter 1's end and starts a meditation. It settles with a reward of 0 and the supply unchanged.
+  - The wind-down test now finds minting already ended (`MintAlreadyRetired`). Retiring the mint after a wind-down *during* Genesis is covered by its unit-tested condition and the same revoke helper this test exercises.
+- **Honest limit:** no facts are reported in the ceremonial windows here (the fast-forwarded windows' keepers are the rotation's, not reliably ones the test holds). Fact reporting and outcome resolution run the same, unchanged code as in Genesis; only the reward differs, and that is tested.
+
+**Implemented (step 4e-ii, 2026-09-27): the burns.**
+- **`initialize_burn_vault`** (once, anyone): the chapter burn vault, a TAO account (PDA `[b"burn_vault"]`) owned by the treasury's authority.
+- **`route_eternal_tao`** (anyone, Eternal Journey only, not after a wind-down):
+  - It takes the TAO that has reached the waiting room since the last routing (the treasury's share of the protocol's fees).
+  - Half goes to the burn vault, half is earmarked for the pools (`ej_tao_for_pools`).
+  - Once supply is at the 10M floor, all of it is earmarked.
+- **`pair_liquidity` in the Eternal Journey** pairs only the earmarked TAO (as in Genesis, with any pending SOL). So the burn half can never be paired by a crank that runs first.
+- **`burn_chapter`** (anyone, once per reported chapter end): burns the whole vault, but only down to exactly 10M supply. Anything it can't burn goes back to the waiting room, earmarked for the pools.
+- The floor constant lives in both programs and a unit test pins them equal. Burns stop after an ended wind-down begins (the terminal sweep burns all protocol TAO anyway).
+- `open_claims` now also requires the burn vault to be empty, and the terminal sweep burns it.
+- **Tests:**
+  - Routing puts exactly half in the vault, and a second routing finds nothing new.
+  - Pairing takes only the earmarked half (`pairable_tao`, unit-tested), and the vault is never touched.
+  - **Honest limit:** in the suite, pairing may be refused by the 5% price guard. The pools' price moved during the pools tests, long after the treasury's last pairing, and the time-weighted average lags. The test accepts either outcome and checks the vault both ways.
+  - **Observation for the dev (not a new bug; it's 4c's guard):** after a long gap with no pairing and a real price move, pairing waits until the average catches up. In production the gap is one window (3 hours), so this should be brief.
+  - The chapter burn removes exactly the vault from the supply, and a second burn waits for the next chapter end.
+  - Unit tests: the 50/50 split and the floor (a burn that would cross 10M stops at exactly 10M; repeated burns from 100M total exactly 90M).
+- **Claude's call:** the pools' half is paired by the existing `pair_liquidity` crank (with its 5% price guard), not zapped in by the routing crank. That keeps one pairing path and one manipulation guard.
+- **Claude's call — the floor in test builds is 1,000 TAO.** A local test chain mints only a few windows' rewards (about 100,000 TAO), far below 10M. With the real floor, no burn could ever happen in the integration tests; the first run showed exactly that, and the test was wrong, not the program. The production 10M floor is unit-tested, and the genesis record of a test build shows the test floor.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -738,7 +791,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.** **4d-iii-a done** (2026-09-26: the genesis record; §1.21). **4d-iii-b done** (2026-09-26: governance-held upgrade keys, upgrade proposals, the 12-month emergency lane, the freeze; §1.21). **Step 4d complete.** **4d-iv done** (2026-09-27: code changes allowed during a wind-down; 100-voter minimum for upgrades; §1.21).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.** **4d-iii-a done** (2026-09-26: the genesis record; §1.21). **4d-iii-b done** (2026-09-26: governance-held upgrade keys, upgrade proposals, the 12-month emergency lane, the freeze; §1.21). **Step 4d complete.** **4d-iv done** (2026-09-27: code changes allowed during a wind-down; 100-voter minimum for upgrades; §1.21). **4e-i done** (2026-09-27: the switch into the Eternal Journey, ceremonial windows cycling the text, blessing's end, chapter-end notices; §1.22). **4e-ii done** (2026-09-27: 50/50 routing, the burn vault, chapter burns, the 10M floor; §1.22). **Step 4 complete: all six programs are built.**
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes). *(dev, 2026-09-26: the daemons and the simulation bot run on the Athena tower, not a laptop — room for many randomized simulated users and long stress runs.)*
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code). *(dev, 2026-09-26: the old `tao-ui.jsx` is the layout reference; the look changes, in the spirit of the token design. The 81 interactive chapter pages (`tao_chapter_N.html`) go with the UI; chapters 1 and 2 were checked character-for-character against `data/chapters.json`, and all 81 get that check when added — an older package was built from a 5,205-character text.)*
 
@@ -791,6 +844,8 @@ Three-tier ladder:
 - [x] **4d-iii-a:** the genesis record (2026-09-26, §1.21).
 - [x] **4d-iii-b:** upgrade proposals (governance holds the keys; 2/3 + 10%; 2-day timelock), the 12-month emergency lane, and the freeze (2026-09-26, §1.21). **Step 4d complete.**
 - [x] **4d-iv:** TTTT (code changes during a wind-down) and UUUU (100-voter minimum), 2026-09-27, §1.21.
+- [x] **4e-i:** the Eternal Journey's mining side (2026-09-27, §1.22).
+- [x] **4e-ii:** the 50/50 split, the burn vault, chapter burns, the 10M floor (2026-09-27, §1.22). **Step 4 complete.**
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.

@@ -21,7 +21,7 @@ This file covers:
 
 1. **Split big steps into small pieces.** Step 4d ran as 4d-i-a, 4d-i-b, 4d-ii-a, 4d-ii-b, 4d-iii-a and 4d-iii-b. Build, test, deliver and push each piece before starting the next. (You may build the next piece on top of a delivered one while the dev tests it, but check `git fetch` before delivering it, and sync to the dev's commit.)
 2. **Before building a piece, lay out its design as lettered decisions**, each with a **"Recommended:"** option and a one-line reason. The dev replies "all recommended" or lists exceptions.
-   - The lettering continues across the project. Step 4 has used P through VVVV, so **the next new letter is WWWW**.
+   - The lettering continues across the project. Step 4 has used P through AAAAA, so **the next new letter is BBBBB**.
    - Flag every **spec contradiction** between docs, and every place a Solana or Anchor constraint forces a choice the dev didn't make. Say it in plain words ("bends decision E") and offer the alternative.
    - Flag your own **judgment calls** and record them in `ARCHITECTURE.md` as "Claude's call".
    - When the dev's answer is ambiguous, ask one short clarifying question with options before building. This happened with HHH, where the dev picked (c): pay operators in proportion to the periods they were present.
@@ -67,9 +67,9 @@ Take the commit trailer lines from the new session's system reminder. Don't copy
 
 ## 2. Where things stand (repo `sehnsucht-pixel/tao-protocol`)
 
-**Head:** 4d-iii-a, 4d-iii-b and the delivered **4d-iv patch** (`step4d-iv-winddown-upgrades.patch`, which also carries the latest version of this file). Check `git log -1` on sync; if 4d-iv isn't in yet, ask before building on it.
+**Head:** through 4e-i on GitHub, plus the delivered **4e-ii patch** (`step4e-ii-chapter-burns.patch`, which also carries the latest version of this file). Check `git log -1` on sync; if 4e-ii isn't in yet, ask before building on it. **Step 4 is complete: all six programs are built.**
 
-**Tests after 4d-iv:** unit `16, 16, 2, 7, 39, 21` (amm, governance, indexer, keeper, mining, treasury); integration **44 passing** in about **12 minutes**.
+**Tests after 4e-ii:** unit `16, 16, 2, 7, 40, 25` (amm, governance, indexer, keeper, mining, treasury); integration **47 passing** in about **16 minutes**.
 
 **Step 4d in brief (details in §1.18–§1.21):**
 - **Governance (§1.18):** blessed wallets propose one bounded setting change with a 2 SOL bond; time-weighted votes (1–4 by blessing age, +1 if mined in 30 days); 5% quorum, simple majority; 2-day timelock; a crank applies it through the owning program's governed setter.
@@ -77,10 +77,10 @@ Take the commit trailer lines from the new session's system reminder. Don't copy
 - **Terminal state (§1.20):** 7 days after a wind-down, the protocol's LP comes out, the treasury is swept (SOL → pending SOL, USDC → USDC reserve, protocol TAO burned), claims open, and `burn_to_claim` pays amount ÷ supply of each vault in kind.
 - **Upgrades (§1.21):** a genesis record of the fixed economics and the text's SHA-256; governance holds every upgrade key; upgrades pin a governance-owned buffer and need 2/3 + 10%; a 12-month emergency lane (only while paused; 2-day vote + 1-day timelock); a freeze removes all keys for good.
 
-**Decided 2026-09-27 (TTTT–VVVV, all as recommended; built in 4d-iv except VVVV):** code changes stay possible during a wind-down; normal upgrades and the freeze need at least 100 voters (the emergency lane is exempt); the Eternal Journey burns **50%** of TAO fees at each chapter's end, 50% back to liquidity. **The next new letter is WWWW.**
+**Decided 2026-09-27 (TTTT–VVVV, all as recommended; built in 4d-iv except VVVV):** code changes stay possible during a wind-down; normal upgrades and the freeze need at least 100 voters (the emergency lane is exempt); the Eternal Journey burns **50%** of TAO fees at each chapter's end, 50% back to liquidity. 4e's decisions WWWW–AAAAA are in §1.22. **The next new letter is BBBBB.**
 
 **Next build steps:**
-1. **4e — the Eternal Journey** (§1.8, §1.14 RR a, YY): after character 5,288, mining becomes ceremonial (characters cycle, no minting); the treasury's TAO goes to a chapter burn vault instead of pairing; burns at each chapter's end, down to the 10M floor (`BURN_FLOOR_UNITS` already exists in `tao-mining` constants and the genesis record).
+1. **Step 4 is done** (4e built as §1.22). A good next session starts step 5.
 2. **Step 5 — daemons and the simulation bot**, on the dev's **Athena** tower (Ubuntu 24.04, Ryzen 7 7700X, 64 GB, dual RTX 3090s, 6 TB): keepers/indexers that watch the chain, submit facts, heartbeat and crank everything; plus keeper software that **auto-signals a pause on impossible states**. The 3090s could give simulated users individual behaviour via a local model (optional).
 3. **Step 6 — UI:** the old `tao-ui.jsx` is the layout reference only; the look changes, in the spirit of the dev's token design. The **81 chapter pages** (`tao_chapter_N.html`, self-contained, generated by Claude in 2025 from the dev's design) go with the UI. Chapters 1–2 were verified character-for-character against `data/chapters.json`; check all 81 when the dev uploads them (an older package was built from a 5,205-character text). The character mapping is already in the repo.
 4. **Before mainnet:** a long devnet run with production timing on Athena; mainnet-fork tests of Jupiter and Pyth (confirm the Pyth account's owner); an outside audit (recommended); the launch checklist in §7 (hand upgrade keys to governance's PDA; generous `--max-len`).
@@ -97,8 +97,8 @@ Everything in the previous handoff's §3 still applies, with these changes:
   AUTH=$(solana-keygen pubkey ~/.config/solana/id.json)
   ... --upgradeable-program $id target/deploy/$p.so $AUTH
   ```
-  On the dev's machine, `anchor test` already deploys upgradeable programs with the wallet as authority.
-- **The suite takes about 12 minutes**, longer than the Bash tool's 10-minute limit. Always run it in the background (`nohup ... &`) and poll the log in separate calls. The log stays empty until the end (grep buffers it).
+  On the dev's machine, `anchor test` does the same because `Anchor.toml` sets `upgradeable = true` under `[test]`. Without that line, Anchor loads the programs with `--bpf-program`, and the code-change test fails with "Incorrect upgrade authority provided" (found 2026-09-27 on the dev's machine; the sandbox script had hidden it).
+- **The suite takes about 16 minutes**, longer than the Bash tool's 10-minute limit. Always run it in the background (`nohup ... &`) and poll the log in separate calls. The log stays empty until the end (grep buffers it).
 - **Never edit `tests/` or rebuild while a run is going:** a later run in a chain picks up the half-edited files. This happened once in 4d-iii-a; that run didn't count.
 - **Never run `cargo fmt`:** the repo isn't rustfmt-formatted, and it rewrites whole files into a noisy diff.
 - **`pkill -f` self-kill:** never put a `pkill -f <pattern>` in a command whose own text contains the pattern. That includes chained `bash -c "..."` strings. Use a script file and `pgrep`/`kill` by pid.

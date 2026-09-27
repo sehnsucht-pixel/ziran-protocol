@@ -41,6 +41,7 @@ pub mod payouts;
 pub mod pyth;
 pub mod stake;
 pub mod terminal;
+pub mod eternal;
 
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
@@ -70,6 +71,8 @@ pub const USDC_QUEUE_SOL_SEED: &[u8] = b"usdc_queue_sol";
 pub const USDC_QUEUE_TAO_SEED: &[u8] = b"usdc_queue_tao";
 pub const USDC_QUEUE_USDC_SEED: &[u8] = b"usdc_queue_usdc";
 pub const KEEPER_POOL_SEED: &[u8] = b"keeper_pool";
+/// The Eternal Journey's chapter burn vault (TAO; step 4e-ii).
+pub const BURN_VAULT_SEED: &[u8] = b"burn_vault";
 pub const INDEXER_POOL_SEED: &[u8] = b"indexer_pool";
 /// tao-mining's seed for the treasury's TAO waiting room.
 pub const TREASURY_TAO_SEED: &[u8] = b"treasury_tao";
@@ -174,6 +177,102 @@ pub mod tao_treasury {
         Ok(())
     }
 
+    /// One-time, permissionless (step 4e-ii): creates the chapter burn vault (TAO,
+    /// owned by the treasury's authority).
+    pub fn initialize_burn_vault(ctx: Context<InitializeBurnVault>) -> Result<()> {
+        ctx.accounts.treasury.burn_vault = ctx.accounts.burn_vault.key();
+        Ok(())
+    }
+
+    /// Permissionless, Eternal Journey only (step 4e-ii, WWWW/VVVV): routes the TAO
+    /// that has reached the waiting room since the last routing - the treasury's share
+    /// of the protocol's fees - half into the burn vault, half earmarked for the pools
+    /// (`pair_liquidity` pairs it). Once supply is at the 10M floor, all of it goes to
+    /// the pools.
+    pub fn route_eternal_tao(ctx: Context<RouteEternalTao>) -> Result<()> {
+        let a = &ctx.accounts;
+        require!(a.treasury.eternal_journey_at != 0, TreasuryError::NotEternalJourney);
+        require!(a.treasury.wound_down_at == 0, TreasuryError::TerminalState);
+        let new_tao = a.waiting_room.amount.saturating_sub(a.treasury.ej_tao_for_pools);
+        require!(new_tao > 0, TreasuryError::NothingToRoute);
+        let (to_burn, to_pools) = eternal::split_route(new_tao, a.tao_mint.supply, eternal::BURN_FLOOR_UNITS);
+        if to_burn > 0 {
+            let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+            token::transfer(
+                CpiContext::new_with_signer(
+                    a.token_program.to_account_info(),
+                    Transfer { from: a.waiting_room.to_account_info(), to: a.burn_vault.to_account_info(), authority: a.authority.to_account_info() },
+                    &[auth_seeds],
+                ),
+                to_burn,
+            )?;
+        }
+        let t = &mut ctx.accounts.treasury;
+        t.ej_tao_for_pools = t.ej_tao_for_pools.checked_add(to_pools).ok_or(TreasuryError::Overflow)?;
+        t.tao_to_burn_vault = t.tao_to_burn_vault.checked_add(to_burn).ok_or(TreasuryError::Overflow)?;
+        msg!("Routed {} TAO units: {} to the burn vault, {} for the pools", new_tao, to_burn, to_pools);
+        Ok(())
+    }
+
+    /// Permissionless, once per Eternal Journey chapter end (step 4e-ii, ZZZZ): burns
+    /// the whole burn vault - but never below the 10M floor; anything it can't burn is
+    /// earmarked for the pools instead.
+    pub fn burn_chapter(ctx: Context<BurnChapter>) -> Result<()> {
+        let a = &ctx.accounts;
+        require!(a.treasury.wound_down_at == 0, TreasuryError::TerminalState);
+        require!(a.treasury.chapters_ended > a.treasury.chapters_burned, TreasuryError::NoChapterToBurn);
+        let (burn, excess) = eternal::burnable(a.burn_vault.amount, a.tao_mint.supply, eternal::BURN_FLOOR_UNITS);
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        if burn > 0 {
+            token::burn(
+                CpiContext::new_with_signer(
+                    a.token_program.to_account_info(),
+                    Burn { mint: a.tao_mint.to_account_info(), from: a.burn_vault.to_account_info(), authority: a.authority.to_account_info() },
+                    &[auth_seeds],
+                ),
+                burn,
+            )?;
+        }
+        if excess > 0 {
+            token::transfer(
+                CpiContext::new_with_signer(
+                    a.token_program.to_account_info(),
+                    Transfer { from: a.burn_vault.to_account_info(), to: a.waiting_room.to_account_info(), authority: a.authority.to_account_info() },
+                    &[auth_seeds],
+                ),
+                excess,
+            )?;
+        }
+        let t = &mut ctx.accounts.treasury;
+        t.chapters_burned = t.chapters_burned.checked_add(1).ok_or(TreasuryError::Overflow)?;
+        t.tao_burned_chapters = t.tao_burned_chapters.checked_add(burn).ok_or(TreasuryError::Overflow)?;
+        t.ej_tao_for_pools = t.ej_tao_for_pools.checked_add(excess).ok_or(TreasuryError::Overflow)?;
+        emit!(ChapterBurned { chapter_end: t.chapters_burned, burned: burn, returned_to_pools: excess });
+        msg!("Chapter burn {}: burned {} TAO units, {} back to the pools", t.chapters_burned, burn, excess);
+        Ok(())
+    }
+
+    /// Only tao-mining's notifier PDA (step 4e-i): the 5,288th character has been
+    /// revealed and the Eternal Journey has begun. From here the treasury's TAO goes
+    /// to the chapter burn vault instead of being paired (AAAAA; built in 4e-ii).
+    pub fn record_eternal_journey(ctx: Context<RecordSettlement>) -> Result<()> {
+        let t = &mut ctx.accounts.treasury;
+        if t.eternal_journey_at == 0 {
+            t.eternal_journey_at = Clock::get()?.unix_timestamp;
+            msg!("Eternal Journey recorded");
+        }
+        Ok(())
+    }
+
+    /// Only tao-mining's notifier PDA (step 4e-i): an Eternal Journey chapter has
+    /// ended. Each one allows one chapter burn (ZZZZ; built in 4e-ii).
+    pub fn record_chapter_end(ctx: Context<RecordSettlement>) -> Result<()> {
+        let t = &mut ctx.accounts.treasury;
+        t.chapters_ended = t.chapters_ended.checked_add(1).ok_or(TreasuryError::Overflow)?;
+        msg!("Eternal Journey chapter end {} recorded", t.chapters_ended);
+        Ok(())
+    }
+
     /// Terminal state, step 1 (permissionless, IIII): takes ALL of the protocol's LP
     /// out of one pool - TAO into the waiting room (to be burned), SOL or USDC into
     /// the matching reserve.
@@ -274,7 +373,7 @@ pub mod tao_treasury {
         for info in [
             &a.waiting_room, &a.usdc_queue_tao, &a.keeper_pool_tao, &a.indexer_pool_tao,
             &a.sol_reserve, &a.pairing_sol, &a.usdc_queue_sol, &a.keeper_pool_sol, &a.indexer_pool_sol,
-            &a.usdc_queue_usdc, &a.keeper_pool_usdc, &a.indexer_pool_usdc,
+            &a.usdc_queue_usdc, &a.keeper_pool_usdc, &a.indexer_pool_usdc, &a.burn_vault,
         ] {
             let empty = info.lamports() == 0 || terminal::raw_token_amount(&info.try_borrow_data()?) == 0;
             require!(empty, TreasuryError::NotAllSwept);
@@ -382,8 +481,12 @@ pub mod tao_treasury {
             token::sync_native(CpiContext::new(a.token_program.to_account_info(), SyncNative { account: to.to_account_info() }))?;
         }
 
-        // 2. Waiting-room TAO: 40% into the USDC queue, 60% paired now.
-        let tao_total = a.waiting_room.amount;
+        // 2. Waiting-room TAO: 40% into the USDC queue, 60% paired now. In the Eternal
+        //    Journey only the TAO earmarked for the pools is paired; the rest waits to be
+        //    routed (half of it to the burn vault) by `route_eternal_tao` (4e-ii).
+        let eternal = a.treasury.eternal_journey_at != 0;
+        let tao_total = eternal::pairable_tao(a.waiting_room.amount, a.treasury.ej_tao_for_pools, eternal);
+        let waiting_before_deposit = a.waiting_room.amount - (tao_total - tao_total * SOL_POOL_SHARE_PCT / 100);
         let tao_now = tao_total * SOL_POOL_SHARE_PCT / 100;
         let tao_queue = tao_total - tao_now;
         if tao_queue > 0 {
@@ -429,20 +532,24 @@ pub mod tao_treasury {
         ctx.accounts.pairing_sol.reload()?;
         ctx.accounts.waiting_room.reload()?;
         let (open, cum, last) = (ctx.accounts.sol_pool.open, ctx.accounts.sol_pool.price_cumulative_q64, ctx.accounts.sol_pool.last_update);
-        let (sol_left, tao_left) = (ctx.accounts.pairing_sol.amount, ctx.accounts.waiting_room.amount);
+        let (sol_left, waiting_after) = (ctx.accounts.pairing_sol.amount, ctx.accounts.waiting_room.amount);
+        let tao_used = waiting_before_deposit - waiting_after;
         let t = &mut ctx.accounts.treasury;
+        if eternal {
+            t.ej_tao_for_pools = t.ej_tao_for_pools.saturating_sub(tao_queue + tao_used);
+        }
         if open && last == now {
             t.observed_cumulative = cum;
             t.observed_at = now;
         }
         t.sol_paired = t.sol_paired.saturating_add(sol_in - sol_left);
-        t.tao_paired = t.tao_paired.saturating_add(tao_now - (tao_left.min(tao_now)));
+        t.tao_paired = t.tao_paired.saturating_add(tao_used);
         t.sol_queued_for_usdc = t.sol_queued_for_usdc.saturating_add(sol_queue);
         t.tao_queued_for_usdc = t.tao_queued_for_usdc.saturating_add(tao_queue);
         msg!(
             "Paired {} lamports + {} TAO units into TAO/SOL; queued {} lamports + {} TAO units for TAO/USDC",
             sol_in - sol_left,
-            tao_now - tao_left.min(tao_now),
+            tao_used,
             sol_queue,
             tao_queue
         );
@@ -971,6 +1078,24 @@ pub struct Treasury {
     pub tao_burned_by_claims: u64,
     pub sol_claimed: u64,
     pub usdc_claimed: u64,
+    /// The Eternal Journey (step 4e-i): when it began (0 = still Genesis), and how many
+    /// of its chapters have ended (each allows one chapter burn, 4e-ii).
+    pub eternal_journey_at: i64,
+    pub chapters_ended: u32,
+    /// Chapter burns (step 4e-ii): the vault, how many chapter ends have been burned,
+    /// TAO earmarked for the pools (paired by `pair_liquidity`), and public totals.
+    pub burn_vault: Pubkey,
+    pub chapters_burned: u32,
+    pub ej_tao_for_pools: u64,
+    pub tao_to_burn_vault: u64,
+    pub tao_burned_chapters: u64,
+}
+
+#[event]
+pub struct ChapterBurned {
+    pub chapter_end: u32,
+    pub burned: u64,
+    pub returned_to_pools: u64,
 }
 
 #[event]
@@ -1305,6 +1430,55 @@ pub struct ClosePayoutDay<'info> {
 }
 
 #[derive(Accounts)]
+pub struct InitializeBurnVault<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    #[account(init, payer = payer, seeds = [BURN_VAULT_SEED], bump, token::mint = tao_mint, token::authority = authority)]
+    pub burn_vault: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RouteEternalTao<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, address = treasury.tao_account)]
+    pub waiting_room: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = treasury.burn_vault)]
+    pub burn_vault: Box<Account<'info, TokenAccount>>,
+    #[account(address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct BurnChapter<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, address = treasury.burn_vault)]
+    pub burn_vault: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = treasury.tao_account)]
+    pub waiting_room: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
 pub struct WithdrawProtocolLp<'info> {
     #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
     pub treasury: Box<Account<'info, Treasury>>,
@@ -1404,6 +1578,11 @@ pub struct OpenClaims<'info> {
     /// CHECK: address-checked; must be empty.
     #[account(seeds = [INDEXER_POOL_SEED, treasury.usdc_mint.as_ref()], bump)]
     pub indexer_pool_usdc: UncheckedAccount<'info>,
+    /// The chapter burn vault (4e-ii) - or, if it was never created, any empty
+    /// account at the default address (the system program).
+    /// CHECK: address-checked; must be empty.
+    #[account(address = treasury.burn_vault)]
+    pub burn_vault: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -1498,6 +1677,12 @@ pub enum TreasuryError {
     NothingToClaim,
     #[msg("Not a SOL, USDC or TAO account")]
     UnknownMint,
+    #[msg("Only in the Eternal Journey")]
+    NotEternalJourney,
+    #[msg("No new TAO to route")]
+    NothingToRoute,
+    #[msg("No chapter has ended since the last burn")]
+    NoChapterToBurn,
     #[msg("Value is outside the setting's fixed bounds")]
     GovernedParamOutOfBounds,
     #[msg("No window has settled since the last pairing")]

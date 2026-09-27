@@ -71,7 +71,8 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
         MiningError::FinalizeNotYetDue
     );
 
-    let reward = reward_for_character(window.target_character_index);
+    // Ceremonial (Eternal Journey) windows mint and pay nothing (XXXX).
+    let reward = if window.ceremonial { 0 } else { reward_for_character(window.target_character_index) };
     let non_winners = window
         .participants
         .checked_sub(window.hash_winners)
@@ -109,7 +110,10 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
             .windows_settled
             .checked_add(1)
             .ok_or(MiningError::Overflow)?;
-        if config.windows_settled == TOTAL_CHARACTERS {
+        if !window.ceremonial {
+            config.genesis_windows_settled = config.genesis_windows_settled.checked_add(1).ok_or(MiningError::Overflow)?;
+        }
+        if !window.ceremonial && config.genesis_windows_settled == TOTAL_CHARACTERS {
             revoke_mint_authority(
                 &accounts.token_program.to_account_info(),
                 &accounts.tao_mint.to_account_info(),

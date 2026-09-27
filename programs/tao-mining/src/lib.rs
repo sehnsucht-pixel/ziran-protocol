@@ -135,6 +135,12 @@ pub mod tao_mining {
         instructions::set_rotation_size_handler(ctx, size)
     }
 
+    /// TEST BUILDS ONLY: jump the window counter forward (step 4e-i). Always fails
+    /// in a production build.
+    pub fn test_fast_forward(ctx: Context<TestFastForward>, previous_index: u64, stub_index: u64) -> Result<()> {
+        instructions::test_fast_forward_handler(ctx, previous_index, stub_index)
+    }
+
     /// Only tao-governance: a passed wind-down vote begins the wind-down (step 4d-ii-a).
     pub fn wind_down_by_governance(ctx: Context<WindDownByGovernance>) -> Result<()> {
         instructions::wind_down_by_governance_handler(ctx)

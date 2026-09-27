@@ -4,7 +4,9 @@ use crate::constants::LIVENESS_FALLBACK_SECS;
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
-use crate::timing::next_window_earliest_at;
+use crate::timing::{chapter_position, next_window_earliest_at};
+use crate::token::{notify_treasury, TreasuryNotice, TREASURY_NOTIFIER_SEED};
+use crate::constants::TOTAL_CHARACTERS;
 
 /// Closes the open mining window once its 3 hours are up, revealing its character
 /// (ARCHITECTURE.md §1.8). Exactly one character is revealed per window, whether or
@@ -41,6 +43,16 @@ pub struct CloseWindow<'info> {
         bump = window.bump,
     )]
     pub window: Account<'info, MiningWindow>,
+
+    /// Eternal Journey notices to tao-treasury (step 4e-i): the journey's start, and
+    /// each of its chapter ends.
+    /// CHECK: tao-treasury's record; validated by tao-treasury.
+    #[account(mut)]
+    pub treasury: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs notices to tao-treasury.
+    #[account(seeds = [TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
 }
 
 pub fn close_window_handler(ctx: Context<CloseWindow>) -> Result<()> {
@@ -63,26 +75,41 @@ pub fn close_window_handler(ctx: Context<CloseWindow>) -> Result<()> {
     window.closed_at = clock.unix_timestamp;
 
     config.window_open = false;
-    config.characters_revealed = config
-        .characters_revealed
-        .checked_add(1)
-        .ok_or(MiningError::Overflow)?;
+    // In the Eternal Journey the text is already fully revealed; the ceremonial
+    // windows cycle it without counting it again.
+    if !window.ceremonial {
+        config.characters_revealed = config
+            .characters_revealed
+            .checked_add(1)
+            .ok_or(MiningError::Overflow)?;
+    }
 
-    match next_window_earliest_at(window.target_character_index, clock.unix_timestamp) {
-        Some(at) => {
-            config.next_window_earliest_at = at;
-            if at > clock.unix_timestamp {
-                msg!(
-                    "Chapter {} complete - meditation until {}",
-                    window.chapter,
-                    at
-                );
-            }
-        }
-        None => {
-            config.phase = ProtocolPhase::EternalJourney;
-            msg!("All 5,288 characters revealed - entering the Eternal Journey");
-        }
+    let at = next_window_earliest_at(window.target_character_index, clock.unix_timestamp)
+        .ok_or(MiningError::Overflow)?;
+    config.next_window_earliest_at = at;
+    if at > clock.unix_timestamp {
+        msg!("Chapter {} complete - meditation until {}", window.chapter, at);
+    }
+    let (_, chapter_end) = chapter_position(window.target_character_index).ok_or(MiningError::Overflow)?;
+    let notice = if !window.ceremonial && window.target_character_index + 1 == TOTAL_CHARACTERS {
+        // The 5,288th character: Genesis is complete (AAAAA).
+        config.phase = ProtocolPhase::EternalJourney;
+        config.eternal_journey_at = clock.unix_timestamp;
+        msg!("All 5,288 characters revealed - after the meditation, the Eternal Journey begins");
+        Some(TreasuryNotice::EternalJourney)
+    } else if window.ceremonial && chapter_end {
+        Some(TreasuryNotice::ChapterEnd)
+    } else {
+        None
+    };
+    if let Some(notice) = notice {
+        notify_treasury(
+            notice,
+            &ctx.accounts.treasury_program.to_account_info(),
+            &ctx.accounts.treasury.to_account_info(),
+            &ctx.accounts.treasury_notifier.to_account_info(),
+            ctx.bumps.treasury_notifier,
+        )?;
     }
 
     msg!(

@@ -25,6 +25,10 @@ test = "npx ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
 
 [test]
 startup_wait = 20000
+# Load the programs as upgradeable, with the wallet above as upgrade authority - the
+# governance tests hand those keys to governance's PDA, as at launch (step 4d-iii-b).
+# Without this, anchor test loads them with --bpf-program, whose upgrade key nobody holds.
+upgradeable = true
 
 # Local tests only: a stand-in for Pyth's SOL/USD price account at its real address
 # (see tests/fixtures/make-pyth-fixture.cjs). Step 4c-i-b.

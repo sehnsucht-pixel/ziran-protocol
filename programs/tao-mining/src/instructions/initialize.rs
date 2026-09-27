@@ -96,6 +96,8 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.wound_down_at = 0;
     config.wind_down_reason = 0;
     config.wind_down_signals = 0;
+    config.genesis_windows_settled = 0;
+    config.eternal_journey_at = 0;
 
     #[cfg(feature = "test-timing")]
     msg!("WARNING: test-timing build - short windows, NOT for deployment");

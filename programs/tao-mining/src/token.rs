@@ -73,6 +73,33 @@ pub fn revoke_mint_authority<'info>(
 /// PDA that signs settlement notices to tao-treasury (step 4c-i-a, decision XX).
 pub const TREASURY_NOTIFIER_SEED: &[u8] = b"treasury_notifier";
 
+/// Which notice to send tao-treasury (step 4e-i).
+pub enum TreasuryNotice {
+    EternalJourney,
+    ChapterEnd,
+}
+
+/// Sends tao-treasury an Eternal Journey notice, signed by the notifier PDA.
+pub fn notify_treasury<'info>(
+    notice: TreasuryNotice,
+    treasury_program: &AccountInfo<'info>,
+    treasury: &AccountInfo<'info>,
+    notifier: &AccountInfo<'info>,
+    notifier_bump: u8,
+) -> Result<()> {
+    let seeds: &[&[u8]] = &[TREASURY_NOTIFIER_SEED, &[notifier_bump]];
+    let signer: &[&[&[u8]]] = &[seeds];
+    let ctx = CpiContext::new_with_signer(
+        treasury_program.clone(),
+        tao_treasury::cpi::accounts::RecordSettlement { notifier: notifier.clone(), treasury: treasury.clone() },
+        signer,
+    );
+    match notice {
+        TreasuryNotice::EternalJourney => tao_treasury::cpi::record_eternal_journey(ctx),
+        TreasuryNotice::ChapterEnd => tao_treasury::cpi::record_chapter_end(ctx),
+    }
+}
+
 /// Tells tao-treasury a window has fully settled - all its TAO minted - which allows
 /// one pairing of the treasury's pending SOL and waiting-room TAO into the pools.
 pub fn notify_settlement<'info>(

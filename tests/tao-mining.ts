@@ -252,6 +252,7 @@ describe("tao-mining", () => {
         keeperOperator: keeperOperator(keeper),
         config: configPda,
         window: windowPdaFor(index),
+        ...notice(), // Eternal Journey notices to the treasury (step 4e-i)
       })
       .signers([keeper])
       .rpc();
@@ -570,7 +571,9 @@ describe("tao-mining", () => {
     assert.deepEqual(g.rewardSplitBps, [1000, 5400, 3150, 450]);
     assert.equal(g.blessingCostLamports.toNumber(), BLESSING_COST);
     assert.equal(g.miningOddsDenominator, 16);
-    assert.equal(g.burnFloorUnits.toString(), "10000000000000000");
+    // 10M TAO in production; test builds use 1,000 TAO so a test chain's small supply
+    // can exercise the Eternal Journey's burns (step 4e-ii).
+    assert.equal(g.burnFloorUnits.toString(), "1000000000000");
     assert.isTrue(g.testTimingBuild, "this is a test build - never to be deployed");
     // The text and the hex table the program mines against are exactly data/chapters.json.
     const data = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "chapters.json"), "utf8"));
@@ -653,18 +656,20 @@ describe("tao-mining", () => {
 
     // Every way anything leaves the treasury is a coded rule: pairing into the
     // protocol's own pools, the atomic USDC conversion (step 4c-i-b), and daily
-    // operator payouts (step 4c-ii-a), and - only in the terminal state after a
-    // wind-down - burn-to-claim and the sweep into the claim vaults (step 4d-ii-b).
+    // operator payouts (step 4c-ii-a), the Eternal Journey's chapter burns and
+    // routing (step 4e-ii), and - only in the terminal state after a wind-down -
+    // burn-to-claim and the sweep into the claim vaults (step 4d-ii-b).
     // The rest is setup, tao-mining's notices, the terminal state's other steps, and
     // governance's setter for operator settings (step 4d-i-b; moves nothing).
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
     assert.deepEqual(ixs, [
-      "begin_usdc_conversion", "burn_to_claim", "close_payout_day", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
+      "begin_usdc_conversion", "burn_chapter", "burn_to_claim", "close_payout_day", "finish_usdc_conversion", "initialize",
+      "initialize_burn_vault", "initialize_operator_pools",
       "initialize_pairing_accounts", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
-      "record_settlement", "record_wind_down", "refresh_stake_requirements", "roll_call", "set_governed_param", "sweep",
-      "withdraw_protocol_lp",
+      "record_chapter_end", "record_eternal_journey", "record_settlement", "record_wind_down", "refresh_stake_requirements",
+      "roll_call", "route_eternal_tao", "set_governed_param", "sweep", "withdraw_protocol_lp",
     ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
     const stranger = Keypair.generate();
@@ -1601,7 +1606,7 @@ describe("tao-mining", () => {
       program, configPda, pendingSol, wallet, ripe, keepers, extraKeepers, freshlyBlessed,
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
       fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
-      ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier,
+      ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier, vaultPda, pairLiquidity,
     };
   });
 });

@@ -95,4 +95,13 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **4d-iv done** (ARCHITECTURE.md §1.21): once winding down, only code changes can be proposed, so a bug in burn-to-claim stays fixable. Normal upgrades and the freeze also need at least 100 wallets voting; the emergency lane is exempt.
 
-**44 passing overall** (about 12 minutes).
+**4e-i done:** the Eternal Journey begins (ARCHITECTURE.md §1.22).
+- When the 5,288th character is revealed, a meditation follows and then the text cycles again from character 1. The Eternal Journey's windows are ceremonial: facts and matches are still recorded, but nothing is minted or paid.
+- Blessing and acceleration end with Genesis, and TAO minting ends for good once the last Genesis window settles.
+- Each ceremonial chapter end is reported to the treasury, ready for the chapter burns (4e-ii).
+
+**4e-ii done:** the Eternal Journey's burns (ARCHITECTURE.md §1.22). **Step 4 complete: all six on-chain programs are built.**
+- After Genesis, the TAO the treasury receives is split: half into a burn vault, half back into the pools.
+- At the end of each chapter, anyone can trigger the burn. It never takes supply below 10M TAO, so at most 90M ever burns.
+
+**47 passing overall** (about 16 minutes).

@@ -5,7 +5,7 @@ use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::constants::{BLESSING_COST_LAMPORTS, MAX_BLESSED_WALLETS};
 use crate::errors::MiningError;
-use crate::state::{BlessingRecord, MiningWindow, ProtocolConfig, WindowStatus};
+use crate::state::{BlessingRecord, MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
 
 /// Blesses the signing wallet (ARCHITECTURE.md §1.5).
 ///
@@ -76,6 +76,8 @@ pub struct BlessWallet<'info> {
 pub fn bless_wallet_handler(ctx: Context<BlessWallet>) -> Result<()> {
     require!(!ctx.accounts.config.paused, MiningError::ProtocolPaused);
     require!(ctx.accounts.config.wound_down_at == 0, MiningError::WoundDown);
+    // Blessing ends with Genesis (YYYY): the blessed set is fixed forever.
+    require!(ctx.accounts.config.phase != ProtocolPhase::EternalJourney, MiningError::BlessingEnded);
     let window = &mut ctx.accounts.window;
     require!(window.status == WindowStatus::Open, MiningError::WindowNotOpen);
     require!(

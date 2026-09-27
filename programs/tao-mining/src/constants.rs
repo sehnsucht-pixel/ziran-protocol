@@ -29,8 +29,13 @@ pub const REWARD_SPLIT_BPS: [u16; 4] = [1_000, 5_400, 3_150, 450];
 pub const MINING_ODDS_DENOMINATOR: u8 = 16;
 
 /// The Eternal Journey burns stop once supply reaches 10M TAO (base units; step 4e
-/// uses it). Recorded in the genesis record now.
+/// uses it). Recorded in the genesis record now. Test builds use 1,000 TAO: a local
+/// test chain mints only a few windows' rewards, far below 10M, so with the real floor
+/// no burn could ever be exercised there (the real floor is unit-tested).
+#[cfg(not(feature = "test-timing"))]
 pub const BURN_FLOOR_UNITS: u64 = 10_000_000 * 1_000_000_000;
+#[cfg(feature = "test-timing")]
+pub const BURN_FLOOR_UNITS: u64 = 1_000 * 1_000_000_000;
 
 /// SHA-256 of data/chapters.json's `full_text` (UTF-8, 5,288 characters) - the Wang Bi
 /// text this protocol reveals. Checked against the file by a unit test.

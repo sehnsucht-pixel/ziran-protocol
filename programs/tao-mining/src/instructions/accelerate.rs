@@ -3,7 +3,7 @@ use anchor_lang::system_program;
 
 use crate::errors::MiningError;
 use crate::maturation::{acceleration_cost, maturation, AccelerationRefusal};
-use crate::state::{BlessingRecord, ProtocolConfig};
+use crate::state::{BlessingRecord, ProtocolConfig, ProtocolPhase};
 
 /// A blessed wallet buys +5% maturation instantly (ARCHITECTURE.md §1.7).
 ///
@@ -43,6 +43,8 @@ pub struct Accelerate<'info> {
 pub fn accelerate_handler(ctx: Context<Accelerate>) -> Result<()> {
     require!(!ctx.accounts.config.paused, MiningError::ProtocolPaused);
     require!(ctx.accounts.config.wound_down_at == 0, MiningError::WoundDown);
+    // No rewards after Genesis, so nothing left to mature (YYYY).
+    require!(ctx.accounts.config.phase != ProtocolPhase::EternalJourney, MiningError::AccelerationEnded);
     let now = Clock::get()?.unix_timestamp;
     let record = &mut ctx.accounts.blessing_record;
 

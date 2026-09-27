@@ -132,7 +132,8 @@ Visit the **Chapters** page to read revealed content. You can view individual ch
 After all 81 chapters are revealed, mining enters the "Eternal Journey" phase:
 
 - No new TAO is minted
-- Mining becomes ceremonial (characters cycle)
+- Mining becomes ceremonial (characters cycle from the beginning; matches are still recorded, but nothing is paid)
+- Blessing and acceleration end: the blessed wallets from Genesis stay blessed, and keep their votes, forever
 - Automatic burns occur per chapter transition
 - Up to 90M TAO can be burned (floor at 10M)
 - Protocol operates indefinitely on AMM fees

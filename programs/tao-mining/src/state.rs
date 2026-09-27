@@ -101,6 +101,13 @@ pub struct ProtocolConfig {
     /// Keepers' emergency wind-down signals in the current pause (reset whenever the
     /// pause state flips).
     pub wind_down_signals: u32,
+
+    /// Genesis windows (the first 5,288) fully settled. The mint authority is destroyed
+    /// when this reaches 5,288 - counted apart from `windows_settled`, which keeps
+    /// counting ceremonial Eternal Journey windows (step 4e-i).
+    pub genesis_windows_settled: u32,
+    /// When the Eternal Journey began (the 5,288th window's close); 0 before.
+    pub eternal_journey_at: i64,
 }
 
 /// ARCHITECTURE.md §1.8. The countdown is `Genesis` with `now < genesis_starts_at`.
@@ -164,6 +171,10 @@ pub enum WindowStatus {
 pub struct MiningWindow {
     pub window_index: u64,
     pub status: WindowStatus,
+    /// An Eternal Journey window (step 4e-i, XXXX): the character is mined
+    /// ceremonially - facts and outcomes are still recorded, but nothing is minted or
+    /// paid, and nobody can be blessed.
+    pub ceremonial: bool,
 
     /// Chapter (1..=81) of `target_character_index`.
     pub chapter: u8,

@@ -28,18 +28,22 @@ pub fn chapter_position(char_index: u32) -> Option<(u8, bool)> {
 
 /// When the window after the one that mined `closed_char_index` may open, given
 /// that window closed at `closed_at`: immediately, unless it was the last character
-/// of a chapter, in which case the 12h meditation must pass first. `None` once the
-/// final character (5,288th) has been revealed - there is no next Genesis window.
+/// of a chapter, in which case the 12h meditation must pass first. That includes the
+/// 5,288th character: Genesis ends with a meditation, then the Eternal Journey's
+/// ceremonial windows begin (step 4e-i). `None` only for an index past the text.
 pub fn next_window_earliest_at(closed_char_index: u32, closed_at: i64) -> Option<i64> {
-    if closed_char_index + 1 >= TOTAL_CHARACTERS {
-        return None;
-    }
     let (_, last_in_chapter) = chapter_position(closed_char_index)?;
     if last_in_chapter {
         closed_at.checked_add(MEDITATION_DURATION_SECS)
     } else {
         Some(closed_at)
     }
+}
+
+/// The character window `window_index` mines: in Genesis, window i mines character
+/// i; in the Eternal Journey the text cycles from the beginning (step 4e-i, XXXX).
+pub fn window_target(window_index: u64) -> u32 {
+    (window_index % u64::from(TOTAL_CHARACTERS)) as u32
 }
 
 #[cfg(test)]
@@ -73,7 +77,7 @@ mod tests {
         let meditations = (0..TOTAL_CHARACTERS)
             .filter(|&i| next_window_earliest_at(i, 0) == Some(MEDITATION_DURATION_SECS))
             .count();
-        assert_eq!(meditations, 80); // ...but the last one ends Genesis, not a meditation.
+        assert_eq!(meditations, 81); // ...each followed by a meditation, the last one included (4e-i).
     }
 
     #[test]
@@ -93,6 +97,17 @@ mod tests {
         assert_eq!(next_window_earliest_at(0, t), Some(t)); // mid-chapter: no wait
         assert_eq!(next_window_earliest_at(58, t), Some(t + MEDITATION_DURATION_SECS)); // end of ch.1
         assert_eq!(next_window_earliest_at(59, t), Some(t)); // start of ch.2
-        assert_eq!(next_window_earliest_at(TOTAL_CHARACTERS - 1, t), None); // Genesis over
+        // Genesis ends with a meditation; the Eternal Journey follows (4e-i).
+        assert_eq!(next_window_earliest_at(TOTAL_CHARACTERS - 1, t), Some(t + MEDITATION_DURATION_SECS));
+        assert_eq!(next_window_earliest_at(TOTAL_CHARACTERS, t), None);
+    }
+
+    #[test]
+    fn the_eternal_journey_cycles_the_text() {
+        assert_eq!(window_target(0), 0);
+        assert_eq!(window_target(u64::from(TOTAL_CHARACTERS) - 1), TOTAL_CHARACTERS - 1);
+        assert_eq!(window_target(u64::from(TOTAL_CHARACTERS)), 0, "back to character 1");
+        assert_eq!(window_target(u64::from(TOTAL_CHARACTERS) + 58), 58, "end of chapter 1, second time round");
+        assert_eq!(window_target(3 * u64::from(TOTAL_CHARACTERS) + 7), 7);
     }
 }

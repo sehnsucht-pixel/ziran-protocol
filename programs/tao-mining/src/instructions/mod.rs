@@ -15,6 +15,7 @@ pub mod set_rotation_size;
 pub mod slash_double_report;
 pub mod start_genesis;
 pub mod submit_fact;
+pub mod test_fast_forward;
 pub mod wind_down;
 
 // Anchor's #[derive(Accounts)] macro emits a sibling `__client_accounts_*` module
@@ -40,4 +41,5 @@ pub use set_rotation_size::*;
 pub use slash_double_report::*;
 pub use start_genesis::*;
 pub use submit_fact::*;
+pub use test_fast_forward::*;
 pub use wind_down::*;

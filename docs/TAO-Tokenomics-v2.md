@@ -326,7 +326,7 @@ During trading, TAO fees accumulate from sell transactions (when users sell TAO 
 
 At each chapter completion during Eternal Journey, the burn vault is emptied and all accumulated TAO is permanently burned.
 
-**Also into the burn vault (dev, 2026-09-24):** in the Eternal Journey, the TAO half of the treasury's share of collected protocol fees goes to the burn vault. With no blessing SOL left to pair it with, burning it is the Eternal Journey design. (Exactly what share of trader-paid TAO fees burns, 50% as above or all of it, is settled in step 4e.)
+**Also into the burn vault (dev, 2026-09-24):** in the Eternal Journey, the TAO half of the treasury's share of collected protocol fees goes to the burn vault. With no blessing SOL left to pair it with, burning it is the Eternal Journey design. (Settled 2026-09-27, decision VVVV: 50% burns, 50% returns to the pools, as above. As built, the split applies to the TAO the protocol receives from its fee share; trading fees paid in TAO that stay in the pools belong to all LPs. See ARCHITECTURE.md §1.22.)
 
 ```
 TAO Sell → Fee collected in TAO → 50% burn vault / 50% pools → Chapter end → Burn

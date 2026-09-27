@@ -166,4 +166,16 @@ pub enum MiningError {
 
     #[msg("Only possible once the protocol is winding down.")]
     NotWoundDown,
+
+    #[msg("Blessing ended with Genesis: the blessed set is fixed forever.")]
+    BlessingEnded,
+
+    #[msg("Acceleration ended with Genesis: there are no more rewards to mature.")]
+    AccelerationEnded,
+
+    #[msg("Test builds only.")]
+    TestOnly,
+
+    #[msg("Every opened window must be settled, and none open.")]
+    NotAllSettled,
 }
