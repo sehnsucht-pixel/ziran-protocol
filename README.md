@@ -62,4 +62,10 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - An operator that falls short keeps working, but after 14 days it earns nothing until it tops up. It's never slashed.
 - The keepers' emergency pause now also stops trading and new liquidity; withdrawals always keep working.
 
-**31 passing overall** (about 7 minutes).
+**4d-i-a done:** governance proposals and voting (ARCHITECTURE.md §1.18).
+- Any blessed wallet can propose one change to one governable setting, within fixed bounds, with a 2 SOL bond. One open proposal per wallet and per setting.
+- Voting lasts 7 days. Each blessed wallet votes once, finally, with 1–4 votes by time since blessing plus 1 if it mined in the last 30 days. Only wallets blessed before the proposal opened can vote on it.
+- A proposal passes with a simple majority of weighted votes and a quorum of 5% of blessed wallets, then waits a 2-day timelock (applying it is 4d-i-b).
+- The bond comes back if the proposal reaches quorum with at least 25% FOR; otherwise it goes to the treasury's pending SOL. Rent always comes back.
+
+**34 passing overall** (about 8 minutes).

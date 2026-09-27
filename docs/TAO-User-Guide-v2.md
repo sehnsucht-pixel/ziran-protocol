@@ -226,16 +226,26 @@ As the protocol grows, stake requirements increase—but caps prevent excessive 
 TAO uses **time-weighted governance**, not token-weighted:
 
 - 1 blessed wallet = 1 base vote
-- Your voting power increases with how long you've held your blessing
+- Your voting power increases with how long you've held your blessing: 1 vote (0-6 months), 2 (6-12 months), 3 (1-2 years), 4 (2+ years)
+- +1 vote if your wallet mined in the last 30 days (5 votes at most)
 - This prevents whales from buying votes
+- You can vote on a proposal only if your wallet was blessed before it opened. Each wallet votes once, and the vote is final
 
 ### Proposals
 
 Governance can adjust certain parameters within strict bounds:
 
-- AMM fees (0.10% - 0.50%)
-- Operator parameters
-- Technical adjustments
+- AMM swap fee (0.10% - 0.50%)
+- Keeper / indexer stake rate (0-0.10% / 0-0.20% of protocol assets; the SOL floors and caps are fixed)
+- Keeper / indexer uptime requirement (85-99% / 90-99%)
+- Keeper rotation size (3-11 keepers per window)
+
+How a proposal works:
+
+- Any blessed wallet can propose one change, posting a **2 SOL bond**. A wallet can have one open proposal at a time, and each setting can have one open proposal at a time
+- Voting lasts **7 days**. A proposal passes with a simple majority of weighted votes, as long as at least **5% of blessed wallets** vote (the quorum)
+- A passed change takes effect after a **2-day timelock**, applied automatically
+- The bond comes back if the proposal reaches quorum and at least 25% of the vote is FOR, whether it passes or not. Otherwise (nobody showed up, or more than 75% voted against) the bond goes to the protocol's liquidity
 
 ### What Governance Cannot Change
 

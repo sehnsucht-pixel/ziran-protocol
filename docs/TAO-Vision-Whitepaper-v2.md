@@ -286,13 +286,13 @@ Governance is limited to technical parameters within strict bounds:
 | Parameter | Default | Floor | Cap | Unit |
 |-----------|---------|-------|-----|------|
 | AMM Swap Fee | 0.30% | 0.10% | 0.50% | % |
-| Keeper Stake | 0.05% variable | 0.5 SOL | 2.5 SOL | Hybrid |
-| Indexer Stake | 0.10% variable | 1.0 SOL | 5.0 SOL | Hybrid |
+| Keeper Stake Rate | 0.05% | 0% | 0.10% | % of protocol assets |
+| Indexer Stake Rate | 0.10% | 0% | 0.20% | % of protocol assets |
 | Keeper Uptime | 90% | 85% | 99% | % |
 | Indexer Uptime | 95% | 90% | 99% | % |
 | Rotation Size | 7 | 3 | 11 | keepers/window |
 
-**Hybrid Stake Model:** Operator stakes use `max(floor, min(cap, assets × variable_rate))`. This ensures accessible entry (SOL floors) while scaling with protocol growth (variable rate), with caps preventing excessive requirements at maturity.
+**Hybrid Stake Model:** Operator stakes use `max(floor, min(cap, assets × variable_rate))`. This ensures accessible entry (SOL floors) while scaling with protocol growth (variable rate), with caps preventing excessive requirements at maturity. Only the variable rate is governable; the SOL floors (0.5 keeper / 1.0 indexer) and caps (2.5 / 5.0) are fixed.
 
 ### What Governance Cannot Change
 
@@ -309,12 +309,13 @@ The following are immutable (hard-coded, cannot be modified):
 
 ### Proposal Process
 
-1. Any blessed wallet can create a proposal
-2. Voting period begins (defined windows)
-3. Simple majority for parameter changes
-4. 60% threshold for wind-down proposals
-5. 2/3 (67%) keeper supermajority for emergency wind-down
-6. Passed proposals execute automatically
+1. Any blessed wallet can create a proposal, posting a 2 SOL bond (one open proposal per wallet, and per parameter)
+2. Voting runs 7 days; only wallets blessed before the proposal opened can vote, once and finally
+3. Simple majority of weighted votes for parameter changes, with a quorum of 5% of blessed wallets
+4. The bond is returned if quorum is reached and at least 25% vote FOR; otherwise it goes to the protocol's liquidity
+5. 60% threshold for wind-down proposals
+6. 2/3 (67%) keeper supermajority for emergency wind-down
+7. Passed proposals execute automatically after a 2-day timelock
 
 ---
 

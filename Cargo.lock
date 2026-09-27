@@ -2793,6 +2793,9 @@ name = "tao-governance"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",
+ "tao-amm",
+ "tao-mining",
+ "tao-treasury",
 ]
 
 [[package]]

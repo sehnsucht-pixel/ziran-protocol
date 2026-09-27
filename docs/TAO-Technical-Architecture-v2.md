@@ -708,6 +708,10 @@ self.governable_params = {
 
 *Note: Keeper and indexer stake uses a hybrid model with SOL floors, variable percentage rates, and SOL caps. The `current` value represents the variable rate, while `min` and `max` represent the SOL floor and cap respectively.*
 
+*Governable bounds as built (step 4d-i, ARCHITECTURE.md §1.18): only the stake **variable rate** is governable, 0-0.10% (keepers) and 0-0.20% (indexers). The SOL floor and cap above are fixed, not governable.*
+
+**Proposal rules as built (step 4d-i):** any blessed wallet proposes one bounded change with a 2 SOL bond (one open proposal per wallet and per parameter); 7-day voting; only wallets blessed before the proposal opened may vote, once, finally; passes with a simple majority of weighted votes and a quorum of 5% of blessed wallets; applied after a 2-day timelock by a permissionless crank signed by governance's PDA. The bond is refunded if quorum is reached with at least 25% FOR, otherwise sent to the treasury's pending SOL. The Python below is the legacy simulation's logic and is kept for reference.
+
 ### Proposal System
 
 ```python

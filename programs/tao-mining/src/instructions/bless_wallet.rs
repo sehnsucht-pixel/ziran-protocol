@@ -106,6 +106,7 @@ pub fn bless_wallet_handler(ctx: Context<BlessWallet>) -> Result<()> {
     record.blessed_in_window = window.window_index;
     record.accelerations = 0;
     record.last_acceleration_at = 0;
+    record.last_mined_at = 0;
     record.bump = ctx.bumps.blessing_record;
 
     window.blessings_used = window

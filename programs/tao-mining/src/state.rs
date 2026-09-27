@@ -119,6 +119,10 @@ pub struct BlessingRecord {
     /// runs from here.
     pub last_acceleration_at: i64,
     pub bump: u8,
+    /// On-chain timestamp of this wallet's latest mining attempt to reach keeper
+    /// consensus (won or lost); 0 if none yet. tao-governance reads it for the +1
+    /// activity vote: mined in the last 30 days (step 4d-i, decision RRR).
+    pub last_mined_at: i64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]

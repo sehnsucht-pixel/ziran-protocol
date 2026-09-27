@@ -14,10 +14,21 @@ no-idl = []
 no-log-ix-name = []
 cpi = ["no-entrypoint"]
 default = []
-idl-build = ["anchor-lang/idl-build"]
-# Short window/meditation/countdown durations for local tests only - NEVER deploy a
-# build with this feature. See constants.rs.
-test-timing = []  # no-op here; exists so workspace-wide `anchor test -- --features test-timing` builds
+idl-build = ["anchor-lang/idl-build", "tao-mining/idl-build", "tao-treasury/idl-build", "tao-amm/idl-build"]
+# Short voting period and timelock for local tests only - NEVER deploy a build with
+# this feature. See rules.rs.
+test-timing = []
 
 [dependencies]
-anchor-lang = "0.32.1"
+# init-if-needed: a proposer's "one open proposal" marker is created on demand and
+# closed when the proposal closes (step 4d-i, decision WWW).
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+# tao-mining: who may propose and vote (blessing records), and the blessed-wallet
+# count for the quorum (step 4d-i). "cpi" builds it as a plain library; tao-mining
+# never depends back on this crate.
+tao-mining = { path = "../tao-mining", features = ["cpi"] }
+# tao-treasury: forfeited proposal bonds go to its pending SOL (decision WWW).
+tao-treasury = { path = "../tao-treasury", features = ["cpi"] }
+# tao-amm: the fee setter's expected governance id and signer seed (step 4d-i-b
+# applies passed fee changes through it).
+tao-amm = { path = "../tao-amm", features = ["cpi"] }

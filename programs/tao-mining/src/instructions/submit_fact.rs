@@ -58,7 +58,9 @@ pub struct SubmitFact<'info> {
     /// the chain itself refuses facts about unblessed wallets rather than relying on
     /// keepers to filter them. A missing record fails here with Anchor's
     /// AccountNotInitialized.
+    /// Mutable: reaching consensus stamps its `last_mined_at` (step 4d-i, RRR).
     #[account(
+        mut,
         seeds = [b"blessing", wallet.as_ref()],
         bump = blessing_record.bump,
     )]
@@ -247,9 +249,12 @@ pub fn submit_fact_handler(
                 .ok_or(MiningError::Overflow)?;
         }
         // Payouts scale by maturation as of the wallet's latest confirmed attempt.
-        let record = &accounts.blessing_record;
+        let record = &mut accounts.blessing_record;
         participation.maturation =
             maturation(record.blessed_at, clock.unix_timestamp, record.accelerations);
+        // Governance's activity vote: "mined in the last 30 days" means an attempt
+        // reached consensus in that time, win or lose (step 4d-i, decision RRR).
+        record.last_mined_at = clock.unix_timestamp;
 
         msg!(
             "Fact for window {} reached consensus ({}/{} keepers)",
