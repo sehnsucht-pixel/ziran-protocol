@@ -624,15 +624,18 @@ describe("tao-mining", () => {
 
     // Every way anything leaves the treasury is a coded rule: pairing into the
     // protocol's own pools, the atomic USDC conversion (step 4c-i-b), and daily
-    // operator payouts (step 4c-ii-a). The rest is setup, the settlement notice, and
+    // operator payouts (step 4c-ii-a), and - only in the terminal state after a
+    // wind-down - burn-to-claim and the sweep into the claim vaults (step 4d-ii-b).
+    // The rest is setup, tao-mining's notices, the terminal state's other steps, and
     // governance's setter for operator settings (step 4d-i-b; moves nothing).
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
     assert.deepEqual(ixs, [
-      "begin_usdc_conversion", "close_payout_day", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
-      "initialize_pairing_accounts", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
-      "record_settlement", "refresh_stake_requirements", "roll_call", "set_governed_param",
+      "begin_usdc_conversion", "burn_to_claim", "close_payout_day", "finish_usdc_conversion", "initialize", "initialize_operator_pools",
+      "initialize_pairing_accounts", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
+      "record_settlement", "record_wind_down", "refresh_stake_requirements", "roll_call", "set_governed_param", "sweep",
+      "withdraw_protocol_lp",
     ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
     const stranger = Keypair.generate();
@@ -1566,10 +1569,10 @@ describe("tao-mining", () => {
   // file in one process, so the blessed wallets and helpers are handed over here.
   after(() => {
     (globalThis as any).taoMining = {
-      program, configPda, pendingSol, wallet, keepers, extraKeepers, freshlyBlessed,
+      program, configPda, pendingSol, wallet, ripe, keepers, extraKeepers, freshlyBlessed,
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
       fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
-      ammPauser: pda("amm_pauser"), ammProgramId: amm.programId,
+      ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier,
     };
   });
 });

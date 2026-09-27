@@ -240,8 +240,8 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 - Immutable, no governance path to change: total supply, blessing cost, reward rate/split percentages, maturation timeline, mining probability (1/16), the character sequence itself, burn floor (10M).
 - **Voluntary wind-down:** 60% of blessed wallets voting FOR → 7-day LP withdrawal grace period → terminal state.
 - **Emergency wind-down:** 2/3 (67%) of active keepers signaling → immediate, for critical failures (exploits, unrecoverable bugs) only. As built, the signals are given during a keeper pause; a pause lasting 14 days also starts it (§1.19).
-- **Terminal state:** LP withdrawal (7 days) → protocol-owned LP TAO burned (raises per-TAO claim value) → `burn_to_claim`: burn TAO, receive a proportional SOL/USDC split of remaining protocol assets.
-- Proposals, voting and applying changes are built (4d-i, §1.18); the wind-down's start is built (4d-ii-a, §1.19). The stake's SOL floor and cap are **not** governable — only its variable rate is (decision VVV, §1.18). Wind-down, the terminal state and burn-to-claim are step 4d-ii.
+- **Terminal state:** LP withdrawal (7 days) → protocol-owned LP TAO burned (raises per-TAO claim value) → `burn_to_claim`: burn TAO, receive a proportional SOL/USDC split of remaining protocol assets. *As built (§1.20): paid in kind, amount ÷ supply of each vault; no price feed.*
+- Proposals, voting and applying changes are built (4d-i, §1.18); the wind-down, terminal state and burn-to-claim are built (4d-ii, §1.19–§1.20). The stake's SOL floor and cap are **not** governable — only its variable rate is (decision VVV, §1.18). Wind-down, the terminal state and burn-to-claim are step 4d-ii.
 
 ### 1.11 Treasury (`tao-treasury`, step 4a)
 
@@ -559,6 +559,38 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - Keeper signals count and reset across a pause, and an early expired-pause attempt is refused.
 - **Honest limits:** a wind-down can only happen once per test chain, so the keepers' 2/3 path and the expired-pause path are integration-tested up to their thresholds and refusals, not all the way through. Once past their checks, both call the same `start_wind_down` code the voluntary vote runs end to end. The 60% rule is unit-tested at production scale (135,000 of 225,000).
 
+
+### 1.20 Terminal state and burn-to-claim (step 4d-ii-b)
+
+**Step 4d-ii-b decisions (dev, 2026-09-26 — all as recommended):**
+- **IIII. Pooling everything:** 7 days after the wind-down begins, permissionless cranks take the protocol's LP out of both pools. They move all protocol SOL and USDC (reserves, pending SOL, queues, the LP proceeds, the operator pools) into two claim vaults, and burn all protocol-owned TAO (waiting room, queue, the LP's TAO, the operator pools' TAO). Operator payouts end then.
+- **JJJJ. Claims paid in kind:** burning X TAO pays X ÷ TAO supply of *each* vault, SOL and USDC. No price is needed, and every TAO gets the same share whenever it's claimed. SOL is paid as plain SOL. *Replaces* the docs' dollar-valued split, which needed a price feed that could be pushed around at the worst moment.
+- **KKKK.** The 10M burn floor doesn't apply to exit burns.
+- **LLLL.** LP withdrawals work forever. Outside LPs who miss the 7 days take their TAO and SOL/USDC out later and can then claim.
+- **MMMM.** Claims never expire, and nothing sweeps the vaults.
+
+**Implemented (step 4d-ii-b, 2026-09-26):**
+- **Notice:** every way into the wind-down now also calls `tao-treasury::record_wind_down` (signed by tao-mining's notifier PDA, like settlement notices). The treasury records `wound_down_at`; the terminal state begins 7 days later (30 seconds in test builds).
+- **`tao-amm::withdraw_protocol_liquidity`:** only the treasury's authority, the protocol's depositor. It burns all of the protocol's LP in one pool and pays its share of both reserves to the treasury's accounts. It works while paused, like every withdrawal.
+- **`tao-treasury`, permissionless, in order:**
+  1. `withdraw_protocol_lp` (once per pool): the TAO goes to the waiting room, the SOL or USDC to the matching reserve.
+  2. `sweep` (once per account; needs both pools' LP out): any token account the treasury's authority owns. Wrapped SOL is closed into **pending SOL**, which is the SOL claim vault (plain SOL). USDC moves into the **USDC reserve**, the USDC claim vault. TAO is burned.
+  3. `open_claims`: requires TAO minting to have ended (`retire_mint_authority`) and each of the 12 treasury accounts to be empty or closed, so the first claimer and the last get the same share.
+  4. `burn_to_claim(amount)`: burns the caller's TAO and pays amount × vault ÷ supply of each vault, rounded down (rounding stays for later claimers). The caller's USDC account is created if missing.
+- `open_payout_day` refuses once the terminal state has begun.
+- Public totals: protocol TAO burned, TAO burned by claims, SOL and USDC claimed. Events: `ClaimsOpened`, `Claimed`.
+- **Claude's calls:**
+  - The claim vaults are the existing pending SOL account and USDC reserve, not new accounts. Anything that still lands in pending SOL later (slashed stake, a forfeited bond) simply adds to the SOL claims.
+  - `sweep` takes any token account the treasury's authority owns rather than a fixed list. That's safe because only the treasury's own accounts, or donations to it, can have that owner. `open_claims` then checks the fixed list of the treasury's 12 accounts.
+  - Pending SOL's small rent floor stays behind and isn't claimable.
+  - The window already open at the wind-down pays in TAO and settles first. Claims can't open until minting has ended, so that TAO is counted.
+- **Tests:**
+  - The whole path runs end to end after the voluntary wind-down: withdrawal refused during the LP period, then LP out of both pools, then all 12 accounts swept (supply drops by exactly the protocol TAO; SOL and USDC land in the vaults to the lamport and unit).
+  - Claims are refused before opening, and opening is refused before everything is swept.
+  - Two holders claim in turn, each paid exactly amount × vault ÷ supply, with the same per-TAO share.
+  - The in-kind math is unit-tested over five claims of very different sizes (the same share each time, only a few units of dust left).
+- **Honest limit:** the test chain's USDC reserve holds the payouts test's $10M of stand-in USDC, so the claim amounts in the test log are large. That's test data, not protocol economics.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -637,7 +669,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.** **4d-ii-a done** (2026-09-26: voluntary, keeper and expired-pause wind-down; what stops; minting retired; §1.19). **4d-ii-b done** (2026-09-26: terminal state, claim vaults, burn-to-claim in kind; §1.20). **Step 4d-ii complete.**
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -686,7 +718,8 @@ Three-tier ladder:
 - [x] **4d-i-a:** governance proposals, weighted votes, quorum, bond (2026-09-26, §1.18).
 - [x] **4d-i-b:** passed changes applied after the timelock; governed setters in mining and treasury (2026-09-26, §1.18).
 - [x] **4d-ii-a:** wind-down triggers, what stops, minting retired (2026-09-26, §1.19). Pause limit now 14 days (EEEE).
-- [ ] **4d-ii-b:** terminal state after the 7-day LP withdrawal period; burn-to-claim.
+- [x] **4d-ii-b:** terminal state after the 7-day LP withdrawal period; burn-to-claim in kind (2026-09-26, §1.20).
+- [ ] **4d-iii:** the upgrade process (genesis config, public patch, vote plus timelock), per decision X (§1.12).
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

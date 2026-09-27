@@ -14,8 +14,8 @@
 //! resumes, and keeps the AMM paused for good (no swaps or new liquidity; LP
 //! withdrawals always work). The window already open still closes, settles and pays.
 //! Once every opened window is settled, anyone can end TAO minting for good
-//! (`retire_mint_authority`, HHHH). The terminal state and burn-to-claim follow 7
-//! days after the wind-down began (step 4d-ii-b).
+//! (`retire_mint_authority`, HHHH). Each way in also tells tao-treasury, whose
+//! terminal state and burn-to-claim follow 7 days later (step 4d-ii-b).
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token};
@@ -25,35 +25,48 @@ use crate::errors::MiningError;
 use crate::instructions::emergency_pause::{pause_expired, AMM_PAUSER_SEED};
 use crate::keepers::require_active_keeper;
 use crate::state::{ProtocolConfig, WindDownSignal};
-use crate::token::{revoke_mint_authority, MINT_AUTHORITY_SEED};
+use crate::token::{revoke_mint_authority, MINT_AUTHORITY_SEED, TREASURY_NOTIFIER_SEED};
 
 pub const WIND_DOWN_BY_VOTE: u8 = 1;
 pub const WIND_DOWN_BY_KEEPERS: u8 = 2;
 pub const WIND_DOWN_EXPIRED_PAUSE: u8 = 3;
 
-/// Marks the protocol as winding down and keeps the AMM paused (the same relay the
-/// keepers' pause uses).
-fn start_wind_down<'info>(
-    config: &mut ProtocolConfig,
-    reason: u8,
-    amm_program: &AccountInfo<'info>,
-    amm_config: &AccountInfo<'info>,
-    amm_pauser: &AccountInfo<'info>,
+/// The accounts every way into the wind-down passes on: the AMM relay (it stays
+/// paused) and the treasury's wind-down notice (its 7-day LP withdrawal period starts;
+/// step 4d-ii-b).
+struct Relay<'a, 'info> {
+    amm_program: &'a AccountInfo<'info>,
+    amm_config: &'a AccountInfo<'info>,
+    amm_pauser: &'a AccountInfo<'info>,
     amm_pauser_bump: u8,
-) -> Result<()> {
+    treasury_program: &'a AccountInfo<'info>,
+    treasury: &'a AccountInfo<'info>,
+    treasury_notifier: &'a AccountInfo<'info>,
+    treasury_notifier_bump: u8,
+}
+
+/// Marks the protocol as winding down, keeps the AMM paused (the same relay the
+/// keepers' pause uses) and tells the treasury.
+fn start_wind_down(config: &mut ProtocolConfig, reason: u8, r: Relay) -> Result<()> {
     require!(config.wound_down_at == 0, MiningError::WoundDown);
     let now = Clock::get()?.unix_timestamp;
     config.wound_down_at = now;
     config.wind_down_reason = reason;
-    let seeds: &[&[u8]] = &[AMM_PAUSER_SEED, &[amm_pauser_bump]];
+    let seeds: &[&[u8]] = &[AMM_PAUSER_SEED, &[r.amm_pauser_bump]];
     tao_amm::cpi::set_paused(
         CpiContext::new_with_signer(
-            amm_program.clone(),
-            tao_amm::cpi::accounts::SetPaused { pauser: amm_pauser.clone(), config: amm_config.clone() },
+            r.amm_program.clone(),
+            tao_amm::cpi::accounts::SetPaused { pauser: r.amm_pauser.clone(), config: r.amm_config.clone() },
             &[seeds],
         ),
         true,
     )?;
+    let notifier_seeds: &[&[u8]] = &[TREASURY_NOTIFIER_SEED, &[r.treasury_notifier_bump]];
+    tao_treasury::cpi::record_wind_down(CpiContext::new_with_signer(
+        r.treasury_program.clone(),
+        tao_treasury::cpi::accounts::RecordSettlement { notifier: r.treasury_notifier.clone(), treasury: r.treasury.clone() },
+        &[notifier_seeds],
+    ))?;
     msg!("Protocol WINDING DOWN (reason {}) at {}", reason, now);
     Ok(())
 }
@@ -74,6 +87,13 @@ pub struct WindDownByGovernance<'info> {
     #[account(seeds = [AMM_PAUSER_SEED], bump)]
     pub amm_pauser: UncheckedAccount<'info>,
     pub amm_program: Program<'info, tao_amm::program::TaoAmm>,
+    /// CHECK: tao-treasury's record; validated by tao-treasury (wind-down notice).
+    #[account(mut)]
+    pub treasury: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs notices to tao-treasury.
+    #[account(seeds = [TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
 }
 
 pub fn wind_down_by_governance_handler(ctx: Context<WindDownByGovernance>) -> Result<()> {
@@ -81,10 +101,16 @@ pub fn wind_down_by_governance_handler(ctx: Context<WindDownByGovernance>) -> Re
     start_wind_down(
         &mut a.config,
         WIND_DOWN_BY_VOTE,
-        &a.amm_program.to_account_info(),
-        &a.amm_config.to_account_info(),
-        &a.amm_pauser.to_account_info(),
-        ctx.bumps.amm_pauser,
+        Relay {
+            amm_program: &a.amm_program.to_account_info(),
+            amm_config: &a.amm_config.to_account_info(),
+            amm_pauser: &a.amm_pauser.to_account_info(),
+            amm_pauser_bump: ctx.bumps.amm_pauser,
+            treasury_program: &a.treasury_program.to_account_info(),
+            treasury: &a.treasury.to_account_info(),
+            treasury_notifier: &a.treasury_notifier.to_account_info(),
+            treasury_notifier_bump: ctx.bumps.treasury_notifier,
+        },
     )
 }
 
@@ -123,6 +149,13 @@ pub struct SignalWindDown<'info> {
     #[account(seeds = [AMM_PAUSER_SEED], bump)]
     pub amm_pauser: UncheckedAccount<'info>,
     pub amm_program: Program<'info, tao_amm::program::TaoAmm>,
+    /// CHECK: tao-treasury's record; validated by tao-treasury (wind-down notice).
+    #[account(mut)]
+    pub treasury: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs notices to tao-treasury.
+    #[account(seeds = [TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
     pub system_program: Program<'info, System>,
 }
 
@@ -149,10 +182,16 @@ pub fn signal_wind_down_handler(ctx: Context<SignalWindDown>) -> Result<()> {
         start_wind_down(
             config,
             WIND_DOWN_BY_KEEPERS,
-            &a.amm_program.to_account_info(),
-            &a.amm_config.to_account_info(),
-            &a.amm_pauser.to_account_info(),
-            ctx.bumps.amm_pauser,
+            Relay {
+                amm_program: &a.amm_program.to_account_info(),
+                amm_config: &a.amm_config.to_account_info(),
+                amm_pauser: &a.amm_pauser.to_account_info(),
+                amm_pauser_bump: ctx.bumps.amm_pauser,
+                treasury_program: &a.treasury_program.to_account_info(),
+                treasury: &a.treasury.to_account_info(),
+                treasury_notifier: &a.treasury_notifier.to_account_info(),
+                treasury_notifier_bump: ctx.bumps.treasury_notifier,
+            },
         )?;
     }
     Ok(())
@@ -171,6 +210,13 @@ pub struct WindDownExpiredPause<'info> {
     #[account(seeds = [AMM_PAUSER_SEED], bump)]
     pub amm_pauser: UncheckedAccount<'info>,
     pub amm_program: Program<'info, tao_amm::program::TaoAmm>,
+    /// CHECK: tao-treasury's record; validated by tao-treasury (wind-down notice).
+    #[account(mut)]
+    pub treasury: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs notices to tao-treasury.
+    #[account(seeds = [TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
 }
 
 pub fn wind_down_expired_pause_handler(ctx: Context<WindDownExpiredPause>) -> Result<()> {
@@ -180,10 +226,16 @@ pub fn wind_down_expired_pause_handler(ctx: Context<WindDownExpiredPause>) -> Re
     start_wind_down(
         &mut a.config,
         WIND_DOWN_EXPIRED_PAUSE,
-        &a.amm_program.to_account_info(),
-        &a.amm_config.to_account_info(),
-        &a.amm_pauser.to_account_info(),
-        ctx.bumps.amm_pauser,
+        Relay {
+            amm_program: &a.amm_program.to_account_info(),
+            amm_config: &a.amm_config.to_account_info(),
+            amm_pauser: &a.amm_pauser.to_account_info(),
+            amm_pauser_bump: ctx.bumps.amm_pauser,
+            treasury_program: &a.treasury_program.to_account_info(),
+            treasury: &a.treasury.to_account_info(),
+            treasury_notifier: &a.treasury_notifier.to_account_info(),
+            treasury_notifier_bump: ctx.bumps.treasury_notifier,
+        },
     )
 }
 

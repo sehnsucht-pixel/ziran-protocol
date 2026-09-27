@@ -34,12 +34,13 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
-use anchor_spl::token::{self, Mint, SyncNative, Token, TokenAccount, Transfer};
+use anchor_spl::token::{self, Burn, CloseAccount, Mint, SyncNative, Token, TokenAccount, Transfer};
 use tao_amm::program::TaoAmm;
 
 pub mod payouts;
 pub mod pyth;
 pub mod stake;
+pub mod terminal;
 
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
@@ -159,6 +160,182 @@ pub mod tao_treasury {
     pub fn record_settlement(ctx: Context<RecordSettlement>) -> Result<()> {
         let t = &mut ctx.accounts.treasury;
         t.settlements_recorded = t.settlements_recorded.checked_add(1).ok_or(TreasuryError::Overflow)?;
+        Ok(())
+    }
+
+    /// Only tao-mining's notifier PDA (step 4d-ii-b): the wind-down has begun. Starts
+    /// the 7-day LP withdrawal period; the terminal state follows it.
+    pub fn record_wind_down(ctx: Context<RecordSettlement>) -> Result<()> {
+        let t = &mut ctx.accounts.treasury;
+        if t.wound_down_at == 0 {
+            t.wound_down_at = Clock::get()?.unix_timestamp;
+            msg!("Wind-down recorded; terminal state from {}", t.wound_down_at + terminal::LP_WITHDRAWAL_SECS);
+        }
+        Ok(())
+    }
+
+    /// Terminal state, step 1 (permissionless, IIII): takes ALL of the protocol's LP
+    /// out of one pool - TAO into the waiting room (to be burned), SOL or USDC into
+    /// the matching reserve.
+    pub fn withdraw_protocol_lp(ctx: Context<WithdrawProtocolLp>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        require!(terminal::terminal_begun(ctx.accounts.treasury.wound_down_at, now), TreasuryError::NotTerminal);
+        let a = &ctx.accounts;
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        tao_amm::cpi::withdraw_protocol_liquidity(CpiContext::new_with_signer(
+            a.amm_program.to_account_info(),
+            tao_amm::cpi::accounts::WithdrawProtocolLiquidity {
+                depositor: a.authority.to_account_info(),
+                pool: a.pool.to_account_info(),
+                tao_vault: a.tao_vault.to_account_info(),
+                quote_vault: a.quote_vault.to_account_info(),
+                lp_mint: a.lp_mint.to_account_info(),
+                protocol_lp: a.protocol_lp.to_account_info(),
+                depositor_tao: a.waiting_room.to_account_info(),
+                depositor_quote: a.quote_reserve.to_account_info(),
+                token_program: a.token_program.to_account_info(),
+            },
+            &[auth_seeds],
+        ))?;
+        let bit = if a.pool.quote_mint == NATIVE_MINT { terminal::LP_SOL_POOL } else { terminal::LP_USDC_POOL };
+        ctx.accounts.treasury.lp_withdrawn |= bit;
+        Ok(())
+    }
+
+    /// Terminal state, step 2 (permissionless, IIII): empties one treasury token
+    /// account (any account the treasury's authority owns), once both pools' protocol
+    /// LP is out:
+    /// - wrapped SOL: the account is closed into pending SOL, the SOL claim vault
+    ///   (plain SOL);
+    /// - USDC: moved into the USDC reserve, the USDC claim vault;
+    /// - TAO: burned - protocol TAO never takes a share of the claims.
+    pub fn sweep(ctx: Context<Sweep>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        require!(terminal::terminal_begun(ctx.accounts.treasury.wound_down_at, now), TreasuryError::NotTerminal);
+        require!(ctx.accounts.treasury.lp_withdrawn == terminal::LP_BOTH, TreasuryError::LpNotWithdrawn);
+        let a = &ctx.accounts;
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        let mint = a.source.mint;
+        let amount = a.source.amount;
+        if mint == NATIVE_MINT {
+            let lamports = a.source.to_account_info().lamports();
+            token::close_account(CpiContext::new_with_signer(
+                a.token_program.to_account_info(),
+                CloseAccount {
+                    account: a.source.to_account_info(),
+                    destination: a.pending_sol.to_account_info(),
+                    authority: a.authority.to_account_info(),
+                },
+                &[auth_seeds],
+            ))?;
+            msg!("Swept {} lamports of SOL into the claim vault", lamports);
+        } else if mint == a.treasury.usdc_mint {
+            if a.source.key() != a.usdc_reserve.key() && amount > 0 {
+                token::transfer(
+                    CpiContext::new_with_signer(
+                        a.token_program.to_account_info(),
+                        Transfer { from: a.source.to_account_info(), to: a.usdc_reserve.to_account_info(), authority: a.authority.to_account_info() },
+                        &[auth_seeds],
+                    ),
+                    amount,
+                )?;
+            }
+            msg!("Swept {} USDC units into the claim vault", amount);
+        } else if mint == a.treasury.tao_mint {
+            if amount > 0 {
+                token::burn(
+                    CpiContext::new_with_signer(
+                        a.token_program.to_account_info(),
+                        Burn { mint: a.tao_mint.to_account_info(), from: a.source.to_account_info(), authority: a.authority.to_account_info() },
+                        &[auth_seeds],
+                    ),
+                    amount,
+                )?;
+            }
+            let t = &mut ctx.accounts.treasury;
+            t.protocol_tao_burned = t.protocol_tao_burned.checked_add(amount).ok_or(TreasuryError::Overflow)?;
+            msg!("Burned {} units of protocol TAO", amount);
+        } else {
+            return err!(TreasuryError::UnknownMint);
+        }
+        Ok(())
+    }
+
+    /// Terminal state, step 3 (permissionless): opens burn-to-claim once TAO minting
+    /// has ended for good (tao-mining's `retire_mint_authority`) and every treasury
+    /// account is swept - no protocol TAO left, all SOL and USDC in the claim vaults -
+    /// so the first claimer and the last get the same share.
+    pub fn open_claims(ctx: Context<OpenClaims>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let a = &ctx.accounts;
+        require!(terminal::terminal_begun(a.treasury.wound_down_at, now), TreasuryError::NotTerminal);
+        require!(a.treasury.lp_withdrawn == terminal::LP_BOTH, TreasuryError::LpNotWithdrawn);
+        require!(a.tao_mint.mint_authority.is_none(), TreasuryError::MintingNotEnded);
+        for info in [
+            &a.waiting_room, &a.usdc_queue_tao, &a.keeper_pool_tao, &a.indexer_pool_tao,
+            &a.sol_reserve, &a.pairing_sol, &a.usdc_queue_sol, &a.keeper_pool_sol, &a.indexer_pool_sol,
+            &a.usdc_queue_usdc, &a.keeper_pool_usdc, &a.indexer_pool_usdc,
+        ] {
+            let empty = info.lamports() == 0 || terminal::raw_token_amount(&info.try_borrow_data()?) == 0;
+            require!(empty, TreasuryError::NotAllSwept);
+        }
+        let sol = a.pending_sol.lamports().saturating_sub(a.treasury.pending_sol_rent_floor);
+        let usdc = a.usdc_reserve.amount;
+        let supply = a.tao_mint.supply;
+        let t = &mut ctx.accounts.treasury;
+        t.claims_open = true;
+        emit!(ClaimsOpened { sol_lamports: sol, usdc_units: usdc, tao_supply: supply });
+        msg!("Burn-to-claim open: {} lamports + {} USDC units against {} TAO units", sol, usdc, supply);
+        Ok(())
+    }
+
+    /// Anyone burns `amount` of their TAO for amount / supply of each claim vault, in
+    /// kind (JJJJ): plain SOL and USDC. No deadline (MMMM); the 10M burn floor doesn't
+    /// apply to exits (KKKK).
+    pub fn burn_to_claim(ctx: Context<BurnToClaim>, amount: u64) -> Result<()> {
+        let a = &ctx.accounts;
+        require!(a.treasury.claims_open, TreasuryError::ClaimsNotOpen);
+        require!(amount > 0, TreasuryError::NothingToClaim);
+        let supply = a.tao_mint.supply;
+        let sol_vault = a.pending_sol.lamports().saturating_sub(a.treasury.pending_sol_rent_floor);
+        let sol_out = terminal::claim_share(amount, sol_vault, supply);
+        let usdc_out = terminal::claim_share(amount, a.usdc_reserve.amount, supply);
+        require!(sol_out > 0 || usdc_out > 0, TreasuryError::NothingToClaim);
+
+        token::burn(
+            CpiContext::new(
+                a.token_program.to_account_info(),
+                Burn { mint: a.tao_mint.to_account_info(), from: a.user_tao.to_account_info(), authority: a.user.to_account_info() },
+            ),
+            amount,
+        )?;
+        if sol_out > 0 {
+            let pending_seeds: &[&[u8]] = &[PENDING_SOL_SEED, &[a.treasury.pending_sol_bump]];
+            system_program::transfer(
+                CpiContext::new_with_signer(
+                    a.system_program.to_account_info(),
+                    system_program::Transfer { from: a.pending_sol.to_account_info(), to: a.user.to_account_info() },
+                    &[pending_seeds],
+                ),
+                sol_out,
+            )?;
+        }
+        if usdc_out > 0 {
+            let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+            token::transfer(
+                CpiContext::new_with_signer(
+                    a.token_program.to_account_info(),
+                    Transfer { from: a.usdc_reserve.to_account_info(), to: a.user_usdc.to_account_info(), authority: a.authority.to_account_info() },
+                    &[auth_seeds],
+                ),
+                usdc_out,
+            )?;
+        }
+        let t = &mut ctx.accounts.treasury;
+        t.tao_burned_by_claims = t.tao_burned_by_claims.checked_add(amount).ok_or(TreasuryError::Overflow)?;
+        t.sol_claimed = t.sol_claimed.checked_add(sol_out).ok_or(TreasuryError::Overflow)?;
+        t.usdc_claimed = t.usdc_claimed.checked_add(usdc_out).ok_or(TreasuryError::Overflow)?;
+        emit!(Claimed { user: ctx.accounts.user.key(), tao_burned: amount, sol_lamports: sol_out, usdc_units: usdc_out });
         Ok(())
     }
 
@@ -441,6 +618,8 @@ pub mod tao_treasury {
         let period = tao_keeper::period_of(now);
         require!(day == payouts::day_of_period(period) - 1, TreasuryError::NotPayoutDay);
         require!(now < day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallOver);
+        // Operator payouts end with the terminal state (step 4d-ii-b, IIII).
+        require!(!terminal::terminal_begun(ctx.accounts.treasury.wound_down_at, now), TreasuryError::TerminalState);
 
         let a = &ctx.accounts;
         let balances = [a.pool_sol.amount, a.pool_usdc.amount, a.pool_tao.amount];
@@ -782,6 +961,31 @@ pub struct Treasury {
     pub indexer_stake_rate_bps: u16,
     pub keeper_uptime_bps: u32,
     pub indexer_uptime_bps: u32,
+    /// Terminal state (step 4d-ii-b): when tao-mining's wind-down began (0 =
+    /// running); which pools' protocol LP is out (bits); whether burn-to-claim is open;
+    /// public running totals.
+    pub wound_down_at: i64,
+    pub lp_withdrawn: u8,
+    pub claims_open: bool,
+    pub protocol_tao_burned: u64,
+    pub tao_burned_by_claims: u64,
+    pub sol_claimed: u64,
+    pub usdc_claimed: u64,
+}
+
+#[event]
+pub struct ClaimsOpened {
+    pub sol_lamports: u64,
+    pub usdc_units: u64,
+    pub tao_supply: u64,
+}
+
+#[event]
+pub struct Claimed {
+    pub user: Pubkey,
+    pub tao_burned: u64,
+    pub sol_lamports: u64,
+    pub usdc_units: u64,
 }
 
 #[derive(Accounts)]
@@ -1101,6 +1305,135 @@ pub struct ClosePayoutDay<'info> {
 }
 
 #[derive(Accounts)]
+pub struct WithdrawProtocolLp<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; the protocol's depositor in tao-amm.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, seeds = [tao_amm::POOL_SEED, pool.quote_mint.as_ref()], bump = pool.bump, seeds::program = tao_amm::ID)]
+    pub pool: Box<Account<'info, tao_amm::Pool>>,
+    /// CHECK: validated by tao-amm (the pool's vault).
+    #[account(mut)]
+    pub tao_vault: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-amm (the pool's vault).
+    #[account(mut)]
+    pub quote_vault: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-amm (the pool's LP mint).
+    #[account(mut)]
+    pub lp_mint: UncheckedAccount<'info>,
+    /// CHECK: validated by tao-amm (the pool's protocol LP account).
+    #[account(mut)]
+    pub protocol_lp: UncheckedAccount<'info>,
+    /// The waiting room: the LP's TAO lands here, to be burned by `sweep`.
+    #[account(mut, address = treasury.tao_account)]
+    pub waiting_room: Box<Account<'info, TokenAccount>>,
+    /// The reserve for this pool's quote token.
+    #[account(mut, address = if pool.quote_mint == NATIVE_MINT { treasury.sol_reserve } else { treasury.usdc_reserve })]
+    pub quote_reserve: Box<Account<'info, TokenAccount>>,
+    pub amm_program: Program<'info, TaoAmm>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct Sweep<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; owns every account swept.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    /// Any token account the treasury's authority owns.
+    #[account(mut, token::authority = authority)]
+    pub source: Box<Account<'info, TokenAccount>>,
+    /// The SOL claim vault.
+    #[account(mut, seeds = [PENDING_SOL_SEED], bump = treasury.pending_sol_bump)]
+    pub pending_sol: SystemAccount<'info>,
+    /// The USDC claim vault.
+    #[account(mut, address = treasury.usdc_reserve)]
+    pub usdc_reserve: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    pub token_program: Program<'info, Token>,
+}
+
+/// Every treasury account `sweep` must have emptied (checked by address; a closed
+/// wrapped-SOL account counts as empty).
+#[derive(Accounts)]
+pub struct OpenClaims<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    #[account(address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    #[account(seeds = [PENDING_SOL_SEED], bump = treasury.pending_sol_bump)]
+    pub pending_sol: SystemAccount<'info>,
+    #[account(address = treasury.usdc_reserve)]
+    pub usdc_reserve: Box<Account<'info, TokenAccount>>,
+    /// CHECK: address-checked; must be empty.
+    #[account(address = treasury.tao_account)]
+    pub waiting_room: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be empty.
+    #[account(address = treasury.usdc_queue_tao)]
+    pub usdc_queue_tao: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be empty.
+    #[account(seeds = [KEEPER_POOL_SEED, treasury.tao_mint.as_ref()], bump)]
+    pub keeper_pool_tao: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be empty.
+    #[account(seeds = [INDEXER_POOL_SEED, treasury.tao_mint.as_ref()], bump)]
+    pub indexer_pool_tao: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be closed or empty.
+    #[account(address = treasury.sol_reserve)]
+    pub sol_reserve: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be closed or empty.
+    #[account(address = treasury.pairing_sol)]
+    pub pairing_sol: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be closed or empty.
+    #[account(address = treasury.usdc_queue_sol)]
+    pub usdc_queue_sol: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be closed or empty.
+    #[account(seeds = [KEEPER_POOL_SEED, NATIVE_MINT.as_ref()], bump)]
+    pub keeper_pool_sol: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be closed or empty.
+    #[account(seeds = [INDEXER_POOL_SEED, NATIVE_MINT.as_ref()], bump)]
+    pub indexer_pool_sol: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be empty.
+    #[account(address = treasury.usdc_queue_usdc)]
+    pub usdc_queue_usdc: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be empty.
+    #[account(seeds = [KEEPER_POOL_SEED, treasury.usdc_mint.as_ref()], bump)]
+    pub keeper_pool_usdc: UncheckedAccount<'info>,
+    /// CHECK: address-checked; must be empty.
+    #[account(seeds = [INDEXER_POOL_SEED, treasury.usdc_mint.as_ref()], bump)]
+    pub indexer_pool_usdc: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+pub struct BurnToClaim<'info> {
+    #[account(mut)]
+    pub user: Signer<'info>,
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA; signs the USDC payout.
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    #[account(mut, token::mint = tao_mint, token::authority = user)]
+    pub user_tao: Box<Account<'info, TokenAccount>>,
+    /// The user's USDC account (created if missing, paid by the user).
+    #[account(init_if_needed, payer = user, associated_token::mint = usdc_mint, associated_token::authority = user)]
+    pub user_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(address = treasury.usdc_mint)]
+    pub usdc_mint: Box<Account<'info, Mint>>,
+    #[account(mut, address = treasury.tao_mint)]
+    pub tao_mint: Box<Account<'info, Mint>>,
+    #[account(mut, seeds = [PENDING_SOL_SEED], bump = treasury.pending_sol_bump)]
+    pub pending_sol: SystemAccount<'info>,
+    #[account(mut, address = treasury.usdc_reserve)]
+    pub usdc_reserve: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
 pub struct SetGovernedParam<'info> {
     #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
     pub treasury: Box<Account<'info, Treasury>>,
@@ -1149,6 +1482,22 @@ pub enum TreasuryError {
     NotUsdc,
     #[msg("Not a governed operator setting")]
     UnknownGovernedParam,
+    #[msg("The terminal state has not begun (7 days after the wind-down)")]
+    NotTerminal,
+    #[msg("Operator payouts ended with the terminal state")]
+    TerminalState,
+    #[msg("Take the protocol's LP out of both pools first")]
+    LpNotWithdrawn,
+    #[msg("Not every treasury account has been swept yet")]
+    NotAllSwept,
+    #[msg("TAO minting must end first (tao-mining's retire_mint_authority)")]
+    MintingNotEnded,
+    #[msg("Burn-to-claim is not open yet")]
+    ClaimsNotOpen,
+    #[msg("Nothing to claim for that amount")]
+    NothingToClaim,
+    #[msg("Not a SOL, USDC or TAO account")]
+    UnknownMint,
     #[msg("Value is outside the setting's fixed bounds")]
     GovernedParamOutOfBounds,
     #[msg("No window has settled since the last pairing")]

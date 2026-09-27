@@ -210,8 +210,9 @@ pub mod tao_governance {
     /// the account itself.
     ///
     /// A passed wind-down goes to tao-mining's `wind_down_by_governance` (target =
-    /// tao-mining's config), with tao-amm's config, tao-mining's `amm_pauser` PDA and
-    /// tao-amm's program passed as the remaining accounts, in that order (step 4d-ii-a).
+    /// tao-mining's config), with these remaining accounts, in order: tao-amm's config,
+    /// tao-mining's `amm_pauser` PDA, tao-amm's program, tao-treasury's record,
+    /// tao-mining's `treasury_notifier` PDA, tao-treasury's program (step 4d-ii).
     pub fn execute_proposal<'info>(ctx: Context<'_, '_, 'info, 'info, ExecuteProposal<'info>>, proposal_id: u64) -> Result<()> {
         let remaining = ctx.remaining_accounts;
         let a = ctx.accounts;
@@ -250,7 +251,7 @@ pub mod tao_governance {
                 if already {
                     msg!("Already winding down; closing the proposal");
                 } else {
-                    require!(remaining.len() >= 3, GovernanceError::MissingAccounts);
+                    require!(remaining.len() >= 6, GovernanceError::MissingAccounts);
                     tao_mining::cpi::wind_down_by_governance(CpiContext::new_with_signer(
                         program_info,
                         tao_mining::cpi::accounts::WindDownByGovernance {
@@ -259,6 +260,9 @@ pub mod tao_governance {
                             amm_config: remaining[0].clone(),
                             amm_pauser: remaining[1].clone(),
                             amm_program: remaining[2].clone(),
+                            treasury: remaining[3].clone(),
+                            treasury_notifier: remaining[4].clone(),
+                            treasury_program: remaining[5].clone(),
                         },
                         &[signer_seeds],
                     ))?;
@@ -587,7 +591,7 @@ pub enum GovernanceError {
     WrongTargetProgram,
     #[msg("The protocol is winding down: nothing more can be proposed")]
     WoundDown,
-    #[msg("Missing the accounts the wind-down needs (AMM config, AMM pauser, AMM program)")]
+    #[msg("Missing the accounts the wind-down needs (AMM config, AMM pauser, AMM program, treasury, treasury notifier, treasury program)")]
     MissingAccounts,
 }
 

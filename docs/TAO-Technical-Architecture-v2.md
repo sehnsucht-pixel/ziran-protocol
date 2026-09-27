@@ -893,6 +893,8 @@ self.keeper_emergency_reason = ""
 
 ### Terminal State Transition
 
+**As built (step 4d-ii-b, ARCHITECTURE.md §1.20):** 7 days after the wind-down begins, permissionless cranks take the protocol's LP out of both pools, sweep every treasury account (wrapped SOL closed into the SOL claim vault, USDC into the USDC claim vault, protocol TAO burned), and open claims once minting has ended. `burn_to_claim(amount)` then pays amount ÷ TAO supply of each vault, in kind; no price feed. The Python below is the legacy logic (which valued claims in USD), kept for reference.
+
 ```python
 def finalize_to_terminal_state():
     """Finalize wind-down after LP withdrawal period"""

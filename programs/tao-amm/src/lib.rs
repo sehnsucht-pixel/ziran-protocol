@@ -287,6 +287,44 @@ pub mod tao_amm {
         Ok(())
     }
 
+    /// The terminal state (step 4d-ii-b, decision IIII): tao-treasury's authority - the
+    /// protocol's depositor, the only key that ever added protocol liquidity - takes
+    /// ALL of the protocol's own LP units out of this pool: their share of both
+    /// reserves (rounded down) goes to the depositor's accounts. Works while paused,
+    /// like any withdrawal. tao-treasury only does this once its 7-day LP withdrawal
+    /// period after a wind-down is over.
+    pub fn withdraw_protocol_liquidity(ctx: Context<WithdrawProtocolLiquidity>) -> Result<()> {
+        require_protocol_depositor(&ctx.accounts.depositor.key())?;
+        let now = Clock::get()?.unix_timestamp;
+        let lp = ctx.accounts.protocol_lp.amount;
+        let pool = &mut ctx.accounts.pool;
+        if lp == 0 {
+            msg!("No protocol liquidity in this pool");
+            return Ok(());
+        }
+        accrue_price(pool, now);
+        let t = withdraw_for_lp(lp, pool.tao_reserve, pool.lp_supply).ok_or(AmmError::MathOverflow)?;
+        let q = withdraw_for_lp(lp, pool.quote_reserve, pool.lp_supply).ok_or(AmmError::MathOverflow)?;
+        pool.tao_reserve -= t;
+        pool.quote_reserve -= q;
+        pool.lp_supply -= lp;
+
+        let a = &ctx.accounts;
+        let seeds: &[&[u8]] = &[POOL_SEED, a.pool.quote_mint.as_ref(), &[a.pool.bump]];
+        token::burn(
+            CpiContext::new_with_signer(
+                a.token_program.to_account_info(),
+                Burn { mint: a.lp_mint.to_account_info(), from: a.protocol_lp.to_account_info(), authority: a.pool.to_account_info() },
+                &[seeds],
+            ),
+            lp,
+        )?;
+        pay_out(&a.token_program, &a.tao_vault, &a.depositor_tao, &a.pool, t)?;
+        pay_out(&a.token_program, &a.quote_vault, &a.depositor_quote, &a.pool, q)?;
+        msg!("Protocol liquidity withdrawn: {} LP -> {} TAO units + {} quote units", lp, t, q);
+        Ok(())
+    }
+
     /// The keepers' emergency pause, relayed by tao-mining (step 4c-ii-b, decisions
     /// MMM/QQQ). While paused: no swaps, no new liquidity (outside or protocol). LP
     /// withdrawals and fee collection always keep working, so no funds are trapped.
@@ -677,6 +715,26 @@ pub struct CollectProtocolFees<'info> {
     pub keeper_pool_quote: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [TREASURY_KEEPER_POOL_SEED, tao_vault.mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
     pub keeper_pool_tao: Box<Account<'info, TokenAccount>>,
+    pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct WithdrawProtocolLiquidity<'info> {
+    pub depositor: Signer<'info>,
+    #[account(mut, seeds = [POOL_SEED, pool.quote_mint.as_ref()], bump = pool.bump)]
+    pub pool: Box<Account<'info, Pool>>,
+    #[account(mut, address = pool.tao_vault)]
+    pub tao_vault: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = pool.quote_vault)]
+    pub quote_vault: Box<Account<'info, TokenAccount>>,
+    #[account(mut, address = pool.lp_mint)]
+    pub lp_mint: Box<Account<'info, Mint>>,
+    #[account(mut, address = pool.protocol_lp)]
+    pub protocol_lp: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = tao_vault.mint, token::authority = depositor)]
+    pub depositor_tao: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = quote_vault.mint, token::authority = depositor)]
+    pub depositor_quote: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
 }
 

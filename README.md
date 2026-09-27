@@ -78,4 +78,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - From then on there are no new blessings, windows, pauses or proposals, and the AMM stays paused (no swaps or new liquidity; withdrawals always work). The window already open still closes, settles and pays.
 - Once every window has settled, anyone can end TAO minting for good, fixing the supply for burn-to-claim (4d-ii-b).
 
-**40 passing overall** (about 10 minutes).
+**4d-ii-b done:** the terminal state and burn-to-claim (ARCHITECTURE.md §1.20). **Step 4d-ii complete.**
+- Seven days after a wind-down begins, anyone can run the cranks. The protocol's LP comes out of both pools, all protocol SOL and USDC is pooled into two claim vaults, and all protocol-owned TAO is burned. Operator payouts end.
+- Once that's done and minting has ended, anyone can burn TAO for amount ÷ supply of each vault, paid in kind as SOL and USDC. Every TAO gets the same share whenever it's claimed. No deadline, and no price feed involved.
+- LP withdrawals work forever, so an LP who misses the 7 days can still withdraw and then claim.
+
+**41 passing overall** (about 10–11 minutes).

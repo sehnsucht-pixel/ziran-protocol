@@ -281,7 +281,7 @@ When wind-down is finalized:
 2. LP withdrawal period (7 days)
 3. All protocol assets consolidated
 4. Protocol TAO burned (increases per-TAO claim value)
-5. Burn-to-claim enabled: burn TAO to receive proportional SOL/USDC
+5. Burn-to-claim enabled: burn TAO to receive your share of both claim vaults, paid in kind as SOL and USDC (amount ÷ TAO supply of each). Everyone gets the same share per TAO whenever they claim, and there is no deadline. LP withdrawals keep working, so LPs who miss the 7 days can still withdraw and then claim
 
 ---
 

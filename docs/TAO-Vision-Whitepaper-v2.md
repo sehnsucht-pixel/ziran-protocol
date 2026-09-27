@@ -457,10 +457,12 @@ When wind-down is finalized:
 3. **Protocol TAO Burned:** Increases per-TAO claim value
 4. **Burn-to-Claim Enabled:** Users burn TAO to receive proportional SOL/USDC
 
-**Claim Value Formula:**
+**Claim Value Formula (as built, paid in kind):**
 ```
-Claim Per TAO = Total Protocol Assets / Circulating TAO After Burns
+SOL per TAO  = SOL claim vault  / TAO supply after the protocol's TAO is burned
+USDC per TAO = USDC claim vault / TAO supply after the protocol's TAO is burned
 ```
+Each claim takes the same fraction of both vaults as of the supply, so no price feed is involved and the share per TAO never changes as others claim.
 
 This ensures fair exit for all holders—no race conditions, no first-mover advantage.
 

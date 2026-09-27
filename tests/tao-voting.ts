@@ -22,6 +22,10 @@
 // wind-down vote (one wallet, one vote, 60% of all eligible wallets, no timelock)
 // stops blessing, windows, pauses and trading for good; the open window still
 // settles; then TAO minting ends for good.
+// 4d-ii-b: after the 7-day LP withdrawal period (30 s in test builds) the protocol's
+// LP comes out of both pools, every treasury account is swept (SOL/USDC into the
+// claim vaults, protocol TAO burned), claims open, and holders burn TAO for the same
+// per-TAO share of both vaults.
 
 import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
@@ -87,6 +91,63 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   const amm: any = anchor.workspace.TaoAmm;
   const treasuryProgram: any = anchor.workspace.TaoTreasury;
   const treasuryState = PublicKey.findProgramAddressSync([Buffer.from("treasury")], treasuryProgram.programId)[0];
+
+  // --- Terminal-state helpers (step 4d-ii-b) ---
+  const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
+  const TOKEN_PROGRAM = anchor.utils.token.TOKEN_PROGRAM_ID;
+  const tpda = (...s: Buffer[]) => PublicKey.findProgramAddressSync(s, treasuryProgram.programId)[0];
+  const treasuryAuthority = tpda(Buffer.from("authority"));
+  const opPool = (role: string, mint: PublicKey) => tpda(Buffer.from(role), mint.toBuffer());
+  const poolPda = (quote: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("pool"), quote.toBuffer()], amm.programId)[0];
+  const fetchTreasury = () => treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+  const tokenAmount = async (a: PublicKey) => BigInt((await conn.getTokenAccountBalance(a, "processed")).value.amount);
+  const taoSupply = async () => BigInt((await conn.getTokenSupply(m.taoMint, "processed")).value.amount);
+  const taoAta = (owner: PublicKey) => anchor.utils.token.associatedAddress({ mint: m.taoMint, owner });
+  const usdcAta = (owner: PublicKey, mint: PublicKey) => anchor.utils.token.associatedAddress({ mint, owner });
+  async function withdrawLp(quote: PublicKey) {
+    const t = await fetchTreasury();
+    const pool = await amm.account.pool.fetch(poolPda(quote), "processed");
+    return treasuryProgram.methods.withdrawProtocolLp().accounts({
+      treasury: treasuryState, authority: treasuryAuthority, pool: poolPda(quote),
+      taoVault: pool.taoVault, quoteVault: pool.quoteVault, lpMint: pool.lpMint, protocolLp: pool.protocolLp,
+      waitingRoom: t.taoAccount, quoteReserve: quote.equals(NATIVE_MINT) ? t.solReserve : t.usdcReserve,
+      ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM,
+    }).rpc();
+  }
+  async function sweep(source: PublicKey) {
+    const t = await fetchTreasury();
+    return treasuryProgram.methods.sweep().accounts({
+      treasury: treasuryState, authority: treasuryAuthority, source, pendingSol: t.pendingSol,
+      usdcReserve: t.usdcReserve, taoMint: t.taoMint, tokenProgram: TOKEN_PROGRAM,
+    }).rpc();
+  }
+  /** Every treasury account the terminal state must empty, by what it holds. */
+  const accountsToSweep = (t: any) => ({
+    tao: [t.taoAccount, t.usdcQueueTao, opPool("keeper_pool", t.taoMint), opPool("indexer_pool", t.taoMint)],
+    sol: [t.solReserve, t.pairingSol, t.usdcQueueSol, opPool("keeper_pool", NATIVE_MINT), opPool("indexer_pool", NATIVE_MINT)],
+    usdc: [t.usdcQueueUsdc, opPool("keeper_pool", t.usdcMint), opPool("indexer_pool", t.usdcMint)],
+  });
+  async function openClaims() {
+    const t = await fetchTreasury();
+    const [tao, sol, usdc] = [t.taoMint, NATIVE_MINT, t.usdcMint];
+    return treasuryProgram.methods.openClaims().accounts({
+      treasury: treasuryState, taoMint: tao, pendingSol: t.pendingSol, usdcReserve: t.usdcReserve,
+      waitingRoom: t.taoAccount, usdcQueueTao: t.usdcQueueTao,
+      keeperPoolTao: opPool("keeper_pool", tao), indexerPoolTao: opPool("indexer_pool", tao),
+      solReserve: t.solReserve, pairingSol: t.pairingSol, usdcQueueSol: t.usdcQueueSol,
+      keeperPoolSol: opPool("keeper_pool", sol), indexerPoolSol: opPool("indexer_pool", sol),
+      usdcQueueUsdc: t.usdcQueueUsdc, keeperPoolUsdc: opPool("keeper_pool", usdc), indexerPoolUsdc: opPool("indexer_pool", usdc),
+    }).rpc();
+  }
+  async function claim(kp: Keypair, amount: bigint) {
+    const t = await fetchTreasury();
+    return treasuryProgram.methods.burnToClaim(new BN(amount.toString())).accounts({
+      user: kp.publicKey, treasury: treasuryState, authority: treasuryAuthority,
+      userTao: taoAta(kp.publicKey), userUsdc: usdcAta(kp.publicKey, t.usdcMint), usdcMint: t.usdcMint, taoMint: t.taoMint,
+      pendingSol: t.pendingSol, usdcReserve: t.usdcReserve, tokenProgram: TOKEN_PROGRAM,
+      associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    }).signers([kp]).rpc();
+  }
   const gov: any = anchor.workspace.TaoGovernance;
   const gpda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, gov.programId)[0];
   const govConfig = gpda(Buffer.from("governance"));
@@ -414,7 +475,11 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
 
   // --- Step 4d-ii-a: wind-down ----------------------------------------------------------
 
-  const ammPauseAccounts = () => ({ ammConfig, ammPauser: m.ammPauser, ammProgram: m.ammProgramId });
+  // Every way into the wind-down keeps the AMM paused and notifies the treasury.
+  const ammPauseAccounts = () => ({
+    ammConfig, ammPauser: m.ammPauser, ammProgram: m.ammProgramId,
+    treasury: treasuryState, treasuryNotifier: m.treasuryNotifier, treasuryProgram: treasuryProgram.programId,
+  });
   const signalWindDown = (k: Keypair) =>
     program.methods.signalWindDown().accounts({
       keeper: k.publicKey, keeperOperator: m.keeperOperator(k), keeperRegistry: m.keeperRegistry, config: configPda,
@@ -485,6 +550,9 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
         { pubkey: ammConfig, isWritable: true, isSigner: false },
         { pubkey: m.ammPauser, isWritable: false, isSigner: false },
         { pubkey: m.ammProgramId, isWritable: false, isSigner: false },
+        { pubkey: treasuryState, isWritable: true, isSigner: false },
+        { pubkey: m.treasuryNotifier, isWritable: false, isSigner: false },
+        { pubkey: treasuryProgram.programId, isWritable: false, isSigner: false },
       ] : []).rpc();
     await expectAnchorError(() => execWindDown(false), "MissingAccounts");
     const before = await lamports(proposer.publicKey);
@@ -508,6 +576,11 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
 
   it("after the wind-down: the open window still closes and settles, no new one opens; then TAO minting ends for good", async () => {
     await expectAnchorError(retireMint, "WindowsNotSettled");
+    // The treasury heard about it: its 7-day LP withdrawal period is running (30 s in
+    // test builds), so the terminal state can't start yet.
+    const tr = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(tr.woundDownAt.toNumber(), (await fetchConfig()).woundDownAt.toNumber());
+    await expectAnchorError(() => withdrawLp(NATIVE_MINT), "NotTerminal");
 
     // Window 3 closes: by a keeper on duty if we hold one, else via the liveness
     // fallback (8 s past its close time in test builds).
@@ -535,5 +608,76 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(mint!.data.readUInt32LE(0), 0, "no mint authority (COption::None)");
     assert.equal((await conn.getTokenSupply(m.taoMint, "processed")).value.amount, supply);
     await expectAnchorError(retireMint, "MintAlreadyRetired");
+  });
+
+  // --- Step 4d-ii-b: the terminal state and burn-to-claim -------------------------------
+
+  it("terminal state: after the LP withdrawal period the protocol's LP comes out of both pools, all protocol TAO is burned and all SOL/USDC pooled; then anyone burns TAO for the same share of each", async () => {
+    const t0 = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    await waitForChainTime(conn, t0.woundDownAt.toNumber() + 31);
+
+    // The protocol's LP comes out first.
+    await expectAnchorError(() => sweep(t0.solReserve), "LpNotWithdrawn");
+    const pools = [NATIVE_MINT, t0.usdcMint].map((q: PublicKey) => poolPda(q));
+    for (const q of [NATIVE_MINT, t0.usdcMint]) await withdrawLp(q);
+    for (const p of pools) {
+      const pool = await amm.account.pool.fetch(p, "processed");
+      assert.equal(await tokenAmount(pool.protocolLp), BigInt(0), "no protocol LP left");
+    }
+    assert.equal((await treasuryProgram.account.treasury.fetch(treasuryState, "processed")).lpWithdrawn, 3);
+
+    // Every treasury account is swept: SOL into pending SOL (plain SOL), USDC into the
+    // USDC reserve, TAO burned. Claims can't open until that's all done.
+    const acct = accountsToSweep(t0);
+    await expectAnchorError(openClaims, "NotAllSwept");
+    const [supply0, pending0, usdc0] = [await taoSupply(), await lamports(t0.pendingSol), await tokenAmount(t0.usdcReserve)];
+    let taoBurned = BigInt(0), solIn = BigInt(0), usdcIn = BigInt(0);
+    for (const a of acct.tao) taoBurned += await tokenAmount(a);
+    for (const a of acct.sol) solIn += await lamports(a);
+    for (const a of acct.usdc) usdcIn += await tokenAmount(a);
+    for (const a of [...acct.tao, ...acct.sol, ...acct.usdc]) await sweep(a);
+    assert.isTrue(taoBurned > BigInt(0), "the protocol held TAO (waiting room, LP, fee pools)");
+    assert.equal(await taoSupply(), supply0 - taoBurned, "all protocol TAO burned");
+    assert.equal(await lamports(t0.pendingSol), pending0 + solIn, "wrapped SOL closed into the SOL claim vault");
+    assert.equal(await tokenAmount(t0.usdcReserve), usdc0 + usdcIn);
+    for (const a of acct.sol) assert.isNull(await conn.getAccountInfo(a, "processed"));
+    const t1 = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
+    assert.equal(BigInt(t1.protocolTaoBurned.toString()), taoBurned);
+
+    await expectAnchorError(() => claim(wallet, BigInt(1)), "ClaimsNotOpen");
+    await openClaims();
+    assert.isTrue((await treasuryProgram.account.treasury.fetch(treasuryState, "processed")).claimsOpen);
+
+    // Two holders claim, one after the other: each gets exactly amount / supply of
+    // both vaults, so the per-TAO share is the same for both (up to rounding).
+    const holders: [Keypair, bigint][] = [];
+    for (const kp of [wallet, m.ripe, ...freshlyBlessed]) {
+      const info = await conn.getAccountInfo(taoAta(kp.publicKey), "processed");
+      if (info) {
+        const bal = await tokenAmount(taoAta(kp.publicKey));
+        if (bal > BigInt(0)) holders.push([kp, bal]);
+      }
+      if (holders.length === 2) break;
+    }
+    assert.equal(holders.length, 2, "two TAO holders from the mining tests");
+    await expectAnchorError(() => claim(holders[0][0], BigInt(0)), "NothingToClaim");
+    const floor = BigInt(t1.pendingSolRentFloor.toString());
+    const perTao: [bigint, bigint, bigint][] = [];
+    for (const [kp, bal] of [[holders[0][0], holders[0][1] / BigInt(2)], [holders[1][0], holders[1][1]]] as [Keypair, bigint][]) {
+      const [supply, solVault, usdcVault] = [await taoSupply(), (await lamports(t0.pendingSol)) - floor, await tokenAmount(t0.usdcReserve)];
+      const wantSol = (bal * solVault) / supply, wantUsdc = (bal * usdcVault) / supply;
+      await claim(kp, bal);
+      assert.equal((await lamports(t0.pendingSol)) - floor, solVault - wantSol, "SOL out = amount x vault / supply");
+      assert.equal(await tokenAmount(t0.usdcReserve), usdcVault - wantUsdc);
+      assert.equal(await tokenAmount(usdcAta(kp.publicKey, t0.usdcMint)), wantUsdc);
+      assert.equal(await taoSupply(), supply - bal, "the claimed TAO is burned");
+      perTao.push([bal, wantSol, wantUsdc]);
+    }
+    // Same share per TAO for both claimers: |sol1/bal1 - sol2/bal2| < 1 lamport per TAO claimed.
+    const [[b1, s1, u1], [b2, s2, u2]] = perTao;
+    const diffSol = s1 * b2 > s2 * b1 ? s1 * b2 - s2 * b1 : s2 * b1 - s1 * b2;
+    const diffUsdc = u1 * b2 > u2 * b1 ? u1 * b2 - u2 * b1 : u2 * b1 - u1 * b2;
+    assert.isTrue(diffSol <= b1 + b2 && diffUsdc <= b1 + b2, "equal per-TAO share");
+    console.log(`      claims: ${Number(b1) / 1e9} TAO -> ${Number(s1) / 1e9} SOL + ${Number(u1) / 1e6} USDC; ${Number(b2) / 1e9} TAO -> ${Number(s2) / 1e9} SOL + ${Number(u2) / 1e6} USDC`);
   });
 });
