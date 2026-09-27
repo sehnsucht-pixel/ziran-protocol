@@ -40,7 +40,9 @@ pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 5;
 
-/// Uptime needed for fee-reward eligibility: 95% (governable 90-99%, step 4).
+/// Uptime needed for fee-reward eligibility at launch: 95%. Governable 90-99%: the
+/// live value is tao-treasury's `indexer_uptime_bps`, which its roll call uses
+/// (step 4d-i-b).
 pub const INDEXER_UPTIME_THRESHOLD_BPS: u32 = 9_500;
 
 /// Heartbeat period: 3 hours of on-chain time (one window's length).
@@ -310,11 +312,6 @@ impl IndexerOperator {
             self.registered_period,
             period_of(now),
         )
-    }
-
-    /// Eligible for fee rewards (step 4): active and uptime >= 95%.
-    pub fn is_fee_eligible(&self, now: i64) -> bool {
-        self.is_active() && self.uptime_bps(now) >= INDEXER_UPTIME_THRESHOLD_BPS
     }
 }
 

@@ -148,4 +148,7 @@ pub enum MiningError {
 
     #[msg("Not double-reporting: the two facts must be different records of the same transaction, both vouched for by this keeper.")]
     NotDoubleReport,
+
+    #[msg("Keeper rotation size must be 3-11.")]
+    RotationSizeOutOfBounds,
 }

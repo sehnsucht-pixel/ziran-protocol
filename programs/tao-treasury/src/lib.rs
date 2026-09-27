@@ -126,6 +126,10 @@ pub mod tao_treasury {
         t.authority_bump = ctx.bumps.authority;
         t.pending_sol_bump = ctx.bumps.pending_sol;
         t.bump = ctx.bumps.treasury;
+        t.keeper_stake_rate_bps = stake::KEEPER_RATE_BPS as u16;
+        t.indexer_stake_rate_bps = stake::INDEXER_RATE_BPS as u16;
+        t.keeper_uptime_bps = tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS;
+        t.indexer_uptime_bps = tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS;
         msg!("Treasury initialized: waiting room {}, USDC reserve {}, SOL reserve {}", t.tao_account, t.usdc_reserve, t.sol_reserve);
         Ok(())
     }
@@ -475,7 +479,10 @@ pub mod tao_treasury {
         let op = operator_state(role, &ctx.accounts.operator.to_account_info(), &authority, end).ok_or(TreasuryError::NotEligible)?;
         let (_, last) = payouts::day_periods(day);
         let uptime = payouts::uptime_bps_as_of(op.bits, op.last_period, op.registered_period, last, tao_keeper::UPTIME_PERIODS);
-        require!(op.active && uptime >= op.threshold_bps, TreasuryError::NotEligible);
+        // The governed threshold as it stands at the roll call (step 4d-i-b).
+        let t = &ctx.accounts.treasury;
+        let threshold = if role == KEEPER_ROLE { t.keeper_uptime_bps } else { t.indexer_uptime_bps };
+        require!(op.active && uptime >= threshold, TreasuryError::NotEligible);
         // Decision PPP: past its 14-day stake grace (as of the day's end), no pay.
         require!(!op.grace_expired_at_day_end, TreasuryError::StakeGraceExpired);
         let weight = payouts::periods_present_in_day(op.bits, op.last_period, day);
@@ -560,6 +567,23 @@ pub mod tao_treasury {
     /// pushes the operator stake requirements:
     ///   required = max(floor, min(cap, assets x rate / SOL price))
     /// (keepers 0.05%, 0.5-2.5 SOL; indexers 0.10%, 1-5 SOL).
+    /// Only tao-governance (applying a passed proposal, step 4d-i-b): sets an operator
+    /// stake rate or uptime threshold, within its bounds (`stake::governed_bounds`).
+    /// Takes effect at the next stake refresh / roll call.
+    pub fn set_governed_param(ctx: Context<SetGovernedParam>, param: u8, value: u64) -> Result<()> {
+        let (lo, hi) = stake::governed_bounds(param).ok_or(TreasuryError::UnknownGovernedParam)?;
+        require!((lo..=hi).contains(&value), TreasuryError::GovernedParamOutOfBounds);
+        let t = &mut ctx.accounts.treasury;
+        match param {
+            stake::PARAM_KEEPER_STAKE_RATE_BPS => t.keeper_stake_rate_bps = value as u16,
+            stake::PARAM_INDEXER_STAKE_RATE_BPS => t.indexer_stake_rate_bps = value as u16,
+            stake::PARAM_KEEPER_UPTIME_BPS => t.keeper_uptime_bps = value as u32,
+            _ => t.indexer_uptime_bps = value as u32,
+        }
+        msg!("Governed operator setting {} set to {}", param, value);
+        Ok(())
+    }
+
     pub fn refresh_stake_requirements(ctx: Context<RefreshStakeRequirements>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let today = payouts::day_of_period(tao_keeper::period_of(now));
@@ -583,9 +607,9 @@ pub mod tao_treasury {
         let usdc_total = u128::from(a.usdc_reserve.amount) + lp_side(&a.usdc_pool, a.usdc_protocol_lp.amount);
         let assets = usdc_total + tao_amm::math::mul_div(sol_total, sol_micro, 1_000_000_000).ok_or(TreasuryError::Overflow)?;
 
-        let keeper_req = stake::required_lamports(assets, stake::KEEPER_RATE_BPS, sol_micro, tao_keeper::KEEPER_STAKE_FLOOR_LAMPORTS, tao_keeper::KEEPER_STAKE_CAP_LAMPORTS)
+        let keeper_req = stake::required_lamports(assets, u128::from(a.treasury.keeper_stake_rate_bps), sol_micro, tao_keeper::KEEPER_STAKE_FLOOR_LAMPORTS, tao_keeper::KEEPER_STAKE_CAP_LAMPORTS)
             .ok_or(TreasuryError::Overflow)?;
-        let indexer_req = stake::required_lamports(assets, stake::INDEXER_RATE_BPS, sol_micro, tao_indexer::INDEXER_STAKE_FLOOR_LAMPORTS, tao_indexer::INDEXER_STAKE_CAP_LAMPORTS)
+        let indexer_req = stake::required_lamports(assets, u128::from(a.treasury.indexer_stake_rate_bps), sol_micro, tao_indexer::INDEXER_STAKE_FLOOR_LAMPORTS, tao_indexer::INDEXER_STAKE_CAP_LAMPORTS)
             .ok_or(TreasuryError::Overflow)?;
 
         let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
@@ -627,7 +651,6 @@ struct OperatorState {
     bits: u64,
     last_period: i64,
     registered_period: i64,
-    threshold_bps: u32,
 }
 
 /// Reads a keeper's or indexer's registration (checked to be the real PDA, owned by
@@ -647,7 +670,6 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
             bits: o.presence_bits,
             last_period: o.last_heartbeat_period,
             registered_period: o.registered_period,
-            threshold_bps: tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS,
         })
     } else {
         let o = tao_indexer::IndexerOperator::try_deserialize(&mut &data[..]).ok()?;
@@ -657,7 +679,6 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
             bits: o.presence_bits,
             last_period: o.last_heartbeat_period,
             registered_period: o.registered_period,
-            threshold_bps: tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS,
         })
     }
 }
@@ -753,6 +774,14 @@ pub struct Treasury {
     pub authority_bump: u8,
     pub pending_sol_bump: u8,
     pub bump: u8,
+    /// Governed settings (step 4d-i-b), changed only by tao-governance applying a
+    /// passed proposal (`set_governed_param`). Stake variable rates in bps of protocol
+    /// assets (used by the next daily stake refresh); uptime thresholds in bps (used by
+    /// the next roll call).
+    pub keeper_stake_rate_bps: u16,
+    pub indexer_stake_rate_bps: u16,
+    pub keeper_uptime_bps: u32,
+    pub indexer_uptime_bps: u32,
 }
 
 #[derive(Accounts)]
@@ -997,6 +1026,9 @@ pub struct OpenPayoutDay<'info> {
 pub struct RollCall<'info> {
     #[account(mut)]
     pub payer: Signer<'info>,
+    /// For the governed uptime thresholds (step 4d-i-b).
+    #[account(seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
     #[account(mut, seeds = [PAYOUT_DAY_SEED, role.to_le_bytes().as_ref(), day.to_le_bytes().as_ref()], bump = payout_day.bump)]
     pub payout_day: Box<Account<'info, PayoutDay>>,
     /// CHECK: the operator's signing key (only its address is used).
@@ -1069,6 +1101,17 @@ pub struct ClosePayoutDay<'info> {
 }
 
 #[derive(Accounts)]
+pub struct SetGovernedParam<'info> {
+    #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// tao-governance's signer PDA - nobody else can produce this signature. (The
+    /// treasury never depends on tao-governance; the id and seed are the ones tao-amm
+    /// hardcodes for `set_fee`.)
+    #[account(seeds = [tao_amm::GOVERNANCE_AUTHORITY_SEED], bump, seeds::program = tao_amm::TAO_GOVERNANCE_ID)]
+    pub governance_authority: Signer<'info>,
+}
+
+#[derive(Accounts)]
 pub struct RefreshStakeRequirements<'info> {
     #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
     pub treasury: Box<Account<'info, Treasury>>,
@@ -1104,6 +1147,10 @@ pub struct RefreshStakeRequirements<'info> {
 pub enum TreasuryError {
     #[msg("Not the USDC mint")]
     NotUsdc,
+    #[msg("Not a governed operator setting")]
+    UnknownGovernedParam,
+    #[msg("Value is outside the setting's fixed bounds")]
+    GovernedParamOutOfBounds,
     #[msg("No window has settled since the last pairing")]
     NoNewSettlement,
     #[msg("The pool's price is more than 5% off its time-weighted average; try again later")]

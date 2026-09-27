@@ -1,15 +1,15 @@
 use anchor_lang::prelude::*;
 use solana_sysvar::slot_hashes::PodSlotHashes;
 
-use crate::constants::{ROTATION_DELAY_SLOTS, ROTATION_SIZE};
+use crate::constants::ROTATION_DELAY_SLOTS;
 use crate::errors::MiningError;
 use crate::instructions::resolve_outcome::{find_outcome_slot, OutcomeSlotLookup};
 use crate::rotation::select_rotation;
-use crate::state::MiningWindow;
+use crate::state::{MiningWindow, ProtocolConfig};
 
-/// Draws a window's keeper rotation (ARCHITECTURE.md §1.9, decisions B/C/K): up to 7
-/// keepers from tao-keeper's list of active keepers, chosen from the hash of the
-/// first produced slot at or after the window's rotation target slot (set when it
+/// Draws a window's keeper rotation (ARCHITECTURE.md §1.9, decisions B/C/K): up to
+/// `config.rotation_size` keepers (7 at launch, governable 3-11) from tao-keeper's
+/// list of active keepers, chosen from the hash of the first produced slot at or after the window's rotation target slot (set when it
 /// opened, 32 slots ahead). Until this runs, the previous window's keepers remain on
 /// duty; from now on this rotation is. Permissionless and deterministic.
 ///
@@ -32,6 +32,10 @@ pub struct DrawRotation<'info> {
         seeds::program = tao_keeper::ID,
     )]
     pub keeper_list: Box<Account<'info, tao_keeper::KeeperList>>,
+
+    /// For the governed rotation size (step 4d-i-b).
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Box<Account<'info, ProtocolConfig>>,
 }
 
 pub fn draw_rotation_handler(ctx: Context<DrawRotation>) -> Result<()> {
@@ -65,7 +69,7 @@ pub fn draw_rotation_handler(ctx: Context<DrawRotation>) -> Result<()> {
     require!(count > 0, MiningError::NoKeepers);
     let list_info = ctx.accounts.keeper_list.to_account_info();
     let data = list_info.try_borrow_data()?;
-    let picks = select_rotation(&entry.hash.to_bytes(), count, ROTATION_SIZE);
+    let picks = select_rotation(&entry.hash.to_bytes(), count, u32::from(ctx.accounts.config.rotation_size));
     for (slot, &idx) in picks.iter().enumerate() {
         window.rotation[slot] =
             tao_keeper::keeper_list_entry(&data, idx).ok_or(MiningError::Overflow)?;

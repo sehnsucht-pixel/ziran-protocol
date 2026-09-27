@@ -68,4 +68,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - A proposal passes with a simple majority of weighted votes and a quorum of 5% of blessed wallets, then waits a 2-day timelock (applying it is 4d-i-b).
 - The bond comes back if the proposal reaches quorum with at least 25% FOR; otherwise it goes to the treasury's pending SOL. Rent always comes back.
 
-**34 passing overall** (about 8 minutes).
+**4d-i-b done:** passed changes are applied (ARCHITECTURE.md §1.18). **Step 4d-i complete.**
+- Once a passed proposal's 2-day timelock is over, anyone can apply it. The change goes through the program that owns the setting: the swap fee in the AMM, stake rates and uptime thresholds in the treasury, rotation size in mining. Each re-checks the bounds and accepts only governance.
+- Applying closes the proposal: the bond and rent go back to the proposer, and the setting is open for new proposals.
+- Governance keeps working while keepers have mining paused.
+
+**37 passing overall** (about 9 minutes).

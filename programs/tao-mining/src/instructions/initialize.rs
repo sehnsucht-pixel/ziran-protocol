@@ -2,7 +2,8 @@ use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
 use crate::constants::{
-    GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, RESOLUTION_DELAY_SLOTS, TAO_DECIMALS,
+    DEFAULT_ROTATION_SIZE, GENESIS_COUNTDOWN_SECS, MEDITATION_DURATION_SECS, RESOLUTION_DELAY_SLOTS,
+    TAO_DECIMALS,
     WINDOW_DURATION_SECS,
 };
 use crate::state::{ProtocolConfig, ProtocolPhase};
@@ -91,6 +92,7 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.meditation_duration_secs = MEDITATION_DURATION_SECS;
     config.genesis_countdown_secs = GENESIS_COUNTDOWN_SECS;
     config.bump = ctx.bumps.config;
+    config.rotation_size = DEFAULT_ROTATION_SIZE;
 
     #[cfg(feature = "test-timing")]
     msg!("WARNING: test-timing build - short windows, NOT for deployment");

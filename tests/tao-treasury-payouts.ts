@@ -1,7 +1,7 @@
 // Integration tests for daily operator payouts (ARCHITECTURE.md §1.16, step 4c-ii-a).
 // Run with the rest:  anchor test -- --features test-timing
 //
-// Runs last (file order): by then the keeper and indexer fee pools hold SOL, USDC
+// Runs after the pools tests (file order): by then the keeper and indexer fee pools hold SOL, USDC
 // and TAO from the pools' collected fees. Test builds use 8-second heartbeat
 // periods, so a payout day (8 periods) is 64 seconds and the roll call 12 seconds.
 //
@@ -109,7 +109,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
   const rollCall = (role: number, day: bigint, kp: Keypair) => {
     const pd = payoutDay(role, day);
     return treasury.methods.rollCall(role, new BN(day.toString())).accounts({
-      payer: payer.publicKey, payoutDay: pd, operatorAuthority: kp.publicKey,
+      payer: payer.publicKey, treasury: treasuryState, payoutDay: pd, operatorAuthority: kp.publicKey,
       operator: opPda(role === 0 ? keeperProg : indexerProg, kp), entry: entryOf(pd, kp), systemProgram: SystemProgram.programId,
     }).rpc();
   };

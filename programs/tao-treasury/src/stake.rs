@@ -1,9 +1,30 @@
 //! Variable operator stake (step 4c-ii-b, decisions LL, KKK, OOO; ARCHITECTURE.md §1.9):
 //!   required = max(floor, min(cap, protocol assets x rate / SOL price))
 
-/// Keepers: 0.05% of protocol assets; indexers: 0.10% (in basis points).
+/// Keepers: 0.05% of protocol assets; indexers: 0.10% (in basis points) - the launch
+/// values. The live, governed rates are on the `Treasury` account (step 4d-i-b).
 pub const KEEPER_RATE_BPS: u128 = 5;
 pub const INDEXER_RATE_BPS: u128 = 10;
+
+/// Settings tao-governance can change here (step 4d-i-b), with the same codes and
+/// bounds as tao-governance's rules.rs (checked again here, so no caller can set a
+/// value outside them):
+/// - stake variable rate: keepers 0-0.10%, indexers 0-0.20% (decision VVV);
+/// - uptime threshold: keepers 85-99%, indexers 90-99% (§1.9).
+pub const PARAM_KEEPER_STAKE_RATE_BPS: u8 = 1;
+pub const PARAM_INDEXER_STAKE_RATE_BPS: u8 = 2;
+pub const PARAM_KEEPER_UPTIME_BPS: u8 = 3;
+pub const PARAM_INDEXER_UPTIME_BPS: u8 = 4;
+
+pub fn governed_bounds(param: u8) -> Option<(u64, u64)> {
+    match param {
+        PARAM_KEEPER_STAKE_RATE_BPS => Some((0, 10)),
+        PARAM_INDEXER_STAKE_RATE_BPS => Some((0, 20)),
+        PARAM_KEEPER_UPTIME_BPS => Some((8_500, 9_900)),
+        PARAM_INDEXER_UPTIME_BPS => Some((9_000, 9_900)),
+        _ => None,
+    }
+}
 
 /// Stake requirement in lamports. `assets_micro_usdc` is protocol assets in USDC
 /// base units; `sol_micro_usdc` is SOL's price in USDC base units per whole SOL.
@@ -32,6 +53,20 @@ mod tests {
         // $10,000,000: keeper 25 SOL -> cap 2.5; indexer 50 SOL -> cap 5.0.
         assert_eq!(required_lamports(10_000_000 * USD, KEEPER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(5 * SOL / 2));
         assert_eq!(required_lamports(10_000_000 * USD, INDEXER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(5 * SOL));
+    }
+
+    #[test]
+    fn governed_bounds_contain_the_launch_values() {
+        assert_eq!(governed_bounds(0), None, "the fee belongs to tao-amm");
+        assert_eq!(governed_bounds(5), None, "rotation size belongs to tao-mining");
+        let launch = [(1, KEEPER_RATE_BPS as u64), (2, INDEXER_RATE_BPS as u64),
+            (3, u64::from(tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS)), (4, u64::from(tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS))];
+        for (p, v) in launch {
+            let (lo, hi) = governed_bounds(p).unwrap();
+            assert!((lo..=hi).contains(&v), "param {p}");
+        }
+        // A rate of 0 means the floor always applies.
+        assert_eq!(required_lamports(10_000_000 * USD, 0, PRICE, SOL / 2, 5 * SOL / 2), Some(SOL / 2));
     }
 
     #[test]

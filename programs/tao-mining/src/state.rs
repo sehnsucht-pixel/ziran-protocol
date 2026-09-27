@@ -86,6 +86,10 @@ pub struct ProtocolConfig {
     pub genesis_countdown_secs: i64,
 
     pub bump: u8,
+    /// Keepers drawn per window: 7 at launch, governable 3-11 (step 4d-i-b, decision
+    /// TTT). Only tao-governance's signer PDA can change it (`set_rotation_size`);
+    /// a change applies from the next rotation drawn.
+    pub rotation_size: u8,
 }
 
 /// ARCHITECTURE.md §1.8. The countdown is `Genesis` with `now < genesis_starts_at`.

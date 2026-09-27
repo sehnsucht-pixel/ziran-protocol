@@ -152,8 +152,13 @@ pub const LOTTERY_DELAY_SLOTS: u64 = 32;
 // Keeper rotation (ARCHITECTURE.md §1.9, decisions B-D, K).
 // ---------------------------------------------------------------------------------
 
-/// Keepers on duty per window (governable 3-11 in step 4; 7 by default).
-pub const ROTATION_SIZE: u32 = 7;
+/// Keepers on duty per window at launch. Governable 3-11 (step 4d-i-b): the live
+/// value is `ProtocolConfig::rotation_size`, changed only through tao-governance.
+pub const DEFAULT_ROTATION_SIZE: u8 = 7;
+pub const MIN_ROTATION_SIZE: u8 = 3;
+/// Also the size of every rotation array and a fact's vote list (MAX_FACT_VOTES).
+pub const MAX_ROTATION_SIZE: u8 = 11;
+const _: () = assert!(MAX_ROTATION_SIZE as usize == MAX_FACT_VOTES);
 
 /// A window's rotation is drawn from the hash of the first produced slot at least
 /// this many slots after the window opens - unknowable when it opens (decision C).

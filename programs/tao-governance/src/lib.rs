@@ -1,6 +1,6 @@
 //! tao-governance (step 4d, ARCHITECTURE.md §1.10 and §1.18).
 //!
-//! Step 4d-i-a: parameter proposals and time-weighted voting by blessed wallets.
+//! Step 4d-i: parameter proposals and time-weighted voting by blessed wallets.
 //! - Any blessed wallet may propose ONE change to ONE governable setting, within its
 //!   fixed bounds (rules.rs), with a 2 SOL bond. One open proposal per wallet and one
 //!   per setting at a time (decisions WWW, XXX).
@@ -8,8 +8,8 @@
 //!   time since blessing plus recent mining (RRR, UUU). Only wallets blessed before
 //!   the proposal opened may vote on it (YYY).
 //! - Passes with a quorum of 5% of blessed wallets and a simple majority of weighted
-//!   votes (SSS). A passed change becomes executable after a 2-day timelock (TTT);
-//!   applying it is step 4d-i-b.
+//!   votes (SSS). A passed change is applied after a 2-day timelock by a
+//!   permissionless crank (TTT, ZZZ; 4d-i-b), through the owning program's setter.
 //! - The bond comes back with quorum and >= 25% FOR; otherwise it goes to the
 //!   treasury's pending SOL. Account rent is always refunded (WWW).
 //!
@@ -28,8 +28,8 @@ pub const CONFIG_SEED: &[u8] = b"governance";
 pub const PROPOSAL_SEED: &[u8] = b"proposal";
 pub const PROPOSER_SEED: &[u8] = b"proposer";
 pub const VOTE_SEED: &[u8] = b"vote";
-/// The signer PDA that lower programs accept for governed changes (tao-amm's
-/// `set_fee` already expects it; the rest arrive in 4d-i-b).
+/// The signer PDA that the owning programs accept for governed changes: tao-amm's
+/// `set_fee`, tao-treasury's `set_governed_param`, tao-mining's `set_rotation_size`.
 pub const GOVERNANCE_AUTHORITY_SEED: &[u8] = b"governance_authority";
 
 #[program]
@@ -135,7 +135,7 @@ pub mod tao_governance {
     }
 
     /// Permissionless, once voting has ended. Counts the result and settles the bond:
-    /// - passed: waits out the 2-day timelock (applied in 4d-i-b), bond held until then;
+    /// - passed: waits out the 2-day timelock (then `execute_proposal`), bond held until then;
     /// - rejected: the proposal and the proposer's marker close now, rent (and the
     ///   bond, if refunded) back to the proposer; the setting is free for new proposals.
     /// A forfeited bond goes to tao-treasury's pending SOL either way.
@@ -182,6 +182,75 @@ pub mod tao_governance {
             msg!("Proposal {} rejected ({} for / {} against, quorum {}); bond {}", proposal_id, vf, va, quorum,
                 if refunded { "refunded" } else { "forfeited" });
         }
+        Ok(())
+    }
+
+    /// Permissionless, once a passed proposal's 2-day timelock is over (TTT; no expiry,
+    /// AAAA; works during a keeper pause too, BBBB). Applies the change through the
+    /// owning program's setter, signed by the `governance_authority` PDA, then closes
+    /// the proposal and the proposer's marker - bond and rent back to the proposer
+    /// (ZZZ) - and frees the setting for new proposals.
+    ///
+    /// `target` / `target_program`: the owning program and the account its setter
+    /// changes - tao-amm's config (fee), tao-treasury's treasury (stake rates, uptime
+    /// thresholds) or tao-mining's config (rotation size). The owning program checks
+    /// the account itself.
+    pub fn execute_proposal(ctx: Context<ExecuteProposal>, proposal_id: u64) -> Result<()> {
+        let a = ctx.accounts;
+        let now = Clock::get()?.unix_timestamp;
+        require!(a.proposal.status == ProposalStatus::Passed, GovernanceError::NotPassed);
+        require!(now >= a.proposal.executable_at, GovernanceError::TimelockNotOver);
+
+        let (param, value) = (a.proposal.param, a.proposal.value);
+        let program = a.target_program.key();
+        let signer_seeds: &[&[u8]] = &[GOVERNANCE_AUTHORITY_SEED, &[a.config.authority_bump]];
+        let authority = a.governance_authority.to_account_info();
+        let target = a.target.to_account_info();
+        let program_info = a.target_program.to_account_info();
+        match param {
+            PARAM_AMM_FEE_BPS => {
+                require_keys_eq!(program, tao_amm::ID, GovernanceError::WrongTargetProgram);
+                tao_amm::cpi::set_fee(
+                    CpiContext::new_with_signer(
+                        program_info,
+                        tao_amm::cpi::accounts::SetFee { governance_authority: authority, config: target },
+                        &[signer_seeds],
+                    ),
+                    u16::try_from(value).map_err(|_| GovernanceError::ValueOutOfBounds)?,
+                )?;
+            }
+            PARAM_ROTATION_SIZE => {
+                require_keys_eq!(program, tao_mining::ID, GovernanceError::WrongTargetProgram);
+                tao_mining::cpi::set_rotation_size(
+                    CpiContext::new_with_signer(
+                        program_info,
+                        tao_mining::cpi::accounts::SetRotationSize { config: target, governance_authority: authority },
+                        &[signer_seeds],
+                    ),
+                    u8::try_from(value).map_err(|_| GovernanceError::ValueOutOfBounds)?,
+                )?;
+            }
+            _ => {
+                require_keys_eq!(program, tao_treasury::ID, GovernanceError::WrongTargetProgram);
+                tao_treasury::cpi::set_governed_param(
+                    CpiContext::new_with_signer(
+                        program_info,
+                        tao_treasury::cpi::accounts::SetGovernedParam { treasury: target, governance_authority: authority },
+                        &[signer_seeds],
+                    ),
+                    param,
+                    value,
+                )?;
+            }
+        }
+
+        a.proposal.status = ProposalStatus::Executed;
+        a.config.open_by_param[param as usize] = 0;
+        emit!(ProposalExecuted { id: proposal_id, param, value });
+        let proposer = a.proposer.to_account_info();
+        a.proposer_state.close(proposer.clone())?;
+        a.proposal.close(proposer)?;
+        msg!("Proposal {} applied: setting {} = {}", proposal_id, param, value);
         Ok(())
     }
 
@@ -291,6 +360,31 @@ pub struct FinalizeProposal<'info> {
 
 #[derive(Accounts)]
 #[instruction(proposal_id: u64)]
+pub struct ExecuteProposal<'info> {
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Account<'info, GovernanceConfig>,
+    #[account(mut, seeds = [PROPOSAL_SEED, proposal_id.to_le_bytes().as_ref()], bump = proposal.bump)]
+    pub proposal: Account<'info, Proposal>,
+    #[account(mut, seeds = [PROPOSER_SEED, proposal.proposer.as_ref()], bump = proposer_state.bump)]
+    pub proposer_state: Account<'info, ProposerState>,
+    /// Receives the bond and the rent when the applied proposal closes.
+    /// CHECK: must be the proposal's proposer; only ever credited.
+    #[account(mut, address = proposal.proposer)]
+    pub proposer: UncheckedAccount<'info>,
+    /// CHECK: this program's signer PDA (no data); signs the setter call.
+    #[account(seeds = [GOVERNANCE_AUTHORITY_SEED], bump = config.authority_bump)]
+    pub governance_authority: UncheckedAccount<'info>,
+    /// CHECK: the account the setter changes; the owning program verifies it.
+    #[account(mut)]
+    pub target: UncheckedAccount<'info>,
+    /// CHECK: must be the program that owns the proposal's setting (checked in the
+    /// handler); must be executable.
+    #[account(executable)]
+    pub target_program: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
+#[instruction(proposal_id: u64)]
 pub struct CloseVote<'info> {
     #[account(mut)]
     pub voter: Signer<'info>,
@@ -324,11 +418,11 @@ pub struct GovernanceConfig {
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
 pub enum ProposalStatus {
     Voting,
-    /// Passed; applied once `executable_at` is reached (4d-i-b).
+    /// Passed; applied by `execute_proposal` once `executable_at` is reached.
     Passed,
     /// Rejected. Transient: a rejected proposal closes in the same instruction.
     Rejected,
-    /// Applied (4d-i-b).
+    /// Applied. Transient: an applied proposal closes in the same instruction.
     Executed,
 }
 
@@ -399,6 +493,13 @@ pub struct VoteCast {
 }
 
 #[event]
+pub struct ProposalExecuted {
+    pub id: u64,
+    pub param: u8,
+    pub value: u64,
+}
+
+#[event]
 pub struct ProposalFinalized {
     pub id: u64,
     pub passed: bool,
@@ -433,6 +534,12 @@ pub enum GovernanceError {
     NotVoting,
     #[msg("Arithmetic overflow")]
     Overflow,
+    #[msg("The proposal has not passed")]
+    NotPassed,
+    #[msg("The 2-day timelock is not over yet")]
+    TimelockNotOver,
+    #[msg("Wrong program for this proposal's setting")]
+    WrongTargetProgram,
 }
 
 #[cfg(test)]
@@ -442,5 +549,22 @@ mod id_tests {
         // tao-amm hardcodes this program's id and signer seed for `set_fee`.
         assert_eq!(super::ID, tao_amm::TAO_GOVERNANCE_ID);
         assert_eq!(super::GOVERNANCE_AUTHORITY_SEED, tao_amm::GOVERNANCE_AUTHORITY_SEED);
+    }
+
+    #[test]
+    fn setting_codes_and_bounds_match_the_owning_programs() {
+        use super::rules::*;
+        // tao-treasury re-checks the operator settings with the same codes and bounds.
+        for p in [PARAM_KEEPER_STAKE_RATE_BPS, PARAM_INDEXER_STAKE_RATE_BPS, PARAM_KEEPER_UPTIME_BPS, PARAM_INDEXER_UPTIME_BPS] {
+            assert_eq!(bounds(p), tao_treasury::stake::governed_bounds(p), "param {p}");
+        }
+        assert_eq!(tao_treasury::stake::PARAM_KEEPER_STAKE_RATE_BPS, PARAM_KEEPER_STAKE_RATE_BPS);
+        assert_eq!(tao_treasury::stake::PARAM_INDEXER_UPTIME_BPS, PARAM_INDEXER_UPTIME_BPS);
+        // tao-amm and tao-mining re-check theirs.
+        assert_eq!(bounds(PARAM_AMM_FEE_BPS), Some((u64::from(tao_amm::math::MIN_FEE_BPS), u64::from(tao_amm::math::MAX_FEE_BPS))));
+        assert_eq!(bounds(PARAM_ROTATION_SIZE), Some((u64::from(tao_mining::constants::MIN_ROTATION_SIZE), u64::from(tao_mining::constants::MAX_ROTATION_SIZE))));
+        // Launch values sit inside the bounds.
+        assert!(tao_amm::math::fee_in_bounds(tao_amm::math::DEFAULT_FEE_BPS));
+        assert!((3..=11).contains(&tao_mining::constants::DEFAULT_ROTATION_SIZE));
     }
 }

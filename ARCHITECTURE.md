@@ -189,8 +189,8 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 | Stake floor | 0.5 SOL | 1.0 SOL |
 | Stake variable rate | 0.05% of protocol assets | 0.10% of protocol assets |
 | Stake cap | 2.5 SOL | 5.0 SOL |
-| Uptime threshold | 90% (governable 85–99%) | 95% (governable 90–99%) |
-| Role | Rotates, 7 per window (governable 3–11); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
+| Uptime threshold | 90% (governable 85–99%; stored on `tao-treasury` since 4d-i-b) | 95% (governable 90–99%) |
+| Role | Rotates, 7 per window (governable 3–11, stored in `tao-mining`'s config since 4d-i-b); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
 | Fee share | 4% of the fees earned by protocol-owned liquidity | 16% of the fees earned by protocol-owned liquidity |
 | Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
 | Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
@@ -510,7 +510,23 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
   - A "year" for vote weights is 365.25 days and "6 months" half of that.
   - A tie fails; quorum counts wallets (not weighted votes); a proposal's creation slot decides YYY.
   - Test builds (`test-timing`) shorten voting to 40 seconds and the timelock to 10 seconds; weights, quorum and the bond rule are unit-tested at production values.
-- **Not yet built:** applying a passed change (4d-i-b). Until then a passed proposal keeps its bond and its setting's lock.
+
+**Step 4d-i-b decisions (dev, 2026-09-26 — all as recommended):**
+- **ZZZ. Applying and closing:** once the timelock is over, anyone can crank `execute_proposal`. It applies the change through the owning program's setter, signed by governance's `governance_authority` PDA, then closes the proposal and the proposer's marker (bond and rent back to the proposer) and frees the setting. Each owning program re-checks the bounds itself. A change takes effect at the next window draw, stake refresh or roll call, never partway through one.
+- **AAAA. No expiry:** a passed change can be applied any time after its timelock, by the keepers' software or anyone else.
+- **BBBB. Governance during a pause:** proposing, voting, finalizing and applying all keep working while keepers have mining paused.
+
+**Implemented (step 4d-i-b, 2026-09-26):**
+- **`tao-governance::execute_proposal(id)`** takes the owning program and its account (`target_program`, `target`) and refuses the wrong program (`WrongTargetProgram`). The owning program verifies the account. Refused before the timelock (`TimelockNotOver`) or for a proposal that hasn't passed.
+- **Where each setting now lives, and its only setter** (each accepts only governance's signer PDA, via the id and seed tao-amm already hardcoded; none of these programs depends on tao-governance):
+  - Swap fee: `tao-amm` config — `set_fee` (built in 4b).
+  - Rotation size: `tao-mining` `ProtocolConfig.rotation_size` (7 at launch) — `set_rotation_size` (3–11). `draw_rotation` now reads it (it takes the config account).
+  - Stake rates and uptime thresholds: `tao-treasury` `Treasury` (`keeper_stake_rate_bps` 5, `indexer_stake_rate_bps` 10, `keeper_uptime_bps` 9,000, `indexer_uptime_bps` 9,500 at launch) — `set_governed_param`. `refresh_stake_requirements` and `roll_call` read them (`roll_call` now takes the treasury account).
+- **Claude's calls:**
+  - The uptime thresholds live on the treasury, not the keeper/indexer registries, because the treasury's roll call is the only place they're enforced. The registries' `KEEPER_/INDEXER_UPTIME_THRESHOLD_BPS` are now the launch values only, and the unused `is_fee_eligible` helpers were removed so there's one source of truth.
+  - A unit test pins governance's setting codes and bounds to the owning programs' own checks, so the two can't drift apart.
+- **Tests:** governance's integration tests moved to `tests/tao-voting.ts`, which runs last (so the settings it changes don't disturb the other files) and reuses the wallets `tao-mining.ts` blessed. It applies all five kinds of change, during a keeper pause, and shows rotation size 5 taking effect at window 3's draw.
+- **Honest limits:** the new stake rate and uptime thresholds are checked as stored, not by running another stake refresh or roll call with them. Those would each need another test "day" (about a minute each). The code change there is reading the stored value instead of a constant.
 
 ---
 
@@ -590,7 +606,7 @@ Sequenced so the core mechanism can be reviewed before everything else is built 
 1. **`ARCHITECTURE.md`** — this file. Done first, before any code, so no future session has to re-derive any of this.
 2. **`tao-mining`** program — blessing, window/chapter state, passive mining record/finalize flow, the two-part consensus split from §1.3 (fact consensus vs. on-chain-computed outcome). Current status: step-2 order revised 2026-09-22 (each piece depends on the one before): **(a)** window timing & chapters (§1.8), **(b)** blessing economics (§1.5), **(c)** maturation & acceleration (§1.7), **(d)** `finalize_window` + payouts + TAO mint (§1.6). **(a) is done** (2026-09-22: `start_genesis`/`open_window`/`close_window`, countdown, meditation, facts limited to the window's open period). **(b) is done** (2026-09-22: 0.1 SOL self-paid blessing into the liquidity vault, open-window only, `82 − chapter` slots per window). **(c) is done** (2026-09-22: maturation formula + `accelerate`). **(d) is done** (2026-09-22: TAO mint, `finalize_window`, `draw_lottery`, automatic `distribute_reward`). **Step 2 is complete** (signed off by the dev 2026-09-22 by proceeding to step 3). Built so far: the win/loss engine (blessing record, window open, fact submit/consensus with on-chain blessing check, on-chain outcome resolution against the real `CHARACTER_HEX` table, skipped-slot handling) works and passes `anchor test` end to end on a local validator.
 3. **`tao-keeper`** / **`tao-indexer`** — registries, rotation, staking, the reporting/voting flow that feeds `tao-mining`. Status: **3a done** (registries, staking, unstake cooldown, `tao-mining` wired to them); **3b done** (rotation with handover, committee consensus, liveness fallback, heartbeats & uptime); **3c done** (slashing for double-reporting, emergency pause). **Step 3 complete** (signed off by the dev 2026-09-23 by proceeding to step 4).
-4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18).
+4. **`tao-treasury`**, **`tao-amm`**, **`tao-governance`**. Split into 4a–4e (§1.11). Status: **4a done** (2026-09-23: `tao-treasury` holds the SOL/USDC reserves and the TAO waiting room; nothing can leave yet). **4b done** (2026-09-24: `tao-amm` — two pools, swaps, LP, fair fee model, time-weighted price, backing quote; §1.13). **4c-i-a done** (2026-09-24: fee routing 50/40/10, pending SOL in the treasury, settlement-driven pairing into TAO/SOL with the zap; §1.14). **4c-i-b done** (2026-09-24: flash-fill USDC conversion checked against Pyth, TAO/USDC pairing, depositor stand-in removed; §1.15). **4c-ii-a done** (2026-09-25: daily operator payouts, paid by periods present; §1.16). **4c-ii-b done** (2026-09-26: variable operator stake with 14-day grace; pause relayed to the AMM; §1.17). **Step 4c complete.** **4d-i-a done** (2026-09-26: `tao-governance` proposals with a 2 SOL bond, time-weighted votes, quorum, finalizing; `last_mined_at` on blessing records; §1.18). **4d-i-b done** (2026-09-26: passed changes applied after the timelock through each owning program's governed setter; §1.18). **Step 4d-i complete.**
 5. Keeper/indexer daemons (off-chain, watch chain + SQLite + submit votes).
 6. UI (fresh build, real wallet-adapter integration, informed by old UI's view layout but none of its code).
 
@@ -637,7 +653,7 @@ Three-tier ladder:
 - [x] **4c-ii-b:** variable operator stake (Pyth EMA), 14-day grace, pause covering the AMM (2026-09-26, §1.17).
 - [x] **Variable operator stake** (was waiting on a SOL price since step 3, decision F) — built.
 - [x] **4d-i-a:** governance proposals, weighted votes, quorum, bond (2026-09-26, §1.18).
-- [ ] **4d-i-b:** apply passed changes after the timelock; governed setters in mining, keeper, indexer, treasury.
+- [x] **4d-i-b:** passed changes applied after the timelock; governed setters in mining and treasury (2026-09-26, §1.18).
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
 - [x] **AMM fee floor confirmed as 0.10% (dev, 2026-09-24)**, which reverses the §1.4 decision of 2026-09-22. All the docs now agree.
 - [ ] A GitHub fine-grained PAT was pasted directly into a prior chat and used once to clone the old (abandoned) repo. **If it's still active, revoke/rotate it** — it's been exposed in conversation history.

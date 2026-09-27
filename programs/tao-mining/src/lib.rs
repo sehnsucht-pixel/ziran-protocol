@@ -53,8 +53,8 @@ pub mod tao_mining {
         instructions::open_window_handler(ctx)
     }
 
-    /// Permissionless: draws a window's 7-keeper rotation from a future slot hash; the
-    /// previous window's keepers hand over to it.
+    /// Permissionless: draws a window's keeper rotation (7 at launch, governable 3-11)
+    /// from a future slot hash; the previous window's keepers hand over to it.
     pub fn draw_rotation(ctx: Context<DrawRotation>) -> Result<()> {
         instructions::draw_rotation_handler(ctx)
     }
@@ -121,6 +121,12 @@ pub mod tao_mining {
             landing_slot,
             fact_seed,
         )
+    }
+
+    /// Only tao-governance (applying a passed proposal): keepers drawn per window,
+    /// 3-11 (step 4d-i-b).
+    pub fn set_rotation_size(ctx: Context<SetRotationSize>, size: u8) -> Result<()> {
+        instructions::set_rotation_size_handler(ctx, size)
     }
 
     /// Permissionless: computes the outcome on-chain from SlotHashes once consensus

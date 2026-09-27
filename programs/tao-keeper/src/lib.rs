@@ -46,7 +46,9 @@ pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
 /// Most keepers the list can hold (dev, 2026-09-22).
 pub const MAX_LISTED_KEEPERS: u32 = 1_000;
 
-/// Uptime needed for fee-reward eligibility: 90% (governable 85-99%, step 4).
+/// Uptime needed for fee-reward eligibility at launch: 90%. Governable 85-99%: the
+/// live value is tao-treasury's `keeper_uptime_bps`, which its roll call uses
+/// (step 4d-i-b).
 pub const KEEPER_UPTIME_THRESHOLD_BPS: u32 = 9_000;
 
 /// Unstake cooldown: 7 days (56 windows).
@@ -479,11 +481,6 @@ impl KeeperOperator {
             self.registered_period,
             period_of(now),
         )
-    }
-
-    /// Eligible for fee rewards (step 4): active and uptime >= 90%.
-    pub fn is_fee_eligible(&self, now: i64) -> bool {
-        self.is_active() && self.uptime_bps(now) >= KEEPER_UPTIME_THRESHOLD_BPS
     }
 }
 
