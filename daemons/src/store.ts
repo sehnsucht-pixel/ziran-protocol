@@ -47,6 +47,17 @@ export class Store {
     return { ok: r.ok ?? 0, failed: r.failed ?? 0 };
   }
 
+  /** Direct access for a daemon's own tables. */
+  exec(sql: string): void {
+    this.db.exec(sql);
+  }
+  all(sql: string, ...params: unknown[]): any[] {
+    return this.db.prepare(sql).all(...params);
+  }
+  run(sql: string, ...params: unknown[]): void {
+    this.db.prepare(sql).run(...params);
+  }
+
   close(): void {
     this.db.close();
   }

@@ -5,7 +5,8 @@
 //   - creates 7 keepers and 1 indexer, each with a signing key in $TAO_HOME/keys and
 //     a separate cold key in $TAO_HOME/cold (decision JJJJJ), funds the signing keys
 //     and registers them at the stake floor;
-//   - starts Genesis (the 8-second countdown in test builds).
+//   - starts Genesis (the 8-second countdown in test builds);
+//   - writes $TAO_HOME/indexers.json, the indexer list keepers read facts from.
 //
 // The payer (default ~/.config/solana/id.json, which a local validator funds) only
 // pays for this one-time setup. It gets no powers: the protocol has no admin key.
@@ -121,6 +122,8 @@ export async function setup(log: (s: string) => void = console.log) {
     indexer: { name: INDEXER_NAME, signing: hot[KEEPERS].publicKey.toBase58(), cold: cold[KEEPERS].publicKey.toBase58() },
   };
   fs.writeFileSync(path.join(homeDir(), "setup.json"), JSON.stringify(summary, null, 2));
+  // Keepers read candidate facts from these indexers (step 5b); indexer-1 serves on 8765.
+  fs.writeFileSync(path.join(homeDir(), "indexers.json"), JSON.stringify(["http://127.0.0.1:8765"], null, 2));
   log(`done - summary in ${path.join(homeDir(), "setup.json")}`);
   return { usdc, hot, cold, names };
 }

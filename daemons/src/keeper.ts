@@ -12,8 +12,11 @@
 // (after its 30-minute liveness fallback for opening/closing, any time for the
 // permissionless chores) and only after waiting longer still.
 //
-// Fact reporting is not here: indexers report candidate facts and keepers verify and
-// vote on them in step 5b.
+// Facts (step 5b): the keeper reads candidate facts from every indexer it knows
+// (XXXXX), checks each one against the chain itself (WWWWW) and votes only for those
+// that hold up - and only while it's on the fact's committee and the window's
+// reporting deadline hasn't passed. Indexers: TAO_INDEXERS (comma-separated URLs) or
+// $TAO_HOME/indexers.json (a JSON list of URLs).
 //
 // Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
 //   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
@@ -21,6 +24,7 @@
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -31,6 +35,7 @@ import {
   connect,
   dataDir,
   errorCode,
+  homeDir,
   keyFile,
   keysDir,
   listedKeepers,
@@ -47,6 +52,7 @@ const BENIGN = [
   "OutcomeAlreadyResolved", "WindowNotClosed", "WindowAlreadyFinalized", "FinalizeNotYetDue",
   "OutcomesPending", "LotteryNotPending", "LotteryNotYetDue", "AlreadyPaid", "AccountNotInitialized",
   "WindowNotSettled", "NotOnDuty", "ProtocolPaused",
+  "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn",
 ];
 
 const arg = (name: string) => {
@@ -70,9 +76,16 @@ export class KeeperDaemon {
     this.p = programs;
     this.a = pdas(programs);
     this.store = new Store(path.join(dataDir(), `${name}.sqlite`));
+    this.store.exec(`CREATE TABLE IF NOT EXISTS votes (
+      fact TEXT PRIMARY KEY, window INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL)`);
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
+    const env = process.env.TAO_INDEXERS;
+    const file = path.join(homeDir(), "indexers.json");
+    this.indexers = env ? env.split(",").map((u) => u.trim()).filter(Boolean)
+      : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
   }
+  private readonly indexers: string[];
 
   log(msg: string) {
     const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
@@ -213,6 +226,18 @@ export class KeeperDaemon {
       }
     }
 
+    // --- voting on facts (step 5b) ------------------------------------------------
+    if (this.indexers.length > 0) {
+      const grace = cfg.reportingGraceSlots.toNumber();
+      for (let i = Math.max(0, next - 3); i < next; i++) {
+        const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
+        if (!w) continue;
+        const open = "open" in w.status;
+        if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
+        await this.voteOnFacts(i, w, now);
+      }
+    }
+
     // --- settling closed windows, oldest first ----------------------------------
     const lastClosed = cfg.windowOpen ? next - 2 : next - 1;
     let lowest = Number(this.store.get("lowestUnsettled") ?? "0");
@@ -302,6 +327,103 @@ export class KeeperDaemon {
       }
     }
     return false;
+  }
+
+  /** Candidate facts for window `i` from every indexer, merged by signature. */
+  //
+  // Merged by the whole claim (signature, wallet, slot), not by signature alone: a
+  // lying indexer that reports a real transaction with a wrong slot must not be able
+  // to crowd out the true version from an honest indexer.
+  private async candidates(i: number): Promise<{ wallet: string; signature: string; slot: number }[]> {
+    const merged = new Map<string, { wallet: string; signature: string; slot: number }>();
+    for (const url of this.indexers) {
+      try {
+        const res = await fetch(`${url.replace(/\/$/, "")}/facts?window=${i}`, { signal: AbortSignal.timeout(3000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        for (const c of (await res.json()) as any[]) {
+          if (typeof c?.signature === "string" && typeof c?.wallet === "string" && Number.isInteger(c?.slot)) {
+            merged.set(`${c.signature}:${c.wallet}:${c.slot}`, { wallet: c.wallet, signature: c.signature, slot: c.slot });
+          }
+        }
+      } catch (e: any) {
+        this.log(`indexer ${url} unreachable: ${String(e?.message ?? e)}`);
+      }
+    }
+    return [...merged.values()];
+  }
+
+  /**
+   * Checks a candidate fact against the chain itself (WWWWW) - never trusting the
+   * indexer that reported it. Returns null if it holds up, or why it doesn't.
+   */
+  private async verify(c: { wallet: string; signature: string; slot: number }, w: any): Promise<string | null> {
+    let wallet: PublicKey;
+    try {
+      wallet = new PublicKey(c.wallet);
+    } catch {
+      return "bad wallet address";
+    }
+    const tx = await this.conn.getTransaction(c.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    if (!tx) return "no such transaction";
+    if (tx.meta?.err) return "transaction failed";
+    if (!tx.transaction.message.staticAccountKeys[0].equals(wallet)) return "wallet didn't pay the fee";
+    if (tx.slot !== c.slot) return `landed at slot ${tx.slot}, not ${c.slot}`;
+    const openedAt = w.openedAtSlot.toNumber();
+    if (tx.slot <= openedAt) return "landed before the window opened";
+    if (!("open" in w.status) && tx.slot >= w.closedAtSlot.toNumber()) return "landed after the window closed";
+    const rec: any = await this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(wallet));
+    if (!rec) return "wallet not blessed";
+    if (rec.blessedAtSlot.toNumber() >= tx.slot) return "wallet blessed after the transaction";
+    return null;
+  }
+
+  private async voteOnFacts(i: number, w: any, now: number) {
+    const me = this.hot.publicKey;
+    const a = this.a;
+    for (const c of await this.candidates(i)) {
+      const claim = `${c.signature}:${c.wallet}:${c.slot}`;
+      if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
+      let sig: Buffer;
+      try {
+        sig = Buffer.from(anchor.utils.bytes.bs58.decode(c.signature));
+        if (sig.length !== 64) throw new Error("length");
+      } catch {
+        this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "rejected: bad signature", now);
+        continue;
+      }
+      const seed = createHash("sha256").update(sig).digest();
+      const factPda = a.fact(i, seed);
+      const fact: any = await this.p.mining.account.miningFact.fetchNullable(factPda);
+      if (fact?.consensusFinalized) {
+        this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "confirmed without me", now);
+        continue;
+      }
+      if (fact?.votes.some((k: PublicKey) => k.equals(me))) continue;
+      // The fact's committee is fixed at its first vote; a new fact goes to whoever
+      // is on duty now. Off the committee: nothing to do (for now).
+      const committee: PublicKey[] = fact
+        ? "drawn" in fact.committee ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen)
+        : this.onDuty(w);
+      if (!committee.some((k) => k.equals(me))) continue;
+
+      const why = await this.verify(c, w);
+      if (why) {
+        this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, `rejected: ${why}`, now);
+        this.store.record(now, `reject:${i}:${c.signature.slice(0, 8)}`, true, why);
+        this.log(`rejected fact ${c.signature.slice(0, 8)} for window ${i}: ${why}`);
+        continue;
+      }
+      const ok = await this.act(`vote:${i}:${c.signature.slice(0, 8)}`, now, () =>
+        this.p.mining.methods
+          .submitFact(new anchor.BN(i), new PublicKey(c.wallet), Array.from(sig), new anchor.BN(c.slot), Array.from(seed))
+          .accounts({
+            payer: me, ...this.keeperAccounts(), config: a.config, window: a.window(i),
+            blessingRecord: a.blessing(new PublicKey(c.wallet)), fact: factPda,
+            participation: a.participation(i, new PublicKey(c.wallet)), systemProgram: SystemProgram.programId,
+          }).rpc()
+      );
+      if (ok) this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "voted", now);
+    }
   }
 
   private facts(i: number) {

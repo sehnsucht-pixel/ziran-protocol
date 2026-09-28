@@ -14,7 +14,8 @@ Off-chain software that keeps the protocol running: keepers, indexers (5b) and t
 | `scripts/start-localnet.sh` / `stop-localnet.sh` | A fresh local validator with the six programs. |
 | `scripts/localnet-setup.ts` | Sets up a fresh local chain: all programs, 7 keepers and 1 indexer (each with a cold key), Genesis started. |
 | `scripts/launch-keepers.ts` | Starts one keeper process per key. Ctrl-C stops them. |
-| `scripts/e2e-5a.sh` | The 5a end-to-end check in one command. |
+| `src/indexer.ts` | The indexer daemon: watches blessed wallets, serves candidate facts on `http://127.0.0.1:8765/facts?window=N`. |
+| `scripts/e2e.sh` | The end-to-end check in one command (indexer, 7 keepers, a lying indexer). |
 
 ## Where things live
 
@@ -24,7 +25,8 @@ Everything a chain needs lives in `$TAO_HOME` (default `~/.tao/localnet`), never
 - `cold/<name>.json` — cold keys. **Local chains only.** On a real network, cold keys never live on the machine that runs the daemons.
 - `data/<name>.sqlite` — each daemon's database
 - `logs/<name>.log` — each daemon's log
-- `setup.json`, `e2e-5a-report.json`
+- `indexers.json` — the indexers keepers read facts from
+- `setup.json`, `e2e-report.json`
 
 `start-localnet.sh` wipes `$TAO_HOME`, because keys and databases belong to one chain.
 
@@ -34,6 +36,7 @@ Everything a chain needs lives in `$TAO_HOME` (default `~/.tao/localnet`), never
 anchor build -- --features test-timing
 daemons/scripts/start-localnet.sh
 npx ts-node daemons/scripts/localnet-setup.ts
+npx ts-node daemons/src/indexer.ts --name indexer-1 &   # serves candidate facts on port 8765
 npx ts-node daemons/scripts/launch-keepers.ts      # Ctrl-C to stop
 daemons/scripts/stop-localnet.sh
 ```
@@ -45,8 +48,13 @@ Every few seconds (2 locally, 10 in production), it reads the chain and does wha
 - a heartbeat once per period;
 - opening the next window, drawing its rotation, closing it;
 - after the reporting deadline: capturing the window's outcome roll, resolving every confirmed fact, finalizing;
-- drawing the lottery, paying out every participant, closing facts for their rent.
+- drawing the lottery, paying out every participant, closing facts for their rent;
+- voting on facts: it reads candidates from every indexer in `indexers.json`, checks each one on the chain itself (succeeded, the wallet paid, right slot, while the window was open, after the blessing), and votes only for those that hold up, only while it's on the fact's committee.
+
+## What the indexer does
+
+It refreshes the list of blessed wallets from the chain and scans them in batches (a full pass every 4 seconds locally, 20 minutes in production), asking each wallet only for transactions since it last looked. It keeps transactions that succeeded, that the blessed wallet paid for, after its blessing, while a window was open. It never reports anything else, and keepers never trust it: they check everything.
 
 **Who does a chore:** the window's on-duty keeper picked by the window's number (the lead). The other on-duty keepers step in one at a time if it's still undone after a delay (10 seconds locally, 2 minutes in production). Off-duty keepers step in last, and only where the program allows them.
 
-**Not yet:** fact reporting (5b), treasury/AMM/governance cranks (5c), the auto-pause watcher (5d), running on Athena as services (5e).
+**Not yet:** treasury/AMM/governance cranks (5c), the auto-pause watcher (5d), running on Athena as services (5e).

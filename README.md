@@ -119,6 +119,11 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 **5a done: the keeper daemon** (`daemons/`, see `daemons/README.md`).
 - One process per keeper signing key. It sends heartbeats, opens and closes windows, draws rotations, captures each window's outcome roll, resolves, finalizes, draws the lottery, pays out and closes facts, with no one touching it.
 - Each chore has a lead keeper; the others step in one at a time only if it's overdue.
-- `daemons/scripts/e2e-5a.sh` runs the whole thing on a fresh local chain: 7 keepers carry 5 windows to settlement (one keeper is stopped and restarted midway), then checks every window settled and the TAO supply is exact.
+- 7 keepers carry 5 windows to settlement on a fresh local chain (one keeper is stopped and restarted midway), and every window settles with the TAO supply exact.
+
+**5b done: the fact pipeline.**
+- The indexer daemon watches only blessed wallets and serves candidate facts: transactions that succeeded, paid for by the blessed wallet, while a window was open.
+- Keepers check every candidate on the chain themselves before voting, and read from every indexer they know.
+- `daemons/scripts/e2e.sh` runs everything on a fresh local chain, including a lying indexer. Every real mining transaction became a confirmed fact, and nothing else did.
 
 **48 passing overall** (about 16 minutes), including a check that the daemons' copies of the program interfaces match the build.

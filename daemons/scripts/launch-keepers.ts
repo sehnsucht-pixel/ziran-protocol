@@ -12,10 +12,20 @@ import * as path from "path";
 import { keysDir } from "../src/chain";
 
 const KEEPER_SCRIPT = path.join(__dirname, "..", "src", "keeper.ts");
+const INDEXER_SCRIPT = path.join(__dirname, "..", "src", "indexer.ts");
+
+/** Starts an indexer daemon process serving candidate facts on `port`. */
+export function launchIndexer(name: string, port: number, quiet = false): ChildProcess {
+  return spawnDaemon(INDEXER_SCRIPT, ["--name", name, "--port", String(port)], name, quiet);
+}
 
 export function launchKeepers(names: string[], quiet = false): ChildProcess[] {
-  return names.map((name) => {
-    const child = spawn(process.execPath, ["-r", "ts-node/register/transpile-only", KEEPER_SCRIPT, "--name", name], {
+  return names.map((name) => spawnDaemon(KEEPER_SCRIPT, ["--name", name], name, quiet));
+}
+
+function spawnDaemon(script: string, args: string[], name: string, quiet: boolean): ChildProcess {
+  {
+    const child = spawn(process.execPath, ["-r", "ts-node/register/transpile-only", script, ...args], {
       env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --no-deprecation`.trim() },
       stdio: quiet ? ["ignore", "ignore", "inherit"] : ["ignore", "inherit", "inherit"],
     });
@@ -23,7 +33,7 @@ export function launchKeepers(names: string[], quiet = false): ChildProcess[] {
       if (!quiet || (code !== 0 && sig !== "SIGTERM")) console.log(`[launcher] ${name} exited (code ${code}, signal ${sig})`);
     });
     return child;
-  });
+  }
 }
 
 export function stopAll(children: ChildProcess[]): Promise<void> {

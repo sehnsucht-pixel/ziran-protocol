@@ -1,0 +1,304 @@
+// End-to-end check of the daemons (steps 5a + 5b). Against a fresh local validator
+// with test-timing programs (daemons/scripts/e2e.sh does it all):
+//
+//   1. local setup (7 keepers, 1 indexer, Genesis started);
+//   2. starts the real indexer daemon and the 7 keeper daemons, then touches nothing
+//      they're responsible for;
+//   3. six blessed wallets transact normally, plus three kinds of traffic that must
+//      NOT count: transactions that failed, and transactions that only mention a
+//      blessed wallet (someone else paid);
+//   4. a LYING INDEXER, listed first, reports made-up facts: signatures that don't
+//      exist, the failed and not-paid-for transactions, real transactions with the
+//      wrong slot, and real transactions under the wrong wallet;
+//   5. keeper-1 is stopped while window 2 is open and restarted in window 4;
+//   6. waits until windows 0..4 are settled and their facts closed, then checks:
+//      - every blessed wallet transaction that succeeded, that it paid for, and that
+//        landed while a window was open became a confirmed fact - and nothing else did
+//        (window by window, with the right wallet and slot);
+//      - the keepers rejected every lie;
+//      - every window settled, minted exactly its reward; TAO supply exact;
+//      - no facts or participation records left behind for those windows;
+//      - every keeper and the indexer sent heartbeats; every daemon still running.
+//   Writes $TAO_HOME/e2e-report.json. Exit code 0 = pass.
+
+import * as anchor from "@coral-xyz/anchor";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import * as fs from "fs";
+import * as http from "http";
+import * as os from "os";
+import * as path from "path";
+import { chainClock, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
+import { Store } from "../src/store";
+import { launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
+
+const WINDOWS = 5;
+const TIMEOUT_MS = 25 * 60 * 1000;
+const INDEXER_PORT = 8765;
+const LIAR_PORT = 8766;
+/** tao-mining's flat reward per character in base units (12,500,000 / 661 TAO, floored). */
+const REWARD = BigInt("18910741301059");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const log = (s: string) => console.log(`${new Date().toISOString()} [e2e] ${s}`);
+const u64 = (i: number) => {
+  const b = Buffer.alloc(8);
+  b.writeBigUInt64LE(BigInt(i));
+  return b;
+};
+
+interface Sent { wallet: string; signature: string; slot: number }
+
+async function main() {
+  await setup((s) => log(`setup: ${s}`));
+  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const { conn, programs: p } = connect(payer);
+  const a = pdas(p);
+  const keepers = keeperNames().map((n) => keyFile(keysDir(), n));
+
+  // --- the lying indexer, listed FIRST so its versions arrive before the truth ---
+  const lies = new Map<number, { wallet: string; signature: string; slot: number; kind: string }[]>();
+  const liar = http.createServer((req, res) => {
+    const w = Number(new URL(req.url ?? "/", "http://x").searchParams.get("window"));
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify(lies.get(w) ?? []));
+  });
+  liar.listen(LIAR_PORT, "127.0.0.1");
+  fs.writeFileSync(
+    path.join(homeDir(), "indexers.json"),
+    JSON.stringify([`http://127.0.0.1:${LIAR_PORT}`, `http://127.0.0.1:${INDEXER_PORT}`])
+  );
+  const lie = (window: number, kind: string, wallet: string, signature: string, slot: number) => {
+    if (!lies.has(window)) lies.set(window, []);
+    lies.get(window)!.push({ wallet, signature, slot, kind });
+  };
+
+  log("starting the indexer and 7 keeper daemons");
+  const indexer = launchIndexer(INDEXER_NAME, INDEXER_PORT, true);
+  const children = launchKeepers(keeperNames(), true);
+  let keeper1Stopped = false;
+  let keeper1Restarted = false;
+
+  const wallets = Array.from({ length: 6 }, () => Keypair.generate());
+  const fund = new Transaction();
+  for (const w of wallets) fund.add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: w.publicKey, lamports: LAMPORTS_PER_SOL }));
+  await sendAndConfirmTransaction(conn, fund, [payer], { commitment: "confirmed" });
+
+  const blessed = new Set<string>();
+  const good: Sent[] = []; // should become facts (if they landed while a window was open)
+  const bad: (Sent & { kind: string })[] = []; // must never become facts
+  const confirmedSeen = new Map<string, { window: number; wallet: string; slot: number }>();
+  const started = Date.now();
+
+  const factsOf = (i: number) =>
+    p.mining.account.miningFact.all([{ memcmp: { offset: 9, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } }]);
+  const settledAndClean = async () => {
+    for (let i = 0; i < WINDOWS; i++) {
+      const w: any = await p.mining.account.miningWindow.fetchNullable(a.window(i));
+      if (!w || !("settled" in w.status)) return false;
+      if ((await factsOf(i)).length > 0) return false;
+    }
+    return true;
+  };
+  const send = async (signers: Keypair[], ix: anchor.web3.TransactionInstruction, skipPreflight = false) => {
+    const tx = new Transaction().add(ix);
+    tx.feePayer = signers[0].publicKey;
+    tx.recentBlockhash = (await conn.getLatestBlockhash("confirmed")).blockhash;
+    tx.sign(...signers);
+    const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight });
+    await conn.confirmTransaction(sig, "confirmed");
+    const got = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    return { signature: sig, slot: got!.slot };
+  };
+
+  try {
+    while (!(await settledAndClean())) {
+      if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out waiting for 5 settled windows");
+      if (indexer.exitCode !== null) throw new Error("the indexer exited");
+      children.forEach((c, k) => {
+        if (c.exitCode !== null && !(k === 0 && keeper1Stopped && !keeper1Restarted)) throw new Error(`${keeperNames()[k]} exited`);
+      });
+      // Record confirmed facts before the keepers close them after settlement.
+      for (const f of await p.mining.account.miningFact.all()) {
+        const fa: any = f.account;
+        if (fa.consensusFinalized) {
+          const sig = anchor.utils.bytes.bs58.encode(Buffer.from(fa.txSignature));
+          confirmedSeen.set(sig, { window: fa.windowIndex.toNumber(), wallet: fa.wallet.toBase58(), slot: fa.landingSlot.toNumber() });
+        }
+      }
+
+      const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+      const next = cfg.nextWindowIndex.toNumber();
+      if (!keeper1Stopped && next - 1 >= 2) {
+        keeper1Stopped = true;
+        log("stopping keeper-1 (the others must cover for it)");
+        await stopAll([children[0]]);
+      } else if (keeper1Stopped && !keeper1Restarted && next - 1 >= 4) {
+        keeper1Restarted = true;
+        log("restarting keeper-1 (it resumes from its own database)");
+        children[0] = launchKeepers(["keeper-1"], true)[0];
+      }
+
+      if (cfg.windowOpen && next - 1 < WINDOWS) {
+        const i = next - 1;
+        const win: any = await p.mining.account.miningWindow.fetch(a.window(i));
+        const { now } = await chainClock(conn);
+        for (const w of wallets) {
+          if (blessed.has(w.publicKey.toBase58())) continue;
+          await p.mining.methods.blessWallet().accounts({
+            wallet: w.publicKey, config: a.config, window: a.window(i), blessingRecord: a.blessing(w.publicKey),
+            pendingSol: a.pendingSol, taoMint: a.taoMint, walletTao: a.taoAccountOf(w.publicKey),
+            tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID, associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
+          }).signers([w]).rpc();
+          blessed.add(w.publicKey.toBase58());
+          log(`blessed ${w.publicKey.toBase58().slice(0, 8)} in window ${i}`);
+        }
+        // Traffic only while there's time for it to be reported before the deadline.
+        if (now < win.closesAt.toNumber() - 15) {
+          for (const w of wallets) {
+            if (Math.random() < 0.5) continue;
+            const key = w.publicKey.toBase58();
+            const r = await send([w], SystemProgram.transfer({ fromPubkey: w.publicKey, toPubkey: w.publicKey, lamports: 1 }));
+            good.push({ wallet: key, ...r });
+            // The lying indexer's versions of it: wrong slot, and credited to another wallet.
+            lie(i, "real transaction, wrong slot", key, r.signature, r.slot + 1);
+            const other = wallets.find((x) => !x.publicKey.equals(w.publicKey))!.publicKey.toBase58();
+            lie(i, "real transaction, wrong wallet", other, r.signature, r.slot);
+          }
+          const target = wallets[Math.floor(Math.random() * wallets.length)];
+          const tkey = target.publicKey.toBase58();
+          // Someone else pays, merely sending to a blessed wallet: not its attempt.
+          const mention = await send([payer], SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: target.publicKey, lamports: 1 }));
+          bad.push({ wallet: tkey, ...mention, kind: "wallet didn't pay" });
+          lie(i, "wallet didn't pay", tkey, mention.signature, mention.slot);
+          // A blessed wallet's transaction that fails (it tries to send more than it has).
+          const failed = await send(
+            [target], SystemProgram.transfer({ fromPubkey: target.publicKey, toPubkey: payer.publicKey, lamports: 50 * LAMPORTS_PER_SOL }), true
+          );
+          bad.push({ wallet: tkey, ...failed, kind: "failed" });
+          lie(i, "failed transaction", tkey, failed.signature, failed.slot);
+          // A signature that doesn't exist.
+          lie(i, "no such transaction", tkey, anchor.utils.bytes.bs58.encode(Keypair.generate().secretKey), (await chainClock(conn)).slot);
+        }
+      }
+      await sleep(2000);
+    }
+
+    // --- checks -------------------------------------------------------------------
+    log("windows 0-4 settled and clean; checking");
+    const failures: string[] = [];
+    const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+    const next = cfg.nextWindowIndex.toNumber();
+    const spans: { i: number; open: number; close: number }[] = [];
+    let mintedAll = BigInt(0);
+    const windows: any[] = [];
+    for (let i = 0; i < next; i++) {
+      const w: any = await p.mining.account.miningWindow.fetch(a.window(i));
+      mintedAll += BigInt(w.minted.toString());
+      if (i >= WINDOWS) continue;
+      spans.push({ i, open: w.openedAtSlot.toNumber(), close: w.closedAtSlot.toNumber() });
+      windows.push({
+        window: i, status: Object.keys(w.status)[0], participants: w.participants, hashWinners: w.hashWinners,
+        factsConfirmed: w.factsConfirmed, factsResolved: w.factsResolved, minted: w.minted.toString(),
+      });
+      if (!("settled" in w.status)) failures.push(`window ${i} not settled`);
+      if (BigInt(w.minted.toString()) !== REWARD) failures.push(`window ${i} minted ${w.minted} instead of ${REWARD}`);
+      if (w.factsResolved !== w.factsConfirmed) failures.push(`window ${i}: ${w.factsResolved}/${w.factsConfirmed} facts resolved`);
+      const parts = await p.mining.account.participation.all([{ memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } }]);
+      if (parts.length > 0) failures.push(`window ${i}: ${parts.length} participation records left`);
+    }
+    const windowOf = (slot: number) => spans.find((s) => slot > s.open && slot < s.close)?.i;
+
+    // Every good transaction that landed while a window was open is a confirmed fact,
+    // in that window, with the right wallet and slot...
+    let expected = 0;
+    for (const g of good) {
+      const i = windowOf(g.slot);
+      if (i === undefined) continue; // landed between windows: not a mining attempt
+      expected++;
+      const f = confirmedSeen.get(g.signature);
+      if (!f) failures.push(`missed: ${g.signature.slice(0, 8)} (window ${i})`);
+      else if (f.window !== i || f.wallet !== g.wallet || f.slot !== g.slot) failures.push(`wrong fact for ${g.signature.slice(0, 8)}`);
+    }
+    // ...and nothing else is.
+    const goodSigs = new Set(good.map((g) => g.signature));
+    for (const [sig, f] of confirmedSeen) {
+      if (!goodSigs.has(sig)) failures.push(`confirmed a fact that isn't a real attempt: ${sig.slice(0, 8)} (window ${f.window})`);
+    }
+    for (const b of bad) if (confirmedSeen.has(b.signature)) failures.push(`confirmed a ${b.kind} transaction`);
+    const perWindow = windows.reduce((s, w) => s + w.factsConfirmed, 0);
+    if (perWindow !== expected) failures.push(`windows confirmed ${perWindow} facts, expected ${expected}`);
+    if (expected === 0) failures.push("no facts expected - the run produced no traffic");
+
+    const supply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
+    if (supply !== mintedAll) failures.push(`TAO supply ${supply} != minted by windows ${mintedAll}`);
+
+    const operators: any[] = [];
+    for (const [n, k] of keeperNames().map((n, i) => [n, keepers[i]] as const)) {
+      const op: any = await p.keeper.account.keeperOperator.fetch(a.keeperOperator(k.publicKey));
+      operators.push({ name: n, heartbeats: op.presenceBits.toString(2).split("1").length - 1 });
+    }
+    const idx: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(keyFile(keysDir(), INDEXER_NAME).publicKey));
+    operators.push({ name: INDEXER_NAME, heartbeats: idx.presenceBits.toString(2).split("1").length - 1 });
+    for (const o of operators) if (o.heartbeats === 0) failures.push(`${o.name} never sent a heartbeat`);
+    children.forEach((c, k) => {
+      if (c.exitCode !== null) failures.push(`${keeperNames()[k]} is not running`);
+    });
+    if (indexer.exitCode !== null) failures.push("the indexer is not running");
+    if (!(keeper1Stopped && keeper1Restarted)) failures.push("keeper-1 was not stopped and restarted as planned");
+
+    // What the keepers decided about each claim they saw.
+    await stopAll([...children, indexer]);
+    const rejections: Record<string, number> = {};
+    for (const o of operators.filter((o) => o.name.startsWith("keeper"))) {
+      const st = new Store(path.join(dataDir(), `${o.name}.sqlite`));
+      const c = st.actionCounts();
+      o.actions = c.ok;
+      o.refused = c.failed;
+      o.votes = st.all("SELECT COUNT(*) n FROM votes WHERE result = 'voted'")[0].n;
+      for (const r of st.all("SELECT result, COUNT(*) n FROM votes WHERE result LIKE 'rejected%' GROUP BY result")) {
+        const why = String(r.result).replace(/landed at slot \d+, not \d+/, "landed at a different slot");
+        rejections[why] = (rejections[why] ?? 0) + r.n;
+      }
+      st.close();
+    }
+    const liesTold = [...lies.values()].flat().filter((l) => (windowOf(l.slot) ?? -1) < WINDOWS).length;
+    if (Object.keys(rejections).length === 0) failures.push("no lie was ever rejected - the lying indexer wasn't exercised");
+
+    const report = {
+      result: failures.length === 0 ? "PASS" : "FAIL",
+      failures,
+      minutes: Math.round((Date.now() - started) / 6000) / 10,
+      goodTransactions: good.length,
+      expectedFacts: expected,
+      confirmedFacts: perWindow,
+      badTransactions: bad.length,
+      liesTold,
+      keeperRejections: rejections,
+      keeper1StoppedAndRestarted: keeper1Stopped && keeper1Restarted,
+      windows,
+      taoSupply: supply.toString(),
+      operators,
+    };
+    fs.writeFileSync(path.join(homeDir(), "e2e-report.json"), JSON.stringify(report, null, 2));
+    console.table(windows);
+    console.table(operators);
+    console.table(Object.entries(rejections).map(([why, n]) => ({ why, n })));
+    log(`${expected} expected facts, ${perWindow} confirmed; ${bad.length} bad transactions and ${liesTold} lies, none confirmed`);
+    log(`${report.result}${failures.length ? ": " + failures.slice(0, 10).join("; ") : ""} (report: ${path.join(homeDir(), "e2e-report.json")})`);
+    return failures.length === 0;
+  } finally {
+    await stopAll([...children, indexer]);
+    liar.close();
+  }
+}
+
+main().then(
+  (ok) => process.exit(ok ? 0 : 1),
+  (e) => {
+    console.error(`[e2e] FAIL: ${String(e?.message ?? e)}`);
+    process.exit(1);
+  }
+);
+
+export type { PublicKey };

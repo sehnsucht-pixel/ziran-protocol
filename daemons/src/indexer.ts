@@ -1,0 +1,252 @@
+// The indexer daemon (step 5b).
+//
+// It watches blessed wallets directly (decision FFFFF) - nothing else on the chain:
+//   - keeps the list of blessed wallets up to date from their on-chain blessing records;
+//   - walks through them in batches, asking each wallet only for transactions since it
+//     last looked, and completes a full pass every `passSecs` (UUUUU: 20 minutes in
+//     production, so one last pass after a window closes fits inside its 30-minute
+//     reporting deadline);
+//   - keeps only transactions that succeeded with the blessed wallet as fee payer
+//     (EEEEE), landed while a window was open, and after the wallet's blessing;
+//   - serves them as candidate facts over HTTP (VVVVV): GET /facts?window=N, and
+//     GET /health. Keepers check every one against the chain themselves (WWWWW).
+//   - sends its own heartbeat each period (it earns fees by uptime, §1.9).
+//
+// Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]
+
+import * as anchor from "@coral-xyz/anchor";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import * as fs from "fs";
+import * as http from "http";
+import * as path from "path";
+import { chainClock, connect, dataDir, errorCode, keyFile, keysDir, logsDir, pdas } from "./chain";
+import { Store } from "./store";
+import { Timing, periodOf, timingFor } from "./timing";
+
+export interface CandidateFact {
+  window: number;
+  wallet: string;
+  signature: string; // base58
+  slot: number;
+}
+
+interface WindowSpan {
+  index: number;
+  openedAtSlot: number;
+  closedAtSlot: number | null; // null while open
+}
+
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+
+export class IndexerDaemon {
+  private stopped = false;
+  private timing!: Timing;
+  private readonly conn: Connection;
+  private readonly p: any;
+  private readonly a;
+  private readonly store: Store;
+  private readonly logFile: string;
+  private server?: http.Server;
+  private wallets: { wallet: PublicKey; blessedAtSlot: number }[] = [];
+  private cursor = 0;
+  private lastWalletRefresh = 0;
+  private spans: WindowSpan[] = [];
+  /** The slot at which the spans were last read: a transaction newer than this may
+   *  belong to a window whose close or open we haven't seen yet. */
+  private spansSlot = 0;
+
+  constructor(readonly name: string, readonly hot: Keypair, readonly port: number) {
+    const { conn, programs } = connect(hot);
+    this.conn = conn;
+    this.p = programs;
+    this.a = pdas(programs);
+    this.store = new Store(path.join(dataDir(), `${name}.sqlite`));
+    this.store.exec(`CREATE TABLE IF NOT EXISTS candidates (
+      signature TEXT PRIMARY KEY, window INTEGER NOT NULL, wallet TEXT NOT NULL, slot INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS candidates_window ON candidates(window);
+      CREATE TABLE IF NOT EXISTS scanned (wallet TEXT PRIMARY KEY, last_signature TEXT NOT NULL);`);
+    fs.mkdirSync(logsDir(), { recursive: true });
+    this.logFile = path.join(logsDir(), `${name}.log`);
+  }
+
+  log(msg: string) {
+    const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
+    console.log(line);
+    fs.appendFileSync(this.logFile, line + "\n");
+  }
+
+  stop() {
+    this.stopped = true;
+    this.server?.close();
+  }
+
+  candidates(window: number): CandidateFact[] {
+    return this.store.all("SELECT window, wallet, signature, slot FROM candidates WHERE window = ? ORDER BY slot", window);
+  }
+
+  private serve() {
+    this.server = http.createServer((req, res) => {
+      const url = new URL(req.url ?? "/", "http://x");
+      res.setHeader("content-type", "application/json");
+      if (url.pathname === "/facts") {
+        const w = Number(url.searchParams.get("window"));
+        if (!Number.isInteger(w) || w < 0) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ error: "window must be a window number" }));
+        }
+        return res.end(JSON.stringify(this.candidates(w)));
+      }
+      if (url.pathname === "/health") {
+        return res.end(JSON.stringify({ name: this.name, wallets: this.wallets.length, windowsKnown: this.spans.length }));
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: "not found" }));
+    });
+    this.server.listen(this.port, "127.0.0.1");
+    this.log(`serving candidate facts on http://127.0.0.1:${this.port}/facts?window=N`);
+  }
+
+  async run() {
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    this.timing = timingFor(cfg.windowDurationSecs.toNumber());
+    this.serve();
+    this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
+    while (!this.stopped) {
+      try {
+        await this.tick();
+      } catch (e: any) {
+        this.log(`tick failed: ${errorCode(e)}`);
+      }
+      await new Promise((r) => setTimeout(r, this.timing.pollMs));
+    }
+    this.store.close();
+    this.log("stopped");
+  }
+
+  async tick() {
+    const { now } = await chainClock(this.conn);
+    const a = this.a;
+
+    // Heartbeat once per period.
+    const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
+    if (op && "active" in op.status) {
+      const period = periodOf(now, this.timing);
+      if (!(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
+        try {
+          await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();
+          this.log(`did heartbeat:${period}`);
+        } catch (e) {
+          this.log(`heartbeat:${period}: ${errorCode(e)}`);
+        }
+      }
+    }
+
+    // The blessed wallets (refreshed every pass) and the windows' slot spans.
+    if (now - this.lastWalletRefresh >= this.timing.indexerPassSecs || this.wallets.length === 0) {
+      const recs = await this.p.mining.account.blessingRecord.all();
+      this.wallets = recs
+        .map((r: any) => ({ wallet: r.account.wallet as PublicKey, blessedAtSlot: r.account.blessedAtSlot.toNumber() }))
+        .sort((x: any, y: any) => x.wallet.toBase58().localeCompare(y.wallet.toBase58()));
+      this.lastWalletRefresh = now;
+    }
+    await this.refreshSpans();
+    if (this.wallets.length === 0) return;
+
+    // This tick's batch: enough wallets that a full pass takes about `indexerPassSecs`.
+    const ticksPerPass = Math.max(1, Math.floor((this.timing.indexerPassSecs * 1000) / this.timing.pollMs));
+    const batch = Math.max(1, Math.ceil(this.wallets.length / ticksPerPass));
+    for (let k = 0; k < batch && k < this.wallets.length; k++) {
+      const w = this.wallets[this.cursor % this.wallets.length];
+      this.cursor = (this.cursor + 1) % this.wallets.length;
+      await this.scanWallet(w.wallet, w.blessedAtSlot);
+    }
+  }
+
+  /** The slot spans of the windows that can still take facts. */
+  private async refreshSpans() {
+    this.spansSlot = (await chainClock(this.conn)).slot;
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    const next = cfg.nextWindowIndex.toNumber();
+    const known = new Map(this.spans.map((s) => [s.index, s]));
+    // Re-read the newest few windows (the open one, and closed ones still in their
+    // reporting grace); older spans never change once closed.
+    for (let i = Math.max(0, next - 4); i < next; i++) {
+      const w: any = await this.p.mining.account.miningWindow.fetchNullable(this.a.window(i));
+      if (!w) continue;
+      known.set(i, {
+        index: i,
+        openedAtSlot: w.openedAtSlot.toNumber(),
+        closedAtSlot: "open" in w.status ? null : w.closedAtSlot.toNumber(),
+      });
+    }
+    this.spans = [...known.values()].sort((x, y) => x.index - y.index).slice(-64);
+  }
+
+  private windowFor(slot: number): number | null {
+    for (const s of this.spans) {
+      if (slot > s.openedAtSlot && (s.closedAtSlot === null || slot < s.closedAtSlot)) return s.index;
+    }
+    return null;
+  }
+
+  private async scanWallet(wallet: PublicKey, blessedAtSlot: number) {
+    const key = wallet.toBase58();
+    const last = (this.store.all("SELECT last_signature FROM scanned WHERE wallet = ?", key)[0] as any)?.last_signature;
+    // Everything since what we saw last time, newest first, 1,000 per page.
+    const sigs: Awaited<ReturnType<Connection["getSignaturesForAddress"]>> = [];
+    for (let before: string | undefined; ; ) {
+      const page = await this.conn.getSignaturesForAddress(wallet, { until: last, before, limit: 1000 }, "confirmed");
+      sigs.push(...page);
+      if (page.length < 1000) break;
+      before = page[page.length - 1].signature;
+    }
+    if (sigs.length === 0) return;
+    let added = 0;
+    let processed: string | undefined;
+    // Oldest first; stop at anything newer than our view of the windows (it waits for
+    // the next pass, when we'll know which window it belongs to).
+    for (const s of sigs.reverse()) {
+      if (s.slot > this.spansSlot) break;
+      const window = s.err === null && s.slot > blessedAtSlot ? this.windowFor(s.slot) : null;
+      if (window !== null) {
+        const tx = await this.conn.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        if (!tx) break; // not retrievable yet: try again next pass
+        // Only a transaction that succeeded and that the wallet paid for (EEEEE).
+        if (!tx.meta?.err && tx.transaction.message.staticAccountKeys[0].equals(wallet)) {
+          this.store.run(
+            "INSERT OR IGNORE INTO candidates (signature, window, wallet, slot) VALUES (?, ?, ?, ?)",
+            s.signature, window, key, s.slot
+          );
+          added++;
+        }
+      }
+      // Failed, from before the blessing, or not while a window was open: not a
+      // mining attempt, and never will be.
+      processed = s.signature;
+    }
+    if (processed) {
+      this.store.run(
+        "INSERT INTO scanned (wallet, last_signature) VALUES (?, ?) ON CONFLICT(wallet) DO UPDATE SET last_signature = excluded.last_signature",
+        key, processed
+      );
+    }
+    if (added) this.log(`${key.slice(0, 8)}: ${added} new candidate fact(s)`);
+  }
+}
+
+if (require.main === module) {
+  const name = arg("name");
+  if (!name) {
+    console.error("usage: indexer.ts --name <indexer-name> [--port 8765]   (key file: $TAO_HOME/keys/<name>.json)");
+    process.exit(2);
+  }
+  const d = new IndexerDaemon(name, keyFile(keysDir(), name), Number(arg("port") ?? 8765));
+  process.on("SIGTERM", () => d.stop());
+  process.on("SIGINT", () => d.stop());
+  d.run().then(() => process.exit(0));
+}
+
+export { anchor };

@@ -13,13 +13,15 @@ export interface Timing {
   stepInSecs: number;
   /** How often the daemon checks the chain (decision QQQQQ). */
   pollMs: number;
+  /** How long the indexer takes for one full pass over the blessed wallets (UUUUU). */
+  indexerPassSecs: number;
 }
 
 export function timingFor(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4 };
   }
-  return { heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000 };
+  return { heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, indexerPassSecs: 20 * 60 };
 }
 
 export const periodOf = (now: number, t: Timing) => Math.floor(now / t.heartbeatPeriodSecs);
