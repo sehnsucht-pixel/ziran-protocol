@@ -1,6 +1,6 @@
 // Brings a fresh local chain to the start of Genesis (decision NNNNN):
-//   - initializes tao-mining (and writes the genesis record), tao-treasury, tao-amm
-//     and the operator registries, with a stand-in USDC mint (a local chain has no
+//   - initializes tao-mining (and writes the genesis record), tao-treasury, tao-amm,
+//     tao-governance and the operator registries, with a stand-in USDC mint (a local chain has no
 //     real USDC);
 //   - creates 7 keepers and 1 indexer, each with a signing key in $TAO_HOME/keys and
 //     a separate cold key in $TAO_HOME/cold (decision JJJJJ), funds the signing keys
@@ -82,6 +82,12 @@ export async function setup(log: (s: string) => void = console.log) {
       tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
   }
+
+  log("tao-governance");
+  await p.governance.methods.initialize().accounts({
+    payer: me, config: PublicKey.findProgramAddressSync([Buffer.from("governance")], p.governance.programId)[0],
+    systemProgram: SystemProgram.programId,
+  }).rpc();
 
   log("operator registries");
   await p.keeper.methods.initializeRegistry().accounts({

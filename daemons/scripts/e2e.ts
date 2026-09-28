@@ -25,6 +25,10 @@
 //   conversion and the TAO/USDC pool opened; the daily stake refresh ran; fees were
 //   collected into the operator pools; and at least one payout day paid keepers and
 //   the indexer - to their cold keys - and was closed.
+//   Step 5c-ii (GGGGGG): once window 1 is open, one blessed wallet proposes changing
+//   the AMM fee from 0.30% to 0.35% (posting the 2 SOL bond) and all six vote for it;
+//   the keepers alone must finalize it after the vote and execute it after the
+//   timelock. Checked: the fee is 0.35%, the proposal is closed, the bond came back.
 //   Writes $TAO_HOME/e2e-report.json. Exit code 0 = pass.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -114,6 +118,14 @@ async function main() {
   const tokenBal = async (acct: PublicKey) =>
     (await conn.getAccountInfo(acct)) ? BigInt((await conn.getTokenAccountBalance(acct)).value.amount) : BigInt(0);
 
+  // Governance test (GGGGGG).
+  const g = p.governance;
+  const gpda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, g.programId)[0];
+  const govConfig = gpda(Buffer.from("governance"));
+  let proposalId = 0;
+  let proposerBalanceAfterBond = 0;
+  let proposed = false;
+
   const blessed = new Set<string>();
   const good: Sent[] = []; // should become facts (if they landed while a window was open)
   const bad: (Sent & { kind: string })[] = []; // must never become facts
@@ -180,6 +192,29 @@ async function main() {
         } catch (e: any) {
           log(`swap refused: ${String(e?.message ?? e).slice(0, 80)}`);
         }
+      }
+
+      // Propose and vote once every wallet was blessed before now (only those may vote).
+      if (!proposed && cfg.windowOpen && next - 1 >= 1 && blessed.size === wallets.length) {
+        proposed = true;
+        const proposer = wallets[0];
+        await sendAndConfirmTransaction(conn, new Transaction().add(
+          SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: proposer.publicKey, lamports: 3 * LAMPORTS_PER_SOL })
+        ), [payer], { commitment: "confirmed" });
+        proposalId = (await g.account.governanceConfig.fetch(govConfig)).nextProposalId.toNumber();
+        const proposal = gpda(Buffer.from("proposal"), u64(proposalId));
+        await g.methods.createProposal(new anchor.BN(proposalId), 0, new anchor.BN(35)).accounts({
+          proposer: proposer.publicKey, blessingRecord: a.blessing(proposer.publicKey), miningConfig: a.config, config: govConfig,
+          proposal, proposerState: gpda(Buffer.from("proposer"), proposer.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
+        }).signers([proposer]).rpc();
+        proposerBalanceAfterBond = await conn.getBalance(proposer.publicKey);
+        for (const w of wallets) {
+          await g.methods.castVote(new anchor.BN(proposalId), true).accounts({
+            voter: w.publicKey, blessingRecord: a.blessing(w.publicKey), proposal,
+            voteRecord: gpda(Buffer.from("vote"), u64(proposalId), w.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
+          }).signers([w]).rpc();
+        }
+        log(`proposal ${proposalId}: AMM fee 0.30% -> 0.35%, all 6 wallets voted for it; the keepers take it from here`);
       }
 
       if (cfg.windowOpen && next - 1 < WINDOWS) {
@@ -255,11 +290,13 @@ async function main() {
       };
     };
     let cs = await crankState();
+    const feeNow = async () => (await p.amm.account.ammConfig.fetch(a.ammConfig)).feeBps;
+    const proposalGone = async () => !(await conn.getAccountInfo(gpda(Buffer.from("proposal"), u64(proposalId))));
     const crankDone = (x: typeof cs) =>
       x.settlementsPaired >= WINDOWS && x.conversionsDone >= 1 && x.usdcPoolOpen && x.lastStakeRefreshDay > 0 &&
       x.operatorsPaid >= 2 && x.staleDays === 0;
     const crankStart = Date.now();
-    while (!crankDone(cs) && Date.now() - crankStart < 5 * 60 * 1000) {
+    while ((!crankDone(cs) || (await feeNow()) !== 35 || !(await proposalGone())) && Date.now() - crankStart < 5 * 60 * 1000) {
       await sleep(3000);
       cs = await crankState();
     }
@@ -275,6 +312,13 @@ async function main() {
     if (cs.operatorsPaid < 2) failures.push(`only ${cs.operatorsPaid} operators' cold keys were paid`);
     if (cs.staleDays > 0) failures.push(`${cs.staleDays} old payout days were never closed`);
     if (swaps === 0) failures.push("the trader never swapped (TAO/SOL never opened?)");
+    // Governance: the keepers finalized and executed the proposal by themselves.
+    const fee = await feeNow();
+    if (!proposed) failures.push("the governance proposal was never made");
+    if (fee !== 35) failures.push(`AMM fee is ${fee} bps, expected 35 after the passed proposal`);
+    if (!(await proposalGone())) failures.push("the passed proposal was never executed and closed");
+    const proposerGain = (await conn.getBalance(wallets[0].publicKey)) - proposerBalanceAfterBond;
+    if (proposed && proposerGain < 2 * LAMPORTS_PER_SOL) failures.push(`the 2 SOL bond didn't come back (proposer +${proposerGain / LAMPORTS_PER_SOL} SOL)`);
     const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
     const next = cfg.nextWindowIndex.toNumber();
     const spans: { i: number; open: number; close: number }[] = [];
@@ -383,6 +427,7 @@ async function main() {
       keeperRejections: rejections,
       keeper1StoppedAndRestarted: keeper1Stopped && keeper1Restarted,
       traderSwaps: swaps,
+      governance: { proposalId, feeBpsAfter: fee, bondReturned: proposerGain >= 2 * LAMPORTS_PER_SOL },
       treasuryChores: cs,
       windows,
       taoSupply: supply.toString(),

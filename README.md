@@ -128,4 +128,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5c-i done: treasury and AMM chores.** Keepers now also pair settlements into the pools, collect trading fees, run the SOL → USDC conversion and TAO/USDC pairing, refresh stake requirements daily, and run the daily operator payouts (paid to cold keys). A crank that keeps failing backs off and never blocks window work.
 
+**5c-ii done: governance and Eternal Journey chores.** Keepers finalize proposals when their vote ends and execute passed ones after the timelock (every proposal kind). In the Eternal Journey they route the treasury's TAO and burn it at each chapter end. `daemons/scripts/e2e-eternal.sh` checks the Eternal Journey end to end (jumping ahead with a test-only instruction). **Step 5c complete.**
+
 **48 passing overall** (about 16 minutes), including a check that the daemons' copies of the program interfaces match the build.

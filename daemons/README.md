@@ -61,4 +61,10 @@ It refreshes the list of blessed wallets from the chain and scans them in batche
 
 After its window work each tick, a keeper also: pairs settlements into TAO/SOL, collects the protocol's fee share from each open pool, converts queued SOL to USDC (locally with stand-in USDC each keeper gets at setup), pairs USDC into TAO/USDC, refreshes stake requirements once a day and marks operators below them, and runs each day's payouts for keepers and indexers (open, roll call, pay to cold keys, close). A chore that keeps failing is retried with growing delays and never blocks window work.
 
-**Not yet:** governance chores and the Eternal Journey's burns (5c-ii), the auto-pause watcher (5d), running on Athena as services (5e).
+## Governance and Eternal Journey chores (5c-ii)
+
+Keepers finalize every proposal whose vote has ended and execute every passed one once its timelock is over (settings, rotation size, wind-down, code upgrades, the freeze). In the Eternal Journey they create the burn vault, route newly received TAO (half to be burned, half to the pools) and burn the vault at each chapter end.
+
+`scripts/e2e-eternal.sh` checks the Eternal Journey end to end. It jumps near the end of Genesis with the test-only fast-forward, so it needs a test-timing build.
+
+**Not yet:** the auto-pause watcher (5d), running on Athena as services (5e).

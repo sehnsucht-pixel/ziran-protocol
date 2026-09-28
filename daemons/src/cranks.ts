@@ -16,9 +16,21 @@
 //   payouts      - each day, for keepers and indexers: open the day during its roll
 //                  call, put present operators on the roll, pay each one (to its cold
 //                  key), close the day
+//
+// Step 5c-ii:
+//   governance   - finalizes every proposal whose vote has ended, and executes every
+//                  passed one once its timelock is over, for every kind the program has
+//                  (DDDDDD): settings, rotation size, wind-down, code upgrades, the
+//                  freeze. An unknown kind is logged loudly and left alone.
+//   eternal      - in the Eternal Journey: creates the burn vault once, routes newly
+//                  received TAO (half to the burn vault, half to the pools), and burns
+//                  the vault at each chapter end (never below the 10M floor - the
+//                  program enforces it).
 
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction, TransactionInstruction } from "@solana/web3.js";
+import {
+  Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, SYSVAR_INSTRUCTIONS_PUBKEY, SYSVAR_RENT_PUBKEY, Transaction, TransactionInstruction,
+} from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode } from "./chain";
 import { Timing } from "./timing";
 
@@ -33,7 +45,13 @@ export const CRANK_BENIGN = [
   "NoNewSettlement", "NothingToCollect", "NothingToConvert", "NothingToPair", "SolPoolNotReady", "AlreadyRefreshed",
   "NotRollCall", "RollCallOver", "RollCallNotOver", "NotEligible", "NotPresent", "PayoutsPending", "PoolNotOpen",
   "already in use", "AccountNotInitialized", "ConversionActive", "Paused", "PriceDeviates",
+  "NotVoting", "VotingStillOpen", "NotPassed", "TimelockNotOver", "NothingToRoute", "NoChapterToBurn", "NotEternalJourney",
 ];
+
+/** The upgradeable loader, and the six programs in tao-governance's PROGRAM_IDS order. */
+const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+const programData = (id: PublicKey) => PublicKey.findProgramAddressSync([id.toBuffer()], LOADER)[0];
+const PARAM = { AMM_FEE: 0, ROTATION_SIZE: 5, WIND_DOWN: 6, UPGRADE: 7, EMERGENCY_UPGRADE: 8, FREEZE: 9, LAST: 9 };
 
 export function ataIx(payer: PublicKey, owner: PublicKey, mint: PublicKey): TransactionInstruction {
   const ata = anchor.utils.token.associatedAddress({ mint, owner });
@@ -93,6 +111,8 @@ export class Cranks {
       ["pair-usdc", 4, () => this.pairUsdc(c)],
       ["stake", 5, () => this.stake(c)],
       ["payouts", 6, () => this.payouts(c)],
+      ["governance", 8, () => this.governance(c)],
+      ["eternal", 9, () => this.eternal(c)],
     ];
     for (const [name, offset, fn] of cranks) {
       if (!this.allowed(name, c.now)) continue;
@@ -228,6 +248,102 @@ export class Cranks {
     let result: boolean | "benign" = "benign";
     for (const role of [KEEPER_ROLE, INDEXER_ROLE]) {
       const r = await this.payoutRole(c, role);
+      if (r === false) result = false;
+    }
+    return result;
+  }
+
+  private async governance(c: Ctx): Promise<boolean | "benign"> {
+    const g = c.p.governance;
+    const at = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, g.programId)[0];
+    const config = at(Buffer.from("governance"));
+    if (!(await c.conn.getAccountInfo(config))) return "benign"; // governance not set up
+    const authority = at(Buffer.from("governance_authority"));
+    const ids: PublicKey[] = [c.p.mining, c.p.keeper, c.p.indexer, c.p.treasury, c.p.amm, g].map((x: any) => x.programId);
+    let result: boolean | "benign" = "benign";
+    for (const pr of await g.account.proposal.all()) {
+      const p: any = pr.account;
+      const id = p.id.toNumber();
+      const common = {
+        config, proposal: pr.publicKey, proposerState: at(Buffer.from("proposer"), p.proposer.toBuffer()),
+        proposer: p.proposer, governanceAuthority: authority,
+      };
+      const hasBuffer = !p.buffer.equals(PublicKey.default);
+      if ("voting" in p.status && c.now >= p.votingEndsAt.toNumber()) {
+        // A rejected upgrade closes its buffer: pass it and the loader (unused otherwise).
+        const r = await this.chore(c, `finalize-proposal:${id}`, 8, () =>
+          g.methods.finalizeProposal(new anchor.BN(id)).accounts({ ...common, pendingSol: c.a.pendingSol })
+            .remainingAccounts(hasBuffer ? [
+              { pubkey: p.buffer, isWritable: true, isSigner: false }, { pubkey: LOADER, isWritable: false, isSigner: false },
+            ] : []).rpc()
+        );
+        if (r === false) result = false;
+      } else if ("passed" in p.status && c.now >= p.executableAt.toNumber()) {
+        const plan = this.executionPlan(c, p, ids);
+        if (!plan) {
+          c.log(`WARNING: proposal ${id} has a kind this keeper doesn't know (setting ${p.param}) - not executing it`);
+          continue;
+        }
+        const r = await this.chore(c, `execute-proposal:${id}`, 8, () =>
+          g.methods.executeProposal(new anchor.BN(id)).accounts({ ...common, target: plan.target, targetProgram: plan.program })
+            .remainingAccounts(plan.remaining.map(([pubkey, isWritable]) => ({ pubkey, isWritable, isSigner: false }))).rpc()
+        );
+        if (r === false) result = false;
+      }
+    }
+    return result;
+  }
+
+  /** The accounts `execute_proposal` needs for each kind of proposal (tao-governance's lib.rs). */
+  private executionPlan(c: Ctx, p: any, ids: PublicKey[]): { target: PublicKey; program: PublicKey; remaining: [PublicKey, boolean][] } | null {
+    const a = c.a;
+    const param: number = p.param;
+    const value: number = p.value.toNumber();
+    if (param === PARAM.AMM_FEE) return { target: a.ammConfig, program: c.p.amm.programId, remaining: [] };
+    if (param >= 1 && param <= 4) return { target: a.treasury, program: c.p.treasury.programId, remaining: [] };
+    if (param === PARAM.ROTATION_SIZE) return { target: a.config, program: c.p.mining.programId, remaining: [] };
+    if (param === PARAM.WIND_DOWN) {
+      const ammPauser = PublicKey.findProgramAddressSync([Buffer.from("amm_pauser")], c.p.mining.programId)[0];
+      return {
+        target: a.config, program: c.p.mining.programId,
+        remaining: [[a.ammConfig, true], [ammPauser, false], [c.p.amm.programId, false], [a.treasury, true], [a.treasuryNotifier, false], [c.p.treasury.programId, false]],
+      };
+    }
+    if (param === PARAM.UPGRADE || param === PARAM.EMERGENCY_UPGRADE) {
+      if (value < 0 || value >= ids.length) return null;
+      return {
+        target: programData(ids[value]), program: LOADER,
+        remaining: [[ids[value], true], [p.buffer, true], [SYSVAR_RENT_PUBKEY, false], [SYSVAR_CLOCK_PUBKEY, false]],
+      };
+    }
+    if (param === PARAM.FREEZE) return { target: programData(ids[0]), program: LOADER, remaining: ids.map((id) => [programData(id), true] as [PublicKey, boolean]) };
+    return null;
+  }
+
+  private async eternal(c: Ctx): Promise<boolean | "benign"> {
+    const a = c.a;
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    if (t.eternalJourneyAt.toNumber() === 0) return "benign";
+    const burnVault = PublicKey.findProgramAddressSync([Buffer.from("burn_vault")], c.p.treasury.programId)[0];
+    const common = { treasury: a.treasury, authority: a.treasuryAuthority, burnVault, taoMint: a.taoMint, tokenProgram: TOKEN_PROGRAM_ID };
+    if (!(await c.conn.getAccountInfo(burnVault))) {
+      return this.chore(c, "burn-vault", 9, () =>
+        c.p.treasury.methods.initializeBurnVault().accounts({ payer: c.me.publicKey, ...common, systemProgram: SystemProgram.programId }).rpc()
+      );
+    }
+    let result: boolean | "benign" = "benign";
+    // Route TAO that reached the waiting room since the last routing.
+    const waiting = await tokenBalance(c.conn, a.treasuryTao);
+    if (waiting > BigInt(t.ejTaoForPools.toString())) {
+      const r = await this.chore(c, `route:${waiting}`, 9, () =>
+        c.p.treasury.methods.routeEternalTao().accounts({ ...common, waitingRoom: a.treasuryTao }).rpc()
+      );
+      if (r === false) result = false;
+    }
+    if (t.chaptersEnded > t.chaptersBurned) {
+      const r = await this.chore(c, `burn-chapter:${t.chaptersBurned + 1}`, 9, () =>
+        c.p.treasury.methods.burnChapter().accounts({ ...common, waitingRoom: a.treasuryTao }).rpc()
+      );
       if (r === false) result = false;
     }
     return result;
