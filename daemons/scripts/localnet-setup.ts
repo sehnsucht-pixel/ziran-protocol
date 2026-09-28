@@ -24,6 +24,7 @@ import * as path from "path";
 import {
   NATIVE_MINT, SystemProgram, TOKEN_PROGRAM_ID, coldDir, connect, homeDir, keyFile, keysDir, loadKeypair, pdas,
 } from "../src/chain";
+import { ataIx } from "../src/cranks";
 
 export const KEEPERS = 7;
 export const keeperNames = () => Array.from({ length: KEEPERS }, (_, i) => `keeper-${i + 1}`);
@@ -96,6 +97,24 @@ export async function setup(log: (s: string) => void = console.log) {
   const fund = new Transaction();
   for (const k of hot) fund.add(SystemProgram.transfer({ fromPubkey: me, toPubkey: k.publicKey, lamports: 3 * LAMPORTS_PER_SOL }));
   await sendAndConfirmTransaction(conn, fund, [payer], { commitment: "confirmed" });
+
+  // Local chains only: stand-in USDC for each keeper, so it can fill the treasury's
+  // SOL -> USDC conversions (on mainnet a keeper routes the swap through Jupiter).
+  log("stand-in USDC for the keepers (local only)");
+  for (let i = 0; i < KEEPERS; i++) {
+    const ata = anchor.utils.token.associatedAddress({ mint: usdc, owner: hot[i].publicKey });
+    const data = Buffer.alloc(9);
+    data.writeUInt8(7, 0); // MintTo
+    data.writeBigUInt64LE(BigInt(1_000_000) * BigInt(1_000_000), 1); // 1,000,000 USDC
+    await sendAndConfirmTransaction(conn, new Transaction().add(
+      ataIx(me, hot[i].publicKey, usdc),
+      new TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [{ pubkey: usdc, isSigner: false, isWritable: true }, { pubkey: ata, isSigner: false, isWritable: true }, { pubkey: me, isSigner: true, isWritable: false }],
+        data,
+      })
+    ), [payer], { commitment: "confirmed" });
+  }
 
   for (let i = 0; i < KEEPERS; i++) {
     log(`register ${names[i]} (0.5 SOL stake)`);

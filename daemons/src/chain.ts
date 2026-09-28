@@ -152,7 +152,9 @@ export function errorCode(e: any): string {
   const text = [String(e?.message ?? ""), String(e?.transactionMessage ?? ""), ...(e?.logs ?? e?.transactionLogs ?? []), String(e)].join("\n");
   const code = text.match(/Error Code: (\w+)/)?.[1];
   if (code) return code;
-  if (text.includes("Unknown action")) return "transaction refused on-chain (no details returned)";
+  // Passed simulation, then failed when it ran: nearly always another daemon did the
+  // same thing a moment earlier (a race). The fee for the failed transaction is paid.
+  if (text.includes("Unknown action")) return "lost a race on-chain (failed after passing simulation)";
   return (
     text.match(/(already in use|Blockhash not found|insufficient (funds|lamports)|AccountNotInitialized)/)?.[1] ??
     text.split("\n").find((l) => l.trim().length > 0)?.slice(0, 160) ??

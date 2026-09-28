@@ -126,4 +126,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - Keepers check every candidate on the chain themselves before voting, and read from every indexer they know.
 - `daemons/scripts/e2e.sh` runs everything on a fresh local chain, including a lying indexer. Every real mining transaction became a confirmed fact, and nothing else did.
 
+**5c-i done: treasury and AMM chores.** Keepers now also pair settlements into the pools, collect trading fees, run the SOL → USDC conversion and TAO/USDC pairing, refresh stake requirements daily, and run the daily operator payouts (paid to cold keys). A crank that keeps failing backs off and never blocks window work.
+
 **48 passing overall** (about 16 minutes), including a check that the daemons' copies of the program interfaces match the build.

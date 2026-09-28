@@ -114,6 +114,8 @@ export class IndexerDaemon {
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
     this.serve();
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
+    // Heartbeats on their own loop, so a long scan never costs a period.
+    const beats = this.heartbeatLoop();
     while (!this.stopped) {
       try {
         await this.tick();
@@ -122,27 +124,40 @@ export class IndexerDaemon {
       }
       await new Promise((r) => setTimeout(r, this.timing.pollMs));
     }
+    await beats;
     this.store.close();
     this.log("stopped");
+  }
+
+  private async heartbeatLoop() {
+    const a = this.a;
+    while (!this.stopped) {
+      try {
+        const { now } = await chainClock(this.conn);
+        const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
+        if (op && "active" in op.status) {
+          const period = periodOf(now, this.timing);
+          if (!(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
+            try {
+              await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();
+              this.log(`did heartbeat:${period}`);
+            } catch (e) {
+              this.log(`heartbeat:${period}: ${errorCode(e)}`);
+            }
+          }
+        }
+      } catch (e: any) {
+        this.log(`heartbeat check failed: ${errorCode(e)}`);
+      }
+      await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
+    }
   }
 
   async tick() {
     const { now } = await chainClock(this.conn);
     const a = this.a;
 
-    // Heartbeat once per period.
-    const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
-    if (op && "active" in op.status) {
-      const period = periodOf(now, this.timing);
-      if (!(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
-        try {
-          await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();
-          this.log(`did heartbeat:${period}`);
-        } catch (e) {
-          this.log(`heartbeat:${period}: ${errorCode(e)}`);
-        }
-      }
-    }
+    // (Heartbeats: see heartbeatLoop.)
 
     // The blessed wallets (refreshed every pass) and the windows' slot spans.
     if (now - this.lastWalletRefresh >= this.timing.indexerPassSecs || this.wallets.length === 0) {

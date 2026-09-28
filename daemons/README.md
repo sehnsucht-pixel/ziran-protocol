@@ -57,4 +57,8 @@ It refreshes the list of blessed wallets from the chain and scans them in batche
 
 **Who does a chore:** the window's on-duty keeper picked by the window's number (the lead). The other on-duty keepers step in one at a time if it's still undone after a delay (10 seconds locally, 2 minutes in production). Off-duty keepers step in last, and only where the program allows them.
 
-**Not yet:** treasury/AMM/governance cranks (5c), the auto-pause watcher (5d), running on Athena as services (5e).
+## Treasury and AMM chores (5c-i, `src/cranks.ts`)
+
+After its window work each tick, a keeper also: pairs settlements into TAO/SOL, collects the protocol's fee share from each open pool, converts queued SOL to USDC (locally with stand-in USDC each keeper gets at setup), pairs USDC into TAO/USDC, refreshes stake requirements once a day and marks operators below them, and runs each day's payouts for keepers and indexers (open, roll call, pay to cold keys, close). A chore that keeps failing is retried with growing delays and never blocks window work.
+
+**Not yet:** governance chores and the Eternal Journey's burns (5c-ii), the auto-pause watcher (5d), running on Athena as services (5e).

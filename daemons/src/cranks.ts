@@ -1,0 +1,330 @@
+// The treasury and AMM chores keepers run (step 5c-i, decisions ZZZZZ-CCCCCC).
+//
+// All of these are permissionless; keepers do them with the same lead-and-back-up
+// rule as the window chores (ZZZZZ). A crank that keeps failing is retried with
+// growing delays and never holds up window work (CCCCCC).
+//
+//   pair         - pairs blessing SOL and waiting TAO into TAO/SOL after each settlement
+//   fees         - cashes in the protocol LP's fee share of each open pool (50/40/10)
+//   convert      - converts queued SOL to USDC (flash-fill: the keeper supplies USDC
+//                  in the same transaction and receives the SOL - BBBBBB: locally the
+//                  keeper already holds stand-in USDC; the real Jupiter route waits
+//                  for the pre-mainnet fork run)
+//   pair-usdc    - pairs converted USDC with queued TAO into TAO/USDC
+//   stake        - once a day: stake requirements from protocol assets; then marks
+//                  operators below it (their 14-day grace)
+//   payouts      - each day, for keepers and indexers: open the day during its roll
+//                  call, put present operators on the roll, pay each one (to its cold
+//                  key), close the day
+
+import * as anchor from "@coral-xyz/anchor";
+import { Connection, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode } from "./chain";
+import { Timing } from "./timing";
+
+/** Pyth's SOL/USD price account (pinned by the treasury; a stand-in locally). */
+export const PYTH_SOL_USD = new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
+const KEEPER_ROLE = 0;
+const INDEXER_ROLE = 1;
+const PAYOUT_DAY_PERIODS = 8;
+
+/** "Nothing to do right now" answers from the programs. */
+export const CRANK_BENIGN = [
+  "NoNewSettlement", "NothingToCollect", "NothingToConvert", "NothingToPair", "SolPoolNotReady", "AlreadyRefreshed",
+  "NotRollCall", "RollCallOver", "RollCallNotOver", "NotEligible", "NotPresent", "PayoutsPending", "PoolNotOpen",
+  "already in use", "AccountNotInitialized", "ConversionActive", "Paused", "PriceDeviates",
+];
+
+export function ataIx(payer: PublicKey, owner: PublicKey, mint: PublicKey): TransactionInstruction {
+  const ata = anchor.utils.token.associatedAddress({ mint, owner });
+  return new TransactionInstruction({
+    programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: ata, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: false, isWritable: false },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from([1]), // CreateIdempotent
+  });
+}
+
+interface Ctx {
+  conn: Connection;
+  p: Programs;
+  a: Pdas;
+  me: Keypair;
+  timing: Timing;
+  now: number;
+  /** The lead-and-back-up rule (keeper.ts); `offset` spreads cranks across keepers. */
+  myTurn: (chore: string, offset: number) => boolean;
+  act: (chore: string, fn: () => Promise<unknown>) => Promise<boolean | "benign">;
+  log: (s: string) => void;
+}
+
+export class Cranks {
+  /** Per crank: consecutive real failures and when it may run next (CCCCCC). */
+  private backoff = new Map<string, { failures: number; until: number }>();
+
+  private allowed(name: string, now: number) {
+    return (this.backoff.get(name)?.until ?? 0) <= now;
+  }
+  private result(name: string, ok: boolean | "benign", now: number, log: (s: string) => void) {
+    if (ok !== false) {
+      this.backoff.delete(name);
+      return;
+    }
+    const b = this.backoff.get(name) ?? { failures: 0, until: 0 };
+    b.failures++;
+    const wait = Math.min(3600, 5 * 2 ** Math.min(b.failures, 10));
+    b.until = now + wait;
+    this.backoff.set(name, b);
+    log(`crank ${name} failed ${b.failures} time(s) in a row - retrying in ${wait} s`);
+  }
+
+  /** Runs every due crank once; never throws. */
+  async run(c: Ctx) {
+    const cranks: [string, number, () => Promise<boolean | "benign">][] = [
+      ["pair", 1, () => this.pair(c)],
+      ["fees", 2, () => this.fees(c)],
+      ["convert", 3, () => this.convert(c)],
+      ["pair-usdc", 4, () => this.pairUsdc(c)],
+      ["stake", 5, () => this.stake(c)],
+      ["payouts", 6, () => this.payouts(c)],
+    ];
+    for (const [name, offset, fn] of cranks) {
+      if (!this.allowed(name, c.now)) continue;
+      try {
+        this.result(name, await fn(), c.now, c.log);
+      } catch (e) {
+        c.log(`crank ${name}: ${errorCode(e)}`);
+        this.result(name, false, c.now, c.log);
+      }
+    }
+  }
+
+  /** Runs `fn` as chore `id` if it's this keeper's turn; true/false = did/failed, "benign" = not needed. */
+  private async chore(c: Ctx, id: string, offset: number, fn: () => Promise<unknown>): Promise<boolean | "benign"> {
+    if (!c.myTurn(id, offset)) return "benign";
+    return c.act(id, fn);
+  }
+
+  private async pair(c: Ctx) {
+    const t: any = await c.p.treasury.account.treasury.fetch(c.a.treasury);
+    if (t.settlementsRecorded <= t.settlementsPaired) return "benign";
+    const a = c.a;
+    const solPool = a.pool(NATIVE_MINT);
+    return this.chore(c, `pair:${t.settlementsRecorded}`, 1, () =>
+      c.p.treasury.methods.pairLiquidity().accounts({
+        treasury: a.treasury, authority: a.treasuryAuthority, pendingSol: a.pendingSol, pairingSol: a.pairingSol,
+        usdcQueueSol: a.usdcQueueSol, usdcQueueTao: a.usdcQueueTao, waitingRoom: a.treasuryTao, ammConfig: a.ammConfig,
+        solPool, taoVault: a.poolAcct("tao_vault", solPool), quoteVault: a.poolAcct("quote_vault", solPool),
+        lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
+        ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+      }).rpc()
+    );
+  }
+
+  private async fees(c: Ctx) {
+    const a = c.a;
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    // Every few minutes in production (every 30 s locally): fees accumulate slowly.
+    const epoch = Math.floor(c.now / (c.timing.pollMs <= 2000 ? 30 : 600));
+    let result: boolean | "benign" = "benign";
+    for (const quoteMint of [NATIVE_MINT, t.usdcMint as PublicKey]) {
+      const pool = a.pool(quoteMint);
+      const p: any = await c.p.amm.account.pool.fetchNullable(pool);
+      if (!p?.open) continue;
+      const tag = quoteMint.equals(NATIVE_MINT) ? "sol" : "usdc";
+      const r = await this.chore(c, `fees:${tag}:${epoch}`, 2, () =>
+        c.p.amm.methods.collectProtocolFees().accounts({
+          pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
+          lpMint: a.poolAcct("lp_mint", pool), protocolLp: a.poolAcct("protocol_lp", pool),
+          treasuryQuoteReserve: quoteMint.equals(NATIVE_MINT) ? a.solReserve : a.usdcReserve, treasuryWaitingRoom: a.treasuryTao,
+          indexerPoolQuote: a.opPool("indexer_pool", quoteMint), indexerPoolTao: a.opPool("indexer_pool", a.taoMint),
+          keeperPoolQuote: a.opPool("keeper_pool", quoteMint), keeperPoolTao: a.opPool("keeper_pool", a.taoMint),
+          tokenProgram: TOKEN_PROGRAM_ID,
+        }).rpc()
+      );
+      if (r === false) result = false;
+    }
+    return result;
+  }
+
+  private async convert(c: Ctx) {
+    const a = c.a;
+    const queued = await tokenBalance(c.conn, a.usdcQueueSol);
+    if (queued === BigInt(0)) return "benign";
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    const usdc: PublicKey = t.usdcMint;
+    const me = c.me.publicKey;
+    const mySol = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: me });
+    const myUsdc = anchor.utils.token.associatedAddress({ mint: usdc, owner: me });
+    return this.chore(c, `convert:${t.conversionsDone}`, 3, async () => {
+      // One transaction: make sure both token accounts exist, borrow the queued SOL,
+      // hand back at least 99% of its Pyth value in USDC.
+      const begin = await c.p.treasury.methods.beginUsdcConversion(new anchor.BN(queued.toString())).accounts({
+        converter: me, treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueSol: a.usdcQueueSol,
+        converterSol: mySol, pythSolUsd: PYTH_SOL_USD, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, ammConfig: a.ammConfig,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      }).instruction();
+      const finish = await c.p.treasury.methods.finishUsdcConversion().accounts({
+        converter: me, treasury: a.treasury, converterUsdc: myUsdc, usdcQueueUsdc: a.usdcQueueUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+      }).instruction();
+      const tx = new Transaction().add(ataIx(me, me, NATIVE_MINT), ataIx(me, me, usdc), begin, finish);
+      return anchor.web3.sendAndConfirmTransaction(c.conn, tx, [c.me], { commitment: "confirmed" });
+    });
+  }
+
+  private async pairUsdc(c: Ctx) {
+    const a = c.a;
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    if (t.conversionsDone <= t.conversionsPaired) return "benign";
+    const usdcPool = a.pool(t.usdcMint);
+    return this.chore(c, `pair-usdc:${t.conversionsDone}`, 4, () =>
+      c.p.treasury.methods.pairUsdcLiquidity().accounts({
+        treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueUsdc: a.usdcQueueUsdc, usdcQueueTao: a.usdcQueueTao,
+        ammConfig: a.ammConfig, usdcPool, pool: usdcPool, taoVault: a.poolAcct("tao_vault", usdcPool),
+        quoteVault: a.poolAcct("quote_vault", usdcPool), lpMint: a.poolAcct("lp_mint", usdcPool),
+        protocolLp: a.poolAcct("protocol_lp", usdcPool), solPool: a.pool(NATIVE_MINT), pythSolUsd: PYTH_SOL_USD,
+        ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
+      }).rpc()
+    );
+  }
+
+  private async stake(c: Ctx) {
+    const a = c.a;
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    const today = Math.floor(Math.floor(c.now / c.timing.heartbeatPeriodSecs) / PAYOUT_DAY_PERIODS);
+    if (today <= t.lastStakeRefreshDay.toNumber()) return "benign";
+    const solPool = a.pool(NATIVE_MINT);
+    const usdcPool = a.pool(t.usdcMint);
+    const r = await this.chore(c, `stake:${today}`, 5, () =>
+      c.p.treasury.methods.refreshStakeRequirements().accounts({
+        treasury: a.treasury, authority: a.treasuryAuthority, solReserve: a.solReserve, usdcReserve: a.usdcReserve,
+        solPool, usdcPool, solProtocolLp: a.poolAcct("protocol_lp", solPool), usdcProtocolLp: a.poolAcct("protocol_lp", usdcPool),
+        pythSolUsd: PYTH_SOL_USD, keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry,
+        keeperProgram: c.p.keeper.programId, indexerProgram: c.p.indexer.programId,
+      }).rpc()
+    );
+    if (r !== true) return r;
+    // The requirement may have moved: mark (or clear) every operator's grace.
+    for (const op of await c.p.keeper.account.keeperOperator.all()) {
+      await c.act(`checkstake:k:${op.publicKey.toBase58().slice(0, 8)}`, () =>
+        c.p.keeper.methods.checkStake().accounts({ registry: a.keeperRegistry, operator: op.publicKey }).rpc()
+      );
+    }
+    for (const op of await c.p.indexer.account.indexerOperator.all()) {
+      await c.act(`checkstake:i:${op.publicKey.toBase58().slice(0, 8)}`, () =>
+        c.p.indexer.methods.checkStake().accounts({ registry: a.indexerRegistry, operator: op.publicKey }).rpc()
+      );
+    }
+    return true;
+  }
+
+  private async payouts(c: Ctx) {
+    let result: boolean | "benign" = "benign";
+    for (const role of [KEEPER_ROLE, INDEXER_ROLE]) {
+      const r = await this.payoutRole(c, role);
+      if (r === false) result = false;
+    }
+    return result;
+  }
+
+  private async payoutRole(c: Ctx, role: number): Promise<boolean | "benign"> {
+    const a = c.a;
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    const period = Math.floor(c.now / c.timing.heartbeatPeriodSecs);
+    const today = Math.floor(period / PAYOUT_DAY_PERIODS);
+    const dayLen = PAYOUT_DAY_PERIODS * c.timing.heartbeatPeriodSecs;
+    const rollCall = c.timing.pollMs <= 2000 ? 12 : 24 * 60 * 60; // ROLL_CALL_SECS
+    const dayEnd = (d: number) => (d + 1) * dayLen;
+    const seed = role === KEEPER_ROLE ? "keeper_pool" : "indexer_pool";
+    const pools = {
+      poolSol: a.opPool(seed as any, NATIVE_MINT), poolUsdc: a.opPool(seed as any, t.usdcMint), poolTao: a.opPool(seed as any, a.taoMint),
+    };
+    const dayPda = (d: number) =>
+      PublicKey.findProgramAddressSync([Buffer.from("payout_day"), Buffer.from([role]), u64(d)], c.p.treasury.programId)[0];
+    const entryPda = (pd: PublicKey, auth: PublicKey) =>
+      PublicKey.findProgramAddressSync([Buffer.from("payout_entry"), pd.toBuffer(), auth.toBuffer()], c.p.treasury.programId)[0];
+    const opPda = (auth: PublicKey) => (role === KEEPER_ROLE ? a.keeperOperator(auth) : a.indexerOperator(auth));
+    const operators = role === KEEPER_ROLE ? await c.p.keeper.account.keeperOperator.all() : await c.p.indexer.account.indexerOperator.all();
+    let result: boolean | "benign" = "benign";
+    const note = (r: boolean | "benign") => { if (r === false) result = false; };
+
+    // The day that just ended: open it and hold its roll call while the roll call runs.
+    const d = today - 1;
+    if (d >= 0 && c.now >= dayEnd(d) && c.now < dayEnd(d) + rollCall) {
+      const pd = dayPda(d);
+      if (!(await c.conn.getAccountInfo(pd))) {
+        note(await this.chore(c, `payday-open:${role}:${d}`, 6 + role, () =>
+          c.p.treasury.methods.openPayoutDay(role, new anchor.BN(d)).accounts({
+            payer: c.me.publicKey, treasury: a.treasury, payoutDay: pd, ...pools, systemProgram: SystemProgram.programId,
+          }).rpc()
+        ));
+      }
+      if (await c.conn.getAccountInfo(pd)) {
+        for (const op of operators) {
+          const auth: PublicKey = (op.account as any).authority;
+          if (!("active" in (op.account as any).status)) continue;
+          const entry = entryPda(pd, auth);
+          if (await c.conn.getAccountInfo(entry)) continue;
+          note(await this.chore(c, `rollcall:${role}:${d}:${auth.toBase58().slice(0, 8)}`, 6 + role, () =>
+            c.p.treasury.methods.rollCall(role, new anchor.BN(d)).accounts({
+              payer: c.me.publicKey, treasury: a.treasury, payoutDay: pd, operatorAuthority: auth, operator: opPda(auth),
+              entry, systemProgram: SystemProgram.programId,
+            }).rpc()
+          ));
+        }
+      }
+    }
+
+    // Earlier days whose roll call is over: pay every entry, then close the day.
+    const days = await c.p.treasury.account.payoutDay.all([{ memcmp: { offset: 8, bytes: anchor.utils.bytes.bs58.encode(Buffer.from([role])) } }]);
+    for (const pdAcc of days) {
+      const day: any = pdAcc.account;
+      const dn = day.day.toNumber();
+      if (c.now < dayEnd(dn) + rollCall) continue;
+      const entries = await c.p.treasury.account.payoutEntry.all([{ memcmp: { offset: 8, bytes: pdAcc.publicKey.toBase58() } }]);
+      for (const e of entries) {
+        const auth: PublicKey = (e.account as any).authority;
+        const op: any = operators.find((o: any) => o.account.authority.equals(auth))?.account;
+        // Pay goes to the operator's cold key (JJJJJ). If it no longer exists, nothing is paid.
+        const payee: PublicKey = op ? op.withdrawAuthority : auth;
+        note(await this.chore(c, `pay:${role}:${dn}:${auth.toBase58().slice(0, 8)}`, 6 + role, () =>
+          c.p.treasury.methods.payOperator(role, new anchor.BN(dn)).accounts({
+            payer: c.me.publicKey, treasury: a.treasury, authority: a.treasuryAuthority, payoutDay: pdAcc.publicKey,
+            entry: e.publicKey, rentPayer: (e.account as any).rentPayer, operator: opPda(auth), payee, ...pools,
+            nativeMint: NATIVE_MINT, usdcMint: t.usdcMint, taoMint: a.taoMint,
+            destSol: anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: payee }),
+            destUsdc: anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: payee }),
+            destTao: anchor.utils.token.associatedAddress({ mint: a.taoMint, owner: payee }),
+            tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+          }).rpc()
+        ));
+      }
+      if (entries.length === 0) {
+        note(await this.chore(c, `payday-close:${role}:${dn}`, 6 + role, () =>
+          c.p.treasury.methods.closePayoutDay(role, new anchor.BN(dn)).accounts({
+            treasury: a.treasury, payoutDay: pdAcc.publicKey, opener: day.opener,
+          }).rpc()
+        ));
+      }
+    }
+    return result;
+  }
+}
+
+function u64(i: number): Buffer {
+  const b = Buffer.alloc(8);
+  b.writeBigInt64LE(BigInt(i));
+  return b;
+}
+
+async function tokenBalance(conn: Connection, account: PublicKey): Promise<bigint> {
+  const info = await conn.getAccountInfo(account);
+  if (!info) return BigInt(0);
+  return BigInt((await conn.getTokenAccountBalance(account)).value.amount);
+}

@@ -19,6 +19,12 @@
 //      - every window settled, minted exactly its reward; TAO supply exact;
 //      - no facts or participation records left behind for those windows;
 //      - every keeper and the indexer sent heartbeats; every daemon still running.
+//   Step 5c-i: a trader swaps on TAO/SOL once it opens, so the pools earn fees. After
+//   windows 0-4 settle, the check waits (up to 5 minutes) for the keepers' treasury
+//   chores and checks: every settlement paired into TAO/SOL; at least one SOL -> USDC
+//   conversion and the TAO/USDC pool opened; the daily stake refresh ran; fees were
+//   collected into the operator pools; and at least one payout day paid keepers and
+//   the indexer - to their cold keys - and was closed.
 //   Writes $TAO_HOME/e2e-report.json. Exit code 0 = pass.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -27,7 +33,8 @@ import * as fs from "fs";
 import * as http from "http";
 import * as os from "os";
 import * as path from "path";
-import { chainClock, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
+import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
+import { ataIx } from "../src/cranks";
 import { Store } from "../src/store";
 import { launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
@@ -82,6 +89,30 @@ async function main() {
   const fund = new Transaction();
   for (const w of wallets) fund.add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: w.publicKey, lamports: LAMPORTS_PER_SOL }));
   await sendAndConfirmTransaction(conn, fund, [payer], { commitment: "confirmed" });
+
+  // A trader for the TAO/SOL pool (step 5c-i): wrapped SOL in, TAO out, and back.
+  const trader = Keypair.generate();
+  const traderSol = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: trader.publicKey });
+  const traderTao = a.taoAccountOf(trader.publicKey);
+  await sendAndConfirmTransaction(conn, new Transaction().add(
+    SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: trader.publicKey, lamports: 60 * LAMPORTS_PER_SOL }),
+  ), [payer], { commitment: "confirmed" });
+  await sendAndConfirmTransaction(conn, new Transaction().add(
+    ataIx(trader.publicKey, trader.publicKey, NATIVE_MINT),
+    ataIx(trader.publicKey, trader.publicKey, a.taoMint),
+    SystemProgram.transfer({ fromPubkey: trader.publicKey, toPubkey: traderSol, lamports: 50 * LAMPORTS_PER_SOL }),
+    new anchor.web3.TransactionInstruction({ programId: TOKEN_PROGRAM_ID, keys: [{ pubkey: traderSol, isSigner: false, isWritable: true }], data: Buffer.from([17]) }), // SyncNative
+  ), [trader], { commitment: "confirmed" });
+  const solPool = a.pool(NATIVE_MINT);
+  let swaps = 0;
+  const swap = (amountIn: bigint, taoIn: boolean) =>
+    p.amm.methods.swap(new anchor.BN(amountIn.toString()), new anchor.BN(0), taoIn).accounts({
+      user: trader.publicKey, config: a.ammConfig, pool: solPool, taoVault: a.poolAcct("tao_vault", solPool),
+      quoteVault: a.poolAcct("quote_vault", solPool), lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
+      userSource: taoIn ? traderTao : traderSol, userDestination: taoIn ? traderSol : traderTao, tokenProgram: TOKEN_PROGRAM_ID,
+    }).signers([trader]).rpc();
+  const tokenBal = async (acct: PublicKey) =>
+    (await conn.getAccountInfo(acct)) ? BigInt((await conn.getTokenAccountBalance(acct)).value.amount) : BigInt(0);
 
   const blessed = new Set<string>();
   const good: Sent[] = []; // should become facts (if they landed while a window was open)
@@ -138,6 +169,19 @@ async function main() {
         children[0] = launchKeepers(["keeper-1"], true)[0];
       }
 
+      // The trader, once the treasury's first pairing has opened TAO/SOL.
+      const sp: any = await p.amm.account.pool.fetchNullable(solPool);
+      if (sp?.open && Math.random() < 0.5) {
+        try {
+          await swap(BigInt(LAMPORTS_PER_SOL / 5), false);
+          const tao = await tokenBal(traderTao);
+          if (tao > BigInt(0)) await swap(tao / BigInt(2), true);
+          swaps += 2;
+        } catch (e: any) {
+          log(`swap refused: ${String(e?.message ?? e).slice(0, 80)}`);
+        }
+      }
+
       if (cfg.windowOpen && next - 1 < WINDOWS) {
         const i = next - 1;
         const win: any = await p.mining.account.miningWindow.fetch(a.window(i));
@@ -184,9 +228,53 @@ async function main() {
       await sleep(2000);
     }
 
+    // --- the treasury chores (5c-i) get up to 5 more minutes to catch up ------------
+    log("windows 0-4 settled and clean; waiting for the treasury chores");
+    const coldKeys = [...keeperNames(), INDEXER_NAME].map((n) => keyFile(coldDir(), n).publicKey);
+    const paidTo = async () => {
+      let n = 0;
+      for (const k of coldKeys) {
+        const sol = await tokenBal(anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: k }));
+        const tao = await tokenBal(a.taoAccountOf(k));
+        if (sol + tao > BigInt(0)) n++;
+      }
+      return n;
+    };
+    const crankState = async () => {
+      const t: any = await p.treasury.account.treasury.fetch(a.treasury);
+      const usdcPool: any = await p.amm.account.pool.fetchNullable(a.pool(t.usdcMint));
+      const days = await p.treasury.account.payoutDay.all();
+      const { now } = await chainClock(conn);
+      return {
+        settlementsRecorded: t.settlementsRecorded, settlementsPaired: t.settlementsPaired,
+        conversionsDone: t.conversionsDone, conversionsPaired: t.conversionsPaired,
+        usdcPoolOpen: !!usdcPool?.open, lastStakeRefreshDay: t.lastStakeRefreshDay.toNumber(),
+        payoutDaysOpen: days.length, operatorsPaid: await paidTo(),
+        // Days older than the one just ended must be closed by now.
+        staleDays: days.filter((d: any) => d.account.day.toNumber() < Math.floor(now / 64) - 2).length,
+      };
+    };
+    let cs = await crankState();
+    const crankDone = (x: typeof cs) =>
+      x.settlementsPaired >= WINDOWS && x.conversionsDone >= 1 && x.usdcPoolOpen && x.lastStakeRefreshDay > 0 &&
+      x.operatorsPaid >= 2 && x.staleDays === 0;
+    const crankStart = Date.now();
+    while (!crankDone(cs) && Date.now() - crankStart < 5 * 60 * 1000) {
+      await sleep(3000);
+      cs = await crankState();
+    }
+    log(`treasury chores: ${JSON.stringify(cs)}`);
+
     // --- checks -------------------------------------------------------------------
-    log("windows 0-4 settled and clean; checking");
+    log("checking");
     const failures: string[] = [];
+    if (cs.settlementsPaired < WINDOWS) failures.push(`only ${cs.settlementsPaired} settlements paired into TAO/SOL`);
+    if (cs.conversionsDone < 1) failures.push("no SOL -> USDC conversion happened");
+    if (!cs.usdcPoolOpen) failures.push("the TAO/USDC pool never opened");
+    if (cs.lastStakeRefreshDay <= 0) failures.push("the daily stake refresh never ran");
+    if (cs.operatorsPaid < 2) failures.push(`only ${cs.operatorsPaid} operators' cold keys were paid`);
+    if (cs.staleDays > 0) failures.push(`${cs.staleDays} old payout days were never closed`);
+    if (swaps === 0) failures.push("the trader never swapped (TAO/SOL never opened?)");
     const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
     const next = cfg.nextWindowIndex.toNumber();
     const spans: { i: number; open: number; close: number }[] = [];
@@ -233,14 +321,32 @@ async function main() {
     const supply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
     if (supply !== mintedAll) failures.push(`TAO supply ${supply} != minted by windows ${mintedAll}`);
 
+    // Uptime as the programs count it: periods with a heartbeat, out of the last 56
+    // periods since registration (test periods are 8 s).
+    const { now: tEnd } = await chainClock(conn);
+    const uptime = (op: any) => {
+      const current = Math.floor(tEnd / 8);
+      const span = Math.min(56, current - op.registeredPeriod.toNumber() + 1);
+      const shift = current - op.lastHeartbeatPeriod.toNumber();
+      const bits = shift >= 64 ? BigInt(0) : BigInt(op.presenceBits.toString()) << BigInt(shift);
+      let n = 0;
+      for (let k = 0; k < span; k++) if ((bits >> BigInt(k)) & BigInt(1)) n++;
+      return Math.round((1000 * n) / span) / 10;
+    };
     const operators: any[] = [];
     for (const [n, k] of keeperNames().map((n, i) => [n, keepers[i]] as const)) {
       const op: any = await p.keeper.account.keeperOperator.fetch(a.keeperOperator(k.publicKey));
-      operators.push({ name: n, heartbeats: op.presenceBits.toString(2).split("1").length - 1 });
+      operators.push({ name: n, heartbeats: op.presenceBits.toString(2).split("1").length - 1, uptimePct: uptime(op) });
     }
     const idx: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(keyFile(keysDir(), INDEXER_NAME).publicKey));
-    operators.push({ name: INDEXER_NAME, heartbeats: idx.presenceBits.toString(2).split("1").length - 1 });
+    operators.push({ name: INDEXER_NAME, heartbeats: idx.presenceBits.toString(2).split("1").length - 1, uptimePct: uptime(idx) });
     for (const o of operators) if (o.heartbeats === 0) failures.push(`${o.name} never sent a heartbeat`);
+    // Every daemon that ran the whole time must keep the uptime that earns pay
+    // (90% keepers, 95% indexers); keeper-1 was stopped on purpose.
+    for (const o of operators) {
+      const need = o.name.startsWith("indexer") ? 95 : 90;
+      if (o.name !== "keeper-1" && o.uptimePct < need) failures.push(`${o.name} uptime ${o.uptimePct}% (needs ${need}%)`);
+    }
     children.forEach((c, k) => {
       if (c.exitCode !== null) failures.push(`${keeperNames()[k]} is not running`);
     });
@@ -276,6 +382,8 @@ async function main() {
       liesTold,
       keeperRejections: rejections,
       keeper1StoppedAndRestarted: keeper1Stopped && keeper1Restarted,
+      traderSwaps: swaps,
+      treasuryChores: cs,
       windows,
       taoSupply: supply.toString(),
       operators,

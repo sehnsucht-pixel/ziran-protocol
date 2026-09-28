@@ -42,6 +42,7 @@ import {
   logsDir,
   pdas,
 } from "./chain";
+import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Store } from "./store";
 import { Timing, periodOf, timingFor } from "./timing";
 
@@ -53,6 +54,7 @@ const BENIGN = [
   "OutcomesPending", "LotteryNotPending", "LotteryNotYetDue", "AlreadyPaid", "AccountNotInitialized",
   "WindowNotSettled", "NotOnDuty", "ProtocolPaused",
   "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn",
+  "lost a race on-chain",
 ];
 
 const arg = (name: string) => {
@@ -86,6 +88,7 @@ export class KeeperDaemon {
       : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
   }
   private readonly indexers: string[];
+  private readonly cranks = new Cranks();
 
   log(msg: string) {
     const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
@@ -101,6 +104,9 @@ export class KeeperDaemon {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, polling every ${this.timing.pollMs} ms`);
+    // Heartbeats run on their own loop: a busy tick (many facts to vote, many payouts)
+    // must never make the keeper miss a period and fall below the uptime threshold.
+    const beats = this.heartbeatLoop();
     while (!this.stopped) {
       try {
         await this.tick();
@@ -109,12 +115,37 @@ export class KeeperDaemon {
       }
       await new Promise((r) => setTimeout(r, this.timing.pollMs));
     }
+    await beats;
     this.store.close();
     this.log("stopped");
   }
 
+  private async heartbeatLoop() {
+    const a = this.a;
+    while (!this.stopped) {
+      try {
+        const { now } = await chainClock(this.conn);
+        const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
+        const period = periodOf(now, this.timing);
+        if (op && "active" in op.status && !(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
+          await this.act(`heartbeat:${period}`, now, () =>
+            this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) }).rpc()
+          );
+        }
+      } catch (e: any) {
+        this.log(`heartbeat check failed: ${errorCode(e)}`);
+      }
+      await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
+    }
+  }
+
   /** Runs one chore, treating "someone else already did it" as success. */
   private async act(chore: string, now: number, fn: () => Promise<unknown>): Promise<boolean> {
+    return (await this.attempt(chore, now, fn)) === true;
+  }
+
+  /** Like act, but tells "not needed / someone else did it" ("benign") from a failure. */
+  private async attempt(chore: string, now: number, fn: () => Promise<unknown>): Promise<boolean | "benign"> {
     try {
       await fn();
       this.store.record(now, chore, true);
@@ -122,10 +153,10 @@ export class KeeperDaemon {
       return true;
     } catch (e: any) {
       const code = errorCode(e);
-      const benign = BENIGN.some((b) => code.includes(b) || String(e).includes(b));
+      const benign = [...BENIGN, ...CRANK_BENIGN].some((b) => code.includes(b) || String(e).includes(b));
       this.store.record(now, chore, false, code);
       this.log(`${chore}: ${benign ? "skipped" : "FAILED"} (${code})`);
-      return false;
+      return benign ? "benign" : false;
     }
   }
 
@@ -177,14 +208,7 @@ export class KeeperDaemon {
       this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
     }
 
-    // Heartbeat once per period (§1.9 M).
-    const period = periodOf(now, this.timing);
-    const beatDone = op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1;
-    if (!beatDone) {
-      await this.act(`heartbeat:${period}`, now, () =>
-        this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) }).rpc()
-      );
-    }
+    // (Heartbeats: see heartbeatLoop.)
 
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
     const running = ("genesis" in cfg.phase || "eternalJourney" in cfg.phase) && cfg.woundDownAt.toNumber() === 0;
@@ -247,6 +271,19 @@ export class KeeperDaemon {
         lowest = i + 1;
         this.store.set("lowestUnsettled", lowest);
       }
+    }
+
+    // --- treasury and AMM chores (step 5c-i): after the window work, never blocking it
+    if (cfg.phase && !("preGenesis" in cfg.phase)) {
+      const latest = next - 1;
+      const w: any = latest >= 0 ? await this.p.mining.account.miningWindow.fetchNullable(a.window(latest)) : null;
+      const duty = w && this.onDuty(w).length ? this.onDuty(w) : listed;
+      await this.cranks.run({
+        conn: this.conn, p: this.p, a, me: this.hot, timing: this.timing, now,
+        myTurn: (chore, offset) => this.myTurn(chore, now, Math.max(0, latest) + offset, duty, now),
+        act: (chore, fn) => this.attempt(chore, now, fn),
+        log: (m) => this.log(m),
+      });
     }
   }
 
