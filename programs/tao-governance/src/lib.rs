@@ -392,8 +392,10 @@ pub mod tao_governance {
         Ok(())
     }
 
-    /// The voter reclaims its vote receipt's rent once voting has ended (the receipt
-    /// only exists to stop a second vote while voting is open).
+    /// Once voting has ended, anyone may close a vote receipt; its rent always goes
+    /// back to the voter (decision LLLLLL, dev 2026-09-28 - keepers close them all, so
+    /// no voter's deposit stays locked). The receipt only exists to stop a second vote
+    /// while voting is open.
     pub fn close_vote(ctx: Context<CloseVote>, _proposal_id: u64) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         require!(now >= ctx.accounts.vote_record.voting_ends_at, GovernanceError::VotingStillOpen);
@@ -527,12 +529,14 @@ pub struct ExecuteProposal<'info> {
 #[derive(Accounts)]
 #[instruction(proposal_id: u64)]
 pub struct CloseVote<'info> {
-    #[account(mut)]
-    pub voter: Signer<'info>,
+    /// CHECK: the wallet that cast the vote; receives the receipt's rent. It needn't
+    /// sign (LLLLLL) - the address must be the receipt's own voter.
+    #[account(mut, address = vote_record.voter)]
+    pub voter: UncheckedAccount<'info>,
     #[account(
         mut,
         close = voter,
-        seeds = [VOTE_SEED, proposal_id.to_le_bytes().as_ref(), voter.key().as_ref()],
+        seeds = [VOTE_SEED, proposal_id.to_le_bytes().as_ref(), vote_record.voter.as_ref()],
         bump = vote_record.bump,
     )]
     pub vote_record: Account<'info, VoteRecord>,

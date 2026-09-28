@@ -21,7 +21,9 @@
 //   governance   - finalizes every proposal whose vote has ended, and executes every
 //                  passed one once its timelock is over, for every kind the program has
 //                  (DDDDDD): settings, rotation size, wind-down, code upgrades, the
-//                  freeze. An unknown kind is logged loudly and left alone.
+//                  freeze. An unknown kind is logged loudly and left alone. Also
+//                  closes every vote receipt once its vote has ended; the rent goes
+//                  back to the voter (LLLLLL).
 //   eternal      - in the Eternal Journey: creates the burn vault once, routes newly
 //                  received TAO (half to the burn vault, half to the pools), and burns
 //                  the vault at each chapter end (never below the 10M floor - the
@@ -290,6 +292,15 @@ export class Cranks {
         );
         if (r === false) result = false;
       }
+    }
+    // Vote receipts whose vote has ended: close them, refunding each voter (LLLLLL).
+    for (const v of await g.account.voteRecord.all()) {
+      const rec: any = v.account;
+      if (c.now < rec.votingEndsAt.toNumber()) continue;
+      const r = await this.chore(c, `close-vote:${v.publicKey.toBase58().slice(0, 8)}`, 8, () =>
+        g.methods.closeVote(rec.proposalId).accounts({ voter: rec.voter, voteRecord: v.publicKey }).rpc()
+      );
+      if (r === false) result = false;
     }
     return result;
   }

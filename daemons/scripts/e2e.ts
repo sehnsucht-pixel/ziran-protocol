@@ -28,7 +28,8 @@
 //   Step 5c-ii (GGGGGG): once window 1 is open, one blessed wallet proposes changing
 //   the AMM fee from 0.30% to 0.35% (posting the 2 SOL bond) and all six vote for it;
 //   the keepers alone must finalize it after the vote and execute it after the
-//   timelock. Checked: the fee is 0.35%, the proposal is closed, the bond came back.
+//   timelock. Checked: the fee is 0.35%, the proposal is closed, the bond came back,
+//   and the keepers closed every vote receipt (LLLLLL).
 //   Writes $TAO_HOME/e2e-report.json. Exit code 0 = pass.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -296,7 +297,8 @@ async function main() {
       x.settlementsPaired >= WINDOWS && x.conversionsDone >= 1 && x.usdcPoolOpen && x.lastStakeRefreshDay > 0 &&
       x.operatorsPaid >= 2 && x.staleDays === 0;
     const crankStart = Date.now();
-    while ((!crankDone(cs) || (await feeNow()) !== 35 || !(await proposalGone())) && Date.now() - crankStart < 5 * 60 * 1000) {
+    const receiptsOpen = async () => (await g.account.voteRecord.all()).length;
+    while ((!crankDone(cs) || (await feeNow()) !== 35 || !(await proposalGone()) || (await receiptsOpen()) > 0) && Date.now() - crankStart < 5 * 60 * 1000) {
       await sleep(3000);
       cs = await crankState();
     }
@@ -317,6 +319,8 @@ async function main() {
     if (!proposed) failures.push("the governance proposal was never made");
     if (fee !== 35) failures.push(`AMM fee is ${fee} bps, expected 35 after the passed proposal`);
     if (!(await proposalGone())) failures.push("the passed proposal was never executed and closed");
+    const receiptsLeft = (await g.account.voteRecord.all()).length;
+    if (receiptsLeft > 0) failures.push(`${receiptsLeft} vote receipts were never closed (LLLLLL)`);
     const proposerGain = (await conn.getBalance(wallets[0].publicKey)) - proposerBalanceAfterBond;
     if (proposed && proposerGain < 2 * LAMPORTS_PER_SOL) failures.push(`the 2 SOL bond didn't come back (proposer +${proposerGain / LAMPORTS_PER_SOL} SOL)`);
     const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
@@ -427,7 +431,7 @@ async function main() {
       keeperRejections: rejections,
       keeper1StoppedAndRestarted: keeper1Stopped && keeper1Restarted,
       traderSwaps: swaps,
-      governance: { proposalId, feeBpsAfter: fee, bondReturned: proposerGain >= 2 * LAMPORTS_PER_SOL },
+      governance: { proposalId, feeBpsAfter: fee, bondReturned: proposerGain >= 2 * LAMPORTS_PER_SOL, voteReceiptsLeft: receiptsLeft },
       treasuryChores: cs,
       windows,
       taoSupply: supply.toString(),

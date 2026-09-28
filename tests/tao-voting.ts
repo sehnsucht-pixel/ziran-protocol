@@ -182,9 +182,10 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
       config: govConfig, proposal: proposalPda(id), proposerState: proposerPda(proposer), proposer, pendingSol,
       governanceAuthority: gpda(Buffer.from("governance_authority")),
     }).rpc();
-  const closeVote = (kp: Keypair, id: number) =>
-    gov.methods.closeVote(new BN(id)).accounts({ voter: kp.publicKey, voteRecord: votePda(id, kp.publicKey) })
-      .signers([kp]).rpc();
+  // Anyone may close a finished vote receipt (LLLLLL); here the test provider pays the
+  // fee and the voter doesn't sign. The rent always goes to the receipt's own voter.
+  const closeVote = (kp: Keypair, id: number, refundTo: PublicKey = kp.publicKey) =>
+    gov.methods.closeVote(new BN(id)).accounts({ voter: refundTo, voteRecord: votePda(id, kp.publicKey) }).rpc();
   const fetchProposal = (id: number) => gov.account.proposal.fetch(proposalPda(id), "processed");
   /** Decision RRR, as the program should compute it for a wallet blessed minutes ago. */
   async function expectedWeight(w: PublicKey): Promise<number> {
@@ -351,9 +352,11 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     // Freed: the losing proposer can propose again.
     await propose(proposerB, 4, PARAM.keeperUptime, 9200);
 
-    // Vote receipts: rent back to the voter once voting has ended.
+    // Vote receipts: once voting has ended anyone may close one (LLLLLL), and the rent
+    // goes back to the voter - never to whoever closes it.
     const vBefore = await lamports(proposerA.publicKey);
     const vHeld = await lamports(votePda(1, proposerA.publicKey));
+    await expectAnchorError(() => closeVote(proposerA, 1, provider.wallet.publicKey), "ConstraintAddress");
     await closeVote(proposerA, 1);
     assert.equal((await lamports(proposerA.publicKey)) - vBefore, vHeld);
     assert.isNull(await conn.getAccountInfo(votePda(1, proposerA.publicKey), "processed"));

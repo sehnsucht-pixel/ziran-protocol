@@ -165,8 +165,10 @@
     {
       "name": "close_vote",
       "docs": [
-        "The voter reclaims its vote receipt's rent once voting has ended (the receipt",
-        "only exists to stop a second vote while voting is open)."
+        "Once voting has ended, anyone may close a vote receipt; its rent always goes",
+        "back to the voter (decision LLLLLL, dev 2026-09-28 - keepers close them all, so",
+        "no voter's deposit stays locked). The receipt only exists to stop a second vote",
+        "while voting is open."
       ],
       "discriminator": [
         137,
@@ -181,8 +183,10 @@
       "accounts": [
         {
           "name": "voter",
-          "writable": true,
-          "signer": true
+          "docs": [
+            "sign (LLLLLL) - the address must be the receipt's own voter."
+          ],
+          "writable": true
         },
         {
           "name": "vote_record",
@@ -204,7 +208,8 @@
               },
               {
                 "kind": "account",
-                "path": "voter"
+                "path": "vote_record.voter",
+                "account": "VoteRecord"
               }
             ]
           }

@@ -130,4 +130,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5c-ii done: governance and Eternal Journey chores.** Keepers finalize proposals when their vote ends and execute passed ones after the timelock (every proposal kind). In the Eternal Journey they route the treasury's TAO and burn it at each chapter end. `daemons/scripts/e2e-eternal.sh` checks the Eternal Journey end to end (jumping ahead with a test-only instruction). **Step 5c complete.**
 
+**LLLLLL done:** anyone may close a finished vote receipt, and its rent always goes back to the voter. Keepers close them all, so no voter's deposit stays locked.
+
 **48 passing overall** (about 16 minutes), including a check that the daemons' copies of the program interfaces match the build.
