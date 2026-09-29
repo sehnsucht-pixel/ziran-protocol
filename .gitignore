@@ -12,6 +12,7 @@ test-ledger/
 node_modules/
 **/node_modules/
 dist/
+*.tsbuildinfo
 .DS_Store
 
 # Keys - NEVER commit private keys, ever, including devnet/localnet-only ones.

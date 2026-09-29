@@ -1,0 +1,30 @@
+# The results view (step 6a): a read-only web page about the protocol, on port 8780.
+# It holds no keys and can't change anything; it reads the chain, the keepers' watcher
+# status files and the alert log, and keeps its own history in /var/lib/tao/data.
+# Open it from a computer on the home network:  http://<tower-address>:8780
+[Unit]
+Description=TAO results view (read-only, port 8780)
+PartOf=tao.target
+Wants=network-online.target
+After=network-online.target tao-localnet.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=tao-alert@%n.service
+
+[Service]
+User=tao
+Group=tao
+EnvironmentFile=/etc/tao/tao.env
+Environment=NODE_OPTIONS=--no-deprecation
+WorkingDirectory=/opt/tao/tao-protocol
+ExecStart=/opt/tao/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/dashboard.ts --port 8780 --host 0.0.0.0
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/tao
+
+[Install]
+WantedBy=tao.target

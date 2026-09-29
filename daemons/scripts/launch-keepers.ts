@@ -13,10 +13,16 @@ import { keysDir } from "../src/chain";
 
 const KEEPER_SCRIPT = path.join(__dirname, "..", "src", "keeper.ts");
 const INDEXER_SCRIPT = path.join(__dirname, "..", "src", "indexer.ts");
+const DASHBOARD_SCRIPT = path.join(__dirname, "..", "src", "dashboard.ts");
 
 /** Starts an indexer daemon process serving candidate facts on `port`. */
 export function launchIndexer(name: string, port: number, quiet = false): ChildProcess {
   return spawnDaemon(INDEXER_SCRIPT, ["--name", name, "--port", String(port)], name, quiet);
+}
+
+/** Starts the results view's server (6a), read-only, on 127.0.0.1:`port`. */
+export function launchDashboard(port: number, quiet = true): ChildProcess {
+  return spawnDaemon(DASHBOARD_SCRIPT, ["--port", String(port), "--host", "127.0.0.1"], "dashboard", quiet);
 }
 
 export function launchKeepers(names: string[], quiet = false, extraEnv: Record<string, string> = {}): ChildProcess[] {

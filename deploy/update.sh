@@ -24,10 +24,22 @@ if [ -n "$FEATURES" ]; then as_tao "anchor build -- --features $FEATURES >$BASE/
 else as_tao "anchor build >$BASE/build.log 2>&1" || { echo "BUILD FAILED - see $BASE/build.log"; exit 1; }; fi
 after=$(programs_hash)
 echo "build done"
+echo "building the results page (app)..."
+as_tao "npm ci --prefix app --no-audit --no-fund --loglevel=error && npm run build --prefix app >$BASE/app-build.log 2>&1" || { echo "PAGE BUILD FAILED - see $BASE/app-build.log"; exit 1; }
+echo "page built"
+
+# Service files: refreshed from the code every time, so an update that adds a service
+# needs nothing extra (the results view arrived this way in 6a).
+if [ -d /etc/systemd/system ]; then
+  install -m 644 $CODE/deploy/systemd/tao.target $CODE/deploy/systemd/*.service /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl enable -q tao-dashboard.service
+fi
 
 if [ "${1:-}" != "--no-restart" ]; then
-  units=$(systemctl list-units --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' | awk '{print $1}')
+  units=$(systemctl list-units --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-dashboard.service' | awk '{print $1}')
   [ -n "$units" ] && systemctl restart $units && echo "restarted: $(echo $units)"
+  systemctl is-active -q tao-localnet && ! systemctl is-active -q tao-dashboard && systemctl start tao-dashboard && echo "started: tao-dashboard.service"
 fi
 if [ -n "$before" ] && [ "$before" != "$after" ] && [ -f /var/lib/tao/ledger/genesis.bin ]; then
   echo

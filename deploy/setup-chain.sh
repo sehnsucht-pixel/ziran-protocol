@@ -22,8 +22,8 @@ say() { printf '\n== %s\n' "$*"; }
 
 if [ "${1:-}" != "--yes" ]; then
   echo "This stops all TAO services and WIPES the practice chain and all daemon data in $DATA."
-  read -r -p "Type YES to continue: " answer
-  [ "$answer" = "YES" ] || { echo "nothing changed"; exit 0; }
+  read -r -p "Type yes to continue: " answer
+  [ "${answer,,}" = "yes" ] || { echo "nothing changed"; exit 0; }
 fi
 
 say "1/4 stopping services, wiping the old chain"
@@ -64,12 +64,14 @@ for n in "${names[@]}"; do
     indexer-*) systemctl enable -q --now "tao-indexer@$n" ;;
   esac
 done
+systemctl enable -q tao-dashboard.service 2>/dev/null || true
 systemctl start tao.target
 sleep 5
 systemctl list-units --plain --no-legend 'tao-*' | awk '{printf "  %-28s %s\n", $1, $4}'
 cat <<DONE
 
-PRACTICE CHAIN RUNNING. Give it a minute, then check everything with:
+PRACTICE CHAIN RUNNING. The results view: http://<this machine's address>:8780
+Give it a minute, then check everything with:
     sudo $CODE/deploy/check-tower.sh
 Watch a keeper live:  journalctl -fu tao-keeper@keeper-1
 DONE

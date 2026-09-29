@@ -138,4 +138,8 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5e-i done: running the daemons as services.** `deploy/` has the install, setup, update and check scripts for the tower: its own `tao` account and folders, signing keys encrypted and locked to the tower's TPM chip, automatic restarts, a capped system log, and phone alerts through ntfy. Walkthrough: `deploy/README.md`. Next: installing it on the tower (5e-ii).
 
-**55 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**5e done on the tower:** installed from GitHub, all checks passed, every signing key locked to the tower's TPM chip.
+
+**6a done: the results view.** A read-only page on the tower (`http://<tower-address>:8780`, home network only) shows the protocol live: the current window, supply, pools, treasury, every keeper's uptime and watcher, settled windows, governance, alerts, and charts over the whole run. Code: `app/` (React) and `daemons/src/dashboard.ts`.
+
+**56 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

@@ -32,7 +32,7 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
   it("sends title, priority and message; the same alert at most once per 10 minutes", async () => {
     let t = 1_000;
     const logs: string[] = [];
-    const a = new Alerter("keeper-3", (m) => logs.push(m), url, () => t);
+    const a = new Alerter("keeper-3", (m) => logs.push(m), url, () => t, null);
     assert.isTrue(await a.send("pause-1", "PAUSE signalled", "rule 4", "urgent"));
     assert.deepEqual(got[0], { title: "TAO: PAUSE signalled", priority: "urgent", body: "[keeper-3] rule 4" });
     t += ALERT_REPEAT_SECS - 1;
@@ -46,14 +46,31 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
 
   it("is off without a channel, and a failed send is only logged, never thrown", async () => {
     const before = got.length;
-    assert.isFalse(new Alerter("k", () => {}, undefined).enabled);
-    assert.isFalse(await new Alerter("k", () => {}, undefined).send("x", "t", "m"));
+    assert.isFalse(new Alerter("k", () => {}, undefined, undefined, null).enabled);
+    assert.isFalse(await new Alerter("k", () => {}, undefined, undefined, null).send("x", "t", "m"));
     const logs: string[] = [];
     // Nothing listens on port 9 (discard) here: the send fails fast.
-    assert.isFalse(await new Alerter("k", (m) => logs.push(m), "http://127.0.0.1:9/x").send("x", "t", "m"));
+    assert.isFalse(await new Alerter("k", (m) => logs.push(m), "http://127.0.0.1:9/x", undefined, null).send("x", "t", "m"));
     assert.equal(logs.length, 1);
     assert.match(logs[0], /alert not delivered/);
     assert.equal(got.length, before);
+  });
+
+  it("keeps a history of every alert that goes out (6a) - even with phone alerts off", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tao-alerts-"));
+    const file = path.join(dir, "alerts.jsonl");
+    let t = 5_000;
+    const a = new Alerter("keeper-2", () => {}, undefined, () => t, file);
+    await a.send("rule-4", "impossible state", "rule 4: window 7 minted too much", "high");
+    await a.send("rule-4", "impossible state", "held back: same alert within 10 minutes", "high");
+    t += ALERT_REPEAT_SECS;
+    await a.send("low-balance", "low balance", "0.01 SOL");
+    const lines = fs.readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    assert.deepEqual(lines, [
+      { at: 5000, from: "keeper-2", key: "rule-4", title: "impossible state", priority: "high", message: "rule 4: window 7 minted too much" },
+      { at: 5600, from: "keeper-2", key: "low-balance", title: "low balance", priority: "default", message: "0.01 SOL" },
+    ]);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it("a daemon's signing key: the systemd credential when running as a service, else the key file", () => {

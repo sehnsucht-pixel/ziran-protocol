@@ -43,7 +43,7 @@ import * as path from "path";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { ataIx } from "../src/cranks";
 import { Store } from "../src/store";
-import { launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const WINDOWS = 5;
@@ -89,6 +89,8 @@ async function main() {
   log("starting the indexer and 7 keeper daemons");
   const indexer = launchIndexer(INDEXER_NAME, INDEXER_PORT, true);
   const children = launchKeepers(keeperNames(), true);
+  const DASHBOARD_PORT = 18780;
+  const dashboard = launchDashboard(DASHBOARD_PORT);
   let keeper1Stopped = false;
   let keeper1Restarted = false;
 
@@ -414,6 +416,45 @@ async function main() {
     if (watcherAlerts.length) failures.push(`false alarm from the watcher: ${watcherAlerts.join(" | ")}`);
     if ((await p.mining.account.protocolConfig.fetch(a.config)).paused) failures.push("the protocol ended up paused");
 
+    // The results view (6a) must show what the chain shows.
+    const dashboardChecked = await (async () => {
+      const api = async (view: string) => {
+        const r = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}${view}`);
+        if (!r.ok) throw new Error(`${view}: HTTP ${r.status}`);
+        return r.json() as Promise<any>;
+      };
+      try {
+        const st = await api("/api/state");
+        const hist = await api("/api/history");
+        const al = await api("/api/alerts");
+        const chainSupply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
+        if (BigInt(st.supply.supply) !== chainSupply) failures.push(`results view: supply ${st.supply.supply}, chain ${chainSupply}`);
+        const cfgNow: any = await p.mining.account.protocolConfig.fetch(a.config);
+        if (BigInt(st.supply.minted) !== BigInt(cfgNow.taoMinted.toString())) failures.push("results view: TAO minted differs from the chain");
+        if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
+        if (st.keepers.length !== 7 || st.keepers.some((k: any, i: number) => k.name !== `keeper-${i + 1}` || !k.watcher?.ok))
+          failures.push(`results view: keepers ${JSON.stringify(st.keepers.map((k: any) => [k.name, k.watcher?.ok]))}`);
+        if (st.indexers.length !== 1 || st.indexers[0].name !== INDEXER_NAME) failures.push("results view: the indexer isn't listed by name");
+        if (!st.pools.find((x: any) => x.name === "TAO/SOL")?.open) failures.push("results view: TAO/SOL pool not shown open");
+        for (let i = 0; i < WINDOWS; i++) {
+          const w: any = await p.mining.account.miningWindow.fetch(a.window(i));
+          const row = hist.windows.find((r: any) => r.idx === i);
+          if (!row) { failures.push(`results view: window ${i} missing from the history`); continue; }
+          if (row.minted !== w.minted.toString() || row.minted !== row.expected) failures.push(`results view: window ${i} minted ${row.minted}, chain ${w.minted}, expected ${row.expected}`);
+          if (row.participants !== w.participants || row.hash_winners !== w.hashWinners) failures.push(`results view: window ${i} participants/winners differ from the chain`);
+        }
+        if (hist.snapshots.length < 2) failures.push("results view: fewer than 2 history snapshots");
+        if (!Array.isArray(al) || al.length !== 0) failures.push(`results view: expected no alerts, got ${JSON.stringify(al).slice(0, 200)}`);
+        const post = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/state`, { method: "POST" });
+        if (post.status !== 405) failures.push(`results view accepted a POST (HTTP ${post.status}) - it must be read-only`);
+        log(`results view matches the chain: supply, minted, ${st.keepers.length} keepers, windows 0-${WINDOWS - 1}, ${hist.snapshots.length} snapshots`);
+        return true;
+      } catch (e: any) {
+        failures.push(`results view: ${e?.message ?? e}`);
+        return false;
+      }
+    })();
+
     // What the keepers decided about each claim they saw.
     await stopAll([...children, indexer]);
     const rejections: Record<string, number> = {};
@@ -449,6 +490,7 @@ async function main() {
       windows,
       taoSupply: supply.toString(),
       operators,
+      resultsViewChecked: dashboardChecked,
     };
     fs.writeFileSync(path.join(homeDir(), "e2e-report.json"), JSON.stringify(report, null, 2));
     console.table(windows);
@@ -458,7 +500,7 @@ async function main() {
     log(`${report.result}${failures.length ? ": " + failures.slice(0, 10).join("; ") : ""} (report: ${path.join(homeDir(), "e2e-report.json")})`);
     return failures.length === 0;
   } finally {
-    await stopAll([...children, indexer]);
+    await stopAll([...children, indexer, dashboard]);
     liar.close();
   }
 }

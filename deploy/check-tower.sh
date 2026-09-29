@@ -29,6 +29,18 @@ for u in $units; do
 done
 [ "$count" -ge 8 ] && pass "$count daemons installed (7 keepers + 1 indexer expected)" || fail "only $count daemons installed (expected 8)"
 
+# 2b. the results view (6a) is running and answering
+if systemctl is-active -q tao-dashboard.service; then
+  if curl -fsS --max-time 10 http://127.0.0.1:8780/api/state 2>/dev/null | grep -q '"protocol"'; then
+    ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    pass "results view answering - open http://${ip:-<tower-address>}:8780 on the home network"
+  else fail "results view running but not answering on port 8780"; fi
+  if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active" && ! ufw status 2>/dev/null | grep -qE "^8780"; then
+    echo "INFO  the firewall (ufw) is on and doesn't allow port 8780 yet - to open it to the home network only:"
+    echo "      sudo ufw allow from 192.168.0.0/16 to any port 8780 proto tcp"
+  fi
+else fail "tao-dashboard.service is $(systemctl is-active tao-dashboard.service)"; fi
+
 # 3. no readable signing keys on disk; every key is an encrypted credential
 if ls $DATA/keys/*.json >/dev/null 2>&1; then fail "readable key files still in $DATA/keys"; else pass "no readable signing keys on disk"; fi
 ncred=$(ls /etc/credstore.encrypted/tao-*.cred 2>/dev/null | wc -l)

@@ -12,6 +12,13 @@
 // The same alert (same `key`) goes out at most once every 10 minutes, so a problem
 // that persists doesn't flood the phone. Sending never throws and never holds up the
 // daemon's work: a failed send is only logged.
+//
+// Every alert that isn't held back is also appended to $TAO_HOME/alerts.jsonl (one JSON
+// line each), even with phone alerts off - the results view (6a) shows that history.
+
+import * as fs from "fs";
+import * as path from "path";
+import { homeDir } from "./chain";
 
 export const ALERT_REPEAT_SECS = 600;
 
@@ -24,7 +31,9 @@ export class Alerter {
     private readonly from: string,
     private readonly log: (s: string) => void,
     private readonly url: string | undefined = process.env.TAO_ALERT_URL || undefined,
-    private readonly now: () => number = () => Date.now() / 1000
+    private readonly now: () => number = () => Date.now() / 1000,
+    /** Where the alert history goes; null: nowhere (tests). */
+    private readonly historyFile: string | null = path.join(homeDir(), "alerts.jsonl")
   ) {}
 
   get enabled() {
@@ -36,11 +45,12 @@ export class Alerter {
    * Returns true when a message was actually delivered.
    */
   async send(key: string, title: string, message: string, priority: Priority = "default"): Promise<boolean> {
-    if (!this.url) return false;
     const t = this.now();
     const last = this.lastSent.get(key);
     if (last !== undefined && t - last < ALERT_REPEAT_SECS) return false;
     this.lastSent.set(key, t);
+    this.remember(t, key, title, message, priority);
+    if (!this.url) return false;
     try {
       const res = await fetch(this.url, {
         method: "POST",
@@ -56,6 +66,16 @@ export class Alerter {
     } catch (e: any) {
       this.log(`alert not delivered (${e?.name ?? "error"}: ${e?.message ?? e}): ${title}`);
       return false;
+    }
+  }
+
+  private remember(at: number, key: string, title: string, message: string, priority: Priority) {
+    if (!this.historyFile) return;
+    try {
+      fs.mkdirSync(path.dirname(this.historyFile), { recursive: true });
+      fs.appendFileSync(this.historyFile, JSON.stringify({ at: Math.floor(at), from: this.from, key, title, priority, message }) + "\n");
+    } catch (e: any) {
+      this.log(`alert history not written: ${e?.message ?? e}`);
     }
   }
 }

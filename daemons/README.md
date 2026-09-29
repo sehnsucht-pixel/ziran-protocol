@@ -80,3 +80,10 @@ On the tower the daemons run as systemd services under their own `tao` account. 
 - **Signing keys:** as a service, a daemon reads its key from `$CREDENTIALS_DIRECTORY` (systemd decrypts it there at start, from a credential locked to the machine's TPM); otherwise from `$TAO_HOME/keys/<name>.json`.
 - **Phone alerts** (`src/alerts.ts`): set `TAO_ALERT_URL` to an ntfy channel URL. Urgent: a pause signal. High: an impossible state. Normal: a low signing-key balance. The same alert at most once every 10 minutes. Unset: alerts off.
 - **`TAO_LOG_FILES=0`:** no separate log files (the system log keeps every line, capped).
+- **Alert history:** every alert that goes out is also written to `$TAO_HOME/alerts.jsonl`.
+
+## The results view's server (6a, `src/dashboard.ts`)
+
+Read-only: no keys, GET only. Serves the page in `app/dist` and `/api/state`, `/api/history`, `/api/alerts` on port 8780 (`--port`, `--host`; default 0.0.0.0). Keeps its history in `$TAO_HOME/data/dashboard.sqlite`. The main end-to-end check runs it and compares what it serves with the chain.
+
+To work on the page: run the server, then `npm run dev --prefix app` (it forwards `/api` to port 8780); `npm run build --prefix app` makes `app/dist`.

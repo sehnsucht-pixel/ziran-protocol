@@ -12,8 +12,21 @@ on that machine:
 
 It all runs under a `tao` system account that can't log in. The services: `tao-localnet`
 (the practice chain), `tao-keeper@keeper-1` … `@keeper-7`, `tao-indexer@indexer-1`,
-grouped under `tao.target`. The practice chain and the indexer listen only on the tower
-itself (127.0.0.1), never on your home network.
+`tao-dashboard` (the results view), grouped under `tao.target`. The practice chain and
+the indexer listen only on the tower itself (127.0.0.1). The results view is the one
+thing on your home network: a read-only page on port 8780.
+
+## The results view
+
+Open **`http://<tower-address>:8780`** in a browser on the home network
+(`check-tower.sh` prints the exact address). It updates itself every few seconds: the current
+window and its countdown, TAO supply, pools, treasury, every keeper's uptime and
+watcher, settled windows, governance, and alerts, with charts over the whole run.
+
+It can't change anything: no keys, and it only answers read requests. If the page
+doesn't load from the laptop but `check-tower.sh` says the view is answering, the
+tower's firewall is blocking it; `check-tower.sh` prints the one command that opens
+port 8780 to the home network only.
 
 ## First install
 
@@ -40,7 +53,7 @@ is on your phone.
    ```bash
    sudo /opt/tao/tao-protocol/deploy/setup-chain.sh
    ```
-   Type `YES` when asked. About a minute.
+   Type `yes` when asked (or add `--yes` to skip the question). About a minute.
 5. **Wait 2–3 minutes, then check everything:**
    ```bash
    sudo /opt/tao/tao-protocol/deploy/check-tower.sh
@@ -56,7 +69,7 @@ is on your phone.
 | Watch a keeper live (Ctrl-C to stop watching) | `journalctl -fu tao-keeper@keeper-1` |
 | Show a keeper's last 50 lines | `journalctl -u tao-keeper@keeper-1 -n 50` |
 | Stop / start / restart everything | `sudo systemctl stop tao.target` (or `start`, `restart`) |
-| Get the latest code from GitHub and rebuild | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
+| Get the latest code from GitHub and rebuild (programs, daemons, the page, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
 | Start over with a fresh practice chain | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
 
