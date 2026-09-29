@@ -1,0 +1,83 @@
+# Running the TAO daemons on the tower (step 5e)
+
+Everything TAO runs on the tower lives in its own space, separate from anything else
+on that machine:
+
+| What | Where |
+|---|---|
+| Code (a clone of GitHub's `main`) and tools | `/opt/tao` |
+| Daemon data: the practice chain, databases, watcher status | `/var/lib/tao` |
+| Settings (including your phone-alert channel) | `/etc/tao/tao.env` |
+| Encrypted signing keys, locked to the tower's TPM chip | `/etc/credstore.encrypted/tao-*.cred` |
+
+It all runs under a `tao` system account that can't log in. The services: `tao-localnet`
+(the practice chain), `tao-keeper@keeper-1` … `@keeper-7`, `tao-indexer@indexer-1`,
+grouped under `tao.target`. The practice chain and the indexer listen only on the tower
+itself (127.0.0.1), never on your home network.
+
+## First install
+
+**Before you start:** the tower is up to date and rebooted, and the free **ntfy** app
+is on your phone.
+
+1. **Copy the install script to the tower** (from WSL on the laptop):
+   ```bash
+   scp -P <ssh-port> ~/tao-protocol/deploy/install.sh <you>@<tower-address>:~/
+   ```
+2. **On the tower, run it:**
+   ```bash
+   sudo bash ~/install.sh
+   ```
+   The first run stops at step 2 and shows a **deploy key**: one line starting with
+   `ssh-ed25519`. On GitHub open the repo → **Settings → Deploy keys → Add deploy key**,
+   title `tao tower`, paste the line, leave **"Allow write access" unchecked**, click
+   **Add key**. Then run `sudo bash ~/install.sh` again. It downloads the tools, the
+   code, and builds (10–20 minutes the first time).
+3. **Subscribe on your phone:** the install ends by printing your alert channel's name.
+   In ntfy tap **+**, enter that name (server: ntfy.sh), subscribe. Treat the name like a
+   password.
+4. **Start a practice chain and the daemons:**
+   ```bash
+   sudo /opt/tao/tao-protocol/deploy/setup-chain.sh
+   ```
+   Type `YES` when asked. About a minute.
+5. **Wait 2–3 minutes, then check everything:**
+   ```bash
+   sudo /opt/tao/tao-protocol/deploy/check-tower.sh
+   ```
+   Every line should say `PASS`, ending in `ALL CHECKS PASSED`, and a test alert should
+   appear on your phone.
+
+## Everyday commands
+
+| To… | Run |
+|---|---|
+| See what's running | `systemctl list-units 'tao*'` |
+| Watch a keeper live (Ctrl-C to stop watching) | `journalctl -fu tao-keeper@keeper-1` |
+| Show a keeper's last 50 lines | `journalctl -u tao-keeper@keeper-1 -n 50` |
+| Stop / start / restart everything | `sudo systemctl stop tao.target` (or `start`, `restart`) |
+| Get the latest code from GitHub and rebuild | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
+| Start over with a fresh practice chain | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
+| Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
+
+After `update.sh`: if it says **the programs changed**, the practice chain still runs the
+old ones — start a fresh chain with `setup-chain.sh`. (A daemon-only change needs
+nothing more.)
+
+## What sends a phone alert
+
+- **urgent**: a keeper signalled a **pause** (a person must investigate, then signal
+  resume — nothing resumes on its own); a service crashed 5 times in 10 minutes and
+  systemd stopped restarting it.
+- **high**: a keeper's watcher sees an **impossible state** (each keeper that sees it
+  sends its own).
+- **normal**: a signing key is **low on SOL** for fees.
+
+The same alert repeats at most once every 10 minutes.
+
+## Practice chain only
+
+`setup-chain.sh` also creates each operator's **cold key** on the tower
+(`/var/lib/tao/cold`): worthless test keys for a private chain. On devnet and mainnet,
+cold keys are made on the laptop (or a hardware wallet) and never come to the tower
+(decision QQQQQQ).

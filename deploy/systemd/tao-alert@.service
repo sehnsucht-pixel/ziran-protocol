@@ -1,0 +1,10 @@
+# Sends a phone alert when a TAO service stops restarting (OnFailure= of the others).
+[Unit]
+Description=TAO phone alert for %i
+
+[Service]
+Type=oneshot
+User=tao
+Group=tao
+EnvironmentFile=/etc/tao/tao.env
+ExecStart=/opt/tao/tao-protocol/deploy/alert.sh %i

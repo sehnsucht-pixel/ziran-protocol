@@ -73,4 +73,10 @@ Every keeper checks seven accounting rules each cycle, reading everything in one
 
 `TAO_TEST_INJECT_VIOLATION_AT=<unix time>` makes a keeper report a fake violation from that time, for `scripts/e2e-watcher.sh` only. **Never set it on a real network.**
 
-**Not yet:** running on the tower as services (5e; decisions MMMMMM–UUUUUU in ARCHITECTURE.md §1.23). The daemons run in their own folder and user there, separate from Athena.
+## Running as services (5e)
+
+On the tower the daemons run as systemd services under their own `tao` account. Install, setup and everyday commands: `deploy/README.md`.
+
+- **Signing keys:** as a service, a daemon reads its key from `$CREDENTIALS_DIRECTORY` (systemd decrypts it there at start, from a credential locked to the machine's TPM); otherwise from `$TAO_HOME/keys/<name>.json`.
+- **Phone alerts** (`src/alerts.ts`): set `TAO_ALERT_URL` to an ntfy channel URL. Urgent: a pause signal. High: an impossible state. Normal: a low signing-key balance. The same alert at most once every 10 minutes. Unset: alerts off.
+- **`TAO_LOG_FILES=0`:** no separate log files (the system log keeps every line, capped).

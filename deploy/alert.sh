@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Phone alert for a TAO service that systemd gave up restarting (tao-alert@.service),
+# or a test alert:  deploy/alert.sh test
+# Sends to the ntfy channel in TAO_ALERT_URL (/etc/tao/tao.env). Never fails loudly.
+UNIT="${1:-unknown}"
+[ -n "${TAO_ALERT_URL:-}" ] || { echo "TAO_ALERT_URL is not set - no alert sent"; exit 0; }
+if [ "$UNIT" = "test" ]; then
+  TITLE="TAO: test alert"; PRIO="default"
+  MSG="[$(hostname)] Test alert from the TAO tower. If you can read this on your phone, alerts work."
+else
+  TITLE="TAO: $UNIT stopped"; PRIO="urgent"
+  MSG="[$(hostname)] $UNIT crashed 5 times in 10 minutes and systemd stopped restarting it. Check: journalctl -u $UNIT -n 50"
+fi
+curl -fsS --max-time 15 -H "Title: $TITLE" -H "Priority: $PRIO" -H "Tags: rotating_light" -d "$MSG" "$TAO_ALERT_URL" >/dev/null \
+  && echo "alert sent: $TITLE" || echo "alert NOT delivered: $TITLE"
+exit 0

@@ -49,6 +49,35 @@ export function keyFile(dir: string, name: string, create = false): Keypair {
   return kp;
 }
 
+/**
+ * A daemon's signing key (step 5e, decision PPPPPP). Run as a systemd service, the key
+ * is an encrypted credential that systemd decrypts at start into a private, memory-only
+ * folder ($CREDENTIALS_DIRECTORY), under the daemon's own name - so no readable key
+ * file sits on the disk. Otherwise (local runs, tests) it's $TAO_HOME/keys/<name>.json.
+ */
+export function signingKey(name: string): Keypair {
+  const creds = process.env.CREDENTIALS_DIRECTORY;
+  if (creds) {
+    const file = path.join(creds, name);
+    try {
+      return loadKeypair(file);
+    } catch (e: any) {
+      // Say exactly what went wrong: a missing credential and an unreadable one need
+      // different fixes.
+      if (e?.code === "ENOENT") throw new Error(`no credential named "${name}" in $CREDENTIALS_DIRECTORY (${creds})`);
+      throw new Error(`can't read the credential "${name}" in ${creds}: ${e?.code ?? e?.message ?? e}`);
+    }
+  }
+  return keyFile(keysDir(), name);
+}
+
+/**
+ * Whether daemons also write their own log files under $TAO_HOME/logs. Under systemd
+ * (TAO_LOG_FILES=0) the system log already keeps every line, capped in size (SSSSSS);
+ * a second, never-trimmed copy would grow without limit on long runs.
+ */
+export const logFilesEnabled = () => process.env.TAO_LOG_FILES !== "0";
+
 // Deliberately untyped, as in the tests: typed Anchor clients would need the build's
 // generated types, and `Program<any>` makes the TS compiler choke on Anchor's generics.
 export interface Programs {

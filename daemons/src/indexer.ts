@@ -15,11 +15,12 @@
 // Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]
 
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { chainClock, connect, dataDir, errorCode, keyFile, keysDir, logsDir, pdas } from "./chain";
+import { Alerter } from "./alerts";
+import { chainClock, connect, dataDir, errorCode, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
 import { Timing, periodOf, timingFor } from "./timing";
 
@@ -57,6 +58,8 @@ export class IndexerDaemon {
   /** The slot at which the spans were last read: a transaction newer than this may
    *  belong to a window whose close or open we haven't seen yet. */
   private spansSlot = 0;
+  private lastBalanceWarn = 0;
+  private readonly alerts = new Alerter(this.name, (m) => this.log(m));
 
   constructor(readonly name: string, readonly hot: Keypair, readonly port: number) {
     const { conn, programs } = connect(hot);
@@ -75,7 +78,7 @@ export class IndexerDaemon {
   log(msg: string) {
     const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
     console.log(line);
-    fs.appendFileSync(this.logFile, line + "\n");
+    if (logFilesEnabled()) fs.appendFileSync(this.logFile, line + "\n");
   }
 
   stop() {
@@ -136,6 +139,13 @@ export class IndexerDaemon {
         const { now } = await chainClock(this.conn);
         const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
         if (op && "active" in op.status) {
+          // Low balance (5e): the signing key pays for its own heartbeats.
+          const bal = await this.conn.getBalance(this.hot.publicKey);
+          if (bal < 0.05 * LAMPORTS_PER_SOL && now - this.lastBalanceWarn > 600) {
+            this.lastBalanceWarn = now;
+            this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
+            void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
+          }
           const period = periodOf(now, this.timing);
           if (!(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
             try {
@@ -258,7 +268,7 @@ if (require.main === module) {
     console.error("usage: indexer.ts --name <indexer-name> [--port 8765]   (key file: $TAO_HOME/keys/<name>.json)");
     process.exit(2);
   }
-  const d = new IndexerDaemon(name, keyFile(keysDir(), name), Number(arg("port") ?? 8765));
+  const d = new IndexerDaemon(name, signingKey(name), Number(arg("port") ?? 8765));
   process.on("SIGTERM", () => d.stop());
   process.on("SIGINT", () => d.stop());
   d.run().then(() => process.exit(0));

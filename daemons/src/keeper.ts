@@ -36,12 +36,13 @@ import {
   dataDir,
   errorCode,
   homeDir,
-  keyFile,
-  keysDir,
   listedKeepers,
+  logFilesEnabled,
   logsDir,
+  signingKey,
   pdas,
 } from "./chain";
+import { Alerter } from "./alerts";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
@@ -94,11 +95,12 @@ export class KeeperDaemon {
   /** The rules broken on the previous check (5d: two in a row before acting). */
   private prevRules = new Set<number>();
   private lastAlertAt = 0;
+  private readonly alerts = new Alerter(this.name, (m) => this.log(m));
 
   log(msg: string) {
     const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
     console.log(line);
-    fs.appendFileSync(this.logFile, line + "\n");
+    if (logFilesEnabled()) fs.appendFileSync(this.logFile, line + "\n");
   }
 
   stop() {
@@ -211,6 +213,7 @@ export class KeeperDaemon {
     if (bal < 0.05 * LAMPORTS_PER_SOL && now - this.lastBalanceWarn > 600) {
       this.lastBalanceWarn = now;
       this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
+      void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
     }
 
     // (Heartbeats: see heartbeatLoop.)
@@ -398,6 +401,7 @@ export class KeeperDaemon {
     if (now - this.lastAlertAt >= 60 || repeated.length > 0) {
       this.lastAlertAt = now;
       for (const p of problems) this.log(`ALERT: impossible state (rule ${p.rule}): ${p.detail}`);
+      void this.alerts.send(`rule-${problems.map((p) => p.rule).join(",")}`, "impossible state", problems.map((p) => `rule ${p.rule}: ${p.detail}`).join("; "), "high");
     }
     if (repeated.length === 0) return; // wait for a second check to confirm it
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
@@ -416,6 +420,7 @@ export class KeeperDaemon {
     if (ok) {
       this.store.set("pauseSignalledEpoch", cfg.pauseEpoch);
       this.log(`ALERT: signalled a PAUSE (${repeated.map((p) => `rule ${p.rule}`).join(", ")} broken on two checks in a row). It will not resume on its own.`);
+      await this.alerts.send(`pause-${cfg.pauseEpoch}`, "PAUSE signalled", `signalled a pause: ${repeated.map((p) => `rule ${p.rule}`).join(", ")} broken on two checks in a row. The protocol pauses at 2/3 of keepers and never resumes on its own - a person must investigate, then signal resume.`, "urgent");
     }
   }
 
@@ -536,7 +541,7 @@ if (require.main === module) {
     console.error("usage: keeper.ts --name <keeper-name>   (key file: $TAO_HOME/keys/<name>.json)");
     process.exit(2);
   }
-  const d = new KeeperDaemon(name, keyFile(keysDir(), name));
+  const d = new KeeperDaemon(name, signingKey(name));
   process.on("SIGTERM", () => d.stop());
   process.on("SIGINT", () => d.stop());
   d.run().then(() => process.exit(0));

@@ -12,12 +12,16 @@
 //   3. keeper-5 is restarted and told the same: 5 of 7 reaches 2/3 - the protocol must
 //      pause;
 //   4. it must stay paused (no automatic resume) for 60 s while the keepers keep
-//      running, and the two keepers that saw nothing must report all clear.
+//      running, and the two keepers that saw nothing must report all clear;
+//   5. (5e) a stand-in phone-alert receiver must have got one urgent "PAUSE
+//      signalled" alert from each of the 5 signalling keepers, and nothing from the
+//      other 2.
 //   Writes $TAO_HOME/e2e-watcher-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-watcher.sh
 
 import * as fs from "fs";
+import * as http from "http";
 import * as os from "os";
 import * as path from "path";
 import { chainClock, connect, errorCode, homeDir, loadKeypair, pdas } from "../src/chain";
@@ -28,6 +32,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-watcher] ${s}`);
 
 async function main() {
+  // A stand-in for the ntfy phone-alert service (5e): records every alert the keepers send.
+  const alerts: { title: string; priority: string; body: string }[] = [];
+  const receiver = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      alerts.push({ title: String(req.headers["title"]), priority: String(req.headers["priority"]), body });
+      res.end("ok");
+    });
+  });
+  await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r));
+  process.env.TAO_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`; // inherited by the keepers
   await setup((s) => log(`setup: ${s}`));
   fs.writeFileSync(path.join(homeDir(), "indexers.json"), "[]");
   const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
@@ -77,12 +93,22 @@ async function main() {
     status.slice(5).forEach((st, k) => {
       if (!st.ok) failures.push(`${names[5 + k]} reported a problem it shouldn't have: ${st.problems.join("; ")}`);
     });
+    // Phone alerts (5e): an urgent pause alert from each signalling keeper, none from the rest.
+    const pauseAlertsFrom = (n: string) => alerts.filter((x) => x.title === "TAO: PAUSE signalled" && x.priority === "urgent" && x.body.startsWith(`[${n}]`)).length;
+    names.slice(0, 5).forEach((n) => {
+      if (pauseAlertsFrom(n) !== 1) failures.push(`${n} sent ${pauseAlertsFrom(n)} pause alerts, expected 1`);
+    });
+    names.slice(5).forEach((n) => {
+      if (alerts.some((x) => x.body.startsWith(`[${n}]`))) failures.push(`${n} sent an alert, but it saw nothing wrong`);
+    });
+    log(`phone alerts received: ${alerts.length} (${alerts.filter((x) => x.title === "TAO: PAUSE signalled").length} pause alerts)`);
     const report = {
       result: failures.length === 0 ? "PASS" : "FAIL",
       failures,
       minutes: Math.round((Date.now() - started) / 6000) / 10,
       paused: c.paused,
       status: status.map((s) => ({ keeper: s.keeper, ok: s.ok, problems: s.problems })),
+      alerts: alerts.map((x) => `${x.priority} ${x.title}: ${x.body}`),
     };
     fs.writeFileSync(path.join(homeDir(), "e2e-watcher-report.json"), JSON.stringify(report, null, 2));
     log(`${report.result}${failures.length ? ": " + failures.join("; ") : ""}`);
@@ -92,6 +118,7 @@ async function main() {
     return false;
   } finally {
     await stopAll(children);
+    receiver.close();
   }
 }
 
