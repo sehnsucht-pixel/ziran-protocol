@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第五十七章 | Tao Te Ching Chapter 57</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 57,
+        "title": "The Art of Government",
+        "chinese_title": "以正治國以奇用兵以無事取天下",
+        "theme": "Effortless Governance",
+        "element": "Wu Wei Leadership",
+        "season": "Natural Order",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "057/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Natural Governance",
+            "meditation_type": "Leadership Practice", 
+            "symbolic_element": "Government Balance",
+            "color_harmony": "Authority Spectrum",
+            "temporal_variations": "Order Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #3742fa 0%, #2f3542 25%, #ff6348 50%, #ffa502 75%, #2ed573 100%);
+            background-size: 400% 400%;
+            animation: governance-flow 34s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes governance-flow {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 50% 50%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Order focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(35deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-10deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-25deg) brightness(0.9); }
+        
+        body.governance { filter: saturate(1.3) contrast(1.1); }
+        body.leadership { filter: saturate(1.1) contrast(1.0); }
+        body.order { filter: saturate(0.9) contrast(0.95); }
+        body.transformation { filter: saturate(1.5) contrast(0.9); }
+        
+        body.new-moon { filter: brightness(0.9) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(0.98) hue-rotate(-5deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(15deg); }
+        body.waning { filter: brightness(1.05) hue-rotate(8deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.8);
+            font-family: serif;
+            animation: natural-order 30s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes natural-order {
+            0% { 
+                transform: translateY(0px) scale(0.8);
+                opacity: 0.5;
+            }
+            50% { 
+                transform: translateY(-25px) scale(1.2);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: translateY(0px) scale(0.8);
+                opacity: 0.5;
+            }
+        }
+        
+        .container {
+            background: rgba(47, 53, 66, 0.88);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ffffff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(255, 255, 255, 0.9);
+            animation: governance-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(255, 255, 255, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes governance-glow {
+            from { text-shadow: 0 0 25px rgba(255, 255, 255, 0.9); }
+            to { text-shadow: 0 0 35px rgba(255, 255, 255, 1.2); }
+        }
+        
+        .chapter-header {
+            color: #ffffff;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 1.0);
+        }
+        
+        .chinese-text {
+            color: #ffffff;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(47, 53, 66, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #2ed573;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(46, 213, 115, 0.9);
+        }
+        
+        .english-text {
+            color: #dfe4ea;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .government-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: wu-wei-governance 20s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .government-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .righteous-ruler {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50px;
+            height: 20px;
+            background: rgba(46, 213, 115, 0.8);
+            border-radius: 10px;
+            animation: righteous-glow 8s ease-in-out infinite;
+        }
+        
+        .unusual-methods {
+            position: absolute;
+            top: 45px;
+            left: 20px;
+            width: 30px;
+            height: 15px;
+            background: rgba(255, 165, 2, 0.7);
+            border-radius: 8px;
+            animation: unusual-flash 6s ease-in-out infinite;
+        }
+        
+        .unusual-methods:nth-child(3) {
+            left: 90px;
+            animation-delay: 2s;
+        }
+        
+        .wu-wei-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            animation: effortless-rule 12s ease-in-out infinite;
+        }
+        
+        .natural-transformation {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .transform-dot {
+            width: 6px;
+            height: 6px;
+            background: rgba(55, 66, 250, 0.8);
+            border-radius: 50%;
+            position: absolute;
+            animation: self-transform 14s ease-in-out infinite;
+        }
+        
+        .transform-dot:nth-child(1) { left: -25px; animation-delay: 0s; }
+        .transform-dot:nth-child(2) { left: -15px; animation-delay: 2s; }
+        .transform-dot:nth-child(3) { left: -5px; animation-delay: 4s; }
+        .transform-dot:nth-child(4) { left: 5px; animation-delay: 6s; }
+        .transform-dot:nth-child(5) { left: 15px; animation-delay: 8s; }
+        .transform-dot:nth-child(6) { left: 25px; animation-delay: 10s; }
+        
+        .law-complications {
+            position: absolute;
+            right: 10px;
+            top: 70px;
+            width: 8px;
+            height: 25px;
+            background: rgba(255, 99, 72, 0.6);
+            border-radius: 4px;
+            animation: law-multiply 10s ease-in-out infinite;
+        }
+        
+        .law-complications:nth-child(6) {
+            right: 20px;
+            animation-delay: 1s;
+        }
+        
+        .law-complications:nth-child(7) {
+            right: 30px;
+            animation-delay: 2s;
+        }
+        
+        @keyframes wu-wei-governance {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes righteous-glow {
+            0%, 100% { 
+                box-shadow: 0 0 15px rgba(46, 213, 115, 0.5);
+            }
+            50% { 
+                box-shadow: 0 0 25px rgba(46, 213, 115, 0.8);
+            }
+        }
+        
+        @keyframes unusual-flash {
+            0%, 100% { 
+                opacity: 0.5;
+                box-shadow: 0 0 8px rgba(255, 165, 2, 0.4);
+            }
+            50% { 
+                opacity: 0.8;
+                box-shadow: 0 0 15px rgba(255, 165, 2, 0.7);
+            }
+        }
+        
+        @keyframes effortless-rule {
+            0%, 100% { 
+                box-shadow: 0 0 20px rgba(255, 255, 255, 0.4);
+            }
+            50% { 
+                box-shadow: 0 0 35px rgba(255, 255, 255, 0.7);
+            }
+        }
+        
+        @keyframes self-transform {
+            0%, 100% { 
+                opacity: 0.4;
+                transform: scale(1);
+            }
+            50% { 
+                opacity: 0.9;
+                transform: scale(1.5);
+            }
+        }
+        
+        @keyframes law-multiply {
+            0%, 100% { 
+                opacity: 0.3;
+                height: 15px;
+            }
+            50% { 
+                opacity: 0.7;
+                height: 30px;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ffffff;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Natural governance overlay - deep blue */
+        #naturalGovernanceModal {
+            background: rgba(55, 66, 250, 0.9) !important;
+        }
+        
+        /* Wu wei leadership overlay - balanced green */
+        #wuWeiLeadershipModal {
+            background: rgba(46, 213, 115, 0.9) !important;
+        }
+        
+        /* Self transformation overlay - natural harmony */
+        #selfTransformationModal {
+            background: rgba(47, 53, 66, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">正</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 8s; font-size: 40px;">治</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 16s; font-size: 32px;">奇</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 24s; font-size: 38px;">兵</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 32s; font-size: 36px;">無</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">為</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 12s; font-size: 30px;">化</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 20s; font-size: 45px;">樸</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">治</div>
+        <div class="chapter-header" onclick="openNaturalGovernanceTeaching()">第五十七章 · THE ART OF GOVERNMENT</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">以</span><span class="chinese-char">正</span><span class="chinese-char">治</span><span class="chinese-char">國</span><span class="chinese-char">以</span><span class="chinese-char">奇</span><span class="chinese-char">用</span><span class="chinese-char">兵</span><span class="chinese-char">以</span><span class="chinese-char">無</span><span class="chinese-char">事</span><span class="chinese-char">取</span><span class="chinese-char">天</span><span class="chinese-char">下</span><br>
+            <span class="chinese-char">吾</span><span class="chinese-char">何</span><span class="chinese-char">以</span><span class="chinese-char">知</span><span class="chinese-char">其</span><span class="chinese-char">然</span><span class="chinese-char">哉</span><span class="chinese-char">以</span><span class="chinese-char">此</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">多</span><span class="chinese-char">忌</span><span class="chinese-char">諱</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">彌</span><span class="chinese-char">貧</span><br>
+            <span class="chinese-char">民</span><span class="chinese-char">多</span><span class="chinese-char">利</span><span class="chinese-char">器</span><span class="chinese-char">國</span><span class="chinese-char">家</span><span class="chinese-char">滋</span><span class="chinese-char">昏</span><span class="chinese-char">人</span><span class="chinese-char">多</span><span class="chinese-char">伎</span><span class="chinese-char">巧</span><span class="chinese-char">奇</span><span class="chinese-char">物</span><span class="chinese-char">滋</span><span class="chinese-char">起</span><br>
+            <span class="chinese-char">法</span><span class="chinese-char">令</span><span class="chinese-char">滋</span><span class="chinese-char">彰</span><span class="chinese-char">盜</span><span class="chinese-char">賊</span><span class="chinese-char">多</span><span class="chinese-char">有</span><span class="chinese-char">故</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">云</span><span class="chinese-char">我</span><span class="chinese-char">無</span><span class="chinese-char">為</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">自</span><span class="chinese-char">化</span><br>
+            <span class="chinese-char">我</span><span class="chinese-char">好</span><span class="chinese-char">靜</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">自</span><span class="chinese-char">正</span><span class="chinese-char">我</span><span class="chinese-char">無</span><span class="chinese-char">事</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">自</span><span class="chinese-char">富</span><span class="chinese-char">我</span><span class="chinese-char">無</span><span class="chinese-char">欲</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">自</span><span class="chinese-char">樸</span>
+        </div>
+        
+        <div class="government-symbol" onclick="openWuWeiLeadershipMeditation()">
+            <div class="righteous-ruler"></div>
+            <div class="unusual-methods"></div>
+            <div class="unusual-methods"></div>
+            <div class="wu-wei-center"></div>
+            <div class="natural-transformation">
+                <div class="transform-dot"></div>
+                <div class="transform-dot"></div>
+                <div class="transform-dot"></div>
+                <div class="transform-dot"></div>
+                <div class="transform-dot"></div>
+                <div class="transform-dot"></div>
+            </div>
+            <div class="law-complications"></div>
+            <div class="law-complications"></div>
+            <div class="law-complications"></div>
+        </div>
+        
+        <div class="english-text">
+            Use the normal to govern the country<br>
+            Use surprise to wage war<br>
+            Use non-action to take the universe<br>
+            <br>
+            How do I know that this is so?<br>
+            Because of this:<br>
+            <br>
+            The more laws and restrictions there are<br>
+            The poorer people become<br>
+            The more sharp weapons people have in a country<br>
+            The more troubled the state will be<br>
+            The more clever and cunning people are<br>
+            The more strange happenings will occur<br>
+            The more laws and commands are posted<br>
+            The more thieves and robbers there will be<br>
+            <br>
+            Therefore the sage says:<br>
+            I take no action and people are reformed<br>
+            I love tranquility and people become upright<br>
+            I am not meddlesome and people become prosperous<br>
+            I am without desire and people become simple like the uncarved block
+        </div>
+        
+        <div class="inscription-info" onclick="openSelfTransformationTeaching()">
+            道德經第五十七章<br>
+            The Paradox of Effortless Governance
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 治 to begin the revelation</div>
+    </div>
+
+    <!-- Natural Governance Teaching Modal -->
+    <div class="modal-overlay" id="naturalGovernanceModal">
+        <!-- Natural governance particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">正</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">道</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">順</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">然</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">法</div>
+        
+        <button class="close-btn" onclick="closeModal('naturalGovernanceModal')">&times;</button>
+        <div class="modal-title">The Three Methods of Leadership</div>
+        
+        <div class="modal-text">
+            <p><strong>Use the Normal to Govern (以正治國):</strong> Effective governance operates through straightforward, natural principles rather than complex strategies. Use transparency, consistency, and adherence to natural justice. The "normal" way means following the Tao's pattern of simplicity and clarity.</p>
+            
+            <p><strong>Use Surprise for Conflict (以奇用兵):</strong> When forced into conflict, use unexpected strategies and unconventional tactics. This doesn't mean being deceptive, but being creative and flexible when dealing with those who operate through force rather than virtue.</p>
+            
+            <p><strong>Use Non-Action for the Universe (以無事取天下):</strong> True mastery comes through wu wei - effortless action that aligns with natural flow rather than fighting against it. You don't conquer the world; you become so harmonious with its nature that it naturally aligns with you.</p>
+            
+            <p><strong>The Evidence of Failure:</strong> The sage knows this approach works by observing the opposite - how increasing control and complexity leads to increasing problems. When governments try to solve everything through laws and force, they create the very problems they seek to eliminate.</p>
+            
+            <p><strong>Leadership Through Being:</strong> The most effective leaders influence through their example and presence rather than through commands and rules. They create conditions where people naturally want to cooperate rather than forcing compliance.</p>
+        </div>
+    </div>
+
+    <!-- Wu Wei Leadership Meditation Modal -->
+    <div class="modal-overlay" id="wuWeiLeadershipModal">
+        <!-- Wu wei leadership particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">無</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">為</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">領</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">導</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">引</div>
+        
+        <button class="close-btn" onclick="closeModal('wuWeiLeadershipModal')">&times;</button>
+        <div class="modal-title">Meditation on Effortless Authority</div>
+        
+        <div class="modal-text">
+            <p>Practice the four principles of wu wei leadership that create natural transformation in yourself and others without force or manipulation.</p>
+            
+            <p><strong>I Take No Action and People Transform (我無為而民自化):</strong> Instead of constantly intervening and directing, create clear intention and then allow natural processes to unfold. Like a gardener who prepares soil and plants seeds but doesn't force growth.</p>
+            
+            <p><strong>I Love Tranquility and People Become Upright (我好靜而民自正):</strong> Cultivate inner calm and stillness. Your peaceful presence becomes a stabilizing influence that helps others find their own center and natural wisdom. Stillness is more influential than agitation.</p>
+            
+            <p><strong>I Am Not Meddlesome and People Prosper (我無事而民自富):</strong> Resist the urge to micromanage or interfere in every situation. Trust others' competence and intelligence. Create supportive conditions then step back and allow people to flourish in their own way.</p>
+            
+            <p><strong>I Am Without Desire and People Become Simple (我無欲而民自樸):</strong> When you're not grasping for personal advantage, others don't need to defend against you. Your lack of agenda allows them to drop their own complexity and manipulation, returning to natural authenticity.</p>
+            
+            <p><strong>Practice:</strong> Whether leading a family, team, or organization, experiment with doing less controlling and more modeling. See how reducing your intervention often leads to better outcomes than increasing it.</p>
+        </div>
+    </div>
+
+    <!-- Self Transformation Teaching Modal -->
+    <div class="modal-overlay" id="selfTransformationModal">
+        <!-- Self transformation particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">化</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">變</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">轉</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">樸</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">真</div>
+        
+        <button class="close-btn" onclick="closeModal('selfTransformationModal')">&times;</button>
+        <div class="modal-title">The Spiral of Increasing Complexity</div>
+        
+        <div class="modal-text">
+            <p><strong>More Laws, More Poverty:</strong> When societies try to solve problems through increasing rules and regulations, they often create the opposite of what they intend. Excessive legislation stifles creativity, entrepreneurship, and natural problem-solving abilities.</p>
+            
+            <p><strong>More Weapons, More Chaos:</strong> The accumulation of weapons and tools of control creates an atmosphere of fear and mistrust. People become more defensive and aggressive when they sense threat everywhere. Security through force often creates the very insecurity it seeks to prevent.</p>
+            
+            <p><strong>More Cleverness, More Problems:</strong> When cunning and manipulation become normal, society becomes increasingly unstable. Everyone tries to outsmart everyone else, creating unnecessary complexity and unpredictable "strange happenings."</p>
+            
+            <p><strong>More Commands, More Crime:</strong> The more laws that exist, the more ways there are to break them. Over-regulation often turns normal human behavior into criminal activity, creating criminals out of ordinary people who simply want to live naturally.</p>
+            
+            <p><strong>The Natural Alternative:</strong> Instead of adding more external controls, work on internal cultivation. Transform yourself and your environment naturally follows. Be the change you want to see rather than forcing others to change.</p>
+            
+            <p><strong>Personal Application:</strong> Notice where you try to control outcomes through force rather than influence. Practice creating positive change through your own example and presence rather than through demands and manipulation.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - order focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('governance', 'leadership', 'order', 'transformation');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Order states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('governance');
+            else if (hour >= 12 && hour < 18) body.classList.add('leadership');
+            else if (hour >= 18 && hour < 23) body.classList.add('order');
+            else body.classList.add('transformation');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openNaturalGovernanceTeaching() {
+            document.getElementById('naturalGovernanceModal').classList.add('active');
+        }
+        
+        function openWuWeiLeadershipMeditation() {
+            document.getElementById('wuWeiLeadershipModal').classList.add('active');
+        }
+        
+        function openSelfTransformationTeaching() {
+            document.getElementById('selfTransformationModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const governanceChars = ['正', '治', '奇', '兵', '無', '為', '化', '樸', '國', '民', '器', '法', '令', '聖', '自', '欲'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = governanceChars[Math.floor(Math.random() * governanceChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 30 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 30000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 6000);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第八章 | Tao Te Ching Chapter 8</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 8,
+        "title": "The Highest Good is Like Water",
+        "chinese_title": "上善若水水善利萬物而不爭",
+        "theme": "Water's Wisdom",
+        "element": "Flowing Water",
+        "season": "Fluid Cycles",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "008/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Yielding Strength",
+            "meditation_type": "Water Flow Contemplation", 
+            "symbolic_element": "Sacred Droplet",
+            "color_harmony": "Ocean Blue Spectrum",
+            "temporal_variations": "Flow Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: radial-gradient(circle at center, #003366 0%, #001122 70%, #000 100%);
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        /* Temporal color variations - Flow focused */
+        body.spring { background: radial-gradient(circle at center, #003366 0%, #002244 70%, #000 100%); }
+        body.summer { background: radial-gradient(circle at center, #004466 0%, #001133 70%, #000 100%); }
+        body.autumn { background: radial-gradient(circle at center, #002255 0%, #001122 70%, #000 100%); }
+        body.winter { background: radial-gradient(circle at center, #001144 0%, #000811 70%, #000 100%); }
+        
+        body.flowing { filter: brightness(1.1) hue-rotate(5deg); }
+        body.still { filter: brightness(0.95) hue-rotate(-5deg); }
+        body.deep { filter: brightness(0.9) contrast(1.1); }
+        body.shallow { filter: brightness(1.05) contrast(0.95); }
+        
+        body.new-moon { filter: brightness(0.85) contrast(1.1); }
+        body.waxing { filter: brightness(0.95) contrast(1.05); }
+        body.full-moon { filter: brightness(1.15) contrast(0.95); }
+        body.waning { filter: brightness(1.05) contrast(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(100, 180, 255, 0.4);
+            font-family: serif;
+            animation: flow 25s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes flow {
+            0% { 
+                transform: translateX(-50px) translateY(50px);
+                opacity: 0.3;
+            }
+            25% { 
+                transform: translateX(20px) translateY(20px);
+                opacity: 0.7;
+            }
+            50% { 
+                transform: translateX(50px) translateY(-20px);
+                opacity: 1.0;
+            }
+            75% { 
+                transform: translateX(-20px) translateY(-50px);
+                opacity: 0.7;
+            }
+            100% { 
+                transform: translateX(-50px) translateY(50px);
+                opacity: 0.3;
+            }
+        }
+        
+        .container {
+            background: rgba(0, 40, 80, 0.85);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(100, 180, 255, 0.2);
+            border: 2px solid rgba(100, 180, 255, 0.3);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #64b4ff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(100, 180, 255, 0.7);
+            animation: water-glow 6s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(100, 180, 255, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes water-glow {
+            from { text-shadow: 0 0 25px rgba(100, 180, 255, 0.7); }
+            to { text-shadow: 0 0 35px rgba(100, 180, 255, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #64b4ff;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(100, 180, 255, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(100, 180, 255, 0.8);
+        }
+        
+        .chinese-text {
+            color: #64b4ff;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #a0d0ff;
+            transform: scale(1.15) rotate(2deg);
+            text-shadow: 0 0 20px rgba(160, 208, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #c8e0ff;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .water-symbol {
+            width: 100px;
+            height: 80px;
+            position: relative;
+            margin: 25px auto;
+            animation: water-ripple 4s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .water-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .water-drop {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 40px;
+            background: rgba(100, 180, 255, 0.6);
+            border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+        }
+        
+        .water-wave {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 30px;
+            background: rgba(100, 180, 255, 0.3);
+            border-radius: 50px 50px 0 0;
+        }
+        
+        .water-wave::before {
+            content: '';
+            position: absolute;
+            bottom: 10px;
+            left: 10%;
+            width: 80%;
+            height: 15px;
+            background: rgba(100, 180, 255, 0.5);
+            border-radius: 30px 30px 0 0;
+        }
+        
+        @keyframes water-ripple {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+                box-shadow: 0 0 20px rgba(100, 180, 255, 0.3);
+            }
+            50% { 
+                transform: scale(1.03);
+                opacity: 1.0;
+                box-shadow: 0 0 30px rgba(100, 180, 255, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #64b4ff;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(100, 180, 255, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Water teaching overlay - deep ocean */
+        #waterModal {
+            background: rgba(0, 85, 170, 0.9) !important;
+        }
+        
+        /* Yielding overlay - deep blue */
+        #yieldingModal {
+            background: rgba(0, 102, 204, 0.9) !important;
+        }
+        
+        /* Virtue overlay - deep navy */
+        #virtueModal {
+            background: rgba(25, 25, 112, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 20%; left: 20%; animation-delay: 0s; font-size: 40px;">水</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 3s; font-size: 45px;">善</div>
+    <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 6s; font-size: 35px;">利</div>
+    <div class="mystical-particle" style="top: 80%; left: 15%; animation-delay: 9s; font-size: 38px;">爭</div>
+    <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 12s; font-size: 36px;">惡</div>
+    <div class="mystical-particle" style="top: 60%; left: 25%; animation-delay: 15s; font-size: 42px;">淵</div>
+    <div class="mystical-particle" style="top: 10%; left: 50%; animation-delay: 18s; font-size: 30px;">仁</div>
+    <div class="mystical-particle" style="top: 90%; left: 60%; animation-delay: 21s; font-size: 45px;">時</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">水</div>
+        <div class="chapter-header" onclick="openWaterTeaching()">第八章 · WATER</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">上</span><span class="chinese-char">善</span><span class="chinese-char">若</span><span class="chinese-char">水</span><span class="chinese-char">水</span><span class="chinese-char">善</span><span class="chinese-char">利</span><span class="chinese-char">萬</span><span class="chinese-char">物</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">爭</span><span class="chinese-char">處</span><span class="chinese-char">眾</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">所</span><span class="chinese-char">惡</span><span class="chinese-char">故</span><span class="chinese-char">幾</span><span class="chinese-char">於</span><span class="chinese-char">道</span><br>
+            <span class="chinese-char">居</span><span class="chinese-char">善</span><span class="chinese-char">地</span><span class="chinese-char">心</span><span class="chinese-char">善</span><span class="chinese-char">淵</span><span class="chinese-char">與</span><span class="chinese-char">善</span><span class="chinese-char">仁</span><span class="chinese-char">言</span><span class="chinese-char">善</span><span class="chinese-char">信</span><span class="chinese-char">正</span><span class="chinese-char">善</span><span class="chinese-char">治</span><span class="chinese-char">事</span><span class="chinese-char">善</span><span class="chinese-char">能</span><span class="chinese-char">動</span><span class="chinese-char">善</span><span class="chinese-char">時</span><br>
+            <span class="chinese-char">夫</span><span class="chinese-char">唯</span><span class="chinese-char">不</span><span class="chinese-char">爭</span><span class="chinese-char">故</span><span class="chinese-char">無</span><span class="chinese-char">尤</span>
+        </div>
+        
+        <div class="water-symbol" onclick="openYieldingMeditation()">
+            <div class="water-drop"></div>
+            <div class="water-wave"></div>
+        </div>
+        
+        <div class="english-text">
+            The highest good is like water<br>
+            Water benefits all things and does not compete<br>
+            It dwells in places that people despise<br>
+            Therefore it is close to the Way<br>
+            In dwelling, be close to the land<br>
+            In meditation, go deep in the heart<br>
+            In dealing with others, be gentle and kind<br>
+            In speech, be true<br>
+            In ruling, be just<br>
+            In business, be competent<br>
+            In action, watch the timing<br>
+            No fight: no blame
+        </div>
+        
+        <div class="inscription-info" onclick="openVirtueTeaching()">
+            道德經第八章<br>
+            The Way of Water
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 水 to begin the revelation</div>
+    </div>
+
+    <!-- Water Teaching Modal -->
+    <div class="modal-overlay water-modal" id="waterModal">
+        <!-- Water particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">流</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">潤</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">清</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">深</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">柔</div>
+        
+        <button class="close-btn" onclick="closeModal('waterModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Water</div>
+        
+        <div class="modal-text">
+            <p><strong>Universal Benefit:</strong> Water nourishes all life without discrimination. It doesn't choose which plants to water or which animals to refresh. This teaches us the highest form of service - helping all beings without favoritism or conditions.</p>
+            
+            <p><strong>Humble Position:</strong> Water naturally seeks the lowest places that others avoid - the valleys, crevices, and forgotten corners. Yet from these humble positions, it becomes essential to all life. True power often comes from taking the position others don't want.</p>
+            
+            <p><strong>Non-Contention:</strong> Water doesn't fight against obstacles - it flows around them, over them, or under them. It always finds a way without force or struggle. This is the essence of wu wei - effortless action aligned with natural law.</p>
+            
+            <p><strong>Persistent Transformation:</strong> Though soft and yielding, water can carve through the hardest stone over time. Its power lies not in force but in persistence, consistency, and the ability to adapt to any container while maintaining its essential nature.</p>
+        </div>
+    </div>
+
+    <!-- Yielding Meditation Modal -->
+    <div class="modal-overlay yielding-modal" id="yieldingModal">
+        <!-- Flow particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">柔</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">順</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">適</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">變</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">通</div>
+        
+        <button class="close-btn" onclick="closeModal('yieldingModal')">&times;</button>
+        <div class="modal-title">Meditation on Yielding Strength</div>
+        
+        <div class="modal-text">
+            <p>Notice how your breath flows naturally without force or resistance. It yields to the body's rhythm, adapts to your needs, and continues effortlessly. This is your model for living like water.</p>
+            
+            <p>Practice yielding in daily conflicts. Instead of meeting resistance with resistance, find ways to flow around problems. Notice how this often leads to unexpected solutions and reduced stress.</p>
+            
+            <p>Observe water in nature - how it finds its way, how it adapts to any container, how it remains essentially itself while taking countless forms. Let this teach you about maintaining your core while adapting to circumstances.</p>
+            
+            <p>Cultivate the water virtues: be deeply still like a mountain lake, be gently persistent like a flowing stream, be powerfully transformative like ocean waves, be humbly essential like morning dew.</p>
+        </div>
+    </div>
+
+    <!-- Virtue Teaching Modal -->
+    <div class="modal-overlay virtue-modal" id="virtueModal">
+        <!-- Virtue particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">德</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">善</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">美</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">真</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">慈</div>
+        
+        <button class="close-btn" onclick="closeModal('virtueModal')">&times;</button>
+        <div class="modal-title">The Seven Water Virtues</div>
+        
+        <div class="modal-text">
+            <p><strong>Dwelling (居):</strong> Like water that naturally settles in low places, find contentment in humble circumstances. The valley position is the most fertile and life-giving.</p>
+            
+            <p><strong>Heart (心):</strong> Cultivate depth like a still pond that reflects the sky. In quietude, wisdom naturally surfaces. Let your heart be deep enough to contain all emotions without being disturbed.</p>
+            
+            <p><strong>Relationships (與):</strong> Be generous and nourishing to others, like water that gives life freely. Practice kindness without expecting returns, support without creating dependence.</p>
+            
+            <p><strong>Speech (言):</strong> Let your words be true and beneficial, like water that cleans and refreshes. Speak only when your words can genuinely help, heal, or illuminate.</p>
+            
+            <p><strong>Action (正):</strong> Be competent and skillful in your work, like water that always finds the most efficient path. Excellence comes from alignment with natural principles, not force.</p>
+            
+            <p><strong>Timing (動):</strong> Act at the right moment, like water that freezes in winter and flows in spring. Understanding natural timing makes action effortless and effective.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - flow focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('flowing', 'still', 'deep', 'shallow');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Flow states (stronger influence for water theme)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('flowing');
+            else if (minute < 30) body.classList.add('still');
+            else if (minute < 45) body.classList.add('deep');
+            else body.classList.add('shallow');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openWaterTeaching() {
+            document.getElementById('waterModal').classList.add('active');
+        }
+        
+        function openYieldingMeditation() {
+            document.getElementById('yieldingModal').classList.add('active');
+        }
+        
+        function openVirtueTeaching() {
+            document.getElementById('virtueModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const waterChars = ['水', '善', '利', '爭', '惡', '淊', '仁', '時', '流', '柔', '潤', '清', '深', '靜', '慈', '德'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = waterChars[Math.floor(Math.random() * waterChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 25 + 's';
+            particle.style.fontSize = (Math.random() * 25 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 25000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4500);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

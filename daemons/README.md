@@ -73,4 +73,4 @@ Every keeper checks seven accounting rules each cycle, reading everything in one
 
 `TAO_TEST_INJECT_VIOLATION_AT=<unix time>` makes a keeper report a fake violation from that time, for `scripts/e2e-watcher.sh` only. **Never set it on a real network.**
 
-**Not yet:** running on Athena as services (5e).
+**Not yet:** running on the tower as services (5e; decisions MMMMMM–UUUUUU in ARCHITECTURE.md §1.23). The daemons run in their own folder and user there, separate from Athena.

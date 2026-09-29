@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德经第七十四章 | Tao Te Ching Chapter 74</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 74,
+        "title": "When People Do Not Fear Death",
+        "chinese_title": "民不畏死奈何以死懼之",
+        "theme": "Death and Authority",
+        "element": "Master Executioner",
+        "season": "Natural Law",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "074/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Limits of Power",
+            "meditation_type": "Authority Reflection",
+            "symbolic_element": "Divine Justice Tools",
+            "color_harmony": "Death Grays",
+            "temporal_variations": "Mortality Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #263238 0%, #37474f 25%, #455a64 50%, #546e7a 75%, #607d8b 100%);
+            background-size: 300% 300%;
+            animation: death-wisdom 24s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes death-wisdom {
+            0%, 100% { background-position: 0% 50%; }
+            25% { background-position: 25% 25%; }
+            50% { background-position: 100% 50%; }
+            75% { background-position: 75% 75%; }
+        }
+        
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.fear { filter: saturate(0.7) contrast(1.1); }
+        body.fearless { filter: saturate(1.2) contrast(0.9); }
+        body.master { filter: saturate(1.0) contrast(1.0); }
+        body.substitute { filter: saturate(0.8) contrast(1.15); }
+        
+        body.new-moon { filter: brightness(0.8) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(0.9) hue-rotate(0deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(10deg); }
+        body.waning { filter: brightness(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(96, 125, 139, 0.7);
+            font-family: serif;
+            animation: mortality-flow 26s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes mortality-flow {
+            0% { transform: scale(0.7) translateY(20px); opacity: 0.3; }
+            50% { transform: scale(1.3) translateY(-20px); opacity: 0.8; }
+            100% { transform: scale(0.7) translateY(20px); opacity: 0.3; }
+        }
+        
+        .container {
+            background: rgba(38, 50, 56, 0.95);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.8),
+                inset 0 1px 0 rgba(96, 125, 139, 0.3);
+            border: 2px solid rgba(96, 125, 139, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #607d8b;
+            margin-bottom: 15px;
+            text-shadow: 0 0 20px rgba(96, 125, 139, 0.8);
+            animation: executioner-glow 14s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 30px rgba(96, 125, 139, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes executioner-glow {
+            from { text-shadow: 0 0 20px rgba(96, 125, 139, 0.8); }
+            to { text-shadow: 0 0 30px rgba(96, 125, 139, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #607d8b;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(96, 125, 139, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(96, 125, 139, 0.9);
+        }
+        
+        .chinese-text {
+            color: #607d8b;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+            letter-spacing: 2px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #fff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #90a4ae;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+        }
+        
+        .execution-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: divine-justice 20s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .execution-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .fearless-people {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 25px;
+            background: rgba(96, 125, 139, 0.8);
+            border-radius: 12px;
+            border: 2px solid rgba(96, 125, 139, 1.0);
+            animation: no-fear 10s ease-in-out infinite;
+        }
+        
+        .great-executioner {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 40px;
+            background: rgba(144, 164, 174, 0.6);
+            border-radius: 20px;
+            border: 3px solid rgba(144, 164, 174, 0.8);
+            animation: master-craftsman 14s ease-in-out infinite;
+        }
+        
+        .substitute-executioner {
+            position: absolute;
+            top: 50%;
+            left: 20px;
+            transform: translateY(-50%);
+            width: 30px;
+            height: 30px;
+            background: rgba(84, 110, 122, 0.7);
+            border-radius: 15px;
+            border: 2px solid rgba(84, 110, 122, 0.9);
+            animation: unskilled-hand 8s ease-in-out infinite;
+        }
+        
+        .injured-hand {
+            position: absolute;
+            top: 50%;
+            right: 20px;
+            transform: translateY(-50%);
+            width: 25px;
+            height: 25px;
+            border: 2px dashed rgba(144, 164, 174, 0.6);
+            border-radius: 50%;
+            background: rgba(144, 164, 174, 0.1);
+            animation: self-harm 12s ease-in-out infinite;
+        }
+        
+        @keyframes divine-justice {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.02); opacity: 1.0; }
+        }
+        
+        @keyframes no-fear {
+            0%, 100% { transform: translateX(-50%) scaleY(1); opacity: 0.8; }
+            50% { transform: translateX(-50%) scaleY(1.1); opacity: 1.0; }
+        }
+        
+        @keyframes master-craftsman {
+            0%, 100% { 
+                transform: translateX(-50%) scale(1);
+                box-shadow: 0 0 15px rgba(144, 164, 174, 0.4);
+            }
+            50% { 
+                transform: translateX(-50%) scale(1.05);
+                box-shadow: 0 0 25px rgba(144, 164, 174, 0.7);
+            }
+        }
+        
+        @keyframes unskilled-hand {
+            0%, 100% { transform: translateY(-50%) scale(1); opacity: 0.7; }
+            50% { transform: translateY(-50%) scale(0.9); opacity: 0.5; }
+        }
+        
+        @keyframes self-harm {
+            0%, 100% { transform: translateY(-50%) scale(1); opacity: 0.6; }
+            50% { transform: translateY(-50%) scale(1.2); opacity: 1.0; }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #607d8b;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(96, 125, 139, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        #fearModal { background: rgba(38, 50, 56, 0.9) !important; }
+        #masterModal { background: rgba(55, 71, 79, 0.9) !important; }
+        #substituteModal { background: rgba(69, 90, 100, 0.9) !important; }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        @media (max-width: 768px) {
+            .container { padding: 20px; margin: 10px; }
+            .chinese-text { font-size: 1.3em; }
+            .modal-text { margin: 0 20px 40px 20px; }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">死</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">畏</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">司</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">殺</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">匠</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">代</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">傷</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">手</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">司</div>
+        <div class="chapter-header" onclick="openFearTeaching()">第七十四章 · WHEN PEOPLE DO NOT FEAR DEATH</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">民</span><span class="chinese-char">不</span><span class="chinese-char">畏</span><span class="chinese-char">死</span><span class="chinese-char">奈</span><span class="chinese-char">何</span><span class="chinese-char">以</span><span class="chinese-char">死</span><span class="chinese-char">懼</span><span class="chinese-char">之</span><span class="chinese-char">若</span><span class="chinese-char">使</span><span class="chinese-char">民</span><span class="chinese-char">常</span><span class="chinese-char">畏</span><span class="chinese-char">死</span><span class="chinese-char">而</span><span class="chinese-char">為</span><span class="chinese-char">奇</span><span class="chinese-char">者</span><br>
+            <span class="chinese-char">吾</span><span class="chinese-char">得</span><span class="chinese-char">執</span><span class="chinese-char">而</span><span class="chinese-char">殺</span><span class="chinese-char">之</span><span class="chinese-char">孰</span><span class="chinese-char">敢</span><span class="chinese-char">常</span><span class="chinese-char">有</span><span class="chinese-char">司</span><span class="chinese-char">殺</span><span class="chinese-char">者</span><span class="chinese-char">殺</span><br>
+            <span class="chinese-char">夫</span><span class="chinese-char">代</span><span class="chinese-char">司</span><span class="chinese-char">殺</span><span class="chinese-char">者</span><span class="chinese-char">殺</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">代</span><span class="chinese-char">大</span><span class="chinese-char">匠</span><span class="chinese-char">斲</span><br>
+            <span class="chinese-char">夫</span><span class="chinese-char">代</span><span class="chinese-char">大</span><span class="chinese-char">匠</span><span class="chinese-char">斲</span><span class="chinese-char">者</span><span class="chinese-char">希</span><span class="chinese-char">有</span><span class="chinese-char">不</span><span class="chinese-char">傷</span><span class="chinese-char">其</span><span class="chinese-char">手</span><span class="chinese-char">矣</span>
+        </div>
+        
+        <div class="execution-symbol" onclick="openMasterMeditation()">
+            <div class="fearless-people"></div>
+            <div class="great-executioner"></div>
+            <div class="substitute-executioner"></div>
+            <div class="injured-hand"></div>
+        </div>
+        
+        <div class="english-text">
+            When people do not fear death<br>
+            How can you threaten them with death?<br>
+            If people always feared death<br>
+            And you could seize and execute lawbreakers<br>
+            Who would dare to break the law?<br>
+            <br>
+            There is always the master executioner who kills<br>
+            To substitute for the master executioner in killing<br>
+            Is like substituting for a master carpenter in cutting<br>
+            <br>
+            When you substitute for a master carpenter<br>
+            You will seldom fail to cut your own hand
+        </div>
+        
+        <div class="inscription-info" onclick="openSubstituteTeaching()">
+            道德经第七十四章<br>
+            The Master's Tools
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 司 to begin the revelation</div>
+    </div>
+
+    <div class="modal-overlay" id="fearModal">
+        <button class="close-btn" onclick="closeModal('fearModal')">&times;</button>
+        <div class="modal-title">When Fear Loses Its Power</div>
+        
+        <div class="modal-text">
+            <p><strong>People Who Don't Fear Death (民不畏死):</strong> When life becomes unbearable, death threats lose their power. Oppressed people reach a point where they have nothing left to lose—then tyrants discover their ultimate weapon is useless.</p>
+            
+            <p><strong>The Limit of Authority:</strong> All political power ultimately rests on the threat of force, and force's ultimate expression is death. But when people stop fearing death—whether from desperation, faith, or conviction—authority collapses.</p>
+            
+            <p><strong>Historical Resonance:</strong> Every revolution begins when enough people decide that living under tyranny is worse than dying for freedom. The power of nonviolent resistance comes from willingness to suffer without retaliation.</p>
+            
+            <p><strong>Modern Application:</strong> This applies beyond politics. Any system that relies on fear for control becomes fragile when people overcome that fear. The boss who rules by intimidation, the parent who uses only punishment, the teacher who controls through threats—all discover eventually that fear-based power is the most brittle kind.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="masterModal">
+        <button class="close-btn" onclick="closeModal('masterModal')">&times;</button>
+        <div class="modal-title">Meditation on the Master Executioner</div>
+        
+        <div class="modal-text">
+            <p><strong>There Is Always a Master (常有司殺者):</strong> The Tao itself acts as the ultimate executioner. Natural law—cause and effect, karma, the consequences of actions—handles justice without human intervention.</p>
+            
+            <p><strong>Nature's Perfect Justice:</strong> The universe maintains balance through its own mechanisms. Violence breeds violence until it consumes itself. Greed creates its own poverty. Dishonesty destroys trust and relationship. You don't need to punish—reality does it perfectly.</p>
+            
+            <p><strong>The Arrogance of Intervention:</strong> When humans try to "help" nature dispense justice, we usually create more problems than we solve. We're rarely as wise or fair as we think we are. Our punishments often miss the mark or hit the wrong targets.</p>
+            
+            <p><strong>Trusting the Process:</strong> This doesn't mean passivity in the face of evil, but rather understanding that the deepest correction comes from allowing natural consequences rather than imposing artificial ones. The master executioner—reality itself—never fails.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="substituteModal">
+        <button class="close-btn" onclick="closeModal('substituteModal')">&times;</button>
+        <div class="modal-title">The Danger of Playing God</div>
+        
+        <div class="modal-text">
+            <p><strong>Substituting for the Master Carpenter (代大匠斲):</strong> Just as an amateur who tries to do a master craftsman's work will likely injure themselves, those who usurp nature's role in dispensing justice harm themselves.</p>
+            
+            <p><strong>You Will Cut Your Own Hand (希有不傷其手):</strong> When you take revenge, seek punishment, or try to "teach someone a lesson," you damage yourself spiritually and psychologically. Hatred poisons the hater. Vengeance consumes the avenger.</p>
+            
+            <p><strong>The Boomerang Effect:</strong> The violence you send out returns to you, often in unexpected ways. The trap you set for others catches you. This isn't mystical—it's psychological and social reality.</p>
+            
+            <p><strong>Practical Wisdom:</strong> Step back from the urge to punish, correct, or "make them pay." Trust that consequences will unfold naturally. Your job is to protect boundaries and maintain your own integrity, not to be the universe's enforcer. The master executioner handles that role perfectly well without your help.</p>
+            
+            <p><strong>Liberation:</strong> When you stop trying to control outcomes and punish wrongdoers, a tremendous burden lifts. You're free to focus on your own cultivation rather than others' correction. This is true power—the power of non-interference.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        function beginRevelation() {
+            if (revealed) return;
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('fear', 'fearless', 'master', 'substitute');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('fear');
+            else if (hour >= 12 && hour < 18) body.classList.add('fearless');
+            else if (hour >= 18 && hour < 23) body.classList.add('master');
+            else body.classList.add('substitute');
+            
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        function openFearTeaching() {
+            document.getElementById('fearModal').classList.add('active');
+        }
+        
+        function openMasterMeditation() {
+            document.getElementById('masterModal').classList.add('active');
+        }
+        
+        function openSubstituteTeaching() {
+            document.getElementById('substituteModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        const executionChars = ['死', '畏', '司', '殺', '匠', '代', '傷', '手', '民', '奈', '何', '執', '敢', '斲', '希', '矣'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = executionChars[Math.floor(Math.random() * executionChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 26 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 26000);
+        }
+        
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5200);
+        });
+        
+        setInterval(updateTemporalColors, 60 * 60 * 1000);
+    </script>
+</body>
+</html>

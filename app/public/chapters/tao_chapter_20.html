@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第二十章 | Tao Te Ching Chapter 20</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 20,
+        "title": "Different from Others",
+        "chinese_title": "絕學無憂唯之與阿相去幾何善之與惡相去若何",
+        "theme": "Sacred Solitude",
+        "element": "Lonely Path",
+        "season": "Winter Contemplation",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "020/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Individual Path",
+            "meditation_type": "Solitude Practice", 
+            "symbolic_element": "Isolation Circle",
+            "color_harmony": "Oceanic Blues",
+            "temporal_variations": "Lunar Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: radial-gradient(ellipse at center, #1a1a2e 0%, #16213e 40%, #0f3460 80%, #0f3460 100%);
+            background-size: 200% 200%;
+            animation: solitude 30s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes solitude {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Lunar focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.new-moon { filter: brightness(0.7) contrast(1.2); }
+        body.waxing { filter: brightness(0.85) contrast(1.1); }
+        body.full-moon { filter: brightness(1.2) contrast(0.9); }
+        body.waning { filter: brightness(1.0) contrast(1.0); }
+        
+        body.isolation { filter: saturate(0.8) brightness(0.9); }
+        body.contemplation { filter: saturate(1.0) brightness(1.0); }
+        body.understanding { filter: saturate(1.2) brightness(1.1); }
+        body.confusion { filter: saturate(0.6) brightness(0.8); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(135, 206, 235, 0.3);
+            font-family: serif;
+            animation: drift 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes drift {
+            0% { 
+                transform: translateX(-30px) translateY(0px) scale(0.8);
+                opacity: 0.4;
+            }
+            33% { 
+                transform: translateX(0px) translateY(-20px) scale(1.0);
+                opacity: 0.7;
+            }
+            66% { 
+                transform: translateX(20px) translateY(0px) scale(1.1);
+                opacity: 0.5;
+            }
+            100% { 
+                transform: translateX(-30px) translateY(20px) scale(0.8);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(30, 30, 60, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(135, 206, 235, 0.3);
+            border: 2px solid rgba(135, 206, 235, 0.4);
+            max-width: 750px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #87ceeb;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(135, 206, 235, 0.8);
+            animation: solitude-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(135, 206, 235, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes solitude-glow {
+            from { text-shadow: 0 0 25px rgba(135, 206, 235, 0.8); }
+            to { text-shadow: 0 0 35px rgba(135, 206, 235, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #87ceeb;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(135, 206, 235, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(135, 206, 235, 0.9);
+        }
+        
+        .chinese-text {
+            color: #87ceeb;
+            font-size: 1.5em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #b0e0e6;
+            transform: scale(1.15) rotate(1deg);
+            text-shadow: 0 0 20px rgba(176, 224, 230, 0.9);
+        }
+        
+        .english-text {
+            color: #add8e6;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .isolation-symbol {
+            width: 140px;
+            height: 140px;
+            position: relative;
+            margin: 25px auto;
+            animation: lonely 10s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .isolation-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .center-figure {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            background: rgba(135, 206, 235, 0.8);
+            border-radius: 50%;
+            border: 2px solid rgba(135, 206, 235, 1.0);
+            box-shadow: 0 0 15px rgba(135, 206, 235, 0.6);
+        }
+        
+        .crowd-figure {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: rgba(135, 206, 235, 0.3);
+            border-radius: 50%;
+            border: 1px solid rgba(135, 206, 235, 0.5);
+        }
+        
+        .crowd-figure:nth-child(2) { top: 20%; left: 20%; }
+        .crowd-figure:nth-child(3) { top: 20%; right: 20%; }
+        .crowd-figure:nth-child(4) { bottom: 20%; left: 20%; }
+        .crowd-figure:nth-child(5) { bottom: 20%; right: 20%; }
+        .crowd-figure:nth-child(6) { top: 10%; left: 50%; transform: translateX(-50%); }
+        .crowd-figure:nth-child(7) { bottom: 10%; left: 50%; transform: translateX(-50%); }
+        .crowd-figure:nth-child(8) { top: 50%; left: 10%; transform: translateY(-50%); }
+        .crowd-figure:nth-child(9) { top: 50%; right: 10%; transform: translateY(-50%); }
+        
+        @keyframes lonely {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+                box-shadow: 0 0 20px rgba(135, 206, 235, 0.3);
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+                box-shadow: 0 0 30px rgba(135, 206, 235, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #87ceeb;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(135, 206, 235, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Different overlay - deep blue */
+        #differentModal {
+            background: rgba(15, 52, 96, 0.9) !important;
+        }
+        
+        /* Solitude overlay - midnight blue */
+        #solitudeModal {
+            background: rgba(25, 25, 112, 0.9) !important;
+        }
+        
+        /* Nourishment overlay - ocean blue */
+        #nourishmentModal {
+            background: rgba(30, 144, 255, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.2em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 30px;">學</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 35px;">憂</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 28px;">善</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 32px;">惡</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 33px;">眾</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 25s; font-size: 37px;">稽</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 29px;">泊</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 40px;">母</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">稽</div>
+        <div class="chapter-header" onclick="openDifferentTeaching()">第二十章 · DIFFERENT FROM OTHERS</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">絕</span><span class="chinese-char">學</span><span class="chinese-char">無</span><span class="chinese-char">憂</span><span class="chinese-char">唯</span><span class="chinese-char">之</span><span class="chinese-char">與</span><span class="chinese-char">阿</span><span class="chinese-char">相</span><span class="chinese-char">去</span><span class="chinese-char">幾</span><span class="chinese-char">何</span><span class="chinese-char">善</span><span class="chinese-char">之</span><span class="chinese-char">與</span><span class="chinese-char">惡</span><span class="chinese-char">相</span><span class="chinese-char">去</span><span class="chinese-char">若</span><span class="chinese-char">何</span><br>
+            <span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">所</span><span class="chinese-char">畏</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">不</span><span class="chinese-char">畏</span><span class="chinese-char">荒</span><span class="chinese-char">兮</span><span class="chinese-char">其</span><span class="chinese-char">未</span><span class="chinese-char">央</span><span class="chinese-char">哉</span><br>
+            <span class="chinese-char">眾</span><span class="chinese-char">人</span><span class="chinese-char">熙</span><span class="chinese-char">熙</span><span class="chinese-char">如</span><span class="chinese-char">享</span><span class="chinese-char">太</span><span class="chinese-char">牢</span><span class="chinese-char">如</span><span class="chinese-char">春</span><span class="chinese-char">登</span><span class="chinese-char">臺</span><span class="chinese-char">我</span><span class="chinese-char">獨</span><span class="chinese-char">泊</span><span class="chinese-char">兮</span><span class="chinese-char">其</span><span class="chinese-char">未</span><span class="chinese-char">兆</span><br>
+            <span class="chinese-char">如</span><span class="chinese-char">嬰</span><span class="chinese-char">兒</span><span class="chinese-char">之</span><span class="chinese-char">未</span><span class="chinese-char">孩</span><span class="chinese-char">儽</span><span class="chinese-char">儽</span><span class="chinese-char">兮</span><span class="chinese-char">若</span><span class="chinese-char">無</span><span class="chinese-char">所</span><span class="chinese-char">歸</span><span class="chinese-char">眾</span><span class="chinese-char">人</span><span class="chinese-char">皆</span><span class="chinese-char">有</span><span class="chinese-char">餘</span><span class="chinese-char">而</span><span class="chinese-char">我</span><span class="chinese-char">獨</span><span class="chinese-char">若</span><span class="chinese-char">遺</span><br>
+            <span class="chinese-char">我</span><span class="chinese-char">愚</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">心</span><span class="chinese-char">也</span><span class="chinese-char">哉</span><span class="chinese-char">沌</span><span class="chinese-char">沌</span><span class="chinese-char">兮</span><span class="chinese-char">俗</span><span class="chinese-char">人</span><span class="chinese-char">昭</span><span class="chinese-char">昭</span><span class="chinese-char">我</span><span class="chinese-char">獨</span><span class="chinese-char">昏</span><span class="chinese-char">昏</span><br>
+            <span class="chinese-char">俗</span><span class="chinese-char">人</span><span class="chinese-char">察</span><span class="chinese-char">察</span><span class="chinese-char">我</span><span class="chinese-char">獨</span><span class="chinese-char">悶</span><span class="chinese-char">悶</span><span class="chinese-char">淡</span><span class="chinese-char">兮</span><span class="chinese-char">其</span><span class="chinese-char">若</span><span class="chinese-char">海</span><span class="chinese-char">飂</span><span class="chinese-char">兮</span><span class="chinese-char">若</span><span class="chinese-char">無</span><span class="chinese-char">止</span><br>
+            <span class="chinese-char">眾</span><span class="chinese-char">人</span><span class="chinese-char">皆</span><span class="chinese-char">有</span><span class="chinese-char">以</span><span class="chinese-char">而</span><span class="chinese-char">我</span><span class="chinese-char">獨</span><span class="chinese-char">頑</span><span class="chinese-char">似</span><span class="chinese-char">鄙</span><span class="chinese-char">我</span><span class="chinese-char">獨</span><span class="chinese-char">異</span><span class="chinese-char">於</span><span class="chinese-char">人</span><span class="chinese-char">而</span><span class="chinese-char">貴</span><span class="chinese-char">食</span><span class="chinese-char">母</span>
+        </div>
+        
+        <div class="isolation-symbol" onclick="openSolitudeMeditation()">
+            <div class="center-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+            <div class="crowd-figure"></div>
+        </div>
+        
+        <div class="english-text">
+            Give up learning and there will be no troubles<br>
+            How much difference is there between yes and ah?<br>
+            How much difference between good and evil?<br>
+            Must I fear what others fear?<br>
+            How vast and endless it is!<br>
+            <br>
+            All men are joyful and beaming<br>
+            As if enjoying a great feast<br>
+            As if climbing a tower in spring<br>
+            I alone am tranquil and give no sign<br>
+            Like an infant that has not yet smiled<br>
+            Weary, as if I had no home to return to<br>
+            <br>
+            All men have enough and to spare<br>
+            I alone seem to have lost everything<br>
+            I have the mind of a fool - how confused I am!<br>
+            Ordinary men are bright and clear<br>
+            I alone am dull and confused<br>
+            Ordinary men have their purpose<br>
+            I alone am stubborn and uncouth<br>
+            <br>
+            I am different from others<br>
+            I value being fed by the Mother
+        </div>
+        
+        <div class="inscription-info" onclick="openNourishmentTeaching()">
+            道德經第二十章<br>
+            The Sage's Solitary Path
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 稽 to begin the revelation</div>
+    </div>
+
+    <!-- Different Teaching Modal -->
+    <div class="modal-overlay different-modal" id="differentModal">
+        <!-- Different particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">異</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">獨</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">殊</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">別</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">特</div>
+        
+        <button class="close-btn" onclick="closeModal('differentModal')">&times;</button>
+        <div class="modal-title">Being Different from Others</div>
+        
+        <div class="modal-text">
+            <p><strong>The Paradox of Learning:</strong> "Give up learning and there will be no troubles" doesn't advocate ignorance, but rather points to how endless accumulation of concepts and opinions creates anxiety. The sage values direct knowing over intellectual accumulation.</p>
+            
+            <p><strong>Beyond Social Conditioning:</strong> "How much difference between good and evil?" questions the absolute nature of moral categories. The sage sees beyond conventional judgments to the underlying unity of all experiences.</p>
+            
+            <p><strong>Refusing False Fears:</strong> "Must I fear what others fear?" The sage doesn't automatically adopt society's anxieties. Most fears are learned and passed down culturally rather than arising from direct experience of actual danger.</p>
+            
+            <p><strong>The Courage to Stand Apart:</strong> Being different from others requires tremendous courage. It means accepting misunderstanding, criticism, and isolation for the sake of remaining true to your deepest wisdom.</p>
+        </div>
+    </div>
+
+    <!-- Solitude Meditation Modal -->
+    <div class="modal-overlay solitude-modal" id="solitudeModal">
+        <!-- Solitude particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">獨</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">靜</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">寂</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">孤</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">默</div>
+        
+        <button class="close-btn" onclick="closeModal('solitudeModal')">&times;</button>
+        <div class="modal-title">Meditation on Sacred Solitude</div>
+        
+        <div class="modal-text">
+            <p>While others celebrate and gather, the sage remains tranquil and inward-turning. This isn't antisocial behavior, but rather the recognition that true fulfillment comes from inner completeness rather than external stimulation.</p>
+            
+            <p>Practice being comfortable with appearing "foolish" to others. The sage's wisdom often looks like ignorance to those caught in conventional thinking. What seems like confusion may actually be the openness of not-knowing.</p>
+            
+            <p>Cultivate the quality of "having nothing" while others accumulate. This emptiness isn't poverty but richness - the freedom that comes from not depending on external things for your sense of completeness.</p>
+            
+            <p>Learn to value solitude as sacred time. In aloneness, you meet yourself without the masks and roles that social interaction requires. This is where authentic self-knowledge emerges.</p>
+        </div>
+    </div>
+
+    <!-- Nourishment Teaching Modal -->
+    <div class="modal-overlay nourishment-modal" id="nourishmentModal">
+        <!-- Nourishment particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">母</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">養</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">育</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">哺</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">餵</div>
+        
+        <button class="close-btn" onclick="closeModal('nourishmentModal')">&times;</button>
+        <div class="modal-title">Being Fed by the Mother</div>
+        
+        <div class="modal-text">
+            <p><strong>The Cosmic Mother:</strong> "I value being fed by the Mother" refers to drawing nourishment directly from the source of life itself - the Tao as the cosmic mother that births and sustains all things.</p>
+            
+            <p><strong>Beyond Human Opinion:</strong> While others feed on recognition, achievement, and social approval, the sage draws sustenance from a deeper well. This makes them independent of human judgment and cultural fashions.</p>
+            
+            <p><strong>Infantile Wisdom:</strong> "Like an infant that has not yet smiled" - babies are nourished without effort or anxiety. They trust completely in being cared for. The sage recovers this primordial trust in life's providence.</p>
+            
+            <p><strong>Oceanic Consciousness:</strong> "Calm as the sea" - the sage's consciousness becomes vast and deep like the ocean, capable of holding all experiences without being disturbed by surface waves of events and emotions.</p>
+            
+            <p><strong>The Rootless Root:</strong> Appearing to have "no home" while actually being at home everywhere. This is the freedom of those who have found their true ground in the unchanging source rather than in changing circumstances.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - lunar focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            body.classList.remove('isolation', 'contemplation', 'understanding', 'confusion');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Lunar phase (strongest influence)
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+            
+            // Solitude states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 22 || hour < 6) body.classList.add('isolation');
+            else if (hour >= 6 && hour < 12) body.classList.add('contemplation');
+            else if (hour >= 12 && hour < 18) body.classList.add('understanding');
+            else body.classList.add('confusion');
+        }
+        
+        // Modal functions
+        function openDifferentTeaching() {
+            document.getElementById('differentModal').classList.add('active');
+        }
+        
+        function openSolitudeMeditation() {
+            document.getElementById('solitudeModal').classList.add('active');
+        }
+        
+        function openNourishmentTeaching() {
+            document.getElementById('nourishmentModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const solitudeChars = ['學', '憂', '善', '惡', '眾', '稽', '泊', '母', '人', '心', '俗', '昭', '昏', '察', '悶', '海'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = solitudeChars[Math.floor(Math.random() * solitudeChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 15 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4500);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

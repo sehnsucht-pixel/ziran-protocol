@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第二十五章 | Tao Te Ching Chapter 25</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 25,
+        "title": "The Four Great Powers",
+        "chinese_title": "有物混成先天地生寂兮寥兮獨立不改",
+        "theme": "Cosmic Hierarchy",
+        "element": "Four Powers Mandala",
+        "season": "Universal Order",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "025/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Natural Law Hierarchy",
+            "meditation_type": "Cosmic Order Practice", 
+            "symbolic_element": "Revolving Powers",
+            "color_harmony": "Cosmic Gold-Blue",
+            "temporal_variations": "Universal Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: radial-gradient(circle at center, #000033 0%, #000066 30%, #000099 60%, #0000cc 100%);
+            background-size: 200% 200%;
+            animation: cosmic 30s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes cosmic {
+            0%, 100% { 
+                background-position: 0% 50%;
+                transform: scale(1.0);
+            }
+            50% { 
+                background-position: 100% 50%;
+                transform: scale(1.02);
+            }
+        }
+        
+        /* Temporal color variations - Universal focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.dao-time { filter: saturate(1.3) brightness(1.1) hue-rotate(20deg); }
+        body.heaven-time { filter: saturate(1.1) brightness(1.2) hue-rotate(0deg); }
+        body.earth-time { filter: saturate(0.9) brightness(0.95) hue-rotate(-20deg); }
+        body.king-time { filter: saturate(1.0) brightness(1.0) hue-rotate(10deg); }
+        
+        body.cosmic-expansion { filter: brightness(1.15) contrast(0.9); }
+        body.cosmic-contraction { filter: brightness(0.9) contrast(1.1); }
+        body.cosmic-balance { filter: brightness(1.0) contrast(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 215, 0, 0.5);
+            font-family: serif;
+            animation: greatness 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes greatness {
+            0% { 
+                transform: scale(0.8) rotate(0deg);
+                opacity: 0.4;
+            }
+            25% { 
+                transform: scale(1.2) rotate(90deg);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.0) rotate(180deg);
+                opacity: 1.0;
+            }
+            75% { 
+                transform: scale(1.1) rotate(270deg);
+                opacity: 0.7;
+            }
+            100% { 
+                transform: scale(0.8) rotate(360deg);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(0, 0, 102, 0.9);
+            backdrop-filter: blur(25px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 204, 0.5),
+                inset 0 1px 0 rgba(255, 215, 0, 0.4);
+            border: 2px solid rgba(255, 215, 0, 0.5);
+            max-width: 750px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ffd700;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(255, 215, 0, 0.9);
+            animation: cosmic-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(255, 215, 0, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes cosmic-glow {
+            from { text-shadow: 0 0 25px rgba(255, 215, 0, 0.9); }
+            to { text-shadow: 0 0 35px rgba(255, 215, 0, 1.0), 0 0 60px rgba(255, 215, 0, 0.4); }
+        }
+        
+        .chapter-header {
+            color: #ffd700;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(255, 215, 0, 1.0);
+        }
+        
+        .chinese-text {
+            color: #ffd700;
+            font-size: 1.5em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 102, 0.9);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffff99;
+            transform: scale(1.15) rotate(2deg);
+            text-shadow: 0 0 20px rgba(255, 255, 153, 0.9);
+        }
+        
+        .english-text {
+            color: #fff8dc;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .four-powers {
+            width: 160px;
+            height: 160px;
+            position: relative;
+            margin: 25px auto;
+            animation: revolve 15s linear infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .four-powers:hover {
+            transform: scale(1.05);
+        }
+        
+        .power-element {
+            position: absolute;
+            width: 35px;
+            height: 35px;
+            border: 2px solid rgba(255, 215, 0, 0.8);
+            border-radius: 50%;
+            background: rgba(255, 215, 0, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            color: #ffd700;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 15px rgba(255, 215, 0, 0.4);
+        }
+        
+        .power-element:hover {
+            background: rgba(255, 215, 0, 0.4);
+            box-shadow: 0 0 25px rgba(255, 215, 0, 0.7);
+        }
+        
+        .power-dao {
+            top: 0;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .power-heaven {
+            top: 50%;
+            right: 0;
+            transform: translateY(-50%);
+        }
+        
+        .power-earth {
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .power-king {
+            top: 50%;
+            left: 0;
+            transform: translateY(-50%);
+        }
+        
+        .center-unity {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 45px;
+            height: 45px;
+            background: rgba(255, 215, 0, 0.3);
+            border: 3px solid rgba(255, 215, 0, 1.0);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            color: #ffd700;
+            font-weight: bold;
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.6);
+        }
+        
+        @keyframes revolve {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ffd700;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 215, 0, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Source overlay - deepest cosmic blue */
+        #sourceModal {
+            background: rgba(0, 0, 139, 0.9) !important;
+        }
+        
+        /* Hierarchy overlay - royal blue */
+        #hierarchyModal {
+            background: rgba(25, 25, 112, 0.9) !important;
+        }
+        
+        /* Nature overlay - midnight blue */
+        #natureModal {
+            background: rgba(0, 0, 102, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.2em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">混</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">成</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">寂</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">寥</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">獨</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 30s; font-size: 42px;">大</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">遠</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">王</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">四</div>
+        <div class="chapter-header" onclick="openSourceTeaching()">第二十五章 · THE FOUR GREAT POWERS</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">有</span><span class="chinese-char">物</span><span class="chinese-char">混</span><span class="chinese-char">成</span><span class="chinese-char">先</span><span class="chinese-char">天</span><span class="chinese-char">地</span><span class="chinese-char">生</span><span class="chinese-char">寂</span><span class="chinese-char">兮</span><span class="chinese-char">寥</span><span class="chinese-char">兮</span><span class="chinese-char">獨</span><span class="chinese-char">立</span><span class="chinese-char">不</span><span class="chinese-char">改</span><br>
+            <span class="chinese-char">周</span><span class="chinese-char">行</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">殆</span><span class="chinese-char">可</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">母</span><span class="chinese-char">吾</span><span class="chinese-char">不</span><span class="chinese-char">知</span><span class="chinese-char">其</span><span class="chinese-char">名</span><br>
+            <span class="chinese-char">字</span><span class="chinese-char">之</span><span class="chinese-char">曰</span><span class="chinese-char">道</span><span class="chinese-char">強</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">名</span><span class="chinese-char">曰</span><span class="chinese-char">大</span><span class="chinese-char">大</span><span class="chinese-char">曰</span><span class="chinese-char">逝</span><span class="chinese-char">逝</span><span class="chinese-char">曰</span><span class="chinese-char">遠</span><span class="chinese-char">遠</span><span class="chinese-char">曰</span><span class="chinese-char">反</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">道</span><span class="chinese-char">大</span><span class="chinese-char">天</span><span class="chinese-char">大</span><span class="chinese-char">地</span><span class="chinese-char">大</span><span class="chinese-char">王</span><span class="chinese-char">亦</span><span class="chinese-char">大</span><span class="chinese-char">域</span><span class="chinese-char">中</span><span class="chinese-char">有</span><span class="chinese-char">四</span><span class="chinese-char">大</span><span class="chinese-char">而</span><span class="chinese-char">王</span><span class="chinese-char">居</span><span class="chinese-char">其</span><span class="chinese-char">一</span><span class="chinese-char">焉</span><br>
+            <span class="chinese-char">人</span><span class="chinese-char">法</span><span class="chinese-char">地</span><span class="chinese-char">地</span><span class="chinese-char">法</span><span class="chinese-char">天</span><span class="chinese-char">天</span><span class="chinese-char">法</span><span class="chinese-char">道</span><span class="chinese-char">道</span><span class="chinese-char">法</span><span class="chinese-char">自</span><span class="chinese-char">然</span>
+        </div>
+        
+        <div class="four-powers" onclick="openHierarchyMeditation()">
+            <div class="power-element power-dao">道</div>
+            <div class="power-element power-heaven">天</div>
+            <div class="power-element power-earth">地</div>
+            <div class="power-element power-king">王</div>
+            <div class="center-unity">一</div>
+        </div>
+        
+        <div class="english-text">
+            There was something formless yet complete<br>
+            That existed before heaven and earth<br>
+            Silent and void<br>
+            It stands alone and does not change<br>
+            Goes around and does not weary<br>
+            It is capable of being the mother of the world<br>
+            I do not know its name<br>
+            Call it Tao<br>
+            For lack of a better word, I call it great<br>
+            Being great, it flows<br>
+            It flows, it becomes distant<br>
+            Being distant, it returns<br>
+            <br>
+            Therefore Tao is great<br>
+            Heaven is great<br>
+            Earth is great<br>
+            And the king is also great<br>
+            In the universe there are four great powers<br>
+            And the king is one of them<br>
+            <br>
+            Humans follow the earth<br>
+            Earth follows heaven<br>
+            Heaven follows the Tao<br>
+            The Tao follows what is natural
+        </div>
+        
+        <div class="inscription-info" onclick="openNatureTeaching()">
+            道德經第二十五章<br>
+            The Hierarchy of Natural Law
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 四 to begin the revelation</div>
+    </div>
+
+    <!-- Source Teaching Modal -->
+    <div class="modal-overlay source-modal" id="sourceModal">
+        <!-- Source particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">混</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">成</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">先</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">母</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">名</div>
+        
+        <button class="close-btn" onclick="closeModal('sourceModal')">&times;</button>
+        <div class="modal-title">The Formless Source</div>
+        
+        <div class="modal-text">
+            <p><strong>Before Heaven and Earth:</strong> The Tao exists prior to all manifestation - not just physical creation, but the very principles of heaven (spirit/consciousness) and earth (matter/form). It is the unmanifest source from which the entire cosmos emerges.</p>
+            
+            <p><strong>Silent and Void:</strong> "Silent and void" doesn't mean empty in the sense of lacking, but pregnant with infinite potential. Like the silence between musical notes that gives meaning to sound, this void is creative emptiness - the space in which all possibilities exist.</p>
+            
+            <p><strong>Stands Alone, Does Not Change:</strong> The Tao is self-sufficient and eternal. Unlike everything within creation that depends on other things and constantly changes, the source itself is independent and unchanging - the permanent ground of all temporary phenomena.</p>
+            
+            <p><strong>The Nameless Mother:</strong> As the "mother of the world," the Tao gives birth to all things while remaining whole. Like a mother who creates new life without losing her own essence, the Tao generates infinite diversity while maintaining unity.</p>
+        </div>
+    </div>
+
+    <!-- Hierarchy Meditation Modal -->
+    <div class="modal-overlay hierarchy-modal" id="hierarchyModal">
+        <!-- Hierarchy particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">四</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">大</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">王</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">域</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">居</div>
+        
+        <button class="close-btn" onclick="closeModal('hierarchyModal')">&times;</button>
+        <div class="modal-title">Meditation on the Four Great Powers</div>
+        
+        <div class="modal-text">
+            <p>The four great powers form a cosmic hierarchy of influence and authority. Understanding this order helps you align with natural law rather than fighting against it.</p>
+            
+            <p><strong>Tao (道):</strong> The ultimate source and principle that governs everything. It's the intelligence behind natural law, the pattern that patterns all patterns. Connect with this through meditation, intuition, and surrender to what is.</p>
+            
+            <p><strong>Heaven (天):</strong> The realm of consciousness, spirit, and celestial order. This includes timing, inspiration, and the broader intelligence that guides life events. Align with heavenly timing rather than forcing outcomes.</p>
+            
+            <p><strong>Earth (地):</strong> The physical realm, natural cycles, and material conditions. This includes your body, environment, and practical circumstances. Work with earthly realities rather than ignoring them.</p>
+            
+            <p><strong>Human Ruler (王):</strong> Conscious choice and responsible leadership. Humans have the unique ability to understand and choose alignment with higher powers. Use this gift wisely.</p>
+        </div>
+    </div>
+
+    <!-- Nature Teaching Modal -->
+    <div class="modal-overlay nature-modal" id="natureModal">
+        <!-- Nature particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">人</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">法</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">自</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">然</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">循</div>
+        
+        <button class="close-btn" onclick="closeModal('natureModal')">&times;</button>
+        <div class="modal-title">Following Natural Law</div>
+        
+        <div class="modal-text">
+            <p><strong>The Chain of Natural Law:</strong> "Humans follow earth, earth follows heaven, heaven follows Tao, Tao follows what is natural" - this creates a cascade of alignment where each level takes its guidance from the one above it.</p>
+            
+            <p><strong>Practical Application:</strong> In your daily life, first align with earthly realities (your physical needs, environmental conditions, practical limitations). Then attune to heavenly guidance (timing, inspiration, larger patterns). Finally, surrender to the Tao (what wants to emerge naturally).</p>
+            
+            <p><strong>What Is Natural:</strong> Even the Tao "follows what is natural" (自然) - meaning it operates according to its own spontaneous nature rather than external commands. There is nothing above or beyond the principle of naturalness itself.</p>
+            
+            <p><strong>Effortless Alignment:</strong> When you follow this hierarchy, action becomes effortless because you're working with the grain of reality rather than against it. You become part of the cosmic flow rather than a separate force fighting it.</p>
+            
+            <p><strong>The Great Return:</strong> "Being great, it flows; it flows, it becomes distant; being distant, it returns" - this describes the natural cycle of expansion and return that governs all existence. Trust this rhythm in your own life.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - universal focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('dao-time', 'heaven-time', 'earth-time', 'king-time');
+            body.classList.remove('cosmic-expansion', 'cosmic-contraction', 'cosmic-balance');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Four Powers time cycle (strongest influence)
+            const hour = now.getHours();
+            if (hour >= 0 && hour < 6) body.classList.add('dao-time');
+            else if (hour >= 6 && hour < 12) body.classList.add('heaven-time');
+            else if (hour >= 12 && hour < 18) body.classList.add('earth-time');
+            else body.classList.add('king-time');
+            
+            // Cosmic cycles (based on minutes)
+            const minute = now.getMinutes();
+            if (minute < 20) body.classList.add('cosmic-expansion');
+            else if (minute < 40) body.classList.add('cosmic-balance');
+            else body.classList.add('cosmic-contraction');
+        }
+        
+        // Modal functions
+        function openSourceTeaching() {
+            document.getElementById('sourceModal').classList.add('active');
+        }
+        
+        function openHierarchyMeditation() {
+            document.getElementById('hierarchyModal').classList.add('active');
+        }
+        
+        function openNatureTeaching() {
+            document.getElementById('natureModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const greatnessChars = ['混', '成', '寂', '寥', '獨', '大', '遠', '王', '道', '天', '地', '母', '逝', '反', '法', '然'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = greatnessChars[Math.floor(Math.random() * greatnessChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 18 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第二十七章 | Tao Te Ching Chapter 27</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 27,
+        "title": "Skillful Action",
+        "chinese_title": "善行無轍跡善言無瑕謫善數不用籌策",
+        "theme": "Effortless Mastery",
+        "element": "Perfect Skill",
+        "season": "Flowing Mastery",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "027/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Traceless Excellence",
+            "meditation_type": "Skill Refinement", 
+            "symbolic_element": "Flawless Craft",
+            "color_harmony": "Mastery Greens",
+            "temporal_variations": "Flow Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2e8b57 0%, #228b22 25%, #006400 50%, #228b22 75%, #2e8b57 100%);
+            background-size: 400% 400%;
+            animation: mastery 22s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes mastery {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Flow focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.2); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.flowing { filter: saturate(1.2) contrast(1.0); }
+        body.skillful { filter: saturate(1.1) contrast(1.05); }
+        body.mastered { filter: saturate(1.0) contrast(0.95); }
+        body.learning { filter: saturate(0.9) contrast(1.1); }
+        
+        body.new-moon { filter: brightness(0.85); }
+        body.waxing { filter: brightness(0.95); }
+        body.full-moon { filter: brightness(1.15); }
+        body.waning { filter: brightness(1.05); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(144, 238, 144, 0.6);
+            font-family: serif;
+            animation: skillful 26s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes skillful {
+            0% { 
+                transform: translateX(0px) scale(0.8);
+                opacity: 0.4;
+            }
+            33% { 
+                transform: translateX(15px) scale(1.1);
+                opacity: 0.8;
+            }
+            66% { 
+                transform: translateX(-10px) scale(1.0);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: translateX(0px) scale(0.8);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(34, 139, 34, 0.9);
+            backdrop-filter: blur(15px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 
+                0 20px 40px rgba(0, 100, 0, 0.4),
+                inset 0 1px 0 rgba(144, 238, 144, 0.3);
+            border: 1px solid rgba(144, 238, 144, 0.4);
+            max-width: 650px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3em;
+            color: #90ee90;
+            margin-bottom: 10px;
+            text-shadow: 0 0 25px rgba(144, 238, 144, 0.8);
+            animation: mastery-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(144, 238, 144, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes mastery-glow {
+            from { text-shadow: 0 0 25px rgba(144, 238, 144, 0.8); }
+            to { text-shadow: 0 0 35px rgba(144, 238, 144, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #90ee90;
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(144, 238, 144, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(144, 238, 144, 0.9);
+        }
+        
+        .chinese-text {
+            color: #90ee90;
+            font-size: 1.7em;
+            line-height: 1.8;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 8px rgba(0, 100, 0, 0.6);
+            letter-spacing: 2px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #98fb98;
+            transform: scale(1.1);
+            text-shadow: 0 0 15px rgba(152, 251, 152, 0.8);
+        }
+        
+        .english-text {
+            color: #f0fff0;
+            font-size: 1.1em;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .skill-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 20px auto;
+            animation: perfection 9s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .skill-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .perfect-path {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 100px;
+            height: 3px;
+            background: linear-gradient(to right, rgba(144, 238, 144, 0.9), rgba(152, 251, 152, 0.7));
+            border-radius: 2px;
+        }
+        
+        .flawless-circle {
+            position: absolute;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 40px;
+            border: 3px solid rgba(144, 238, 144, 0.8);
+            border-radius: 50%;
+            background: rgba(144, 238, 144, 0.2);
+        }
+        
+        .teacher-student {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(144, 238, 144, 0.7);
+            border-radius: 50%;
+            background: rgba(144, 238, 144, 0.3);
+        }
+        
+        .teacher {
+            bottom: 20px;
+            left: 30%;
+            background: rgba(152, 251, 152, 0.5);
+        }
+        
+        .student {
+            bottom: 20px;
+            right: 30%;
+            background: rgba(144, 238, 144, 0.3);
+        }
+        
+        .connection-line {
+            position: absolute;
+            bottom: 30px;
+            left: 35%;
+            width: 30%;
+            height: 2px;
+            background: rgba(144, 238, 144, 0.5);
+        }
+        
+        @keyframes perfection {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.03);
+                opacity: 1.0;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.8em;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #90ee90;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(144, 238, 144, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Skillful overlay - forest green */
+        #skillfulModal {
+            background: rgba(34, 139, 34, 0.9) !important;
+        }
+        
+        /* Teaching overlay - sea green */
+        #teachingModal {
+            background: rgba(46, 139, 87, 0.9) !important;
+        }
+        
+        /* Mystery overlay - dark green */
+        #mysteryModal {
+            background: rgba(0, 100, 0, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">善</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 40px;">行</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 32px;">轍</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 38px;">跡</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 36px;">言</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 25s; font-size: 42px;">瑕</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">師</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 45px;">妙</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">善</div>
+        <div class="chapter-header" onclick="openSkillfulTeaching()">第二十七章 · A GOOD WALKER</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">善</span><span class="chinese-char">行</span><span class="chinese-char">無</span><span class="chinese-char">轍</span><span class="chinese-char">跡</span><span class="chinese-char">善</span><span class="chinese-char">言</span><span class="chinese-char">無</span><span class="chinese-char">瑕</span><span class="chinese-char">謫</span><span class="chinese-char">善</span><span class="chinese-char">數</span><span class="chinese-char">不</span><span class="chinese-char">用</span><span class="chinese-char">籌</span><span class="chinese-char">策</span><br>
+            <span class="chinese-char">善</span><span class="chinese-char">閉</span><span class="chinese-char">無</span><span class="chinese-char">關</span><span class="chinese-char">楗</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">開</span><span class="chinese-char">善</span><span class="chinese-char">結</span><span class="chinese-char">無</span><span class="chinese-char">繩</span><span class="chinese-char">約</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">解</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">常</span><span class="chinese-char">善</span><span class="chinese-char">救</span><span class="chinese-char">人</span><span class="chinese-char">故</span><span class="chinese-char">無</span><span class="chinese-char">棄</span><span class="chinese-char">人</span><span class="chinese-char">常</span><span class="chinese-char">善</span><span class="chinese-char">救</span><span class="chinese-char">物</span><span class="chinese-char">故</span><span class="chinese-char">無</span><span class="chinese-char">棄</span><span class="chinese-char">物</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">襲</span><span class="chinese-char">明</span><span class="chinese-char">故</span><span class="chinese-char">善</span><span class="chinese-char">人</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">善</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">師</span><span class="chinese-char">不</span><span class="chinese-char">善</span><span class="chinese-char">人</span><span class="chinese-char">者</span><span class="chinese-char">善</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">資</span><br>
+            <span class="chinese-char">不</span><span class="chinese-char">貴</span><span class="chinese-char">其</span><span class="chinese-char">師</span><span class="chinese-char">不</span><span class="chinese-char">愛</span><span class="chinese-char">其</span><span class="chinese-char">資</span><span class="chinese-char">雖</span><span class="chinese-char">智</span><span class="chinese-char">大</span><span class="chinese-char">迷</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">要</span><span class="chinese-char">妙</span>
+        </div>
+        
+        <div class="skill-symbol" onclick="openTeachingMeditation()">
+            <div class="perfect-path"></div>
+            <div class="flawless-circle"></div>
+            <div class="teacher-student teacher"></div>
+            <div class="teacher-student student"></div>
+            <div class="connection-line"></div>
+        </div>
+        
+        <div class="english-text">
+            A good walker leaves no tracks<br>
+            A good speaker makes no slips<br>
+            A good reckoner needs no tools<br>
+            A good door needs no lock, yet no one can open it<br>
+            A good binding needs no knots, yet no one can loosen it<br>
+            <br>
+            Therefore the sage is always good at saving people<br>
+            And never abandons anyone<br>
+            Always good at saving things<br>
+            And never abandons anything<br>
+            This is called following the light<br>
+            <br>
+            Therefore good people are teachers of those who are not good<br>
+            And those who are not good are the raw material for the good<br>
+            If you don't honor your teacher<br>
+            And don't love your raw material<br>
+            You will be greatly confused no matter how intelligent you are<br>
+            This is called the essential mystery
+        </div>
+        
+        <div class="inscription-info" onclick="openMysteryTeaching()">
+            道德經第二十七章<br>
+            The Perfection of Skill
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 善 to begin the revelation</div>
+    </div>
+
+    <!-- Skillful Teaching Modal -->
+    <div class="modal-overlay skillful-modal" id="skillfulModal">
+        <!-- Skillful particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">技</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">巧</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">精</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">妙</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">能</div>
+        
+        <button class="close-btn" onclick="closeModal('skillfulModal')">&times;</button>
+        <div class="modal-title">The Art of Traceless Excellence</div>
+        
+        <div class="modal-text">
+            <p><strong>Walking Without Tracks:</strong> True mastery leaves no evidence of effort or struggle. Like a master chef whose kitchen remains clean while preparing a feast, skilled action appears effortless because it flows in harmony with natural principles.</p>
+            
+            <p><strong>Speaking Without Flaws:</strong> Perfect communication has no rough edges to catch on. Words that arise from wisdom carry no hidden agendas, create no unnecessary friction, and leave no regrets behind. They accomplish their purpose completely.</p>
+            
+            <p><strong>Calculating Without Tools:</strong> When understanding is complete, external aids become unnecessary. The sage who truly knows mathematics doesn't need an abacus - the patterns are internalized and intuitive.</p>
+            
+            <p><strong>Security Without Force:</strong> The strongest protection comes not from heavy locks but from having nothing that needs protecting. When your heart is open and your intentions pure, no one seeks to harm you.</p>
+        </div>
+    </div>
+
+    <!-- Teaching Meditation Modal -->
+    <div class="modal-overlay teaching-modal" id="teachingModal">
+        <!-- Teaching particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">教</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">學</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">師</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">徒</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">傳</div>
+        
+        <button class="close-btn" onclick="closeModal('teachingModal')">&times;</button>
+        <div class="modal-title">Meditation on Sacred Teaching</div>
+        
+        <div class="modal-text">
+            <p>The sage "is always good at saving people and never abandons anyone" - this is the heart of true teaching. See every person as having potential worth developing, even when they can't see it themselves.</p>
+            
+            <p>Practice "following the light" (襲明) - this means learning to see the hidden wisdom in every situation and person. What appears as failure or difficulty often contains the seeds of the greatest breakthroughs.</p>
+            
+            <p>Understand the reciprocal nature of learning: good people need those who are "not good" as raw material for their growth, just as students need teachers. Everyone is both teacher and student in the cosmic classroom.</p>
+            
+            <p>Cultivate deep respect for both your teachers and your students. Teachers show you what's possible; students show you what matters. Without both, spiritual growth becomes impossible regardless of intelligence.</p>
+        </div>
+    </div>
+
+    <!-- Mystery Teaching Modal -->
+    <div class="modal-overlay mystery-modal" id="mysteryModal">
+        <!-- Mystery particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">要</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">妙</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">祕</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">密</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">玄</div>
+        
+        <button class="close-btn" onclick="closeModal('mysteryModal')">&times;</button>
+        <div class="modal-title">The Essential Mystery</div>
+        
+        <div class="modal-text">
+            <p><strong>The Paradox of Teaching:</strong> Good people are teachers of those who are not good, yet those who are not good are the "raw material" for the good. This creates a circular relationship where everyone serves everyone else's development.</p>
+            
+            <p><strong>Honoring Teachers:</strong> If you don't respect your teachers, you close yourself off from learning. But teachers include everyone and everything - not just formal instructors but everyone who shows you something about life.</p>
+            
+            <p><strong>Loving Raw Material:</strong> If you don't love your "raw material" - your students, your difficulties, your own unfinished aspects - you can't work with them skillfully. Love makes transformation possible.</p>
+            
+            <p><strong>Beyond Intelligence:</strong> "Though you may be intelligent, you will be greatly confused" if you don't understand this relationship. Intelligence without wisdom creates more problems than it solves.</p>
+            
+            <p><strong>The Essential Mystery (要妙):</strong> The deepest secret is that everything teaches everything else in an endless web of mutual illumination. When you see this, every encounter becomes a sacred exchange of wisdom.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - flow focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('flowing', 'skillful', 'mastered', 'learning');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Flow states (based on time)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('flowing');
+            else if (hour >= 12 && hour < 18) body.classList.add('skillful');
+            else if (hour >= 18 && hour < 22) body.classList.add('mastered');
+            else body.classList.add('learning');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSkillfulTeaching() {
+            document.getElementById('skillfulModal').classList.add('active');
+        }
+        
+        function openTeachingMeditation() {
+            document.getElementById('teachingModal').classList.add('active');
+        }
+        
+        function openMysteryTeaching() {
+            document.getElementById('mysteryModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const skillChars = ['善', '行', '轍', '跡', '言', '瑕', '師', '妙', '數', '閉', '結', '救', '棄', '明', '資', '智'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = skillChars[Math.floor(Math.random() * skillChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 26 + 's';
+            particle.style.fontSize = (Math.random() * 18 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 26000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5200);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第五十二章 | Tao Te Ching Chapter 52</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 52,
+        "title": "Return to the Mother",
+        "chinese_title": "天下有始以為天下母",
+        "theme": "Source and Return",
+        "element": "Maternal Unity",
+        "season": "Eternal Return",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "052/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Maternal Source",
+            "meditation_type": "Return Practice", 
+            "symbolic_element": "Mother-Child Connection",
+            "color_harmony": "Maternal Greys",
+            "temporal_variations": "Return Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 25%, #8e44ad 50%, #9b59b6 75%, #e8e8e8 100%);
+            background-size: 300% 300%;
+            animation: maternal-wisdom 30s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes maternal-wisdom {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Return focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(35deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-10deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-25deg) brightness(0.9); }
+        
+        body.source { filter: saturate(1.2) contrast(1.1); }
+        body.protection { filter: saturate(1.0) contrast(1.0); }
+        body.return { filter: saturate(0.9) contrast(0.95); }
+        body.unity { filter: saturate(0.8) contrast(1.1); }
+        
+        body.new-moon { filter: brightness(0.85) hue-rotate(-15deg); }
+        body.waxing { filter: brightness(0.95) hue-rotate(-8deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(15deg); }
+        body.waning { filter: brightness(1.0) hue-rotate(8deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(232, 232, 232, 0.7);
+            font-family: serif;
+            animation: gentle-return 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes gentle-return {
+            0% { 
+                transform: translateX(0px) scale(0.9);
+                opacity: 0.5;
+            }
+            50% { 
+                transform: translateX(-20px) scale(1.1);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateX(0px) scale(0.9);
+                opacity: 0.5;
+            }
+        }
+        
+        .container {
+            background: rgba(52, 73, 94, 0.88);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(232, 232, 232, 0.3);
+            border: 2px solid rgba(232, 232, 232, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #e8e8e8;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(232, 232, 232, 0.9);
+            animation: maternal-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(232, 232, 232, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes maternal-glow {
+            from { text-shadow: 0 0 25px rgba(232, 232, 232, 0.9); }
+            to { text-shadow: 0 0 35px rgba(232, 232, 232, 1.2); }
+        }
+        
+        .chapter-header {
+            color: #e8e8e8;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(232, 232, 232, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(232, 232, 232, 1.0);
+        }
+        
+        .chinese-text {
+            color: #e8e8e8;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(52, 73, 94, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #bdc3c7;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .mother-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: maternal-embrace 18s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .mother-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .source-mother {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(232, 232, 232, 0.8);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(232, 232, 232, 0.3) 0%, transparent 70%);
+            animation: mother-glow 8s ease-in-out infinite;
+        }
+        
+        .child-connection {
+            position: absolute;
+            top: 55px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 2px;
+            height: 30px;
+            background: rgba(232, 232, 232, 0.7);
+            animation: connection-flow 6s ease-in-out infinite;
+        }
+        
+        .child-self {
+            position: absolute;
+            bottom: 25px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 30px;
+            border: 2px solid rgba(232, 232, 232, 0.7);
+            border-radius: 50%;
+            background: rgba(232, 232, 232, 0.1);
+            animation: return-pulse 10s ease-in-out infinite;
+        }
+        
+        .protecting-gates {
+            position: absolute;
+            top: 50%;
+            left: 20%;
+            width: 8px;
+            height: 20px;
+            background: rgba(232, 232, 232, 0.6);
+            border-radius: 4px;
+            animation: gate-close 12s ease-in-out infinite;
+        }
+        
+        .protecting-gates:nth-child(5) {
+            left: 72%;
+        }
+        
+        .inner-light {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 15px;
+            height: 15px;
+            background: rgba(232, 232, 232, 0.9);
+            border-radius: 50%;
+            animation: inner-glow 7s ease-in-out infinite;
+        }
+        
+        @keyframes maternal-embrace {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes mother-glow {
+            0%, 100% { 
+                box-shadow: 0 0 20px rgba(232, 232, 232, 0.5);
+            }
+            50% { 
+                box-shadow: 0 0 35px rgba(232, 232, 232, 0.8);
+            }
+        }
+        
+        @keyframes connection-flow {
+            0%, 100% { 
+                opacity: 0.5;
+                height: 25px;
+            }
+            50% { 
+                opacity: 0.9;
+                height: 35px;
+            }
+        }
+        
+        @keyframes return-pulse {
+            0%, 100% { 
+                box-shadow: 0 0 10px rgba(232, 232, 232, 0.4);
+                transform: translateX(-50%) scale(1);
+            }
+            50% { 
+                box-shadow: 0 0 20px rgba(232, 232, 232, 0.7);
+                transform: translateX(-50%) scale(1.1);
+            }
+        }
+        
+        @keyframes gate-close {
+            0%, 100% { 
+                opacity: 0.4;
+            }
+            50% { 
+                opacity: 0.8;
+            }
+        }
+        
+        @keyframes inner-glow {
+            0%, 100% { 
+                box-shadow: 0 0 8px rgba(232, 232, 232, 0.6);
+            }
+            50% { 
+                box-shadow: 0 0 15px rgba(232, 232, 232, 0.9);
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #e8e8e8;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(232, 232, 232, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Source mother overlay - deep maternal */
+        #sourceMotherModal {
+            background: rgba(44, 62, 80, 0.9) !important;
+        }
+        
+        /* Protection gates overlay - guardian grey */
+        #protectionGatesModal {
+            background: rgba(52, 73, 94, 0.9) !important;
+        }
+        
+        /* Constant learning overlay - wisdom silver */
+        #constantLearningModal {
+            background: rgba(142, 68, 173, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">母</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">子</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">始</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">守</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">兌</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">門</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">明</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">常</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">母</div>
+        <div class="chapter-header" onclick="openSourceMotherTeaching()">第五十二章 · RETURN TO THE MOTHER</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">有</span><span class="chinese-char">始</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">母</span><br>
+            <span class="chinese-char">既</span><span class="chinese-char">得</span><span class="chinese-char">其</span><span class="chinese-char">母</span><span class="chinese-char">以</span><span class="chinese-char">知</span><span class="chinese-char">其</span><span class="chinese-char">子</span><span class="chinese-char">既</span><span class="chinese-char">知</span><span class="chinese-char">其</span><span class="chinese-char">子</span><span class="chinese-char">復</span><span class="chinese-char">守</span><span class="chinese-char">其</span><span class="chinese-char">母</span><span class="chinese-char">沒</span><span class="chinese-char">身</span><span class="chinese-char">不</span><span class="chinese-char">殆</span><br>
+            <span class="chinese-char">塞</span><span class="chinese-char">其</span><span class="chinese-char">兌</span><span class="chinese-char">閉</span><span class="chinese-char">其</span><span class="chinese-char">門</span><span class="chinese-char">終</span><span class="chinese-char">身</span><span class="chinese-char">不</span><span class="chinese-char">勤</span><span class="chinese-char">開</span><span class="chinese-char">其</span><span class="chinese-char">兌</span><span class="chinese-char">濟</span><span class="chinese-char">其</span><span class="chinese-char">事</span><span class="chinese-char">終</span><span class="chinese-char">身</span><span class="chinese-char">不</span><span class="chinese-char">救</span><br>
+            <span class="chinese-char">見</span><span class="chinese-char">小</span><span class="chinese-char">曰</span><span class="chinese-char">明</span><span class="chinese-char">守</span><span class="chinese-char">柔</span><span class="chinese-char">曰</span><span class="chinese-char">強</span><span class="chinese-char">用</span><span class="chinese-char">其</span><span class="chinese-char">光</span><span class="chinese-char">復</span><span class="chinese-char">歸</span><span class="chinese-char">其</span><span class="chinese-char">明</span><span class="chinese-char">無</span><span class="chinese-char">遺</span><span class="chinese-char">身</span><span class="chinese-char">殃</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">襲</span><span class="chinese-char">常</span>
+        </div>
+        
+        <div class="mother-symbol" onclick="openProtectionGatesMeditation()">
+            <div class="source-mother"></div>
+            <div class="child-connection"></div>
+            <div class="child-self"></div>
+            <div class="protecting-gates"></div>
+            <div class="protecting-gates"></div>
+            <div class="inner-light"></div>
+        </div>
+        
+        <div class="english-text">
+            The world had a beginning<br>
+            And this beginning could be the mother of the world<br>
+            When you know the mother<br>
+            Go on to know the child<br>
+            After you have known the child<br>
+            Go back to holding fast to the mother<br>
+            And to the end of your days you will not meet with danger<br>
+            <br>
+            Block the openings<br>
+            Shut the doors<br>
+            And all your life you will not run dry<br>
+            Unblock the openings<br>
+            Add to your troubles<br>
+            And to the end of your days you will be beyond salvation<br>
+            <br>
+            To see the small is insight<br>
+            To hold fast to the weak is strength<br>
+            Use the light<br>
+            Return to insight<br>
+            And in this way be saved from harm<br>
+            This is learning constancy
+        </div>
+        
+        <div class="inscription-info" onclick="openConstantLearningTeaching()">
+            道德經第五十二章<br>
+            The Eternal Return to Source
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 母 to begin the revelation</div>
+    </div>
+
+    <!-- Source Mother Teaching Modal -->
+    <div class="modal-overlay" id="sourceMotherModal">
+        <!-- Source mother particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">源</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">始</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">本</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">母</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">原</div>
+        
+        <button class="close-btn" onclick="closeModal('sourceMotherModal')">&times;</button>
+        <div class="modal-title">The Mother-Child Relationship</div>
+        
+        <div class="modal-text">
+            <p><strong>The Universal Mother (天下母):</strong> The Tao is the ultimate source and beginning of all things, like a cosmic mother from whom all existence emerges. This "mother" is not a personal deity but the fundamental creative principle underlying reality.</p>
+            
+            <p><strong>Knowing the Mother Through the Child:</strong> We come to understand the source by observing its manifestations. Just as we understand a tree through its leaves, branches, and fruit, we understand the Tao through the ten thousand things it creates and sustains.</p>
+            
+            <p><strong>Knowing the Child, Return to the Mother:</strong> Once we recognize the Tao's presence in all manifestations, we must return our attention to the source itself. This is the profound spiritual movement from multiplicity back to unity, from complexity to simplicity.</p>
+            
+            <p><strong>Safety in the Source:</strong> "To the end of your days you will not meet with danger" - when consciousness is rooted in the source rather than caught up in the endless fluctuations of phenomena, there is a fundamental security that transcends all external circumstances.</p>
+            
+            <p><strong>Practical Application:</strong> In daily life, this means staying connected to your deepest center while engaged with the world's activities. Let the source be your home base while you work, relate, and create in the world of manifestation.</p>
+        </div>
+    </div>
+
+    <!-- Protection Gates Meditation Modal -->
+    <div class="modal-overlay" id="protectionGatesModal">
+        <!-- Protection gates particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">塞</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">閉</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">兌</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">門</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">勤</div>
+        
+        <button class="close-btn" onclick="closeModal('protectionGatesModal')">&times;</button>
+        <div class="modal-title">Meditation on Closing and Opening</div>
+        
+        <div class="modal-text">
+            <p>This teaching uses the metaphor of openings and doors to describe how energy and attention flow in and out of our being. Understanding when to open and when to close is essential wisdom.</p>
+            
+            <p><strong>Block the Openings (塞其兌):</strong> In meditation and spiritual practice, learn to withdraw the senses from their constant seeking. Stop the endless outflow of mental energy through desire, worry, and distraction. Like a vessel with no holes, retain your vital essence.</p>
+            
+            <p><strong>Shut the Doors (閉其門):</strong> Close the gates of excessive activity, unnecessary talking, and mental proliferation. This isn't withdrawal from life but intelligent conservation of energy. Create boundaries that preserve your inner resources.</p>
+            
+            <p><strong>The Result of Closing:</strong> "All your life you will not run dry" - when you stop the constant leakage of energy through scattered attention and desires, you maintain a full reservoir of vitality and presence. You become self-sustaining rather than dependent.</p>
+            
+            <p><strong>The Danger of Opening:</strong> "Unblock the openings, add to your troubles" - when the mind is constantly open to every stimulus, desire, and distraction, life becomes an endless series of problems to solve. The more doors you open, the more winds blow through your house.</p>
+            
+            <p><strong>Skillful Balance:</strong> This doesn't mean permanent withdrawal but rather conscious choice about when to engage and when to conserve. Like breathing, there are natural rhythms of opening and closing.</p>
+        </div>
+    </div>
+
+    <!-- Constant Learning Teaching Modal -->
+    <div class="modal-overlay" id="constantLearningModal">
+        <!-- Constant learning particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">常</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">明</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">小</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">柔</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">光</div>
+        
+        <button class="close-btn" onclick="closeModal('constantLearningModal')">&times;</button>
+        <div class="modal-title">Learning Constancy</div>
+        
+        <div class="modal-text">
+            <p><strong>To See the Small is Insight (見小曰明):</strong> True wisdom pays attention to subtle details that others overlook. The sage notices the small movements, early signs, and gentle patterns that reveal the nature of things before they become obvious to everyone.</p>
+            
+            <p><strong>To Hold Fast to the Weak is Strength (守柔曰強):</strong> Real strength lies in cultivating what appears weak—gentleness, flexibility, humility, receptivity. Like water that can eventually carve through stone, soft persistence accomplishes what hard force cannot.</p>
+            
+            <p><strong>Use the Light, Return to Insight (用其光復歸其明):</strong> Apply whatever understanding you have gained in the world, but always return to the source of insight itself. Don't get lost in the applications; continually refresh your connection to the wellspring of wisdom.</p>
+            
+            <p><strong>Saved from Harm (無遺身殃):</strong> When you operate from this deep constancy rather than surface reactions, you naturally avoid the disasters that come from acting against the Tao's flow. Harm comes from resistance; safety comes from alignment.</p>
+            
+            <p><strong>Learning Constancy (襲常):</strong> This is not rigidity but the ability to remain connected to unchanging principles while responding appropriately to changing circumstances. Like the North Star that provides constant direction while the world turns around it.</p>
+            
+            <p><strong>Daily Practice:</strong> Cultivate the habit of returning to your source multiple times throughout each day. In the midst of activity, pause to reconnect with the silence. In the midst of complexity, return to simplicity.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - return focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('source', 'protection', 'return', 'unity');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Return states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('source');
+            else if (hour >= 12 && hour < 18) body.classList.add('protection');
+            else if (hour >= 18 && hour < 23) body.classList.add('return');
+            else body.classList.add('unity');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSourceMotherTeaching() {
+            document.getElementById('sourceMotherModal').classList.add('active');
+        }
+        
+        function openProtectionGatesMeditation() {
+            document.getElementById('protectionGatesModal').classList.add('active');
+        }
+        
+        function openConstantLearningTeaching() {
+            document.getElementById('constantLearningModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const motherChars = ['母', '子', '始', '守', '兌', '門', '明', '常', '天', '下', '得', '知', '復', '身', '光', '強'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = motherChars[Math.floor(Math.random() * motherChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

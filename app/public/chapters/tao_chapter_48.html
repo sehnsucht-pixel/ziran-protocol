@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第四十八章 | Tao Te Ching Chapter 48</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 48,
+        "title": "Pursuit of Learning",
+        "chinese_title": "為學日益為道日損損之又損以至於無為",
+        "theme": "Learning vs Unlearning",
+        "element": "Simplification Symbol",
+        "season": "Progressive Reduction",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "048/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Wisdom Simplification",
+            "meditation_type": "Unlearning Practice", 
+            "symbolic_element": "Diminishing Layers",
+            "color_harmony": "Subtle Grey Spectrum",
+            "temporal_variations": "Reduction Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2e2e2e 0%, #4a4a4a 20%, #696969 40%, #808080 60%, #d3d3d3 80%, #f5f5f5 100%);
+            background-size: 300% 300%;
+            animation: learning-unlearning 26s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes learning-unlearning {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Reduction focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.02); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.05); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.98); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.95); }
+        
+        body.accumulating { filter: saturate(1.1) brightness(1.05); }
+        body.questioning { filter: saturate(0.9) brightness(1.0); }
+        body.releasing { filter: saturate(0.7) brightness(0.95); }
+        body.empty { filter: saturate(0.5) brightness(0.9); }
+        
+        body.new-moon { filter: contrast(1.15) hue-rotate(-10deg); }
+        body.waxing { filter: contrast(1.05) hue-rotate(-5deg); }
+        body.full-moon { filter: contrast(0.95) hue-rotate(10deg); }
+        body.waning { filter: contrast(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(245, 245, 245, 0.6);
+            font-family: serif;
+            animation: diminishing 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes diminishing {
+            0% { 
+                transform: scale(1.2);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(0.6);
+                opacity: 0.4;
+            }
+            100% { 
+                transform: scale(1.2);
+                opacity: 0.8;
+            }
+        }
+        
+        .container {
+            background: rgba(70, 70, 70, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(245, 245, 245, 0.3);
+            border: 2px solid rgba(245, 245, 245, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #f5f5f5;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(245, 245, 245, 0.8);
+            animation: simplicity-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(245, 245, 245, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes simplicity-glow {
+            from { text-shadow: 0 0 25px rgba(245, 245, 245, 0.8); }
+            to { text-shadow: 0 0 35px rgba(245, 245, 245, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #f5f5f5;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(245, 245, 245, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(245, 245, 245, 1.0);
+        }
+        
+        .chinese-text {
+            color: #f5f5f5;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(70, 70, 70, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #d3d3d3;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .learning-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: simplification 14s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .learning-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .knowledge-layers {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .layer {
+            width: 80px;
+            height: 8px;
+            background: rgba(245, 245, 245, 0.6);
+            margin-bottom: 4px;
+            border-radius: 4px;
+            animation: fade-away 12s ease-in-out infinite;
+        }
+        
+        .layer:nth-child(1) { animation-delay: 0s; }
+        .layer:nth-child(2) { animation-delay: 2s; }
+        .layer:nth-child(3) { animation-delay: 4s; }
+        .layer:nth-child(4) { animation-delay: 6s; }
+        .layer:nth-child(5) { animation-delay: 8s; }
+        
+        .wu-wei-center {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 40px;
+            border: 2px solid rgba(245, 245, 245, 0.8);
+            border-radius: 50%;
+            background: rgba(245, 245, 245, 0.2);
+            animation: effortless 8s ease-in-out infinite;
+        }
+        
+        .action-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 8px;
+            height: 8px;
+            background: rgba(245, 245, 245, 0.9);
+            border-radius: 50%;
+        }
+        
+        @keyframes simplification {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes fade-away {
+            0%, 20% { 
+                opacity: 0.8;
+                width: 80px;
+            }
+            60% { 
+                opacity: 0.3;
+                width: 60px;
+            }
+            100% { 
+                opacity: 0.1;
+                width: 20px;
+            }
+        }
+        
+        @keyframes effortless {
+            0%, 100% { 
+                box-shadow: 0 0 15px rgba(245, 245, 245, 0.5);
+            }
+            50% { 
+                box-shadow: 0 0 30px rgba(245, 245, 245, 0.8);
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #f5f5f5;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(245, 245, 245, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Learning overlay - medium grey */
+        #learningModal {
+            background: rgba(128, 128, 128, 0.9) !important;
+        }
+        
+        /* Unlearning overlay - darker grey */
+        #unlearningModal {
+            background: rgba(105, 105, 105, 0.9) !important;
+        }
+        
+        /* Wu-wei overlay - light grey */
+        #wuweiModal {
+            background: rgba(70, 70, 70, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">為</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">學</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">損</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">無</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">為</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">道</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">日</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">事</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">損</div>
+        <div class="chapter-header" onclick="openLearningTeaching()">第四十八章 · PURSUIT OF LEARNING</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">為</span><span class="chinese-char">學</span><span class="chinese-char">日</span><span class="chinese-char">益</span><span class="chinese-char">為</span><span class="chinese-char">道</span><span class="chinese-char">日</span><span class="chinese-char">損</span><br>
+            <span class="chinese-char">損</span><span class="chinese-char">之</span><span class="chinese-char">又</span><span class="chinese-char">損</span><span class="chinese-char">以</span><span class="chinese-char">至</span><span class="chinese-char">於</span><span class="chinese-char">無</span><span class="chinese-char">為</span><br>
+            <span class="chinese-char">無</span><span class="chinese-char">為</span><span class="chinese-char">而</span><span class="chinese-char">無</span><span class="chinese-char">不</span><span class="chinese-char">為</span><span class="chinese-char">取</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">常</span><span class="chinese-char">以</span><span class="chinese-char">無</span><span class="chinese-char">事</span><br>
+            <span class="chinese-char">及</span><span class="chinese-char">其</span><span class="chinese-char">有</span><span class="chinese-char">事</span><span class="chinese-char">不</span><span class="chinese-char">足</span><span class="chinese-char">以</span><span class="chinese-char">取</span><span class="chinese-char">天</span><span class="chinese-char">下</span>
+        </div>
+        
+        <div class="learning-symbol" onclick="openUnlearningMeditation()">
+            <div class="knowledge-layers">
+                <div class="layer"></div>
+                <div class="layer"></div>
+                <div class="layer"></div>
+                <div class="layer"></div>
+                <div class="layer"></div>
+            </div>
+            <div class="wu-wei-center">
+                <div class="action-dot"></div>
+            </div>
+        </div>
+        
+        <div class="english-text">
+            In pursuit of learning, every day something is added<br>
+            In pursuit of wisdom, every day something is dropped<br>
+            <br>
+            Less and less do you need to force things<br>
+            Until finally you arrive at non-action<br>
+            When nothing is done<br>
+            Nothing is left undone<br>
+            <br>
+            True mastery can be gained<br>
+            By letting things go their own way<br>
+            It can't be gained by interfering
+        </div>
+        
+        <div class="inscription-info" onclick="openWuWeiTeaching()">
+            道德經第四十八章<br>
+            The Wisdom of Unlearning
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 損 to begin the revelation</div>
+    </div>
+
+    <!-- Learning Teaching Modal -->
+    <div class="modal-overlay" id="learningModal">
+        <!-- Learning particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">為</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">學</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">日</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">益</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">道</div>
+        
+        <button class="close-btn" onclick="closeModal('learningModal')">&times;</button>
+        <div class="modal-title">Two Kinds of Knowledge</div>
+        
+        <div class="modal-text">
+            <p><strong>Learning Adds Daily (為學日益):</strong> Academic learning accumulates information, concepts, techniques, and theories. This builds mental libraries of facts, develops analytical skills, and expands your ability to understand complex systems. This kind of learning is valuable for navigating the practical world.</p>
+            
+            <p><strong>Wisdom Subtracts Daily (為道日損):</strong> The pursuit of wisdom works in the opposite direction—stripping away assumptions, releasing fixed beliefs, dissolving the barriers between self and world. Wisdom isn't about knowing more but seeing more clearly through the accumulated mental noise.</p>
+            
+            <p><strong>The Paradox of Knowledge:</strong> The more you truly understand, the more you realize how much you don't know. The deepest insights often feel simple rather than complex. True mastery appears effortless because it has transcended the need to prove itself through complicated displays.</p>
+            
+            <p><strong>Two Different Orientations:</strong> Learning says "What can I add to my understanding?" Wisdom asks "What can I let go of that's obscuring direct seeing?" Both have their place, but they move in fundamentally different directions. Most education emphasizes adding; the Tao emphasizes subtracting.</p>
+        </div>
+    </div>
+
+    <!-- Unlearning Meditation Modal -->
+    <div class="modal-overlay" id="unlearningModal">
+        <!-- Unlearning particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">損</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">又</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">至</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">於</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">無</div>
+        
+        <button class="close-btn" onclick="closeModal('unlearningModal')">&times;</button>
+        <div class="modal-title">Meditation on Progressive Simplification</div>
+        
+        <div class="modal-text">
+            <p>The path of wisdom involves systematically releasing what isn't essential until you arrive at what cannot be reduced further—pure awareness itself.</p>
+            
+            <p><strong>"Losing Again and Again" (損之又損):</strong> This isn't about becoming ignorant but about shedding layers of conditioned thinking that prevent direct perception. Like a sculptor who removes stone to reveal the statue that was always there, wisdom removes mental constructs to reveal reality.</p>
+            
+            <p><strong>Reaching Non-Action (至於無為):</strong> The endpoint isn't paralysis but spontaneous, effortless response. When you no longer need to figure everything out mentally, you can respond directly from wisdom. Action arises naturally from the situation itself rather than from forced intention.</p>
+            
+            <p><strong>Practice of Subtraction:</strong> Begin noticing what you can release—rigid opinions, unnecessary worries, compulsive planning, the need to always have an answer. Each release creates more space for natural wisdom to operate.</p>
+            
+            <p>In meditation, practice letting go of thoughts rather than engaging with them. In daily life, experiment with doing less while accomplishing more. Notice how simplification often increases rather than decreases effectiveness.</p>
+        </div>
+    </div>
+
+    <!-- Wu-Wei Teaching Modal -->
+    <div class="modal-overlay" id="wuweiModal">
+        <!-- Wu-wei particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">無</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">為</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">不</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">事</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">天</div>
+        
+        <button class="close-btn" onclick="closeModal('wuweiModal')">&times;</button>
+        <div class="modal-title">The Mastery of Wu-Wei</div>
+        
+        <div class="modal-text">
+            <p><strong>Acting Without Acting (無為而無不為):</strong> This isn't passivity but the highest form of activity—action that arises naturally from wisdom rather than forced effort. Like a tree growing toward light or water flowing downhill, it's completely effortless yet utterly effective.</p>
+            
+            <p><strong>Nothing Done, Nothing Left Undone:</strong> When you align with natural processes rather than fighting them, everything that needs to happen happens spontaneously. The universe doesn't strain to maintain order—it simply expresses its inherent intelligence through everything that exists, including you.</p>
+            
+            <p><strong>Mastery Through Non-Interference (取天下常以無事):</strong> True leadership serves by removing obstacles rather than imposing solutions. Like clearing blockages in a river so water can flow naturally, the highest skill enables others' natural talents rather than controlling their expression.</p>
+            
+            <p><strong>When Effort Becomes Counterproductive:</strong> "When there is interference, it cannot be gained" (及其有事不足以取天下). Forcing outcomes often creates the very resistance you're trying to overcome. Micromanagement stifles creativity. Anxious effort produces anxious results.</p>
+            
+            <p><strong>Living Wu-Wei:</strong> Begin practicing non-action in small ways. Let conversations flow naturally rather than forcing your agenda. Allow solutions to emerge rather than imposing them. Trust your spontaneous responses more than your calculated strategies. Notice how this often produces better results with less stress.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - reduction focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('accumulating', 'questioning', 'releasing', 'empty');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Learning states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('accumulating');
+            else if (hour >= 12 && hour < 18) body.classList.add('questioning');
+            else if (hour >= 18 && hour < 23) body.classList.add('releasing');
+            else body.classList.add('empty');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openLearningTeaching() {
+            document.getElementById('learningModal').classList.add('active');
+        }
+        
+        function openUnlearningMeditation() {
+            document.getElementById('unlearningModal').classList.add('active');
+        }
+        
+        function openWuWeiTeaching() {
+            document.getElementById('wuweiModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const learningChars = ['為', '學', '損', '無', '為', '道', '日', '事', '益', '又', '至', '天', '下', '常', '足', '取'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = learningChars[Math.floor(Math.random() * learningChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第四十一章 | Tao Te Ching Chapter 41</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 41,
+        "title": "Three Kinds of Students",
+        "chinese_title": "上士聞道勤而行之中士聞道若存若亡下士聞道大笑之",
+        "theme": "Levels of Understanding",
+        "element": "Student Hierarchy",
+        "season": "Wisdom Recognition",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "041/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Learning Receptivity",
+            "meditation_type": "Understanding Practice", 
+            "symbolic_element": "Three Student Levels",
+            "color_harmony": "Golden Brown Earth Tones",
+            "temporal_variations": "Learning Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #654321 0%, #8b4513 20%, #a0522d 40%, #cd853f 60%, #daa520 80%, #ffd700 100%);
+            background-size: 300% 300%;
+            animation: understanding 24s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes understanding {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Learning focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.receptive { filter: saturate(1.2) brightness(1.05); }
+        body.uncertain { filter: saturate(0.8) brightness(0.95); }
+        body.dismissive { filter: saturate(0.6) brightness(0.9); }
+        body.wise { filter: saturate(1.4) brightness(1.15); }
+        
+        body.new-moon { filter: contrast(1.1) hue-rotate(-10deg); }
+        body.waxing { filter: contrast(1.05) hue-rotate(0deg); }
+        body.full-moon { filter: contrast(0.95) hue-rotate(10deg); }
+        body.waning { filter: contrast(1.0) hue-rotate(-5deg); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(218, 165, 32, 0.4);
+            font-family: serif;
+            animation: wisdom-levels 28s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes wisdom-levels {
+            0% { 
+                transform: translateY(30px) scale(0.7);
+                opacity: 0.2;
+            }
+            33% { 
+                transform: translateY(0px) scale(1.0);
+                opacity: 0.6;
+            }
+            66% { 
+                transform: translateY(-10px) scale(1.2);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: translateY(30px) scale(0.7);
+                opacity: 0.2;
+            }
+        }
+        
+        .container {
+            background: rgba(101, 67, 33, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(218, 165, 32, 0.3);
+            border: 2px solid rgba(218, 165, 32, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #daa520;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(218, 165, 32, 0.7);
+            animation: student-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(218, 165, 32, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes student-glow {
+            from { text-shadow: 0 0 25px rgba(218, 165, 32, 0.7); }
+            to { text-shadow: 0 0 35px rgba(218, 165, 32, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #daa520;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(218, 165, 32, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(218, 165, 32, 0.8);
+        }
+        
+        .chinese-text {
+            color: #daa520;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffd700;
+            transform: scale(1.15);
+            text-shadow: 0 0 15px rgba(255, 215, 0, 0.8);
+        }
+        
+        .english-text {
+            color: #f4a460;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .student-levels {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: comprehension 20s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .student-levels:hover {
+            transform: scale(1.05);
+        }
+        
+        .student-level {
+            position: absolute;
+            border: 2px solid rgba(218, 165, 32, 0.6);
+            background: rgba(218, 165, 32, 0.1);
+            left: 50%;
+            transform: translateX(-50%);
+            border-radius: 8px;
+        }
+        
+        .upper-student {
+            top: 10px;
+            width: 40px;
+            height: 20px;
+            background: rgba(255, 215, 0, 0.4);
+            animation: diligent 6s ease-in-out infinite;
+        }
+        
+        .middle-student {
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 20px;
+            background: rgba(218, 165, 32, 0.3);
+            animation: uncertain 8s ease-in-out infinite;
+        }
+        
+        .lower-student {
+            bottom: 10px;
+            width: 80px;
+            height: 20px;
+            background: rgba(160, 82, 45, 0.2);
+            animation: laughing 4s ease-in-out infinite;
+        }
+        
+        .laughter-burst {
+            position: absolute;
+            bottom: 5px;
+            right: -15px;
+            width: 8px;
+            height: 8px;
+            background: rgba(255, 215, 0, 0.6);
+            border-radius: 50%;
+            animation: burst 3s ease-in-out infinite;
+        }
+        
+        @keyframes comprehension {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.03);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes diligent {
+            0%, 100% { 
+                opacity: 1.0;
+                transform: translateX(-50%) scale(1);
+            }
+            50% { 
+                opacity: 0.8;
+                transform: translateX(-50%) scale(1.1);
+            }
+        }
+        
+        @keyframes uncertain {
+            0%, 100% { 
+                opacity: 0.6;
+            }
+            50% { 
+                opacity: 0.9;
+            }
+        }
+        
+        @keyframes laughing {
+            0%, 100% { 
+                opacity: 0.3;
+                transform: translateX(-50%) scale(1);
+            }
+            50% { 
+                opacity: 0.7;
+                transform: translateX(-50%) scale(1.05);
+            }
+        }
+        
+        @keyframes burst {
+            0% { 
+                transform: scale(0);
+                opacity: 0;
+            }
+            50% { 
+                transform: scale(1.5);
+                opacity: 1;
+            }
+            100% { 
+                transform: scale(0);
+                opacity: 0;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #daa520;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(218, 165, 32, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Students overlay - wise understanding */
+        #studentsModal {
+            background: rgba(139, 69, 19, 0.9) !important;
+        }
+        
+        /* Paradox overlay - deeper wisdom */
+        #paradoxModal {
+            background: rgba(160, 82, 45, 0.9) !important;
+        }
+        
+        /* Teaching overlay - golden wisdom */
+        #teachingModal {
+            background: rgba(218, 165, 32, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">上</div>
+    <div class="mystical-particle" style="top: 65%; left: 85%; animation-delay: 7s; font-size: 40px;">中</div>
+    <div class="mystical-particle" style="top: 35%; left: 80%; animation-delay: 14s; font-size: 32px;">下</div>
+    <div class="mystical-particle" style="top: 75%; left: 20%; animation-delay: 21s; font-size: 38px;">笑</div>
+    <div class="mystical-particle" style="top: 25%; left: 75%; animation-delay: 28s; font-size: 36px;">行</div>
+    <div class="mystical-particle" style="top: 55%; left: 10%; animation-delay: 4s; font-size: 42px;">道</div>
+    <div class="mystical-particle" style="top: 10%; left: 50%; animation-delay: 11s; font-size: 30px;">明</div>
+    <div class="mystical-particle" style="top: 85%; left: 60%; animation-delay: 18s; font-size: 45px;">成</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">習</div>
+        <div class="chapter-header" onclick="openStudentsTeaching()">第四十一章 · THREE KINDS OF STUDENTS</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">上</span><span class="chinese-char">士</span><span class="chinese-char">聞</span><span class="chinese-char">道</span><span class="chinese-char">勤</span><span class="chinese-char">而</span><span class="chinese-char">行</span><span class="chinese-char">之</span><span class="chinese-char">中</span><span class="chinese-char">士</span><span class="chinese-char">聞</span><span class="chinese-char">道</span><span class="chinese-char">若</span><span class="chinese-char">存</span><span class="chinese-char">若</span><span class="chinese-char">亡</span><span class="chinese-char">下</span><span class="chinese-char">士</span><span class="chinese-char">聞</span><span class="chinese-char">道</span><span class="chinese-char">大</span><span class="chinese-char">笑</span><span class="chinese-char">之</span><span class="chinese-char">不</span><span class="chinese-char">笑</span><span class="chinese-char">不</span><span class="chinese-char">足</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">道</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">建</span><span class="chinese-char">言</span><span class="chinese-char">有</span><span class="chinese-char">之</span><span class="chinese-char">明</span><span class="chinese-char">道</span><span class="chinese-char">若</span><span class="chinese-char">昧</span><span class="chinese-char">進</span><span class="chinese-char">道</span><span class="chinese-char">若</span><span class="chinese-char">退</span><span class="chinese-char">夷</span><span class="chinese-char">道</span><span class="chinese-char">若</span><span class="chinese-char">纇</span><span class="chinese-char">上</span><span class="chinese-char">德</span><span class="chinese-char">若</span><span class="chinese-char">谷</span><span class="chinese-char">大</span><span class="chinese-char">白</span><span class="chinese-char">若</span><span class="chinese-char">辱</span><span class="chinese-char">廣</span><span class="chinese-char">德</span><span class="chinese-char">若</span><span class="chinese-char">不</span><span class="chinese-char">足</span><br>
+            <span class="chinese-char">建</span><span class="chinese-char">德</span><span class="chinese-char">若</span><span class="chinese-char">偷</span><span class="chinese-char">質</span><span class="chinese-char">真</span><span class="chinese-char">若</span><span class="chinese-char">渝</span><span class="chinese-char">大</span><span class="chinese-char">方</span><span class="chinese-char">無</span><span class="chinese-char">隅</span><span class="chinese-char">大</span><span class="chinese-char">器</span><span class="chinese-char">晚</span><span class="chinese-char">成</span><span class="chinese-char">大</span><span class="chinese-char">音</span><span class="chinese-char">希</span><span class="chinese-char">聲</span><span class="chinese-char">大</span><span class="chinese-char">象</span><span class="chinese-char">無</span><span class="chinese-char">形</span><span class="chinese-char">道</span><span class="chinese-char">隱</span><span class="chinese-char">無</span><span class="chinese-char">名</span><span class="chinese-char">夫</span><span class="chinese-char">唯</span><span class="chinese-char">道</span><span class="chinese-char">善</span><span class="chinese-char">貸</span><span class="chinese-char">且</span><span class="chinese-char">成</span>
+        </div>
+        
+        <div class="student-levels" onclick="openParadoxMeditation()">
+            <div class="student-level upper-student"></div>
+            <div class="student-level middle-student"></div>
+            <div class="student-level lower-student">
+                <div class="laughter-burst"></div>
+            </div>
+        </div>
+        
+        <div class="english-text">
+            When the best student hears about the Tao<br>
+            He practices it diligently<br>
+            When the average student hears about the Tao<br>
+            He believes it sometimes and doubts it sometimes<br>
+            When the worst student hears about the Tao<br>
+            He laughs out loud at it<br>
+            If he did not laugh, it would not be the Tao<br>
+            <br>
+            Therefore the ancient saying:<br>
+            "The bright path seems dim<br>
+            The progressive path seems to retreat<br>
+            The smooth path seems rough<br>
+            The highest virtue seems like a valley<br>
+            Great purity seems sullied<br>
+            Broad virtue seems insufficient<br>
+            <br>
+            Established virtue seems hidden<br>
+            Pure truth seems to change<br>
+            The great square has no corners<br>
+            Great vessels are completed late<br>
+            Great music has the faintest sound<br>
+            The great image has no form<br>
+            <br>
+            The Tao is hidden and nameless<br>
+            Yet the Tao alone nourishes and completes all things"
+        </div>
+        
+        <div class="inscription-info" onclick="openTeachingWisdom()">
+            道德經第四十一章<br>
+            The Paradox of True Wisdom
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 習 to begin the revelation</div>
+    </div>
+
+    <!-- Students Teaching Modal -->
+    <div class="modal-overlay" id="studentsModal">
+        <!-- Students particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">上</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">中</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">下</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">士</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">聞</div>
+        
+        <button class="close-btn" onclick="closeModal('studentsModal')">&times;</button>
+        <div class="modal-title">The Three Levels of Reception</div>
+        
+        <div class="modal-text">
+            <p><strong>The Superior Student (上士):</strong> When enlightened individuals encounter wisdom, they immediately recognize its value and commit to practice. They don't need convincing or proof—they sense the truth intuitively and apply themselves with dedication.</p>
+            
+            <p><strong>The Average Student (中士):</strong> Most people fluctuate between belief and doubt. Sometimes the teaching resonates, other times they question it. This uncertainty is natural—they need time and experience to develop deeper understanding.</p>
+            
+            <p><strong>The Inferior Student (下士):</strong> Those unprepared for wisdom often ridicule what they can't understand. Their laughter isn't malicious but reveals their current limitations. Paradoxically, this reaction validates the teaching's authenticity.</p>
+            
+            <p><strong>The Necessity of Ridicule:</strong> "If he did not laugh, it would not be the Tao." True wisdom often appears foolish to conventional thinking. If everyone immediately accepted spiritual teachings, they probably wouldn't be profound enough to transform consciousness.</p>
+        </div>
+    </div>
+
+    <!-- Paradox Meditation Modal -->
+    <div class="modal-overlay" id="paradoxModal">
+        <!-- Paradox particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">明</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">昧</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">進</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">退</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">若</div>
+        
+        <button class="close-btn" onclick="closeModal('paradoxModal')">&times;</button>
+        <div class="modal-title">Meditation on Sacred Paradox</div>
+        
+        <div class="modal-text">
+            <p>Contemplate these paradoxes not as contradictions, but as pointers beyond ordinary thinking. Each paradox reveals how ultimate reality transcends dualistic concepts.</p>
+            
+            <p><strong>"The bright path seems dim"</strong> - True illumination doesn't dazzle the ego but reveals the profound simplicity that underlies complexity. Genuine insight feels ordinary rather than spectacular.</p>
+            
+            <p><strong>"The progressive path seems to retreat"</strong> - Spiritual advancement often involves letting go, unlearning, and returning to beginner's mind rather than accumulating knowledge or achievements.</p>
+            
+            <p><strong>"Great vessels are completed late"</strong> - What appears most valuable often develops slowly. Quick results are usually superficial. Deep transformation requires patience and sustained practice.</p>
+            
+            <p>Practice seeing these paradoxes in your own life. Where do you judge something as a failure that might actually be profound success? Where do you seek complexity when simplicity would serve better?</p>
+        </div>
+    </div>
+
+    <!-- Teaching Wisdom Modal -->
+    <div class="modal-overlay" id="teachingModal">
+        <!-- Teaching particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">善</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">貸</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">成</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">隱</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">名</div>
+        
+        <button class="close-btn" onclick="closeModal('teachingModal')">&times;</button>
+        <div class="modal-title">The Teaching That Completes All</div>
+        
+        <div class="modal-text">
+            <p><strong>Hidden and Nameless:</strong> The most powerful teachings don't announce themselves. They work quietly, like water gradually shaping stone. The Tao's influence is everywhere but rarely recognized directly.</p>
+            
+            <p><strong>"Great music has the faintest sound":</strong> The most profound influences on consciousness are subtle. Silence speaks louder than words. Presence teaches more than concepts. The spaces between notes create the melody.</p>
+            
+            <p><strong>"The great image has no form":</strong> What we're ultimately seeking can't be visualized or conceptualized. It's the awareness in which all forms appear and disappear. It's what you are, not what you can perceive.</p>
+            
+            <p><strong>The Tao's Completion:</strong> "The Tao alone nourishes and completes all things." Unlike human teachers who give partial knowledge, the Tao provides exactly what each being needs for their unique evolution. It's the ultimate teacher—patient, inexhaustible, perfectly responsive.</p>
+            
+            <p><strong>Practical Recognition:</strong> Begin to notice the Tao's teaching in everyday situations. How does life itself guide you toward greater wisdom? What lessons appear through relationships, challenges, and simple moments of awareness?</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - learning focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('receptive', 'uncertain', 'dismissive', 'wise');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Learning receptivity states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('receptive');
+            else if (hour >= 12 && hour < 18) body.classList.add('uncertain');
+            else if (hour >= 18 && hour < 23) body.classList.add('dismissive');
+            else body.classList.add('wise');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openStudentsTeaching() {
+            document.getElementById('studentsModal').classList.add('active');
+        }
+        
+        function openParadoxMeditation() {
+            document.getElementById('paradoxModal').classList.add('active');
+        }
+        
+        function openTeachingWisdom() {
+            document.getElementById('teachingModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const studentChars = ['上', '中', '下', '笑', '行', '道', '明', '成', '士', '聞', '若', '存', '亡', '足', '建', '德'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = studentChars[Math.floor(Math.random() * studentChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 28 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 28000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5600);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

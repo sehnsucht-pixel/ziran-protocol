@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第六十四章 | Tao Te Ching Chapter 64</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 64,
+        "title": "What is at Rest",
+        "chinese_title": "其安易持其未兆易謀其脆易泮其微易散",
+        "theme": "Small Beginnings",
+        "element": "Growth Foundation",
+        "season": "Patient Development",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "064/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Preventive Wisdom",
+            "meditation_type": "Foundation Building", 
+            "symbolic_element": "Seeds and Trees",
+            "color_harmony": "Growth Spectrum",
+            "temporal_variations": "Development Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #5d4037 0%, #8d6e63 25%, #a1887f 50%, #bcaaa4 75%, #d7ccc8 100%);
+            background-size: 400% 400%;
+            animation: steady-growth 28s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes steady-growth {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Development focused */
+        body.spring { filter: hue-rotate(25deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(50deg) brightness(1.2); }
+        body.autumn { filter: hue-rotate(-25deg) brightness(0.9); }
+        body.winter { filter: hue-rotate(-50deg) brightness(0.8); }
+        
+        body.foundation { filter: saturate(1.2) contrast(1.0); }
+        body.growth { filter: saturate(1.0) contrast(0.9); }
+        body.development { filter: saturate(0.8) contrast(1.1); }
+        body.mastery { filter: saturate(1.1) contrast(1.2); }
+        
+        body.new-moon { filter: brightness(0.8) hue-rotate(-12deg); }
+        body.waxing { filter: brightness(0.9) hue-rotate(-6deg); }
+        body.full-moon { filter: brightness(1.2) hue-rotate(12deg); }
+        body.waning { filter: brightness(1.1) hue-rotate(6deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(215, 204, 200, 0.7);
+            font-family: serif;
+            animation: small-beginnings 26s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes small-beginnings {
+            0% { 
+                transform: scale(0.5) translateY(20px);
+                opacity: 0.3;
+            }
+            50% { 
+                transform: scale(1.5) translateY(-20px);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.5) translateY(20px);
+                opacity: 0.3;
+            }
+        }
+        
+        .container {
+            background: rgba(93, 64, 55, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(215, 204, 200, 0.3);
+            border: 2px solid rgba(215, 204, 200, 0.4);
+            max-width: 750px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #d7ccc8;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(215, 204, 200, 0.8);
+            animation: foundation-glow 13s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(215, 204, 200, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes foundation-glow {
+            from { text-shadow: 0 0 25px rgba(215, 204, 200, 0.8); }
+            to { text-shadow: 0 0 35px rgba(188, 170, 164, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #d7ccc8;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(215, 204, 200, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(215, 204, 200, 0.9);
+        }
+        
+        .chinese-text {
+            color: #d7ccc8;
+            font-size: 1.4em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #fff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #efebe9;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .growth-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: steady-wisdom 18s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .growth-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .tiny-seed {
+            position: absolute;
+            bottom: 100px;
+            left: 10px;
+            width: 4px;
+            height: 4px;
+            background: rgba(215, 204, 200, 0.9);
+            border-radius: 50%;
+            animation: from-tiny 6s ease-in-out infinite;
+        }
+        
+        .great-tree {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 50px;
+            height: 80px;
+            background: linear-gradient(to top, rgba(141, 110, 99, 0.8) 0%, rgba(188, 170, 164, 0.6) 100%);
+            border-radius: 0 0 25px 25px;
+            animation: to-great 12s ease-in-out infinite;
+        }
+        
+        .nine-layer-platform {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 40px;
+            background: linear-gradient(to top, 
+                rgba(215, 204, 200, 0.9) 0%, 
+                rgba(215, 204, 200, 0.8) 20%,
+                rgba(215, 204, 200, 0.7) 40%,
+                rgba(215, 204, 200, 0.6) 60%,
+                rgba(215, 204, 200, 0.5) 80%,
+                rgba(215, 204, 200, 0.4) 100%);
+            clip-path: polygon(10% 100%, 90% 100%, 80% 0%, 20% 0%);
+            animation: layer-by-layer 14s ease-in-out infinite;
+        }
+        
+        .single-step {
+            position: absolute;
+            bottom: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 3px;
+            background: rgba(239, 235, 233, 0.8);
+            border-radius: 2px;
+            animation: first-step 8s ease-in-out infinite;
+        }
+        
+        .journey-path {
+            position: absolute;
+            background: rgba(215, 204, 200, 0.4);
+            border-radius: 10px;
+            animation: thousand-li 10s ease-in-out infinite;
+        }
+        
+        .path-1 {
+            bottom: 60px;
+            left: 20px;
+            width: 40px;
+            height: 2px;
+            animation-delay: 0s;
+        }
+        
+        .path-2 {
+            bottom: 55px;
+            left: 40px;
+            width: 60px;
+            height: 2px;
+            animation-delay: 1s;
+        }
+        
+        .path-3 {
+            bottom: 50px;
+            left: 60px;
+            width: 80px;
+            height: 2px;
+            animation-delay: 2s;
+        }
+        
+        @keyframes steady-wisdom {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes from-tiny {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(2);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes to-great {
+            0%, 100% { 
+                transform: scaleY(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scaleY(1.1);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes layer-by-layer {
+            0%, 100% { 
+                transform: translateX(-50%) scaleY(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: translateX(-50%) scaleY(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes first-step {
+            0%, 100% { 
+                transform: translateX(-50%) scaleX(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: translateX(-50%) scaleX(1.2);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes thousand-li {
+            0%, 100% { 
+                transform: scaleX(1);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scaleX(1.3);
+                opacity: 0.7;
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #d7ccc8;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(215, 204, 200, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Stability overlay - earthy brown */
+        #stabilityModal {
+            background: rgba(93, 64, 55, 0.9) !important;
+        }
+        
+        /* Growth overlay - warm brown */
+        #growthModal {
+            background: rgba(141, 110, 99, 0.9) !important;
+        }
+        
+        /* Mastery overlay - light earth */
+        #masteryModal {
+            background: rgba(161, 136, 127, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.2em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">安</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 7s; font-size: 40px;">持</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 14s; font-size: 32px;">木</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 21s; font-size: 38px;">末</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 28s; font-size: 36px;">臺</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">土</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 11s; font-size: 30px;">足</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 45px;">始</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">始</div>
+        <div class="chapter-header" onclick="openStabilityTeaching()">第六十四章 · WHAT IS AT REST</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">其</span><span class="chinese-char">安</span><span class="chinese-char">易</span><span class="chinese-char">持</span><span class="chinese-char">其</span><span class="chinese-char">未</span><span class="chinese-char">兆</span><span class="chinese-char">易</span><span class="chinese-char">謀</span><span class="chinese-char">其</span><span class="chinese-char">脆</span><span class="chinese-char">易</span><span class="chinese-char">泮</span><span class="chinese-char">其</span><span class="chinese-char">微</span><span class="chinese-char">易</span><span class="chinese-char">散</span><br>
+            <span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">於</span><span class="chinese-char">未</span><span class="chinese-char">有</span><span class="chinese-char">治</span><span class="chinese-char">之</span><span class="chinese-char">於</span><span class="chinese-char">未</span><span class="chinese-char">亂</span><span class="chinese-char">合</span><span class="chinese-char">抱</span><span class="chinese-char">之</span><span class="chinese-char">木</span><span class="chinese-char">生</span><span class="chinese-char">於</span><span class="chinese-char">毫</span><span class="chinese-char">末</span><br>
+            <span class="chinese-char">九</span><span class="chinese-char">層</span><span class="chinese-char">之</span><span class="chinese-char">臺</span><span class="chinese-char">起</span><span class="chinese-char">於</span><span class="chinese-char">累</span><span class="chinese-char">土</span><span class="chinese-char">千</span><span class="chinese-char">里</span><span class="chinese-char">之</span><span class="chinese-char">行</span><span class="chinese-char">始</span><span class="chinese-char">於</span><span class="chinese-char">足</span><span class="chinese-char">下</span><br>
+            <span class="chinese-char">為</span><span class="chinese-char">者</span><span class="chinese-char">敗</span><span class="chinese-char">之</span><span class="chinese-char">執</span><span class="chinese-char">者</span><span class="chinese-char">失</span><span class="chinese-char">之</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">無</span><span class="chinese-char">為</span><span class="chinese-char">故</span><span class="chinese-char">無</span><span class="chinese-char">敗</span><span class="chinese-char">無</span><span class="chinese-char">執</span><span class="chinese-char">故</span><span class="chinese-char">無</span><span class="chinese-char">失</span><br>
+            <span class="chinese-char">民</span><span class="chinese-char">之</span><span class="chinese-char">從</span><span class="chinese-char">事</span><span class="chinese-char">常</span><span class="chinese-char">於</span><span class="chinese-char">幾</span><span class="chinese-char">成</span><span class="chinese-char">而</span><span class="chinese-char">敗</span><span class="chinese-char">之</span><span class="chinese-char">慎</span><span class="chinese-char">終</span><span class="chinese-char">如</span><span class="chinese-char">始</span><span class="chinese-char">則</span><span class="chinese-char">無</span><span class="chinese-char">敗</span><span class="chinese-char">事</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">欲</span><span class="chinese-char">不</span><span class="chinese-char">欲</span><span class="chinese-char">不</span><span class="chinese-char">貴</span><span class="chinese-char">難</span><span class="chinese-char">得</span><span class="chinese-char">之</span><span class="chinese-char">貨</span><span class="chinese-char">學</span><span class="chinese-char">不</span><span class="chinese-char">學</span><span class="chinese-char">復</span><span class="chinese-char">眾</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">所</span><span class="chinese-char">過</span><br>
+            <span class="chinese-char">以</span><span class="chinese-char">輔</span><span class="chinese-char">萬</span><span class="chinese-char">物</span><span class="chinese-char">之</span><span class="chinese-char">自</span><span class="chinese-char">然</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">敢</span><span class="chinese-char">為</span>
+        </div>
+        
+        <div class="growth-symbol" onclick="openGrowthMeditation()">
+            <div class="tiny-seed"></div>
+            <div class="great-tree"></div>
+            <div class="nine-layer-platform"></div>
+            <div class="single-step"></div>
+            <div class="journey-path path-1"></div>
+            <div class="journey-path path-2"></div>
+            <div class="journey-path path-3"></div>
+        </div>
+        
+        <div class="english-text">
+            What is at rest is easy to hold<br>
+            What has not yet manifested is easy to plan for<br>
+            What is brittle is easy to break<br>
+            What is subtle is easy to scatter<br>
+            <br>
+            Act before there is a problem<br>
+            Govern before there is disorder<br>
+            A tree that fills a man's embrace<br>
+            Grows from a tiny shoot<br>
+            <br>
+            A nine-story platform<br>
+            Begins with a pile of earth<br>
+            A journey of a thousand miles<br>
+            Starts with a single step<br>
+            <br>
+            He who acts defeats his purpose<br>
+            He who grasps loses his hold<br>
+            Therefore the sage does not act<br>
+            And so does not defeat his purpose<br>
+            Does not grasp and so does not lose his hold<br>
+            <br>
+            People usually fail in their ventures<br>
+            When they are on the verge of success<br>
+            Care at the end as at the beginning<br>
+            And there will be no failure<br>
+            <br>
+            Therefore the sage desires to be desireless<br>
+            Does not value rare treasures<br>
+            Learns to unlearn<br>
+            Returns to what all people have passed by<br>
+            <br>
+            He helps all things find their nature<br>
+            But does not dare to act
+        </div>
+        
+        <div class="inscription-info" onclick="openMasteryTeaching()">
+            道德經第六十四章<br>
+            The Power of Small Beginnings
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 始 to begin the revelation</div>
+    </div>
+
+    <!-- Stability Teaching Modal -->
+    <div class="modal-overlay" id="stabilityModal">
+        <button class="close-btn" onclick="closeModal('stabilityModal')">&times;</button>
+        <div class="modal-title">Working with What is Stable</div>
+        
+        <div class="modal-text">
+            <p><strong>Easy to Hold When at Rest (其安易持):</strong> Things are easiest to manage when they're stable and calm. A peaceful person is easier to work with than an agitated one; a stable situation is easier to improve than chaos.</p>
+            
+            <p><strong>Easy to Plan Before Manifestation (其未兆易謀):</strong> Problems are easiest to solve before they fully emerge. Like treating an illness in its early stages, or addressing relationship issues before they become major conflicts.</p>
+            
+            <p><strong>Brittle Things Break Easily (其脆易泮):</strong> What appears strong but lacks flexibility will shatter under pressure. Rigid systems, inflexible people, and brittle structures are vulnerable despite their apparent strength.</p>
+            
+            <p><strong>Subtle Things Scatter Easily (其微易散):</strong> Small problems, if ignored, tend to dissolve naturally or grow into bigger ones. Catch them while they're still subtle and manageable.</p>
+            
+            <p><strong>Prevention Over Cure:</strong> "Act before there is a problem, govern before there is disorder" - this is the essence of preventive wisdom. It takes less energy to prevent problems than to solve them after they've developed.</p>
+        </div>
+    </div>
+
+    <!-- Growth Meditation Modal -->
+    <div class="modal-overlay" id="growthModal">
+        <button class="close-btn" onclick="closeModal('growthModal')">&times;</button>
+        <div class="modal-title">Meditation on Natural Growth</div>
+        
+        <div class="modal-text">
+            <p><strong>From Tiny Shoot to Great Tree (合抱之木生於毫末):</strong> The mightiest oak grows from a small acorn. Every master was once a beginner; every expert was once amateur. Trust the power of small, consistent efforts over time.</p>
+            
+            <p><strong>Nine-Story Platform (九層之臺起於累土):</strong> Great achievements are built layer by layer, like constructing a building. Each day's effort adds another layer. Focus on today's contribution to your long-term vision.</p>
+            
+            <p><strong>Thousand-Mile Journey (千里之行始於足下):</strong> Even the longest journey begins with placing one foot in front of the other. Don't be overwhelmed by the magnitude of your goals - focus on the next step.</p>
+            
+            <p><strong>Care at the End as at the Beginning (慎終如始):</strong> Most people start projects with enthusiasm but lose focus near completion. Maintain the same careful attention throughout the entire process. The last 10% often determines success or failure.</p>
+            
+            <p><strong>Personal Practice:</strong> Identify one small step you can take today toward a meaningful goal. Trust that consistent small actions compound into significant results over time.</p>
+        </div>
+    </div>
+
+    <!-- Mastery Teaching Modal -->
+    <div class="modal-overlay" id="masteryModal">
+        <button class="close-btn" onclick="closeModal('masteryModal')">&times;</button>
+        <div class="modal-title">The Sage's Approach to Mastery</div>
+        
+        <div class="modal-text">
+            <p><strong>He Who Acts Defeats His Purpose (為者敗之):</strong> Forcing outcomes often prevents them from occurring naturally. The sage works with natural processes rather than fighting against them, allowing results to emerge organically.</p>
+            
+            <p><strong>He Who Grasps Loses His Hold (執者失之):</strong> Clinging too tightly to goals, relationships, or possessions creates tension that often drives them away. Hold your intentions lightly while acting with commitment.</p>
+            
+            <p><strong>Desires to be Desireless (欲不欲):</strong> The sage wants what is needed rather than what is wanted. This isn't suppressing desires but cultivating wise desires - preferring genuine needs over manufactured wants.</p>
+            
+            <p><strong>Learns to Unlearn (學不學):</strong> True wisdom involves unlearning harmful patterns, false beliefs, and limiting assumptions. Sometimes the most important education is discovering what isn't true.</p>
+            
+            <p><strong>Returns to What Others Pass By (復眾人之所過):</strong> While others chase complexity and sophistication, the sage returns to simplicity and fundamentals. The profound is often found in what seems ordinary.</p>
+            
+            <p><strong>Helps Things Find Their Nature (輔萬物之自然):</strong> The sage assists others in discovering their authentic selves and natural capabilities, like a gardener who provides conditions for plants to flourish according to their nature.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - development focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('foundation', 'growth', 'development', 'mastery');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Development states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('foundation');
+            else if (minute < 30) body.classList.add('growth');
+            else if (minute < 45) body.classList.add('development');
+            else body.classList.add('mastery');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openStabilityTeaching() {
+            document.getElementById('stabilityModal').classList.add('active');
+        }
+        
+        function openGrowthMeditation() {
+            document.getElementById('growthModal').classList.add('active');
+        }
+        
+        function openMasteryTeaching() {
+            document.getElementById('masteryModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const growthChars = ['安', '持', '木', '末', '臺', '土', '足', '始', '易', '謀', '脆', '微', '層', '里', '行', '敗'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = growthChars[Math.floor(Math.random() * growthChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 26 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 26000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5200);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

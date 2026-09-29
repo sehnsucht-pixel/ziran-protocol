@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第十九章 | Tao Te Ching Chapter 19</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 19,
+        "title": "Return to Simplicity",
+        "chinese_title": "絕聖棄智民利百倍絕仁棄義民復孝慈",
+        "theme": "Natural Simplicity",
+        "element": "Uncarved Block",
+        "season": "Autumn Harvest",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "019/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Authentic Being",
+            "meditation_type": "Simplicity Practice", 
+            "symbolic_element": "Simple Geometry",
+            "color_harmony": "Earth Tones",
+            "temporal_variations": "Seasonal Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(to bottom, #f5f5dc 0%, #e6dcc3 30%, #d4c49a 70%, #c7b377 100%);
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        /* Temporal color variations - Seasonal focused */
+        body.spring { background: linear-gradient(to bottom, #f0f8e0 0%, #e0f0c3 30%, #d0e49a 70%, #c0d377 100%); }
+        body.summer { background: linear-gradient(to bottom, #f8f5dc 0%, #f0dcc3 30%, #e4c49a 70%, #d7b377 100%); }
+        body.autumn { background: linear-gradient(to bottom, #f5f5dc 0%, #e6dcc3 30%, #d4c49a 70%, #c7b377 100%); }
+        body.winter { background: linear-gradient(to bottom, #f0f0dc 0%, #e0dcc3 30%, #d0c49a 70%, #c0b377 100%); }
+        
+        body.morning { filter: brightness(1.1) hue-rotate(10deg); }
+        body.midday { filter: brightness(1.2) hue-rotate(0deg); }
+        body.evening { filter: brightness(0.95) hue-rotate(-10deg); }
+        body.night { filter: brightness(0.85) hue-rotate(-20deg); }
+        
+        body.new-moon { filter: contrast(1.1); }
+        body.waxing { filter: contrast(1.05); }
+        body.full-moon { filter: contrast(0.95); }
+        body.waning { filter: contrast(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(139, 69, 19, 0.4);
+            font-family: serif;
+            animation: simplicity 19s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes simplicity {
+            0% { 
+                transform: scale(0.9);
+                opacity: 0.5;
+            }
+            50% { 
+                transform: scale(1.1);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.9);
+                opacity: 0.5;
+            }
+        }
+        
+        .container {
+            background: rgba(255, 248, 220, 0.9);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(139, 69, 19, 0.4),
+                inset 0 1px 0 rgba(139, 69, 19, 0.3);
+            border: 2px solid rgba(139, 69, 19, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #8b4513;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(139, 69, 19, 0.7);
+            animation: simplicity-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(139, 69, 19, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes simplicity-glow {
+            from { text-shadow: 0 0 25px rgba(139, 69, 19, 0.7); }
+            to { text-shadow: 0 0 35px rgba(139, 69, 19, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #8b4513;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(139, 69, 19, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(139, 69, 19, 0.8);
+        }
+        
+        .chinese-text {
+            color: #8b4513;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #a0522d;
+            transform: scale(1.15) rotate(1deg);
+            text-shadow: 0 0 15px rgba(160, 82, 45, 0.8);
+        }
+        
+        .english-text {
+            color: #654321;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .simplicity-symbol {
+            width: 120px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: natural 8s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .simplicity-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .simple-circle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(139, 69, 19, 0.6);
+            border-radius: 50%;
+            background: rgba(139, 69, 19, 0.1);
+        }
+        
+        .simple-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            background: rgba(139, 69, 19, 0.7);
+            border-radius: 50%;
+        }
+        
+        .simple-line {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 2px;
+            height: 80px;
+            background: rgba(139, 69, 19, 0.4);
+            border-radius: 1px;
+        }
+        
+        .simple-line:nth-child(3) {
+            transform: translate(-50%, -50%) rotate(60deg);
+        }
+        
+        .simple-line:nth-child(4) {
+            transform: translate(-50%, -50%) rotate(-60deg);
+        }
+        
+        @keyframes natural {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+                box-shadow: 0 0 20px rgba(139, 69, 19, 0.3);
+            }
+            50% { 
+                transform: scale(1.03);
+                opacity: 1.0;
+                box-shadow: 0 0 30px rgba(139, 69, 19, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #8b4513;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(139, 69, 19, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Abandon overlay - warm earth */
+        #abandonModal {
+            background: rgba(101, 67, 33, 0.9) !important;
+        }
+        
+        /* Simplicity overlay - light earth */
+        #simplicityModal {
+            background: rgba(139, 69, 19, 0.9) !important;
+        }
+        
+        /* Authenticity overlay - rich earth */
+        #authenticityModal {
+            background: rgba(160, 82, 45, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">絕</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 4s; font-size: 40px;">聖</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 8s; font-size: 32px;">棄</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 12s; font-size: 38px;">智</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 16s; font-size: 36px;">素</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 20s; font-size: 42px;">樸</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 3s; font-size: 30px;">私</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 7s; font-size: 45px;">欲</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">樸</div>
+        <div class="chapter-header" onclick="openAbandonTeaching()">第十九章 · RETURN TO SIMPLICITY</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">絕</span><span class="chinese-char">聖</span><span class="chinese-char">棄</span><span class="chinese-char">智</span><span class="chinese-char">民</span><span class="chinese-char">利</span><span class="chinese-char">百</span><span class="chinese-char">倍</span><span class="chinese-char">絕</span><span class="chinese-char">仁</span><span class="chinese-char">棄</span><span class="chinese-char">義</span><span class="chinese-char">民</span><span class="chinese-char">復</span><span class="chinese-char">孝</span><span class="chinese-char">慈</span><br>
+            <span class="chinese-char">絕</span><span class="chinese-char">巧</span><span class="chinese-char">棄</span><span class="chinese-char">利</span><span class="chinese-char">盜</span><span class="chinese-char">賊</span><span class="chinese-char">無</span><span class="chinese-char">有</span><span class="chinese-char">此</span><span class="chinese-char">三</span><span class="chinese-char">者</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">文</span><span class="chinese-char">不</span><span class="chinese-char">足</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">令</span><span class="chinese-char">有</span><span class="chinese-char">所</span><span class="chinese-char">屬</span><span class="chinese-char">見</span><span class="chinese-char">素</span><span class="chinese-char">抱</span><span class="chinese-char">樸</span><span class="chinese-char">少</span><span class="chinese-char">私</span><span class="chinese-char">寡</span><span class="chinese-char">欲</span>
+        </div>
+        
+        <div class="simplicity-symbol" onclick="openSimplicityMeditation()">
+            <div class="simple-line"></div>
+            <div class="simple-line"></div>
+            <div class="simple-line"></div>
+            <div class="simple-circle"></div>
+            <div class="simple-dot"></div>
+        </div>
+        
+        <div class="english-text">
+            Eliminate sainthood, abandon wisdom<br>
+            And the people will benefit a hundredfold<br>
+            Eliminate benevolence, abandon righteousness<br>
+            And the people will return to filial piety and compassion<br>
+            <br>
+            Eliminate cleverness, abandon profit<br>
+            And thieves and robbers will disappear<br>
+            <br>
+            These three teachings are insufficient as doctrine<br>
+            Therefore let people hold to something reliable<br>
+            Manifest plainness<br>
+            Embrace simplicity<br>
+            Reduce selfishness<br>
+            Have few desires
+        </div>
+        
+        <div class="inscription-info" onclick="openAuthenticityTeaching()">
+            道德經第十九章<br>
+            The Beauty of the Uncarved Block
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 樸 to begin the revelation</div>
+    </div>
+
+    <!-- Abandon Teaching Modal -->
+    <div class="modal-overlay abandon-modal" id="abandonModal">
+        <!-- Abandon particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">棄</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">捨</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">放</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">離</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">脫</div>
+        
+        <button class="close-btn" onclick="closeModal('abandonModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Abandoning</div>
+        
+        <div class="modal-text">
+            <p><strong>Beyond Artificial Virtue:</strong> "Eliminate sainthood, abandon wisdom" doesn't mean becoming ignorant, but rather abandoning the artificial pursuit of being seen as holy or wise. True virtue flows naturally without self-consciousness or display.</p>
+            
+            <p><strong>Institutional vs Natural Morality:</strong> When formal systems of "benevolence" and "righteousness" become rigid institutions, they can actually suppress the natural compassion and family bonds that arise spontaneously from human connection.</p>
+            
+            <p><strong>The Problem with Cleverness:</strong> Excessive cleverness and profit-seeking create the conditions for theft and corruption. When society values cunning over honesty, it breeds dishonesty. Simplicity creates an environment where such behavior becomes unnecessary.</p>
+            
+            <p><strong>Three Abandonments:</strong> These three abandonments - of artificial wisdom, institutionalized morality, and profit-driven cleverness - clear the way for authentic human nature to express itself naturally and beneficially.</p>
+        </div>
+    </div>
+
+    <!-- Simplicity Meditation Modal -->
+    <div class="modal-overlay simplicity-modal" id="simplicityModal">
+        <!-- Simplicity particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">素</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">樸</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">真</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">純</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">樸</div>
+        
+        <button class="close-btn" onclick="closeModal('simplicityModal')">&times;</button>
+        <div class="modal-title">Meditation on the Uncarved Block</div>
+        
+        <div class="modal-text">
+            <p>The uncarved block (樸 pu) represents your original nature before conditioning, expectations, and social programming shaped your responses. It is not primitive ignorance, but rather the wisdom of wholeness.</p>
+            
+            <p>Practice returning to this simplicity: In conversations, notice when you're performing versus when you're simply being present. In decisions, distinguish between what you truly want versus what you think you should want.</p>
+            
+            <p>Cultivate "plainness" (素 su) - the beauty of being natural and unadorned. This means speaking truthfully without embellishment, acting from genuine motivation rather than image management, and allowing your authentic responses to emerge.</p>
+            
+            <p>The power of the uncarved block is its unlimited potential. Once carved into a specific shape, wood can only be that shape. In your original simplicity, you remain endlessly adaptable and responsive to life's changing needs.</p>
+        </div>
+    </div>
+
+    <!-- Authenticity Teaching Modal -->
+    <div class="modal-overlay authenticity-modal" id="authenticityModal">
+        <!-- Authenticity particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">私</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">欲</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">少</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">寡</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">足</div>
+        
+        <button class="close-btn" onclick="closeModal('authenticityModal')">&times;</button>
+        <div class="modal-title">Reducing Desires and Selfishness</div>
+        
+        <div class="modal-text">
+            <p><strong>Few Desires, Less Suffering:</strong> "Have few desires" doesn't mean becoming passionless, but rather distinguishing between authentic needs and manufactured wants. Most of our suffering comes from chasing desires that aren't truly our own.</p>
+            
+            <p><strong>The Nature of Selfishness:</strong> "Reduce selfishness" points to the way excessive self-concern creates separation and conflict. When you're less preoccupied with getting yours, you naturally become more available to serve the larger flow of life.</p>
+            
+            <p><strong>Natural Contentment:</strong> With fewer artificial desires, natural contentment emerges. You appreciate what is present rather than constantly striving for what is absent. This creates genuine wealth regardless of external circumstances.</p>
+            
+            <p><strong>Practical Simplicity:</strong> Start small - notice when you're buying things you don't need, speaking words to impress rather than communicate, or making choices based on how they appear rather than how they feel. Return to the authentic impulse.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - seasonal focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('morning', 'midday', 'evening', 'night');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation (strongest influence)
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Time of day variation
+            const hour = now.getHours();
+            if (hour >= 5 && hour < 11) body.classList.add('morning');
+            else if (hour >= 11 && hour < 17) body.classList.add('midday');
+            else if (hour >= 17 && hour < 21) body.classList.add('evening');
+            else body.classList.add('night');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openAbandonTeaching() {
+            document.getElementById('abandonModal').classList.add('active');
+        }
+        
+        function openSimplicityMeditation() {
+            document.getElementById('simplicityModal').classList.add('active');
+        }
+        
+        function openAuthenticityTeaching() {
+            document.getElementById('authenticityModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const simplicityChars = ['絕', '聖', '棄', '智', '素', '樸', '私', '欲', '民', '利', '仁', '義', '巧', '文', '少', '寡'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = simplicityChars[Math.floor(Math.random() * simplicityChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 19 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 19000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 3800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

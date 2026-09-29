@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第四十九章 | Tao Te Ching Chapter 49</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 49,
+        "title": "The Sage's Heart",
+        "chinese_title": "聖人常無心以百姓心為心",
+        "theme": "Universal Compassion",
+        "element": "Heart Mirror",
+        "season": "Selfless Service",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "049/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Unconditional Love",
+            "meditation_type": "Heart Practice", 
+            "symbolic_element": "Compassionate Mirror",
+            "color_harmony": "Rose Gold Spectrum",
+            "temporal_variations": "Compassion Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #8e4162 0%, #b85a82 20%, #e6b3c7 40%, #f4d4e2 60%, #fde8f1 80%, #ffffff 100%);
+            background-size: 300% 300%;
+            animation: compassion 20s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes compassion {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Compassion focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.selfless { filter: saturate(1.3) brightness(1.1); }
+        body.caring { filter: saturate(1.1) brightness(1.05); }
+        body.accepting { filter: saturate(0.9) brightness(1.0); }
+        body.loving { filter: saturate(1.5) brightness(1.15); }
+        
+        body.new-moon { filter: contrast(1.1) hue-rotate(-15deg); }
+        body.waxing { filter: contrast(1.05) hue-rotate(-5deg); }
+        body.full-moon { filter: contrast(0.95) hue-rotate(15deg); }
+        body.waning { filter: contrast(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(244, 212, 226, 0.6);
+            font-family: serif;
+            animation: heart-flow 22s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes heart-flow {
+            0% { 
+                transform: scale(0.9) rotate(0deg);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scale(1.3) rotate(180deg);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.9) rotate(360deg);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(142, 65, 98, 0.85);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(244, 212, 226, 0.4);
+            border: 2px solid rgba(244, 212, 226, 0.5);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #f4d4e2;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(244, 212, 226, 0.8);
+            animation: heart-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(244, 212, 226, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes heart-glow {
+            from { text-shadow: 0 0 25px rgba(244, 212, 226, 0.8); }
+            to { text-shadow: 0 0 35px rgba(244, 212, 226, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #f4d4e2;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(244, 212, 226, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(244, 212, 226, 1.0);
+        }
+        
+        .chinese-text {
+            color: #f4d4e2;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(142, 65, 98, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #fde8f1;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .heart-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: beating 6s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .heart-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .heart-mirror {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border: 3px solid rgba(244, 212, 226, 0.8);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(244, 212, 226, 0.3) 0%, rgba(142, 65, 98, 0.1) 100%);
+            animation: mirror-glow 8s ease-in-out infinite;
+        }
+        
+        .compassion-rays {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+        }
+        
+        .ray {
+            position: absolute;
+            background: rgba(244, 212, 226, 0.4);
+            border-radius: 2px;
+            animation: radiate 12s ease-in-out infinite;
+        }
+        
+        .ray-1 {
+            width: 40px;
+            height: 2px;
+            top: -1px;
+            left: -20px;
+            animation-delay: 0s;
+        }
+        
+        .ray-2 {
+            width: 40px;
+            height: 2px;
+            top: -1px;
+            left: -20px;
+            transform: rotate(45deg);
+            animation-delay: 1.5s;
+        }
+        
+        .ray-3 {
+            width: 40px;
+            height: 2px;
+            top: -1px;
+            left: -20px;
+            transform: rotate(90deg);
+            animation-delay: 3s;
+        }
+        
+        .ray-4 {
+            width: 40px;
+            height: 2px;
+            top: -1px;
+            left: -20px;
+            transform: rotate(135deg);
+            animation-delay: 4.5s;
+        }
+        
+        .selfless-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 12px;
+            height: 12px;
+            background: rgba(244, 212, 226, 0.9);
+            border-radius: 50%;
+            animation: pulse-love 4s ease-in-out infinite;
+        }
+        
+        @keyframes beating {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes mirror-glow {
+            0%, 100% { 
+                box-shadow: 0 0 20px rgba(244, 212, 226, 0.5);
+            }
+            50% { 
+                box-shadow: 0 0 40px rgba(244, 212, 226, 0.8);
+            }
+        }
+        
+        @keyframes radiate {
+            0%, 100% { 
+                opacity: 0.2;
+                transform: scale(1);
+            }
+            50% { 
+                opacity: 0.8;
+                transform: scale(1.5);
+            }
+        }
+        
+        @keyframes pulse-love {
+            0%, 100% { 
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: translate(-50%, -50%) scale(1.4);
+                opacity: 1.0;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #f4d4e2;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(244, 212, 226, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Selfless overlay - deep rose */
+        #selflessModal {
+            background: rgba(142, 65, 98, 0.9) !important;
+        }
+        
+        /* Mirror overlay - warm pink */
+        #mirrorModal {
+            background: rgba(184, 90, 130, 0.9) !important;
+        }
+        
+        /* Compassion overlay - soft rose */
+        #compassionModal {
+            background: rgba(230, 179, 199, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">聖</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 40px;">人</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 32px;">無</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 38px;">心</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 36px;">百</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 3s; font-size: 42px;">姓</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">善</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 13s; font-size: 45px;">信</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">心</div>
+        <div class="chapter-header" onclick="openSelflessTeaching()">第四十九章 · THE SAGE'S HEART</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">無</span><span class="chinese-char">常</span><span class="chinese-char">心</span><span class="chinese-char">以</span><span class="chinese-char">百</span><span class="chinese-char">姓</span><span class="chinese-char">心</span><span class="chinese-char">為</span><span class="chinese-char">心</span><br>
+            <span class="chinese-char">善</span><span class="chinese-char">者</span><span class="chinese-char">吾</span><span class="chinese-char">善</span><span class="chinese-char">之</span><span class="chinese-char">不</span><span class="chinese-char">善</span><span class="chinese-char">者</span><span class="chinese-char">吾</span><span class="chinese-char">亦</span><span class="chinese-char">善</span><span class="chinese-char">之</span><span class="chinese-char">德</span><span class="chinese-char">善</span><br>
+            <span class="chinese-char">信</span><span class="chinese-char">者</span><span class="chinese-char">吾</span><span class="chinese-char">信</span><span class="chinese-char">之</span><span class="chinese-char">不</span><span class="chinese-char">信</span><span class="chinese-char">者</span><span class="chinese-char">吾</span><span class="chinese-char">亦</span><span class="chinese-char">信</span><span class="chinese-char">之</span><span class="chinese-char">德</span><span class="chinese-char">信</span><br>
+            <span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">在</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">歙</span><span class="chinese-char">歙</span><span class="chinese-char">為</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">渾</span><span class="chinese-char">其</span><span class="chinese-char">心</span><span class="chinese-char">百</span><span class="chinese-char">姓</span><span class="chinese-char">皆</span><span class="chinese-char">注</span><span class="chinese-char">其</span><span class="chinese-char">耳</span><span class="chinese-char">目</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">皆</span><span class="chinese-char">孩</span><span class="chinese-char">之</span>
+        </div>
+        
+        <div class="heart-symbol" onclick="openMirrorMeditation()">
+            <div class="heart-mirror"></div>
+            <div class="compassion-rays">
+                <div class="ray ray-1"></div>
+                <div class="ray ray-2"></div>
+                <div class="ray ray-3"></div>
+                <div class="ray ray-4"></div>
+            </div>
+            <div class="selfless-center"></div>
+        </div>
+        
+        <div class="english-text">
+            The sage is guided not by his own heart<br>
+            But by the hearts of the people<br>
+            <br>
+            Those who are good I treat as good<br>
+            Those who are not good I also treat as good<br>
+            Thus goodness is attained<br>
+            <br>
+            Those who are truthful I trust<br>
+            Those who are not truthful I also trust<br>
+            Thus trust is attained<br>
+            <br>
+            The sage harmonizes with the world<br>
+            And lives in harmony with it<br>
+            For the world's sake, he makes his heart one<br>
+            All people focus their eyes and ears on him<br>
+            And he cares for them all like his children
+        </div>
+        
+        <div class="inscription-info" onclick="openCompassionTeaching()">
+            道德經第四十九章<br>
+            The Universal Heart
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 心 to begin the revelation</div>
+    </div>
+
+    <!-- Selfless Teaching Modal -->
+    <div class="modal-overlay" id="selflessModal">
+        <!-- Selfless particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">聖</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">無</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">心</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">百</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">姓</div>
+        
+        <button class="close-btn" onclick="closeModal('selflessModal')">&times;</button>
+        <div class="modal-title">The Sage Has No Fixed Heart</div>
+        
+        <div class="modal-text">
+            <p><strong>No Personal Agenda (常無心):</strong> The sage doesn't operate from personal preferences, fears, or desires. This isn't lack of feeling but freedom from the tyranny of self-centered emotion. Without a fixed personal agenda, the sage can respond appropriately to each unique situation rather than imposing predetermined solutions.</p>
+            
+            <p><strong>Taking the People's Heart (以百姓心為心):</strong> True leadership serves by understanding and responding to what people actually need rather than what the leader thinks they should need. The sage's heart becomes a mirror that reflects the genuine needs and aspirations of all beings.</p>
+            
+            <p><strong>Beyond Personal Preferences:</strong> When you have no fixed heart, you're not constantly filtering experience through "I like this" or "I don't like that." This creates space for genuine responsiveness rather than reactive behavior. You can care for what each situation requires without being driven by personal attachment.</p>
+            
+            <p><strong>The Paradox of Selflessness:</strong> By having no separate self to protect or promote, the sage becomes truly effective in serving others. Personal agenda creates resistance; selfless service flows naturally and accomplishes more with less effort.</p>
+        </div>
+    </div>
+
+    <!-- Mirror Meditation Modal -->
+    <div class="modal-overlay" id="mirrorModal">
+        <!-- Mirror particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">善</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">德</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">信</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">者</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">亦</div>
+        
+        <button class="close-btn" onclick="closeModal('mirrorModal')">&times;</button>
+        <div class="modal-title">Meditation on Unconditional Response</div>
+        
+        <div class="modal-text">
+            <p>Practice being like a clear mirror that reflects whatever appears without distortion, judgment, or selective attention. This is the foundation of unconditional love—responding to what's actually present rather than what you wish were present.</p>
+            
+            <p><strong>Treating Good and Not-Good as Good:</strong> This doesn't mean enabling harmful behavior but recognizing the essential goodness that exists even within confused or destructive actions. When you respond to people's highest potential rather than their current limitations, you help call forth their best qualities.</p>
+            
+            <p><strong>Trusting Trustworthy and Untrustworthy Alike:</strong> This means maintaining an open heart even when dealing with unreliable people. You can be wise about practical boundaries while still holding a space of fundamental trust in people's capacity for growth and change.</p>
+            
+            <p><strong>Creating Virtue Through Response:</strong> When you consistently respond with goodness and trust, you create conditions that encourage these qualities in others. Your unconditional positive regard becomes a transformative force that helps people live up to their highest potential.</p>
+            
+            <p>Practice this in small ways: respond to criticism with curiosity rather than defensiveness, meet anger with calm presence, address fear with patient reassurance. Notice how this affects both yourself and others.</p>
+        </div>
+    </div>
+
+    <!-- Compassion Teaching Modal -->
+    <div class="modal-overlay" id="compassionModal">
+        <!-- Compassion particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">渾</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">注</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">耳</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">目</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">孩</div>
+        
+        <button class="close-btn" onclick="closeModal('compassionModal')">&times;</button>
+        <div class="modal-title">Caring for All Like Children</div>
+        
+        <div class="modal-text">
+            <p><strong>Harmonizing with the World (歙歙):</strong> The sage moves through life gently, without force or urgency, creating harmony wherever they go. This isn't passivity but skillful engagement that brings out the best in every situation and relationship.</p>
+            
+            <p><strong>Making the Heart One (渾其心):</strong> This unified heart sees no fundamental separation between self and others. The sage's wellbeing is intimately connected with everyone's wellbeing. What serves the whole naturally serves the individual; what serves the individual genuinely serves the whole.</p>
+            
+            <p><strong>Drawing Everyone's Attention (注其耳目):</strong> People naturally gravitate toward those who embody unconditional love because such presence is rare and healing. The sage attracts attention not through self-promotion but through the magnetic quality of genuine care and wisdom.</p>
+            
+            <p><strong>Treating All as Children (皆孩之):</strong> This means caring for everyone with the protective tenderness you'd show to vulnerable children—not condescending to them, but recognizing their essential innocence and capacity for growth. Even difficult people are seen as children who need guidance rather than enemies to be defeated.</p>
+            
+            <p><strong>Living Universal Love:</strong> Begin practicing this consciousness by expanding your circle of care. Start with those close to you, then gradually include strangers, difficult people, and eventually all beings. Notice how this expansion of love enriches rather than depletes your life.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - compassion focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('selfless', 'caring', 'accepting', 'loving');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Compassion states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('selfless');
+            else if (hour >= 12 && hour < 18) body.classList.add('caring');
+            else if (hour >= 18 && hour < 23) body.classList.add('accepting');
+            else body.classList.add('loving');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSelflessTeaching() {
+            document.getElementById('selflessModal').classList.add('active');
+        }
+        
+        function openMirrorMeditation() {
+            document.getElementById('mirrorModal').classList.add('active');
+        }
+        
+        function openCompassionTeaching() {
+            document.getElementById('compassionModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const heartChars = ['聖', '人', '無', '心', '百', '姓', '善', '信', '常', '者', '吾', '德', '天', '下', '渾', '孩'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = heartChars[Math.floor(Math.random() * heartChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 22 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 22000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4400);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第五章 | Tao Te Ching Chapter 5</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 5,
+        "title": "Heaven and Earth Are Not Humane",
+        "chinese_title": "天地不仁以萬物為芻狗",
+        "theme": "Cosmic Impartiality",
+        "element": "The Great Bellows",
+        "season": "Equinox Balance",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "005/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Natural Impartiality",
+            "meditation_type": "Center Holding", 
+            "symbolic_element": "Bellows Breath",
+            "color_harmony": "Earth Amber Tones",
+            "temporal_variations": "All Cycles Balanced"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: radial-gradient(ellipse at center, #2a1810 0%, #1a0f08 70%, #000 100%);
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        /* Temporal color variations - Balanced across all cycles */
+        body.spring { background: radial-gradient(ellipse at center, #2a2210 0%, #1a1408 70%, #000 100%); }
+        body.summer { background: radial-gradient(ellipse at center, #3a2010 0%, #2a1208 70%, #000 100%); }
+        body.autumn { background: radial-gradient(ellipse at center, #2a1610 0%, #1a0c08 70%, #000 100%); }
+        body.winter { background: radial-gradient(ellipse at center, #1a1010 0%, #0a0608 70%, #000 100%); }
+        
+        body.new-moon { filter: brightness(0.9) sepia(10%); }
+        body.waxing { filter: brightness(0.95) sepia(5%); }
+        body.full-moon { filter: brightness(1.1) sepia(0%); }
+        body.waning { filter: brightness(1.0) sepia(8%); }
+        
+        body.week-start { filter: saturate(1.1); }
+        body.week-mid { filter: saturate(1.0); }
+        body.week-end { filter: saturate(0.9); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(200, 100, 50, 0.4);
+            font-family: serif;
+            animation: float 30s infinite linear;
+            pointer-events: none;
+        }
+        
+        @keyframes float {
+            0% { 
+                transform: translateX(-30px) translateY(10px) rotate(0deg);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: translateX(30px) translateY(-10px) rotate(180deg);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateX(-30px) translateY(10px) rotate(360deg);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(60, 30, 15, 0.8);
+            backdrop-filter: blur(15px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 
+                0 20px 40px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(200, 100, 50, 0.2);
+            border: 1px solid rgba(200, 100, 50, 0.3);
+            max-width: 600px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3em;
+            color: #c86432;
+            margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(200, 100, 50, 0.7);
+            cursor: pointer;
+            transition: all 0.5s ease;
+            animation: impartial-glow 8s ease-in-out infinite;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 35px rgba(200, 100, 50, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes impartial-glow {
+            0%, 100% { 
+                text-shadow: 0 0 20px rgba(200, 100, 50, 0.7);
+            }
+            50% { 
+                text-shadow: 0 0 30px rgba(200, 100, 50, 1.0), 0 0 50px rgba(200, 100, 50, 0.3);
+            }
+        }
+        
+        .chapter-header {
+            color: #c86432;
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(200, 100, 50, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(200, 100, 50, 0.8);
+        }
+        
+        .chinese-text {
+            color: #c86432;
+            font-size: 1.8em;
+            line-height: 1.8;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+            letter-spacing: 2px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ff9966;
+            transform: scale(1.1);
+            text-shadow: 0 0 15px rgba(255, 153, 102, 0.8);
+        }
+        
+        .english-text {
+            color: #d4b896;
+            font-size: 1.1em;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .bellows-symbol {
+            width: 90px;
+            height: 60px;
+            border: 3px solid rgba(200, 100, 50, 0.6);
+            border-radius: 15px;
+            position: relative;
+            margin: 20px auto;
+            animation: breathe 3s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .bellows-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .bellows-symbol::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: -8px;
+            width: 16px;
+            height: 16px;
+            transform: translateY(-50%);
+            border: 2px solid rgba(200, 100, 50, 0.6);
+            border-radius: 50%;
+            background: rgba(200, 100, 50, 0.2);
+        }
+        
+        .bellows-symbol::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            right: -8px;
+            width: 16px;
+            height: 16px;
+            transform: translateY(-50%);
+            border: 2px solid rgba(200, 100, 50, 0.6);
+            border-radius: 50%;
+            background: rgba(200, 100, 50, 0.2);
+        }
+        
+        @keyframes breathe {
+            0%, 100% { 
+                transform: scaleX(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scaleX(1.1);
+                opacity: 1.0;
+            }
+        }
+        
+        .inscription-info {
+            color: #888;
+            font-size: 0.8em;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #c86432;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(200, 100, 50, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Impartiality overlay - deep brown */
+        #impartialityModal {
+            background: rgba(101, 67, 33, 0.9) !important;
+        }
+        
+        /* Bellows overlay - deep amber */
+        #bellowsModal {
+            background: rgba(133, 77, 14, 0.9) !important;
+        }
+        
+        /* Center overlay - deep earth */
+        #centerModal {
+            background: rgba(87, 46, 26, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.4em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">仁</div>
+    <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 4s; font-size: 40px;">芻</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 8s; font-size: 32px;">狗</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 12s; font-size: 38px;">橐</div>
+    <div class="mystical-particle" style="top: 30%; left: 90%; animation-delay: 16s; font-size: 36px;">籥</div>
+    <div class="mystical-particle" style="top: 60%; left: 10%; animation-delay: 20s; font-size: 42px;">虛</div>
+    <div class="mystical-particle" style="top: 10%; left: 50%; animation-delay: 24s; font-size: 30px;">動</div>
+    <div class="mystical-particle" style="top: 90%; left: 60%; animation-delay: 28s; font-size: 45px;">中</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">平</div>
+        <div class="chapter-header" onclick="openImpartialityTeaching()">第五章 · IMPARTIALITY</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">天</span><span class="chinese-char">地</span><span class="chinese-char">不</span><span class="chinese-char">仁</span><span class="chinese-char">以</span><span class="chinese-char">萬</span><span class="chinese-char">物</span><span class="chinese-char">為</span><span class="chinese-char">芻</span><span class="chinese-char">狗</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">不</span><span class="chinese-char">仁</span><span class="chinese-char">以</span><span class="chinese-char">百</span><span class="chinese-char">姓</span><span class="chinese-char">為</span><span class="chinese-char">芻</span><span class="chinese-char">狗</span><br>
+            <span class="chinese-char">天</span><span class="chinese-char">地</span><span class="chinese-char">之</span><span class="chinese-char">間</span><span class="chinese-char">其</span><span class="chinese-char">猶</span><span class="chinese-char">橐</span><span class="chinese-char">籥</span><span class="chinese-char">乎</span><span class="chinese-char">虛</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">屈</span><span class="chinese-char">動</span><span class="chinese-char">而</span><span class="chinese-char">愈</span><span class="chinese-char">出</span><br>
+            <span class="chinese-char">多</span><span class="chinese-char">言</span><span class="chinese-char">數</span><span class="chinese-char">窮</span><span class="chinese-char">不</span><span class="chinese-char">如</span><span class="chinese-char">守</span><span class="chinese-char">中</span>
+        </div>
+        
+        <div class="bellows-symbol" onclick="openBellowsMeditation()"></div>
+        
+        <div class="english-text">
+            Heaven and Earth are not humane<br>
+            They treat all things as straw dogs<br>
+            The sage is not humane<br>
+            He treats all people as straw dogs<br>
+            The space between Heaven and Earth is like a bellows<br>
+            Empty yet never exhausted<br>
+            The more it moves, the more comes out<br>
+            Much talk leads to exhaustion<br>
+            Better to guard the center
+        </div>
+        
+        <div class="inscription-info" onclick="openCenterTeaching()">
+            道德經第五章<br>
+            The Impartial Way of Nature
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 平 to begin the revelation</div>
+    </div>
+
+    <!-- Impartiality Teaching Modal -->
+    <div class="modal-overlay impartiality-modal" id="impartialityModal">
+        <!-- Balance particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">公</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">正</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">無</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">私</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">平</div>
+        
+        <button class="close-btn" onclick="closeModal('impartialityModal')">&times;</button>
+        <div class="modal-title">Cosmic Impartiality</div>
+        
+        <div class="modal-text">
+            <p><strong>Beyond Human Sentiment:</strong> Nature operates without favoritism or emotion. The sun shines on saint and sinner alike. Rain falls on the just and unjust. This is not coldness, but perfect justice.</p>
+            
+            <p><strong>Straw Dogs:</strong> In ancient rituals, straw dogs were honored during ceremonies, then discarded afterward. Nature treats all phenomena this way - precious during their time, released without attachment when their time passes.</p>
+            
+            <p><strong>The Sage's Impartiality:</strong> True spiritual leadership requires rising above personal preferences and emotional reactions. The sage serves the whole, not just those they personally favor or understand.</p>
+            
+            <p><strong>Perfect Equality:</strong> In the deepest sense, all beings share the same essential nature. Recognition of this equality naturally leads to treating all with the same fundamental respect, regardless of surface differences.</p>
+        </div>
+    </div>
+
+    <!-- Bellows Meditation Modal -->
+    <div class="modal-overlay bellows-modal" id="bellowsModal">
+        <!-- Breath particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">息</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">氣</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">呼</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">吸</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">流</div>
+        
+        <button class="close-btn" onclick="closeModal('bellowsModal')">&times;</button>
+        <div class="modal-title">Meditation on the Great Bellows</div>
+        
+        <div class="modal-text">
+            <p>Breathe naturally and notice how the space between inhalation and exhalation is like the bellows between heaven and earth - empty yet endlessly generative.</p>
+            
+            <p>Observe how your breath operates without your conscious control, giving life continuously without ever being depleted. This is the inexhaustible nature of the Tao.</p>
+            
+            <p>Feel the vast space around you, full of potential energy. Like the cosmic bellows, this space appears empty but generates all movement, all life, all manifestation.</p>
+            
+            <p>Rest in this spacious awareness. From this emptiness, appropriate words and actions arise naturally, without force or planning. This is the way of effortless response.</p>
+        </div>
+    </div>
+
+    <!-- Center Teaching Modal -->
+    <div class="modal-overlay center-modal" id="centerModal">
+        <!-- Stillness particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">中</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">心</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">定</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">靜</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">守</div>
+        
+        <button class="close-btn" onclick="closeModal('centerModal')">&times;</button>
+        <div class="modal-title">Guarding the Center</div>
+        
+        <div class="modal-text">
+            <p><strong>The Wisdom of Few Words:</strong> Excessive speaking depletes our energy and often leads to confusion or conflict. The sage speaks only when words can truly serve, remaining silent when silence serves better.</p>
+            
+            <p><strong>Finding Your Center:</strong> The center is not a physical location but a state of balanced awareness - equidistant from all extremes, responsive to all directions, attached to none.</p>
+            
+            <p><strong>The Power of Stillness:</strong> From the center, we can perceive clearly and respond appropriately. When we lose our center through emotional reactivity or mental agitation, our responses become distorted.</p>
+            
+            <p><strong>Dynamic Balance:</strong> Guarding the center doesn't mean becoming passive. Like a skilled dancer or martial artist, we maintain our center while moving fluidly through life's challenges.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 250 + Math.random() * 150);
+            });
+        }
+        
+        // Balanced temporal color system - all cycles equal
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            body.classList.remove('week-start', 'week-mid', 'week-end');
+            
+            // Seasonal variation (equal influence)
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Lunar phase (equal influence)
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+            
+            // Weekly cycle (equal influence)
+            const dayOfWeek = now.getDay();
+            if (dayOfWeek <= 1) body.classList.add('week-start');
+            else if (dayOfWeek <= 5) body.classList.add('week-mid');
+            else body.classList.add('week-end');
+        }
+        
+        // Modal functions
+        function openImpartialityTeaching() {
+            document.getElementById('impartialityModal').classList.add('active');
+        }
+        
+        function openBellowsMeditation() {
+            document.getElementById('bellowsModal').classList.add('active');
+        }
+        
+        function openCenterTeaching() {
+            document.getElementById('centerModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const impartialChars = ['仁', '芻', '狗', '橐', '籥', '虛', '動', '中', '間', '平', '等', '無', '公', '正', '天', '地'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = impartialChars[Math.floor(Math.random() * impartialChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 30 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 30000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5000);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

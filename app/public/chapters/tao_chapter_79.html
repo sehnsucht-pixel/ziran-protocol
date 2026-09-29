@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第七十九章 | Tao Te Ching Chapter 79</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 79,
+        "title": "Reconciling Resentment",
+        "chinese_title": "和大怨必有餘怨",
+        "theme": "Remaining Resentment",
+        "element": "Contract of Virtue",
+        "season": "Harmonious Resolution",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "079/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Conflict Resolution",
+            "meditation_type": "Forgiveness Practice",
+            "symbolic_element": "Left Contract",
+            "color_harmony": "Reconciliation Purples",
+            "temporal_variations": "Harmony States"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #4a148c 0%, #7b1fa2 25%, #9c27b0 50%, #ba68c8 75%, #f3e5f5 100%);
+            background-size: 300% 300%;
+            animation: reconciliation 24s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes reconciliation {
+            0%, 100% { background-position: 0% 50%; }
+            25% { background-position: 25% 25%; }
+            50% { background-position: 100% 50%; }
+            75% { background-position: 75% 75%; }
+        }
+        
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.resentment { filter: saturate(0.8) contrast(1.15); }
+        body.forgiveness { filter: saturate(1.2) contrast(0.95); }
+        body.virtue { filter: saturate(1.1) contrast(1.0); }
+        body.harmony { filter: saturate(1.3) contrast(1.05); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(243, 229, 245, 0.8);
+            font-family: serif;
+            animation: harmony-flow 20s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes harmony-flow {
+            0% { transform: rotate(0deg) scale(0.9); opacity: 0.6; }
+            50% { transform: rotate(180deg) scale(1.1); opacity: 0.9; }
+            100% { transform: rotate(360deg) scale(0.9); opacity: 0.6; }
+        }
+        
+        .container {
+            background: rgba(74, 20, 140, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(243, 229, 245, 0.3);
+            border: 2px solid rgba(186, 104, 200, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #f3e5f5;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(243, 229, 245, 0.9);
+            animation: contract-glow 16s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(243, 229, 245, 1.0);
+        }
+        
+        .dao-symbol.activated { cursor: default; }
+        
+        @keyframes contract-glow {
+            from { text-shadow: 0 0 25px rgba(243, 229, 245, 0.9); }
+            to { text-shadow: 0 0 40px rgba(186, 104, 200, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #f3e5f5;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(243, 229, 245, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(243, 229, 245, 1.0);
+        }
+        
+        .chinese-text {
+            color: #f3e5f5;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(74, 20, 140, 0.8);
+            letter-spacing: 2px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #ce93d8;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+        }
+        
+        .contract-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: virtue-contract 16s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .contract-symbol:hover { transform: scale(1.05); }
+        
+        .left-contract {
+            position: absolute;
+            top: 30px;
+            left: 20px;
+            width: 40px;
+            height: 60px;
+            border: 3px solid rgba(243, 229, 245, 0.8);
+            border-radius: 8px;
+            background: rgba(186, 104, 200, 0.2);
+            animation: virtue-hold 10s ease-in-out infinite;
+        }
+        
+        .right-burden {
+            position: absolute;
+            top: 30px;
+            right: 20px;
+            width: 40px;
+            height: 60px;
+            border: 2px solid rgba(156, 39, 176, 0.6);
+            border-radius: 8px;
+            background: rgba(74, 20, 140, 0.3);
+            animation: blame-release 8s ease-in-out infinite;
+        }
+        
+        .balance-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            border: 2px solid rgba(243, 229, 245, 0.9);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(243, 229, 245, 0.3) 0%, transparent 70%);
+            animation: harmony-pulse 12s ease-in-out infinite;
+        }
+        
+        .heaven-connection {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 20px;
+            height: 20px;
+            background: rgba(243, 229, 245, 0.8);
+            border-radius: 50%;
+            animation: divine-favor 14s ease-in-out infinite;
+        }
+        
+        @keyframes virtue-contract {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.02); opacity: 1.0; }
+        }
+        
+        @keyframes virtue-hold {
+            0%, 100% { 
+                opacity: 0.8;
+                transform: scale(1);
+                box-shadow: 0 0 10px rgba(186, 104, 200, 0.5);
+            }
+            50% { 
+                opacity: 1.0;
+                transform: scale(1.05);
+                box-shadow: 0 0 20px rgba(186, 104, 200, 0.8);
+            }
+        }
+        
+        @keyframes blame-release {
+            0%, 100% { opacity: 0.4; transform: scale(1); }
+            50% { opacity: 0.2; transform: scale(0.95); }
+        }
+        
+        @keyframes harmony-pulse {
+            0%, 100% { 
+                transform: translate(-50%, -50%) scale(1);
+                box-shadow: 0 0 15px rgba(243, 229, 245, 0.6);
+            }
+            50% { 
+                transform: translate(-50%, -50%) scale(1.1);
+                box-shadow: 0 0 25px rgba(243, 229, 245, 0.9);
+            }
+        }
+        
+        @keyframes divine-favor {
+            0%, 100% { 
+                transform: translateX(-50%) scale(1);
+                box-shadow: 0 0 12px rgba(243, 229, 245, 0.7);
+            }
+            50% { 
+                transform: translateX(-50%) scale(1.2);
+                box-shadow: 0 0 20px rgba(243, 229, 245, 1.0);
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #f3e5f5;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(243, 229, 245, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden { opacity: 0; }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        #resentmentModal { background: rgba(74, 20, 140, 0.9) !important; }
+        #contractModal { background: rgba(123, 31, 162, 0.9) !important; }
+        #heavenModal { background: rgba(156, 39, 176, 0.9) !important; }
+        
+        .modal-overlay.active { display: flex; }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text p { margin-bottom: 20px; }
+        
+        @media (max-width: 768px) {
+            .container { padding: 20px; margin: 10px; }
+            .chinese-text { font-size: 1.3em; }
+            .modal-text { margin: 0 20px 40px 20px; }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">和</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 40px;">大</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 32px;">怨</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 38px;">必</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 36px;">德</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 3s; font-size: 42px;">左</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">契</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 13s; font-size: 45px;">善</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">和</div>
+        <div class="chapter-header" onclick="openResentmentTeaching()">第七十九章 · RECONCILING RESENTMENT</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">和</span><span class="chinese-char">大</span><span class="chinese-char">怨</span><span class="chinese-char">必</span><span class="chinese-char">有</span><span class="chinese-char">餘</span><span class="chinese-char">怨</span><span class="chinese-char">安</span><span class="chinese-char">可</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">善</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">執</span><span class="chinese-char">左</span><span class="chinese-char">契</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">責</span><span class="chinese-char">於</span><span class="chinese-char">人</span><br>
+            <span class="chinese-char">有</span><span class="chinese-char">德</span><span class="chinese-char">司</span><span class="chinese-char">契</span><span class="chinese-char">無</span><span class="chinese-char">德</span><span class="chinese-char">司</span><span class="chinese-char">徹</span><br>
+            <span class="chinese-char">天</span><span class="chinese-char">道</span><span class="chinese-char">無</span><span class="chinese-char">親</span><span class="chinese-char">常</span><span class="chinese-char">與</span><span class="chinese-char">善</span><span class="chinese-char">人</span>
+        </div>
+        
+        <div class="contract-symbol" onclick="openContractMeditation()">
+            <div class="left-contract"></div>
+            <div class="right-burden"></div>
+            <div class="balance-center"></div>
+            <div class="heaven-connection"></div>
+        </div>
+        
+        <div class="english-text">
+            When a great resentment is reconciled<br>
+            Some resentment must remain<br>
+            How can this be considered good?<br>
+            <br>
+            Therefore the sage keeps his half of the contract<br>
+            But does not exact his due from others<br>
+            <br>
+            A man of virtue keeps the contract<br>
+            A man without virtue is concerned with exacting his due<br>
+            <br>
+            Heaven's Way is to show no favoritism<br>
+            It is always on the side of the good man
+        </div>
+        
+        <div class="inscription-info" onclick="openHeavenTeaching()">
+            道德經第七十九章<br>
+            The Contract of Virtue
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 和 to begin the revelation</div>
+    </div>
+
+    <div class="modal-overlay" id="resentmentModal">
+        <button class="close-btn" onclick="closeModal('resentmentModal')">&times;</button>
+        <div class="modal-title">The Reality of Remaining Resentment</div>
+        
+        <div class="modal-text">
+            <p><strong>When Great Resentment Is Reconciled:</strong> Even when major conflicts are resolved, when peace treaties are signed, when apologies are made—something always remains. Perfect harmony is a fantasy.</p>
+            
+            <p><strong>Some Resentment Must Remain:</strong> This isn't pessimism but realism. The wound may heal but the scar remains. The offense may be forgiven but not forgotten. Complete erasure of hurt is impossible.</p>
+            
+            <p><strong>How Can This Be Good?:</strong> This seems paradoxical—how can residual resentment be acceptable? Because the alternative is worse: either endless conflict or the pretense of perfect resolution that denies reality.</p>
+            
+            <p><strong>The Wisdom:</strong> Accept that reconciliation is imperfect. Don't demand that the other person (or yourself) completely forget or fully heal. Some residue is normal and doesn't prevent moving forward. Expecting total resolution creates new resentment.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="contractModal">
+        <button class="close-btn" onclick="closeModal('contractModal')">&times;</button>
+        <div class="modal-title">Meditation on the Left Contract</div>
+        
+        <div class="modal-text">
+            <p><strong>Keeps His Half of the Contract:</strong> In ancient China, contracts were written on bamboo strips and split—each party kept one half. The sage keeps his part but doesn't demand the other fulfill theirs.</p>
+            
+            <p><strong>Does Not Exact His Due:</strong> This is radical. You fulfill your obligations but don't enforce others' obligations to you. You keep your promises but don't hold others to theirs. You give without demanding return.</p>
+            
+            <p><strong>A Man of Virtue Keeps the Contract:</strong> The person aligned with Tao focuses on their own integrity, not others' debts. They're concerned with what they owe, not what's owed them.</p>
+            
+            <p><strong>Without Virtue Is Concerned With Exacting:</strong> The person without Tao constantly tallies debts, demands reciprocity, insists on fairness, and keeps score. This creates endless conflict.</p>
+            
+            <p><strong>The Practice:</strong> Next time someone owes you—money, apology, acknowledgment, reciprocation—notice the urge to exact payment. What if you just... let it go? Keep your integrity but release their debt. This is freedom.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="heavenModal">
+        <button class="close-btn" onclick="closeModal('heavenModal')">&times;</button>
+        <div class="modal-title">Heaven's Impartial Favor</div>
+        
+        <div class="modal-text">
+            <p><strong>Heaven's Way Shows No Favoritism:</strong> The Tao doesn't play favorites based on birth, status, or identity. It's completely impartial—rain falls on both just and unjust.</p>
+            
+            <p><strong>Always On the Side of the Good Man:</strong> This seems to contradict impartiality, but it doesn't. Heaven favors "goodness" not as moral judgment but as alignment with natural law. Water flows downhill—this isn't favoritism, just physics.</p>
+            
+            <p><strong>What Is "Good"?:</strong> In Taoist terms, "good" means aligned with the Tao—soft, flexible, non-grasping, humble, yielding. Heaven naturally supports this because it IS this. You're not earning favor but flowing with the current.</p>
+            
+            <p><strong>The Automatic Advantage:</strong> When you keep your contract without demanding others keep theirs, you're like water—you flow to the lowest place and eventually fill everything. Heaven doesn't need to help you; you've already aligned with how things work.</p>
+            
+            <p><strong>Practical Application:</strong> Stop trying to force others to fulfill obligations. Stop demanding fairness. Stop keeping score. Just do your part with integrity and let heaven handle the rest. This isn't naive—it's strategic alignment with reality's deepest patterns.</p>
+            
+            <p><strong>The Paradox:</strong> By not demanding what's owed to you, you gain more than demanding ever could. By forgiving remaining resentment, you free yourself. By holding the left contract without the right, you become complete.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        function beginRevelation() {
+            if (revealed) return;
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('resentment', 'forgiveness', 'virtue', 'harmony');
+            
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('resentment');
+            else if (hour >= 12 && hour < 18) body.classList.add('forgiveness');
+            else if (hour >= 18 && hour < 23) body.classList.add('virtue');
+            else body.classList.add('harmony');
+        }
+        
+        function openResentmentTeaching() {
+            document.getElementById('resentmentModal').classList.add('active');
+        }
+        
+        function openContractMeditation() {
+            document.getElementById('contractModal').classList.add('active');
+        }
+        
+        function openHeavenTeaching() {
+            document.getElementById('heavenModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        const contractChars = ['和', '大', '怨', '必', '德', '左', '契', '善', '聖', '執', '責', '司', '徹', '天', '道', '人'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = contractChars[Math.floor(Math.random() * contractChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 20 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 20000);
+        }
+        
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4000);
+        });
+        
+        setInterval(updateTemporalColors, 60 * 60 * 1000);
+    </script>
+</body>
+</html>

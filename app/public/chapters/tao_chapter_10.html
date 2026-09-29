@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第十章 | Tao Te Ching Chapter 10</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 10,
+        "title": "Embracing the One",
+        "chinese_title": "載營魄抱一能無離乎專氣致柔能嬰兒乎",
+        "theme": "Mystical Unity",
+        "element": "Unity Circle",
+        "season": "Eternal Harmony",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "010/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Mysterious Virtue",
+            "meditation_type": "Unity Contemplation", 
+            "symbolic_element": "Sacred Mandala",
+            "color_harmony": "Prismatic Unity Spectrum",
+            "temporal_variations": "Harmony Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: conic-gradient(from 0deg at 50% 50%, #1a1a3a 0deg, #3a1a5a 72deg, #5a1a3a 144deg, #3a3a1a 216deg, #1a5a3a 288deg, #1a1a3a 360deg);
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        /* Temporal color variations - Harmony focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.2); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.unity { filter: saturate(1.2) contrast(1.1); }
+        body.harmony { filter: saturate(1.0) contrast(1.0); }
+        body.balance { filter: saturate(0.9) contrast(0.95); }
+        body.discord { filter: saturate(0.8) contrast(1.1); }
+        
+        body.new-moon { filter: brightness(0.85); }
+        body.waxing { filter: brightness(0.95); }
+        body.full-moon { filter: brightness(1.15); }
+        body.waning { filter: brightness(1.05); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.4);
+            font-family: serif;
+            animation: unite 18s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes unite {
+            0% { 
+                transform: rotate(0deg) translateX(100px) rotate(0deg);
+                opacity: 0.2;
+            }
+            50% { 
+                transform: rotate(180deg) translateX(100px) rotate(-180deg);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: rotate(360deg) translateX(100px) rotate(-360deg);
+                opacity: 0.2;
+            }
+        }
+        
+        .container {
+            background: rgba(60, 40, 80, 0.85);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ffffff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(255, 255, 255, 0.7);
+            animation: unity-glow 10s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(255, 255, 255, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes unity-glow {
+            from { text-shadow: 0 0 25px rgba(255, 255, 255, 0.7); }
+            to { text-shadow: 0 0 35px rgba(255, 255, 255, 1.0), 0 0 50px rgba(255, 255, 255, 0.3); }
+        }
+        
+        .chapter-header {
+            color: #ffffff;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+        }
+        
+        .chinese-text {
+            color: #ffffff;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffccff;
+            transform: scale(1.15) rotate(2deg);
+            text-shadow: 0 0 20px rgba(255, 204, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #e6e6ff;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .unity-symbol {
+            width: 100px;
+            height: 100px;
+            position: relative;
+            margin: 25px auto;
+            animation: unity-harmony 10s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .unity-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .unity-circle {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 3px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+        }
+        
+        .unity-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 20px;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.6);
+        }
+        
+        .unity-points {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+        }
+        
+        .unity-point {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+        }
+        
+        .unity-point:nth-child(1) { top: 0; left: 50%; transform: translateX(-50%); }
+        .unity-point:nth-child(2) { top: 50%; right: 0; transform: translateY(-50%); }
+        .unity-point:nth-child(3) { bottom: 0; left: 50%; transform: translateX(-50%); }
+        .unity-point:nth-child(4) { top: 50%; left: 0; transform: translateY(-50%); }
+        
+        @keyframes unity-harmony {
+            0%, 100% { 
+                transform: rotate(0deg) scale(1);
+                opacity: 0.8;
+                box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+            }
+            50% { 
+                transform: rotate(180deg) scale(1.02);
+                opacity: 1.0;
+                box-shadow: 0 0 30px rgba(255, 255, 255, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ffffff;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Unity overlay - deep cosmic purple */
+        #unityModal {
+            background: rgba(75, 0, 130, 0.9) !important;
+        }
+        
+        /* Virtue overlay - deep indigo */
+        #virtueModal {
+            background: rgba(72, 61, 139, 0.9) !important;
+        }
+        
+        /* Innocence overlay - deep violet */
+        #innocenceModal {
+            background: rgba(106, 90, 205, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 20%; left: 25%; animation-delay: 0s; font-size: 40px;">載</div>
+    <div class="mystical-particle" style="top: 70%; left: 75%; animation-delay: 2s; font-size: 45px;">營</div>
+    <div class="mystical-particle" style="top: 40%; left: 80%; animation-delay: 4s; font-size: 35px;">魄</div>
+    <div class="mystical-particle" style="top: 80%; left: 20%; animation-delay: 6s; font-size: 38px;">抱</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 8s; font-size: 36px;">一</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 10s; font-size: 42px;">氣</div>
+    <div class="mystical-particle" style="top: 10%; left: 60%; animation-delay: 12s; font-size: 30px;">柔</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 14s; font-size: 45px;">德</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">一</div>
+        <div class="chapter-header" onclick="openUnityTeaching()">第十章 · UNITY</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">載</span><span class="chinese-char">營</span><span class="chinese-char">魄</span><span class="chinese-char">抱</span><span class="chinese-char">一</span><span class="chinese-char">能</span><span class="chinese-char">無</span><span class="chinese-char">離</span><span class="chinese-char">乎</span><span class="chinese-char">專</span><span class="chinese-char">氣</span><span class="chinese-char">致</span><span class="chinese-char">柔</span><span class="chinese-char">能</span><span class="chinese-char">嬰</span><span class="chinese-char">兒</span><span class="chinese-char">乎</span><br>
+            <span class="chinese-char">滌</span><span class="chinese-char">除</span><span class="chinese-char">玄</span><span class="chinese-char">覽</span><span class="chinese-char">能</span><span class="chinese-char">無</span><span class="chinese-char">疵</span><span class="chinese-char">乎</span><span class="chinese-char">愛</span><span class="chinese-char">國</span><span class="chinese-char">治</span><span class="chinese-char">民</span><span class="chinese-char">能</span><span class="chinese-char">無</span><span class="chinese-char">知</span><span class="chinese-char">乎</span><br>
+            <span class="chinese-char">天</span><span class="chinese-char">門</span><span class="chinese-char">開</span><span class="chinese-char">闔</span><span class="chinese-char">能</span><span class="chinese-char">為</span><span class="chinese-char">雌</span><span class="chinese-char">乎</span><span class="chinese-char">明</span><span class="chinese-char">白</span><span class="chinese-char">四</span><span class="chinese-char">達</span><span class="chinese-char">能</span><span class="chinese-char">無</span><span class="chinese-char">為</span><span class="chinese-char">乎</span><br>
+            <span class="chinese-char">生</span><span class="chinese-char">之</span><span class="chinese-char">畜</span><span class="chinese-char">之</span><span class="chinese-char">生</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">有</span><span class="chinese-char">為</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">恃</span><span class="chinese-char">長</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">宰</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">玄</span><span class="chinese-char">德</span>
+        </div>
+        
+        <div class="unity-symbol" onclick="openVirtueMeditation()">
+            <div class="unity-circle"></div>
+            <div class="unity-center"></div>
+            <div class="unity-points">
+                <div class="unity-point"></div>
+                <div class="unity-point"></div>
+                <div class="unity-point"></div>
+                <div class="unity-point"></div>
+            </div>
+        </div>
+        
+        <div class="english-text">
+            Carrying the corporeal soul and embracing the One<br>
+            Can you remain undivided?<br>
+            Focusing your qi and achieving softness<br>
+            Can you be like an infant?<br>
+            Cleansing and purifying your profound vision<br>
+            Can you be without blemish?<br>
+            Loving the country and governing the people<br>
+            Can you be without knowledge?<br>
+            Opening and closing the gates of Heaven<br>
+            Can you play the feminine role?<br>
+            Understanding clearly in all four directions<br>
+            Can you be without action?<br>
+            Giving birth and nourishing<br>
+            Giving birth but not possessing<br>
+            Acting but not taking credit<br>
+            Leading but not controlling<br>
+            This is called the mysterious virtue
+        </div>
+        
+        <div class="inscription-info" onclick="openInnocenceTeaching()">
+            道德經第十章<br>
+            The Mysterious Virtue of Unity
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 一 to begin the revelation</div>
+    </div>
+
+    <!-- Unity Teaching Modal -->
+    <div class="modal-overlay unity-modal" id="unityModal">
+        <!-- Unity particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">合</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">整</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">統</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">歸</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">同</div>
+        
+        <button class="close-btn" onclick="closeModal('unityModal')">&times;</button>
+        <div class="modal-title">Embracing the One</div>
+        
+        <div class="modal-text">
+            <p><strong>Body-Soul Integration:</strong> "Carrying the corporeal soul and embracing the One" refers to the integration of physical and spiritual aspects of being. Can you live in your body while remaining connected to your deeper essence, undivided between material and spiritual concerns?</p>
+            
+            <p><strong>Unified Consciousness:</strong> The "One" represents the original unity before the world divided into opposites. This is the state of consciousness that sees through all appearances to the underlying interconnectedness of all things.</p>
+            
+            <p><strong>Beyond Duality:</strong> When you embrace the One, you transcend the constant division between self and other, good and bad, right and wrong. You operate from a place of wholeness that includes but transcends all opposites.</p>
+            
+            <p><strong>Integrated Living:</strong> True unity isn't about becoming passive or detached from life. It's about engaging fully while maintaining inner harmony - being completely present in each moment without losing your center.</p>
+        </div>
+    </div>
+
+    <!-- Virtue Meditation Modal -->
+    <div class="modal-overlay virtue-modal" id="virtueModal">
+        <!-- Virtue particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">玄</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">德</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">妙</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">深</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">密</div>
+        
+        <button class="close-btn" onclick="closeModal('virtueModal')">&times;</button>
+        <div class="modal-title">Meditation on Mysterious Virtue</div>
+        
+        <div class="modal-text">
+            <p>Mysterious virtue (玄德) is the power that comes from alignment with the Tao. It operates without forcing, achieves without striving, and influences without controlling. This is the deepest kind of effectiveness.</p>
+            
+            <p>Practice the three principles of mysterious virtue: give birth to projects and relationships without possessing them; act skillfully without taking credit; lead others without dominating them. Notice how this approach actually increases your influence.</p>
+            
+            <p>Cultivate the quality of pregnant emptiness - being so full of potential that you appear empty, so complete in yourself that you can serve others without depletion. This is the source of inexhaustible giving.</p>
+            
+            <p>Rest in the awareness that watches all the movements of life without being disturbed by them. This awareness is your true nature - always present, never born, never dying, the silent witness of all experience.</p>
+        </div>
+    </div>
+
+    <!-- Innocence Teaching Modal -->
+    <div class="modal-overlay innocence-modal" id="innocenceModal">
+        <!-- Innocence particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">嬰</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">兒</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">純</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">真</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">樸</div>
+        
+        <button class="close-btn" onclick="closeModal('innocenceModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Innocence</div>
+        
+        <div class="modal-text">
+            <p><strong>Infant-like Softness:</strong> Can you be as soft and flexible as a baby? Infants are incredibly resilient precisely because they don't resist. They bend without breaking, adapt without struggle. This softness is a form of strength.</p>
+            
+            <p><strong>Cleansing Perception:</strong> Can you see with fresh eyes, without the filters of prejudice and preconception? This requires constantly cleaning the lens of perception, letting go of old stories about how things "should" be.</p>
+            
+            <p><strong>Governing Without Force:</strong> True leadership serves the people rather than using them. Can you guide and influence without manipulation or coercion? This requires trusting in the natural intelligence of others.</p>
+            
+            <p><strong>Feminine Receptivity:</strong> The "gates of Heaven" open and close like breathing - sometimes active, sometimes receptive. Can you embrace both modes, knowing when to act and when to receive, when to give and when to allow?</p>
+            
+            <p><strong>Understanding Without Doing:</strong> The highest understanding comes from being, not from endless activity. Can you trust that clarity and wisdom arise naturally when the mind is still and receptive?</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - harmony focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('unity', 'harmony', 'balance', 'discord');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation (stronger influence for unity theme)
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Harmony states
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('unity');
+            else if (minute < 30) body.classList.add('harmony');
+            else if (minute < 45) body.classList.add('balance');
+            else body.classList.add('discord');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openUnityTeaching() {
+            document.getElementById('unityModal').classList.add('active');
+        }
+        
+        function openVirtueMeditation() {
+            document.getElementById('virtueModal').classList.add('active');
+        }
+        
+        function openInnocenceTeaching() {
+            document.getElementById('innocenceModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const unityChars = ['載', '營', '魄', '抱', '一', '氣', '柔', '德', '玄', '嬰', '兒', '雌', '明', '達', '生', '畜'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = unityChars[Math.floor(Math.random() * unityChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 18 + 's';
+            particle.style.fontSize = (Math.random() * 25 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 18000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 3000);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

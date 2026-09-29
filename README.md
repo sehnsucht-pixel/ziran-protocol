@@ -134,4 +134,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5d done: the auto-pause watcher.** Every keeper checks seven accounting rules each cycle (for example: no more TAO exists than was minted, every settled window minted exactly its reward, pool vaults hold their recorded reserves). A rule broken on two checks in a row makes that keeper signal a pause; the program pauses at 2/3 of keepers and never resumes on its own. `daemons/scripts/e2e-watcher.sh` proves the signal path.
 
-**51 passing overall** (about 16 minutes), including a check that the daemons' copies of the program interfaces match the build.
+**The 81 chapter pages and the token design** are in `app/public/`; all 81 pages are checked against `data/chapters.json` (10 were corrected).
+
+**52 passing overall** (about 16 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

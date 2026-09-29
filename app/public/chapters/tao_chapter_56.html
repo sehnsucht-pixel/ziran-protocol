@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第五十六章 | Tao Te Ching Chapter 56</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 56,
+        "title": "Those Who Know Do Not Speak",
+        "chinese_title": "知者不言言者不知",
+        "theme": "Profound Unity Beyond Words",
+        "element": "Sacred Silence",
+        "season": "Wordless Wisdom",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "056/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Silent Wisdom",
+            "meditation_type": "Unity Practice", 
+            "symbolic_element": "Sealed Silence",
+            "color_harmony": "Silver Greys",
+            "temporal_variations": "Silence Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2c3e50 0%, #34495e 25%, #7f8c8d 50%, #95a5a6 75%, #ecf0f1 100%);
+            background-size: 300% 300%;
+            animation: silent-wisdom 28s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes silent-wisdom {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Silence focused */
+        body.spring { filter: hue-rotate(15deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(30deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-15deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-30deg) brightness(0.9); }
+        
+        body.silence { filter: saturate(0.8) contrast(1.1); }
+        body.wordless { filter: saturate(0.6) contrast(1.05); }
+        body.unity { filter: saturate(1.0) contrast(0.95); }
+        body.profound { filter: saturate(1.2) contrast(0.9); }
+        
+        body.new-moon { filter: brightness(0.85) hue-rotate(-15deg); }
+        body.waxing { filter: brightness(0.95) hue-rotate(-8deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(15deg); }
+        body.waning { filter: brightness(1.0) hue-rotate(8deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(236, 240, 241, 0.7);
+            font-family: serif;
+            animation: wordless-float 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes wordless-float {
+            0% { 
+                transform: translateY(0px) scale(0.9);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: translateY(-20px) scale(1.1);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateY(0px) scale(0.9);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(44, 62, 80, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(236, 240, 241, 0.3);
+            border: 2px solid rgba(236, 240, 241, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ecf0f1;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(236, 240, 241, 0.9);
+            animation: silence-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(236, 240, 241, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes silence-glow {
+            from { text-shadow: 0 0 25px rgba(236, 240, 241, 0.9); }
+            to { text-shadow: 0 0 35px rgba(236, 240, 241, 1.2); }
+        }
+        
+        .chapter-header {
+            color: #ecf0f1;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(236, 240, 241, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(236, 240, 241, 1.0);
+        }
+        
+        .chinese-text {
+            color: #ecf0f1;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(44, 62, 80, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #bdc3c7;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .silence-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: profound-unity 16s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .silence-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .sealed-mouth {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            width: 80px;
+            height: 8px;
+            background: rgba(236, 240, 241, 0.6);
+            border-radius: 4px;
+            animation: seal-close 8s ease-in-out infinite;
+        }
+        
+        .closed-eyes {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .eye {
+            width: 15px;
+            height: 3px;
+            background: rgba(236, 240, 241, 0.7);
+            border-radius: 2px;
+            position: absolute;
+            animation: gentle-close 10s ease-in-out infinite;
+        }
+        
+        .eye:nth-child(1) { left: -20px; }
+        .eye:nth-child(2) { left: 5px; }
+        
+        .mysterious-unity {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            border: 2px solid rgba(236, 240, 241, 0.8);
+            border-radius: 50%;
+            background: rgba(236, 240, 241, 0.1);
+            animation: unity-glow 12s ease-in-out infinite;
+        }
+        
+        .dust-particles {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .dust {
+            width: 3px;
+            height: 3px;
+            background: rgba(236, 240, 241, 0.5);
+            border-radius: 50%;
+            position: absolute;
+            animation: settle-dust 14s ease-in-out infinite;
+        }
+        
+        .dust:nth-child(1) { left: -30px; animation-delay: 0s; }
+        .dust:nth-child(2) { left: -20px; animation-delay: 2s; }
+        .dust:nth-child(3) { left: -10px; animation-delay: 4s; }
+        .dust:nth-child(4) { left: 0px; animation-delay: 6s; }
+        .dust:nth-child(5) { left: 10px; animation-delay: 8s; }
+        .dust:nth-child(6) { left: 20px; animation-delay: 10s; }
+        .dust:nth-child(7) { left: 30px; animation-delay: 12s; }
+        
+        .transcendent-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 8px;
+            height: 8px;
+            background: rgba(236, 240, 241, 0.9);
+            border-radius: 50%;
+            animation: transcendent-pulse 6s ease-in-out infinite;
+        }
+        
+        @keyframes profound-unity {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes seal-close {
+            0%, 100% { 
+                opacity: 0.4;
+                width: 60px;
+            }
+            50% { 
+                opacity: 0.8;
+                width: 80px;
+            }
+        }
+        
+        @keyframes gentle-close {
+            0%, 100% { 
+                opacity: 0.5;
+                height: 2px;
+            }
+            50% { 
+                opacity: 0.8;
+                height: 4px;
+            }
+        }
+        
+        @keyframes unity-glow {
+            0%, 100% { 
+                box-shadow: 0 0 15px rgba(236, 240, 241, 0.4);
+            }
+            50% { 
+                box-shadow: 0 0 30px rgba(236, 240, 241, 0.7);
+            }
+        }
+        
+        @keyframes settle-dust {
+            0%, 100% { 
+                opacity: 0.3;
+                transform: translateY(0px);
+            }
+            50% { 
+                opacity: 0.7;
+                transform: translateY(-5px);
+            }
+        }
+        
+        @keyframes transcendent-pulse {
+            0%, 100% { 
+                box-shadow: 0 0 8px rgba(236, 240, 241, 0.5);
+                transform: translate(-50%, -50%) scale(1);
+            }
+            50% { 
+                box-shadow: 0 0 15px rgba(236, 240, 241, 0.8);
+                transform: translate(-50%, -50%) scale(1.2);
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ecf0f1;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(236, 240, 241, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Silent knowledge overlay - deep grey */
+        #silentKnowledgeModal {
+            background: rgba(44, 62, 80, 0.9) !important;
+        }
+        
+        /* Primal unity overlay - silver */
+        #primalUnityModal {
+            background: rgba(127, 140, 141, 0.9) !important;
+        }
+        
+        /* Mysterious virtue overlay - light grey */
+        #mysteriousVirtueModal {
+            background: rgba(149, 165, 166, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">知</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">言</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">塞</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">兌</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">門</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">同</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">塵</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">貴</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">言</div>
+        <div class="chapter-header" onclick="openSilentKnowledgeTeaching()">第五十六章 · THOSE WHO KNOW DO NOT SPEAK</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">知</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">言</span><span class="chinese-char">言</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">知</span><br>
+            <span class="chinese-char">塞</span><span class="chinese-char">其</span><span class="chinese-char">兌</span><span class="chinese-char">閉</span><span class="chinese-char">其</span><span class="chinese-char">門</span><span class="chinese-char">挫</span><span class="chinese-char">其</span><span class="chinese-char">銳</span><span class="chinese-char">解</span><span class="chinese-char">其</span><span class="chinese-char">紛</span><span class="chinese-char">和</span><span class="chinese-char">其</span><span class="chinese-char">光</span><span class="chinese-char">同</span><span class="chinese-char">其</span><span class="chinese-char">塵</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">玄</span><span class="chinese-char">同</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">得</span><span class="chinese-char">而</span><span class="chinese-char">親</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">得</span><span class="chinese-char">而</span><span class="chinese-char">疏</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">得</span><span class="chinese-char">而</span><span class="chinese-char">利</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">得</span><span class="chinese-char">而</span><span class="chinese-char">害</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">得</span><span class="chinese-char">而</span><span class="chinese-char">貴</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">得</span><span class="chinese-char">而</span><span class="chinese-char">賤</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">為</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">貴</span>
+        </div>
+        
+        <div class="silence-symbol" onclick="openPrimalUnityMeditation()">
+            <div class="sealed-mouth"></div>
+            <div class="closed-eyes">
+                <div class="eye"></div>
+                <div class="eye"></div>
+            </div>
+            <div class="mysterious-unity"></div>
+            <div class="transcendent-center"></div>
+            <div class="dust-particles">
+                <div class="dust"></div>
+                <div class="dust"></div>
+                <div class="dust"></div>
+                <div class="dust"></div>
+                <div class="dust"></div>
+                <div class="dust"></div>
+                <div class="dust"></div>
+            </div>
+        </div>
+        
+        <div class="english-text">
+            Those who know do not talk<br>
+            Those who talk do not know<br>
+            <br>
+            Block the openings<br>
+            Shut the doors<br>
+            Blunt the sharpness<br>
+            Untangle the knots<br>
+            Soften the glare<br>
+            Settle the dust<br>
+            This is primal unity<br>
+            <br>
+            It cannot be approached or withdrawn from<br>
+            Benefited or harmed<br>
+            Honored or brought into disgrace<br>
+            <br>
+            It gives life to all things<br>
+            And does not claim them as its own<br>
+            It leads all things<br>
+            And does not direct them<br>
+            This is called profound virtue
+        </div>
+        
+        <div class="inscription-info" onclick="openMysteriousVirtueTeaching()">
+            道德經第五十六章<br>
+            The Profound Unity Beyond Words
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 言 to begin the revelation</div>
+    </div>
+
+    <!-- Silent Knowledge Teaching Modal -->
+    <div class="modal-overlay" id="silentKnowledgeModal">
+        <!-- Silent knowledge particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">靜</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">默</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">無</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">聲</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">悟</div>
+        
+        <button class="close-btn" onclick="closeModal('silentKnowledgeModal')">&times;</button>
+        <div class="modal-title">The Paradox of Silent Wisdom</div>
+        
+        <div class="modal-text">
+            <p><strong>Those Who Know Do Not Speak (知者不言):</strong> True understanding transcends the capacity of words to express it. The deepest insights are inherently wordless - not because they're mysterious or esoteric, but because they're so immediate and direct that language can only point toward them.</p>
+            
+            <p><strong>Those Who Speak Do Not Know (言者不知):</strong> Much talking often indicates uncertainty seeking confirmation, or incomplete understanding trying to convince itself. Those who truly know rest in their knowing without needing to prove, explain, or defend it.</p>
+            
+            <p><strong>The Limitation of Language:</strong> Words divide the seamless whole of experience into separate concepts. They create the illusion of separation between knower and known, self and world. True wisdom recognizes the unity that exists before language creates distinctions.</p>
+            
+            <p><strong>Beyond Communication:</strong> This doesn't mean remaining silent about everything, but recognizing that the most profound truths are transmitted through presence, example, and being rather than through explanation. The sage teaches without teaching, influences without forcing.</p>
+            
+            <p><strong>The Deeper Silence:</strong> Real silence isn't just the absence of words but the presence of deep understanding. It's the silence of completion rather than emptiness, fullness rather than lack. In this silence, communication happens on a level deeper than words.</p>
+        </div>
+    </div>
+
+    <!-- Primal Unity Meditation Modal -->
+    <div class="modal-overlay" id="primalUnityModal">
+        <!-- Primal unity particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">一</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">合</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">融</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">化</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">混</div>
+        
+        <button class="close-btn" onclick="closeModal('primalUnityModal')">&times;</button>
+        <div class="modal-title">Meditation on Primal Unity</div>
+        
+        <div class="modal-text">
+            <p>Practice the six actions that lead to primal unity (玄同) - the state where you become one with the fundamental nature of existence itself.</p>
+            
+            <p><strong>Block the Openings (塞其兌):</strong> Close the doors of sensory distraction. Not by forcing or suppressing, but by naturally withdrawing attention from external stimulation. Let the senses rest in their source.</p>
+            
+            <p><strong>Shut the Doors (閉其門):</strong> Close the mental doors through which thoughts scatter your energy. Practice single-pointed awareness that doesn't chase every arising thought or emotion.</p>
+            
+            <p><strong>Blunt the Sharpness (挫其銳):</strong> Soften the aggressive edges of your personality - the need to be right, to win, to dominate. Replace sharpness with gentle firmness, force with natural strength.</p>
+            
+            <p><strong>Untangle the Knots (解其紛):</strong> Resolve the mental and emotional complications that create internal conflict. Simplify your motivations, clarify your intentions, release contradictory desires.</p>
+            
+            <p><strong>Soften the Glare (和其光):</strong> Dim the harsh light of ego-consciousness. Instead of blazing with self-importance, glow with the gentle light of natural presence.</p>
+            
+            <p><strong>Settle the Dust (同其塵):</strong> Allow the dust of activity to settle into stillness. Join with the humble, ordinary world instead of trying to transcend it. Find the sacred in the mundane.</p>
+        </div>
+    </div>
+
+    <!-- Mysterious Virtue Teaching Modal -->
+    <div class="modal-overlay" id="mysteriousVirtueModal">
+        <!-- Mysterious virtue particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">玄</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">德</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">貴</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">超</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">越</div>
+        
+        <button class="close-btn" onclick="closeModal('mysteriousVirtueModal')">&times;</button>
+        <div class="modal-title">Beyond All Categories</div>
+        
+        <div class="modal-text">
+            <p><strong>Cannot Be Approached or Withdrawn From:</strong> The one who embodies primal unity cannot be manipulated through relationship tactics. You can't get closer through flattery or create distance through hostility. Their center remains unmoved by social positioning.</p>
+            
+            <p><strong>Cannot Be Benefited or Harmed:</strong> External circumstances don't fundamentally affect their wellbeing. Not because they're indifferent or insensitive, but because their security comes from source rather than from conditions. They remain equally present in pleasure and pain.</p>
+            
+            <p><strong>Cannot Be Honored or Disgraced:</strong> Praise doesn't inflate them; criticism doesn't deflate them. Their self-worth doesn't depend on social approval or disapproval. They're free from the emotional roller coaster of seeking validation.</p>
+            
+            <p><strong>Therefore Most Precious (故為天下貴):</strong> Precisely because they can't be bought, sold, flattered, or manipulated, they become invaluable. Their independence from external validation makes them a stable reference point in an unstable world.</p>
+            
+            <p><strong>The Ultimate Freedom:</strong> This isn't coldness or detachment but the highest form of love - love that doesn't need anything in return, service that asks for no reward, presence that isn't conditional on others' behavior.</p>
+            
+            <p><strong>Practical Embodiment:</strong> Begin practicing this transcendence in small ways. Notice when you're trying to get closer or create distance, when you're seeking benefit or avoiding harm, when you're chasing honor or running from shame. Find the place in yourself that's already free from these opposites.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - silence focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('silence', 'wordless', 'unity', 'profound');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Silence states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('silence');
+            else if (hour >= 12 && hour < 18) body.classList.add('wordless');
+            else if (hour >= 18 && hour < 23) body.classList.add('unity');
+            else body.classList.add('profound');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSilentKnowledgeTeaching() {
+            document.getElementById('silentKnowledgeModal').classList.add('active');
+        }
+        
+        function openPrimalUnityMeditation() {
+            document.getElementById('primalUnityModal').classList.add('active');
+        }
+        
+        function openMysteriousVirtueTeaching() {
+            document.getElementById('mysteriousVirtueModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const silenceChars = ['知', '言', '塞', '兌', '門', '同', '塵', '貴', '者', '不', '閉', '挫', '銳', '解', '紛', '光'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = silenceChars[Math.floor(Math.random() * silenceChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

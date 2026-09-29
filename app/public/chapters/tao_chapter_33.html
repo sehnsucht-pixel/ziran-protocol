@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第三十三章 | Tao Te Ching Chapter 33</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 33,
+        "title": "Knowing Others and Self",
+        "chinese_title": "知人者智自知者明勝人者有力自勝者強",
+        "theme": "Self-Knowledge",
+        "element": "Mirror of Consciousness",
+        "season": "Inner Reflection",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "033/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Introspective Wisdom",
+            "meditation_type": "Self-Reflection", 
+            "symbolic_element": "Mirror Consciousness",
+            "color_harmony": "Contemplative Blue-Gray",
+            "temporal_variations": "Reflection Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2f4f4f 0%, #708090 30%, #2f4f4f 60%, #4682b4 100%);
+            background-size: 300% 300%;
+            animation: reflection 20s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes reflection {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Reflection focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.contemplation { filter: saturate(1.1) contrast(1.05); }
+        body.insight { filter: saturate(1.2) contrast(1.1); }
+        body.clarity { filter: saturate(0.9) contrast(1.15); }
+        body.confusion { filter: saturate(0.8) contrast(0.95); }
+        
+        body.new-moon { filter: brightness(0.85) contrast(1.1); }
+        body.waxing { filter: brightness(0.95) contrast(1.05); }
+        body.full-moon { filter: brightness(1.15) contrast(0.95); }
+        body.waning { filter: brightness(1.05) contrast(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(176, 196, 222, 0.5);
+            font-family: serif;
+            animation: contemplation 18s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes contemplation {
+            0% { 
+                transform: scale(0.9) rotateY(0deg);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scale(1.1) rotateY(180deg);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.9) rotateY(360deg);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(47, 79, 79, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 
+                0 20px 40px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(176, 196, 222, 0.3);
+            border: 1px solid rgba(176, 196, 222, 0.4);
+            max-width: 650px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3em;
+            color: #b0c4de;
+            margin-bottom: 10px;
+            text-shadow: 0 0 25px rgba(176, 196, 222, 0.8);
+            animation: mirror-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(176, 196, 222, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes mirror-glow {
+            from { text-shadow: 0 0 25px rgba(176, 196, 222, 0.8); }
+            to { text-shadow: 0 0 35px rgba(220, 220, 220, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #b0c4de;
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(176, 196, 222, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(176, 196, 222, 0.9);
+        }
+        
+        .chinese-text {
+            color: #b0c4de;
+            font-size: 1.7em;
+            line-height: 1.8;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 2px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #d3d3d3;
+            font-size: 1.1em;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .mirror-symbol {
+            width: 140px;
+            height: 140px;
+            position: relative;
+            margin: 20px auto;
+            animation: insight 10s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .mirror-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .mirror-frame {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border: 3px solid rgba(176, 196, 222, 0.7);
+            border-radius: 50%;
+            background: rgba(176, 196, 222, 0.1);
+        }
+        
+        .reflection-self {
+            position: absolute;
+            top: 30%;
+            left: 30%;
+            width: 20px;
+            height: 20px;
+            background: rgba(176, 196, 222, 0.8);
+            border-radius: 50%;
+            animation: selfKnow 6s ease-in-out infinite;
+        }
+        
+        .reflection-others {
+            position: absolute;
+            top: 30%;
+            right: 30%;
+            width: 15px;
+            height: 15px;
+            background: rgba(176, 196, 222, 0.4);
+            border-radius: 50%;
+            animation: selfKnow 6s ease-in-out infinite reverse;
+        }
+        
+        .wisdom-lines {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 2px;
+            background: linear-gradient(90deg, rgba(176, 196, 222, 0.8) 0%, rgba(176, 196, 222, 0.2) 100%);
+        }
+        
+        @keyframes insight {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes selfKnow {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.6;
+            }
+            50% { 
+                transform: scale(1.3);
+                opacity: 1.0;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.8em;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #b0c4de;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(176, 196, 222, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Self-knowledge overlay - deep reflection blue */
+        #selfKnowledgeModal {
+            background: rgba(47, 79, 79, 0.9) !important;
+        }
+        
+        /* Strength overlay - contemplative steel */
+        #strengthModal {
+            background: rgba(70, 130, 180, 0.9) !important;
+        }
+        
+        /* Wisdom overlay - mirrored consciousness */
+        #wisdomModal {
+            background: rgba(112, 128, 144, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">知</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">智</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">明</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">勝</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">強</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">足</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">富</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">壽</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">鏡</div>
+        <div class="chapter-header" onclick="openSelfKnowledgeTeaching()">第三十三章 · KNOWING OTHERS AND SELF</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">知</span><span class="chinese-char">人</span><span class="chinese-char">者</span><span class="chinese-char">智</span><span class="chinese-char">自</span><span class="chinese-char">知</span><span class="chinese-char">者</span><span class="chinese-char">明</span><span class="chinese-char">勝</span><span class="chinese-char">人</span><span class="chinese-char">者</span><span class="chinese-char">有</span><span class="chinese-char">力</span><span class="chinese-char">自</span><span class="chinese-char">勝</span><span class="chinese-char">者</span><span class="chinese-char">強</span><br>
+            <span class="chinese-char">知</span><span class="chinese-char">足</span><span class="chinese-char">者</span><span class="chinese-char">富</span><span class="chinese-char">強</span><span class="chinese-char">行</span><span class="chinese-char">者</span><span class="chinese-char">有</span><span class="chinese-char">志</span><span class="chinese-char">不</span><span class="chinese-char">失</span><span class="chinese-char">其</span><span class="chinese-char">所</span><span class="chinese-char">者</span><span class="chinese-char">久</span><span class="chinese-char">死</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">亡</span><span class="chinese-char">者</span><span class="chinese-char">壽</span>
+        </div>
+        
+        <div class="mirror-symbol" onclick="openStrengthMeditation()">
+            <div class="mirror-frame"></div>
+            <div class="reflection-self"></div>
+            <div class="reflection-others"></div>
+            <div class="wisdom-lines"></div>
+        </div>
+        
+        <div class="english-text">
+            Those who know others are intelligent<br>
+            Those who know themselves are enlightened<br>
+            Those who overcome others have force<br>
+            Those who overcome themselves are strong<br>
+            <br>
+            Those who know when they have enough are rich<br>
+            Those who persevere have will<br>
+            Those who do not lose their center endure<br>
+            Those who die but do not perish have longevity
+        </div>
+        
+        <div class="inscription-info" onclick="openWisdomTeaching()">
+            道德經第三十三章<br>
+            Self-Knowledge and True Strength
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 鏡 to begin the revelation</div>
+    </div>
+
+    <!-- Self-Knowledge Teaching Modal -->
+    <div class="modal-overlay" id="selfKnowledgeModal">
+        <!-- Self-knowledge particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">內</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">省</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">觀</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">照</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">心</div>
+        
+        <button class="close-btn" onclick="closeModal('selfKnowledgeModal')">&times;</button>
+        <div class="modal-title">Intelligence vs. Enlightenment</div>
+        
+        <div class="modal-text">
+            <p><strong>Knowing Others (知人):</strong> Intelligence can analyze, categorize, and understand external patterns. We can study human behavior, read people's intentions, and navigate social dynamics. This is valuable but limited - it's knowledge about surfaces.</p>
+            
+            <p><strong>Knowing Yourself (自知):</strong> Enlightenment comes from understanding your own patterns, motivations, fears, and true nature. This isn't self-analysis but direct recognition of consciousness itself - the awareness that perceives all experiences.</p>
+            
+            <p><strong>The Mirror Practice:</strong> Use others as mirrors to see yourself clearly. When someone irritates you, ask: "What quality in them am I rejecting in myself?" When you admire someone, ask: "What quality in them am I not acknowledging in myself?"</p>
+            
+            <p><strong>Beyond Judgment:</strong> True self-knowledge transcends the endless commentary of likes and dislikes. It rests in the simple awareness that knows all thoughts and feelings without being defined by them.</p>
+        </div>
+    </div>
+
+    <!-- Strength Meditation Modal -->
+    <div class="modal-overlay" id="strengthModal">
+        <!-- Strength particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">柔</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">剛</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">忍</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">耐</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">持</div>
+        
+        <button class="close-btn" onclick="closeModal('strengthModal')">&times;</button>
+        <div class="modal-title">Meditation on True Strength</div>
+        
+        <div class="modal-text">
+            <p>Contemplate the difference between force and strength. Force pushes against resistance and eventually exhausts itself. True strength flows like water, finding the path of least resistance while persistently moving toward its goal.</p>
+            
+            <p>Practice self-conquest through gentle persistence rather than harsh discipline. The mind that fights itself creates more conflict. The mind that understands itself naturally aligns with wisdom.</p>
+            
+            <p><strong>Contentment Practice:</strong> "Those who know when they have enough are rich." Notice the endless wanting in the mind. Can you find a moment of complete satisfaction with what is present now? This is the richness that no external wealth can provide.</p>
+            
+            <p><strong>Not Losing Your Center:</strong> Like a tree that bends in storms but keeps its roots deep, maintain your essential nature while adapting to changing circumstances. Your center is not a position but a quality of being - unshakeable awareness.</p>
+        </div>
+    </div>
+
+    <!-- Wisdom Teaching Modal -->
+    <div class="modal-overlay" id="wisdomModal">
+        <!-- Wisdom particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">久</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">恆</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">永</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">存</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">續</div>
+        
+        <button class="close-btn" onclick="closeModal('wisdomModal')">&times;</button>
+        <div class="modal-title">Death Without Perishing</div>
+        
+        <div class="modal-text">
+            <p><strong>Physical vs Essential Death:</strong> "Those who die but do not perish have longevity." This points to the deathless quality of consciousness itself. The body ages and passes, but awareness - the witness of all experience - has no birth or death.</p>
+            
+            <p><strong>Living Legacy:</strong> What you give to the world - love, wisdom, creativity, service - continues beyond physical form. When you act from your deepest nature, you plant seeds that grow in others long after you're gone.</p>
+            
+            <p><strong>Present Moment Eternity:</strong> True longevity isn't about extending time but about touching the timeless dimension available in each moment. In deep presence, there is no aging, no decay - only the eternal now.</p>
+            
+            <p><strong>The Four Qualities:</strong> Self-knowledge leads to right strength. Right strength leads to contentment. Contentment allows perseverance. Perseverance without attachment to outcomes creates lasting impact that transcends individual existence.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - reflection focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('contemplation', 'insight', 'clarity', 'confusion');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Reflection states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('contemplation');
+            else if (minute < 30) body.classList.add('insight');
+            else if (minute < 45) body.classList.add('clarity');
+            else body.classList.add('confusion');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSelfKnowledgeTeaching() {
+            document.getElementById('selfKnowledgeModal').classList.add('active');
+        }
+        
+        function openStrengthMeditation() {
+            document.getElementById('strengthModal').classList.add('active');
+        }
+        
+        function openWisdomTeaching() {
+            document.getElementById('wisdomModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const wisdomChars = ['知', '智', '明', '勝', '強', '足', '富', '壽', '自', '人', '力', '志', '久', '亡', '所', '行'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = wisdomChars[Math.floor(Math.random() * wisdomChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 18 + 's';
+            particle.style.fontSize = (Math.random() * 18 + 22) + 'px';
+            
+            // Add depth with varied opacity
+            particle.style.opacity = Math.random() * 0.4 + 0.3;
+            
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 18000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 3600);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

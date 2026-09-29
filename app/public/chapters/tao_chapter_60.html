@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第六十章 | Tao Te Ching Chapter 60</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 60,
+        "title": "Governing a Large Country",
+        "chinese_title": "治大國若烹小鮮以道莅天下其鬼不神",
+        "theme": "Gentle Governance",
+        "element": "Delicate Balance",
+        "season": "Harmonious Order",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "060/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Minimal Interference",
+            "meditation_type": "Gentle Leadership", 
+            "symbolic_element": "Cooking Small Fish",
+            "color_harmony": "Soft Governance",
+            "temporal_variations": "Harmony Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #667eea 0%, #764ba2 25%, #f093fb 50%, #f5576c 75%, #4facfe 100%);
+            background-size: 400% 400%;
+            animation: gentle-governance 25s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes gentle-governance {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Harmony focused */
+        body.spring { filter: hue-rotate(25deg) brightness(1.08); }
+        body.summer { filter: hue-rotate(50deg) brightness(1.15); }
+        body.autumn { filter: hue-rotate(-25deg) brightness(0.92); }
+        body.winter { filter: hue-rotate(-50deg) brightness(0.85); }
+        
+        body.gentle { filter: saturate(1.2) contrast(1.0); }
+        body.interference { filter: saturate(0.7) contrast(1.2); }
+        body.harmony { filter: saturate(1.0) contrast(0.9); }
+        body.order { filter: saturate(1.1) contrast(1.05); }
+        
+        body.new-moon { filter: brightness(0.85) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(0.95) hue-rotate(-5deg); }
+        body.full-moon { filter: brightness(1.15) hue-rotate(10deg); }
+        body.waning { filter: brightness(1.05) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.8);
+            font-family: serif;
+            animation: harmony-drift 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes harmony-drift {
+            0% { 
+                transform: translateY(0px) scale(0.9);
+                opacity: 0.6;
+            }
+            50% { 
+                transform: translateY(-20px) scale(1.1);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: translateY(0px) scale(0.9);
+                opacity: 0.6;
+            }
+        }
+        
+        .container {
+            background: rgba(118, 75, 162, 0.88);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            border: 2px solid rgba(255, 255, 255, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ffffff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(255, 255, 255, 0.9);
+            animation: gentle-glow 9s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(255, 255, 255, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes gentle-glow {
+            from { text-shadow: 0 0 25px rgba(255, 255, 255, 0.9); }
+            to { text-shadow: 0 0 35px rgba(245, 87, 108, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #ffffff;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 1.0);
+        }
+        
+        .chinese-text {
+            color: #ffffff;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(118, 75, 162, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #e1bee7;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(225, 190, 231, 0.9);
+        }
+        
+        .english-text {
+            color: #f3e5f5;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .delicate-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: delicate-balance 16s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .delicate-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .large-country {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 100px;
+            height: 15px;
+            background: rgba(245, 87, 108, 0.7);
+            border-radius: 8px;
+            animation: country-glow 8s ease-in-out infinite;
+        }
+        
+        .small-fish {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 8px;
+            background: rgba(79, 172, 254, 0.8);
+            border-radius: 4px;
+            animation: fish-simmer 6s ease-in-out infinite;
+        }
+        
+        .gentle-flame {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+        
+        .flame {
+            width: 3px;
+            height: 15px;
+            background: rgba(255, 255, 255, 0.7);
+            position: absolute;
+            transform-origin: bottom center;
+            animation: gentle-flicker 10s ease-in-out infinite;
+        }
+        
+        .flame:nth-child(1) { left: -15px; animation-delay: 0s; }
+        .flame:nth-child(2) { left: -7px; animation-delay: 1s; }
+        .flame:nth-child(3) { left: 1px; animation-delay: 2s; }
+        .flame:nth-child(4) { left: 9px; animation-delay: 3s; }
+        .flame:nth-child(5) { left: 17px; animation-delay: 4s; }
+        
+        .tao-presence {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            animation: peaceful-presence 12s ease-in-out infinite;
+        }
+        
+        .spirit-protection {
+            position: absolute;
+            top: 30%;
+            right: 20px;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            animation: spirit-guard 14s ease-in-out infinite;
+        }
+        
+        .spirit-protection:nth-child(8) {
+            top: 70%;
+            right: 30px;
+            animation-delay: 2s;
+        }
+        
+        @keyframes delicate-balance {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes country-glow {
+            0%, 100% { 
+                opacity: 0.6;
+                box-shadow: 0 0 10px rgba(245, 87, 108, 0.4);
+            }
+            50% { 
+                opacity: 0.9;
+                box-shadow: 0 0 20px rgba(245, 87, 108, 0.7);
+            }
+        }
+        
+        @keyframes fish-simmer {
+            0%, 100% { 
+                opacity: 0.7;
+                box-shadow: 0 0 8px rgba(79, 172, 254, 0.5);
+            }
+            50% { 
+                opacity: 1.0;
+                box-shadow: 0 0 15px rgba(79, 172, 254, 0.8);
+            }
+        }
+        
+        @keyframes gentle-flicker {
+            0%, 100% { 
+                opacity: 0.5;
+                height: 12px;
+            }
+            50% { 
+                opacity: 0.8;
+                height: 18px;
+            }
+        }
+        
+        @keyframes peaceful-presence {
+            0%, 100% { 
+                box-shadow: 0 0 15px rgba(255, 255, 255, 0.4);
+            }
+            50% { 
+                box-shadow: 0 0 25px rgba(255, 255, 255, 0.7);
+            }
+        }
+        
+        @keyframes spirit-guard {
+            0%, 100% { 
+                opacity: 0.4;
+                box-shadow: 0 0 5px rgba(255, 255, 255, 0.3);
+            }
+            50% { 
+                opacity: 0.7;
+                box-shadow: 0 0 12px rgba(255, 255, 255, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ffffff;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Fish cooking overlay - gentle blue */
+        #cookingModal {
+            background: rgba(79, 172, 254, 0.9) !important;
+        }
+        
+        /* Tao governance overlay - purple harmony */
+        #governanceModal {
+            background: rgba(118, 75, 162, 0.9) !important;
+        }
+        
+        /* Virtue protection overlay - soft pink */
+        #protectionModal {
+            background: rgba(245, 87, 108, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">治</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">大</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">國</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">烹</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">鮮</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">道</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">神</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">歸</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">烹</div>
+        <div class="chapter-header" onclick="openCookingTeaching()">第六十章 · GOVERNING A LARGE COUNTRY</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">治</span><span class="chinese-char">大</span><span class="chinese-char">國</span><span class="chinese-char">若</span><span class="chinese-char">烹</span><span class="chinese-char">小</span><span class="chinese-char">鮮</span><br>
+            <span class="chinese-char">以</span><span class="chinese-char">道</span><span class="chinese-char">蒞</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">其</span><span class="chinese-char">鬼</span><span class="chinese-char">不</span><span class="chinese-char">神</span><br>
+            <span class="chinese-char">非</span><span class="chinese-char">其</span><span class="chinese-char">鬼</span><span class="chinese-char">不</span><span class="chinese-char">神</span><span class="chinese-char">其</span><span class="chinese-char">神</span><span class="chinese-char">不</span><span class="chinese-char">傷</span><span class="chinese-char">人</span><br>
+            <span class="chinese-char">非</span><span class="chinese-char">其</span><span class="chinese-char">神</span><span class="chinese-char">不</span><span class="chinese-char">傷</span><span class="chinese-char">人</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">亦</span><span class="chinese-char">不</span><span class="chinese-char">傷</span><span class="chinese-char">人</span><br>
+            <span class="chinese-char">夫</span><span class="chinese-char">兩</span><span class="chinese-char">不</span><span class="chinese-char">相</span><span class="chinese-char">傷</span><span class="chinese-char">故</span><span class="chinese-char">德</span><span class="chinese-char">交</span><span class="chinese-char">歸</span><span class="chinese-char">焉</span>
+        </div>
+        
+        <div class="delicate-symbol" onclick="openGovernanceMeditation()">
+            <div class="large-country"></div>
+            <div class="small-fish"></div>
+            <div class="gentle-flame">
+                <div class="flame"></div>
+                <div class="flame"></div>
+                <div class="flame"></div>
+                <div class="flame"></div>
+                <div class="flame"></div>
+            </div>
+            <div class="tao-presence"></div>
+            <div class="spirit-protection"></div>
+            <div class="spirit-protection"></div>
+        </div>
+        
+        <div class="english-text">
+            Governing a large country<br>
+            Is like frying a small fish<br>
+            You spoil it with too much poking<br>
+            <br>
+            Center your country in the Tao<br>
+            And evil will have no power<br>
+            Not that evil is not powerful<br>
+            But its power will not be used to harm others<br>
+            <br>
+            Not only will it do no harm to others<br>
+            But the sage himself will also be protected from harm<br>
+            <br>
+            When both are protected from harm<br>
+            The powers of both ruler and ruled<br>
+            Unite in common virtue
+        </div>
+        
+        <div class="inscription-info" onclick="openProtectionTeaching()">
+            道德經第六十章<br>
+            The Gentle Art of Leadership
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 烹 to begin the revelation</div>
+    </div>
+
+    <!-- Cooking Teaching Modal -->
+    <div class="modal-overlay" id="cookingModal">
+        <button class="close-btn" onclick="closeModal('cookingModal')">&times;</button>
+        <div class="modal-title">Like Cooking a Small Fish</div>
+        
+        <div class="modal-text">
+            <p><strong>Delicate Touch (治大國若烹小鮮):</strong> Governing a large country is like cooking a small fish - it requires the lightest touch. Too much stirring, poking, or manipulation breaks the delicate flesh. The best governance barely seems to exist.</p>
+            
+            <p><strong>Minimal Interference:</strong> A small fish cooks best when left largely undisturbed. Similarly, people and societies function best with minimal interference from authority. Constant regulation and intervention create more problems than they solve.</p>
+            
+            <p><strong>Timing and Patience:</strong> Good cooking requires patience - knowing when to act and when to wait. Good governance requires the same wisdom: knowing when policies are needed and when to let natural processes unfold.</p>
+            
+            <p><strong>Gentle Heat:</strong> Just as excessive heat burns and ruins food, excessive governmental pressure damages society. The wise leader applies just enough guidance to enable flourishing, like gentle heat that brings out natural flavors.</p>
+            
+            <p><strong>Trust in Natural Process:</strong> Fish cooks itself when conditions are right; people govern themselves when leadership creates proper conditions. The art lies in creating the right environment, not in controlling every detail.</p>
+        </div>
+    </div>
+
+    <!-- Governance Meditation Modal -->
+    <div class="modal-overlay" id="governanceModal">
+        <button class="close-btn" onclick="closeModal('governanceModal')">&times;</button>
+        <div class="modal-title">Meditation on Tao-Centered Leadership</div>
+        
+        <div class="modal-text">
+            <p><strong>Center in the Tao (以道莅天下):</strong> When leadership is centered in the Tao - in natural principles of harmony, balance, and wu-wei - destructive forces lose their power to disrupt society.</p>
+            
+            <p><strong>Evil Loses Power:</strong> "Evil" here refers to destructive, selfish, or chaotic forces. When society operates according to Tao principles, these forces find no purchase, like trying to start a fire in the rain.</p>
+            
+            <p><strong>Natural Immunity:</strong> A society aligned with the Tao develops natural immunity to corruption and discord. Not through force or suppression, but through the positive influence of virtue creating an environment where negativity cannot take root.</p>
+            
+            <p><strong>Leading by Example:</strong> The sage leader embodies the principles they want to see in society. Their virtue becomes contagious, naturally influencing others toward harmony without coercion.</p>
+            
+            <p><strong>Practical Application:</strong> In any leadership role - parent, manager, teacher - create conditions that naturally encourage positive behavior rather than constantly fighting negative behavior. Focus on building what you want rather than attacking what you don't want.</p>
+        </div>
+    </div>
+
+    <!-- Protection Teaching Modal -->
+    <div class="modal-overlay" id="protectionModal">
+        <button class="close-btn" onclick="closeModal('protectionModal')">&times;</button>
+        <div class="modal-title">Mutual Protection Through Virtue</div>
+        
+        <div class="modal-text">
+            <p><strong>No Harm to Others (神不傷人):</strong> When leadership operates from Tao principles, even potentially harmful forces are neutralized. Problems that could damage people are resolved before they cause injury.</p>
+            
+            <p><strong>Leader Also Protected (聖人亦不傷人):</strong> The sage leader is also protected from harm because they create no enemies through their actions. By serving rather than exploiting, they generate goodwill that becomes their protection.</p>
+            
+            <p><strong>Mutual Non-Harm (兩不相傷):</strong> When both leaders and people operate from virtue, neither harms the other. Leaders don't exploit or oppress; people don't rebel or deceive. This creates a positive feedback loop of trust and cooperation.</p>
+            
+            <p><strong>Virtue Exchange (德交歸焉):</strong> In this harmonious environment, virtue flows freely between all parties. The leader's virtue inspires virtue in others, which returns to strengthen the leader, creating an upward spiral of goodness.</p>
+            
+            <p><strong>Beyond Politics:</strong> This principle applies to all relationships - marriages, friendships, workplace dynamics. When we approach others with genuine care for their wellbeing rather than merely our own advantage, we create conditions where everyone prospers and everyone is protected.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - harmony focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('gentle', 'interference', 'harmony', 'order');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Harmony states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('gentle');
+            else if (hour >= 12 && hour < 18) body.classList.add('interference');
+            else if (hour >= 18 && hour < 23) body.classList.add('harmony');
+            else body.classList.add('order');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openCookingTeaching() {
+            document.getElementById('cookingModal').classList.add('active');
+        }
+        
+        function openGovernanceMeditation() {
+            document.getElementById('governanceModal').classList.add('active');
+        }
+        
+        function openProtectionTeaching() {
+            document.getElementById('protectionModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const gentleChars = ['治', '大', '國', '烹', '鮮', '道', '神', '歸', '若', '小', '莅', '天', '下', '鬼', '聖', '德'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = gentleChars[Math.floor(Math.random() * gentleChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

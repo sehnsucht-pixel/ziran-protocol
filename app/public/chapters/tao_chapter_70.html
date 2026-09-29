@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第七十章 | Tao Te Ching Chapter 70</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 70,
+        "title": "Easy to Understand",
+        "chinese_title": "吾言甚易知甚易行天下莫能知莫能行",
+        "theme": "Simple Wisdom",
+        "element": "Hidden Treasure",
+        "season": "Gentle Understanding",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "070/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Paradox of Simplicity",
+            "meditation_type": "Humble Wisdom", 
+            "symbolic_element": "Jade Within Cloth",
+            "color_harmony": "Gentle Green Spectrum",
+            "temporal_variations": "Understanding Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #e8f5e8 0%, #c8e6c8 25%, #a8d8a8 50%, #88ca88 75%, #68bc68 100%);
+            background-size: 400% 400%;
+            animation: simple-profound 24s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes simple-profound {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Understanding focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.2); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.9); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.8); }
+        
+        body.simple { filter: saturate(1.2) contrast(1.0); }
+        body.profound { filter: saturate(0.9) contrast(1.1); }
+        body.rare { filter: saturate(1.1) contrast(0.9); }
+        body.precious { filter: saturate(1.0) contrast(1.2); }
+        
+        body.new-moon { filter: brightness(0.9) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(1.0) hue-rotate(-5deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(10deg); }
+        body.waning { filter: brightness(1.05) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(104, 188, 104, 0.6);
+            font-family: serif;
+            animation: rare-understanding 26s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes rare-understanding {
+            0% { 
+                transform: scale(0.7) rotate(0deg);
+                opacity: 0.3;
+            }
+            50% { 
+                transform: scale(1.3) rotate(180deg);
+                opacity: 0.7;
+            }
+            100% { 
+                transform: scale(0.7) rotate(360deg);
+                opacity: 0.3;
+            }
+        }
+        
+        .container {
+            background: rgba(232, 245, 232, 0.9);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.3),
+                inset 0 1px 0 rgba(104, 188, 104, 0.3);
+            border: 2px solid rgba(104, 188, 104, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #558b55;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(85, 139, 85, 0.6);
+            animation: wisdom-glow 12s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(85, 139, 85, 0.8);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes wisdom-glow {
+            from { text-shadow: 0 0 25px rgba(85, 139, 85, 0.6); }
+            to { text-shadow: 0 0 35px rgba(46, 125, 50, 0.8); }
+        }
+        
+        .chapter-header {
+            color: #558b55;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(85, 139, 85, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(85, 139, 85, 0.7);
+        }
+        
+        .chinese-text {
+            color: #558b55;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #2e7d32;
+            transform: scale(1.15);
+            text-shadow: 0 0 15px rgba(46, 125, 50, 0.8);
+        }
+        
+        .english-text {
+            color: #6a9b6a;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .wisdom-symbol {
+            width: 120px;
+            height: 100px;
+            position: relative;
+            margin: 25px auto;
+            animation: hidden-treasure 18s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .wisdom-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .easy-words {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 80px;
+            height: 20px;
+            background: rgba(168, 216, 168, 0.7);
+            border-radius: 10px;
+            border: 2px solid rgba(168, 216, 168, 0.9);
+            animation: simple-surface 10s ease-in-out infinite;
+        }
+        
+        .deep-meaning {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 40px;
+            background: rgba(85, 139, 85, 0.8);
+            border-radius: 30px 30px 0 0;
+            border: 2px solid rgba(85, 139, 85, 1.0);
+            animation: profound-depth 14s ease-in-out infinite;
+        }
+        
+        .rare-knower {
+            position: absolute;
+            top: 50%;
+            right: 15px;
+            transform: translateY(-50%);
+            width: 15px;
+            height: 15px;
+            background: rgba(46, 125, 50, 0.9);
+            border-radius: 50%;
+            border: 1px solid rgba(46, 125, 50, 1.0);
+            animation: precious-rarity 8s ease-in-out infinite;
+        }
+        
+        .jade-within {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 25px;
+            height: 25px;
+            border: 2px solid rgba(104, 188, 104, 0.8);
+            border-radius: 50%;
+            background: rgba(104, 188, 104, 0.2);
+            animation: inner-jade 12s ease-in-out infinite;
+        }
+        
+        .coarse-cloth {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            width: 30px;
+            height: 25px;
+            background: rgba(200, 230, 200, 0.6);
+            border-radius: 5px;
+            border: 1px solid rgba(200, 230, 200, 0.8);
+            animation: humble-exterior 16s ease-in-out infinite;
+        }
+        
+        @keyframes hidden-treasure {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes simple-surface {
+            0%, 100% { 
+                opacity: 0.7;
+                transform: scaleY(1);
+            }
+            50% { 
+                opacity: 0.9;
+                transform: scaleY(1.1);
+            }
+        }
+        
+        @keyframes profound-depth {
+            0%, 100% { 
+                transform: translateX(-50%) scaleY(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: translateX(-50%) scaleY(1.2);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes precious-rarity {
+            0%, 100% { 
+                transform: translateY(-50%) scale(1);
+                box-shadow: 0 0 8px rgba(46, 125, 50, 0.5);
+            }
+            50% { 
+                transform: translateY(-50%) scale(1.3);
+                box-shadow: 0 0 15px rgba(46, 125, 50, 0.8);
+            }
+        }
+        
+        @keyframes inner-jade {
+            0%, 100% { 
+                transform: translate(-50%, -50%) scale(1);
+                box-shadow: 0 0 10px rgba(104, 188, 104, 0.4);
+            }
+            50% { 
+                transform: translate(-50%, -50%) scale(1.1);
+                box-shadow: 0 0 20px rgba(104, 188, 104, 0.7);
+            }
+        }
+        
+        @keyframes humble-exterior {
+            0%, 100% { 
+                opacity: 0.6;
+                transform: scale(1);
+            }
+            50% { 
+                opacity: 0.8;
+                transform: scale(1.05);
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #558b55;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(85, 139, 85, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Simplicity overlay - light green */
+        #simplicityModal {
+            background: rgba(85, 139, 85, 0.9) !important;
+        }
+        
+        /* Understanding overlay - deeper green */
+        #understandingModal {
+            background: rgba(104, 188, 104, 0.9) !important;
+        }
+        
+        /* Jade overlay - rich green */
+        #jadeModal {
+            background: rgba(46, 125, 50, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">言</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 7s; font-size: 40px;">易</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 14s; font-size: 32px;">知</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 21s; font-size: 38px;">行</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 28s; font-size: 36px;">希</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">貴</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 11s; font-size: 30px;">玉</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 45px;">褐</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">知</div>
+        <div class="chapter-header" onclick="openSimplicityTeaching()">第七十章 · EASY TO UNDERSTAND</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">吾</span><span class="chinese-char">言</span><span class="chinese-char">甚</span><span class="chinese-char">易</span><span class="chinese-char">知</span><span class="chinese-char">甚</span><span class="chinese-char">易</span><span class="chinese-char">行</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">莫</span><span class="chinese-char">能</span><span class="chinese-char">知</span><span class="chinese-char">莫</span><span class="chinese-char">能</span><span class="chinese-char">行</span><br>
+            <span class="chinese-char">言</span><span class="chinese-char">有</span><span class="chinese-char">宗</span><span class="chinese-char">事</span><span class="chinese-char">有</span><span class="chinese-char">君</span><span class="chinese-char">夫</span><span class="chinese-char">唯</span><span class="chinese-char">無</span><span class="chinese-char">知</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">不</span><span class="chinese-char">我</span><span class="chinese-char">知</span><br>
+            <span class="chinese-char">知</span><span class="chinese-char">我</span><span class="chinese-char">者</span><span class="chinese-char">希</span><span class="chinese-char">則</span><span class="chinese-char">我</span><span class="chinese-char">者</span><span class="chinese-char">貴</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">被</span><span class="chinese-char">褐</span><span class="chinese-char">懷</span><span class="chinese-char">玉</span>
+        </div>
+        
+        <div class="wisdom-symbol" onclick="openUnderstandingMeditation()">
+            <div class="easy-words"></div>
+            <div class="deep-meaning"></div>
+            <div class="rare-knower"></div>
+            <div class="jade-within"></div>
+            <div class="coarse-cloth"></div>
+        </div>
+        
+        <div class="english-text">
+            My words are very easy to understand<br>
+            And very easy to practice<br>
+            Yet no one in the world can understand them<br>
+            No one in the world can practice them<br>
+            <br>
+            Words have an ancestor<br>
+            Deeds have a master<br>
+            It is only because of ignorance<br>
+            That I am not understood<br>
+            <br>
+            Those who understand me are few<br>
+            Those who imitate me are precious<br>
+            Therefore the sage wears coarse cloth<br>
+            But carries jade within his heart
+        </div>
+        
+        <div class="inscription-info" onclick="openJadeTeaching()">
+            道德經第七十章<br>
+            The Paradox of Simple Wisdom
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 知 to begin the revelation</div>
+    </div>
+
+    <!-- Simplicity Teaching Modal -->
+    <div class="modal-overlay" id="simplicityModal">
+        <button class="close-btn" onclick="closeModal('simplicityModal')">&times;</button>
+        <div class="modal-title">The Paradox of Simple Teaching</div>
+        
+        <div class="modal-text">
+            <p><strong>Easy to Understand, Easy to Practice (甚易知甚易行):</strong> The Tao's teachings are fundamentally simple - be natural, yield when appropriate, act without forcing. These aren't complex philosophical systems but basic life principles.</p>
+            
+            <p><strong>Yet No One Can Understand (天下莫能知):</strong> The paradox: what seems simplest is actually most difficult. Understanding requires letting go of complicated ideas about how life should work and trusting in natural flow.</p>
+            
+            <p><strong>The Difficulty of Simplicity:</strong> People expect wisdom to be complex, mysterious, requiring special knowledge. Simple truth threatens our need to feel sophisticated. We resist what appears too easy.</p>
+            
+            <p><strong>Words Have an Ancestor (言有宗):</strong> True teaching springs from the source - direct experience of the Tao itself. Words without this foundation are empty intellectual exercises.</p>
+        </div>
+    </div>
+
+    <!-- Understanding Meditation Modal -->
+    <div class="modal-overlay" id="understandingModal">
+        <button class="close-btn" onclick="closeModal('understandingModal')">&times;</button>
+        <div class="modal-title">Meditation on Rare Understanding</div>
+        
+        <div class="modal-text">
+            <p><strong>Deeds Have a Master (事有君):</strong> Effective action flows from understanding principles, not just following rules. When you grasp the underlying pattern, each situation reveals its own appropriate response.</p>
+            
+            <p><strong>Because of Ignorance (夫唯無知):</strong> The deepest barrier to understanding isn't lack of intelligence but false knowledge - all the assumptions and theories that prevent fresh seeing.</p>
+            
+            <p><strong>Those Who Understand Are Few (知我者希):</strong> True understanding is rare not because the teaching is obscure but because it requires abandoning the very complexity that makes us feel wise.</p>
+            
+            <p><strong>Practice:</strong> Notice when you're making things more complicated than necessary. What would the simplest response be? Often the obvious answer we dismiss first is the wisest.</p>
+        </div>
+    </div>
+
+    <!-- Jade Teaching Modal -->
+    <div class="modal-overlay" id="jadeModal">
+        <button class="close-btn" onclick="closeModal('jadeModal')">&times;</button>
+        <div class="modal-title">Wearing Coarse Cloth, Carrying Jade</div>
+        
+        <div class="modal-text">
+            <p><strong>Those Who Imitate Me Are Precious (則我者貴):</strong> It's rare to find people willing to live simply and naturally in a world that rewards complexity and artifice. Such authenticity becomes precious by its very scarcity.</p>
+            
+            <p><strong>Coarse Cloth (被褐):</strong> The sage appears ordinary, even crude, by conventional standards. No special robes, titles, or displays of sophistication. Simple clothes for a simple life.</p>
+            
+            <p><strong>Jade Within (懷玉):</strong> But inside burns the most precious treasure - direct knowing, authentic being, connection to the source. This inner jade never shows itself unnecessarily but guides every action.</p>
+            
+            <p><strong>Living the Teaching:</strong> Cultivate inner refinement while maintaining outer simplicity. Let your wisdom show through naturalness rather than display. The most profound insights often dress in everyday clothes.</p>
+            
+            <p><strong>Recognition:</strong> Don't expect the world to recognize wisdom that doesn't fit conventional patterns. The jade remains hidden until someone with eyes to see encounters it. Then its value becomes unmistakable.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - understanding focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('simple', 'profound', 'rare', 'precious');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Understanding states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('simple');
+            else if (minute < 30) body.classList.add('profound');
+            else if (minute < 45) body.classList.add('rare');
+            else body.classList.add('precious');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSimplicityTeaching() {
+            document.getElementById('simplicityModal').classList.add('active');
+        }
+        
+        function openUnderstandingMeditation() {
+            document.getElementById('understandingModal').classList.add('active');
+        }
+        
+        function openJadeTeaching() {
+            document.getElementById('jadeModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const wisdomChars = ['言', '易', '知', '行', '希', '貴', '玉', '褐', '吾', '甚', '天', '下', '宗', '事', '君', '聖'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = wisdomChars[Math.floor(Math.random() * wisdomChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 26 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 26000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5200);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

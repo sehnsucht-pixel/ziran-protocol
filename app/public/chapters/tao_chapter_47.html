@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第四十七章 | Tao Te Ching Chapter 47</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 47,
+        "title": "Without Going Outside",
+        "chinese_title": "不出戶知天下不闚牖見天道",
+        "theme": "Inner Knowledge",
+        "element": "Vision Symbol",
+        "season": "Inner Illumination",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "047/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Intuitive Wisdom",
+            "meditation_type": "Inner Vision Practice", 
+            "symbolic_element": "Contemplative Eye",
+            "color_harmony": "Deep Blue Spectrum",
+            "temporal_variations": "Vision Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #191970 0%, #4169e1 25%, #6495ed 50%, #87ceeb 75%, #e0f6ff 100%);
+            background-size: 300% 300%;
+            animation: inner-knowing 24s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes inner-knowing {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Vision focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.seeking { filter: saturate(0.8) brightness(0.95); }
+        body.knowing { filter: saturate(1.2) brightness(1.05); }
+        body.seeing { filter: saturate(1.0) brightness(1.0); }
+        body.being { filter: saturate(1.4) brightness(1.1); }
+        
+        body.new-moon { filter: contrast(1.2) hue-rotate(-15deg); }
+        body.waxing { filter: contrast(1.1) hue-rotate(-5deg); }
+        body.full-moon { filter: contrast(0.9) hue-rotate(15deg); }
+        body.waning { filter: contrast(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(224, 246, 255, 0.7);
+            font-family: serif;
+            animation: wisdom-flow 28s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes wisdom-flow {
+            0% { 
+                transform: rotate(0deg) scale(0.9);
+                opacity: 0.5;
+            }
+            50% { 
+                transform: rotate(180deg) scale(1.1);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: rotate(360deg) scale(0.9);
+                opacity: 0.5;
+            }
+        }
+        
+        .container {
+            background: rgba(25, 25, 112, 0.88);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(224, 246, 255, 0.3);
+            border: 2px solid rgba(224, 246, 255, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #e0f6ff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(224, 246, 255, 0.8);
+            animation: vision-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(224, 246, 255, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes vision-glow {
+            from { text-shadow: 0 0 25px rgba(224, 246, 255, 0.8); }
+            to { text-shadow: 0 0 35px rgba(224, 246, 255, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #e0f6ff;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(224, 246, 255, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(224, 246, 255, 1.0);
+        }
+        
+        .chinese-text {
+            color: #e0f6ff;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(25, 25, 112, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 1.0);
+        }
+        
+        .english-text {
+            color: #b6d7ff;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .inner-vision {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: contemplation 12s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inner-vision:hover {
+            transform: scale(1.05);
+        }
+        
+        .closed-door {
+            position: absolute;
+            top: 20px;
+            left: 30px;
+            width: 40px;
+            height: 60px;
+            border: 3px solid rgba(224, 246, 255, 0.8);
+            background: rgba(25, 25, 112, 0.6);
+            border-radius: 8px;
+        }
+        
+        .inner-light {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 80px;
+            height: 80px;
+            border: 2px solid rgba(224, 246, 255, 0.7);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(224, 246, 255, 0.3) 0%, rgba(25, 25, 112, 0.1) 100%);
+            animation: inner-glow 6s ease-in-out infinite;
+        }
+        
+        .knowing-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 15px;
+            height: 15px;
+            background: rgba(224, 246, 255, 0.9);
+            border-radius: 50%;
+            animation: pulse-knowing 4s ease-in-out infinite;
+        }
+        
+        @keyframes contemplation {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes inner-glow {
+            0%, 100% { 
+                box-shadow: 0 0 20px rgba(224, 246, 255, 0.5);
+            }
+            50% { 
+                box-shadow: 0 0 40px rgba(224, 246, 255, 0.8);
+            }
+        }
+        
+        @keyframes pulse-knowing {
+            0%, 100% { 
+                transform: translate(-50%, -50%) scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: translate(-50%, -50%) scale(1.2);
+                opacity: 1.0;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #e0f6ff;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(224, 246, 255, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Knowledge overlay - deep indigo */
+        #knowledgeModal {
+            background: rgba(25, 25, 112, 0.9) !important;
+        }
+        
+        /* Vision overlay - royal blue */
+        #visionModal {
+            background: rgba(65, 105, 225, 0.9) !important;
+        }
+        
+        /* Sage overlay - celestial blue */
+        #sageModal {
+            background: rgba(100, 149, 237, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">不</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 7s; font-size: 40px;">出</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 14s; font-size: 32px;">戶</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 21s; font-size: 38px;">知</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 28s; font-size: 36px;">天</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">道</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 11s; font-size: 30px;">聖</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 45px;">成</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">知</div>
+        <div class="chapter-header" onclick="openKnowledgeTeaching()">第四十七章 · WITHOUT GOING OUTSIDE</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">不</span><span class="chinese-char">出</span><span class="chinese-char">戶</span><span class="chinese-char">知</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">不</span><span class="chinese-char">闚</span><span class="chinese-char">牖</span><span class="chinese-char">見</span><span class="chinese-char">天</span><span class="chinese-char">道</span><br>
+            <span class="chinese-char">其</span><span class="chinese-char">出</span><span class="chinese-char">彌</span><span class="chinese-char">遠</span><span class="chinese-char">其</span><span class="chinese-char">知</span><span class="chinese-char">彌</span><span class="chinese-char">少</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">不</span><span class="chinese-char">行</span><span class="chinese-char">而</span><span class="chinese-char">知</span><span class="chinese-char">不</span><span class="chinese-char">見</span><span class="chinese-char">而</span><span class="chinese-char">名</span><span class="chinese-char">不</span><span class="chinese-char">為</span><span class="chinese-char">而</span><span class="chinese-char">成</span>
+        </div>
+        
+        <div class="inner-vision" onclick="openVisionMeditation()">
+            <div class="closed-door"></div>
+            <div class="inner-light"></div>
+            <div class="knowing-center"></div>
+        </div>
+        
+        <div class="english-text">
+            Without going outside his door<br>
+            One understands all that takes place under the sky<br>
+            Without looking outside his window<br>
+            One understands the ways of heaven<br>
+            <br>
+            The further one goes<br>
+            The less one knows<br>
+            <br>
+            Therefore the sage knows without traveling<br>
+            He sees without looking<br>
+            He works without doing
+        </div>
+        
+        <div class="inscription-info" onclick="openSageTeaching()">
+            道德經第四十七章<br>
+            The Knowledge Within
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 知 to begin the revelation</div>
+    </div>
+
+    <!-- Knowledge Teaching Modal -->
+    <div class="modal-overlay" id="knowledgeModal">
+        <!-- Knowledge particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">不</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">出</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">戶</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">知</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">天</div>
+        
+        <button class="close-btn" onclick="closeModal('knowledgeModal')">&times;</button>
+        <div class="modal-title">Knowing Without Going Out</div>
+        
+        <div class="modal-text">
+            <p><strong>Without Leaving Your Door:</strong> True understanding comes from looking deeply into your own experience rather than accumulating external information. The same consciousness that experiences your immediate surroundings is the consciousness through which the entire universe is known. The nature of awareness itself contains the key to all knowledge.</p>
+            
+            <p><strong>Understanding the World:</strong> When you know your own mind deeply, you understand all minds. When you see through your own conditioning clearly, you recognize conditioning everywhere. The patterns operating in your personal experience are microcosms of universal patterns.</p>
+            
+            <p><strong>Seeing the Ways of Heaven:</strong> The same natural laws governing the movements of stars also govern the movements of thoughts and emotions. The intelligence that coordinates your heartbeat and breathing is the same intelligence that coordinates ecosystems and solar systems. Inner vision reveals cosmic principles.</p>
+            
+            <p><strong>The Paradox of Seeking:</strong> The further you travel from yourself in search of truth, the further you get from the source of all understanding. External seeking often becomes a form of distraction from the immediate knowing that's always available right here.</p>
+        </div>
+    </div>
+
+    <!-- Vision Meditation Modal -->
+    <div class="modal-overlay" id="visionModal">
+        <!-- Vision particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">闚</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">牖</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">見</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">遠</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">少</div>
+        
+        <button class="close-btn" onclick="closeModal('visionModal')">&times;</button>
+        <div class="modal-title">Meditation on Inner Vision</div>
+        
+        <div class="modal-text">
+            <p>Sit quietly and turn your attention inward. Notice that you don't need to go anywhere to access awareness itself. The same awareness that reads these words has access to infinite space, timeless presence, and boundless knowing.</p>
+            
+            <p><strong>The Window That Doesn't Open Outward:</strong> Practice looking through the "window" of consciousness itself rather than through the windows of the senses. What can you know about existence without seeing, hearing, or thinking? What remains when all external input is temporarily set aside?</p>
+            
+            <p><strong>"The Further One Goes, the Less One Knows":</strong> Notice how the mind's tendency to seek satisfaction "out there" often leads to more confusion rather than clarity. The accumulation of information can actually obscure direct understanding. Practice returning to immediate, non-conceptual awareness.</p>
+            
+            <p><strong>Knowing Without Learning:</strong> Recognize the difference between learned knowledge and natural wisdom. What do you know that you never learned? What understanding is present before any teaching or experience? This innate wisdom is your connection to universal intelligence.</p>
+            
+            <p>Rest in the simplicity of just being aware, without needing awareness to be of anything in particular. This is the "place" from which all true knowledge springs.</p>
+        </div>
+    </div>
+
+    <!-- Sage Teaching Modal -->
+    <div class="modal-overlay" id="sageModal">
+        <!-- Sage particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">聖</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">人</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">行</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">名</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">成</div>
+        
+        <button class="close-btn" onclick="closeModal('sageModal')">&times;</button>
+        <div class="modal-title">The Sage's Three Powers</div>
+        
+        <div class="modal-text">
+            <p><strong>Knowing Without Traveling (不行而知):</strong> The sage understands through direct insight rather than accumulating experiences. This isn't ignorance of the world but seeing through to the essential patterns that govern all experiences. One clear perception reveals more than a thousand confused observations.</p>
+            
+            <p><strong>Seeing Without Looking (不見而名):</strong> True vision isn't dependent on physical sight but on the clarity of understanding that penetrates to the heart of things. The sage "names" things accurately—sees their true nature—through inner recognition rather than external examination.</p>
+            
+            <p><strong>Accomplishing Without Doing (不為而成):</strong> The highest achievements happen through alignment with natural forces rather than forced effort. The sage accomplishes by allowing what wants to emerge naturally, like water finding its level or a plant growing toward light.</p>
+            
+            <p><strong>The Effortless Life:</strong> This isn't passivity but the supreme skill of working with reality rather than against it. When you know the deeper currents of life, you can achieve maximum effect with minimum effort, like a skilled sailor using wind and current rather than fighting them.</p>
+            
+            <p><strong>Living the Teaching:</strong> Begin practicing these qualities in small ways. Before traveling somewhere for answers, check if the understanding you seek is already available within. Before forcing outcomes, see if allowing creates better results than pushing.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - vision focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('seeking', 'knowing', 'seeing', 'being');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Vision states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('seeking');
+            else if (hour >= 12 && hour < 18) body.classList.add('knowing');
+            else if (hour >= 18 && hour < 23) body.classList.add('seeing');
+            else body.classList.add('being');
+            
+            // Lunar phase (stronger influence for inner illumination)
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openKnowledgeTeaching() {
+            document.getElementById('knowledgeModal').classList.add('active');
+        }
+        
+        function openVisionMeditation() {
+            document.getElementById('visionModal').classList.add('active');
+        }
+        
+        function openSageTeaching() {
+            document.getElementById('sageModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const innerChars = ['不', '出', '戶', '知', '天', '道', '聖', '成', '下', '闚', '牖', '見', '遠', '少', '行', '名'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = innerChars[Math.floor(Math.random() * innerChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 28 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 28000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5600);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

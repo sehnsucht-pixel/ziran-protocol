@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" width=device-width, initial-scale=1.0">
+    <title>道德經第六十九章 | Tao Te Ching Chapter 69</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 69,
+        "title": "Military Strategy",
+        "chinese_title": "用兵有言吾不敢為主而為客",
+        "theme": "Strategic Retreat",
+        "element": "Defensive Wisdom",
+        "season": "Tactical Humility",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "069/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Defensive Strategy",
+            "meditation_type": "Strategic Awareness", 
+            "symbolic_element": "Yielding Position",
+            "color_harmony": "Earth Brown Spectrum",
+            "temporal_variations": "Strategy Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #3e2723 0%, #5d4037 25%, #795548 50%, #8d6e63 75%, #a1887f 100%);
+            background-size: 400% 400%;
+            animation: strategic-wisdom 22s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes strategic-wisdom {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Strategy focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.defensive { filter: saturate(1.1) contrast(1.0); }
+        body.yielding { filter: saturate(0.9) contrast(1.1); }
+        body.strategic { filter: saturate(1.2) contrast(0.9); }
+        body.sorrowful { filter: saturate(0.8) contrast(1.2); }
+        
+        body.new-moon { filter: brightness(0.85) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(0.95) hue-rotate(-5deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(10deg); }
+        body.waning { filter: brightness(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(161, 136, 127, 0.7);
+            font-family: serif;
+            animation: military-flow 20s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes military-flow {
+            0% { 
+                transform: translateX(-15px) scale(0.8);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: translateX(15px) scale(1.2);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateX(-15px) scale(0.8);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(62, 39, 35, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(161, 136, 127, 0.3);
+            border: 2px solid rgba(161, 136, 127, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #a1887f;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(161, 136, 127, 0.8);
+            animation: strategy-glow 12s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(161, 136, 127, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes strategy-glow {
+            from { text-shadow: 0 0 25px rgba(161, 136, 127, 0.8); }
+            to { text-shadow: 0 0 35px rgba(141, 110, 99, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #a1887f;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(161, 136, 127, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(161, 136, 127, 0.9);
+        }
+        
+        .chinese-text {
+            color: #a1887f;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #fff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #bcaaa4;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .strategy-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: defensive-posture 16s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .strategy-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .guest-position {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            width: 35px;
+            height: 25px;
+            background: rgba(161, 136, 127, 0.6);
+            border-radius: 12px;
+            border: 2px solid rgba(161, 136, 127, 0.8);
+            animation: yielding-stance 10s ease-in-out infinite;
+        }
+        
+        .host-position {
+            position: absolute;
+            top: 30px;
+            right: 30px;
+            width: 40px;
+            height: 30px;
+            background: rgba(188, 170, 164, 0.4);
+            border-radius: 15px;
+            border: 2px solid rgba(188, 170, 164, 0.6);
+            animation: aggressive-stance 12s ease-in-out infinite;
+        }
+        
+        .retreat-step {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 8px;
+            background: rgba(161, 136, 127, 0.7);
+            border-radius: 4px;
+            animation: strategic-retreat 8s ease-in-out infinite;
+        }
+        
+        .invisible-actions {
+            position: absolute;
+            background: rgba(188, 170, 164, 0.3);
+            border: 1px dashed rgba(188, 170, 164, 0.5);
+            border-radius: 5px;
+            animation: unseen-movement 6s ease-in-out infinite;
+        }
+        
+        .action-1 {
+            top: 60px;
+            left: 20px;
+            width: 25px;
+            height: 15px;
+            animation-delay: 0s;
+        }
+        
+        .action-2 {
+            top: 75px;
+            right: 20px;
+            width: 30px;
+            height: 12px;
+            animation-delay: 1.5s;
+        }
+        
+        .action-3 {
+            bottom: 65px;
+            left: 25px;
+            width: 28px;
+            height: 10px;
+            animation-delay: 3s;
+        }
+        
+        .sorrow-victory {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 20px;
+            background: linear-gradient(45deg, 
+                rgba(161, 136, 127, 0.5) 0%, 
+                rgba(188, 170, 164, 0.3) 50%,
+                rgba(161, 136, 127, 0.5) 100%);
+            border-radius: 10px;
+            animation: mournful-triumph 14s ease-in-out infinite;
+        }
+        
+        @keyframes defensive-posture {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes yielding-stance {
+            0%, 100% { 
+                transform: translateX(0px);
+                opacity: 0.6;
+            }
+            50% { 
+                transform: translateX(-5px);
+                opacity: 0.9;
+            }
+        }
+        
+        @keyframes aggressive-stance {
+            0%, 100% { 
+                transform: translateX(0px);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: translateX(5px);
+                opacity: 0.7;
+            }
+        }
+        
+        @keyframes strategic-retreat {
+            0%, 100% { 
+                transform: translateX(-50%) scaleX(1);
+                opacity: 0.7;
+            }
+            50% { 
+                transform: translateX(-50%) scaleX(1.2);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes unseen-movement {
+            0%, 100% { 
+                opacity: 0.3;
+            }
+            50% { 
+                opacity: 0.6;
+            }
+        }
+        
+        @keyframes mournful-triumph {
+            0%, 100% { 
+                transform: translateX(-50%) scaleY(1);
+                opacity: 0.5;
+            }
+            50% { 
+                transform: translateX(-50%) scaleY(1.1);
+                opacity: 0.8;
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #a1887f;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(161, 136, 127, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Strategy overlay - deep earth */
+        #strategyModal {
+            background: rgba(62, 39, 35, 0.9) !important;
+        }
+        
+        /* Retreat overlay - middle earth */
+        #retreatModal {
+            background: rgba(93, 64, 55, 0.9) !important;
+        }
+        
+        /* Sorrow overlay - light earth */
+        #sorrowModal {
+            background: rgba(121, 85, 72, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">兵</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 40px;">客</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 32px;">主</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 38px;">退</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 36px;">行</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 3s; font-size: 42px;">敵</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">寶</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 13s; font-size: 45px;">哀</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">兵</div>
+        <div class="chapter-header" onclick="openStrategyTeaching()">第六十九章 · MILITARY STRATEGY</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">用</span><span class="chinese-char">兵</span><span class="chinese-char">有</span><span class="chinese-char">言</span><span class="chinese-char">吾</span><span class="chinese-char">不</span><span class="chinese-char">敢</span><span class="chinese-char">為</span><span class="chinese-char">主</span><span class="chinese-char">而</span><span class="chinese-char">為</span><span class="chinese-char">客</span><br>
+            <span class="chinese-char">不</span><span class="chinese-char">敢</span><span class="chinese-char">進</span><span class="chinese-char">寸</span><span class="chinese-char">而</span><span class="chinese-char">退</span><span class="chinese-char">尺</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">行</span><span class="chinese-char">無</span><span class="chinese-char">行</span><span class="chinese-char">攘</span><span class="chinese-char">無</span><span class="chinese-char">臂</span><span class="chinese-char">扔</span><span class="chinese-char">無</span><span class="chinese-char">敵</span><span class="chinese-char">執</span><span class="chinese-char">無</span><span class="chinese-char">兵</span><br>
+            <span class="chinese-char">禍</span><span class="chinese-char">莫</span><span class="chinese-char">大</span><span class="chinese-char">於</span><span class="chinese-char">輕</span><span class="chinese-char">敵</span><span class="chinese-char">輕</span><span class="chinese-char">敵</span><span class="chinese-char">幾</span><span class="chinese-char">喪</span><span class="chinese-char">吾</span><span class="chinese-char">寶</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">抗</span><span class="chinese-char">兵</span><span class="chinese-char">相</span><span class="chinese-char">加</span><span class="chinese-char">哀</span><span class="chinese-char">者</span><span class="chinese-char">勝</span><span class="chinese-char">矣</span>
+        </div>
+        
+        <div class="strategy-symbol" onclick="openRetreatMeditation()">
+            <div class="guest-position"></div>
+            <div class="host-position"></div>
+            <div class="retreat-step"></div>
+            <div class="invisible-actions action-1"></div>
+            <div class="invisible-actions action-2"></div>
+            <div class="invisible-actions action-3"></div>
+            <div class="sorrow-victory"></div>
+        </div>
+        
+        <div class="english-text">
+            There is a saying among soldiers:<br>
+            "I dare not be the host, but rather the guest<br>
+            I dare not advance an inch, but rather retreat a foot"<br>
+            <br>
+            This is called<br>
+            Marching without moving<br>
+            Rolling up sleeves without showing arms<br>
+            Grasping without weapons<br>
+            Capturing without enemies<br>
+            <br>
+            No disaster is greater than underestimating the enemy<br>
+            Underestimating the enemy<br>
+            Almost costs me my treasure<br>
+            <br>
+            Therefore when armies are evenly matched<br>
+            The one who fights with sorrow will be victorious
+        </div>
+        
+        <div class="inscription-info" onclick="openSorrowTeaching()">
+            道德經第六十九章<br>
+            The Paradox of Strategic Retreat
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 兵 to begin the revelation</div>
+    </div>
+
+    <!-- Strategy Teaching Modal -->
+    <div class="modal-overlay" id="strategyModal">
+        <button class="close-btn" onclick="closeModal('strategyModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Being the Guest</div>
+        
+        <div class="modal-text">
+            <p><strong>Be the Guest, Not the Host (不敢為主而為客):</strong> The host initiates and bears responsibility for the outcome. The guest responds and adapts. In conflict, let the opponent commit first, revealing their strategy while preserving your options.</p>
+            
+            <p><strong>Retreat a Foot Rather Than Advance an Inch (不敢進寸而退尺):</strong> This isn't cowardice but strategic wisdom. By yielding space, you draw opponents into unfavorable positions while maintaining your own flexibility and strength.</p>
+            
+            <p><strong>The Invisible Army:</strong> "Marching without moving, grasping without weapons" describes actions that are effective precisely because they're not obvious. The most powerful moves often appear like non-moves.</p>
+            
+            <p><strong>Strategic Patience:</strong> True military genius lies not in bold advances but in creating conditions where victory becomes inevitable without dramatic action. Let circumstances work in your favor.</p>
+        </div>
+    </div>
+
+    <!-- Retreat Meditation Modal -->
+    <div class="modal-overlay" id="retreatModal">
+        <button class="close-btn" onclick="closeModal('retreatModal')">&times;</button>
+        <div class="modal-title">Meditation on Strategic Yielding</div>
+        
+        <div class="modal-text">
+            <p><strong>The Danger of Underestimation (輕敵):</strong> Underestimating opponents leads to carelessness, overconfidence, and eventual defeat. Every enemy possesses some strength or they wouldn't be your enemy. Respect all opposition.</p>
+            
+            <p><strong>Protecting Your Treasure (幾喪吾寶):</strong> Your "treasure" includes not just resources but also your principles, relationships, and core values. Reckless aggression can cost you what matters most, even in victory.</p>
+            
+            <p><strong>Practice of Strategic Retreat:</strong> In daily conflicts, resist the urge to press your advantage immediately. Create space for dialogue, let tensions cool, and allow better solutions to emerge naturally.</p>
+            
+            <p><strong>The Art of Non-Engagement:</strong> Sometimes the most effective response to provocation is no response at all. Like water flowing around a rock, let opposition exhaust itself against your yielding presence.</p>
+        </div>
+    </div>
+
+    <!-- Sorrow Teaching Modal -->
+    <div class="modal-overlay" id="sorrowModal">
+        <button class="close-btn" onclick="closeModal('sorrowModal')">&times;</button>
+        <div class="modal-title">Victory Through Sorrow</div>
+        
+        <div class="modal-text">
+            <p><strong>Fighting with Sorrow (哀者勝矣):</strong> This doesn't mean despair but profound awareness of conflict's cost. Those who fight with sorrow understand that any victory exacts a price and therefore fight only when necessary.</p>
+            
+            <p><strong>The Reluctant Warrior:</strong> The most dangerous opponent is one who doesn't want to fight but will if forced. They've exhausted other options and fight with the full weight of moral necessity behind them.</p>
+            
+            <p><strong>Compassionate Strength:</strong> Sorrow brings wisdom about when to engage and when to yield. It prevents the bloodlust that clouds judgment and leads to pyrrhic victories.</p>
+            
+            <p><strong>Beyond Military Application:</strong> In all conflicts - professional, personal, political - those who understand the true cost of fighting often find creative third options that serve everyone better. Sorrow opens the heart to solutions that pride would reject.</p>
+            
+            <p><strong>Living the Teaching:</strong> Before engaging in any conflict, pause to feel the potential loss on all sides. This sorrow-informed awareness often reveals paths to resolution that pure strategy misses.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - strategy focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('defensive', 'yielding', 'strategic', 'sorrowful');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Strategy states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('defensive');
+            else if (hour >= 12 && hour < 18) body.classList.add('yielding');
+            else if (hour >= 18 && hour < 23) body.classList.add('strategic');
+            else body.classList.add('sorrowful');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openStrategyTeaching() {
+            document.getElementById('strategyModal').classList.add('active');
+        }
+        
+        function openRetreatMeditation() {
+            document.getElementById('retreatModal').classList.add('active');
+        }
+        
+        function openSorrowTeaching() {
+            document.getElementById('sorrowModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const strategyChars = ['兵', '客', '主', '退', '行', '敵', '寶', '哀', '用', '言', '敢', '進', '寸', '尺', '攘', '臂'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = strategyChars[Math.floor(Math.random() * strategyChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 20 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 20000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4000);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

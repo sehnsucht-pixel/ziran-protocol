@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第八十一章 | Tao Te Ching Chapter 81</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 81,
+        "title": "The Final Truth",
+        "chinese_title": "信言不美美言不信善者不辯辯者不善知者不博博者不知",
+        "theme": "Eternal Completion",
+        "element": "Ultimate Wisdom",
+        "season": "Teaching Complete",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "081/081",
+        "rarity": "Genesis Collection - Final Chapter",
+        "attributes": {
+            "philosophical_focus": "Paradoxical Truth",
+            "meditation_type": "Completion Practice",
+            "symbolic_element": "Eternal Circle",
+            "color_harmony": "Pure Spectrum",
+            "temporal_variations": "Wisdom Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #1a1a1a 0%, #333333 25%, #666666 50%, #999999 75%, #ffffff 100%);
+            background-size: 300% 300%;
+            animation: eternal-truth 35s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes eternal-truth {
+            0%, 100% { background-position: 0% 50%; }
+            25% { background-position: 25% 25%; }
+            50% { background-position: 100% 50%; }
+            75% { background-position: 75% 75%; }
+        }
+        
+        body.spring { filter: hue-rotate(90deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(120deg) brightness(1.15); }
+        body.autumn { filter: hue-rotate(-90deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-120deg) brightness(0.9); }
+        
+        body.truth { filter: saturate(0.9) contrast(1.1); }
+        body.wisdom { filter: saturate(1.1) contrast(0.9); }
+        body.paradox { filter: saturate(1.3) contrast(1.0); }
+        body.completion { filter: saturate(1.0) contrast(0.95); }
+        
+        body.new-moon { filter: brightness(0.85); }
+        body.waxing { filter: brightness(0.95); }
+        body.full-moon { filter: brightness(1.15); }
+        body.waning { filter: brightness(1.05); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 255, 255, 0.8);
+            font-family: serif;
+            animation: final-wisdom 30s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes final-wisdom {
+            0% { transform: scale(0.8) rotate(0deg) translateY(0px); opacity: 0.5; }
+            50% { transform: scale(1.2) rotate(180deg) translateY(-20px); opacity: 1.0; }
+            100% { transform: scale(0.8) rotate(360deg) translateY(0px); opacity: 0.5; }
+        }
+        
+        .container {
+            background: rgba(26, 26, 26, 0.95);
+            backdrop-filter: blur(25px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 30px 60px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(255, 255, 255, 0.3);
+            border: 2px solid rgba(153, 153, 153, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 4em;
+            color: #ffffff;
+            margin-bottom: 15px;
+            text-shadow: 0 0 30px rgba(255, 255, 255, 1.0);
+            animation: final-glow 12s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 50px rgba(255, 255, 255, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes final-glow {
+            0%, 100% { text-shadow: 0 0 30px rgba(255, 255, 255, 1.0); }
+            50% { text-shadow: 0 0 50px rgba(255, 255, 255, 1.0), 0 0 80px rgba(255, 255, 255, 0.5); }
+        }
+        
+        .chapter-header {
+            color: #ffffff;
+            font-size: 1.4em;
+            margin-bottom: 35px;
+            letter-spacing: 5px;
+            font-weight: 300;
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 25px rgba(255, 255, 255, 1.0);
+        }
+        
+        .chinese-text {
+            color: #ffffff;
+            font-size: 1.8em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 3px 10px rgba(0, 0, 0, 0.8);
+            letter-spacing: 3px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #f0f0f0;
+            transform: scale(1.2);
+            text-shadow: 0 0 25px rgba(255, 255, 255, 1.0);
+        }
+        
+        .english-text {
+            color: #cccccc;
+            font-size: 1.1em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+        }
+        
+        .completion-symbol {
+            width: 150px;
+            height: 130px;
+            position: relative;
+            margin: 25px auto;
+            animation: eternal-completion 25s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .completion-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .truth-center {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255, 255, 255, 0.9);
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.2) 0%, rgba(153, 153, 153, 0.1) 100%);
+            animation: truth-pulse 8s ease-in-out infinite;
+        }
+        
+        .sage-path {
+            position: absolute;
+            top: 30px;
+            left: 30px;
+            width: 90px;
+            height: 3px;
+            background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.7) 50%, transparent 100%);
+            animation: giving-flow 12s ease-in-out infinite;
+        }
+        
+        .accumulation-void {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(153, 153, 153, 0.6);
+            border-radius: 50%;
+            background: transparent;
+            animation: empty-fullness 10s ease-in-out infinite;
+        }
+        
+        .helping-others {
+            position: absolute;
+            bottom: 30px;
+            left: 20px;
+            width: 15px;
+            height: 15px;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            animation: multiplication 6s ease-in-out infinite;
+        }
+        
+        .helping-others:nth-child(5) {
+            left: 45px;
+            animation-delay: 2s;
+        }
+        
+        .helping-others:nth-child(6) {
+            left: 70px;
+            animation-delay: 4s;
+        }
+        
+        .helping-others:nth-child(7) {
+            left: 95px;
+            animation-delay: 1s;
+        }
+        
+        .way-of-heaven {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 30px;
+            height: 8px;
+            background: linear-gradient(90deg, rgba(255, 255, 255, 0.8) 0%, rgba(153, 153, 153, 0.4) 100%);
+            border-radius: 4px;
+            animation: beneficial-flow 14s ease-in-out infinite;
+        }
+        
+        @keyframes eternal-completion {
+            0%, 100% { transform: scale(1); opacity: 0.95; }
+            50% { transform: scale(1.05); opacity: 1.0; }
+        }
+        
+        @keyframes truth-pulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 20px rgba(255, 255, 255, 0.6); }
+            50% { transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 0 35px rgba(255, 255, 255, 0.9); }
+        }
+        
+        @keyframes giving-flow {
+            0% { left: 10px; opacity: 0; }
+            50% { left: 30px; opacity: 0.8; }
+            100% { left: 80px; opacity: 0; }
+        }
+        
+        @keyframes empty-fullness {
+            0%, 100% { transform: scale(1); opacity: 0.6; border-width: 2px; }
+            50% { transform: scale(1.2); opacity: 0.9; border-width: 1px; }
+        }
+        
+        @keyframes multiplication {
+            0%, 100% { transform: scale(1); box-shadow: 0 0 8px rgba(255, 255, 255, 0.5); }
+            50% { transform: scale(1.3); box-shadow: 0 0 15px rgba(255, 255, 255, 0.9); }
+        }
+        
+        @keyframes beneficial-flow {
+            0%, 100% { transform: translateX(-50%) scaleX(1); opacity: 0.8; }
+            50% { transform: translateX(-50%) scaleX(1.2); opacity: 1.0; }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.9em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ffffff;
+            transform: scale(1.02);
+        }
+        
+        .final-mark {
+            color: #888;
+            font-size: 0.9em;
+            margin-top: 15px;
+            letter-spacing: 3px;
+            animation: eternal-fade 20s ease-in-out infinite;
+        }
+        
+        @keyframes eternal-fade {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1.0; }
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        #paradoxModal { background: rgba(26, 26, 26, 0.95) !important; }
+        #sageModal { background: rgba(51, 51, 51, 0.95) !important; }
+        #completionModal { background: rgba(102, 102, 102, 0.95) !important; }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        @media (max-width: 768px) {
+            .container { padding: 20px; margin: 10px; }
+            .chinese-text { font-size: 1.4em; }
+            .modal-text { margin: 0 20px 40px 20px; }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 38px;">信</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 7s; font-size: 42px;">言</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 15s; font-size: 34px;">不</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 22s; font-size: 40px;">美</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 30s; font-size: 36px;">善</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 5s; font-size: 44px;">知</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 12s; font-size: 32px;">聖</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 46px;">道</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">終</div>
+        <div class="chapter-header" onclick="openParadoxTeaching()">第八十一章 · THE FINAL TRUTH</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">信</span><span class="chinese-char">言</span><span class="chinese-char">不</span><span class="chinese-char">美</span><span class="chinese-char">美</span><span class="chinese-char">言</span><span class="chinese-char">不</span><span class="chinese-char">信</span><span class="chinese-char">善</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">辯</span><span class="chinese-char">辯</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">善</span><span class="chinese-char">知</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">博</span><span class="chinese-char">博</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">知</span><br>
+            <span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">不</span><span class="chinese-char">積</span><span class="chinese-char">既</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">人</span><span class="chinese-char">己</span><span class="chinese-char">愈</span><span class="chinese-char">有</span><span class="chinese-char">既</span><span class="chinese-char">以</span><span class="chinese-char">與</span><span class="chinese-char">人</span><span class="chinese-char">己</span><span class="chinese-char">愈</span><span class="chinese-char">多</span><br>
+            <span class="chinese-char">天</span><span class="chinese-char">之</span><span class="chinese-char">道</span><span class="chinese-char">利</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">害</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">道</span><span class="chinese-char">為</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">爭</span>
+        </div>
+        
+        <div class="completion-symbol" onclick="openSageMeditation()">
+            <div class="truth-center"></div>
+            <div class="sage-path"></div>
+            <div class="accumulation-void"></div>
+            <div class="helping-others"></div>
+            <div class="helping-others"></div>
+            <div class="helping-others"></div>
+            <div class="helping-others"></div>
+            <div class="way-of-heaven"></div>
+        </div>
+        
+        <div class="english-text">
+            True words are not beautiful<br>
+            Beautiful words are not true<br>
+            Those who are good do not argue<br>
+            Those who argue are not good<br>
+            Those who know are not learned<br>
+            Those who are learned do not know<br>
+            <br>
+            The sage does not accumulate anything<br>
+            But the more he does for others<br>
+            The more he has<br>
+            The more he gives to others<br>
+            The more he possesses<br>
+            <br>
+            The Way of Heaven benefits others and does not harm<br>
+            The Way of the sage is to act but not to compete
+        </div>
+        
+        <div class="inscription-info" onclick="openCompletionTeaching()">
+            道德經第八十一章<br>
+            The Eternal Teaching Complete
+        </div>
+        
+        <div class="final-mark">
+            道德經終 · THE TAO TE CHING ENDS
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 終 to begin the final revelation</div>
+    </div>
+
+    <div class="modal-overlay" id="paradoxModal">
+        <button class="close-btn" onclick="closeModal('paradoxModal')">&times;</button>
+        <div class="modal-title">The Three Paradoxes</div>
+        
+        <div class="modal-text">
+            <p><strong>True Words Are Not Beautiful (信言不美):</strong> Truth is often plain, direct, even harsh. "You will die someday" is true but not beautiful. Beautiful language often obscures rather than reveals - flowery rhetoric, poetic euphemisms, elegant lies.</p>
+            
+            <p><strong>The Good Do Not Argue (善者不辯):</strong> Those who truly embody goodness don't need to defend themselves or debate their virtue. People who constantly argue about being right, being good, being moral - reveal their uncertainty. Genuine goodness speaks through actions, not arguments.</p>
+            
+            <p><strong>The Knowing Are Not Learned (知者不博):</strong> Deep wisdom doesn't come from accumulating facts or reading many books. Someone can have encyclopedic knowledge yet understand nothing. True knowing is direct, intuitive, lived - not scholarly. The sage knows one thing deeply rather than many things shallowly.</p>
+            
+            <p><strong>The Pattern:</strong> Notice how each paradox inverts what society values. We praise beautiful speech, eloquent argument, and broad learning. Laozi says these are inversions of truth, goodness, and wisdom. This final chapter reminds us one last time: the Tao's way inverts conventional values.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="sageModal">
+        <button class="close-btn" onclick="closeModal('sageModal')">&times;</button>
+        <div class="modal-title">Meditation on the Sage's Paradox</div>
+        
+        <div class="modal-text">
+            <p><strong>The Sage Does Not Accumulate (聖人不積):</strong> While ordinary people hoard wealth, power, knowledge, possessions - the sage accumulates nothing. Not because of poverty but because of wisdom. Accumulation creates anxiety, competition, and separation.</p>
+            
+            <p><strong>The More He Does for Others (既以為人):</strong> Here's the paradox - the sage who doesn't accumulate somehow ends up with more. How? By serving others, you naturally receive support. By giving, you create abundance. By not grasping, you allow flow.</p>
+            
+            <p><strong>The More He Has (己愈有):</strong> "The more he does for others, the more he has" - this isn't karma or cosmic bookkeeping. It's the natural result of living in alignment with Tao. When you stop hoarding, you discover abundance was always present. When you give freely, gifts flow to you freely.</p>
+            
+            <p><strong>The More He Gives (既以與人):</strong> "The more he gives to others, the more he possesses" - another inversion. We think possessing means holding tight. But true possession is in the giving. You truly possess only what you can give away. What you cling to possesses you.</p>
+            
+            <p><strong>Practice:</strong> For one day, practice giving without counting. Help without expecting return. Share without keeping score. Notice how this creates freedom rather than depletion.</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="completionModal">
+        <button class="close-btn" onclick="closeModal('completionModal')">&times;</button>
+        <div class="modal-title">The Teaching Complete</div>
+        
+        <div class="modal-text">
+            <p><strong>The Way of Heaven (天之道):</strong> "Benefits others and does not harm" - this is the ultimate standard. Not accumulation, not victory, not dominance - but universal benefit without harm. Everything the Tao does helps rather than hurts.</p>
+            
+            <p><strong>The Way of the Sage (聖人之道):</strong> "Is to act but not to compete" - here at the end, we return to wu wei (non-action) but now understood more deeply. The sage acts constantly but without the spirit of competition, domination, or winning. Action without contention.</p>
+            
+            <p><strong>The Final Teaching:</strong> These concluding lines summarize everything. If you embody just this - benefit without harm, act without competing - you've understood the entire Tao Te Ching.</p>
+            
+            <p><strong>The Circle Completes:</strong> The text begins with the Tao that cannot be named and ends with the sage who acts without competing. Beginning and end meet. The teaching is complete, but the practice never ends. Every reading is a new beginning.</p>
+            
+            <p><strong>Integration:</strong> Now that you've completed the eighty-one chapters, the real work begins. The Tao Te Ching isn't meant to be merely read but lived. Every day offers a chance to practice: speak true plain words, act without competing, give without accumulating, benefit without harming.</p>
+            
+            <p><strong>The Journey Continues:</strong> Though this chapter ends, the Way continues. Return to Chapter 1 and read again. You'll discover new depths each time. The text remains the same, but you changeâ€"and thus the teaching changes. This is the eternal return, the endless beginning.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        function beginRevelation() {
+            if (revealed) return;
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+            
+            setTimeout(() => {
+                document.body.style.animation = 'eternal-truth 35s ease-in-out infinite, completion-glow 5s ease-in-out';
+            }, characters.length * 350);
+        }
+        
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('truth', 'wisdom', 'paradox', 'completion');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('truth');
+            else if (hour >= 12 && hour < 18) body.classList.add('wisdom');
+            else if (hour >= 18 && hour < 23) body.classList.add('paradox');
+            else body.classList.add('completion');
+            
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        function openParadoxTeaching() {
+            document.getElementById('paradoxModal').classList.add('active');
+        }
+        
+        function openSageMeditation() {
+            document.getElementById('sageModal').classList.add('active');
+        }
+        
+        function openCompletionTeaching() {
+            document.getElementById('completionModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        const finalChars = ['信', '言', '不', '美', '善', '知', '聖', '道', '積', '為', '人', '愈', '有', '多', '利', '爭'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = finalChars[Math.floor(Math.random() * finalChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 30 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 30000);
+        }
+        
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 6000);
+        });
+        
+        setInterval(updateTemporalColors, 60 * 60 * 1000);
+    </script>
+</body>
+</html>

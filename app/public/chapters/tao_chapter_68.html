@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第六十八章 | Tao Te Ching Chapter 68</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 68,
+        "title": "The Good Soldier",
+        "chinese_title": "善為士者不武善戰者不怒善勝敵者不與",
+        "theme": "Noble Virtue",
+        "element": "Warrior Spirit",
+        "season": "Disciplined Power",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "068/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Non-Violent Strength",
+            "meditation_type": "Warrior Discipline", 
+            "symbolic_element": "Restrained Power",
+            "color_harmony": "Steel Gray Spectrum",
+            "temporal_variations": "Virtue Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(120deg, #2e2e2e 0%, #424242 25%, #616161 50%, #757575 75%, #9e9e9e 100%);
+            background-size: 400% 400%;
+            animation: noble-restraint 20s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes noble-restraint {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Virtue focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.9); }
+        
+        body.discipline { filter: saturate(1.1) contrast(1.1); }
+        body.restraint { filter: saturate(0.9) contrast(1.0); }
+        body.strength { filter: saturate(1.2) contrast(0.9); }
+        body.virtue { filter: saturate(1.0) contrast(1.2); }
+        
+        body.new-moon { filter: brightness(0.85) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(0.95) hue-rotate(-5deg); }
+        body.full-moon { filter: brightness(1.1) hue-rotate(10deg); }
+        body.waning { filter: brightness(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(158, 158, 158, 0.7);
+            font-family: serif;
+            animation: martial-virtue 18s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes martial-virtue {
+            0% { 
+                transform: scale(0.9) translateY(10px);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scale(1.1) translateY(-10px);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.9) translateY(10px);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(46, 46, 46, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.8),
+                inset 0 1px 0 rgba(158, 158, 158, 0.3);
+            border: 2px solid rgba(158, 158, 158, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #9e9e9e;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(158, 158, 158, 0.7);
+            animation: virtue-glow 12s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(158, 158, 158, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes virtue-glow {
+            from { text-shadow: 0 0 25px rgba(158, 158, 158, 0.7); }
+            to { text-shadow: 0 0 35px rgba(117, 117, 117, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #9e9e9e;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(158, 158, 158, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(158, 158, 158, 0.8);
+        }
+        
+        .chinese-text {
+            color: #9e9e9e;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #fff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #bdbdbd;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .warrior-symbol {
+            width: 120px;
+            height: 100px;
+            position: relative;
+            margin: 25px auto;
+            animation: harmonious-strength 16s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .warrior-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .non-martial {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 25px;
+            background: rgba(158, 158, 158, 0.6);
+            border-radius: 12px;
+            border: 2px solid rgba(158, 158, 158, 0.8);
+            animation: peaceful-strength 10s ease-in-out infinite;
+        }
+        
+        .no-anger {
+            position: absolute;
+            top: 50%;
+            left: 20px;
+            transform: translateY(-50%);
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(189, 189, 189, 0.8);
+            border-radius: 50%;
+            background: rgba(189, 189, 189, 0.2);
+            animation: calm-mastery 8s ease-in-out infinite;
+        }
+        
+        .humble-position {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 15px;
+            background: rgba(117, 117, 117, 0.7);
+            border-radius: 8px;
+            animation: lower-stance 12s ease-in-out infinite;
+        }
+        
+        .virtue-lines {
+            position: absolute;
+            background: rgba(189, 189, 189, 0.5);
+            border-radius: 5px;
+            animation: non-contention 6s ease-in-out infinite;
+        }
+        
+        .line-1 {
+            top: 35px;
+            right: 20px;
+            width: 25px;
+            height: 2px;
+            animation-delay: 0s;
+        }
+        
+        .line-2 {
+            top: 60%;
+            right: 15px;
+            width: 30px;
+            height: 2px;
+            animation-delay: 1s;
+        }
+        
+        .line-3 {
+            bottom: 35px;
+            right: 25px;
+            width: 20px;
+            height: 2px;
+            animation-delay: 2s;
+        }
+        
+        .ancient-perfection {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 8px;
+            height: 8px;
+            background: rgba(158, 158, 158, 0.8);
+            border-radius: 50%;
+            animation: timeless-principle 14s ease-in-out infinite;
+        }
+        
+        @keyframes harmonious-strength {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes peaceful-strength {
+            0%, 100% { 
+                transform: translateX(-50%) scaleY(1);
+                opacity: 0.6;
+            }
+            50% { 
+                transform: translateX(-50%) scaleY(1.2);
+                opacity: 0.9;
+            }
+        }
+        
+        @keyframes calm-mastery {
+            0%, 100% { 
+                transform: translateY(-50%) scale(1);
+                box-shadow: 0 0 8px rgba(189, 189, 189, 0.3);
+            }
+            50% { 
+                transform: translateY(-50%) scale(1.1);
+                box-shadow: 0 0 15px rgba(189, 189, 189, 0.6);
+            }
+        }
+        
+        @keyframes lower-stance {
+            0%, 100% { 
+                transform: translateX(-50%) scaleX(1);
+                opacity: 0.7;
+            }
+            50% { 
+                transform: translateX(-50%) scaleX(1.1);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes non-contention {
+            0%, 100% { 
+                opacity: 0.5;
+                transform: scaleX(1);
+            }
+            50% { 
+                opacity: 0.8;
+                transform: scaleX(1.3);
+            }
+        }
+        
+        @keyframes timeless-principle {
+            0%, 100% { 
+                opacity: 0.8;
+                transform: scale(1);
+            }
+            50% { 
+                opacity: 1.0;
+                transform: scale(1.5);
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #9e9e9e;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(158, 158, 158, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Warrior overlay - deep gray */
+        #warriorModal {
+            background: rgba(46, 46, 46, 0.9) !important;
+        }
+        
+        /* Mastery overlay - steel gray */
+        #masteryModal {
+            background: rgba(66, 66, 66, 0.9) !important;
+        }
+        
+        /* Virtue overlay - light gray */
+        #virtueModal {
+            background: rgba(97, 97, 97, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">善</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 40px;">士</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 32px;">武</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 38px;">戰</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 36px;">勝</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 3s; font-size: 42px;">用</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">德</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 13s; font-size: 45px;">極</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">德</div>
+        <div class="chapter-header" onclick="openWarriorTeaching()">第六十八章 · THE GOOD SOLDIER</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">善</span><span class="chinese-char">為</span><span class="chinese-char">士</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">武</span><span class="chinese-char">善</span><span class="chinese-char">戰</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">怒</span><span class="chinese-char">善</span><span class="chinese-char">勝</span><span class="chinese-char">敵</span><span class="chinese-char">者</span><span class="chinese-char">不</span><span class="chinese-char">與</span><br>
+            <span class="chinese-char">善</span><span class="chinese-char">用</span><span class="chinese-char">人</span><span class="chinese-char">者</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">下</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">不</span><span class="chinese-char">爭</span><span class="chinese-char">之</span><span class="chinese-char">德</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">用</span><span class="chinese-char">人</span><span class="chinese-char">之</span><span class="chinese-char">力</span><span class="chinese-char">是</span><span class="chinese-char">謂</span><span class="chinese-char">配</span><span class="chinese-char">天</span><span class="chinese-char">古</span><span class="chinese-char">之</span><span class="chinese-char">極</span>
+        </div>
+        
+        <div class="warrior-symbol" onclick="openMasteryMeditation()">
+            <div class="non-martial"></div>
+            <div class="no-anger"></div>
+            <div class="humble-position"></div>
+            <div class="virtue-lines line-1"></div>
+            <div class="virtue-lines line-2"></div>
+            <div class="virtue-lines line-3"></div>
+            <div class="ancient-perfection"></div>
+        </div>
+        
+        <div class="english-text">
+            A good soldier is not violent<br>
+            A good fighter is not angry<br>
+            A good winner is not vindictive<br>
+            A good employer is humble<br>
+            <br>
+            This is known as the virtue of non-contention<br>
+            This is known as using the strength of others<br>
+            This is known as matching Heaven<br>
+            The ancient way of perfection
+        </div>
+        
+        <div class="inscription-info" onclick="openVirtueTeaching()">
+            道德經第六十八章<br>
+            The Art of Noble Victory
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 德 to begin the revelation</div>
+    </div>
+
+    <!-- Warrior Teaching Modal -->
+    <div class="modal-overlay" id="warriorModal">
+        <button class="close-btn" onclick="closeModal('warriorModal')">&times;</button>
+        <div class="modal-title">The Paradox of the Noble Warrior</div>
+        
+        <div class="modal-text">
+            <p><strong>A Good Soldier is Not Violent (善為士者不武):</strong> True martial skill transcends mere aggression. The finest soldiers win through discipline, strategy, and restraint rather than brutality. Violence is the option of the unskilled.</p>
+            
+            <p><strong>A Good Fighter is Not Angry (善戰者不怒):</strong> Anger clouds judgment and wastes energy. Master fighters remain calm and clear-minded, using their opponent's anger against them. Emotional control is the foundation of tactical superiority.</p>
+            
+            <p><strong>A Good Winner is Not Vindictive (善勝敵者不與):</strong> True victory doesn't require crushing the opponent. The wise winner seeks to transform enemies into allies, understanding that lasting peace comes through reconciliation, not humiliation.</p>
+            
+            <p><strong>A Good Employer is Humble (善用人者為之下):</strong> Great leaders serve those they lead. By placing themselves below others, they inspire loyalty and bring out the best in their people.</p>
+        </div>
+    </div>
+
+    <!-- Mastery Meditation Modal -->
+    <div class="modal-overlay" id="masteryModal">
+        <button class="close-btn" onclick="closeModal('masteryModal')">&times;</button>
+        <div class="modal-title">Meditation on Non-Contention</div>
+        
+        <div class="modal-text">
+            <p><strong>The Virtue of Non-Contention (不爭之德):</strong> This isn't passive weakness but active strength that doesn't need to prove itself. Like water that wears down stone without effort, non-contention accomplishes more than force.</p>
+            
+            <p><strong>Using the Strength of Others (用人之力):</strong> Master strategists don't rely solely on their own power but skillfully coordinate the abilities of many. This multiplication of force achieves what individual effort cannot.</p>
+            
+            <p><strong>Practice:</strong> In conflicts, resist the urge to meet force with force. Look for ways to redirect, absorb, or transform opposing energy. Notice how non-resistance often disarms aggression more effectively than counterattack.</p>
+            
+            <p><strong>Leadership Application:</strong> Lead by creating conditions where others can excel. Your role becomes facilitating their success rather than commanding their obedience. This generates sustainable power based on willing cooperation.</p>
+        </div>
+    </div>
+
+    <!-- Virtue Teaching Modal -->
+    <div class="modal-overlay" id="virtueModal">
+        <button class="close-btn" onclick="closeModal('virtueModal')">&times;</button>
+        <div class="modal-title">Matching Heaven - The Ancient Way</div>
+        
+        <div class="modal-text">
+            <p><strong>Matching Heaven (配天):</strong> Heaven's way is to nourish all beings without favoritism or struggle. By embodying non-contention, you align with this cosmic principle and access its inexhaustible power.</p>
+            
+            <p><strong>Ancient Way of Perfection (古之極):</strong> This isn't a new teaching but the rediscovery of timeless wisdom. The ancients understood that true mastery comes through harmony, not domination.</p>
+            
+            <p><strong>Living Integration:</strong> Apply these principles across all areas of life. In relationships, lead with understanding rather than control. In work, focus on collaboration over competition. In conflicts, seek resolution that serves all parties.</p>
+            
+            <p><strong>The Ultimate Victory:</strong> The highest victory is one where no one feels defeated. When you embody the virtue of non-contention, others naturally want to follow and support you because they feel elevated rather than diminished in your presence.</p>
+            
+            <p><strong>Daily Practice:</strong> Begin each day by asking: "How can I accomplish my goals while lifting others up?" This question transforms every interaction into an opportunity to practice the ancient way of perfection.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - virtue focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('discipline', 'restraint', 'strength', 'virtue');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Virtue states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('discipline');
+            else if (minute < 30) body.classList.add('restraint');
+            else if (minute < 45) body.classList.add('strength');
+            else body.classList.add('virtue');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openWarriorTeaching() {
+            document.getElementById('warriorModal').classList.add('active');
+        }
+        
+        function openMasteryMeditation() {
+            document.getElementById('masteryModal').classList.add('active');
+        }
+        
+        function openVirtueTeaching() {
+            document.getElementById('virtueModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const warriorChars = ['善', '士', '武', '戰', '勝', '用', '德', '極', '為', '怒', '敵', '與', '人', '下', '爭', '力'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = warriorChars[Math.floor(Math.random() * warriorChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 18 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 18000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 3600);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

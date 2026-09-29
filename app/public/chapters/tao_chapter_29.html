@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第二十九章 | Tao Te Ching Chapter 29</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 29,
+        "title": "The Sacred Cannot Be Acted Upon",
+        "chinese_title": "將欲取天下而為之吾見其不得已",
+        "theme": "Non-Interference",
+        "element": "Warning Symbol",
+        "season": "Cautious Restraint",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "029/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Sacred Respect",
+            "meditation_type": "Restraint Practice", 
+            "symbolic_element": "Warning Signs",
+            "color_harmony": "Cautious Purples",
+            "temporal_variations": "Restraint Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(to bottom, #800080 0%, #4b0082 30%, #191970 60%, #000080 100%);
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        /* Temporal color variations - Restraint focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.85); }
+        
+        body.caution { filter: saturate(1.3) contrast(1.2); }
+        body.warning { filter: saturate(1.1) contrast(1.1); }
+        body.restraint { filter: saturate(0.9) contrast(0.95); }
+        body.interference { filter: saturate(0.7) contrast(1.3); }
+        
+        body.new-moon { filter: brightness(0.8); }
+        body.waxing { filter: brightness(0.9); }
+        body.full-moon { filter: brightness(1.2); }
+        body.waning { filter: brightness(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(186, 85, 211, 0.5);
+            font-family: serif;
+            animation: interference 18s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes interference {
+            0% { 
+                transform: scale(1.1) rotate(0deg);
+                opacity: 0.6;
+            }
+            25% { 
+                transform: scale(0.9) rotate(90deg);
+                opacity: 0.3;
+            }
+            50% { 
+                transform: scale(1.2) rotate(180deg);
+                opacity: 0.8;
+            }
+            75% { 
+                transform: scale(0.8) rotate(270deg);
+                opacity: 0.4;
+            }
+            100% { 
+                transform: scale(1.1) rotate(360deg);
+                opacity: 0.6;
+            }
+        }
+        
+        .container {
+            background: rgba(75, 0, 130, 0.9);
+            backdrop-filter: blur(15px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 
+                0 20px 40px rgba(128, 0, 128, 0.5),
+                inset 0 1px 0 rgba(186, 85, 211, 0.3);
+            border: 1px solid rgba(186, 85, 211, 0.4);
+            max-width: 600px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3em;
+            color: #ba55d3;
+            margin-bottom: 10px;
+            text-shadow: 0 0 25px rgba(186, 85, 211, 0.8);
+            animation: warning-glow 6s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(186, 85, 211, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes warning-glow {
+            from { 
+                text-shadow: 0 0 25px rgba(186, 85, 211, 0.8); 
+                filter: hue-rotate(0deg);
+            }
+            to { 
+                text-shadow: 0 0 35px rgba(255, 69, 0, 1.0); 
+                filter: hue-rotate(45deg);
+            }
+        }
+        
+        .chapter-header {
+            color: #ba55d3;
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(186, 85, 211, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(186, 85, 211, 0.9);
+        }
+        
+        .chinese-text {
+            color: #ba55d3;
+            font-size: 1.8em;
+            line-height: 1.8;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 8px rgba(75, 0, 130, 0.8);
+            letter-spacing: 2px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #dda0dd;
+            transform: scale(1.1);
+            text-shadow: 0 0 15px rgba(221, 160, 221, 0.8);
+        }
+        
+        .english-text {
+            color: #e6e6fa;
+            font-size: 1.1em;
+            line-height: 1.6;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .warning-symbol {
+            width: 120px;
+            height: 100px;
+            position: relative;
+            margin: 20px auto;
+            animation: warning 5s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .warning-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .sacred-vessel {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 60px;
+            height: 40px;
+            border: 3px solid rgba(186, 85, 211, 0.8);
+            border-radius: 30px 30px 10px 10px;
+            background: rgba(186, 85, 211, 0.2);
+        }
+        
+        .interference-line {
+            position: absolute;
+            background: rgba(255, 69, 0, 0.7);
+            height: 3px;
+            border-radius: 2px;
+        }
+        
+        .line-1 {
+            top: 35px;
+            left: 20px;
+            width: 80px;
+            transform: rotate(45deg);
+        }
+        
+        .line-2 {
+            top: 35px;
+            right: 20px;
+            width: 80px;
+            transform: rotate(-45deg);
+        }
+        
+        .disruption-wave {
+            position: absolute;
+            bottom: 15px;
+            left: 10%;
+            width: 80%;
+            height: 20px;
+            border: 2px dashed rgba(255, 69, 0, 0.6);
+            border-radius: 10px;
+            background: rgba(255, 69, 0, 0.1);
+        }
+        
+        @keyframes warning {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+                filter: brightness(1.2);
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.8em;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ba55d3;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(186, 85, 211, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Sacred overlay - deep violet */
+        #sacredModal {
+            background: rgba(75, 0, 130, 0.9) !important;
+        }
+        
+        /* Warning overlay - purple-red */
+        #warningModal {
+            background: rgba(128, 0, 128, 0.9) !important;
+        }
+        
+        /* Timing overlay - indigo */
+        #timingModal {
+            background: rgba(25, 25, 112, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.4em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">將</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 4s; font-size: 40px;">欲</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 8s; font-size: 32px;">神</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 12s; font-size: 38px;">器</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 16s; font-size: 36px;">敗</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 20s; font-size: 42px;">執</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 6s; font-size: 30px;">失</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 14s; font-size: 45px;">甚</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">戒</div>
+        <div class="chapter-header" onclick="openSacredTeaching()">第二十九章 · GOING TOO FAR</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">將</span><span class="chinese-char">欲</span><span class="chinese-char">取</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">而</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">吾</span><span class="chinese-char">見</span><span class="chinese-char">其</span><span class="chinese-char">不</span><span class="chinese-char">得</span><span class="chinese-char">已</span><br>
+            <span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">神</span><span class="chinese-char">器</span><span class="chinese-char">不</span><span class="chinese-char">可</span><span class="chinese-char">為</span><span class="chinese-char">也</span><span class="chinese-char">為</span><span class="chinese-char">者</span><span class="chinese-char">敗</span><span class="chinese-char">之</span><span class="chinese-char">執</span><span class="chinese-char">者</span><span class="chinese-char">失</span><span class="chinese-char">之</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">物</span><span class="chinese-char">或</span><span class="chinese-char">行</span><span class="chinese-char">或</span><span class="chinese-char">隨</span><span class="chinese-char">或</span><span class="chinese-char">歔</span><span class="chinese-char">或</span><span class="chinese-char">吹</span><span class="chinese-char">或</span><span class="chinese-char">強</span><span class="chinese-char">或</span><span class="chinese-char">羸</span><span class="chinese-char">或</span><span class="chinese-char">挫</span><span class="chinese-char">或</span><span class="chinese-char">隳</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">去</span><span class="chinese-char">甚</span><span class="chinese-char">去</span><span class="chinese-char">奢</span><span class="chinese-char">去</span><span class="chinese-char">泰</span>
+        </div>
+        
+        <div class="warning-symbol" onclick="openWarningMeditation()">
+            <div class="sacred-vessel"></div>
+            <div class="interference-line line-1"></div>
+            <div class="interference-line line-2"></div>
+            <div class="disruption-wave"></div>
+        </div>
+        
+        <div class="english-text">
+            Do you want to improve the world?<br>
+            I don't think it can be done<br>
+            <br>
+            The world is sacred<br>
+            It can't be improved<br>
+            If you tamper with it, you'll ruin it<br>
+            If you treat it like an object, you'll lose it<br>
+            <br>
+            There is a time for being ahead<br>
+            A time for being behind<br>
+            A time for being in motion<br>
+            A time for being at rest<br>
+            A time for being vigorous<br>
+            A time for being exhausted<br>
+            A time for being safe<br>
+            A time for being in danger<br>
+            <br>
+            The sage does not attempt anything very big<br>
+            And thus achieves greatness
+        </div>
+        
+        <div class="inscription-info" onclick="openTimingTeaching()">
+            道德經第二十九章<br>
+            The Danger of Excessive Action
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 戒 to begin the revelation</div>
+    </div>
+
+    <!-- Sacred Teaching Modal -->
+    <div class="modal-overlay sacred-modal" id="sacredModal">
+        <!-- Sacred particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">神</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">聖</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">器</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">尊</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">敬</div>
+        
+        <button class="close-btn" onclick="closeModal('sacredModal')">&times;</button>
+        <div class="modal-title">The World as Sacred Vessel</div>
+        
+        <div class="modal-text">
+            <p><strong>神器 (Sacred Vessel):</strong> The world is not a machine to be fixed but a sacred vessel to be honored. Like a precious ceremonial cup, it has its own inherent perfection that human tampering can only diminish.</p>
+            
+            <p><strong>The Futility of Improvement:</strong> "Do you want to improve the world? I don't think it can be done" - this isn't pessimism but recognition that the world operates according to principles far more sophisticated than human planning can devise.</p>
+            
+            <p><strong>Tampering and Losing:</strong> "If you tamper with it, you'll ruin it; if you treat it like an object, you'll lose it" - when we approach life with the assumption that we know better than nature, we invariably create more problems than we solve.</p>
+            
+            <p><strong>Sacred Relationship:</strong> The alternative to controlling is relating sacredly - participating respectfully in the cosmic order rather than trying to override it. This requires deep humility and trust in patterns larger than our immediate understanding.</p>
+        </div>
+    </div>
+
+    <!-- Warning Meditation Modal -->
+    <div class="modal-overlay warning-modal" id="warningModal">
+        <!-- Warning particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">警</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">戒</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">敗</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">失</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">執</div>
+        
+        <button class="close-btn" onclick="closeModal('warningModal')">&times;</button>
+        <div class="modal-title">Meditation on Sacred Restraint</div>
+        
+        <div class="modal-text">
+            <p>Notice your impulses to "fix" people, situations, or systems. Before acting, pause and ask: "Is this my place to intervene? Am I respecting the inherent intelligence of this situation, or am I imposing my limited understanding?"</p>
+            
+            <p>Practice "為者敗之，執者失之" - "Those who act upon it ruin it; those who grasp it lose it." The harder you squeeze water, the more it escapes. The more you force solutions, the more problems you create.</p>
+            
+            <p>Cultivate the wisdom of non-interference. This doesn't mean passive inaction but rather sensitive responsiveness - knowing when to act and when to allow, when to speak and when to remain silent.</p>
+            
+            <p>Develop respect for natural timing and organic processes. Some problems solve themselves if given space and time. Some situations need to ripen before intervention becomes skillful and effective.</p>
+        </div>
+    </div>
+
+    <!-- Timing Teaching Modal -->
+    <div class="modal-overlay timing-modal" id="timingModal">
+        <!-- Timing particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">時</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">機</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">適</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">宜</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">順</div>
+        
+        <button class="close-btn" onclick="closeModal('timingModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Natural Rhythms</div>
+        
+        <div class="modal-text">
+            <p><strong>Universal Rhythms:</strong> "There is a time for being ahead, a time for being behind" - life moves in cycles that include all opposites. Trying to be constantly ahead or always strong fights against natural rhythms.</p>
+            
+            <p><strong>Accepting Seasons:</strong> Just as nature has seasons of growth and dormancy, your life includes times of expansion and contraction, strength and vulnerability, safety and danger. Each phase serves the whole.</p>
+            
+            <p><strong>The Three Extremes:</strong> The sage avoids "甚、奢、泰" - excess, extravagance, and arrogance. These represent trying too hard, wanting too much, and thinking too highly of oneself.</p>
+            
+            <p><strong>Achieving Through Not-Attempting:</strong> "The sage does not attempt anything very big, and thus achieves greatness" - by not forcing grand gestures, you allow natural greatness to emerge through accumulated small, wise actions.</p>
+            
+            <p><strong>Sustainable Action:</strong> Work with natural forces rather than against them. Like a skilled sailor who uses wind and current rather than fighting them, achieve your goals by aligning with rather than opposing the flow of circumstances.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - restraint focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('caution', 'warning', 'restraint', 'interference');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Restraint states (based on time)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('caution');
+            else if (hour >= 12 && hour < 18) body.classList.add('warning');
+            else if (hour >= 18 && hour < 22) body.classList.add('restraint');
+            else body.classList.add('interference');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openSacredTeaching() {
+            document.getElementById('sacredModal').classList.add('active');
+        }
+        
+        function openWarningMeditation() {
+            document.getElementById('warningModal').classList.add('active');
+        }
+        
+        function openTimingTeaching() {
+            document.getElementById('timingModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const cautionChars = ['將', '欲', '神', '器', '敗', '執', '失', '甚', '取', '天', '下', '或', '行', '隨', '奢', '泰'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = cautionChars[Math.floor(Math.random() * cautionChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 18 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 18000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 3600);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

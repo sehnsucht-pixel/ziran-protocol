@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第三十八章 | Tao Te Ching Chapter 38</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 38,
+        "title": "The Highest Virtue",
+        "chinese_title": "上德不德是以有德下德不失德是以無德上德無為而無以為",
+        "theme": "Gradual Decline",
+        "element": "Virtue Hierarchy",
+        "season": "Moral Degradation",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "038/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Virtue Levels",
+            "meditation_type": "Moral Contemplation", 
+            "symbolic_element": "Descending Pyramid",
+            "color_harmony": "Golden Brown Hierarchy",
+            "temporal_variations": "Decline Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #8b4513 0%, #a0522d 20%, #cd853f 40%, #daa520 60%, #f4a460 80%, #ffd700 100%);
+            background-size: 400% 400%;
+            animation: degradation 22s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes degradation {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Decline focused */
+        body.spring { filter: hue-rotate(15deg) brightness(1.02); }
+        body.summer { filter: hue-rotate(30deg) brightness(1.05); }
+        body.autumn { filter: hue-rotate(-15deg) brightness(0.98); }
+        body.winter { filter: hue-rotate(-30deg) brightness(0.95); }
+        
+        body.highest { filter: saturate(0.8) contrast(1.15); }
+        body.high { filter: saturate(0.9) contrast(1.10); }
+        body.medium { filter: saturate(1.1) contrast(1.05); }
+        body.lowest { filter: saturate(1.3) contrast(1.0); }
+        
+        body.new-moon { filter: brightness(0.85) contrast(1.1); }
+        body.waxing { filter: brightness(0.95) contrast(1.05); }
+        body.full-moon { filter: brightness(1.15) contrast(0.95); }
+        body.waning { filter: brightness(1.05) contrast(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(218, 165, 32, 0.4);
+            font-family: serif;
+            animation: hierarchy 26s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes hierarchy {
+            0% { 
+                transform: translateY(0px);
+                opacity: 0.4;
+            }
+            25% { 
+                transform: translateY(-10px);
+                opacity: 0.7;
+            }
+            75% { 
+                transform: translateY(-5px);
+                opacity: 0.6;
+            }
+            100% { 
+                transform: translateY(10px);
+                opacity: 0.3;
+            }
+        }
+        
+        .container {
+            background: rgba(139, 69, 19, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 20px;
+            padding: 40px;
+            box-shadow: 
+                0 20px 40px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(218, 165, 32, 0.3);
+            border: 1px solid rgba(218, 165, 32, 0.4);
+            max-width: 650px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3em;
+            color: #daa520;
+            margin-bottom: 10px;
+            text-shadow: 0 0 25px rgba(218, 165, 32, 0.8);
+            animation: virtue-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(218, 165, 32, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes virtue-glow {
+            from { text-shadow: 0 0 25px rgba(218, 165, 32, 0.8); }
+            to { text-shadow: 0 0 35px rgba(255, 215, 0, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #daa520;
+            font-size: 1.2em;
+            margin-bottom: 30px;
+            letter-spacing: 3px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(218, 165, 32, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(218, 165, 32, 0.9);
+        }
+        
+        .chinese-text {
+            color: #daa520;
+            font-size: 1.6em;
+            line-height: 1.7;
+            margin-bottom: 30px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #f4a460;
+            font-size: 1.0em;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            font-style: italic;
+        }
+        
+        .virtue-pyramid {
+            width: 140px;
+            height: 140px;
+            position: relative;
+            margin: 20px auto;
+            animation: decline 18s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .virtue-pyramid:hover {
+            transform: scale(1.05);
+        }
+        
+        .virtue-level {
+            position: absolute;
+            border: 2px solid rgba(218, 165, 32, 0.6);
+            background: rgba(218, 165, 32, 0.1);
+            left: 50%;
+            transform: translateX(-50%);
+            transition: all 0.3s ease;
+        }
+        
+        .tao-level {
+            top: 10px;
+            width: 30px;
+            height: 15px;
+            opacity: 1.0;
+            background: rgba(255, 215, 0, 0.3);
+            border-color: rgba(255, 215, 0, 0.8);
+        }
+        
+        .de-level {
+            top: 35px;
+            width: 50px;
+            height: 15px;
+            opacity: 0.8;
+            background: rgba(218, 165, 32, 0.25);
+            border-color: rgba(218, 165, 32, 0.7);
+        }
+        
+        .ren-level {
+            top: 60px;
+            width: 70px;
+            height: 15px;
+            opacity: 0.6;
+            background: rgba(160, 82, 45, 0.2);
+            border-color: rgba(160, 82, 45, 0.6);
+        }
+        
+        .yi-level {
+            top: 85px;
+            width: 90px;
+            height: 15px;
+            opacity: 0.4;
+            background: rgba(139, 69, 19, 0.2);
+            border-color: rgba(139, 69, 19, 0.5);
+        }
+        
+        .li-level {
+            bottom: 10px;
+            width: 110px;
+            height: 15px;
+            opacity: 0.2;
+            background: rgba(101, 67, 33, 0.15);
+            border-color: rgba(101, 67, 33, 0.4);
+        }
+        
+        .virtue-labels {
+            position: absolute;
+            font-size: 0.8em;
+            color: rgba(218, 165, 32, 0.8);
+            font-weight: bold;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+        }
+        
+        .tao-label {
+            top: 5px;
+            right: 35px;
+        }
+        
+        .de-label {
+            top: 30px;
+            right: 55px;
+        }
+        
+        .ren-label {
+            top: 55px;
+            right: 75px;
+        }
+        
+        .yi-label {
+            top: 80px;
+            right: 95px;
+        }
+        
+        .li-label {
+            bottom: 5px;
+            right: 115px;
+        }
+        
+        @keyframes decline {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.8em;
+            margin-top: 20px;
+            font-family: 'Courier New', monospace;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #daa520;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(218, 165, 32, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Virtue overlay - golden virtue */
+        #virtueModal {
+            background: rgba(139, 69, 19, 0.9) !important;
+        }
+        
+        /* Decline overlay - deteriorating gold */
+        #declineModal {
+            background: rgba(160, 82, 45, 0.9) !important;
+        }
+        
+        /* Wisdom overlay - pure essence */
+        #wisdomModal {
+            background: rgba(218, 165, 32, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">德</div>
+    <div class="mystical-particle" style="top: 65%; left: 85%; animation-delay: 5s; font-size: 40px;">仁</div>
+    <div class="mystical-particle" style="top: 35%; left: 80%; animation-delay: 10s; font-size: 32px;">義</div>
+    <div class="mystical-particle" style="top: 75%; left: 20%; animation-delay: 15s; font-size: 38px;">禮</div>
+    <div class="mystical-particle" style="top: 25%; left: 75%; animation-delay: 20s; font-size: 36px;">失</div>
+    <div class="mystical-particle" style="top: 55%; left: 10%; animation-delay: 3s; font-size: 42px;">道</div>
+    <div class="mystical-particle" style="top: 10%; left: 50%; animation-delay: 8s; font-size: 30px;">厚</div>
+    <div class="mystical-particle" style="top: 85%; left: 60%; animation-delay: 13s; font-size: 45px;">華</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">層</div>
+        <div class="chapter-header" onclick="openVirtueTeaching()">第三十八章 · THE HIGHEST VIRTUE</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">上</span><span class="chinese-char">德</span><span class="chinese-char">不</span><span class="chinese-char">德</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">有</span><span class="chinese-char">德</span><span class="chinese-char">下</span><span class="chinese-char">德</span><span class="chinese-char">不</span><span class="chinese-char">失</span><span class="chinese-char">德</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">無</span><span class="chinese-char">德</span><span class="chinese-char">上</span><span class="chinese-char">德</span><span class="chinese-char">無</span><span class="chinese-char">為</span><span class="chinese-char">而</span><span class="chinese-char">無</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">下</span><span class="chinese-char">德</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">而</span><span class="chinese-char">有</span><span class="chinese-char">以</span><span class="chinese-char">為</span><br>
+            <span class="chinese-char">上</span><span class="chinese-char">仁</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">而</span><span class="chinese-char">無</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">上</span><span class="chinese-char">義</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">而</span><span class="chinese-char">有</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">上</span><span class="chinese-char">禮</span><span class="chinese-char">為</span><span class="chinese-char">之</span><span class="chinese-char">而</span><span class="chinese-char">莫</span><span class="chinese-char">之</span><span class="chinese-char">應</span><span class="chinese-char">則</span><span class="chinese-char">攘</span><span class="chinese-char">臂</span><span class="chinese-char">而</span><span class="chinese-char">扔</span><span class="chinese-char">之</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">失</span><span class="chinese-char">道</span><span class="chinese-char">而</span><span class="chinese-char">後</span><span class="chinese-char">德</span><span class="chinese-char">失</span><span class="chinese-char">德</span><span class="chinese-char">而</span><span class="chinese-char">後</span><span class="chinese-char">仁</span><span class="chinese-char">失</span><span class="chinese-char">仁</span><span class="chinese-char">而</span><span class="chinese-char">後</span><span class="chinese-char">義</span><span class="chinese-char">失</span><span class="chinese-char">義</span><span class="chinese-char">而</span><span class="chinese-char">後</span><span class="chinese-char">禮</span><span class="chinese-char">夫</span><span class="chinese-char">禮</span><span class="chinese-char">者</span><span class="chinese-char">忠</span><span class="chinese-char">信</span><span class="chinese-char">之</span><span class="chinese-char">薄</span><span class="chinese-char">而</span><span class="chinese-char">亂</span><span class="chinese-char">之</span><span class="chinese-char">首</span><br>
+            <span class="chinese-char">前</span><span class="chinese-char">識</span><span class="chinese-char">者</span><span class="chinese-char">道</span><span class="chinese-char">之</span><span class="chinese-char">華</span><span class="chinese-char">而</span><span class="chinese-char">愚</span><span class="chinese-char">之</span><span class="chinese-char">始</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">大</span><span class="chinese-char">丈</span><span class="chinese-char">夫</span><span class="chinese-char">處</span><span class="chinese-char">其</span><span class="chinese-char">厚</span><span class="chinese-char">不</span><span class="chinese-char">居</span><span class="chinese-char">其</span><span class="chinese-char">薄</span><span class="chinese-char">處</span><span class="chinese-char">其</span><span class="chinese-char">實</span><span class="chinese-char">不</span><span class="chinese-char">居</span><span class="chinese-char">其</span><span class="chinese-char">華</span><span class="chinese-char">故</span><span class="chinese-char">去</span><span class="chinese-char">彼</span><span class="chinese-char">取</span><span class="chinese-char">此</span>
+        </div>
+        
+        <div class="virtue-pyramid" onclick="openDeclineMeditation()">
+            <div class="virtue-level tao-level"></div>
+            <div class="virtue-level de-level"></div>
+            <div class="virtue-level ren-level"></div>
+            <div class="virtue-level yi-level"></div>
+            <div class="virtue-level li-level"></div>
+            <div class="virtue-labels tao-label">道</div>
+            <div class="virtue-labels de-label">德</div>
+            <div class="virtue-labels ren-label">仁</div>
+            <div class="virtue-labels yi-label">義</div>
+            <div class="virtue-labels li-label">禮</div>
+        </div>
+        
+        <div class="english-text">
+            The highest virtue is not conscious of virtue<br>
+            And thus truly has virtue<br>
+            The lowest virtue never forgets its virtue<br>
+            And thus has no virtue<br>
+            <br>
+            The highest virtue takes no action yet nothing is left undone<br>
+            The lowest virtue acts but has ulterior motives<br>
+            The highest benevolence acts but has no ulterior motives<br>
+            The highest righteousness acts and has ulterior motives<br>
+            The highest propriety acts but gets no response<br>
+            So it rolls up its sleeves and uses force<br>
+            <br>
+            When the Tao is lost, there is virtue<br>
+            When virtue is lost, there is benevolence<br>
+            When benevolence is lost, there is righteousness<br>
+            When righteousness is lost, there is propriety<br>
+            <br>
+            Propriety is the thin edge of loyalty and trust<br>
+            And the beginning of confusion<br>
+            <br>
+            Therefore the wise person dwells in the thick, not the thin<br>
+            In the fruit, not the flower<br>
+            Rejecting the latter and choosing the former
+        </div>
+        
+        <div class="inscription-info" onclick="openWisdomTeaching()">
+            道德經第三十八章<br>
+            The Gradual Loss of the Way
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 層 to begin the revelation</div>
+    </div>
+
+    <!-- Virtue Teaching Modal -->
+    <div class="modal-overlay" id="virtueModal">
+        <!-- Virtue particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">無</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">意</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">自</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">然</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">真</div>
+        
+        <button class="close-btn" onclick="closeModal('virtueModal')">&times;</button>
+        <div class="modal-title">True Virtue is Unconscious</div>
+        
+        <div class="modal-text">
+            <p><strong>Unconscious Virtue (上德不德):</strong> The highest virtue doesn't think of itself as virtuous. Like breathing or heartbeat, it operates naturally without self-consciousness or pride. When kindness is effortless and doesn't seek recognition, it represents true virtue.</p>
+            
+            <p><strong>The Paradox of Self-Awareness:</strong> The moment you become proud of being virtuous, virtue diminishes. It's like trying to be humble - the effort itself destroys the quality. True goodness flows spontaneously from your nature, not from moral calculation.</p>
+            
+            <p><strong>Beyond Ulterior Motives:</strong> Lower virtue acts with hidden agendas - being kind to get something back, being generous to look good, being righteous to feel superior. Higher virtue acts purely from the nature of the situation, without thinking of results or rewards.</p>
+            
+            <p><strong>Natural Action (無為而無以為):</strong> The highest virtue is like the Tao itself - acting without acting, accomplishing without trying. This isn't passivity but perfect responsiveness, like water that flows naturally to where it's needed without forcing its way.</p>
+        </div>
+    </div>
+
+    <!-- Decline Meditation Modal -->
+    <div class="modal-overlay" id="declineModal">
+        <!-- Decline particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">漸</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">降</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">減</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">退</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">衰</div>
+        
+        <button class="close-btn" onclick="closeModal('declineModal')">&times;</button>
+        <div class="modal-title">Meditation on the Five Levels</div>
+        
+        <div class="modal-text">
+            <p>Contemplate how moral systems develop when people lose touch with their original nature. Each level represents both a fall from higher understanding and a necessary structure for maintaining social order when natural virtue is absent.</p>
+            
+            <p><strong>The Descent Pattern:</strong> Tao → Virtue → Benevolence → Righteousness → Propriety. Each stage adds more external rules because internal guidance has weakened. Notice this pattern in personal relationships, organizations, and societies.</p>
+            
+            <p><strong>Benevolence (仁):</strong> When natural virtue fades, conscious kindness emerges. This is still good, but it requires effort and awareness. You have to think about being good rather than simply being good.</p>
+            
+            <p><strong>Righteousness (義):</strong> When kindness becomes calculated, moral rules appear. "This is right, that is wrong." While necessary, this creates division and judgment where there was once natural harmony.</p>
+            
+            <p><strong>Propriety (禮):</strong> The final stage is empty ceremony - following forms without understanding their essence. "It rolls up its sleeves and uses force" when natural compliance fails.</p>
+        </div>
+    </div>
+
+    <!-- Wisdom Teaching Modal -->
+    <div class="modal-overlay" id="wisdomModal">
+        <!-- Wisdom particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">厚</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">薄</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">實</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">華</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">果</div>
+        
+        <button class="close-btn" onclick="closeModal('wisdomModal')">&times;</button>
+        <div class="modal-title">Choose Substance Over Show</div>
+        
+        <div class="modal-text">
+            <p><strong>The Thick vs. The Thin:</strong> "The wise person dwells in the thick, not the thin." Choose depth over surface, substance over style, inner development over external appearances. The "thick" refers to essential qualities that nourish life; the "thin" refers to superficial attributes that merely impress.</p>
+            
+            <p><strong>Fruit vs. Flower:</strong> Flowers attract attention but fruit provides nourishment. Focus on developing qualities that actually benefit yourself and others rather than those that just look impressive. Kindness over charm, wisdom over cleverness, integrity over image.</p>
+            
+            <p><strong>The Beginning of Confusion:</strong> "Propriety is the thin edge of loyalty and trust." When relationships become based on rules rather than genuine care, confusion and conflict inevitably follow. External forms cannot substitute for authentic connection.</p>
+            
+            <p><strong>Pre-Knowledge (前識):</strong> Intellectual concepts and theories about the Tao are "flowers" - they may look beautiful but they're not the living reality. Direct experience is the fruit. Don't mistake knowledge about truth for truth itself.</p>
+            
+            <p><strong>Practical Application:</strong> In every situation, ask: "What is the substance here, and what is just appearance? What serves life, and what merely serves ego?" Choose the former and let go of the latter. This is how to maintain connection to the source even in a world of increasing superficiality.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - decline focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('highest', 'high', 'medium', 'lowest');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Virtue level states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('highest');
+            else if (minute < 30) body.classList.add('high');
+            else if (minute < 45) body.classList.add('medium');
+            else body.classList.add('lowest');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openVirtueTeaching() {
+            document.getElementById('virtueModal').classList.add('active');
+        }
+        
+        function openDeclineMeditation() {
+            document.getElementById('declineModal').classList.add('active');
+        }
+        
+        function openWisdomTeaching() {
+            document.getElementById('wisdomModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const virtueChars = ['德', '仁', '義', '禮', '失', '道', '厚', '華', '上', '下', '為', '後', '薄', '實', '取', '此'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = virtueChars[Math.floor(Math.random() * virtueChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 26 + 's';
+            particle.style.fontSize = (Math.random() * 18 + 22) + 'px';
+            
+            // Add depth with varied opacity
+            particle.style.opacity = Math.random() * 0.4 + 0.3;
+            
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 26000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5200);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

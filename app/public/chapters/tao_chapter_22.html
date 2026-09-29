@@ -1,0 +1,633 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第二十二章 | Tao Te Ching Chapter 22</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 22,
+        "title": "Yield and Overcome",
+        "chinese_title": "曲則全枉則直窪則盈敝則新少則得多則惑",
+        "theme": "Flexible Strength",
+        "element": "Yielding Curves",
+        "season": "Spring Growth",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "022/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Paradoxical Power",
+            "meditation_type": "Flexibility Practice", 
+            "symbolic_element": "Curved Lines",
+            "color_harmony": "Natural Greens",
+            "temporal_variations": "Growth Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(45deg, #556b2f 0%, #2f4f4f 25%, #708090 50%, #2f4f4f 75%, #556b2f 100%);
+            background-size: 400% 400%;
+            animation: yielding 18s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes yielding {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Growth focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.1) saturate(1.2); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.2) saturate(1.1); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.95) saturate(0.9); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.85) saturate(0.8); }
+        
+        body.flexibility { filter: saturate(1.2) contrast(1.0); }
+        body.yielding { filter: saturate(1.0) contrast(0.95); }
+        body.strength { filter: saturate(0.9) contrast(1.1); }
+        body.rigidity { filter: saturate(0.7) contrast(1.2); }
+        
+        body.dawn { filter: brightness(1.1) hue-rotate(10deg); }
+        body.morning { filter: brightness(1.2) hue-rotate(0deg); }
+        body.afternoon { filter: brightness(1.0) hue-rotate(-10deg); }
+        body.dusk { filter: brightness(0.9) hue-rotate(-20deg); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(144, 238, 144, 0.5);
+            font-family: serif;
+            animation: paradox 21s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes paradox {
+            0% { 
+                transform: translateY(10px) scale(0.9);
+                opacity: 0.4;
+            }
+            25% { 
+                transform: translateY(-5px) scale(1.1);
+                opacity: 0.8;
+            }
+            75% { 
+                transform: translateY(-5px) scale(1.1);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateY(10px) scale(0.9);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(47, 79, 79, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(144, 238, 144, 0.3);
+            border: 2px solid rgba(144, 238, 144, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #90ee90;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(144, 238, 144, 0.8);
+            animation: flexibility-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(144, 238, 144, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes flexibility-glow {
+            from { text-shadow: 0 0 25px rgba(144, 238, 144, 0.8); }
+            to { text-shadow: 0 0 35px rgba(144, 238, 144, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #90ee90;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(144, 238, 144, 0.6);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(144, 238, 144, 0.9);
+        }
+        
+        .chinese-text {
+            color: #90ee90;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #98fb98;
+            transform: scale(1.15) rotate(1deg);
+            text-shadow: 0 0 15px rgba(152, 251, 152, 0.8);
+        }
+        
+        .english-text {
+            color: #b0e0b0;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+        }
+        
+        .yielding-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: bend 8s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .yielding-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .curved-line {
+            position: absolute;
+            border: 3px solid rgba(144, 238, 144, 0.6);
+            border-radius: 50px;
+            background: none;
+            transition: all 0.3s ease;
+        }
+        
+        .line-1 {
+            top: 20px;
+            left: 20px;
+            width: 100px;
+            height: 30px;
+            border-bottom: none;
+            transform: rotate(-15deg);
+        }
+        
+        .line-2 {
+            bottom: 20px;
+            left: 20px;
+            width: 100px;
+            height: 30px;
+            border-top: none;
+            transform: rotate(15deg);
+        }
+        
+        .center-circle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 16px;
+            height: 16px;
+            background: rgba(144, 238, 144, 0.8);
+            border-radius: 50%;
+            border: 2px solid rgba(144, 238, 144, 1.0);
+            box-shadow: 0 0 15px rgba(144, 238, 144, 0.6);
+        }
+        
+        @keyframes bend {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+                box-shadow: 0 0 20px rgba(144, 238, 144, 0.3);
+            }
+            50% { 
+                transform: scale(1.05) rotate(2deg);
+                opacity: 1.0;
+                box-shadow: 0 0 30px rgba(144, 238, 144, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #90ee90;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(144, 238, 144, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Paradox overlay - forest green */
+        #paradoxModal {
+            background: rgba(34, 139, 34, 0.9) !important;
+        }
+        
+        /* Yielding overlay - sea green */
+        #yieldingModal {
+            background: rgba(46, 139, 87, 0.9) !important;
+        }
+        
+        /* Overcome overlay - olive green */
+        #overcomeModal {
+            background: rgba(85, 107, 47, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">曲</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 4s; font-size: 40px;">全</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 8s; font-size: 32px;">枉</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 12s; font-size: 38px;">直</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 16s; font-size: 36px;">窪</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 20s; font-size: 42px;">盈</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 3s; font-size: 30px;">抱</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 7s; font-size: 45px;">一</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">柔</div>
+        <div class="chapter-header" onclick="openParadoxTeaching()">第二十二章 · YIELD AND OVERCOME</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">曲</span><span class="chinese-char">則</span><span class="chinese-char">全</span><span class="chinese-char">枉</span><span class="chinese-char">則</span><span class="chinese-char">直</span><span class="chinese-char">窪</span><span class="chinese-char">則</span><span class="chinese-char">盈</span><span class="chinese-char">敝</span><span class="chinese-char">則</span><span class="chinese-char">新</span><span class="chinese-char">少</span><span class="chinese-char">則</span><span class="chinese-char">得</span><span class="chinese-char">多</span><span class="chinese-char">則</span><span class="chinese-char">惑</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">抱</span><span class="chinese-char">一</span><span class="chinese-char">為</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">式</span><span class="chinese-char">不</span><span class="chinese-char">自</span><span class="chinese-char">見</span><span class="chinese-char">故</span><span class="chinese-char">明</span><br>
+            <span class="chinese-char">不</span><span class="chinese-char">自</span><span class="chinese-char">是</span><span class="chinese-char">故</span><span class="chinese-char">彰</span><span class="chinese-char">不</span><span class="chinese-char">自</span><span class="chinese-char">伐</span><span class="chinese-char">故</span><span class="chinese-char">有</span><span class="chinese-char">功</span><span class="chinese-char">不</span><span class="chinese-char">自</span><span class="chinese-char">矜</span><span class="chinese-char">故</span><span class="chinese-char">長</span><br>
+            <span class="chinese-char">夫</span><span class="chinese-char">唯</span><span class="chinese-char">不</span><span class="chinese-char">爭</span><span class="chinese-char">故</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">莫</span><span class="chinese-char">能</span><span class="chinese-char">與</span><span class="chinese-char">之</span><span class="chinese-char">爭</span><span class="chinese-char">古</span><span class="chinese-char">之</span><span class="chinese-char">所</span><span class="chinese-char">謂</span><span class="chinese-char">曲</span><span class="chinese-char">則</span><span class="chinese-char">全</span><span class="chinese-char">者</span><span class="chinese-char">豈</span><span class="chinese-char">虛</span><span class="chinese-char">言</span><span class="chinese-char">哉</span><span class="chinese-char">誠</span><span class="chinese-char">全</span><span class="chinese-char">而</span><span class="chinese-char">歸</span><span class="chinese-char">之</span>
+        </div>
+        
+        <div class="yielding-symbol" onclick="openYieldingMeditation()">
+            <div class="curved-line line-1"></div>
+            <div class="curved-line line-2"></div>
+            <div class="center-circle"></div>
+        </div>
+        
+        <div class="english-text">
+            Yield and overcome<br>
+            Bend and be straight<br>
+            Empty and be full<br>
+            Be worn and be renewed<br>
+            Have little and gain<br>
+            Have much and be confused<br>
+            <br>
+            Therefore the sage embraces the one<br>
+            And becomes a model for the world<br>
+            Not displaying himself, he shines<br>
+            Not asserting himself, he is distinguished<br>
+            Not boasting, he receives credit<br>
+            Not bragging, he never falters<br>
+            <br>
+            Because he does not compete<br>
+            No one in the world can compete with him<br>
+            The ancient saying "yield and overcome"<br>
+            Is this not true?<br>
+            Indeed, he will overcome and return
+        </div>
+        
+        <div class="inscription-info" onclick="openOvercomeTeaching()">
+            道德經第二十二章<br>
+            The Power of Yielding
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 柔 to begin the revelation</div>
+    </div>
+
+    <!-- Paradox Teaching Modal -->
+    <div class="modal-overlay paradox-modal" id="paradoxModal">
+        <!-- Paradox particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">曲</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">全</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">枉</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">直</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">窪</div>
+        
+        <button class="close-btn" onclick="closeModal('paradoxModal')">&times;</button>
+        <div class="modal-title">The Paradoxes of Power</div>
+        
+        <div class="modal-text">
+            <p><strong>Yield and Overcome:</strong> True strength comes from flexibility, not rigidity. Like water that flows around obstacles and eventually carves through rock, yielding creates space for ultimate victory. Resistance often strengthens what you oppose.</p>
+            
+            <p><strong>Bend and Be Straight:</strong> Trees that bend in storms survive while rigid ones break. By accepting temporary curvature, you maintain your essential integrity. Strategic compromise preserves what matters most.</p>
+            
+            <p><strong>Empty and Be Full:</strong> Emptiness creates capacity. A cup is useful because it's hollow. By releasing attachment to being filled with possessions, opinions, or achievements, you become available to receive what you truly need.</p>
+            
+            <p><strong>Have Little and Gain:</strong> Simplicity creates abundance. When you need less, everything becomes enough. Contentment with little paradoxically makes you richer than those who accumulate much but remain unsatisfied.</p>
+        </div>
+    </div>
+
+    <!-- Yielding Meditation Modal -->
+    <div class="modal-overlay yielding-modal" id="yieldingModal">
+        <!-- Yielding particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">柔</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">軟</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">順</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">從</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">隨</div>
+        
+        <button class="close-btn" onclick="closeModal('yieldingModal')">&times;</button>
+        <div class="modal-title">Meditation on Sacred Yielding</div>
+        
+        <div class="modal-text">
+            <p>Practice yielding in daily interactions. When someone pushes against you with anger or demands, try responding with softness rather than matching their force. Notice how yielding often defuses tension and creates space for understanding.</p>
+            
+            <p>Cultivate the wisdom of "embracing the one" - staying centered in your essential nature while adapting flexibly to circumstances. Like a tree rooted deeply that can sway in any wind, maintain your core while yielding superficially.</p>
+            
+            <p>Develop the art of not displaying yourself. Let your actions speak rather than your words. Shine through being, not through trying to be seen. This invisible influence is often more powerful than obvious self-promotion.</p>
+            
+            <p>Learn the strength of non-competition. When you stop competing for recognition, position, or resources, you often receive them naturally. The universe supports those who don't grasp desperately for support.</p>
+        </div>
+    </div>
+
+    <!-- Overcome Teaching Modal -->
+    <div class="modal-overlay overcome-modal" id="overcomeModal">
+        <!-- Overcome particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">勝</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">克</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">勝</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">爭</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">全</div>
+        
+        <button class="close-btn" onclick="closeModal('overcomeModal')">&times;</button>
+        <div class="modal-title">The Ultimate Victory</div>
+        
+        <div class="modal-text">
+            <p><strong>Beyond Competition:</strong> "Because he does not compete, no one can compete with him" - when you step out of the competitive paradigm entirely, you automatically win. You're playing a different game where collaboration and service create success.</p>
+            
+            <p><strong>The Model for the World:</strong> The sage becomes "a model for the world" not through preaching or demonstrating superiority, but by embodying the principle of yielding. Their very presence teaches others about the power of softness.</p>
+            
+            <p><strong>True Accomplishment:</strong> Real achievement comes from not claiming achievement. When you don't need credit, you often receive it naturally. When you don't insist on being right, your wisdom becomes obvious to others.</p>
+            
+            <p><strong>Ancient Wisdom Verified:</strong> "Is this not true?" The chapter ends by affirming that these paradoxical principles are not just theoretical but practically verified throughout history. Those who yield strategically do indeed overcome in the end.</p>
+            
+            <p><strong>Return and Wholeness:</strong> "Indeed, he will overcome and return" - yielding creates a cycle where you ultimately receive back what you gave up, but in a more complete and sustainable form.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - growth focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('flexibility', 'yielding', 'strength', 'rigidity');
+            body.classList.remove('dawn', 'morning', 'afternoon', 'dusk');
+            
+            // Seasonal variation (strongest influence)
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Flexibility states (based on time)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('flexibility');
+            else if (hour >= 12 && hour < 18) body.classList.add('yielding');
+            else if (hour >= 18 && hour < 22) body.classList.add('strength');
+            else body.classList.add('rigidity');
+            
+            // Time of day variation
+            if (hour >= 5 && hour < 8) body.classList.add('dawn');
+            else if (hour >= 8 && hour < 12) body.classList.add('morning');
+            else if (hour >= 12 && hour < 18) body.classList.add('afternoon');
+            else body.classList.add('dusk');
+        }
+        
+        // Modal functions
+        function openParadoxTeaching() {
+            document.getElementById('paradoxModal').classList.add('active');
+        }
+        
+        function openYieldingMeditation() {
+            document.getElementById('yieldingModal').classList.add('active');
+        }
+        
+        function openOvercomeTeaching() {
+            document.getElementById('overcomeModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const yieldingChars = ['曲', '全', '枉', '直', '窪', '盈', '抱', '一', '則', '聖', '式', '見', '明', '彰', '功', '爭'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = yieldingChars[Math.floor(Math.random() * yieldingChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 21 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 21000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4200);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

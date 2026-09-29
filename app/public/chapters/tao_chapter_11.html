@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第十一章 | Tao Te Ching Chapter 11</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 11,
+        "title": "The Usefulness of Nothing",
+        "chinese_title": "三十輻共一轂當其無有車之用",
+        "theme": "Functional Emptiness",
+        "element": "Sacred Wheel",
+        "season": "Creative Void",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "011/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Paradox of Emptiness",
+            "meditation_type": "Void Contemplation", 
+            "symbolic_element": "Spinning Wheel",
+            "color_harmony": "Warm Copper Spectrum",
+            "temporal_variations": "Rotation Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: radial-gradient(ellipse at center, #2a1a0a 0%, #1a1005 70%, #000 100%);
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        /* Temporal color variations - Rotation focused */
+        body.spring { background: radial-gradient(ellipse at center, #3a2a1a 0%, #2a1815 70%, #000 100%); }
+        body.summer { background: radial-gradient(ellipse at center, #4a3a2a 0%, #3a2825 70%, #000 100%); }
+        body.autumn { background: radial-gradient(ellipse at center, #2a1a0a 0%, #1a1005 70%, #000 100%); }
+        body.winter { background: radial-gradient(ellipse at center, #1a0a0a 0%, #0a0505 70%, #000 100%); }
+        
+        body.turning { filter: hue-rotate(15deg) brightness(1.1); }
+        body.spinning { filter: hue-rotate(30deg) brightness(1.2); }
+        body.rotating { filter: hue-rotate(-15deg) brightness(0.95); }
+        body.still { filter: hue-rotate(-30deg) brightness(0.85); }
+        
+        body.new-moon { filter: contrast(1.1) saturate(0.9); }
+        body.waxing { filter: contrast(1.05) saturate(0.95); }
+        body.full-moon { filter: contrast(0.95) saturate(1.1); }
+        body.waning { filter: contrast(1.0) saturate(1.0); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 140, 0, 0.4);
+            font-family: serif;
+            animation: wheel 30s infinite linear;
+            pointer-events: none;
+        }
+        
+        @keyframes wheel {
+            0% { 
+                transform: rotate(0deg) translateX(80px) rotate(0deg);
+                opacity: 0.3;
+            }
+            50% { 
+                transform: rotate(180deg) translateX(120px) rotate(-180deg);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: rotate(360deg) translateX(80px) rotate(-360deg);
+                opacity: 0.3;
+            }
+        }
+        
+        .container {
+            background: rgba(40, 25, 10, 0.85);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 140, 0, 0.2);
+            border: 2px solid rgba(255, 140, 0, 0.3);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ff8c00;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(255, 140, 0, 0.7);
+            animation: emptiness-glow 12s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(255, 140, 0, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes emptiness-glow {
+            from { text-shadow: 0 0 25px rgba(255, 140, 0, 0.7); }
+            to { text-shadow: 0 0 35px rgba(255, 140, 0, 1.0), 0 0 50px rgba(255, 140, 0, 0.3); }
+        }
+        
+        .chapter-header {
+            color: #ff8c00;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(255, 140, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(255, 140, 0, 0.8);
+        }
+        
+        .chinese-text {
+            color: #ff8c00;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffb347;
+            transform: scale(1.15) rotate(3deg);
+            text-shadow: 0 0 20px rgba(255, 179, 71, 0.9);
+        }
+        
+        .english-text {
+            color: #e6c8a0;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .wheel-symbol {
+            width: 120px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: wheel-spin 15s linear infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .wheel-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .wheel-rim {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 4px solid rgba(255, 140, 0, 0.6);
+            border-radius: 50%;
+        }
+        
+        .wheel-hub {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 30px;
+            height: 30px;
+            border: 3px solid rgba(255, 140, 0, 0.6);
+            border-radius: 50%;
+            background: transparent;
+            box-shadow: 0 0 15px rgba(255, 140, 0, 0.4);
+        }
+        
+        .wheel-spoke {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 2px;
+            height: 45px;
+            background: rgba(255, 140, 0, 0.4);
+            transform-origin: bottom;
+        }
+        
+        .wheel-spoke:nth-child(1) { transform: translate(-50%, -100%) rotate(0deg); }
+        .wheel-spoke:nth-child(2) { transform: translate(-50%, -100%) rotate(30deg); }
+        .wheel-spoke:nth-child(3) { transform: translate(-50%, -100%) rotate(60deg); }
+        .wheel-spoke:nth-child(4) { transform: translate(-50%, -100%) rotate(90deg); }
+        .wheel-spoke:nth-child(5) { transform: translate(-50%, -100%) rotate(120deg); }
+        .wheel-spoke:nth-child(6) { transform: translate(-50%, -100%) rotate(150deg); }
+        .wheel-spoke:nth-child(7) { transform: translate(-50%, -100%) rotate(180deg); }
+        .wheel-spoke:nth-child(8) { transform: translate(-50%, -100%) rotate(210deg); }
+        .wheel-spoke:nth-child(9) { transform: translate(-50%, -100%) rotate(240deg); }
+        .wheel-spoke:nth-child(10) { transform: translate(-50%, -100%) rotate(270deg); }
+        .wheel-spoke:nth-child(11) { transform: translate(-50%, -100%) rotate(300deg); }
+        .wheel-spoke:nth-child(12) { transform: translate(-50%, -100%) rotate(330deg); }
+        
+        @keyframes wheel-spin {
+            from { 
+                transform: rotate(0deg);
+                box-shadow: 0 0 20px rgba(255, 140, 0, 0.3);
+            }
+            to { 
+                transform: rotate(360deg);
+                box-shadow: 0 0 30px rgba(255, 140, 0, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ff8c00;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 140, 0, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Emptiness overlay - deep bronze */
+        #emptinessModal {
+            background: rgba(139, 69, 19, 0.9) !important;
+        }
+        
+        /* Function overlay - deep amber */
+        #functionModal {
+            background: rgba(184, 134, 11, 0.9) !important;
+        }
+        
+        /* Vessel overlay - deep copper */
+        #vesselModal {
+            background: rgba(205, 127, 50, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 30%; animation-delay: 0s; font-size: 40px;">三</div>
+    <div class="mystical-particle" style="top: 65%; left: 70%; animation-delay: 4s; font-size: 45px;">十</div>
+    <div class="mystical-particle" style="top: 45%; left: 80%; animation-delay: 8s; font-size: 35px;">輻</div>
+    <div class="mystical-particle" style="top: 75%; left: 20%; animation-delay: 12s; font-size: 38px;">轂</div>
+    <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 16s; font-size: 36px;">車</div>
+    <div class="mystical-particle" style="top: 85%; left: 15%; animation-delay: 20s; font-size: 42px;">器</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 24s; font-size: 30px;">室</div>
+    <div class="mystical-particle" style="top: 55%; left: 10%; animation-delay: 28s; font-size: 45px;">空</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">空</div>
+        <div class="chapter-header" onclick="openEmptinessTeaching()">第十一章 · THE USEFULNESS OF NOTHING</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">三</span><span class="chinese-char">十</span><span class="chinese-char">輻</span><span class="chinese-char">共</span><span class="chinese-char">一</span><span class="chinese-char">轂</span><span class="chinese-char">當</span><span class="chinese-char">其</span><span class="chinese-char">無</span><span class="chinese-char">有</span><span class="chinese-char">車</span><span class="chinese-char">之</span><span class="chinese-char">用</span><br>
+            <span class="chinese-char">埏</span><span class="chinese-char">埴</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">器</span><span class="chinese-char">當</span><span class="chinese-char">其</span><span class="chinese-char">無</span><span class="chinese-char">有</span><span class="chinese-char">器</span><span class="chinese-char">之</span><span class="chinese-char">用</span><br>
+            <span class="chinese-char">鑿</span><span class="chinese-char">戶</span><span class="chinese-char">牖</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">室</span><span class="chinese-char">當</span><span class="chinese-char">其</span><span class="chinese-char">無</span><span class="chinese-char">有</span><span class="chinese-char">室</span><span class="chinese-char">之</span><span class="chinese-char">用</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">有</span><span class="chinese-char">之</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">利</span><span class="chinese-char">無</span><span class="chinese-char">之</span><span class="chinese-char">以</span><span class="chinese-char">為</span><span class="chinese-char">用</span>
+        </div>
+        
+        <div class="wheel-symbol" onclick="openFunctionMeditation()">
+            <div class="wheel-rim"></div>
+            <div class="wheel-hub"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+            <div class="wheel-spoke"></div>
+        </div>
+        
+        <div class="english-text">
+            Thirty spokes share one hub<br>
+            In its nothingness lies the usefulness of the cart<br>
+            Clay is molded to make a vessel<br>
+            In its nothingness lies the usefulness of the vessel<br>
+            Doors and windows are cut to make a room<br>
+            In its nothingness lies the usefulness of the room<br>
+            Therefore existence provides profit<br>
+            Nothingness provides usefulness
+        </div>
+        
+        <div class="inscription-info" onclick="openVesselTeaching()">
+            道德經第十一章<br>
+            The Paradox of Emptiness
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 空 to begin the revelation</div>
+    </div>
+
+    <!-- Emptiness Teaching Modal -->
+    <div class="modal-overlay emptiness-modal" id="emptinessModal">
+        <!-- Emptiness particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">虛</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">無</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">空</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">洞</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">孔</div>
+        
+        <button class="close-btn" onclick="closeModal('emptinessModal')">&times;</button>
+        <div class="modal-title">The Profound Teaching of Emptiness</div>
+        
+        <div class="modal-text">
+            <p><strong>The Hub Principle:</strong> A wheel's strength comes from its spokes, but its usefulness comes from the empty center that allows the axle to pass through. Without this emptiness, there would be no wheel - just a solid disc that cannot roll or bear weight efficiently.</p>
+            
+            <p><strong>Creative Void:</strong> The emptiness in the center of things is not mere absence, but creative potential. It's the space that allows function, movement, and purpose. This emptiness is pregnant with possibility, not barren of meaning.</p>
+            
+            <p><strong>Being and Non-Being:</strong> Material existence (being) provides the structure and substance, while emptiness (non-being) provides the function and utility. Both are necessary - they are complementary aspects of wholeness, not opposites in conflict.</p>
+            
+            <p><strong>Inner Space:</strong> Just as a room is useful because of its empty space, consciousness is valuable because of its capacity to hold experiences without being overwhelmed by them. The mind's spaciousness is its greatest asset.</p>
+        </div>
+    </div>
+
+    <!-- Function Meditation Modal -->
+    <div class="modal-overlay function-modal" id="functionModal">
+        <!-- Function particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">用</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">功</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">能</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">效</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">利</div>
+        
+        <button class="close-btn" onclick="closeModal('functionModal')">&times;</button>
+        <div class="modal-title">Meditation on Functional Emptiness</div>
+        
+        <div class="modal-text">
+            <p>Notice the space around you right now - the emptiness that allows you to move, breathe, and exist. Without this space, life would be impossible. This "nothingness" is actually fundamental to everything you do.</p>
+            
+            <p>Observe your own mind as a vessel. Its value lies not in being full of thoughts, but in its capacity to hold any experience with clarity and spaciousness. When the mind is too "full," it loses its usefulness.</p>
+            
+            <p>Practice being like a wheel hub - strong at the center, empty and available for whatever purpose is needed. From this centered emptiness, you can support any activity without being disturbed by it.</p>
+            
+            <p>Contemplate the paradox: the most useful things are often invisible. The space in a cup, the silence between notes, the pause between breaths, the rest between movements. Learn to appreciate and cultivate these essential emptinesses.</p>
+        </div>
+    </div>
+
+    <!-- Vessel Teaching Modal -->
+    <div class="modal-overlay vessel-modal" id="vesselModal">
+        <!-- Vessel particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">器</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">皿</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">盅</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">容</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">承</div>
+        
+        <button class="close-btn" onclick="closeModal('vesselModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Vessels</div>
+        
+        <div class="modal-text">
+            <p><strong>Form and Function United:</strong> A vessel demonstrates the perfect marriage of being and non-being. The clay walls provide structure and definition, while the empty space provides the vessel's actual purpose - the ability to hold and contain.</p>
+            
+            <p><strong>Receptive Capacity:</strong> The greatest leaders, teachers, and friends are like vessels - they create space for others to flourish. Their power comes not from being full of themselves, but from their capacity to receive, hold, and nourish what others bring.</p>
+            
+            <p><strong>Sacred Architecture:</strong> Temples, homes, and all meaningful spaces derive their power from emptiness thoughtfully contained. The walls don't create the sacred space - they simply define and protect the emptiness that makes sacredness possible.</p>
+            
+            <p><strong>Consciousness as Container:</strong> Your awareness is like a universal vessel - it can hold any experience without being stained or changed by what it contains. Joy and sorrow, noise and silence, activity and rest - all arise and pass away in the spacious container of consciousness.</p>
+            
+            <p><strong>The Artist's Secret:</strong> All creation begins with emptiness - the blank canvas, the silent pause, the open mind. The artist's skill lies not in filling space, but in organizing emptiness in ways that reveal meaning and beauty.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - rotation focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('turning', 'spinning', 'rotating', 'still');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Rotation states (stronger influence for wheel theme)
+            const second = now.getSeconds();
+            if (second < 15) body.classList.add('turning');
+            else if (second < 30) body.classList.add('spinning');
+            else if (second < 45) body.classList.add('rotating');
+            else body.classList.add('still');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openEmptinessTeaching() {
+            document.getElementById('emptinessModal').classList.add('active');
+        }
+        
+        function openFunctionMeditation() {
+            document.getElementById('functionModal').classList.add('active');
+        }
+        
+        function openVesselTeaching() {
+            document.getElementById('vesselModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const usefulnessChars = ['三', '十', '輻', '轂', '車', '器', '室', '空', '無', '用', '利', '虛', '孔', '洞', '有', '存'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = usefulnessChars[Math.floor(Math.random() * usefulnessChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 30 + 's';
+            particle.style.fontSize = (Math.random() * 25 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 30000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5000);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

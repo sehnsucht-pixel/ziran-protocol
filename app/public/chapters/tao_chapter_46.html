@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第四十六章 | Tao Te Ching Chapter 46</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 46,
+        "title": "When Tao Rules the World",
+        "chinese_title": "天下有道卻走馬以糞天下無道戎馬生於郊",
+        "theme": "Peace and Contentment",
+        "element": "Harmony Symbol",
+        "season": "Golden Peace",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "046/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Natural Order",
+            "meditation_type": "Contentment Practice", 
+            "symbolic_element": "Peace Garden",
+            "color_harmony": "Earth Green Spectrum",
+            "temporal_variations": "Harmony Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #8b4513 0%, #a0522d 20%, #228b22 40%, #32cd32 60%, #90ee90 80%, #f0fff0 100%);
+            background-size: 400% 400%;
+            animation: contentment 22s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes contentment {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+        }
+        
+        /* Temporal color variations - Harmony focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.peaceful { filter: saturate(1.2) brightness(1.05); }
+        body.troubled { filter: saturate(0.8) brightness(0.95); }
+        body.warlike { filter: saturate(0.6) brightness(0.85); }
+        body.harmonious { filter: saturate(1.4) brightness(1.15); }
+        
+        body.new-moon { filter: contrast(1.1) hue-rotate(-15deg); }
+        body.waxing { filter: contrast(1.05) hue-rotate(-5deg); }
+        body.full-moon { filter: contrast(0.95) hue-rotate(15deg); }
+        body.waning { filter: contrast(1.0) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(34, 139, 34, 0.6);
+            font-family: serif;
+            animation: peaceful-flow 26s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes peaceful-flow {
+            0% { 
+                transform: translateY(10px) scale(0.8);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: translateY(-20px) scale(1.2);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateY(10px) scale(0.8);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(34, 139, 34, 0.85);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.5),
+                inset 0 1px 0 rgba(144, 238, 144, 0.4);
+            border: 2px solid rgba(144, 238, 144, 0.5);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #f0fff0;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(240, 255, 240, 0.8);
+            animation: peace-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(240, 255, 240, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes peace-glow {
+            from { text-shadow: 0 0 25px rgba(240, 255, 240, 0.8); }
+            to { text-shadow: 0 0 35px rgba(240, 255, 240, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #f0fff0;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(240, 255, 240, 0.7);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(240, 255, 240, 1.0);
+        }
+        
+        .chinese-text {
+            color: #f0fff0;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(34, 139, 34, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffffff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #e6ffe6;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .harmony-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: harmonious 10s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .harmony-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .war-horse {
+            position: absolute;
+            top: 15px;
+            left: 20px;
+            width: 50px;
+            height: 8px;
+            background: rgba(139, 69, 19, 0.7);
+            border-radius: 4px;
+            animation: retreat 8s ease-in-out infinite;
+        }
+        
+        .peaceful-field {
+            position: absolute;
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 40px;
+            background: rgba(144, 238, 144, 0.6);
+            border-radius: 8px;
+        }
+        
+        .content-circle {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 60px;
+            height: 60px;
+            border: 3px solid rgba(240, 255, 240, 0.8);
+            border-radius: 50%;
+            background: rgba(240, 255, 240, 0.2);
+        }
+        
+        .satisfaction-dot {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 10px;
+            height: 10px;
+            background: rgba(240, 255, 240, 0.9);
+            border-radius: 50%;
+        }
+        
+        @keyframes harmonious {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes retreat {
+            0%, 100% { 
+                transform: translateX(0px);
+                opacity: 0.7;
+            }
+            50% { 
+                transform: translateX(-10px);
+                opacity: 0.3;
+            }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #f0fff0;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(240, 255, 240, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Peace overlay - verdant green */
+        #peaceModal {
+            background: rgba(34, 139, 34, 0.9) !important;
+        }
+        
+        /* Desire overlay - deeper forest */
+        #desireModal {
+            background: rgba(46, 125, 50, 0.9) !important;
+        }
+        
+        /* Contentment overlay - soft mint */
+        #contentmentModal {
+            background: rgba(144, 238, 144, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">道</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 5s; font-size: 40px;">馬</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 10s; font-size: 32px;">糞</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 15s; font-size: 38px;">足</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 20s; font-size: 36px;">欲</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 25s; font-size: 42px;">知</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 8s; font-size: 30px;">常</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 18s; font-size: 45px;">矣</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">足</div>
+        <div class="chapter-header" onclick="openPeaceTeaching()">第四十六章 · WHEN TAO RULES THE WORLD</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">有</span><span class="chinese-char">道</span><span class="chinese-char">卻</span><span class="chinese-char">走</span><span class="chinese-char">馬</span><span class="chinese-char">以</span><span class="chinese-char">糞</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">無</span><span class="chinese-char">道</span><span class="chinese-char">戎</span><span class="chinese-char">馬</span><span class="chinese-char">生</span><span class="chinese-char">於</span><span class="chinese-char">郊</span><br>
+            <span class="chinese-char">罪</span><span class="chinese-char">莫</span><span class="chinese-char">大</span><span class="chinese-char">於</span><span class="chinese-char">可</span><span class="chinese-char">欲</span><span class="chinese-char">禍</span><span class="chinese-char">莫</span><span class="chinese-char">大</span><span class="chinese-char">於</span><span class="chinese-char">不</span><span class="chinese-char">知</span><span class="chinese-char">足</span><span class="chinese-char">咎</span><span class="chinese-char">莫</span><span class="chinese-char">大</span><span class="chinese-char">於</span><span class="chinese-char">欲</span><span class="chinese-char">得</span><br>
+            <span class="chinese-char">故</span><span class="chinese-char">知</span><span class="chinese-char">足</span><span class="chinese-char">之</span><span class="chinese-char">足</span><span class="chinese-char">常</span><span class="chinese-char">足</span><span class="chinese-char">矣</span>
+        </div>
+        
+        <div class="harmony-symbol" onclick="openDesireMeditation()">
+            <div class="war-horse"></div>
+            <div class="content-circle"></div>
+            <div class="satisfaction-dot"></div>
+            <div class="peaceful-field"></div>
+        </div>
+        
+        <div class="english-text">
+            When the world follows the Tao<br>
+            Racing horses are retired to till the fields<br>
+            When the world abandons the Tao<br>
+            War horses breed even in the countryside<br>
+            <br>
+            There is no greater sin than desire<br>
+            No greater curse than discontent<br>
+            No greater misfortune than wanting something for oneself<br>
+            <br>
+            Therefore he who knows that enough is enough<br>
+            Will always have enough
+        </div>
+        
+        <div class="inscription-info" onclick="openContentmentTeaching()">
+            道德經第四十六章<br>
+            The Contentment of Enough
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 足 to begin the revelation</div>
+    </div>
+
+    <!-- Peace Teaching Modal -->
+    <div class="modal-overlay" id="peaceModal">
+        <!-- Peace particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">道</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">馬</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">糞</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">戎</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">郊</div>
+        
+        <button class="close-btn" onclick="closeModal('peaceModal')">&times;</button>
+        <div class="modal-title">When the Tao Governs Society</div>
+        
+        <div class="modal-text">
+            <p><strong>Horses Retired to Fields:</strong> When society follows natural law, military force becomes unnecessary. War horses—symbols of aggression and conquest—are put to peaceful use, fertilizing fields that feed everyone. This represents the transformation of destructive energy into creative, life-sustaining activity.</p>
+            
+            <p><strong>War Horses Breed in Suburbs:</strong> When the Tao is abandoned, conflict spreads everywhere. Violence isn't contained to distant battlefields but invades daily life. Even peaceful communities become militarized. This isn't just about literal warfare but any system based on force, domination, and zero-sum competition.</p>
+            
+            <p><strong>Social Harmony:</strong> A society aligned with the Tao operates through natural cooperation rather than imposed control. People contribute their talents willingly because their needs are met and their nature is respected. Leadership serves rather than dominates. Abundance flows naturally when not hoarded by the few.</p>
+            
+            <p><strong>The Root of Conflict:</strong> External wars always reflect internal disharmony. When individuals are at peace with themselves, peaceful communities emerge naturally. When people are driven by insatiable desires, social conflict is inevitable.</p>
+        </div>
+    </div>
+
+    <!-- Desire Meditation Modal -->
+    <div class="modal-overlay" id="desireModal">
+        <!-- Desire particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">罪</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">欲</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">禍</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">足</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">咎</div>
+        
+        <button class="close-btn" onclick="closeModal('desireModal')">&times;</button>
+        <div class="modal-title">Meditation on the Three Great Afflictions</div>
+        
+        <div class="modal-text">
+            <p>Contemplate these three sources of human suffering and how they manifest in your own experience:</p>
+            
+            <p><strong>The Greatest Sin (罪): Desire (可欲):</strong> Not desire itself, but the compulsive grasping that makes you act against your deeper wisdom. This is desire that has become an addiction—the inability to be present because you're always reaching for something else, someone else, somewhere else.</p>
+            
+            <p><strong>The Greatest Curse (禍): Discontent (不知足):</strong> The inability to appreciate what you already have. This creates a constant sense of lack, no matter how much you accumulate. It's the curse of always feeling like life is happening somewhere else, to someone else, in some other circumstance.</p>
+            
+            <p><strong>The Greatest Misfortune (咎): Wanting for Oneself (欲得):</strong> The exclusive concern with personal gain that separates you from the whole. This isn't self-care but selfishness—the inability to recognize your interdependence with all life.</p>
+            
+            <p>Practice noticing when these patterns arise. What would change if you could rest in the present moment without needing it to be different?</p>
+        </div>
+    </div>
+
+    <!-- Contentment Teaching Modal -->
+    <div class="modal-overlay" id="contentmentModal">
+        <!-- Contentment particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">知</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">足</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">常</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">矣</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">之</div>
+        
+        <button class="close-btn" onclick="closeModal('contentmentModal')">&times;</button>
+        <div class="modal-title">The Eternal Sufficiency of Enough</div>
+        
+        <div class="modal-text">
+            <p><strong>"Knowing that Enough is Enough" (知足之足):</strong> This isn't resignation or settling for less, but recognizing when you have reached genuine completion. Like knowing when you've eaten enough food, slept enough hours, or received enough affection—there's a natural point of satisfaction that doesn't require external measurement.</p>
+            
+            <p><strong>"Will Always Have Enough" (常足矣):</strong> When you know contentment from within, you discover an inexhaustible source of fulfillment. This isn't dependent on circumstances but arises from alignment with your true nature. You realize you already are what you've been seeking to become.</p>
+            
+            <p><strong>The Paradox of Enough:</strong> The more you grasp for satisfaction, the more it eludes you. The more you rest in what is already present, the more abundance reveals itself. Contentment creates the very conditions that make contentment possible.</p>
+            
+            <p><strong>Social Implications:</strong> A person who knows enough doesn't compete destructively with others. They don't need to accumulate at others' expense. Their contentment creates space for others to find their own sufficiency. This is how individual contentment becomes social harmony.</p>
+            
+            <p><strong>Practical Cultivation:</strong> Begin each day by appreciating what you already have before seeking anything new. Notice the difference between genuine needs and compulsive wants. Practice stopping while you still have energy rather than pushing to exhaustion.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - harmony focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('peaceful', 'troubled', 'warlike', 'harmonious');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Peace states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('peaceful');
+            else if (hour >= 12 && hour < 18) body.classList.add('troubled');
+            else if (hour >= 18 && hour < 23) body.classList.add('warlike');
+            else body.classList.add('harmonious');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openPeaceTeaching() {
+            document.getElementById('peaceModal').classList.add('active');
+        }
+        
+        function openDesireMeditation() {
+            document.getElementById('desireModal').classList.add('active');
+        }
+        
+        function openContentmentTeaching() {
+            document.getElementById('contentmentModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const contentChars = ['道', '馬', '糞', '足', '欲', '知', '常', '矣', '天', '下', '有', '無', '戎', '生', '罪', '禍'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = contentChars[Math.floor(Math.random() * contentChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 26 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 22) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 26000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 5200);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第六十六章 | Tao Te Ching Chapter 66</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 66,
+        "title": "Rivers and Seas",
+        "chinese_title": "江海所以能為百谷王者以其善下之故能為百谷王",
+        "theme": "Humble Leadership",
+        "element": "Flowing Water",
+        "season": "Oceanic Depths",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "066/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Leadership Through Service",
+            "meditation_type": "Valley Awareness", 
+            "symbolic_element": "Ocean Basin",
+            "color_harmony": "Deep Blue Spectrum",
+            "temporal_variations": "Flow States"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(180deg, #0d47a1 0%, #1565c0 25%, #1976d2 50%, #1e88e5 75%, #42a5f5 100%);
+            background-size: 400% 400%;
+            animation: ocean-depths 30s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes ocean-depths {
+            0%, 100% { 
+                background-position: 50% 0%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 50% 100%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Flow focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.2); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.9); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.8); }
+        
+        body.gentle { filter: saturate(1.3) contrast(1.0); }
+        body.receiving { filter: saturate(1.0) contrast(0.9); }
+        body.flowing { filter: saturate(0.8) contrast(1.1); }
+        body.leading { filter: saturate(1.1) contrast(1.2); }
+        
+        body.new-moon { filter: brightness(0.8) hue-rotate(-15deg); }
+        body.waxing { filter: brightness(0.9) hue-rotate(-7deg); }
+        body.full-moon { filter: brightness(1.2) hue-rotate(15deg); }
+        body.waning { filter: brightness(1.1) hue-rotate(7deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(66, 165, 245, 0.8);
+            font-family: serif;
+            animation: valley-flow 24s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes valley-flow {
+            0% { 
+                transform: translateY(-15px) scale(0.9);
+                opacity: 0.5;
+            }
+            50% { 
+                transform: translateY(15px) scale(1.1);
+                opacity: 0.9;
+            }
+            100% { 
+                transform: translateY(-15px) scale(0.9);
+                opacity: 0.5;
+            }
+        }
+        
+        .container {
+            background: rgba(13, 71, 161, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.7),
+                inset 0 1px 0 rgba(66, 165, 245, 0.4);
+            border: 2px solid rgba(66, 165, 245, 0.5);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #42a5f5;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(66, 165, 245, 0.9);
+            animation: ocean-glow 12s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(66, 165, 245, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes ocean-glow {
+            from { text-shadow: 0 0 25px rgba(66, 165, 245, 0.9); }
+            to { text-shadow: 0 0 35px rgba(30, 136, 229, 1.2); }
+        }
+        
+        .chapter-header {
+            color: #42a5f5;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(66, 165, 245, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(66, 165, 245, 1.0);
+        }
+        
+        .chinese-text {
+            color: #42a5f5;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #fff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #81d4fa;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .water-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: flowing-leadership 18s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .water-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .ocean-base {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 120px;
+            height: 40px;
+            background: rgba(66, 165, 245, 0.8);
+            border-radius: 60px 60px 0 0;
+            border: 2px solid rgba(66, 165, 245, 1.0);
+            animation: receiving-all 12s ease-in-out infinite;
+        }
+        
+        .valley-streams {
+            position: absolute;
+            background: rgba(129, 212, 250, 0.6);
+            border-radius: 10px;
+            animation: flowing-down 8s ease-in-out infinite;
+        }
+        
+        .stream-1 {
+            top: 20px;
+            left: 20px;
+            width: 30px;
+            height: 4px;
+            transform: rotate(-15deg);
+            animation-delay: 0s;
+        }
+        
+        .stream-2 {
+            top: 25px;
+            right: 20px;
+            width: 35px;
+            height: 4px;
+            transform: rotate(15deg);
+            animation-delay: 1s;
+        }
+        
+        .stream-3 {
+            top: 45px;
+            left: 15px;
+            width: 40px;
+            height: 4px;
+            transform: rotate(-10deg);
+            animation-delay: 2s;
+        }
+        
+        .stream-4 {
+            top: 50px;
+            right: 15px;
+            width: 38px;
+            height: 4px;
+            transform: rotate(10deg);
+            animation-delay: 3s;
+        }
+        
+        .stream-5 {
+            top: 70px;
+            left: 25px;
+            width: 45px;
+            height: 4px;
+            transform: rotate(-5deg);
+            animation-delay: 4s;
+        }
+        
+        .stream-6 {
+            top: 75px;
+            right: 25px;
+            width: 42px;
+            height: 4px;
+            transform: rotate(5deg);
+            animation-delay: 5s;
+        }
+        
+        .sage-position {
+            position: absolute;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 25px;
+            height: 25px;
+            border: 2px solid rgba(129, 212, 250, 0.9);
+            border-radius: 50%;
+            background: rgba(129, 212, 250, 0.2);
+            animation: humble-leadership 10s ease-in-out infinite;
+        }
+        
+        @keyframes flowing-leadership {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes receiving-all {
+            0%, 100% { 
+                transform: translateX(-50%) scaleY(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: translateX(-50%) scaleY(1.1);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes flowing-down {
+            0%, 100% { 
+                transform: scaleX(1);
+                opacity: 0.6;
+            }
+            50% { 
+                transform: scaleX(1.2);
+                opacity: 0.9;
+            }
+        }
+        
+        @keyframes humble-leadership {
+            0%, 100% { 
+                transform: translateX(-50%) translateY(0px);
+                box-shadow: 0 0 10px rgba(129, 212, 250, 0.5);
+            }
+            50% { 
+                transform: translateX(-50%) translateY(-3px);
+                box-shadow: 0 0 20px rgba(129, 212, 250, 0.8);
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #42a5f5;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(66, 165, 245, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Leadership overlay - deep ocean */
+        #leadershipModal {
+            background: rgba(13, 71, 161, 0.9) !important;
+        }
+        
+        /* Service overlay - flowing blue */
+        #serviceModal {
+            background: rgba(25, 118, 210, 0.9) !important;
+        }
+        
+        /* Humility overlay - gentle blue */
+        #humilityModal {
+            background: rgba(30, 136, 229, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">江</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">海</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">谷</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">王</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">下</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">上</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">樂</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">爭</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">江</div>
+        <div class="chapter-header" onclick="openLeadershipTeaching()">第六十六章 · RIVERS AND SEAS</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">江</span><span class="chinese-char">海</span><span class="chinese-char">所</span><span class="chinese-char">以</span><span class="chinese-char">能</span><span class="chinese-char">為</span><span class="chinese-char">百</span><span class="chinese-char">谷</span><span class="chinese-char">王</span><span class="chinese-char">者</span><span class="chinese-char">以</span><span class="chinese-char">其</span><span class="chinese-char">善</span><span class="chinese-char">下</span><span class="chinese-char">之</span><span class="chinese-char">故</span><span class="chinese-char">能</span><span class="chinese-char">為</span><span class="chinese-char">百</span><span class="chinese-char">谷</span><span class="chinese-char">王</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">欲</span><span class="chinese-char">上</span><span class="chinese-char">民</span><span class="chinese-char">必</span><span class="chinese-char">以</span><span class="chinese-char">言</span><span class="chinese-char">下</span><span class="chinese-char">之</span><span class="chinese-char">欲</span><span class="chinese-char">先</span><span class="chinese-char">民</span><span class="chinese-char">必</span><span class="chinese-char">以</span><span class="chinese-char">身</span><span class="chinese-char">後</span><span class="chinese-char">之</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">處</span><span class="chinese-char">上</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">不</span><span class="chinese-char">重</span><span class="chinese-char">處</span><span class="chinese-char">前</span><span class="chinese-char">而</span><span class="chinese-char">民</span><span class="chinese-char">不</span><span class="chinese-char">害</span><br>
+            <span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">樂</span><span class="chinese-char">推</span><span class="chinese-char">而</span><span class="chinese-char">不</span><span class="chinese-char">厭</span><span class="chinese-char">以</span><span class="chinese-char">其</span><span class="chinese-char">不</span><span class="chinese-char">爭</span><span class="chinese-char">故</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">莫</span><span class="chinese-char">能</span><span class="chinese-char">與</span><span class="chinese-char">之</span><span class="chinese-char">爭</span>
+        </div>
+        
+        <div class="water-symbol" onclick="openServiceMeditation()">
+            <div class="ocean-base"></div>
+            <div class="valley-streams stream-1"></div>
+            <div class="valley-streams stream-2"></div>
+            <div class="valley-streams stream-3"></div>
+            <div class="valley-streams stream-4"></div>
+            <div class="valley-streams stream-5"></div>
+            <div class="valley-streams stream-6"></div>
+            <div class="sage-position"></div>
+        </div>
+        
+        <div class="english-text">
+            Rivers and seas are able to be kings<br>
+            Of a hundred valleys<br>
+            Because they are skilled at being below them<br>
+            That is why they can be kings of a hundred valleys<br>
+            <br>
+            Therefore if the sage wants to be above people<br>
+            He must speak humbly to them<br>
+            If he wants to lead people<br>
+            He must place himself behind them<br>
+            <br>
+            Therefore when the sage is above<br>
+            People do not feel oppressed<br>
+            When he is in front<br>
+            People do not feel harmed<br>
+            <br>
+            Therefore all the world delights in praising him<br>
+            And does not tire of him<br>
+            Because he does not compete<br>
+            No one in the world can compete with him
+        </div>
+        
+        <div class="inscription-info" onclick="openHumilityTeaching()">
+            道德經第六十六章<br>
+            The Leadership of Humility
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 江 to begin the revelation</div>
+    </div>
+
+    <!-- Leadership Teaching Modal -->
+    <div class="modal-overlay" id="leadershipModal">
+        <button class="close-btn" onclick="closeModal('leadershipModal')">&times;</button>
+        <div class="modal-title">The Water Way of Leadership</div>
+        
+        <div class="modal-text">
+            <p><strong>Rivers and Seas as Kings (江海為百谷王):</strong> The ocean rules all waterways not through force but by being the lowest point. All waters naturally flow toward it. True authority comes from service, not domination.</p>
+            
+            <p><strong>Skilled at Being Below (善下之):</strong> The ocean's "skill" is its humility - it consistently takes the lowest position. This is the foundation of all sustainable leadership: serving rather than being served.</p>
+            
+            <p><strong>Leading from Behind:</strong> "To lead people, place yourself behind them" means supporting others' success rather than seeking credit. The best leaders make others feel capable and empowered.</p>
+            
+            <p><strong>Speaking Humbly to Lead:</strong> True authority speaks to people's highest potential, not down to them. Humility in speech creates connection; arrogance creates distance and resistance.</p>
+        </div>
+    </div>
+
+    <!-- Service Meditation Modal -->
+    <div class="modal-overlay" id="serviceModal">
+        <button class="close-btn" onclick="closeModal('serviceModal')">&times;</button>
+        <div class="modal-title">Meditation on Service Leadership</div>
+        
+        <div class="modal-text">
+            <p><strong>Being Above Without Oppression:</strong> When leaders embody water's way, their authority feels natural and supportive rather than heavy or burdensome. People feel lifted up, not pressed down.</p>
+            
+            <p><strong>Leading Without Harm:</strong> True leadership creates safety for those being led. When you're in front, others trust your direction because they know you've considered their welfare.</p>
+            
+            <p><strong>The Paradox of Non-Competition:</strong> By not competing for position or credit, you become uncompetable. Others cannot threaten what you don't grasp for.</p>
+            
+            <p><strong>Practice:</strong> In your leadership roles, ask: "How can I serve?" rather than "How can I be served?" Notice how this shift changes your relationship with authority and others' response to you.</p>
+        </div>
+    </div>
+
+    <!-- Humility Teaching Modal -->
+    <div class="modal-overlay" id="humilityModal">
+        <button class="close-btn" onclick="closeModal('humilityModal')">&times;</button>
+        <div class="modal-title">The Joy of Following Water Leaders</div>
+        
+        <div class="modal-text">
+            <p><strong>Delighting in Praise (天下樂推):</strong> People naturally want to support and praise leaders who serve them. This praise arises spontaneously, not from manipulation or fear.</p>
+            
+            <p><strong>Never Growing Tired (不厭):</strong> Unlike authoritarian leaders who exhaust their people, humble leaders energize those around them. Their presence is refreshing rather than draining.</p>
+            
+            <p><strong>Uncompetable Advantage:</strong> Because water-like leaders don't compete for power, position, or recognition, no one can compete with them. There's nothing to challenge or overthrow.</p>
+            
+            <p><strong>Living Application:</strong> Cultivate the ocean's receptivity - be the space where others can contribute their gifts. Create conditions where everyone can succeed, and your leadership becomes indispensable through service rather than control.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - flow focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('gentle', 'receiving', 'flowing', 'leading');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Flow states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('gentle');
+            else if (minute < 30) body.classList.add('receiving');
+            else if (minute < 45) body.classList.add('flowing');
+            else body.classList.add('leading');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openLeadershipTeaching() {
+            document.getElementById('leadershipModal').classList.add('active');
+        }
+        
+        function openServiceMeditation() {
+            document.getElementById('serviceModal').classList.add('active');
+        }
+        
+        function openHumilityTeaching() {
+            document.getElementById('humilityModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const waterChars = ['江', '海', '谷', '王', '下', '上', '樂', '爭', '百', '善', '聖', '人', '民', '身', '前', '推'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = waterChars[Math.floor(Math.random() * waterChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 24 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 24000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

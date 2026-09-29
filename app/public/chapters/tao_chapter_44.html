@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第四十四章 | Tao Te Ching Chapter 44</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 44,
+        "title": "Fame or Life",
+        "chinese_title": "名與身孰親身與貨孰多得與亡孰病",
+        "theme": "Values and Attachment",
+        "element": "Balance Scale",
+        "season": "Wisdom of Choice",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "044/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Essential Priorities",
+            "meditation_type": "Attachment Practice", 
+            "symbolic_element": "Sacred Balance",
+            "color_harmony": "Warm Amber Spectrum",
+            "temporal_variations": "Choice Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(90deg, #ff6b6b 0%, #ffa726 25%, #ffb74d 50%, #ffa726 75%, #ff6b6b 100%);
+            background-size: 400% 400%;
+            animation: temptation 16s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes temptation {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Choice focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.05); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.1); }
+        body.autumn { filter: hue-rotate(-30deg) brightness(0.95); }
+        body.winter { filter: hue-rotate(-60deg) brightness(0.9); }
+        
+        body.attachment { filter: saturate(1.3) brightness(1.1); }
+        body.seeking { filter: saturate(1.1) brightness(1.05); }
+        body.accumulating { filter: saturate(0.9) brightness(0.95); }
+        body.contentment { filter: saturate(0.7) brightness(0.9); }
+        
+        body.new-moon { filter: contrast(1.15) hue-rotate(-15deg); }
+        body.waxing { filter: contrast(1.05) hue-rotate(-5deg); }
+        body.full-moon { filter: contrast(0.95) hue-rotate(15deg); }
+        body.waning { filter: contrast(1.0) hue-rotate(5deg); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(255, 171, 64, 0.5);
+            font-family: serif;
+            animation: choice 19s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes choice {
+            0% { 
+                transform: scale(0.9) rotate(0deg);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scale(1.1) rotate(180deg);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.9) rotate(360deg);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(139, 69, 19, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(255, 171, 64, 0.3);
+            border: 2px solid rgba(255, 171, 64, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #ffab40;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(255, 171, 64, 0.7);
+            animation: choice-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(255, 171, 64, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes choice-glow {
+            from { text-shadow: 0 0 25px rgba(255, 171, 64, 0.7); }
+            to { text-shadow: 0 0 35px rgba(255, 171, 64, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #ffab40;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(255, 171, 64, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(255, 171, 64, 0.8);
+        }
+        
+        .chinese-text {
+            color: #ffab40;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #ffcc80;
+            transform: scale(1.15);
+            text-shadow: 0 0 15px rgba(255, 204, 128, 0.8);
+        }
+        
+        .english-text {
+            color: #ffcc80;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .balance-scale {
+            width: 120px;
+            height: 100px;
+            position: relative;
+            margin: 25px auto;
+            animation: weighing 12s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .balance-scale:hover {
+            transform: scale(1.05);
+        }
+        
+        .scale-base {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 40px;
+            background: rgba(255, 171, 64, 0.7);
+            border-radius: 4px;
+        }
+        
+        .scale-beam {
+            position: absolute;
+            bottom: 40px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80px;
+            height: 3px;
+            background: rgba(255, 171, 64, 0.7);
+            border-radius: 2px;
+            animation: tilting 8s ease-in-out infinite;
+        }
+        
+        .scale-pan {
+            position: absolute;
+            width: 25px;
+            height: 8px;
+            background: rgba(255, 171, 64, 0.5);
+            border: 1px solid rgba(255, 171, 64, 0.8);
+            border-radius: 3px;
+        }
+        
+        .left-pan {
+            bottom: 35px;
+            left: 15px;
+            animation: left-weight 8s ease-in-out infinite;
+        }
+        
+        .right-pan {
+            bottom: 35px;
+            right: 15px;
+            animation: right-weight 8s ease-in-out infinite;
+        }
+        
+        .weight-fame {
+            position: absolute;
+            top: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            height: 8px;
+            background: rgba(255, 107, 107, 0.8);
+            border-radius: 50%;
+            animation: heavy 6s ease-in-out infinite;
+        }
+        
+        .weight-life {
+            position: absolute;
+            top: -6px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 6px;
+            height: 6px;
+            background: rgba(76, 175, 80, 0.8);
+            border-radius: 50%;
+            animation: light 6s ease-in-out infinite reverse;
+        }
+        
+        @keyframes weighing {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scale(1.05);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes tilting {
+            0%, 100% { 
+                transform: translateX(-50%) rotate(0deg);
+            }
+            50% { 
+                transform: translateX(-50%) rotate(-5deg);
+            }
+        }
+        
+        @keyframes left-weight {
+            0%, 100% { 
+                transform: translateY(0px);
+            }
+            50% { 
+                transform: translateY(8px);
+            }
+        }
+        
+        @keyframes right-weight {
+            0%, 100% { 
+                transform: translateY(8px);
+            }
+            50% { 
+                transform: translateY(0px);
+            }
+        }
+        
+        @keyframes heavy {
+            0%, 100% { opacity: 1.0; }
+            50% { opacity: 0.6; }
+        }
+        
+        @keyframes light {
+            0%, 100% { opacity: 0.8; }
+            50% { opacity: 1.0; }
+        }
+        
+        .inscription-info {
+            color: #aaa;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #ffab40;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 171, 64, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Priorities overlay - warm amber */
+        #prioritiesModal {
+            background: rgba(255, 171, 64, 0.9) !important;
+        }
+        
+        /* Attachment overlay - deeper orange */
+        #attachmentModal {
+            background: rgba(255, 152, 0, 0.9) !important;
+        }
+        
+        /* Contentment overlay - golden brown */
+        #contentmentModal {
+            background: rgba(139, 69, 19, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">名</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 4s; font-size: 40px;">身</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 8s; font-size: 32px;">貨</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 12s; font-size: 38px;">親</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 16s; font-size: 36px;">病</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 2s; font-size: 42px;">足</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 6s; font-size: 30px;">辱</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 10s; font-size: 45px;">久</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">衡</div>
+        <div class="chapter-header" onclick="openPrioritiesTeaching()">第四十四章 · FAME OR LIFE</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">名</span><span class="chinese-char">與</span><span class="chinese-char">身</span><span class="chinese-char">孰</span><span class="chinese-char">親</span><span class="chinese-char">身</span><span class="chinese-char">與</span><span class="chinese-char">貨</span><span class="chinese-char">孰</span><span class="chinese-char">多</span><span class="chinese-char">得</span><span class="chinese-char">與</span><span class="chinese-char">亡</span><span class="chinese-char">孰</span><span class="chinese-char">病</span><span class="chinese-char">甚</span><span class="chinese-char">愛</span><span class="chinese-char">必</span><span class="chinese-char">大</span><span class="chinese-char">費</span><span class="chinese-char">多</span><span class="chinese-char">藏</span><span class="chinese-char">必</span><span class="chinese-char">厚</span><span class="chinese-char">亡</span><br>
+            <span class="chinese-char">知</span><span class="chinese-char">足</span><span class="chinese-char">不</span><span class="chinese-char">辱</span><span class="chinese-char">知</span><span class="chinese-char">止</span><span class="chinese-char">不</span><span class="chinese-char">殆</span><span class="chinese-char">可</span><span class="chinese-char">以</span><span class="chinese-char">長</span><span class="chinese-char">久</span>
+        </div>
+        
+        <div class="balance-scale" onclick="openAttachmentMeditation()">
+            <div class="scale-base"></div>
+            <div class="scale-beam"></div>
+            <div class="scale-pan left-pan">
+                <div class="weight-fame"></div>
+            </div>
+            <div class="scale-pan right-pan">
+                <div class="weight-life"></div>
+            </div>
+        </div>
+        
+        <div class="english-text">
+            Fame or life: which is dearer?<br>
+            Life or wealth: which is worth more?<br>
+            Gain or loss: which is more painful?<br>
+            <br>
+            He who loves will spend lavishly<br>
+            He who hoards will suffer heavy loss<br>
+            <br>
+            Knowing contentment, you will not be disgraced<br>
+            Knowing when to stop, you will not be endangered<br>
+            You can then endure for a long time
+        </div>
+        
+        <div class="inscription-info" onclick="openContentmentTeaching()">
+            道德經第四十四章<br>
+            The Cost of Attachment
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 衡 to begin the revelation</div>
+    </div>
+
+    <!-- Priorities Teaching Modal -->
+    <div class="modal-overlay" id="prioritiesModal">
+        <!-- Priorities particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">名</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">身</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">貨</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">親</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">孰</div>
+        
+        <button class="close-btn" onclick="closeModal('prioritiesModal')">&times;</button>
+        <div class="modal-title">The Essential Questions</div>
+        
+        <div class="modal-text">
+            <p><strong>Fame or Life (名與身孰親):</strong> Which is closer to your true nature—your reputation in others' minds or your actual lived experience? Fame exists only in thought, while life is the immediate reality of breath, presence, and being. One is a mental construct; the other is essential existence.</p>
+            
+            <p><strong>Life or Wealth (身與貨孰多):</strong> What has greater substance—your capacity for awareness, love, and growth, or your accumulated possessions? Wealth can be lost overnight, but the richness of conscious living is independent of external circumstances.</p>
+            
+            <p><strong>Gain or Loss (得與亡孰病):</strong> Which causes more suffering—not getting what you want or losing what you have? Both are forms of attachment that create anxiety. The deeper question is: what remains when both gaining and losing are seen as temporary movements in an ever-changing flow?</p>
+            
+            <p><strong>The Wisdom of Questioning:</strong> These questions aren't meant to be answered intellectually but contemplated deeply. They point to what truly matters versus what temporarily captivates attention.</p>
+        </div>
+    </div>
+
+    <!-- Attachment Meditation Modal -->
+    <div class="modal-overlay" id="attachmentModal">
+        <!-- Attachment particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">愛</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">費</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">藏</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">亡</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">厚</div>
+        
+        <button class="close-btn" onclick="closeModal('attachmentModal')">&times;</button>
+        <div class="modal-title">Meditation on the Cost of Clinging</div>
+        
+        <div class="modal-text">
+            <p>Contemplate your own patterns of attachment. Notice how the things you cling to most tightly often become sources of anxiety rather than joy. The more desperately you grasp, the more elusive satisfaction becomes.</p>
+            
+            <p><strong>Love Requires Great Expense:</strong> This doesn't condemn love but points to attachment—the desperate need to possess, control, or permanently secure what we care about. True love allows space and freedom; attachment suffocates with demands and expectations.</p>
+            
+            <p><strong>Hoarding Invites Loss:</strong> The more you accumulate out of fear of scarcity, the more you have to protect, maintain, and worry about losing. Paradoxically, those who grasp most tightly often lose the most dramatically. Open hands can both give and receive freely.</p>
+            
+            <p><strong>Practice Non-Attachment:</strong> Begin noticing where you grasp too tightly—in relationships, possessions, ideas, or outcomes. Practice holding things lightly, like a bird resting in your palm. Care for what matters without needing to own or control it completely.</p>
+        </div>
+    </div>
+
+    <!-- Contentment Teaching Modal -->
+    <div class="modal-overlay" id="contentmentModal">
+        <!-- Contentment particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">知</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">足</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">止</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">辱</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">殆</div>
+        
+        <button class="close-btn" onclick="closeModal('contentmentModal')">&times;</button>
+        <div class="modal-title">The Wisdom of Enough</div>
+        
+        <div class="modal-text">
+            <p><strong>Knowing Contentment (知足):</strong> True contentment isn't passive resignation but active appreciation of what is already present. It's recognizing the abundance that exists before any external additions. This knowing prevents the disgrace of endless wanting.</p>
+            
+            <p><strong>Knowing When to Stop (知止):</strong> There's a natural limit to healthy pursuit. Beyond this point, seeking becomes compulsive and self-destructive. Wisdom recognizes when enough effort has been made, when enough has been acquired, when it's time to rest in completion.</p>
+            
+            <p><strong>Enduring for Long (長久):</strong> Those who live within natural limits create sustainable patterns that can continue indefinitely. Like a tree that bends with the wind rather than breaking, those who practice contentment and restraint develop resilience that lasts.</p>
+            
+            <p><strong>Freedom from Disgrace and Danger:</strong> Most humiliation comes from wanting what you don't have or losing what you've grasped too tightly. Most danger arises from overextending yourself in pursuit of more. Contentment provides natural protection.</p>
+            
+            <p><strong>Practical Application:</strong> Begin each day by appreciating what you already have before seeking anything new. Practice stopping activities while you still have energy rather than pushing to exhaustion. Notice how this creates more joy and sustainability in your life.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - choice focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('attachment', 'seeking', 'accumulating', 'contentment');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Attachment states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 6 && hour < 12) body.classList.add('attachment');
+            else if (hour >= 12 && hour < 18) body.classList.add('seeking');
+            else if (hour >= 18 && hour < 23) body.classList.add('accumulating');
+            else body.classList.add('contentment');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openPrioritiesTeaching() {
+            document.getElementById('prioritiesModal').classList.add('active');
+        }
+        
+        function openAttachmentMeditation() {
+            document.getElementById('attachmentModal').classList.add('active');
+        }
+        
+        function openContentmentTeaching() {
+            document.getElementById('contentmentModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const attachmentChars = ['名', '身', '貨', '親', '病', '足', '辱', '久', '與', '孰', '多', '得', '亡', '愛', '費', '止'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = attachmentChars[Math.floor(Math.random() * attachmentChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 19 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 19000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 3800);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

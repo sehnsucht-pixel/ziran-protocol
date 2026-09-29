@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第六十三章 | Tao Te Ching Chapter 63</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 63,
+        "title": "Act Without Action",
+        "chinese_title": "為無為事無事味無味大小多少報怨以德",
+        "theme": "Wu Wei Practice",
+        "element": "Effortless Action",
+        "season": "Natural Flow",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "063/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Non-Action Principle",
+            "meditation_type": "Effortless Practice", 
+            "symbolic_element": "Natural Growth",
+            "color_harmony": "Natural Green",
+            "temporal_variations": "Flow Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2e7d32 0%, #4caf50 25%, #66bb6a 50%, #81c784 75%, #a5d6a7 100%);
+            background-size: 400% 400%;
+            animation: effortless-flow 24s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes effortless-flow {
+            0%, 100% { 
+                background-position: 0% 50%;
+            }
+            25% { 
+                background-position: 25% 25%;
+            }
+            50% { 
+                background-position: 100% 50%;
+            }
+            75% { 
+                background-position: 75% 75%;
+            }
+        }
+        
+        /* Temporal color variations - Flow focused */
+        body.spring { filter: hue-rotate(20deg) brightness(1.08); }
+        body.summer { filter: hue-rotate(40deg) brightness(1.15); }
+        body.autumn { filter: hue-rotate(-20deg) brightness(0.92); }
+        body.winter { filter: hue-rotate(-40deg) brightness(0.85); }
+        
+        body.effortless { filter: saturate(1.2) contrast(0.9); }
+        body.natural { filter: saturate(1.0) contrast(1.0); }
+        body.flowing { filter: saturate(1.3) contrast(1.1); }
+        body.wu-wei { filter: saturate(0.8) contrast(1.15); }
+        
+        body.new-moon { filter: brightness(0.85) hue-rotate(-10deg); }
+        body.waxing { filter: brightness(0.95) hue-rotate(-5deg); }
+        body.full-moon { filter: brightness(1.15) hue-rotate(10deg); }
+        body.waning { filter: brightness(1.05) hue-rotate(5deg); }
+        
+        .mystical-particle {
+            position: absolute;
+            color: rgba(165, 214, 167, 0.8);
+            font-family: serif;
+            animation: non-action 22s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes non-action {
+            0% { 
+                transform: scale(0.8) rotate(0deg);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scale(1.2) rotate(180deg);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: scale(0.8) rotate(360deg);
+                opacity: 0.4;
+            }
+        }
+        
+        .container {
+            background: rgba(46, 125, 50, 0.9);
+            backdrop-filter: blur(20px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(165, 214, 167, 0.4);
+            border: 2px solid rgba(165, 214, 167, 0.5);
+            max-width: 750px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #a5d6a7;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(165, 214, 167, 0.9);
+            animation: wu-wei-glow 10s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(165, 214, 167, 1.2);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes wu-wei-glow {
+            from { text-shadow: 0 0 25px rgba(165, 214, 167, 0.9); }
+            to { text-shadow: 0 0 35px rgba(129, 199, 132, 1.2); }
+        }
+        
+        .chapter-header {
+            color: #a5d6a7;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 15px rgba(165, 214, 167, 0.8);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 20px rgba(165, 214, 167, 1.0);
+        }
+        
+        .chinese-text {
+            color: #a5d6a7;
+            font-size: 1.5em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #fff;
+            transform: scale(1.15);
+            text-shadow: 0 0 20px rgba(255, 255, 255, 0.9);
+        }
+        
+        .english-text {
+            color: #c8e6c9;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+        }
+        
+        .wu-wei-symbol {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: natural-rhythm 16s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .wu-wei-symbol:hover {
+            transform: scale(1.05);
+        }
+        
+        .action-circle {
+            position: absolute;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(165, 214, 167, 0.6);
+            border-radius: 50%;
+            background: transparent;
+            animation: acting-without-acting 12s ease-in-out infinite;
+        }
+        
+        .small-seed {
+            position: absolute;
+            bottom: 40px;
+            left: 30px;
+            width: 6px;
+            height: 6px;
+            background: rgba(200, 230, 201, 0.9);
+            border-radius: 50%;
+            animation: tiny-beginning 8s ease-in-out infinite;
+        }
+        
+        .great-tree {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 40px;
+            height: 60px;
+            background: linear-gradient(to top, rgba(76, 175, 80, 0.8) 0%, rgba(165, 214, 167, 0.6) 100%);
+            border-radius: 0 0 20px 20px;
+            animation: great-achievement 14s ease-in-out infinite;
+        }
+        
+        .virtue-flow {
+            position: absolute;
+            background: rgba(200, 230, 201, 0.4);
+            border-radius: 20px;
+            animation: repaying-kindness 10s ease-in-out infinite;
+        }
+        
+        .flow-1 {
+            top: 60px;
+            left: 20px;
+            width: 60px;
+            height: 3px;
+            animation-delay: 0s;
+        }
+        
+        .flow-2 {
+            top: 70px;
+            left: 30px;
+            width: 80px;
+            height: 3px;
+            animation-delay: 2s;
+        }
+        
+        .flow-3 {
+            top: 80px;
+            left: 10px;
+            width: 100px;
+            height: 3px;
+            animation-delay: 4s;
+        }
+        
+        @keyframes natural-rhythm {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes acting-without-acting {
+            0%, 100% { 
+                transform: translateX(-50%) scale(1);
+                opacity: 0.6;
+            }
+            50% { 
+                transform: translateX(-50%) scale(1.1);
+                opacity: 0.9;
+            }
+        }
+        
+        @keyframes tiny-beginning {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.9;
+            }
+            50% { 
+                transform: scale(1.5);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes great-achievement {
+            0%, 100% { 
+                transform: scaleY(1);
+                opacity: 0.8;
+            }
+            50% { 
+                transform: scaleY(1.1);
+                opacity: 1.0;
+            }
+        }
+        
+        @keyframes repaying-kindness {
+            0%, 100% { 
+                transform: scaleX(1);
+                opacity: 0.4;
+            }
+            50% { 
+                transform: scaleX(1.2);
+                opacity: 0.7;
+            }
+        }
+        
+        .inscription-info {
+            color: #ddd;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #a5d6a7;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(165, 214, 167, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Wu Wei overlay - natural green */
+        #wuWeiModal {
+            background: rgba(46, 125, 50, 0.9) !important;
+        }
+        
+        /* Small/Great overlay - flowing green */
+        #smallGreatModal {
+            background: rgba(76, 175, 80, 0.9) !important;
+        }
+        
+        /* Sage overlay - wise green */
+        #sageModal {
+            background: rgba(102, 187, 106, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">為</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 6s; font-size: 40px;">無</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 12s; font-size: 32px;">事</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 18s; font-size: 38px;">味</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 24s; font-size: 36px;">德</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 4s; font-size: 42px;">細</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 10s; font-size: 30px;">易</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 16s; font-size: 45px;">難</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">無</div>
+        <div class="chapter-header" onclick="openWuWeiTeaching()">第六十三章 · ACT WITHOUT ACTION</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">為</span><span class="chinese-char">無</span><span class="chinese-char">為</span><span class="chinese-char">事</span><span class="chinese-char">無</span><span class="chinese-char">事</span><span class="chinese-char">味</span><span class="chinese-char">無</span><span class="chinese-char">味</span><span class="chinese-char">大</span><span class="chinese-char">小</span><span class="chinese-char">多</span><span class="chinese-char">少</span><span class="chinese-char">報</span><span class="chinese-char">怨</span><span class="chinese-char">以</span><span class="chinese-char">德</span><br>
+            <span class="chinese-char">圖</span><span class="chinese-char">難</span><span class="chinese-char">於</span><span class="chinese-char">其</span><span class="chinese-char">易</span><span class="chinese-char">為</span><span class="chinese-char">大</span><span class="chinese-char">於</span><span class="chinese-char">其</span><span class="chinese-char">細</span><span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">難</span><span class="chinese-char">事</span><span class="chinese-char">必</span><span class="chinese-char">作</span><span class="chinese-char">於</span><span class="chinese-char">易</span><br>
+            <span class="chinese-char">天</span><span class="chinese-char">下</span><span class="chinese-char">大</span><span class="chinese-char">事</span><span class="chinese-char">必</span><span class="chinese-char">作</span><span class="chinese-char">於</span><span class="chinese-char">細</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">終</span><span class="chinese-char">不</span><span class="chinese-char">為</span><span class="chinese-char">大</span><span class="chinese-char">故</span><span class="chinese-char">能</span><span class="chinese-char">成</span><span class="chinese-char">其</span><span class="chinese-char">大</span><br>
+            <span class="chinese-char">夫</span><span class="chinese-char">輕</span><span class="chinese-char">諾</span><span class="chinese-char">必</span><span class="chinese-char">寡</span><span class="chinese-char">信</span><span class="chinese-char">多</span><span class="chinese-char">易</span><span class="chinese-char">必</span><span class="chinese-char">多</span><span class="chinese-char">難</span><span class="chinese-char">是</span><span class="chinese-char">以</span><span class="chinese-char">聖</span><span class="chinese-char">人</span><span class="chinese-char">猶</span><span class="chinese-char">難</span><span class="chinese-char">之</span><span class="chinese-char">故</span><span class="chinese-char">終</span><span class="chinese-char">無</span><span class="chinese-char">難</span><span class="chinese-char">矣</span>
+        </div>
+        
+        <div class="wu-wei-symbol" onclick="openSmallGreatMeditation()">
+            <div class="action-circle"></div>
+            <div class="small-seed"></div>
+            <div class="great-tree"></div>
+            <div class="virtue-flow flow-1"></div>
+            <div class="virtue-flow flow-2"></div>
+            <div class="virtue-flow flow-3"></div>
+        </div>
+        
+        <div class="english-text">
+            Act without action<br>
+            Work without effort<br>
+            Taste without tasting<br>
+            <br>
+            Make the great small, the many few<br>
+            Repay resentment with virtue<br>
+            <br>
+            Plan for difficulty while it is still easy<br>
+            Do the great while it is still small<br>
+            The most difficult things in the world<br>
+            Must be done while they are still easy<br>
+            <br>
+            The greatest things in the world<br>
+            Must be done while they are still small<br>
+            Therefore the sage never strives for the great<br>
+            And thus achieves greatness<br>
+            <br>
+            He who makes promises lightly<br>
+            Is surely lacking in faith<br>
+            He who finds things too easy<br>
+            Will surely find them difficult<br>
+            <br>
+            Therefore the sage regards things as difficult<br>
+            And thus never has difficulty
+        </div>
+        
+        <div class="inscription-info" onclick="openSageTeaching()">
+            道德經第六十三章<br>
+            The Art of Effortless Action
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 無 to begin the revelation</div>
+    </div>
+
+    <!-- Wu Wei Teaching Modal -->
+    <div class="modal-overlay" id="wuWeiModal">
+        <button class="close-btn" onclick="closeModal('wuWeiModal')">&times;</button>
+        <div class="modal-title">The Practice of Wu Wei</div>
+        
+        <div class="modal-text">
+            <p><strong>Act Without Action (為無為):</strong> This doesn't mean passivity but acting in harmony with natural flow. Like a skilled musician who plays effortlessly, or a master chef who cooks without strain - action that feels spontaneous and unforced.</p>
+            
+            <p><strong>Work Without Effort (事無事):</strong> Engage in activities without the mental strain of forcing outcomes. Work with full presence but without attachment to results, allowing natural intelligence to guide your actions.</p>
+            
+            <p><strong>Taste Without Tasting (味無味):</strong> Experience life directly without the overlay of constant judgment, comparison, or analysis. Taste the pure flavor of existence without immediately categorizing it as good or bad.</p>
+            
+            <p><strong>Repay Resentment with Virtue (報怨以德):</strong> Transform negative energy through positive response. When someone treats you poorly, respond with kindness - not as a strategy but as a natural expression of your virtue. This breaks cycles of negativity.</p>
+        </div>
+    </div>
+
+    <!-- Small/Great Meditation Modal -->
+    <div class="modal-overlay" id="smallGreatModal">
+        <button class="close-btn" onclick="closeModal('smallGreatModal')">&times;</button>
+        <div class="modal-title">Small Beginnings, Great Achievements</div>
+        
+        <div class="modal-text">
+            <p><strong>Plan for Difficulty While Easy (圖難於其易):</strong> Address problems when they're still manageable. Like treating a small leak before it becomes a flood, wise action prevents small issues from becoming large crises.</p>
+            
+            <p><strong>Do the Great While Small (為大於其細):</strong> All great achievements begin with small, consistent actions. A book is written one word at a time; a mountain is climbed one step at a time. Focus on the small step in front of you.</p>
+            
+            <p><strong>Natural Law:</strong> "The most difficult things in the world must be done while they are still easy" - this is not just advice but observation of how nature works. Seeds sprout easily; giant trees would be impossible to plant.</p>
+            
+            <p><strong>Practical Application:</strong> Start any project with the smallest possible step. Want to exercise? Put on your shoes. Want to meditate? Sit for one minute. Want to write? Write one sentence. Small actions create momentum for greater ones.</p>
+        </div>
+    </div>
+
+    <!-- Sage Teaching Modal -->
+    <div class="modal-overlay" id="sageModal">
+        <button class="close-btn" onclick="closeModal('sageModal')">&times;</button>
+        <div class="modal-title">The Sage's Approach to Difficulty</div>
+        
+        <div class="modal-text">
+            <p><strong>Never Strives for the Great (終不為大):</strong> The sage doesn't pursue grand ambitions or try to achieve impressive things. Instead, they focus on doing what's needed in each moment, allowing greatness to emerge naturally from consistent, mindful action.</p>
+            
+            <p><strong>Light Promises, Little Faith (輕諾必寡信):</strong> Those who make commitments casually usually can't keep them. The sage is careful about promises, understanding that words have power and integrity requires following through on commitments.</p>
+            
+            <p><strong>Too Easy, Too Difficult (多易必多難):</strong> If you approach life thinking everything will be easy, you'll be unprepared for challenges. Underestimating difficulty leads to poor planning and inevitable problems.</p>
+            
+            <p><strong>Regards Things as Difficult (猶難之):</strong> The sage approaches even simple tasks with respect and preparation. This isn't pessimism but wisdom - thorough preparation makes actual execution smoother and reduces real difficulties.</p>
+            
+            <p><strong>Never Has Difficulty (終無難矣):</strong> By treating things as potentially difficult and preparing accordingly, the sage rarely encounters insurmountable problems. Respectful preparation creates effortless action.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - flow focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('effortless', 'natural', 'flowing', 'wu-wei');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Flow states (based on time)
+            const minute = now.getMinutes();
+            if (minute < 15) body.classList.add('effortless');
+            else if (minute < 30) body.classList.add('natural');
+            else if (minute < 45) body.classList.add('flowing');
+            else body.classList.add('wu-wei');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openWuWeiTeaching() {
+            document.getElementById('wuWeiModal').classList.add('active');
+        }
+        
+        function openSmallGreatMeditation() {
+            document.getElementById('smallGreatModal').classList.add('active');
+        }
+        
+        function openSageTeaching() {
+            document.getElementById('sageModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const wuWeiChars = ['為', '無', '事', '味', '德', '細', '易', '難', '大', '小', '多', '少', '圖', '於', '聖', '人'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = wuWeiChars[Math.floor(Math.random() * wuWeiChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 22 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 25) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 22000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4400);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>

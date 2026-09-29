@@ -1,0 +1,652 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>道德經第十七章 | Tao Te Ching Chapter 17</title>
+    <script type="application/json" id="ordinal-metadata">
+    {
+        "collection": "Tao Te Ching Interactive Collection",
+        "chapter": 17,
+        "title": "Invisible Leadership",
+        "chinese_title": "太上不知有之其次親而譽之其次畏之其次侮之",
+        "theme": "Levels of Leadership",
+        "element": "Leadership Pyramid",
+        "season": "Governance Wisdom",
+        "total_chapters": 81,
+        "creator": "Laozi",
+        "translation_era": "Classical",
+        "inscription_number": "017/081",
+        "rarity": "Genesis Collection",
+        "attributes": {
+            "philosophical_focus": "Natural Authority",
+            "meditation_type": "Leadership Contemplation", 
+            "symbolic_element": "Hierarchy Pyramid",
+            "color_harmony": "Golden Leadership Spectrum",
+            "temporal_variations": "Authority Focus"
+        }
+    }
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #2c1810 0%, #1a0f08 25%, #4a2c1a 50%, #1a0f08 75%, #2c1810 100%);
+            background-size: 300% 300%;
+            animation: leadershipFlow 15s ease-in-out infinite;
+            min-height: 100vh;
+            font-family: 'Times New Roman', serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow-y: auto;
+            position: relative;
+            padding: 20px 0;
+            transition: background 3s ease;
+        }
+        
+        @keyframes leadershipFlow {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+        
+        /* Temporal color variations - Authority focused */
+        body.spring { filter: hue-rotate(30deg) brightness(1.1); }
+        body.summer { filter: hue-rotate(60deg) brightness(1.2); }
+        body.autumn { filter: hue-rotate(0deg) brightness(1.0); }
+        body.winter { filter: hue-rotate(-30deg) brightness(0.9); }
+        
+        body.invisible { filter: saturate(0.7) brightness(0.9) contrast(1.1); }
+        body.beloved { filter: saturate(1.2) brightness(1.1) contrast(1.0); }
+        body.feared { filter: saturate(1.0) brightness(0.8) contrast(1.2); }
+        body.despised { filter: saturate(0.8) brightness(0.7) contrast(1.3); }
+        
+        body.new-moon { filter: brightness(0.85); }
+        body.waxing { filter: brightness(0.95); }
+        body.full-moon { filter: brightness(1.15); }
+        body.waning { filter: brightness(1.05); }
+        
+        /* Floating mystical particles background */
+        .mystical-particle {
+            position: absolute;
+            color: rgba(218, 165, 32, 0.5);
+            font-family: serif;
+            animation: hierarchy 20s infinite ease-in-out;
+            pointer-events: none;
+        }
+        
+        @keyframes hierarchy {
+            0% { 
+                transform: translateY(20px) scale(0.8);
+                opacity: 0.3;
+            }
+            25% { 
+                transform: translateY(0px) scale(1.0);
+                opacity: 0.8;
+            }
+            75% { 
+                transform: translateY(0px) scale(1.0);
+                opacity: 0.8;
+            }
+            100% { 
+                transform: translateY(-20px) scale(0.8);
+                opacity: 0.3;
+            }
+        }
+        
+        .container {
+            background: rgba(60, 40, 20, 0.9);
+            backdrop-filter: blur(15px);
+            border-radius: 25px;
+            padding: 45px;
+            box-shadow: 
+                0 25px 50px rgba(0, 0, 0, 0.6),
+                inset 0 1px 0 rgba(218, 165, 32, 0.3);
+            border: 2px solid rgba(218, 165, 32, 0.4);
+            max-width: 700px;
+            text-align: center;
+            position: relative;
+            z-index: 10;
+        }
+        
+        .dao-symbol {
+            font-size: 3.5em;
+            color: #daa520;
+            margin-bottom: 15px;
+            text-shadow: 0 0 25px rgba(218, 165, 32, 0.7);
+            animation: leadership-glow 8s ease-in-out infinite alternate;
+            cursor: pointer;
+            transition: all 0.5s ease;
+        }
+        
+        .dao-symbol:hover {
+            transform: scale(1.05);
+            text-shadow: 0 0 40px rgba(218, 165, 32, 1.0);
+        }
+        
+        .dao-symbol.activated {
+            cursor: default;
+        }
+        
+        @keyframes leadership-glow {
+            from { text-shadow: 0 0 25px rgba(218, 165, 32, 0.7); }
+            to { text-shadow: 0 0 35px rgba(218, 165, 32, 1.0); }
+        }
+        
+        .chapter-header {
+            color: #daa520;
+            font-size: 1.3em;
+            margin-bottom: 35px;
+            letter-spacing: 4px;
+            font-weight: 300;
+            text-shadow: 0 0 10px rgba(218, 165, 32, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .chapter-header:hover {
+            transform: scale(1.02);
+            text-shadow: 0 0 15px rgba(218, 165, 32, 0.8);
+        }
+        
+        .chinese-text {
+            color: #daa520;
+            font-size: 1.6em;
+            line-height: 2.0;
+            margin-bottom: 35px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
+            letter-spacing: 1px;
+        }
+        
+        .chinese-char {
+            display: inline-block;
+            transition: all 1.5s ease;
+            position: relative;
+            margin: 1px;
+            opacity: 0;
+            transform: scale(0.2);
+        }
+        
+        .chinese-char.revealed {
+            opacity: 1;
+            transform: scale(1);
+        }
+        
+        .chinese-char.revealed:hover {
+            color: #f4d03f;
+            transform: scale(1.15) rotate(1deg);
+            text-shadow: 0 0 15px rgba(244, 208, 63, 0.8);
+        }
+        
+        .english-text {
+            color: #e6d0b4;
+            font-size: 1.0em;
+            line-height: 1.8;
+            margin-bottom: 25px;
+            font-style: italic;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+        }
+        
+        .leadership-pyramid {
+            width: 140px;
+            height: 120px;
+            position: relative;
+            margin: 25px auto;
+            animation: subtle 8s ease-in-out infinite;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .leadership-pyramid:hover {
+            transform: scale(1.05);
+        }
+        
+        .leadership-level {
+            position: absolute;
+            border: 2px solid rgba(218, 165, 32, 0.6);
+            background: rgba(218, 165, 32, 0.1);
+            transition: all 0.3s ease;
+            border-radius: 2px;
+        }
+        
+        .level-1 {
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 25px;
+            height: 18px;
+            opacity: 0.95;
+            background: rgba(218, 165, 32, 0.2);
+        }
+        
+        .level-2 {
+            top: 38px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 50px;
+            height: 22px;
+            opacity: 0.8;
+            background: rgba(218, 165, 32, 0.15);
+        }
+        
+        .level-3 {
+            top: 65px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 75px;
+            height: 22px;
+            opacity: 0.6;
+            background: rgba(218, 165, 32, 0.1);
+        }
+        
+        .level-4 {
+            bottom: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 100px;
+            height: 22px;
+            opacity: 0.4;
+            background: rgba(218, 165, 32, 0.05);
+        }
+        
+        .level-label {
+            position: absolute;
+            right: -35px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: rgba(218, 165, 32, 0.8);
+            font-size: 0.7em;
+            white-space: nowrap;
+        }
+        
+        @keyframes subtle {
+            0%, 100% { 
+                transform: scale(1);
+                opacity: 0.8;
+                box-shadow: 0 0 20px rgba(218, 165, 32, 0.3);
+            }
+            50% { 
+                transform: scale(1.02);
+                opacity: 1.0;
+                box-shadow: 0 0 30px rgba(218, 165, 32, 0.6);
+            }
+        }
+        
+        .inscription-info {
+            color: #999;
+            font-size: 0.85em;
+            margin-top: 25px;
+            font-family: 'Courier New', monospace;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        
+        .inscription-info:hover {
+            color: #daa520;
+            transform: scale(1.02);
+        }
+        
+        .subtle-hint {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(218, 165, 32, 0.4);
+            font-size: 0.7em;
+            opacity: 1;
+            transition: opacity 2s ease;
+            animation: hint-pulse 3s ease-in-out infinite;
+        }
+        
+        .subtle-hint.hidden {
+            opacity: 0;
+        }
+        
+        @keyframes hint-pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 0.7; }
+        }
+        
+        /* Modal screens */
+        .modal-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+            padding: 20px;
+        }
+        
+        /* Invisible overlay - golden shadow */
+        #invisibleModal {
+            background: rgba(139, 90, 43, 0.9) !important;
+        }
+        
+        /* Trust overlay - warm gold */
+        #trustModal {
+            background: rgba(184, 134, 11, 0.9) !important;
+        }
+        
+        /* Natural overlay - earthen gold */
+        #naturalModal {
+            background: rgba(218, 165, 32, 0.9) !important;
+        }
+        
+        .modal-overlay.active {
+            display: flex;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            color: rgba(255, 255, 255, 0.9);
+            font-size: 1.5em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1001;
+        }
+        
+        .close-btn:hover {
+            background: rgba(0, 0, 0, 0.5);
+            color: #ffffff;
+            transform: scale(1.1);
+        }
+        
+        .modal-title {
+            color: #ffffff;
+            font-size: 1.8em;
+            margin: 80px 0 50px 0;
+            text-align: center;
+            letter-spacing: 2px;
+            text-shadow: 0 3px 15px rgba(0, 0, 0, 0.8);
+        }
+        
+        .modal-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.7;
+            font-size: 1.1em;
+            margin: 0 60px 60px 60px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+        
+        .modal-text strong {
+            color: #ffffff;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.8);
+        }
+        
+        /* Mobile responsive */
+        @media (max-width: 768px) {
+            .container {
+                padding: 20px;
+                margin: 10px;
+            }
+            
+            .chinese-text {
+                font-size: 1.3em;
+            }
+            
+            .modal-text {
+                margin: 0 20px 40px 20px;
+            }
+        }
+    </style>
+</head>
+<body id="mainBody">
+    <!-- Floating mystical background -->
+    <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">太</div>
+    <div class="mystical-particle" style="top: 70%; left: 80%; animation-delay: 4s; font-size: 40px;">上</div>
+    <div class="mystical-particle" style="top: 40%; left: 75%; animation-delay: 8s; font-size: 32px;">親</div>
+    <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 12s; font-size: 38px;">畏</div>
+    <div class="mystical-particle" style="top: 30%; left: 85%; animation-delay: 16s; font-size: 36px;">侮</div>
+    <div class="mystical-particle" style="top: 60%; left: 15%; animation-delay: 20s; font-size: 42px;">信</div>
+    <div class="mystical-particle" style="top: 15%; left: 60%; animation-delay: 3s; font-size: 30px;">言</div>
+    <div class="mystical-particle" style="top: 90%; left: 50%; animation-delay: 7s; font-size: 45px;">功</div>
+    
+    <div class="container">
+        <div class="dao-symbol" id="daoSymbol" onclick="beginRevelation()">領</div>
+        <div class="chapter-header" onclick="openInvisibleTeaching()">第十七章 · INVISIBLE LEADERSHIP</div>
+        
+        <div class="chinese-text">
+            <span class="chinese-char">太</span><span class="chinese-char">上</span><span class="chinese-char">不</span><span class="chinese-char">知</span><span class="chinese-char">有</span><span class="chinese-char">之</span><span class="chinese-char">其</span><span class="chinese-char">次</span><span class="chinese-char">親</span><span class="chinese-char">而</span><span class="chinese-char">譽</span><span class="chinese-char">之</span><span class="chinese-char">其</span><span class="chinese-char">次</span><span class="chinese-char">畏</span><span class="chinese-char">之</span><span class="chinese-char">其</span><span class="chinese-char">次</span><span class="chinese-char">侮</span><span class="chinese-char">之</span><br>
+            <span class="chinese-char">信</span><span class="chinese-char">不</span><span class="chinese-char">足</span><span class="chinese-char">焉</span><span class="chinese-char">有</span><span class="chinese-char">不</span><span class="chinese-char">信</span><span class="chinese-char">焉</span><span class="chinese-char">悠</span><span class="chinese-char">兮</span><span class="chinese-char">其</span><span class="chinese-char">貴</span><span class="chinese-char">言</span><br>
+            <span class="chinese-char">功</span><span class="chinese-char">成</span><span class="chinese-char">事</span><span class="chinese-char">遂</span><span class="chinese-char">百</span><span class="chinese-char">姓</span><span class="chinese-char">皆</span><span class="chinese-char">謂</span><span class="chinese-char">我</span><span class="chinese-char">自</span><span class="chinese-char">然</span>
+        </div>
+        
+        <div class="leadership-pyramid" onclick="openTrustMeditation()">
+            <div class="leadership-level level-1">
+                <div class="level-label">Invisible</div>
+            </div>
+            <div class="leadership-level level-2">
+                <div class="level-label">Beloved</div>
+            </div>
+            <div class="leadership-level level-3">
+                <div class="level-label">Feared</div>
+            </div>
+            <div class="leadership-level level-4">
+                <div class="level-label">Despised</div>
+            </div>
+        </div>
+        
+        <div class="english-text">
+            The best leaders are those<br>
+            Whose existence the people are barely aware of<br>
+            The next best is a leader who is loved and praised<br>
+            Next comes the one who is feared<br>
+            The worst one is the leader that is despised<br>
+            <br>
+            If you don't trust the people<br>
+            The people will become untrustworthy<br>
+            <br>
+            The best leaders value their words<br>
+            When their work is done<br>
+            Their goal fulfilled<br>
+            The people will say<br>
+            "We did this ourselves"
+        </div>
+        
+        <div class="inscription-info" onclick="openNaturalTeaching()">
+            道德經第十七章<br>
+            The Art of Invisible Leadership
+        </div>
+        
+        <div class="subtle-hint" id="subtleHint">Click 領 to begin the revelation</div>
+    </div>
+
+    <!-- Invisible Teaching Modal -->
+    <div class="modal-overlay invisible-modal" id="invisibleModal">
+        <!-- Invisible particles -->
+        <div class="mystical-particle" style="top: 15%; left: 10%; animation-delay: 0s; font-size: 35px;">隱</div>
+        <div class="mystical-particle" style="top: 70%; left: 85%; animation-delay: 8s; font-size: 40px;">微</div>
+        <div class="mystical-particle" style="top: 30%; left: 75%; animation-delay: 16s; font-size: 32px;">潛</div>
+        <div class="mystical-particle" style="top: 85%; left: 20%; animation-delay: 5s; font-size: 38px;">化</div>
+        <div class="mystical-particle" style="top: 45%; left: 90%; animation-delay: 12s; font-size: 36px;">無</div>
+        
+        <button class="close-btn" onclick="closeModal('invisibleModal')">&times;</button>
+        <div class="modal-title">The Hierarchy of Leadership</div>
+        
+        <div class="modal-text">
+            <p><strong>Invisible Excellence:</strong> The highest level of leadership is so natural and effective that people barely notice it's there. Like the force of gravity or the flow of a river, it guides without force, shapes without interference. People follow naturally because the direction feels right.</p>
+            
+            <p><strong>Beloved Leadership:</strong> The second tier consists of leaders who are loved and praised. While effective, they still maintain a visible presence. People are aware of being led but appreciate the guidance. This is good leadership, though not yet transcendent.</p>
+            
+            <p><strong>Feared Authority:</strong> The third level rules through intimidation and power. People obey out of fear rather than genuine respect or natural alignment. This may achieve short-term compliance but creates resentment and resistance.</p>
+            
+            <p><strong>Despised Tyranny:</strong> The lowest form of leadership generates active contempt. Such leaders must constantly struggle against rebellion and sabotage. Their very presence creates opposition and dysfunction. This is the failure of true leadership.</p>
+        </div>
+    </div>
+
+    <!-- Trust Meditation Modal -->
+    <div class="modal-overlay trust-modal" id="trustModal">
+        <!-- Trust particles -->
+        <div class="mystical-particle" style="top: 20%; left: 15%; animation-delay: 0s; font-size: 35px;">信</div>
+        <div class="mystical-particle" style="top: 65%; left: 80%; animation-delay: 6s; font-size: 40px;">任</div>
+        <div class="mystical-particle" style="top: 40%; left: 85%; animation-delay: 12s; font-size: 32px;">誠</div>
+        <div class="mystical-particle" style="top: 80%; left: 25%; animation-delay: 3s; font-size: 38px;">敬</div>
+        <div class="mystical-particle" style="top: 25%; left: 70%; animation-delay: 9s; font-size: 36px;">重</div>
+        
+        <button class="close-btn" onclick="closeModal('trustModal')">&times;</button>
+        <div class="modal-title">Meditation on Trust and Faith</div>
+        
+        <div class="modal-text">
+            <p>Reflect on the profound truth: "If you don't trust the people, the people will become untrustworthy." Trust creates trustworthiness, just as suspicion creates deception. This is the fundamental law of human relationship.</p>
+            
+            <p>Consider leaders in your own life - whether parents, teachers, managers, or politicians. Notice how your behavior changes based on whether you feel trusted or suspected. When someone has faith in your integrity, you naturally rise to meet that expectation.</p>
+            
+            <p>Practice giving trust first, before requiring proof of trustworthiness. This doesn't mean being naive, but rather approaching others with an assumption of good intent until proven otherwise. This creates positive cycles of mutual respect.</p>
+            
+            <p>The "precious words" (貴言) of a wise leader are few but carefully chosen. They understand that every word shapes reality. Speak less, but let each word carry weight and truth. Silence can be more powerful than speeches.</p>
+        </div>
+    </div>
+
+    <!-- Natural Teaching Modal -->
+    <div class="modal-overlay natural-modal" id="naturalModal">
+        <!-- Natural particles -->
+        <div class="mystical-particle" style="top: 25%; left: 20%; animation-delay: 0s; font-size: 35px;">自</div>
+        <div class="mystical-particle" style="top: 60%; left: 75%; animation-delay: 7s; font-size: 40px;">然</div>
+        <div class="mystical-particle" style="top: 35%; left: 85%; animation-delay: 14s; font-size: 32px;">成</div>
+        <div class="mystical-particle" style="top: 75%; left: 15%; animation-delay: 4s; font-size: 38px;">遂</div>
+        <div class="mystical-particle" style="top: 15%; left: 65%; animation-delay: 11s; font-size: 36px;">功</div>
+        
+        <button class="close-btn" onclick="closeModal('naturalModal')">&times;</button>
+        <div class="modal-title">The Naturalness of True Success</div>
+        
+        <div class="modal-text">
+            <p><strong>Self-Attribution:</strong> "We did this ourselves" - the highest compliment to a leader is when people feel they achieved success through their own efforts. This requires leaders who can guide without dominating, inspire without controlling.</p>
+            
+            <p><strong>Effortless Achievement:</strong> True leadership makes difficult things appear easy and natural. Like a skilled conductor who brings out the best in each musician while remaining largely invisible to the audience, the wise leader enables others to shine.</p>
+            
+            <p><strong>Empowerment Over Control:</strong> Instead of hoarding power and credit, the sage leader distributes both. They understand that shared success is more sustainable and fulfilling than personal glory built on others' dependence.</p>
+            
+            <p><strong>Natural Flow:</strong> When leadership aligns with the Tao, everything flows naturally. There's no sense of coercion or manipulation. People want to contribute because they feel valued and trusted. This creates genuine team spirit rather than mere compliance.</p>
+            
+            <p><strong>The Paradox of Leadership:</strong> The best leaders lead by not appearing to lead. They influence by example rather than command. They achieve goals by helping others achieve theirs. This is leadership in harmony with the natural order.</p>
+        </div>
+    </div>
+
+    <script>
+        let revealed = false;
+        
+        // Character revelation system
+        function beginRevelation() {
+            if (revealed) return;
+            
+            revealed = true;
+            document.getElementById('daoSymbol').classList.add('activated');
+            document.getElementById('subtleHint').classList.add('hidden');
+            
+            const characters = document.querySelectorAll('.chinese-char');
+            
+            // Reveal Chinese characters progressively
+            characters.forEach((char, index) => {
+                setTimeout(() => {
+                    char.classList.add('revealed');
+                }, index * 280 + Math.random() * 180);
+            });
+        }
+        
+        // Mixed temporal color system - authority focused
+        function updateTemporalColors() {
+            const now = new Date();
+            const body = document.getElementById('mainBody');
+            
+            // Remove existing classes
+            body.classList.remove('spring', 'summer', 'autumn', 'winter');
+            body.classList.remove('invisible', 'beloved', 'feared', 'despised');
+            body.classList.remove('new-moon', 'waxing', 'full-moon', 'waning');
+            
+            // Seasonal variation
+            const month = now.getMonth() + 1;
+            if (month >= 3 && month <= 5) body.classList.add('spring');
+            else if (month >= 6 && month <= 8) body.classList.add('summer');
+            else if (month >= 9 && month <= 11) body.classList.add('autumn');
+            else body.classList.add('winter');
+            
+            // Leadership states (based on hour)
+            const hour = now.getHours();
+            if (hour >= 2 && hour < 8) body.classList.add('invisible');
+            else if (hour >= 8 && hour < 14) body.classList.add('beloved');
+            else if (hour >= 14 && hour < 20) body.classList.add('feared');
+            else body.classList.add('despised');
+            
+            // Lunar phase
+            const day = now.getDate();
+            if (day <= 7) body.classList.add('new-moon');
+            else if (day <= 14) body.classList.add('waxing');
+            else if (day <= 21) body.classList.add('full-moon');
+            else body.classList.add('waning');
+        }
+        
+        // Modal functions
+        function openInvisibleTeaching() {
+            document.getElementById('invisibleModal').classList.add('active');
+        }
+        
+        function openTrustMeditation() {
+            document.getElementById('trustModal').classList.add('active');
+        }
+        
+        function openNaturalTeaching() {
+            document.getElementById('naturalModal').classList.add('active');
+        }
+        
+        function closeModal(modalId) {
+            document.getElementById(modalId).classList.remove('active');
+        }
+        
+        // Dynamic particle system
+        const leadershipChars = ['太', '上', '親', '畏', '侮', '信', '言', '功', '知', '次', '譽', '足', '成', '事', '然', '貴'];
+        
+        function createMysticalParticle() {
+            const particle = document.createElement('div');
+            particle.className = 'mystical-particle';
+            particle.textContent = leadershipChars[Math.floor(Math.random() * leadershipChars.length)];
+            particle.style.top = Math.random() * 100 + '%';
+            particle.style.left = Math.random() * 100 + '%';
+            particle.style.animationDelay = Math.random() * 20 + 's';
+            particle.style.fontSize = (Math.random() * 20 + 20) + 'px';
+            document.body.appendChild(particle);
+            
+            setTimeout(() => {
+                particle.remove();
+            }, 20000);
+        }
+        
+        // Close modals on outside click
+        document.addEventListener('click', function(e) {
+            if (e.target.classList.contains('modal-overlay')) {
+                closeModal(e.target.id);
+            }
+        });
+        
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            updateTemporalColors();
+            setInterval(createMysticalParticle, 4000);
+        });
+        
+        // Update colors periodically
+        setInterval(updateTemporalColors, 60 * 60 * 1000); // Check hourly
+    </script>
+</body>
+</html>
