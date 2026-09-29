@@ -30,6 +30,8 @@
 //   the keepers alone must finalize it after the vote and execute it after the
 //   timelock. Checked: the fee is 0.35%, the proposal is closed, the bond came back,
 //   and the keepers closed every vote receipt (LLLLLL).
+//   Step 5d: every keeper's auto-pause watcher must stay quiet all run (no false
+//   alarm on a healthy protocol) and must have checked every settled window.
 //   Writes $TAO_HOME/e2e-report.json. Exit code 0 = pass.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -400,6 +402,17 @@ async function main() {
     });
     if (indexer.exitCode !== null) failures.push("the indexer is not running");
     if (!(keeper1Stopped && keeper1Restarted)) failures.push("keeper-1 was not stopped and restarted as planned");
+    // The auto-pause watcher (5d) must stay quiet through a healthy run.
+    const watcherAlerts: string[] = [];
+    for (const n of keeperNames()) {
+      const f = path.join(homeDir(), "status", `${n}.json`);
+      if (!fs.existsSync(f)) { failures.push(`${n} never wrote a watcher status`); continue; }
+      const st = JSON.parse(fs.readFileSync(f, "utf8"));
+      if (!st.ok) watcherAlerts.push(`${n}: ${st.problems.join("; ")}`);
+      if (st.windowsCheckedUpTo < WINDOWS - 1) failures.push(`${n}'s watcher only checked windows up to ${st.windowsCheckedUpTo}`);
+    }
+    if (watcherAlerts.length) failures.push(`false alarm from the watcher: ${watcherAlerts.join(" | ")}`);
+    if ((await p.mining.account.protocolConfig.fetch(a.config)).paused) failures.push("the protocol ended up paused");
 
     // What the keepers decided about each claim they saw.
     await stopAll([...children, indexer]);

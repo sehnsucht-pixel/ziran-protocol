@@ -44,6 +44,7 @@ import {
 } from "./chain";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Store } from "./store";
+import { Violation, Watcher } from "./watcher";
 import { Timing, periodOf, timingFor } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
@@ -89,6 +90,10 @@ export class KeeperDaemon {
   }
   private readonly indexers: string[];
   private readonly cranks = new Cranks();
+  private watcher?: Watcher;
+  /** The rules broken on the previous check (5d: two in a row before acting). */
+  private prevRules = new Set<number>();
+  private lastAlertAt = 0;
 
   log(msg: string) {
     const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
@@ -209,6 +214,13 @@ export class KeeperDaemon {
     }
 
     // (Heartbeats: see heartbeatLoop.)
+
+    // --- the auto-pause watcher (step 5d) -------------------------------------------
+    try {
+      await this.watch(now);
+    } catch (e: any) {
+      this.log(`watcher check failed: ${errorCode(e)}`);
+    }
 
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
     const running = ("genesis" in cfg.phase || "eternalJourney" in cfg.phase) && cfg.woundDownAt.toNumber() === 0;
@@ -364,6 +376,47 @@ export class KeeperDaemon {
       }
     }
     return false;
+  }
+
+  /**
+   * Step 5d: checks the accounting rules (watcher.ts). A rule broken on two checks in
+   * a row makes this keeper signal a pause - once per pause round; the program pauses
+   * when 2/3 of keepers agree. Never resumes on its own (JJJJJJ).
+   */
+  private async watch(now: number) {
+    if (!this.watcher) {
+      // Starts from window 0 on every daemon start (Claude's call): a wrong settled
+      // window must be reported on every check, and that memory isn't saved, so a
+      // restart re-checks them all (at most ~53 batched reads for 5,288 windows).
+      this.watcher = new Watcher(this.conn, this.p, this.a, this.name, (m) => this.log(m), -1);
+    }
+    const { problems } = await this.watcher.check(now);
+    const rules = new Set(problems.map((p: Violation) => p.rule));
+    const repeated = problems.filter((p) => this.prevRules.has(p.rule));
+    this.prevRules = rules;
+    if (problems.length === 0) return;
+    if (now - this.lastAlertAt >= 60 || repeated.length > 0) {
+      this.lastAlertAt = now;
+      for (const p of problems) this.log(`ALERT: impossible state (rule ${p.rule}): ${p.detail}`);
+    }
+    if (repeated.length === 0) return; // wait for a second check to confirm it
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    if (cfg.paused) return;
+    if (this.store.get("pauseSignalledEpoch") === String(cfg.pauseEpoch)) return;
+    const k = this.hot.publicKey;
+    const ok = await this.act(`signal-pause:${cfg.pauseEpoch}`, now, () =>
+      this.p.mining.methods.signalPause().accounts({
+        keeper: k, keeperOperator: this.a.keeperOperator(k), keeperRegistry: this.a.keeperRegistry, config: this.a.config,
+        signal: PublicKey.findProgramAddressSync([Buffer.from("pause_signal"), k.toBuffer()], this.p.mining.programId)[0],
+        ammConfig: this.a.ammConfig,
+        ammPauser: PublicKey.findProgramAddressSync([Buffer.from("amm_pauser")], this.p.mining.programId)[0],
+        ammProgram: this.p.amm.programId, systemProgram: SystemProgram.programId,
+      }).rpc()
+    );
+    if (ok) {
+      this.store.set("pauseSignalledEpoch", cfg.pauseEpoch);
+      this.log(`ALERT: signalled a PAUSE (${repeated.map((p) => `rule ${p.rule}`).join(", ")} broken on two checks in a row). It will not resume on its own.`);
+    }
   }
 
   /** Candidate facts for window `i` from every indexer, merged by signature. */

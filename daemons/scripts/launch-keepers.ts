@@ -19,14 +19,14 @@ export function launchIndexer(name: string, port: number, quiet = false): ChildP
   return spawnDaemon(INDEXER_SCRIPT, ["--name", name, "--port", String(port)], name, quiet);
 }
 
-export function launchKeepers(names: string[], quiet = false): ChildProcess[] {
-  return names.map((name) => spawnDaemon(KEEPER_SCRIPT, ["--name", name], name, quiet));
+export function launchKeepers(names: string[], quiet = false, extraEnv: Record<string, string> = {}): ChildProcess[] {
+  return names.map((name) => spawnDaemon(KEEPER_SCRIPT, ["--name", name], name, quiet, extraEnv));
 }
 
-function spawnDaemon(script: string, args: string[], name: string, quiet: boolean): ChildProcess {
+function spawnDaemon(script: string, args: string[], name: string, quiet: boolean, extraEnv: Record<string, string> = {}): ChildProcess {
   {
     const child = spawn(process.execPath, ["-r", "ts-node/register/transpile-only", script, ...args], {
-      env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --no-deprecation`.trim() },
+      env: { ...process.env, ...extraEnv, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --no-deprecation`.trim() },
       stdio: quiet ? ["ignore", "ignore", "inherit"] : ["ignore", "inherit", "inherit"],
     });
     child.on("exit", (code, sig) => {

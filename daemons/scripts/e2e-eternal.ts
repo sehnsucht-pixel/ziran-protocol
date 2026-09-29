@@ -113,6 +113,14 @@ async function main() {
     if (now !== mintedTotal - burned) failures.push(`supply ${now} != minted ${mintedTotal} - burned ${burned}`);
     if (now < TEST_FLOOR) failures.push(`supply ${now} fell below the floor ${TEST_FLOOR}`);
     if (vault !== BigInt(0)) failures.push(`burn vault still holds ${vault}`);
+    // The auto-pause watcher (5d) must not mistake the Eternal Journey, retired
+    // minting, burns or the test's fast-forward stubs for impossible states.
+    for (const n of keeperNames()) {
+      const f = path.join(homeDir(), "status", `${n}.json`);
+      const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
+      if (!st) failures.push(`${n} never wrote a watcher status`);
+      else if (!st.ok) failures.push(`false alarm from ${n}'s watcher: ${st.problems.join("; ")}`);
+    }
     const report = {
       result: failures.length === 0 ? "PASS" : "FAIL",
       failures,

@@ -67,4 +67,10 @@ Keepers finalize every proposal whose vote has ended and execute every passed on
 
 `scripts/e2e-eternal.sh` checks the Eternal Journey end to end. It jumps near the end of Genesis with the test-only fast-forward, so it needs a test-timing build.
 
-**Not yet:** the auto-pause watcher (5d), running on Athena as services (5e).
+## The auto-pause watcher (5d, `src/watcher.ts`)
+
+Every keeper checks seven accounting rules each cycle, reading everything in one call so it's all from the same slot. A rule broken on two checks in a row: the keeper logs `ALERT` and signals a pause with its own key (the program pauses at 2/3 of keepers). It never resumes on its own. Each check writes `$TAO_HOME/status/<keeper>.json`.
+
+`TAO_TEST_INJECT_VIOLATION_AT=<unix time>` makes a keeper report a fake violation from that time, for `scripts/e2e-watcher.sh` only. **Never set it on a real network.**
+
+**Not yet:** running on Athena as services (5e).
