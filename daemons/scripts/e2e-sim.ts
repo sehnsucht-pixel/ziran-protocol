@@ -19,9 +19,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
-import { connect, homeDir, loadKeypair, pdas } from "../src/chain";
-import { launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
+import { daemonLogProblems, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
+import { timingFor } from "../src/timing";
 
 const SEED = 2026; // with this seed the first 30 users include all 8 types
 const WINDOWS = 8;
@@ -91,6 +92,25 @@ async function main() {
       const f = path.join(homeDir(), "status", `${n}.json`);
       if (fs.existsSync(f) && !JSON.parse(fs.readFileSync(f, "utf8")).ok) failures.push(`${n}'s watcher raised an alarm`);
     }
+    // Every keeper and the indexer still heartbeating at the end, after more than 54
+    // periods (5f-ii-a hotfix: the daemons' check once stopped after 54 in a row).
+    const cfgEnd: any = await p.mining.account.protocolConfig.fetch(a.config);
+    const periodSecs = timingFor(cfgEnd.windowDurationSecs.toNumber()).heartbeatPeriodSecs;
+    const current = Math.floor((await chainClock(conn)).now / periodSecs);
+    const heartbeats: any[] = [];
+    for (const n of keeperNames()) {
+      const op: any = await p.keeper.account.keeperOperator.fetch(a.keeperOperator(keyFile(keysDir(), n).publicKey));
+      heartbeats.push({ name: n, registered: current - op.registeredPeriod.toNumber(), lastAgo: current - op.lastHeartbeatPeriod.toNumber() });
+    }
+    const idx: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(keyFile(keysDir(), INDEXER_NAME).publicKey));
+    heartbeats.push({ name: INDEXER_NAME, registered: current - idx.registeredPeriod.toNumber(), lastAgo: current - idx.lastHeartbeatPeriod.toNumber() });
+    for (const h of heartbeats) {
+      if (h.lastAgo > 1) failures.push(`${h.name}'s last heartbeat was ${h.lastAgo} periods ago`);
+    }
+    const periodsRun = Math.min(...heartbeats.map((h) => h.registered));
+    if (periodsRun <= 54) failures.push(`the run lasted only ${periodsRun} heartbeat periods - it must pass 54 to check heartbeats keep going`);
+    log(`heartbeats: every operator's latest is at most ${Math.max(...heartbeats.map((h) => h.lastAgo))} period(s) old, after ${periodsRun} periods`);
+    failures.push(...daemonLogProblems([...keeperNames(), INDEXER_NAME]));
     if ((await p.mining.account.protocolConfig.fetch(a.config)).paused) failures.push("the protocol is paused");
     [...keepers, indexer].forEach((ch, k) => {
       if (ch.exitCode !== null) failures.push(`daemon ${k} exited`);

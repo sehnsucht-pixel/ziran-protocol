@@ -9,7 +9,7 @@
 import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
-import { keysDir } from "../src/chain";
+import { keysDir, logsDir } from "../src/chain";
 
 const KEEPER_SCRIPT = path.join(__dirname, "..", "src", "keeper.ts");
 const INDEXER_SCRIPT = path.join(__dirname, "..", "src", "indexer.ts");
@@ -72,4 +72,19 @@ if (require.main === module) {
   const shutdown = () => stopAll(children).then(() => process.exit(0));
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+}
+
+/** Lines where a daemon's own check or cycle failed (heartbeat, fact voting, watcher,
+ *  a whole cycle), from $TAO_HOME/logs/<name>.log - an end-to-end run must have none
+ *  (5f-ii-a hotfix: a broken heartbeat check once logged a failure every few seconds
+ *  for hours while everything else looked fine). */
+export function daemonLogProblems(names: string[]): string[] {
+  const out: string[] = [];
+  for (const n of names) {
+    const f = path.join(logsDir(), `${n}.log`);
+    if (!fs.existsSync(f)) continue;
+    const bad = fs.readFileSync(f, "utf8").split("\n").filter((l) => /(heartbeat check|fact voting|watcher check|tick) failed/.test(l));
+    if (bad.length) out.push(`${n} logged ${bad.length} failed check(s), first: ${bad[0].slice(0, 160)}`);
+  }
+  return out;
 }

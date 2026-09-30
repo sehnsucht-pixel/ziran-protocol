@@ -146,4 +146,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5f-ii-a done: simulated users.** `sim/` runs simulated users — real wallets on a practice chain — that arrive, bless, mine, accelerate, trade, add liquidity, propose and vote as their type says (casual, regular, heavy, "hoping to lose", accelerator, trader, whale, voter). The grassroots scenario starts with about 5 users and roughly doubles each month. Every run keeps its seed so it can be replayed, and checks all the time that each user's rewards match what they did. On the tower: `sudo deploy/sim-start.sh grassroots`. Walkthrough: `sim/README.md`.
 
-**61 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**Hotfix after the first tower run:** after 54 heartbeats in a row the keepers' and indexer's heartbeat check failed every few seconds (a 64-bit record read as a plain number), flooding the log; fixed, and the end-to-end checks now fail on any failed check a daemon logs.
+
+**63 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

@@ -43,7 +43,7 @@ import * as path from "path";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { ataIx } from "../src/cranks";
 import { Store } from "../src/store";
-import { launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const WINDOWS = 5;
@@ -388,17 +388,20 @@ async function main() {
     const operators: any[] = [];
     for (const [n, k] of keeperNames().map((n, i) => [n, keepers[i]] as const)) {
       const op: any = await p.keeper.account.keeperOperator.fetch(a.keeperOperator(k.publicKey));
-      operators.push({ name: n, heartbeats: op.presenceBits.toString(2).split("1").length - 1, uptimePct: uptime(op) });
+      operators.push({ name: n, heartbeats: op.presenceBits.toString(2).split("1").length - 1, uptimePct: uptime(op), lastAgo: Math.floor(tEnd / 8) - op.lastHeartbeatPeriod.toNumber() });
     }
     const idx: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(keyFile(keysDir(), INDEXER_NAME).publicKey));
-    operators.push({ name: INDEXER_NAME, heartbeats: idx.presenceBits.toString(2).split("1").length - 1, uptimePct: uptime(idx) });
+    operators.push({ name: INDEXER_NAME, heartbeats: idx.presenceBits.toString(2).split("1").length - 1, uptimePct: uptime(idx), lastAgo: Math.floor(tEnd / 8) - idx.lastHeartbeatPeriod.toNumber() });
     for (const o of operators) if (o.heartbeats === 0) failures.push(`${o.name} never sent a heartbeat`);
     // Every daemon that ran the whole time must keep the uptime that earns pay
     // (90% keepers, 95% indexers); keeper-1 was stopped on purpose.
     for (const o of operators) {
       const need = o.name.startsWith("indexer") ? 95 : 90;
       if (o.name !== "keeper-1" && o.uptimePct < need) failures.push(`${o.name} uptime ${o.uptimePct}% (needs ${need}%)`);
+      // Still heartbeating at the end (5f-ii-a hotfix: the check once stopped after 54 in a row).
+      if (o.name !== "keeper-1" && o.lastAgo > 1) failures.push(`${o.name}'s last heartbeat was ${o.lastAgo} periods ago`);
     }
+    failures.push(...daemonLogProblems([...keeperNames(), INDEXER_NAME]));
     children.forEach((c, k) => {
       if (c.exitCode !== null) failures.push(`${keeperNames()[k]} is not running`);
     });

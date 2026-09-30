@@ -22,7 +22,7 @@ import * as path from "path";
 import { Alerter } from "./alerts";
 import { chainClock, connect, dataDir, errorCode, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
-import { Timing, periodOf, timingFor } from "./timing";
+import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
 export interface CandidateFact {
   window: number;
@@ -147,7 +147,7 @@ export class IndexerDaemon {
             void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
           }
           const period = periodOf(now, this.timing);
-          if (!(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
+          if (!heartbeatDone(op, period)) {
             try {
               await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();
               this.log(`did heartbeat:${period}`);

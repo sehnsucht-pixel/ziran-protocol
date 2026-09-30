@@ -34,3 +34,13 @@ export function timingFor(windowDurationSecs: number): Timing {
 }
 
 export const periodOf = (now: number, t: Timing) => Math.floor(now / t.heartbeatPeriodSecs);
+
+/**
+ * Whether an operator's heartbeat for `period` is already on-chain. The presence record
+ * is a 64-bit bitmap (bit 0 = the latest period with a heartbeat), so it is read as a
+ * big number - never converted to a plain JavaScript number, which only holds 53 bits
+ * exactly and would throw after 54 heartbeats in a row (found in 5f-ii-a's first run).
+ */
+export function heartbeatDone(op: { lastHeartbeatPeriod: { toString(): string }; presenceBits: { toString(): string } }, period: number): boolean {
+  return Number(op.lastHeartbeatPeriod.toString()) === period && (BigInt(op.presenceBits.toString()) & BigInt(1)) === BigInt(1);
+}

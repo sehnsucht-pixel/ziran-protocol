@@ -48,7 +48,7 @@ import { Alerter } from "./alerts";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
-import { Timing, periodOf, timingFor } from "./timing";
+import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
 const BENIGN = [
@@ -141,7 +141,7 @@ export class KeeperDaemon {
         const { now } = await chainClock(this.conn);
         const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
         const period = periodOf(now, this.timing);
-        if (op && "active" in op.status && !(op.lastHeartbeatPeriod.toNumber() === period && (op.presenceBits.toNumber() & 1) === 1)) {
+        if (op && "active" in op.status && !heartbeatDone(op, period)) {
           await this.act(`heartbeat:${period}`, now, () =>
             this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) }).rpc()
           );
