@@ -1,0 +1,121 @@
+{
+  "name": "quick",
+  "label": "Quick check: every user type, busy from the start (test timing)",
+  "forecastNote": "A short functional check of the simulator - not a forecast of anything.",
+  "arrivals": {
+    "startUsers": 30,
+    "dailyGrowth": 0.2,
+    "spikeChance": 0.3,
+    "spikeExtra": [
+      0.2,
+      0.5
+    ],
+    "cap": 40
+  },
+  "churn": {
+    "share": 0.2,
+    "withinDays": 1
+  },
+  "mix": {
+    "casual": 35,
+    "regular": 25,
+    "heavy": 8,
+    "hopingToLose": 10,
+    "accelerator": 7,
+    "trader": 7,
+    "whale": 3,
+    "voter": 5
+  },
+  "types": {
+    "casual": {
+      "blesses": true,
+      "activeShare": 0.4,
+      "attempts": [
+        1,
+        2
+      ],
+      "dayOffChance": 0.25,
+      "fundSol": 2
+    },
+    "regular": {
+      "blesses": true,
+      "activeShare": 0.8,
+      "attempts": [
+        1,
+        4
+      ],
+      "fundSol": 3
+    },
+    "heavy": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        10,
+        30
+      ],
+      "fundSol": 10
+    },
+    "hopingToLose": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "fixedCounts": [
+        1,
+        2,
+        3,
+        5,
+        8,
+        13,
+        20
+      ],
+      "fundSol": 4
+    },
+    "accelerator": {
+      "blesses": true,
+      "activeShare": 0.8,
+      "attempts": [
+        1,
+        4
+      ],
+      "accelerates": true,
+      "fundSol": 6
+    },
+    "trader": {
+      "blesses": false,
+      "swapsPerDay": [
+        8,
+        16
+      ],
+      "swapSol": [
+        0.2,
+        2
+      ],
+      "fundSol": 20
+    },
+    "whale": {
+      "blesses": true,
+      "activeShare": 0.5,
+      "attempts": [
+        1,
+        3
+      ],
+      "liquiditySol": 20,
+      "bigSwapChancePerDay": 4,
+      "swapSol": [
+        5,
+        20
+      ],
+      "fundSol": 60
+    },
+    "voter": {
+      "blesses": true,
+      "activeShare": 0.8,
+      "attempts": [
+        1,
+        4
+      ],
+      "votes": true,
+      "proposeChancePerDay": 1.0,
+      "fundSol": 6
+    }
+  }
+}

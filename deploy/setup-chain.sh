@@ -27,9 +27,10 @@ if [ "${1:-}" != "--yes" ]; then
 fi
 
 say "1/4 stopping services, wiping the old chain"
-systemctl stop tao.target 'tao-keeper@*' 'tao-indexer@*' tao-localnet 2>/dev/null || true
-for u in $(systemctl list-unit-files --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' | awk '$2=="enabled"{print $1}'); do systemctl disable -q "$u"; done
-for u in $(ls /etc/systemd/system/tao.target.wants/ 2>/dev/null | grep -E '^tao-(keeper|indexer)@'); do systemctl disable -q "$u"; done
+systemctl stop tao.target 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' tao-localnet 2>/dev/null || true
+for u in $(systemctl list-unit-files --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' | awk '$2=="enabled"{print $1}'); do systemctl disable -q "$u"; done
+# (a simulation belongs to its chain: a fresh chain stops it - sim-start.sh starts a new one)
+for u in $(ls /etc/systemd/system/tao.target.wants/ 2>/dev/null | grep -E '^tao-(keeper|indexer|sim)@'); do systemctl disable -q "$u"; done
 rm -rf "${DATA:?}"/* $STORE/tao-*.cred
 echo "wiped"
 

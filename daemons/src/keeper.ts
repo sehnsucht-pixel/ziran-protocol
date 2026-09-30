@@ -15,8 +15,10 @@
 // Facts (step 5b): the keeper reads candidate facts from every indexer it knows
 // (XXXXX), checks each one against the chain itself (WWWWW) and votes only for those
 // that hold up - and only while it's on the fact's committee and the window's
-// reporting deadline hasn't passed. Indexers: TAO_INDEXERS (comma-separated URLs) or
-// $TAO_HOME/indexers.json (a JSON list of URLs).
+// reporting deadline hasn't passed. Votes run on their own loop (like heartbeats), so
+// a busy stretch of other work can't make the keeper miss that deadline.
+// Indexers: TAO_INDEXERS (comma-separated URLs) or $TAO_HOME/indexers.json (a JSON
+// list of URLs).
 //
 // Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
 //   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
@@ -114,6 +116,10 @@ export class KeeperDaemon {
     // Heartbeats run on their own loop: a busy tick (many facts to vote, many payouts)
     // must never make the keeper miss a period and fall below the uptime threshold.
     const beats = this.heartbeatLoop();
+    // Votes on facts run on their own loop too (5f-ii-a): a window's reporting deadline is
+    // short (15 slots on test timing), and a tick busy paying out an older window must
+    // never make the keeper miss it.
+    const votes = this.voteLoop();
     while (!this.stopped) {
       try {
         await this.tick();
@@ -123,6 +129,7 @@ export class KeeperDaemon {
       await new Promise((r) => setTimeout(r, this.timing.pollMs));
     }
     await beats;
+    await votes;
     this.store.close();
     this.log("stopped");
   }
@@ -143,6 +150,32 @@ export class KeeperDaemon {
         this.log(`heartbeat check failed: ${errorCode(e)}`);
       }
       await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
+    }
+  }
+
+  private async voteLoop() {
+    if (this.indexers.length === 0) return;
+    const a = this.a;
+    while (!this.stopped) {
+      try {
+        const { slot, now } = await chainClock(this.conn);
+        const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
+        if (op && "active" in op.status) {
+          const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+          const next = cfg.nextWindowIndex.toNumber();
+          const grace = cfg.reportingGraceSlots.toNumber();
+          for (let i = Math.max(0, next - 3); i < next; i++) {
+            const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
+            if (!w) continue;
+            const open = "open" in w.status;
+            if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
+            await this.voteOnFacts(i, w, now);
+          }
+        }
+      } catch (e: any) {
+        this.log(`fact voting failed: ${errorCode(e)}`);
+      }
+      await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000)));
     }
   }
 
@@ -265,17 +298,7 @@ export class KeeperDaemon {
       }
     }
 
-    // --- voting on facts (step 5b) ------------------------------------------------
-    if (this.indexers.length > 0) {
-      const grace = cfg.reportingGraceSlots.toNumber();
-      for (let i = Math.max(0, next - 3); i < next; i++) {
-        const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
-        if (!w) continue;
-        const open = "open" in w.status;
-        if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
-        await this.voteOnFacts(i, w, now);
-      }
-    }
+    // (Voting on facts, step 5b: see voteLoop.)
 
     // --- settling closed windows, oldest first ----------------------------------
     const lastClosed = cfg.windowOpen ? next - 2 : next - 1;

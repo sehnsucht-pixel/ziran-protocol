@@ -82,6 +82,17 @@ After `update.sh`: if it says **the programs changed**, the practice chain still
 old ones — start a fresh chain with `setup-chain.sh`. (A daemon-only change needs
 nothing more.)
 
+## Simulations (5f)
+
+```bash
+sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots     # 10x speed, a fresh chain at window 0, then the users
+sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                 # stop the users; the chain keeps running
+journalctl -fu tao-sim@grassroots                             # watch the users
+```
+
+`sim-start.sh` wipes the current practice chain and its results (a simulation always
+starts at window 0). Details: `sim/README.md`.
+
 ## What sends a phone alert
 
 - **urgent**: a keeper signalled a **pause** (a person must investigate, then signal
@@ -90,6 +101,7 @@ nothing more.)
 - **high**: a keeper's watcher sees an **impossible state** (each keeper that sees it
   sends its own).
 - **normal**: a signing key is **low on SOL** for fees.
+- **high**: a simulation's user-level check failed (during simulations only).
 
 The same alert repeats at most once every 10 minutes.
 

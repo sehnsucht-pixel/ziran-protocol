@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Starts a simulation run (decision VVVVVVV), in one command:
+#   1. picks the program build for the speed (10x by default) and brings the code up to date
+#   2. starts a FRESH practice chain at window 0 (wipes the old one and its results)
+#   3. starts the simulated users for the scenario
+#
+#   sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots            # 10x speed
+#   sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots --seed 42  # replay a run's seed
+#   sudo /opt/tao/tao-protocol/deploy/sim-start.sh quick --speed test    # 60-second windows
+#
+# Stop the users (the chain keeps running):  sudo /opt/tao/tao-protocol/deploy/sim-stop.sh
+set -euo pipefail
+CODE=/opt/tao/tao-protocol; DATA=/var/lib/tao; ENV=/etc/tao/tao.env
+[ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
+SCENARIO="${1:-}"; shift || true
+SPEED=10x; SEED=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --speed) SPEED="$2"; shift 2 ;;
+    --seed) SEED="$2"; shift 2 ;;
+    *) echo "unknown option $1"; exit 1 ;;
+  esac
+done
+[ -n "$SCENARIO" ] || { echo "which scenario? e.g.  sudo $0 grassroots   (choices: $(ls $CODE/sim/scenarios | sed 's/.json//' | tr '\n' ' '))"; exit 1; }
+[ -f "$CODE/sim/scenarios/$SCENARIO.json" ] || { echo "no scenario '$SCENARIO' (choices: $(ls $CODE/sim/scenarios | sed 's/.json//' | tr '\n' ' '))"; exit 1; }
+case "$SPEED" in
+  10x) FEATURES=sim-timing ;;
+  test) FEATURES=test-timing ;;
+  *) echo "--speed is 10x or test"; exit 1 ;;
+esac
+[ -z "$SEED" ] || [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "--seed must be a whole number"; exit 1; }
+
+echo "== simulation '$SCENARIO' at $SPEED speed${SEED:+, seed $SEED}"
+echo "This wipes the current practice chain and its results."
+sed -i "s/^TAO_BUILD_FEATURES=.*/TAO_BUILD_FEATURES=$FEATURES/" $ENV
+bash $CODE/deploy/update.sh --no-restart
+bash $CODE/deploy/setup-chain.sh --yes
+mkdir -p $DATA/sim && chown tao:tao $DATA/sim
+if [ -n "$SEED" ]; then echo "SIM_SEED=$SEED" > $DATA/sim/start.env; else : > $DATA/sim/start.env; fi
+chown tao:tao $DATA/sim/start.env
+systemctl daemon-reload
+systemctl enable -q --now "tao-sim@$SCENARIO.service"
+sleep 8
+if [ -f $DATA/sim/status.json ]; then
+  seed=$(grep -o '"seed": [0-9]*' $DATA/sim/status.json | awk '{print $2}')
+else seed="(see: journalctl -u tao-sim@$SCENARIO -n 20)"; fi
+cat <<DONE
+
+SIMULATION RUNNING: '$SCENARIO', seed $seed, $SPEED speed.
+The first users are here now; they bless when the first window opens$( [ "$SPEED" = 10x ] && echo " (after the 2.4-hour Genesis countdown)").
+Watch it: the results view (http://<this machine's address>:8780), or
+          journalctl -fu tao-sim@$SCENARIO
+Stop the users:  sudo $CODE/deploy/sim-stop.sh
+Replay this exact run later:  sudo $0 $SCENARIO --seed $seed$( [ "$SPEED" = test ] && echo " --speed test")
+DONE

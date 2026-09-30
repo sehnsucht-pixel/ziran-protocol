@@ -65,6 +65,14 @@ done
 w=$(grep -ho '"windowsCheckedUpTo": [-0-9]*' $DATA/status/*.json 2>/dev/null | awk '{print $2}' | sort -n | tail -1)
 [ -n "$w" ] && [ "$w" -ge 0 ] && pass "windows settled and checked up to window $w" || echo "INFO  no window settled yet (normal in the first few minutes)"
 
+# 5b. a simulation, if one is running (5f-ii)
+if [ -f $DATA/sim/status.json ] && systemctl list-units --plain --no-legend 'tao-sim@*' | grep -q running; then
+  s=$DATA/sim/status.json
+  v=$(grep -o '"violations": [0-9]*' $s | awk '{print $2}')
+  echo "INFO  simulation '$(grep -o '"scenario": "[^"]*"' $s | cut -d'"' -f4)', seed $(grep -o '"seed": [0-9]*' $s | awk '{print $2}'): $(grep -o '"users": [0-9]*' $s | awk '{print $2}') users"
+  [ "${v:-0}" = 0 ] && pass "simulation's user-level checks: all clear" || fail "simulation's user-level checks found $v problem(s) - see the results view's alerts"
+fi
+
 # 6. a killed keeper comes back by itself within 30 seconds
 k=tao-keeper@keeper-3.service
 old=$(systemctl show -p MainPID --value $k)

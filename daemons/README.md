@@ -16,6 +16,7 @@ Off-chain software that keeps the protocol running: keepers, indexers (5b) and t
 | `scripts/launch-keepers.ts` | Starts one keeper process per key. Ctrl-C stops them. |
 | `src/indexer.ts` | The indexer daemon: watches blessed wallets, serves candidate facts on `http://127.0.0.1:8765/facts?window=N`. |
 | `scripts/e2e.sh` | The end-to-end check in one command (indexer, 7 keepers, a lying indexer). |
+| `scripts/e2e-sim.sh` | The simulator's end-to-end check: 30 simulated users of every type for 8 windows; every window's payouts must match what the users did (step 5f-ii-a, `sim/README.md`). |
 
 ## Where things live
 
@@ -27,6 +28,7 @@ Everything a chain needs lives in `$TAO_HOME` (default `~/.tao/localnet`), never
 - `logs/<name>.log` — each daemon's log
 - `indexers.json` — the indexers keepers read facts from
 - `setup.json`, `e2e-report.json`
+- `sim/sim.sqlite`, `sim/status.json` — a simulation run (users, their transactions and rewards, failed checks)
 
 `start-localnet.sh` wipes `$TAO_HOME`, because keys and databases belong to one chain.
 
@@ -52,6 +54,8 @@ Every few seconds (2 locally, 10 in production), it reads the chain and does wha
 - after the reporting deadline: capturing the window's outcome roll, resolving every confirmed fact, finalizing;
 - drawing the lottery, paying out every participant, closing facts for their rent;
 - voting on facts: it reads candidates from every indexer in `indexers.json`, checks each one on the chain itself (succeeded, the wallet paid, right slot, while the window was open, after the blessing), and votes only for those that hold up, only while it's on the fact's committee.
+
+Heartbeats and fact votes each run on their own loop, so a long stretch of payouts never makes a keeper miss a heartbeat or a window's voting deadline.
 
 ## What the indexer does
 

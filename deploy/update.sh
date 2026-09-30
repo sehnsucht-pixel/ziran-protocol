@@ -37,7 +37,7 @@ if [ -d /etc/systemd/system ]; then
 fi
 
 if [ "${1:-}" != "--no-restart" ]; then
-  units=$(systemctl list-units --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-dashboard.service' | awk '{print $1}')
+  units=$(systemctl list-units --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' 'tao-dashboard.service' | awk '{print $1}')
   [ -n "$units" ] && systemctl restart $units && echo "restarted: $(echo $units)"
   systemctl is-active -q tao-localnet && ! systemctl is-active -q tao-dashboard && systemctl start tao-dashboard && echo "started: tao-dashboard.service"
 fi
