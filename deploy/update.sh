@@ -15,6 +15,8 @@ as_tao() { runuser -u tao -- env HOME=$BASE PATH="$TOOLS/node/bin:$TOOLS/bin:$TO
 
 programs_hash() { if ls $CODE/target/deploy/*.so >/dev/null 2>&1; then cat $CODE/target/deploy/*.so | sha256sum | cut -c1-16; fi; }
 before=$(programs_hash)
+chain_script() { sha256sum $CODE/deploy/localnet-run.sh 2>/dev/null | cut -c1-16; }
+chain_before=$(chain_script)
 as_tao "git fetch -q origin && git checkout -q --detach origin/main"
 echo "code: $(as_tao 'git log --oneline -1')"
 echo "installing packages (npm ci)..."
@@ -37,6 +39,12 @@ if [ -d /etc/systemd/system ]; then
 fi
 
 if [ "${1:-}" != "--no-restart" ]; then
+  # The practice chain's own settings changed (e.g. how much history it keeps): restart
+  # it first. It resumes where it was - nothing is wiped.
+  if [ "$chain_before" != "$(chain_script)" ] && systemctl is-active -q tao-localnet; then
+    systemctl restart tao-localnet && echo "restarted: tao-localnet.service (resumed, nothing wiped)"
+    for i in $(seq 1 60); do as_tao "solana slot -u http://127.0.0.1:8899 >/dev/null 2>&1" && break; sleep 2; done
+  fi
   units=$(systemctl list-units --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' 'tao-dashboard.service' | awk '{print $1}')
   [ -n "$units" ] && systemctl restart $units && echo "restarted: $(echo $units)"
   systemctl is-active -q tao-localnet && ! systemctl is-active -q tao-dashboard && systemctl start tao-dashboard && echo "started: tao-dashboard.service"

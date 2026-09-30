@@ -79,6 +79,8 @@ Every keeper checks seven accounting rules each cycle, reading everything in one
 
 `TAO_TEST_INJECT_VIOLATION_AT=<unix time>` makes a keeper report a fake violation from that time, for `scripts/e2e-watcher.sh` only. **Never set it on a real network.**
 
+`TAO_TEST_INDEXER_SKIP_EVERY=<n>` makes the indexer drop every nth transaction it would report, to prove the simulator's fact check (check 5) catches a miss. **Never set it on a real network.**
+
 ## Running as services (5e)
 
 On the tower the daemons run as systemd services under their own `tao` account. Install, setup and everyday commands: `deploy/README.md`.

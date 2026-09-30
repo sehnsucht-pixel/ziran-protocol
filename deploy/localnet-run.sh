@@ -22,4 +22,8 @@ else
 fi
 # Warnings only, streamed to the system log (capped in size - SSSSSS).
 export RUST_LOG="${RUST_LOG:-solana=warn}"
-exec solana-test-validator --ledger "$LEDGER" --log "${ARGS[@]}"
+# Transaction history: the validator's default keeps only 10,000 shreds (about 30 minutes
+# here), too little to look into a problem found hours later (5f-ii-a follow-up, C).
+# 45 million shreds keeps about 2 days at 10x: a slot holds about 100 shreds and about
+# 290 KB on disk here, so up to about 125 GB (dev, 2026-09-30: the tower has the room).
+exec solana-test-validator --ledger "$LEDGER" --limit-ledger-size "${TAO_LEDGER_SHREDS:-45000000}" --log "${ARGS[@]}"

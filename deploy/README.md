@@ -81,6 +81,11 @@ and then `setup-chain.sh` (a new speed needs a fresh practice chain).
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
 old ones — start a fresh chain with `setup-chain.sh`. (A daemon-only change needs
 nothing more.)
+If the practice chain's own settings changed (how much history it keeps, for example),
+`update.sh` restarts the chain once; it resumes where it was and nothing is wiped.
+
+**History:** the practice chain keeps about 2 days of transactions at 10x (up to about
+125 GB of disk), so a problem found hours later can still be looked into.
 
 ## Simulations (5f)
 

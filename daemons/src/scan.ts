@@ -1,0 +1,76 @@
+// How the indexer reads one wallet's transactions (step 5b, re-read rule added after the
+// first grassroots run, decision A of the 5f-ii-a follow-up).
+//
+// The indexer keeps a bookmark per wallet: "everything up to here has been read". The
+// first version moved the bookmark to the newest transaction it saw. If the chain's
+// lookup listed a newer transaction before an older one showed up, the bookmark went
+// past the older one and it was never read - on the tower 3 of about 98 users'
+// transactions were never reported. Now the bookmark only moves past transactions in
+// finalized blocks (the chain won't change those; about 13 seconds behind); anything
+// newer is re-read every pass, and transactions already handled are skipped without
+// fetching them again.
+
+export interface ListedSignature {
+  signature: string;
+  slot: number;
+  err: unknown; // null = succeeded
+}
+
+export interface ScanChain {
+  /** The wallet's signatures newer than `until` (all of them if undefined), newest first. */
+  signatures(wallet: string, until: string | undefined): Promise<ListedSignature[]>;
+  /** The transaction, or null if it can't be fetched yet. */
+  transaction(signature: string): Promise<{ succeeded: boolean; feePayer: string } | null>;
+}
+
+export interface ScanView {
+  /** The wallet's blessing slot: only transactions after it count. */
+  blessedAtSlot: number;
+  /** The slot our view of the windows is from: anything newer waits for the next pass. */
+  spansSlot: number;
+  /** The newest finalized slot. */
+  finalizedSlot: number;
+  /** The window a slot belongs to (strictly inside its open span), or null. */
+  windowFor(slot: number): number | null;
+  /** Already handled (reported or ruled out) - skip without fetching. */
+  known(signature: string): boolean;
+}
+
+export interface ScanResult {
+  /** New candidate facts: succeeded, paid for by the wallet, after its blessing, in a window. */
+  candidates: { signature: string; window: number; slot: number }[];
+  /** Transactions ruled out for good (failed, before the blessing, outside a window, not paid by the wallet). */
+  ruledOut: { signature: string; slot: number }[];
+  /** The new bookmark, or undefined to keep the old one. */
+  bookmark: string | undefined;
+  /** How many transactions were fetched (to keep the work visible in tests). */
+  fetched: number;
+}
+
+export async function scanWallet(chain: ScanChain, wallet: string, bookmark: string | undefined, v: ScanView): Promise<ScanResult> {
+  const out: ScanResult = { candidates: [], ruledOut: [], bookmark: undefined, fetched: 0 };
+  const listed = await chain.signatures(wallet, bookmark);
+  // Once something can't be settled this pass, the bookmark must not move past it.
+  let held = false;
+  for (const s of listed.reverse()) { // oldest first
+    if (s.slot > v.spansSlot) break; // we don't know its window yet: next pass
+    if (!v.known(s.signature)) {
+      const window = s.err === null && s.slot > v.blessedAtSlot ? v.windowFor(s.slot) : null;
+      if (window === null) {
+        out.ruledOut.push({ signature: s.signature, slot: s.slot });
+      } else {
+        out.fetched++;
+        const tx = await chain.transaction(s.signature);
+        if (!tx) {
+          held = true; // not retrievable yet: read it again next pass
+          continue;
+        }
+        // Only a transaction that succeeded and that the wallet paid for (EEEEE).
+        if (tx.succeeded && tx.feePayer === wallet) out.candidates.push({ signature: s.signature, window, slot: s.slot });
+        else out.ruledOut.push({ signature: s.signature, slot: s.slot });
+      }
+    }
+    if (!held && s.slot <= v.finalizedSlot) out.bookmark = s.signature;
+  }
+  return out;
+}

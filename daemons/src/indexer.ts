@@ -3,7 +3,7 @@
 // It watches blessed wallets directly (decision FFFFF) - nothing else on the chain:
 //   - keeps the list of blessed wallets up to date from their on-chain blessing records;
 //   - walks through them in batches, asking each wallet only for transactions since it
-//     last looked, and completes a full pass every `passSecs` (UUUUU: 20 minutes in
+//     last looked (re-reading anything not yet in a finalized block - scan.ts), and completes a full pass every `passSecs` (UUUUU: 20 minutes in
 //     production, so one last pass after a window closes fits inside its 30-minute
 //     reporting deadline);
 //   - keeps only transactions that succeeded with the blessed wallet as fee payer
@@ -22,6 +22,7 @@ import * as path from "path";
 import { Alerter } from "./alerts";
 import { chainClock, connect, dataDir, errorCode, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
+import { ListedSignature, ScanChain, scanWallet } from "./scan";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
 export interface CandidateFact {
@@ -36,6 +37,8 @@ interface WindowSpan {
   openedAtSlot: number;
   closedAtSlot: number | null; // null while open
 }
+
+const SKIP_EVERY = Number(process.env.TAO_TEST_INDEXER_SKIP_EVERY ?? 0);
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -58,6 +61,12 @@ export class IndexerDaemon {
   /** The slot at which the spans were last read: a transaction newer than this may
    *  belong to a window whose close or open we haven't seen yet. */
   private spansSlot = 0;
+  /** The newest finalized slot: the wallet bookmarks never move past it (scan.ts). */
+  private finalizedSlot = 0;
+  /** Transactions already handled (reported or ruled out) that a pass may list again,
+   *  with their slots; pruned once well behind the finalized slot. */
+  private readonly handled = new Map<string, number>();
+  private testSeen = 0;
   private lastBalanceWarn = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
 
@@ -178,6 +187,8 @@ export class IndexerDaemon {
       this.lastWalletRefresh = now;
     }
     await this.refreshSpans();
+    this.finalizedSlot = await this.conn.getSlot("finalized");
+    for (const [sig, slot] of this.handled) if (slot < this.finalizedSlot - 1000) this.handled.delete(sig);
     if (this.wallets.length === 0) return;
 
     // This tick's batch: enough wallets that a full pass takes about `indexerPassSecs`.
@@ -219,47 +230,53 @@ export class IndexerDaemon {
 
   private async scanWallet(wallet: PublicKey, blessedAtSlot: number) {
     const key = wallet.toBase58();
-    const last = (this.store.all("SELECT last_signature FROM scanned WHERE wallet = ?", key)[0] as any)?.last_signature;
-    // Everything since what we saw last time, newest first, 1,000 per page.
-    const sigs: Awaited<ReturnType<Connection["getSignaturesForAddress"]>> = [];
-    for (let before: string | undefined; ; ) {
-      const page = await this.conn.getSignaturesForAddress(wallet, { until: last, before, limit: 1000 }, "confirmed");
-      sigs.push(...page);
-      if (page.length < 1000) break;
-      before = page[page.length - 1].signature;
-    }
-    if (sigs.length === 0) return;
-    let added = 0;
-    let processed: string | undefined;
-    // Oldest first; stop at anything newer than our view of the windows (it waits for
-    // the next pass, when we'll know which window it belongs to).
-    for (const s of sigs.reverse()) {
-      if (s.slot > this.spansSlot) break;
-      const window = s.err === null && s.slot > blessedAtSlot ? this.windowFor(s.slot) : null;
-      if (window !== null) {
-        const tx = await this.conn.getTransaction(s.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-        if (!tx) break; // not retrievable yet: try again next pass
-        // Only a transaction that succeeded and that the wallet paid for (EEEEE).
-        if (!tx.meta?.err && tx.transaction.message.staticAccountKeys[0].equals(wallet)) {
-          this.store.run(
-            "INSERT OR IGNORE INTO candidates (signature, window, wallet, slot) VALUES (?, ?, ?, ?)",
-            s.signature, window, key, s.slot
-          );
-          added++;
-        }
+    const bookmark = (this.store.all("SELECT last_signature FROM scanned WHERE wallet = ?", key)[0] as any)?.last_signature;
+    const r = await scanWallet(this.chain, key, bookmark, {
+      blessedAtSlot,
+      spansSlot: this.spansSlot,
+      finalizedSlot: this.finalizedSlot,
+      windowFor: (slot) => this.windowFor(slot),
+      known: (sig) => this.handled.has(sig),
+    });
+    for (const c of r.candidates) {
+      // Test only (the simulator's end-to-end check proves its fact check catches a miss):
+      // drop every Nth candidate. Never set on a real network.
+      if (SKIP_EVERY > 0 && ++this.testSeen % SKIP_EVERY === 0) {
+        this.log(`TEST: dropping candidate ${c.signature.slice(0, 12)} (TAO_TEST_INDEXER_SKIP_EVERY)`);
+        this.handled.set(c.signature, c.slot);
+        continue;
       }
-      // Failed, from before the blessing, or not while a window was open: not a
-      // mining attempt, and never will be.
-      processed = s.signature;
+      this.store.run("INSERT OR IGNORE INTO candidates (signature, window, wallet, slot) VALUES (?, ?, ?, ?)", c.signature, c.window, key, c.slot);
+      this.handled.set(c.signature, c.slot);
     }
-    if (processed) {
+    for (const x of r.ruledOut) this.handled.set(x.signature, x.slot);
+    if (r.bookmark && r.bookmark !== bookmark) {
       this.store.run(
         "INSERT INTO scanned (wallet, last_signature) VALUES (?, ?) ON CONFLICT(wallet) DO UPDATE SET last_signature = excluded.last_signature",
-        key, processed
+        key, r.bookmark
       );
     }
-    if (added) this.log(`${key.slice(0, 8)}: ${added} new candidate fact(s)`);
+    if (r.candidates.length) this.log(`${key.slice(0, 8)}: ${r.candidates.length} new candidate fact(s)`);
   }
+
+  /** The chain lookups the scan needs (see scan.ts). */
+  private readonly chain: ScanChain = {
+    signatures: async (wallet, until) => {
+      const sigs: ListedSignature[] = [];
+      for (let before: string | undefined; ; ) {
+        const page = await this.conn.getSignaturesForAddress(new PublicKey(wallet), { until, before, limit: 1000 }, "confirmed");
+        sigs.push(...page.map((x) => ({ signature: x.signature, slot: x.slot, err: x.err })));
+        if (page.length < 1000) break;
+        before = page[page.length - 1].signature;
+      }
+      return sigs;
+    },
+    transaction: async (signature) => {
+      const tx = await this.conn.getTransaction(signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      if (!tx) return null;
+      return { succeeded: !tx.meta?.err, feePayer: tx.transaction.message.staticAccountKeys[0].toBase58() };
+    },
+  };
 }
 
 if (require.main === module) {

@@ -19,6 +19,8 @@
 //   3. no window takes more blessings than it has slots;
 //   4. every blessing gift and acceleration payment the users made arrived (the
 //      protocol's totals equal what the users paid).
+//   5. every user transaction that counts by the protocol's rule became a confirmed
+//      fact (5f-ii-a follow-up); a miss records why (indexer, keeper votes, chain).
 //
 // Practice chains only: users are funded from the practice chain's own wallet, and
 // their keys sit in the simulator's database.
@@ -34,6 +36,8 @@ import {
   TransactionInstruction,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
+import { execSync } from "child_process";
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -107,6 +111,13 @@ export class Simulator {
   private readonly dir = path.join(homeDir(), "sim");
   private counts = { attemptsSent: 0, attemptsOk: 0, late: 0, blessings: 0, accelerations: 0, swaps: 0, liquidity: 0, votes: 0, proposals: 0, refused: 0 };
   private violations = 0;
+  private readonly code = (() => {
+    try {
+      return execSync("git rev-parse --short HEAD", { cwd: path.join(__dirname, "..", ".."), stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
+    } catch {
+      return "unknown";
+    }
+  })();
 
   constructor(readonly scenario: Scenario, private readonly payer: Keypair, seedArg?: number) {
     const { conn, programs } = connect(payer);
@@ -127,7 +138,12 @@ export class Simulator {
       CREATE TABLE IF NOT EXISTS window_tx (user INTEGER, window INTEGER, counted INTEGER, deliberate INTEGER, PRIMARY KEY (user, window));
       CREATE TABLE IF NOT EXISTS income (user INTEGER, window INTEGER, tao TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS sim_actions (at INTEGER, user INTEGER, kind TEXT, ok INTEGER, detail TEXT);
-      CREATE TABLE IF NOT EXISTS violations (at INTEGER, rule INTEGER, detail TEXT);`);
+      CREATE TABLE IF NOT EXISTS violations (at INTEGER, rule INTEGER, detail TEXT);
+      -- Check 5's evidence: each user transaction a window's confirmed facts don't cover,
+      -- recorded as soon as the window's voting closes (while the chain still has it).
+      CREATE TABLE IF NOT EXISTS missed_facts (window INTEGER, user INTEGER, sig TEXT, slot INTEGER, indexer TEXT, votes TEXT, on_chain TEXT, at INTEGER);
+      -- Each start or restart of the simulator: when, from which window, which code.
+      CREATE TABLE IF NOT EXISTS starts (at INTEGER, window INTEGER, code TEXT);`);
     // Resume a run (same seed, same users), or start one.
     const stored = this.store.get("seed");
     const seed = stored !== undefined ? Number(stored) : seedArg ?? randomSeed();
@@ -150,6 +166,7 @@ export class Simulator {
     for (const x of this.store.all("SELECT kind, COUNT(*) n FROM sim_actions WHERE ok = 1 GROUP BY kind")) {
       if (x.kind === "bless") this.paidByUsers.blessing = BLESSING_LAMPORTS * BigInt(x.n);
     }
+    this.violations = Number(this.store.all("SELECT COUNT(*) n FROM violations")[0].n); // a restart keeps the count
     this.log(`scenario "${scenario.name}" (${scenario.label}), seed ${seed}${stored !== undefined ? `, resumed with ${this.users.length} users` : ""}`);
   }
 
@@ -172,6 +189,10 @@ export class Simulator {
     const windowSecs = cfg0.windowDurationSecs.toNumber();
     const pollMs = Math.min(timingFor(windowSecs).pollMs, 3000);
     await this.restoreAccelerationTotals();
+    // Decision D (5f-ii-a follow-up): note each start with the code it runs, so a long
+    // run's report can show when a fix went in.
+    this.store.run("INSERT INTO starts VALUES (?,?,?)", Math.floor(Date.now() / 1000), Number(cfg0.nextWindowIndex) - 1, this.code);
+    this.log(`running code ${this.code}`);
     while (!this.stopped) {
       try {
         await this.tick(windowSecs);
@@ -222,6 +243,7 @@ export class Simulator {
       this.countWindow(counted + 1, w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber());
       counted++;
     }
+    await this.checkFacts();
     await this.trackIncome(now);
 
     // 4. Do what's due (a user with an action still going waits; others go ahead).
@@ -641,6 +663,61 @@ export class Simulator {
     if (accel !== this.paidByUsers.acceleration) this.violation(4, `accelerations: the protocol recorded ${accel} lamports, the users paid ${this.paidByUsers.acceleration}`);
   }
 
+  /** Check 5 (5f-ii-a follow-up, decision B): once a window's voting has closed, every
+   *  user transaction that counts by the protocol's rule must be a confirmed fact (only
+   *  simulated users bless on a simulation chain, so the numbers must match exactly). A
+   *  miss records each uncovered transaction's evidence right away - did the indexer
+   *  report it, how many keepers voted, is it still on the chain - and alerts. */
+  private async checkFacts() {
+    let k = Number(this.store.get("factsCheckedUpTo") ?? "-1");
+    const counted = Number(this.store.get("countedUpTo") ?? "-1");
+    while (k + 1 <= counted) {
+      const i = k + 1;
+      const w: any = await this.p.mining.account.miningWindow.fetchNullable(this.a.window(i));
+      if (!w || "open" in w.status || "closed" in w.status) break; // voting still open
+      const users = Number(this.store.all("SELECT COALESCE(SUM(counted), 0) n FROM window_tx WHERE window = ?", i)[0].n);
+      const facts = Number(w.factsConfirmed);
+      if (facts !== users) {
+        const missed = await this.explainMissedFacts(i, w);
+        this.violation(5, `window ${i}: users made ${users} transactions that count, ${facts} facts were confirmed` +
+          (missed.length ? `; not covered: ${missed.join("; ")}` : ""));
+      }
+      k = i;
+      this.store.set("factsCheckedUpTo", k);
+    }
+  }
+
+  private async explainMissedFacts(i: number, w: any): Promise<string[]> {
+    const txs = this.store.all(
+      `SELECT t.user, u.pubkey, t.sig, t.slot FROM txs t JOIN users u ON u.id = t.user
+       WHERE t.kind != 'bless' AND u.blessed_slot IS NOT NULL AND t.slot > u.blessed_slot AND t.slot > ? AND t.slot < ?`,
+      w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber());
+    let reported: Set<string> | null = null;
+    try {
+      const file = path.join(homeDir(), "indexers.json");
+      const urls: string[] = process.env.TAO_INDEXERS ? process.env.TAO_INDEXERS.split(",") : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+      if (urls.length) {
+        const res = await fetch(`${urls[0].replace(/\/$/, "")}/facts?window=${i}`, { signal: AbortSignal.timeout(3000) });
+        reported = new Set(((await res.json()) as any[]).map((c) => c.signature));
+      }
+    } catch {
+      reported = null;
+    }
+    const out: string[] = [];
+    for (const t of txs) {
+      const hash = createHash("sha256").update(Buffer.from(anchor.utils.bytes.bs58.decode(t.sig))).digest();
+      const fact: any = await this.p.mining.account.miningFact.fetchNullable(this.a.fact(i, hash));
+      if (fact?.consensusFinalized) continue;
+      const votes = fact ? `${fact.votes.length} vote(s), not confirmed` : "settled" in w.status ? "unknown (facts are closed once a window settles)" : "no votes";
+      const indexer = reported === null ? "unknown" : reported.has(t.sig) ? "reported" : "never reported";
+      const tx = await this.conn.getTransaction(t.sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      const onChain = !tx ? "not retrievable" : `${tx.meta?.err ? "failed" : "succeeded"}, fee payer ${tx.transaction.message.staticAccountKeys[0].toBase58() === t.pubkey ? "the user" : "someone else"}`;
+      this.store.run("INSERT INTO missed_facts VALUES (?,?,?,?,?,?,?,?)", i, t.user, t.sig, t.slot, indexer, votes, onChain, Math.floor(Date.now() / 1000));
+      out.push(`user ${t.user} ${t.sig.slice(0, 12)} (slot ${t.slot}): indexer ${indexer}, ${votes}, on chain ${onChain}`);
+    }
+    return out;
+  }
+
   private violation(rule: number, detail: string) {
     const seen = this.store.all("SELECT COUNT(*) n FROM violations WHERE rule = ? AND detail = ?", rule, detail)[0].n;
     if (seen > 0) return;
@@ -662,7 +739,7 @@ export class Simulator {
     const status = {
       scenario: this.scenario.name, label: this.scenario.label, note: this.scenario.forecastNote, seed: this.seed,
       updatedAt: now, day: cfgDay, window: this.plannedWindow, users: this.users.length, byType, counts: this.counts,
-      violations: this.violations,
+      violations: this.violations, code: this.code,
     };
     const f = path.join(this.dir, "status.json");
     fs.writeFileSync(f + ".tmp", JSON.stringify(status, null, 2));

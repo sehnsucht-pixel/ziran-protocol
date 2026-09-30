@@ -148,4 +148,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **Hotfix after the first tower run:** after 54 heartbeats in a row the keepers' and indexer's heartbeat check failed every few seconds (a 64-bit record read as a plain number), flooding the log; fixed, and the end-to-end checks now fail on any failed check a daemon logs.
 
-**63 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**Indexer fix after the first tower run:** the indexer now re-reads anything not yet in a finalized block, so a transaction the chain lists late is still reported (3 users' transactions went unreported on the tower). The simulator gained a fifth check (every transaction that counts becomes a confirmed fact, with the evidence saved on a miss), and the practice chain keeps about 2 days of history.
+
+**66 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

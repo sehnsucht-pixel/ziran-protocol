@@ -47,14 +47,15 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 (with the slot it landed in), each closed window's transactions per user counted by
 the protocol's own rule (after the user's blessing, strictly inside the window's open
 slots), every reward a user received, every action, and any failed check.
-`$TAO_HOME/sim/status.json` is a live summary. A restart resumes the same run.
+`$TAO_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
 
-## Checks during every run (decision TTTTTTT)
+## Checks during every run (decision TTTTTTT, plus check 5)
 
 1. a reward only goes to a user who made a successful transaction in that window;
 2. nobody is paid twice for one window;
 3. no window takes more blessings than it has slots;
 4. the protocol's blessing and acceleration totals equal what the users paid.
+5. every user transaction that counts by the protocol's rule became a confirmed fact. A miss records, per transaction, whether the indexer reported it, how many keeper votes it got, and whether the chain still has it (`missed_facts`).
 
 A failed check is logged, recorded, shown in the results view's alerts, and sent to
 your phone.
