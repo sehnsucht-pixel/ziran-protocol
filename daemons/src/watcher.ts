@@ -119,7 +119,10 @@ export class Watcher {
     if (this.burnFloor === BigInt(0)) {
       const g: any = await this.p.mining.account.genesisRecord.fetchNullable(a.genesis);
       this.burnFloor = g ? BigInt(g.burnFloorUnits.toString()) : BigInt(0);
-      this.testBuild = !!g?.testTimingBuild;
+      // Only the test build has the fast-forward (and its stub windows); the 10x sim
+      // build is marked "not production" too, but can't skip windows (5f-i).
+      const c: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+      this.testBuild = !!g?.testTimingBuild && c.windowDurationSecs.toNumber() <= 120;
     }
     const t0: any = await this.p.treasury.account.treasury.fetch(a.treasury);
     const pools = [

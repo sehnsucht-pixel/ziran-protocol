@@ -21,6 +21,7 @@ import * as http from "http";
 import * as path from "path";
 import { NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
 import { Store } from "./store";
+import { SIM_WINDOW_SECS, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -111,7 +112,7 @@ export class Dashboard {
     const tr: any = await p.treasury.account.treasury.fetchNullable(a.treasury);
     const ammCfg: any = await p.amm.account.ammConfig.fetchNullable(a.ammConfig);
     const windowSecs = n(cfg.windowDurationSecs);
-    const periodSecs = windowSecs <= 120 ? 8 : 3 * 60 * 60; // HEARTBEAT_PERIOD_SECS (test / production)
+    const periodSecs = timingFor(windowSecs).heartbeatPeriodSecs; // HEARTBEAT_PERIOD_SECS for this build
     const nowPeriod = Math.floor(now / periodSecs);
 
     // The window in progress (or the last one opened).
@@ -215,7 +216,10 @@ export class Dashboard {
 
     return {
       now, slot, servedAt: Math.floor(Date.now() / 1000),
-      build: { testTiming: !!genesis?.testTimingBuild, windowSecs, meditationSecs: n(cfg.meditationDurationSecs) },
+      build: {
+        testTiming: !!genesis?.testTimingBuild, windowSecs, meditationSecs: n(cfg.meditationDurationSecs),
+        speed: !genesis?.testTimingBuild ? "production" : windowSecs === SIM_WINDOW_SECS ? "sim-10x" : "test",
+      },
       protocol: {
         phase: variant(cfg.phase), paused: !!cfg.paused, pauseSignals: n(cfg.pauseSignals), ammPaused: !!ammCfg?.paused,
         woundDown: n(cfg.woundDownAt) > 0, windowOpen: !!cfg.windowOpen, nextWindowIndex: next,

@@ -55,7 +55,7 @@ pub fn acceleration_cost(
     Ok(ACCELERATION_BASE_COST_LAMPORTS << accelerations)
 }
 
-#[cfg(all(test, not(feature = "test-timing")))]
+#[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
 mod tests {
     use super::*;
 

@@ -92,7 +92,7 @@ pub mod tao_amm {
         let allowed = q.key() == NATIVE_MINT || q.key() == USDC_MINT;
         // Test builds: a local validator has no real USDC, so any 6-decimal mint
         // stands in for it (the same rule as tao-treasury's USDC reserve).
-        #[cfg(feature = "test-timing")]
+        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
         let allowed = allowed || q.decimals == USDC_DECIMALS;
         require!(allowed, AmmError::WrongMint);
 

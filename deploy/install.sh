@@ -126,7 +126,7 @@ TAO_HOME=$DATA
 TAO_RPC=http://127.0.0.1:8899
 # The system log keeps the daemons' lines (capped); no separate log files.
 TAO_LOG_FILES=0
-# Program build: test-timing (fast practice) | empty for production timing
+# Program build: test-timing (fast practice, 60 s windows) | sim-timing (10x, 18-minute windows) | empty for production timing
 TAO_BUILD_FEATURES=test-timing
 # Phone alerts: your private ntfy channel (subscribe to it in the ntfy app)
 TAO_ALERT_URL=https://ntfy.sh/$CHANNEL

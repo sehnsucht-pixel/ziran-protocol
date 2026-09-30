@@ -30,7 +30,7 @@ export interface State {
   now: number;
   slot: number;
   servedAt: number;
-  build: { testTiming: boolean; windowSecs: number; meditationSecs: number };
+  build: { testTiming: boolean; windowSecs: number; meditationSecs: number; speed?: "production" | "sim-10x" | "test" };
   protocol: {
     phase: string;
     paused: boolean;

@@ -4,6 +4,9 @@
 //! changed without updating that document first — these are meant to be the
 //! immutable, "deploy once, no admin keys" governance-immutables referenced there.
 
+#[cfg(all(feature = "test-timing", feature = "sim-timing"))]
+compile_error!("choose one timing: `test-timing` or `sim-timing`, not both");
+
 /// Total TAO characters to be revealed (Wang Bi edition, 81 chapters). ARCHITECTURE.md §3.
 pub const TOTAL_CHARACTERS: u32 = 5_288;
 
@@ -70,10 +73,12 @@ pub const REWARD_DENOMINATOR: u128 = 661;
 ///
 /// About 30 minutes (dev, LLLLL): 4,500 slots at ~400 ms. Slots are used rather than
 /// seconds so the roll's position is exact.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const FACT_REPORTING_GRACE_SLOTS: u64 = 4_500;
 #[cfg(feature = "test-timing")]
 pub const FACT_REPORTING_GRACE_SLOTS: u64 = 15;
+#[cfg(feature = "sim-timing")]
+pub const FACT_REPORTING_GRACE_SLOTS: u64 = 4_500 / 10;
 
 /// Produced slots mixed into a window's outcome roll (dev, MMMMM). Each block producer
 /// gets 4 slots in a row, so 32 slots span about 8 producers.
@@ -93,6 +98,11 @@ pub const MAX_FACT_VOTES: usize = 11;
 // Window timing (ARCHITECTURE.md §1.8). All durations are in seconds, measured
 // against Solana's on-chain clock timestamp (Clock::unix_timestamp), not slots.
 //
+// The `sim-timing` feature (step 5f-i, decisions XXXXXXX-ZZZZZZZ) runs every duration
+// exactly 10x faster (production / 10) for long simulation runs on a practice chain;
+// everything that isn't time stays at its production value. Like `test-timing` it
+// must never be deployed: the genesis record marks both as not production builds.
+//
 // The `test-timing` cargo feature swaps in short durations so the local-validator
 // test suite can run whole windows in about a minute instead of 3 hours. It exists
 // ONLY for `anchor test -- --features test-timing`. A build with it must never be
@@ -102,21 +112,27 @@ pub const MAX_FACT_VOTES: usize = 11;
 // ---------------------------------------------------------------------------------
 
 /// One mining window per character: 3 hours.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const WINDOW_DURATION_SECS: i64 = 3 * 60 * 60;
 /// Meditation between chapters: 12 hours (4 windows), no mining and no blessing.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const MEDITATION_DURATION_SECS: i64 = 12 * 60 * 60;
 /// Pre-Genesis -> Genesis countdown: 8 windows (24 hours).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const GENESIS_COUNTDOWN_SECS: i64 = 8 * WINDOW_DURATION_SECS;
 
 #[cfg(feature = "test-timing")]
 pub const WINDOW_DURATION_SECS: i64 = 60;
+#[cfg(feature = "sim-timing")]
+pub const WINDOW_DURATION_SECS: i64 = 3 * 60 * 60 / 10;
 #[cfg(feature = "test-timing")]
 pub const MEDITATION_DURATION_SECS: i64 = 30;
+#[cfg(feature = "sim-timing")]
+pub const MEDITATION_DURATION_SECS: i64 = 12 * 60 * 60 / 10;
 #[cfg(feature = "test-timing")]
 pub const GENESIS_COUNTDOWN_SECS: i64 = 8;
+#[cfg(feature = "sim-timing")]
+pub const GENESIS_COUNTDOWN_SECS: i64 = 8 * WINDOW_DURATION_SECS;
 
 // ---------------------------------------------------------------------------------
 // Maturation & acceleration (ARCHITECTURE.md §1.7).
@@ -137,16 +153,20 @@ pub const ACCELERATION_BASE_COST_LAMPORTS: u64 = 10_000_000;
 
 /// Natural maturation: 50% -> 100% linearly over exactly 70 days (dev, 2026-09-22:
 /// exactly 50%/70 days, not the docs' rounded 0.714%/day, which only reaches 99.98%).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
 /// Wait between accelerations: 3 days (24 windows). None before the first one.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const ACCELERATION_COOLDOWN_SECS: i64 = 3 * 24 * 60 * 60;
 
 #[cfg(feature = "test-timing")]
 pub const MATURATION_PERIOD_SECS: i64 = 30;
+#[cfg(feature = "sim-timing")]
+pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60 / 10;
 #[cfg(feature = "test-timing")]
 pub const ACCELERATION_COOLDOWN_SECS: i64 = 4;
+#[cfg(feature = "sim-timing")]
+pub const ACCELERATION_COOLDOWN_SECS: i64 = 3 * 24 * 60 * 60 / 10;
 
 // ---------------------------------------------------------------------------------
 // TAO token & reward settlement (ARCHITECTURE.md §1.1, §1.6).
@@ -183,10 +203,12 @@ pub const ROTATION_DELAY_SLOTS: u64 = 32;
 
 /// If the keepers on duty haven't opened/closed a window this long after it was due,
 /// any active, staked keeper may (decision D).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const LIVENESS_FALLBACK_SECS: i64 = 30 * 60;
 #[cfg(feature = "test-timing")]
 pub const LIVENESS_FALLBACK_SECS: i64 = 8;
+#[cfg(feature = "sim-timing")]
+pub const LIVENESS_FALLBACK_SECS: i64 = 30 * 60 / 10;
 
 // ---------------------------------------------------------------------------------
 // Emergency pause (ARCHITECTURE.md §1.9 decision J).
@@ -196,7 +218,32 @@ pub const LIVENESS_FALLBACK_SECS: i64 = 8;
 /// the emergency wind-down. The protocol must never sit paused forever. 14 days (dev,
 /// 2026-09-26, decision EEEE; was 7) so a public bug fix - a 7-day vote plus a 2-day
 /// timelock - can land before the pause runs out.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const PAUSE_MAX_SECS: i64 = 14 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const PAUSE_MAX_SECS: i64 = 20;
+#[cfg(feature = "sim-timing")]
+pub const PAUSE_MAX_SECS: i64 = 14 * 24 * 60 * 60 / 10;
+
+#[cfg(all(test, feature = "sim-timing"))]
+mod sim_timing_values {
+    use super::*;
+    // Step 5f-i (XXXXXXX): every duration is exactly production / 10; what isn't time
+    // stays at its production value.
+    #[test]
+    fn durations_are_production_over_ten() {
+        assert_eq!(WINDOW_DURATION_SECS, 3 * 3600 / 10); // 18 minutes
+        assert_eq!(MEDITATION_DURATION_SECS, 12 * 3600 / 10);
+        assert_eq!(GENESIS_COUNTDOWN_SECS, 24 * 3600 / 10);
+        assert_eq!(MATURATION_PERIOD_SECS, 70 * 86_400 / 10); // 7 days
+        assert_eq!(ACCELERATION_COOLDOWN_SECS, 3 * 86_400 / 10);
+        assert_eq!(LIVENESS_FALLBACK_SECS, 30 * 60 / 10);
+        assert_eq!(PAUSE_MAX_SECS, 14 * 86_400 / 10);
+        assert_eq!(FACT_REPORTING_GRACE_SLOTS, 4_500 / 10);
+    }
+    #[test]
+    fn what_is_not_time_stays_production() {
+        assert_eq!(BURN_FLOOR_UNITS, 10_000_000 * 1_000_000_000);
+        assert_eq!(OUTCOME_ROLL_SLOTS, 32);
+    }
+}

@@ -142,4 +142,6 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **6a done: the results view.** A read-only page on the tower (`http://<tower-address>:8780`, home network only) shows the protocol live: the current window, supply, pools, treasury, every keeper's uptime and watcher, settled windows, governance, alerts, and charts over the whole run. Code: `app/` (React) and `daemons/src/dashboard.ts`.
 
+**5f-i done: the 10x build.** `anchor build -- --features sim-timing` builds programs where every duration runs exactly 10x faster (18-minute windows, 7-day maturation) and everything else is production, for long simulation runs on a practice chain. Like the test build, it can never pass for production.
+
 **56 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

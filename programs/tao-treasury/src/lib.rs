@@ -98,7 +98,8 @@ pub mod tao_treasury {
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
         let usdc_mint = &ctx.accounts.usdc_mint;
         require!(usdc_mint.decimals == USDC_DECIMALS, TreasuryError::NotUsdc);
-        #[cfg(not(feature = "test-timing"))]
+        // Practice chains (test and 10x sim builds) have no real USDC: a stand-in mint.
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
         require_keys_eq!(usdc_mint.key(), USDC_MINT, TreasuryError::NotUsdc);
 
         // Pending SOL is a plain system account owned by a PDA of this program, so

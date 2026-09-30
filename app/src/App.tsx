@@ -61,7 +61,8 @@ export default function App() {
           <p className="muted">Results · live from the chain</p>
         </div>
         <div className="top-right">
-          {s && <span className="badge">{s.build.testTiming ? `test timing · ${s.build.windowSecs}s windows` : "production timing"}</span>}
+          {s && <span className="badge">{s.build.speed === "sim-10x" ? "10× sim speed · 18-minute windows"
+            : s.build.testTiming ? `test timing · ${s.build.windowSecs}s windows` : "production timing"}</span>}
           {st.error && !s ? (
             <Status tone="critical">can't reach the results server</Status>
           ) : stale || st.error ? (

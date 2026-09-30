@@ -41,6 +41,8 @@ npx ts-node daemons/scripts/launch-keepers.ts      # Ctrl-C to stop
 daemons/scripts/stop-localnet.sh
 ```
 
+**Speeds:** the daemons pick their pace from the chain's window length (`src/timing.ts`): 60-second windows = the test build, 18-minute windows = the 10x sim build (production / 10), 3-hour windows = production.
+
 ## What a keeper does
 
 Every few seconds (2 locally, 10 in production), it reads the chain and does whatever is due:

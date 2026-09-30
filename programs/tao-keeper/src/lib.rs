@@ -37,10 +37,12 @@ pub const KEEPER_STAKE_CAP_LAMPORTS: u64 = 2_500_000_000;
 
 /// Grace period for an operator whose stake falls below the requirement: 14 days,
 /// then no fee pay until topped up (never slashed - decision LLL/PPP).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const STAKE_GRACE_SECS: i64 = 10;
+#[cfg(feature = "sim-timing")]
+pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60 / 10;
 pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
 
 /// Most keepers the list can hold (dev, 2026-09-22).
@@ -52,17 +54,21 @@ pub const MAX_LISTED_KEEPERS: u32 = 1_000;
 pub const KEEPER_UPTIME_THRESHOLD_BPS: u32 = 9_000;
 
 /// Unstake cooldown: 7 days (56 windows).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 5;
+#[cfg(feature = "sim-timing")]
+pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60 / 10;
 
 /// Heartbeat period: 3 hours of on-chain time (one window's length).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60;
 // Test builds: 8 s, so a payout day (8 periods, step 4c-ii-a) is ~1 minute.
 #[cfg(feature = "test-timing")]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 8;
+#[cfg(feature = "sim-timing")]
+pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60 / 10;
 
 /// Uptime is measured over the last 56 periods (7 days).
 pub const UPTIME_PERIODS: u32 = 56;
@@ -676,7 +682,7 @@ pub enum KeeperError {
     WithdrawAuthorityMustDiffer,
 }
 
-#[cfg(all(test, not(feature = "test-timing")))]
+#[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
 mod tests {
     use super::*;
 
@@ -773,5 +779,17 @@ mod tests {
         write_list_entry(&mut data, 2, &k).unwrap();
         assert_eq!(keeper_list_entry(&data, 2), Some(k));
         assert_eq!(keeper_list_entry(&data, 3), None);
+    }
+}
+
+#[cfg(all(test, feature = "sim-timing"))]
+mod sim_timing_values {
+    use super::*;
+    #[test]
+    fn durations_are_production_over_ten() {
+        assert_eq!(HEARTBEAT_PERIOD_SECS, 3 * 3600 / 10);
+        assert_eq!(UNSTAKE_COOLDOWN_SECS, 7 * 86_400 / 10);
+        assert_eq!(STAKE_GRACE_SECS, 14 * 86_400 / 10);
+        assert_eq!(UPTIME_PERIODS, 56); // periods, not time
     }
 }

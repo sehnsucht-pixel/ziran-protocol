@@ -24,10 +24,12 @@ pub const INDEXER_STAKE_CAP_LAMPORTS: u64 = 5_000_000_000;
 
 /// Grace period for an operator whose stake falls below the requirement: 14 days,
 /// then no fee pay until topped up (never slashed - decision LLL/PPP).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const STAKE_GRACE_SECS: i64 = 10;
+#[cfg(feature = "sim-timing")]
+pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60 / 10;
 
 /// tao-treasury's program ID and authority seed: only its authority PDA may set the
 /// stake requirement (step 4c-ii-b). A constant, since tao-treasury depends on this crate.
@@ -35,10 +37,12 @@ pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4
 pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
 
 /// Unstake cooldown: 7 days (56 windows).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 5;
+#[cfg(feature = "sim-timing")]
+pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60 / 10;
 
 /// Uptime needed for fee-reward eligibility at launch: 95%. Governable 90-99%: the
 /// live value is tao-treasury's `indexer_uptime_bps`, which its roll call uses
@@ -46,11 +50,13 @@ pub const UNSTAKE_COOLDOWN_SECS: i64 = 5;
 pub const INDEXER_UPTIME_THRESHOLD_BPS: u32 = 9_500;
 
 /// Heartbeat period: 3 hours of on-chain time (one window's length).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60;
 // Test builds: 8 s, so a payout day (8 periods, step 4c-ii-a) is ~1 minute.
 #[cfg(feature = "test-timing")]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 8;
+#[cfg(feature = "sim-timing")]
+pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60 / 10;
 
 /// Uptime is measured over the last 56 periods (7 days).
 pub const UPTIME_PERIODS: u32 = 56;
@@ -468,7 +474,7 @@ pub enum IndexerError {
     WithdrawAuthorityMustDiffer,
 }
 
-#[cfg(all(test, not(feature = "test-timing")))]
+#[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
 mod tests {
     use super::*;
 
@@ -485,5 +491,16 @@ mod tests {
             let up = uptime_bps(bits, last, p - 100, p + 55);
             assert_eq!(up >= INDEXER_UPTIME_THRESHOLD_BPS, eligible, "{present}/56 -> {up}");
         }
+    }
+}
+
+#[cfg(all(test, feature = "sim-timing"))]
+mod sim_timing_values {
+    use super::*;
+    #[test]
+    fn durations_are_production_over_ten() {
+        assert_eq!(HEARTBEAT_PERIOD_SECS, 3 * 3600 / 10);
+        assert_eq!(UNSTAKE_COOLDOWN_SECS, 7 * 86_400 / 10);
+        assert_eq!(STAKE_GRACE_SECS, 14 * 86_400 / 10);
     }
 }

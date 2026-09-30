@@ -73,6 +73,11 @@ is on your phone.
 | Start over with a fresh practice chain | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
 
+**Speeds:** `TAO_BUILD_FEATURES` in `/etc/tao/tao.env` picks the program build: `test-timing`
+(60-second windows, for quick checks), `sim-timing` (10x: 18-minute windows, for long
+simulation runs), or empty for production timing. After changing it, run `update.sh`
+and then `setup-chain.sh` (a new speed needs a fresh practice chain).
+
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
 old ones — start a fresh chain with `setup-chain.sh`. (A daemon-only change needs
 nothing more.)

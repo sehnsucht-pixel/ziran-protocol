@@ -32,7 +32,8 @@ pub fn record_genesis_handler(ctx: Context<RecordGenesis>) -> Result<()> {
     let g = &mut ctx.accounts.genesis;
     g.version = 1;
     g.created_at = Clock::get()?.unix_timestamp;
-    g.test_timing_build = cfg!(feature = "test-timing");
+    // True for any non-production build: test timing or the 10x sim timing (5f-i).
+    g.test_timing_build = cfg!(any(feature = "test-timing", feature = "sim-timing"));
     g.total_supply_units = TAO_TOTAL_SUPPLY_UNITS;
     g.tao_decimals = TAO_DECIMALS;
     g.total_characters = TOTAL_CHARACTERS;
@@ -93,9 +94,14 @@ mod tests {
     #[test]
     fn recorded_values_are_the_spec() {
         assert_eq!(TAO_TOTAL_SUPPLY_UNITS, 100_000_000 * 1_000_000_000);
-        assert_eq!(BURN_FLOOR_UNITS, 10_000_000 * 1_000_000_000);
-        // The treasury enforces the same floor on chapter burns (step 4e-ii).
-        assert_eq!(BURN_FLOOR_UNITS, tao_treasury::eternal::BURN_FLOOR_UNITS);
+        // The production floor (the 10x sim build keeps it; test builds use 1,000 TAO -
+        // this check was failing under `cargo test --features test-timing`, found in 5f-i).
+        #[cfg(not(feature = "test-timing"))]
+        {
+            assert_eq!(BURN_FLOOR_UNITS, 10_000_000 * 1_000_000_000);
+            // The treasury enforces the same floor on chapter burns (step 4e-ii).
+            assert_eq!(BURN_FLOOR_UNITS, tao_treasury::eternal::BURN_FLOOR_UNITS);
+        }
         assert_eq!(MINING_ODDS_DENOMINATOR, 16);
         assert!(CHARACTER_HEX.iter().all(|&n| n < MINING_ODDS_DENOMINATOR));
         assert_eq!(BLESSING_COST_LAMPORTS, 100_000_000);

@@ -21,10 +21,12 @@ pub const PAYOUT_DAY_PERIODS: i64 = 8;
 /// Share of the pool set aside each day; the rest rolls on as the runway reserve.
 pub const PAYOUT_PCT: u64 = 80;
 /// How long after a day ends the roll call stays open.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const ROLL_CALL_SECS: i64 = 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const ROLL_CALL_SECS: i64 = 12;
+#[cfg(feature = "sim-timing")]
+pub const ROLL_CALL_SECS: i64 = 24 * 60 * 60 / 10;
 
 pub const KEEPER_ROLE: u8 = 0;
 pub const INDEXER_ROLE: u8 = 1;
@@ -169,5 +171,20 @@ mod tests {
         // Rounds down; nothing if nobody qualified.
         assert_eq!(share(10, 1, 3), 3);
         assert_eq!(share(10, 8, 0), 0);
+    }
+}
+
+#[cfg(all(test, feature = "sim-timing"))]
+mod sim_timing_values {
+    use super::*;
+    #[test]
+    fn durations_are_production_over_ten_and_periods_match_the_operators() {
+        assert_eq!(ROLL_CALL_SECS, 86_400 / 10);
+        assert_eq!(crate::terminal::LP_WITHDRAWAL_SECS, 7 * 86_400 / 10);
+        // The treasury counts the operators' periods: the 10x switch must reach them too.
+        assert_eq!(tao_keeper::HEARTBEAT_PERIOD_SECS, 3 * 3600 / 10);
+        assert_eq!(tao_indexer::HEARTBEAT_PERIOD_SECS, 3 * 3600 / 10);
+        assert_eq!(PAYOUT_DAY_PERIODS, 8);
+        assert_eq!(crate::eternal::BURN_FLOOR_UNITS, 10_000_000 * 1_000_000_000);
     }
 }

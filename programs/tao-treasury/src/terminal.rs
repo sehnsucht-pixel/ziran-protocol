@@ -12,10 +12,12 @@
 
 /// The LP withdrawal period after a wind-down begins: 7 days (docs). 30 s in test
 /// builds.
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const LP_WITHDRAWAL_SECS: i64 = 7 * 24 * 60 * 60;
 #[cfg(feature = "test-timing")]
 pub const LP_WITHDRAWAL_SECS: i64 = 30;
+#[cfg(feature = "sim-timing")]
+pub const LP_WITHDRAWAL_SECS: i64 = 7 * 24 * 60 * 60 / 10;
 
 /// Which pools' protocol LP has been withdrawn (bit per pool).
 pub const LP_SOL_POOL: u8 = 1;
@@ -58,7 +60,7 @@ mod tests {
         assert!(!terminal_begun(0, i64::MAX), "not winding down");
         assert!(!terminal_begun(1_000, 1_000 + LP_WITHDRAWAL_SECS - 1));
         assert!(terminal_begun(1_000, 1_000 + LP_WITHDRAWAL_SECS));
-        #[cfg(not(feature = "test-timing"))]
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
         assert_eq!(LP_WITHDRAWAL_SECS, 604_800);
     }
 

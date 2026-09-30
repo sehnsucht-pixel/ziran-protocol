@@ -74,6 +74,9 @@ mod tests {
         assert_eq!(burnable(0, 60_000_000 * TAO, floor), (0, 0));
     }
 
+    // Pins the production 10M floor (the 10x sim build keeps it too); test builds use a
+    // 1,000 TAO floor, so this check doesn't apply there (found 2026-09-29, 5f-i).
+    #[cfg(not(feature = "test-timing"))]
     #[test]
     fn at_most_90m_ever_burns() {
         // From 100M, repeated chapter burns of any size stop at exactly 10M.

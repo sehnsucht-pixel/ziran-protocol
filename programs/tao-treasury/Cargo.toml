@@ -20,6 +20,9 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "tao-amm/idl-build
 # here: accept a stand-in USDC mint, a short roll call, and the operator programs' short
 # heartbeat periods (forwarded so the treasury counts periods exactly as they do).
 test-timing = ["tao-keeper/test-timing", "tao-indexer/test-timing"]
+# Every duration 10x faster (production / 10) for long simulation runs on a practice
+# chain (step 5f-i). Like test-timing: NEVER deploy a build with this feature.
+sim-timing = ["tao-keeper/sim-timing", "tao-indexer/sim-timing"]
 
 [dependencies]
 # init-if-needed: operators' own token accounts are created on first payout if missing

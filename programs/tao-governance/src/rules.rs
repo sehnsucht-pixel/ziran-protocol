@@ -64,10 +64,16 @@ pub const BOND_REFUND_MIN_FOR_BPS: u64 = 2_500;
 const DAY: i64 = 24 * 60 * 60;
 /// A year for vote-age purposes is 365.25 days, a month a twelfth of that
 /// (Claude's call: calendar months vary; this keeps the tiers exact and even).
+#[cfg(not(feature = "sim-timing"))]
 pub const YEAR_SECS: i64 = 365 * DAY + DAY / 4;
-pub const SIX_MONTHS_SECS: i64 = YEAR_SECS / 2;
+#[cfg(feature = "sim-timing")]
+pub const YEAR_SECS: i64 = (365 * DAY + DAY / 4) / 10;
+pub const SIX_MONTHS_SECS: i64 = YEAR_SECS / 2; // 10x faster with YEAR_SECS in a sim-timing build
 /// "Mined in the last 30 days" (decision RRR).
+#[cfg(not(feature = "sim-timing"))]
 pub const ACTIVITY_WINDOW_SECS: i64 = 30 * DAY;
+#[cfg(feature = "sim-timing")]
+pub const ACTIVITY_WINDOW_SECS: i64 = (30 * DAY) / 10;
 
 /// A wind-down passes with wallets FOR >= 60% of the wallets eligible (CCCC).
 pub const WIND_DOWN_BPS: u64 = 6_000;
@@ -77,27 +83,38 @@ pub const WIND_DOWN_BPS: u64 = 6_000;
 pub const UPGRADE_QUORUM_BPS: u64 = 1_000;
 
 /// The emergency lane (SSSS) is open for 12 months after Genesis starts.
+#[cfg(not(feature = "sim-timing"))]
 pub const EMERGENCY_LANE_SECS: i64 = 365 * DAY;
+#[cfg(feature = "sim-timing")]
+pub const EMERGENCY_LANE_SECS: i64 = (365 * DAY) / 10;
 
 /// Voting runs 7 days (SSS); a passed change waits a 2-day timelock (TTT).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const VOTING_PERIOD_SECS: i64 = 7 * DAY;
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const TIMELOCK_SECS: i64 = 2 * DAY;
 #[cfg(feature = "test-timing")]
 pub const VOTING_PERIOD_SECS: i64 = 40;
+#[cfg(feature = "sim-timing")]
+pub const VOTING_PERIOD_SECS: i64 = 7 * DAY / 10;
 #[cfg(feature = "test-timing")]
 pub const TIMELOCK_SECS: i64 = 10;
+#[cfg(feature = "sim-timing")]
+pub const TIMELOCK_SECS: i64 = 2 * DAY / 10;
 
 /// The emergency lane: 2-day vote, 1-day timelock (SSSS).
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const EMERGENCY_VOTING_SECS: i64 = 2 * DAY;
-#[cfg(not(feature = "test-timing"))]
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const EMERGENCY_TIMELOCK_SECS: i64 = DAY;
 #[cfg(feature = "test-timing")]
 pub const EMERGENCY_VOTING_SECS: i64 = 15;
+#[cfg(feature = "sim-timing")]
+pub const EMERGENCY_VOTING_SECS: i64 = 2 * DAY / 10;
 #[cfg(feature = "test-timing")]
 pub const EMERGENCY_TIMELOCK_SECS: i64 = 5;
+#[cfg(feature = "sim-timing")]
+pub const EMERGENCY_TIMELOCK_SECS: i64 = DAY / 10;
 
 pub fn voting_secs(param: u8) -> i64 {
     if param == PARAM_EMERGENCY_UPGRADE { EMERGENCY_VOTING_SECS } else { VOTING_PERIOD_SECS }
@@ -312,7 +329,7 @@ mod tests {
 
     #[test]
     fn emergency_lane_is_fast_and_expires_after_12_months() {
-        #[cfg(not(feature = "test-timing"))]
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
         {
             assert_eq!(voting_secs(PARAM_EMERGENCY_UPGRADE) + timelock_secs(PARAM_EMERGENCY_UPGRADE), 3 * 24 * 3600);
             assert_eq!(voting_secs(PARAM_UPGRADE) + timelock_secs(PARAM_UPGRADE), 9 * 24 * 3600);
@@ -345,12 +362,29 @@ mod tests {
 
     #[test]
     fn production_timing() {
-        #[cfg(not(feature = "test-timing"))]
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
         {
             assert_eq!(VOTING_PERIOD_SECS, 604_800);
             assert_eq!(TIMELOCK_SECS, 172_800);
+            assert_eq!(SIX_MONTHS_SECS, 15_778_800);
         }
-        assert_eq!(SIX_MONTHS_SECS, 15_778_800);
         assert_eq!(PROPOSAL_BOND_LAMPORTS, 2 * 1_000_000_000);
+    }
+}
+
+#[cfg(all(test, feature = "sim-timing"))]
+mod sim_timing_values {
+    use super::*;
+    #[test]
+    fn durations_are_production_over_ten() {
+        assert_eq!(VOTING_PERIOD_SECS, 7 * DAY / 10);
+        assert_eq!(TIMELOCK_SECS, 2 * DAY / 10);
+        assert_eq!(EMERGENCY_VOTING_SECS, 2 * DAY / 10);
+        assert_eq!(EMERGENCY_TIMELOCK_SECS, DAY / 10);
+        assert_eq!(YEAR_SECS, (365 * DAY + DAY / 4) / 10);
+        assert_eq!(SIX_MONTHS_SECS, YEAR_SECS / 2);
+        assert_eq!(ACTIVITY_WINDOW_SECS, 30 * DAY / 10);
+        assert_eq!(EMERGENCY_LANE_SECS, 365 * DAY / 10);
+        assert_eq!(MIN_CODE_CHANGE_VOTERS, 100); // a count, not time
     }
 }

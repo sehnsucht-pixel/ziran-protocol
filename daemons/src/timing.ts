@@ -1,6 +1,7 @@
 // Timing the daemons need that isn't stored on-chain, picked from the build's window
-// length (public in the protocol config): production (3-hour windows) or test-timing
-// (60-second windows). These mirror constants in the programs; the unit-tested values
+// length (public in the protocol config): production (3-hour windows), the 10x sim
+// build (18-minute windows, step 5f-i: production / 10), or test-timing (60-second
+// windows). These mirror constants in the programs; the unit-tested values
 // live there.
 
 export interface Timing {
@@ -17,9 +18,17 @@ export interface Timing {
   indexerPassSecs: number;
 }
 
+/** The 10x sim build's window length (5f-i): 3 hours / 10. */
+export const SIM_WINDOW_SECS = 3 * 60 * 60 / 10;
+
 export function timingFor(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
     return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4 };
+  }
+  if (windowDurationSecs === SIM_WINDOW_SECS) {
+    // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
+    // reporting deadline, as the 20-minute pass fits inside 30 minutes in production.
+    return { heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, indexerPassSecs: 2 * 60 };
   }
   return { heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, indexerPassSecs: 20 * 60 };
 }
