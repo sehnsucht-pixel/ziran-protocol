@@ -1,0 +1,130 @@
+{
+  "name": "stress-quick",
+  "label": "Stress mechanics check: a small stress run on test timing (for daemons/scripts/e2e-stress.sh)",
+  "forecastNote": "A short functional check of the stress run - not a forecast, and not a measure of capacity.",
+  "arrivals": {
+    "startUsers": 0,
+    "dailyGrowth": 0,
+    "spikeChance": 0,
+    "spikeExtra": [
+      0,
+      0
+    ],
+    "cap": 0
+  },
+  "churn": {
+    "share": 0,
+    "withinDays": 1
+  },
+  "mix": {
+    "casual": 10,
+    "regular": 40,
+    "heavy": 25,
+    "hopingToLose": 0,
+    "accelerator": 5,
+    "trader": 12,
+    "whale": 3,
+    "voter": 5
+  },
+  "types": {
+    "casual": {
+      "blesses": true,
+      "activeShare": 0.6,
+      "attempts": [
+        1,
+        2
+      ],
+      "dayOffChance": 0,
+      "fundSol": 2
+    },
+    "regular": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        1,
+        4
+      ],
+      "fundSol": 3
+    },
+    "heavy": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        5,
+        15
+      ],
+      "fundSol": 5
+    },
+    "hopingToLose": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "fixedCounts": [
+        1,
+        2,
+        3,
+        5,
+        8,
+        13,
+        20
+      ],
+      "fundSol": 4
+    },
+    "accelerator": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        1,
+        4
+      ],
+      "accelerates": true,
+      "fundSol": 6
+    },
+    "trader": {
+      "blesses": false,
+      "swapsPerDay": [
+        16,
+        32
+      ],
+      "swapSol": [
+        0.1,
+        1
+      ],
+      "fundSol": 20
+    },
+    "whale": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        1,
+        3
+      ],
+      "liquiditySol": 20,
+      "bigSwapChancePerDay": 2,
+      "swapSol": [
+        5,
+        20
+      ],
+      "fundSol": 60
+    },
+    "voter": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        1,
+        4
+      ],
+      "votes": true,
+      "proposeChancePerDay": 0.2,
+      "fundSol": 6
+    }
+  },
+  "stress": {
+    "usersPerWindow": 20,
+    "cap": 60,
+    "loadStep": 0.5,
+    "maxWindows": 4,
+    "stopMissShare": 0.01,
+    "stopAfterWindows": 2,
+    "maxInFlight": 24
+  }
+}

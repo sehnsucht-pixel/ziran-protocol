@@ -59,8 +59,54 @@ export function planUser(s: Scenario, seed: Rng, id: number, arrivalDay: number)
   };
 }
 
-/** How many transactions a blessed user sends in a window (0 = sits it out). */
-export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window: number, day: number): number {
+/** Stress runs: how many users should have arrived once window `window` is open
+ *  (-1 = none open yet): each window brings `usersPerWindow` newcomers, who bless in it. */
+export function stressTarget(s: Scenario, window: number): number {
+  const st = s.stress!;
+  return Math.min(st.cap, st.usersPerWindow * (Math.max(-1, window) + 1));
+}
+
+/** Stress runs: the load multiplier for `window`, counted from the first window users
+ *  mined in (1 for other runs). */
+export function loadFactor(s: Scenario, window: number, firstWindow: number): number {
+  if (!s.stress) return 1;
+  return Math.pow(1 + s.stress.loadStep, Math.max(0, window - firstWindow));
+}
+
+export interface WindowResult {
+  window: number;
+  /** The users' transactions that count by the protocol's rule. */
+  counted: number;
+  /** Facts the chain confirmed. */
+  confirmed: number;
+}
+
+export interface StressVerdict {
+  stop: boolean;
+  reason: string;
+  /** The busiest window with nothing missed (users' transactions), or 0. */
+  ceiling: number;
+}
+
+/** Stress runs (decision E): stop once misses pass `stopMissShare` in
+ *  `stopAfterWindows` windows in a row, or after `maxWindows`. */
+export function stressVerdict(s: Scenario, rows: WindowResult[]): StressVerdict {
+  const st = s.stress!;
+  const mined = rows.filter((r) => r.counted > 0);
+  const clean = mined.filter((r) => r.confirmed >= r.counted);
+  const ceiling = clean.reduce((m, r) => Math.max(m, r.counted), 0);
+  const share = (r: WindowResult) => (r.counted - r.confirmed) / r.counted;
+  const tail = mined.slice(-st.stopAfterWindows);
+  if (tail.length === st.stopAfterWindows && tail.every((r) => share(r) > st.stopMissShare)) {
+    return { stop: true, reason: `more than ${st.stopMissShare * 100}% of transactions unconfirmed in ${st.stopAfterWindows} windows in a row (windows ${tail.map((r) => r.window).join(", ")})`, ceiling };
+  }
+  if (mined.length >= st.maxWindows) return { stop: true, reason: `reached ${st.maxWindows} windows without hitting the ceiling`, ceiling };
+  return { stop: false, reason: "", ceiling };
+}
+
+/** How many transactions a blessed user sends in a window (0 = sits it out). `load`
+ *  scales the counts in stress runs (fixed "hoping to lose" counts stay fixed). */
+export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window: number, day: number, load = 1): number {
   const t: TypeSettings = s.types[u.type];
   if (!t.blesses) return 0;
   if (u.quitDay !== null && day >= u.quitDay) return 0;
@@ -69,7 +115,8 @@ export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window:
   if (u.fixedCount !== null) return u.fixedCount;
   if (!r.chance(t.activeShare ?? 1)) return 0;
   const [lo, hi] = t.attempts ?? [1, 1];
-  return r.int(lo, hi);
+  const n = r.int(lo, hi);
+  return load === 1 ? n : Math.max(lo, Math.round(n * load));
 }
 
 /** Whether a user is still around on `day`. */

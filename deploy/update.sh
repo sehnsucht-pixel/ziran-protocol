@@ -15,8 +15,6 @@ as_tao() { runuser -u tao -- env HOME=$BASE PATH="$TOOLS/node/bin:$TOOLS/bin:$TO
 
 programs_hash() { if ls $CODE/target/deploy/*.so >/dev/null 2>&1; then cat $CODE/target/deploy/*.so | sha256sum | cut -c1-16; fi; }
 before=$(programs_hash)
-chain_script() { sha256sum $CODE/deploy/localnet-run.sh 2>/dev/null | cut -c1-16; }
-chain_before=$(chain_script)
 as_tao "git fetch -q origin && git checkout -q --detach origin/main"
 echo "code: $(as_tao 'git log --oneline -1')"
 echo "installing packages (npm ci)..."
@@ -39,9 +37,11 @@ if [ -d /etc/systemd/system ]; then
 fi
 
 if [ "${1:-}" != "--no-restart" ]; then
-  # The practice chain's own settings changed (e.g. how much history it keeps): restart
-  # it first. It resumes where it was - nothing is wiped.
-  if [ "$chain_before" != "$(chain_script)" ] && systemctl is-active -q tao-localnet; then
+  # The practice chain was started with other settings than the code now has (e.g. how
+  # much history it keeps): restart it first. It resumes where it was - nothing is wiped.
+  # (It notes its settings when it starts, so this works on the very update that changes them.)
+  started_with=$(cat /var/lib/tao/ledger/started-with 2>/dev/null || echo none)
+  if [ "$started_with" != "$(sha256sum $CODE/deploy/localnet-run.sh | cut -c1-16)" ] && systemctl is-active -q tao-localnet; then
     systemctl restart tao-localnet && echo "restarted: tao-localnet.service (resumed, nothing wiped)"
     for i in $(seq 1 60); do as_tao "solana slot -u http://127.0.0.1:8899 >/dev/null 2>&1" && break; sleep 2; done
   fi

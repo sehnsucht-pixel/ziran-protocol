@@ -95,8 +95,19 @@ sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                 # stop the users; 
 journalctl -fu tao-sim@grassroots                             # watch the users
 ```
 
-`sim-start.sh` wipes the current practice chain and its results (a simulation always
-starts at window 0). Details: `sim/README.md`.
+`sim-start.sh` wipes the current practice chain (a simulation always starts at window 0).
+The previous simulation's records are kept first, in `/var/lib/tao-runs/<date>-<scenario>/`.
+Details: `sim/README.md`.
+
+**The stress run:**
+```bash
+sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                 # stop whatever run is going
+sudo /opt/tao/tao-protocol/deploy/sim-start.sh stress         # fresh chain, then the stress users
+journalctl -fu tao-sim@stress                                 # watch it
+sudo python3 -m json.tool /var/lib/tao/sim/stress-summary.json   # the summary, once it has stopped itself
+```
+It stops itself (an alert tells you) once the keepers or the indexer fall behind, or after
+18 mining windows (about 6 hours at 10x).
 
 ## What sends a phone alert
 
@@ -107,6 +118,7 @@ starts at window 0). Details: `sim/README.md`.
   sends its own).
 - **normal**: a signing key is **low on SOL** for fees.
 - **high**: a simulation's user-level check failed (during simulations only).
+- **default**: a stress run finished; its summary is ready.
 
 The same alert repeats at most once every 10 minutes.
 

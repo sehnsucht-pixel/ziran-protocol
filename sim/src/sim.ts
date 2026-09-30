@@ -42,10 +42,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Alerter } from "../../daemons/src/alerts";
-import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, loadKeypair, pdas } from "../../daemons/src/chain";
+import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
-import { Arrivals, PlannedUser, attemptsInWindow, planUser, present } from "./plan";
+import { Arrivals, PlannedUser, WindowResult, attemptsInWindow, loadFactor, planUser, present, stressTarget, stressVerdict } from "./plan";
 import { Rng, randomSeed } from "./rng";
 import { Scenario, loadScenario } from "./scenario";
 
@@ -54,7 +54,7 @@ const ACCEL_BASE = BigInt(10_000_000); // 0.01 SOL, doubling - ACCELERATION_BASE
 const MAX_ACCELERATIONS = 8;
 const WINDOWS_PER_DAY = 8;
 const AMM_FEE_BOUNDS = [10, 50] as const; // tao-governance bounds(PARAM_AMM_FEE_BPS)
-const MAX_IN_FLIGHT = 12;
+const MAX_IN_FLIGHT = 12; // stress runs set their own (maxInFlight)
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const u64 = (n: number | bigint) => {
@@ -111,6 +111,10 @@ export class Simulator {
   private readonly dir = path.join(homeDir(), "sim");
   private counts = { attemptsSent: 0, attemptsOk: 0, late: 0, blessings: 0, accelerations: 0, swaps: 0, liquidity: 0, votes: 0, proposals: 0, refused: 0 };
   private violations = 0;
+  /** Per window still voting: its confirmed facts and the slot they last grew. */
+  private readonly confirmTrack = new Map<number, { n: number; slot: number }>();
+  /** Per window: the machine's highest load and memory in use. */
+  private readonly machine = new Map<number, { load1: number | null; memMb: number | null }>();
   private readonly code = (() => {
     try {
       return execSync("git rev-parse --short HEAD", { cwd: path.join(__dirname, "..", ".."), stdio: ["ignore", "pipe", "ignore"] }).toString().trim();
@@ -143,7 +147,17 @@ export class Simulator {
       -- recorded as soon as the window's voting closes (while the chain still has it).
       CREATE TABLE IF NOT EXISTS missed_facts (window INTEGER, user INTEGER, sig TEXT, slot INTEGER, indexer TEXT, votes TEXT, on_chain TEXT, at INTEGER);
       -- Each start or restart of the simulator: when, from which window, which code.
-      CREATE TABLE IF NOT EXISTS starts (at INTEGER, window INTEGER, code TEXT);`);
+      CREATE TABLE IF NOT EXISTS starts (at INTEGER, window INTEGER, code TEXT);
+      -- How many actions were planned for each window.
+      CREATE TABLE IF NOT EXISTS window_plan (window INTEGER PRIMARY KEY, planned INTEGER, users INTEGER, load REAL);
+      -- Per window, once its voting has closed (5f-ii-b, decision D): what the users did,
+      -- what got confirmed, how quickly the indexer reported it, how close the keepers
+      -- came to the deadline, what the keepers spent, and how busy the machine was.
+      CREATE TABLE IF NOT EXISTS window_stats (window INTEGER PRIMARY KEY, users INTEGER, planned INTEGER, sent INTEGER,
+        late INTEGER, counted INTEGER, confirmed INTEGER, lag_p50 REAL, lag_p95 REAL, lag_max REAL, margin_secs REAL,
+        keeper_sol REAL, load1 REAL, mem_mb INTEGER, at INTEGER);`);
+    // Columns added after a run started (the store keeps its tables across updates).
+    try { this.store.exec("ALTER TABLE txs ADD COLUMN at REAL"); } catch { /* already there */ }
     // Resume a run (same seed, same users), or start one.
     const stored = this.store.get("seed");
     const seed = stored !== undefined ? Number(stored) : seedArg ?? randomSeed();
@@ -208,13 +222,19 @@ export class Simulator {
   }
 
   private async tick(windowSecs: number) {
-    const { now } = await chainClock(this.conn);
+    const { now, slot } = await chainClock(this.conn);
+    this.sampleMachine();
+    // A stress run that has stopped (its ceiling found) stays stopped, even after a restart.
+    if (this.store.get("finished")) {
+      this.writeStatus(now);
+      return;
+    }
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     const next = cfg.nextWindowIndex.toNumber();
     const day = Math.floor(Math.max(0, next - 1) / WINDOWS_PER_DAY);
 
     // 1. Arrivals (QQQQQQQ).
-    const target = this.arrivals.targetBy(day);
+    const target = this.scenario.stress ? stressTarget(this.scenario, cfg.windowOpen ? next - 1 : -1) : this.arrivals.targetBy(day);
     const newcomers: User[] = [];
     while (this.users.length < target) newcomers.push(this.addUser(this.users.length, day));
     if (newcomers.length) await this.fund(newcomers);
@@ -243,12 +263,12 @@ export class Simulator {
       this.countWindow(counted + 1, w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber());
       counted++;
     }
-    await this.checkFacts();
+    await this.checkFacts(slot);
     await this.trackIncome(now);
 
     // 4. Do what's due (a user with an action still going waits; others go ahead).
     this.due.sort((x, y) => x.at - y.at);
-    for (let k = 0; k < this.due.length && this.inFlight < MAX_IN_FLIGHT; ) {
+    for (let k = 0; k < this.due.length && this.inFlight < (this.scenario.stress?.maxInFlight ?? MAX_IN_FLIGHT); ) {
       const d = this.due[k];
       if (d.at > now) break;
       const u = this.users[d.user];
@@ -333,6 +353,9 @@ export class Simulator {
     const when = () => openedAt + 1 + Math.floor(r.next() * Math.max(1, closesAt - margin - openedAt - 1));
     const firstOfDay = i % WINDOWS_PER_DAY === 0;
     let planned = 0;
+    // Stress runs: the load steps up from the first window anyone mines in.
+    if (this.store.get("firstWindow") === undefined && this.users.some((u) => u.blessedWindow !== null)) this.store.set("firstWindow", i);
+    const load = loadFactor(this.scenario, i, Number(this.store.get("firstWindow") ?? i));
     for (const u of this.users) {
       if (!present(u, day)) continue;
       const t = this.scenario.types[u.type];
@@ -342,7 +365,7 @@ export class Simulator {
         continue;
       }
       if (u.blessedWindow !== null && u.blessedWindow < i) {
-        const n = attemptsInWindow(this.scenario, this.rng, u, i, day);
+        const n = attemptsInWindow(this.scenario, this.rng, u, i, day, load);
         for (let k = 0; k < n; k++) this.due.push({ at: when(), user: u.id, kind: "attempt", window: i });
         planned += n;
         if (t.accelerates && u.accelerations < MAX_ACCELERATIONS) this.due.push({ at: when(), user: u.id, kind: "accelerate", window: i });
@@ -360,7 +383,9 @@ export class Simulator {
       if (t.bigSwapChancePerDay && r.chance(t.bigSwapChancePerDay / WINDOWS_PER_DAY)) this.due.push({ at: when(), user: u.id, kind: "bigswap", window: i });
     }
     void cfg;
-    this.log(`window ${i} (day ${day}): ${this.users.filter((u) => present(u, day)).length} users around, ${planned} blessings/attempts planned`);
+    const around = this.users.filter((u) => present(u, day)).length;
+    this.store.run("INSERT OR REPLACE INTO window_plan VALUES (?,?,?,?)", i, planned, around, load);
+    this.log(`window ${i} (day ${day}): ${around} users around, ${planned} blessings/attempts planned${load !== 1 ? ` (load x${load.toFixed(2)})` : ""}`);
   }
 
   // ---- actions ----------------------------------------------------------------------
@@ -482,7 +507,7 @@ export class Simulator {
       slot = (await this.conn.getSignatureStatuses([sig])).value[0]?.slot ?? null;
       if (slot === null) await sleep(250);
     }
-    this.store.run("INSERT INTO txs VALUES (?,?,?,?)", u.id, kind, sig, slot ?? -1);
+    this.store.run("INSERT INTO txs (user, kind, sig, slot, at) VALUES (?,?,?,?,?)", u.id, kind, sig, slot ?? -1, Date.now() / 1000);
     return slot ?? -1;
   }
 
@@ -668,54 +693,148 @@ export class Simulator {
    *  simulated users bless on a simulation chain, so the numbers must match exactly). A
    *  miss records each uncovered transaction's evidence right away - did the indexer
    *  report it, how many keepers voted, is it still on the chain - and alerts. */
-  private async checkFacts() {
+  private async checkFacts(slot: number) {
     let k = Number(this.store.get("factsCheckedUpTo") ?? "-1");
     const counted = Number(this.store.get("countedUpTo") ?? "-1");
     while (k + 1 <= counted) {
       const i = k + 1;
       const w: any = await this.p.mining.account.miningWindow.fetchNullable(this.a.window(i));
-      if (!w || "open" in w.status || "closed" in w.status) break; // voting still open
+      if (!w) break;
+      if ("open" in w.status || "closed" in w.status) {
+        // Voting still open: note when its confirmed facts last grew (how close the
+        // keepers come to the deadline, decision D).
+        const t = this.confirmTrack.get(i);
+        const n = Number(w.factsConfirmed);
+        if (!t || n !== t.n) this.confirmTrack.set(i, { n, slot });
+        break;
+      }
       const users = Number(this.store.all("SELECT COALESCE(SUM(counted), 0) n FROM window_tx WHERE window = ?", i)[0].n);
       const facts = Number(w.factsConfirmed);
+      const listed = await this.indexerList(i);
+      await this.recordWindowStats(i, w, users, facts, listed);
       if (facts !== users) {
-        const missed = await this.explainMissedFacts(i, w);
+        const missed = await this.explainMissedFacts(i, w, listed);
         this.violation(5, `window ${i}: users made ${users} transactions that count, ${facts} facts were confirmed` +
-          (missed.length ? `; not covered: ${missed.join("; ")}` : ""));
+          (missed.length ? `; ${missed.join("; ")}` : ""));
       }
       k = i;
       this.store.set("factsCheckedUpTo", k);
+      if (this.scenario.stress) {
+        const rows: WindowResult[] = this.store.all("SELECT window, counted, confirmed FROM window_stats ORDER BY window");
+        const v = stressVerdict(this.scenario, rows);
+        if (v.stop) {
+          this.finish(v.reason, v.ceiling);
+          return;
+        }
+      }
     }
   }
 
-  private async explainMissedFacts(i: number, w: any): Promise<string[]> {
+  /** The indexer's list for window `i` (signature and when it found each), or null if
+   *  it doesn't answer (three tries: it may be restarting). */
+  private async indexerList(i: number): Promise<Map<string, number | null> | null> {
+    const file = path.join(homeDir(), "indexers.json");
+    const urls: string[] = process.env.TAO_INDEXERS ? process.env.TAO_INDEXERS.split(",") : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+    if (!urls.length) return null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch(`${urls[0].replace(/\/$/, "")}/facts?window=${i}`, { signal: AbortSignal.timeout(3000) });
+        return new Map(((await res.json()) as any[]).map((c) => [c.signature, c.found_at ?? null]));
+      } catch {
+        await sleep(2000);
+      }
+    }
+    return null;
+  }
+
+  /** Decision D: one row per window once its voting has closed. */
+  private async recordWindowStats(i: number, w: any, counted: number, confirmed: number, listed: Map<string, number | null> | null) {
+    const plan = this.store.all("SELECT planned, users FROM window_plan WHERE window = ?", i)[0];
+    const sent = Number(this.store.all("SELECT COALESCE(SUM(sent), 0) n FROM attempts WHERE window = ?", i)[0].n);
+    const late = Number(this.store.all("SELECT COUNT(*) n FROM sim_actions WHERE detail = ?", `too late for window ${i} - skipped`)[0].n);
+    // Indexer lag: from a transaction landing to the indexer listing it.
+    const lags: number[] = [];
+    if (listed) {
+      const txs = this.store.all(
+        `SELECT t.sig, t.at FROM txs t JOIN users u ON u.id = t.user
+         WHERE t.kind != 'bless' AND t.at IS NOT NULL AND u.blessed_slot IS NOT NULL AND t.slot > u.blessed_slot AND t.slot > ? AND t.slot < ?`,
+        w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber());
+      for (const t of txs) {
+        const found = listed.get(t.sig);
+        if (found != null) lags.push(Math.max(0, found - t.at));
+      }
+    }
+    lags.sort((x, y) => x - y);
+    const pct = (q: number) => (lags.length ? lags[Math.min(lags.length - 1, Math.floor(q * lags.length))] : null);
+    // How long before the reporting deadline the last fact was confirmed (about 0.4 s a slot).
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    const t = this.confirmTrack.get(i);
+    const margin = t ? (w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber() - t.slot) * 0.4 : null;
+    this.confirmTrack.delete(i);
+    // What the keepers spent (their signing keys' balances) since the previous row.
+    const keys = await listedKeepers(this.conn, this.p, this.a.keeperList);
+    const infos = keys.length ? await this.conn.getMultipleAccountsInfo(keys, "confirmed") : [];
+    const total = infos.reduce((sum, x) => sum + (x?.lamports ?? 0), 0);
+    const prev = this.store.get("keeperLamports");
+    this.store.set("keeperLamports", total);
+    const spent = prev === undefined ? null : Math.max(0, Number(prev) - total) / LAMPORTS_PER_SOL;
+    const m = this.machine.get(i) ?? { load1: null, memMb: null };
+    this.store.run("INSERT OR REPLACE INTO window_stats VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      i, plan?.users ?? null, plan?.planned ?? null, sent, late, counted, confirmed, pct(0.5), pct(0.95), lags.length ? lags[lags.length - 1] : null,
+      margin, spent, m.load1, m.memMb, Math.floor(Date.now() / 1000));
+  }
+
+  /** The machine's load (1-minute average) and memory in use, the most seen per window. */
+  private sampleMachine() {
+    const i = this.plannedWindow;
+    if (i < 0) return;
+    const cur = this.machine.get(i) ?? { load1: 0, memMb: 0 };
+    cur.load1 = Math.max(cur.load1 ?? 0, os.loadavg()[0]);
+    cur.memMb = Math.max(cur.memMb ?? 0, Math.round((os.totalmem() - os.freemem()) / 1e6));
+    this.machine.set(i, cur);
+  }
+
+  /** A stress run found its ceiling (or ran its length): stop the users, write the summary. */
+  private finish(reason: string, ceiling: number) {
+    this.store.set("finished", reason);
+    this.store.set("ceiling", ceiling);
+    this.due.length = 0;
+    const rows = this.store.all("SELECT * FROM window_stats ORDER BY window");
+    const summary = {
+      scenario: this.scenario.name, label: this.scenario.label, note: this.scenario.forecastNote, seed: this.seed, code: this.code,
+      stoppedBecause: reason, ceiling, settings: this.scenario.stress, windows: rows,
+    };
+    fs.writeFileSync(path.join(this.dir, "stress-summary.json"), JSON.stringify(summary, null, 2));
+    this.log(`STRESS RUN FINISHED: ${reason}. Busiest window with nothing missed: ${ceiling} transactions. Summary: ${path.join(this.dir, "stress-summary.json")}`);
+    for (const r of rows) {
+      this.log(`  window ${r.window}: ${r.users} users, ${r.counted} txs counted, ${r.confirmed} confirmed, indexer lag p50 ${r.lag_p50?.toFixed?.(0) ?? "-"} s / p95 ${r.lag_p95?.toFixed?.(0) ?? "-"} s, margin ${r.margin_secs?.toFixed?.(0) ?? "-"} s, keepers spent ${r.keeper_sol?.toFixed?.(4) ?? "-"} SOL, load ${r.load1?.toFixed?.(1) ?? "-"}`);
+    }
+    void this.alerts.send("sim-stress-done", "stress run finished", `${reason}. Busiest window with nothing missed: ${ceiling} transactions.`);
+  }
+
+  private async explainMissedFacts(i: number, w: any, listed: Map<string, number | null> | null): Promise<string[]> {
+    // Once a window settles, the chain closes its per-transaction records, so which one
+    // was missed can't be told any more (a look back after an update hits this).
+    if ("settled" in w.status) {
+      return ["which transaction can't be told: the chain closes the per-transaction records once a window settles"];
+    }
     const txs = this.store.all(
       `SELECT t.user, u.pubkey, t.sig, t.slot FROM txs t JOIN users u ON u.id = t.user
        WHERE t.kind != 'bless' AND u.blessed_slot IS NOT NULL AND t.slot > u.blessed_slot AND t.slot > ? AND t.slot < ?`,
       w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber());
-    let reported: Set<string> | null = null;
-    try {
-      const file = path.join(homeDir(), "indexers.json");
-      const urls: string[] = process.env.TAO_INDEXERS ? process.env.TAO_INDEXERS.split(",") : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
-      if (urls.length) {
-        const res = await fetch(`${urls[0].replace(/\/$/, "")}/facts?window=${i}`, { signal: AbortSignal.timeout(3000) });
-        reported = new Set(((await res.json()) as any[]).map((c) => c.signature));
-      }
-    } catch {
-      reported = null;
-    }
     const out: string[] = [];
     for (const t of txs) {
       const hash = createHash("sha256").update(Buffer.from(anchor.utils.bytes.bs58.decode(t.sig))).digest();
       const fact: any = await this.p.mining.account.miningFact.fetchNullable(this.a.fact(i, hash));
       if (fact?.consensusFinalized) continue;
-      const votes = fact ? `${fact.votes.length} vote(s), not confirmed` : "settled" in w.status ? "unknown (facts are closed once a window settles)" : "no votes";
-      const indexer = reported === null ? "unknown" : reported.has(t.sig) ? "reported" : "never reported";
+      const votes = fact ? `${fact.votes.length} vote(s), not confirmed` : "no votes";
+      const indexer = listed === null ? "unknown (the indexer didn't answer)" : listed.has(t.sig) ? "reported" : "never reported";
       const tx = await this.conn.getTransaction(t.sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
       const onChain = !tx ? "not retrievable" : `${tx.meta?.err ? "failed" : "succeeded"}, fee payer ${tx.transaction.message.staticAccountKeys[0].toBase58() === t.pubkey ? "the user" : "someone else"}`;
       this.store.run("INSERT INTO missed_facts VALUES (?,?,?,?,?,?,?,?)", i, t.user, t.sig, t.slot, indexer, votes, onChain, Math.floor(Date.now() / 1000));
-      out.push(`user ${t.user} ${t.sig.slice(0, 12)} (slot ${t.slot}): indexer ${indexer}, ${votes}, on chain ${onChain}`);
+      out.push(`not covered: user ${t.user} ${t.sig.slice(0, 12)} (slot ${t.slot}): indexer ${indexer}, ${votes}, on chain ${onChain}`);
     }
-    return out;
+    return out.length > 20 ? [...out.slice(0, 20), `and ${out.length - 20} more (all in missed_facts)`] : out;
   }
 
   private violation(rule: number, detail: string) {
@@ -725,6 +844,10 @@ export class Simulator {
     this.store.run("INSERT INTO violations VALUES (?,?,?)", Math.floor(Date.now() / 1000), rule, detail);
     this.log(`ALERT: user-level check ${rule} broken: ${detail}`);
     void this.alerts.send(`sim-rule-${rule}`, "simulation check failed", `check ${rule}: ${detail}`, "high");
+  }
+
+  private stressCeiling(): number {
+    return stressVerdict(this.scenario, this.store.all("SELECT window, counted, confirmed FROM window_stats ORDER BY window")).ceiling;
   }
 
   private writeStatus(now: number) {
@@ -740,6 +863,9 @@ export class Simulator {
       scenario: this.scenario.name, label: this.scenario.label, note: this.scenario.forecastNote, seed: this.seed,
       updatedAt: now, day: cfgDay, window: this.plannedWindow, users: this.users.length, byType, counts: this.counts,
       violations: this.violations, code: this.code,
+      violationsByRule: Object.fromEntries(this.store.all("SELECT rule, COUNT(*) n FROM violations GROUP BY rule").map((r: any) => [r.rule, r.n])),
+      lastWindow: this.store.all("SELECT * FROM window_stats ORDER BY window DESC LIMIT 1")[0] ?? null,
+      ...(this.scenario.stress ? { stress: { finished: this.store.get("finished") ?? null, ceilingSoFar: this.stressCeiling() } } : {}),
     };
     const f = path.join(this.dir, "status.json");
     fs.writeFileSync(f + ".tmp", JSON.stringify(status, null, 2));

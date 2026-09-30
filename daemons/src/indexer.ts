@@ -30,6 +30,8 @@ export interface CandidateFact {
   wallet: string;
   signature: string; // base58
   slot: number;
+  /** When this indexer found it (unix seconds). */
+  found_at?: number | null;
 }
 
 interface WindowSpan {
@@ -80,6 +82,9 @@ export class IndexerDaemon {
       signature TEXT PRIMARY KEY, window INTEGER NOT NULL, wallet TEXT NOT NULL, slot INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS candidates_window ON candidates(window);
       CREATE TABLE IF NOT EXISTS scanned (wallet TEXT PRIMARY KEY, last_signature TEXT NOT NULL);`);
+    // When each candidate was found (5f-ii-b: how quickly the indexer reports), added
+    // after the first runs - an existing database gets the column.
+    try { this.store.exec("ALTER TABLE candidates ADD COLUMN found_at REAL"); } catch { /* already there */ }
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
   }
@@ -96,7 +101,7 @@ export class IndexerDaemon {
   }
 
   candidates(window: number): CandidateFact[] {
-    return this.store.all("SELECT window, wallet, signature, slot FROM candidates WHERE window = ? ORDER BY slot", window);
+    return this.store.all("SELECT window, wallet, signature, slot, found_at FROM candidates WHERE window = ? ORDER BY slot", window);
   }
 
   private serve() {
@@ -246,7 +251,7 @@ export class IndexerDaemon {
         this.handled.set(c.signature, c.slot);
         continue;
       }
-      this.store.run("INSERT OR IGNORE INTO candidates (signature, window, wallet, slot) VALUES (?, ?, ?, ?)", c.signature, c.window, key, c.slot);
+      this.store.run("INSERT OR IGNORE INTO candidates (signature, window, wallet, slot, found_at) VALUES (?, ?, ?, ?, ?)", c.signature, c.window, key, c.slot, Date.now() / 1000);
       this.handled.set(c.signature, c.slot);
     }
     for (const x of r.ruledOut) this.handled.set(x.signature, x.slot);

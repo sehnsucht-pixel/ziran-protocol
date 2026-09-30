@@ -68,8 +68,15 @@ w=$(grep -ho '"windowsCheckedUpTo": [-0-9]*' $DATA/status/*.json 2>/dev/null | a
 # 5b. a simulation, if one is running (5f-ii)
 if [ -f $DATA/sim/status.json ] && systemctl list-units --plain --no-legend 'tao-sim@*' | grep -q running; then
   s=$DATA/sim/status.json
-  v=$(grep -o '"violations": [0-9]*' $s | awk '{print $2}')
-  echo "INFO  simulation '$(grep -o '"scenario": "[^"]*"' $s | cut -d'"' -f4)', seed $(grep -o '"seed": [0-9]*' $s | awk '{print $2}'): $(grep -o '"users": [0-9]*' $s | awk '{print $2}') users"
+  read -r scen seed users v misses finished < <(python3 -c "
+import json; s = json.load(open('$s')); r = s.get('violationsByRule', {})
+stress = s['scenario'].startswith('stress')
+# In a stress run, missed transactions (check 5) are what it measures, not a failure.
+other = sum(n for k, n in r.items() if not (stress and k == '5'))
+print(s['scenario'], s['seed'], s['users'], other, r.get('5', 0) if stress else '-', 'yes' if (s.get('stress') or {}).get('finished') else 'no')")
+  done_note=""; [ "$finished" = yes ] && done_note=" - finished, summary in $DATA/sim/stress-summary.json"
+  echo "INFO  simulation '$scen', seed $seed: $users users$done_note"
+  [ "$misses" != "-" ] && echo "INFO  stress run: windows with missed transactions so far: $misses (that's what it measures)"
   [ "${v:-0}" = 0 ] && pass "simulation's user-level checks: all clear" || fail "simulation's user-level checks found $v problem(s) - see the results view's alerts"
 fi
 

@@ -31,7 +31,14 @@ esac
 [ -z "$SEED" ] || [[ "$SEED" =~ ^[0-9]+$ ]] || { echo "--seed must be a whole number"; exit 1; }
 
 echo "== simulation '$SCENARIO' at $SPEED speed${SEED:+, seed $SEED}"
-echo "This wipes the current practice chain and its results."
+echo "This wipes the current practice chain; the previous simulation's records are kept."
+# Keep the previous run's records (small: its database, status and any stress summary)
+# before the fresh chain wipes them - 5f-ii-b.
+if [ -f $DATA/sim/sim.sqlite ]; then
+  prev=$(python3 -c "import json; print(json.load(open('$DATA/sim/status.json'))['scenario'])" 2>/dev/null || echo run)
+  keep=/var/lib/tao-runs/$(date +%Y-%m-%d-%H%M)-$prev
+  mkdir -p $keep && cp -a $DATA/sim/. $keep/ && echo "previous run's records kept in $keep"
+fi
 sed -i "s/^TAO_BUILD_FEATURES=.*/TAO_BUILD_FEATURES=$FEATURES/" $ENV
 bash $CODE/deploy/update.sh --no-restart
 bash $CODE/deploy/setup-chain.sh --yes

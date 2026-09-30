@@ -25,6 +25,13 @@ and bless as soon as it opens.
 - **grassroots** — the default: about 5 users on day one, growing roughly 2.3% a day
   (about doubling each month), with occasional "word got out" jumps and about 20%
   drifting away within a month; capped at 300.
+- **stress** — the stress test (5f-ii-b): 90 new users every window up to 720, filling
+  every blessing slot, each window's transactions per user 1.25x the previous window's, until
+  more than 1% of transactions go unconfirmed in 2 windows in a row (the ceiling) or 18
+  mining windows pass. Then it stops the users and writes `stress-summary.json`. A stress
+  test, not a forecast.
+- **stress-quick** — a small stress run on test timing, used by `daemons/scripts/e2e-stress.sh`
+  to check the mechanics (not a measure of capacity).
 - **quick** — a short functional check (all user types from the start, busy traders
   and voters) used by `daemons/scripts/e2e-sim.sh` on test timing. Not a forecast.
 
@@ -48,6 +55,15 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 the protocol's own rule (after the user's blessing, strictly inside the window's open
 slots), every reward a user received, every action, and any failed check.
 `$TAO_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
+
+## Per-window measurements
+
+Once each window's voting closes, the simulator writes a row to `window_stats`: users,
+planned, sent, too late, the users' transactions that count, the facts confirmed, how
+long the indexer took to report them (median, 95th percentile, most), how many seconds
+before the reporting deadline the last one was confirmed, what the keepers spent since
+the previous row (fees, plus fact deposits they get back once a window settles), and the
+machine's highest load and memory. `status.json` shows the latest row.
 
 ## Checks during every run (decision TTTTTTT, plus check 5)
 

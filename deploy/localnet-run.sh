@@ -26,4 +26,7 @@ export RUST_LOG="${RUST_LOG:-solana=warn}"
 # here), too little to look into a problem found hours later (5f-ii-a follow-up, C).
 # 45 million shreds keeps about 2 days at 10x: a slot holds about 100 shreds and about
 # 290 KB on disk here, so up to about 125 GB (dev, 2026-09-30: the tower has the room).
+# Note which settings this chain was started with, so update.sh can tell when a change
+# to this script needs a chain restart (5f-ii-b, F).
+mkdir -p "$LEDGER" && sha256sum "$0" | cut -c1-16 > "$LEDGER/started-with"
 exec solana-test-validator --ledger "$LEDGER" --limit-ledger-size "${TAO_LEDGER_SHREDS:-45000000}" --log "${ARGS[@]}"
