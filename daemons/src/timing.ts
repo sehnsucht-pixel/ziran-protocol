@@ -16,6 +16,15 @@ export interface Timing {
   pollMs: number;
   /** How long the indexer takes for one full pass over the blessed wallets (UUUUU). */
   indexerPassSecs: number;
+  /** Stall alarm (JJJJJJJJ): a window this far past its closing (or opening) time. */
+  stallCloseSecs: number;
+  /** Stall alarm: a closed window not settled this long after it closed (its reporting
+   *  deadline plus one window-length). */
+  settleAfterSecs: number;
+  /** Stall alarm: pairing waiting this long (one window-length; longer in test builds). */
+  pairingWaitSecs: number;
+  /** tao-treasury prices::OBS_INTERVAL_SECS: how often a pool's price is read (LLLLLLLL). */
+  priceObsSecs: number;
 }
 
 /** The 10x sim build's window length (5f-i): 3 hours / 10. */
@@ -23,14 +32,20 @@ export const SIM_WINDOW_SECS = 3 * 60 * 60 / 10;
 
 export function timingFor(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3 };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
     // reporting deadline, as the 20-minute pass fits inside 30 minutes in production.
-    return { heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, indexerPassSecs: 2 * 60 };
+    return {
+      heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, indexerPassSecs: 2 * 60,
+      stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10,
+    };
   }
-  return { heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, indexerPassSecs: 20 * 60 };
+  return {
+    heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, indexerPassSecs: 20 * 60,
+    stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60,
+  };
 }
 
 export const periodOf = (now: number, t: Timing) => Math.floor(now / t.heartbeatPeriodSecs);

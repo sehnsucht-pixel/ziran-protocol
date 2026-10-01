@@ -48,6 +48,7 @@ import { Alerter } from "./alerts";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
+import { stalls } from "./stall";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
@@ -96,6 +97,8 @@ export class KeeperDaemon {
   private watcher?: Watcher;
   /** The rules broken on the previous check (5d: two in a row before acting). */
   private prevRules = new Set<number>();
+  /** Stall alarm (JJJJJJJJ): since when pairing has been waiting, as this keeper saw it. */
+  private pairingWaitingSince: number | null = null;
   private lastAlertAt = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
 
@@ -256,6 +259,11 @@ export class KeeperDaemon {
       await this.watch(now);
     } catch (e: any) {
       this.log(`watcher check failed: ${errorCode(e)}`);
+    }
+    try {
+      await this.stallCheck(now);
+    } catch (e: any) {
+      this.log(`stall check failed: ${errorCode(e)}`);
     }
 
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
@@ -444,6 +452,41 @@ export class KeeperDaemon {
       this.store.set("pauseSignalledEpoch", cfg.pauseEpoch);
       this.log(`ALERT: signalled a PAUSE (${repeated.map((p) => `rule ${p.rule}`).join(", ")} broken on two checks in a row). It will not resume on its own.`);
       await this.alerts.send(`pause-${cfg.pauseEpoch}`, "PAUSE signalled", `signalled a pause: ${repeated.map((p) => `rule ${p.rule}`).join(", ")} broken on two checks in a row. The protocol pauses at 2/3 of keepers and never resumes on its own - a person must investigate, then signal resume.`, "urgent");
+    }
+  }
+
+  /**
+   * Stall alarm (JJJJJJJJ): alerts when the clock stops - a window overdue to close or
+   * open, a closed window not settling, or pairing waiting more than a window. Only
+   * reads the chain (free), so it still works when this keeper is out of SOL. Never
+   * signals a pause: a stall isn't a safety breach.
+   */
+  private async stallCheck(now: number) {
+    const a = this.a;
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+    const running = ("genesis" in cfg.phase || "eternalJourney" in cfg.phase) && cfg.woundDownAt.toNumber() === 0 && !cfg.paused;
+    if (!running) return;
+    const next = cfg.nextWindowIndex.toNumber();
+    if (next === 0) return; // Genesis countdown: no window yet
+    const newest: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(next - 1));
+    const settledCount = Number(cfg.windowsSettled);
+    let unsettled: { index: number; closedAt: number } | null = null;
+    if (settledCount < next) {
+      const w: any = settledCount === next - 1 ? newest : await this.p.mining.account.miningWindow.fetchNullable(a.window(settledCount));
+      if (w && !("open" in w.status) && !("settled" in w.status) && w.closedAt.toNumber() > 0) unsettled = { index: settledCount, closedAt: w.closedAt.toNumber() };
+    }
+    const t: any = await this.p.treasury.account.treasury.fetchNullable(a.treasury);
+    if (t && t.settlementsRecorded > t.settlementsPaired) this.pairingWaitingSince ??= now;
+    else this.pairingWaitingSince = null;
+    const found = stalls({
+      now, windowSecs: cfg.windowDurationSecs.toNumber(), windowOpen: !!cfg.windowOpen, newestIndex: next - 1,
+      closesAt: newest ? newest.closesAt.toNumber() : 0,
+      nextWindowEarliestAt: cfg.windowOpen ? 0 : cfg.nextWindowEarliestAt.toNumber(),
+      unsettled, pairingWaitingSince: this.pairingWaitingSince,
+    }, this.timing);
+    for (const x of found) {
+      this.log(`ALERT: stall: ${x.detail}`);
+      void this.alerts.send(x.key, "protocol stalled", x.detail, "high");
     }
   }
 

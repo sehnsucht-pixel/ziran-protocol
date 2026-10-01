@@ -149,6 +149,8 @@ export function pdas(p: Programs) {
     usdcQueueTao: t(s("usdc_queue_tao")),
     usdcQueueUsdc: t(s("usdc_queue_usdc")),
     opPool: (role: "keeper_pool" | "indexer_pool", mint: PublicKey) => t(s(role), mint.toBuffer()),
+    /** tao-treasury's price log for one pool (LLLLLLLL). */
+    priceLog: (pool: PublicKey) => t(s("price_log"), pool.toBuffer()),
     ammConfig: a(s("amm_config")),
     pool: (quote: PublicKey) => a(s("pool"), quote.toBuffer()),
     poolAcct: (seed: string, pool: PublicKey) => a(s(seed), pool.toBuffer()),

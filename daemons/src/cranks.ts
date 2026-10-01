@@ -112,6 +112,7 @@ export class Cranks {
       ["convert", 3, () => this.convert(c)],
       ["pair-usdc", 4, () => this.pairUsdc(c)],
       ["stake", 5, () => this.stake(c)],
+      ["observe", 7, () => this.observe(c)],
       ["payouts", 6, () => this.payouts(c)],
       ["governance", 8, () => this.governance(c)],
       ["eternal", 9, () => this.eternal(c)],
@@ -144,9 +145,37 @@ export class Cranks {
         usdcQueueSol: a.usdcQueueSol, usdcQueueTao: a.usdcQueueTao, waitingRoom: a.treasuryTao, ammConfig: a.ammConfig,
         solPool, taoVault: a.poolAcct("tao_vault", solPool), quoteVault: a.poolAcct("quote_vault", solPool),
         lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
+        solPriceLog: a.priceLog(solPool),
         ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
       }).rpc()
     );
+  }
+
+  /** LLLLLLLL: a price reading of each open pool, once per reading interval (the program
+   *  refuses one sooner, so it's skipped when the log's newest reading is that recent). */
+  private async observe(c: Ctx) {
+    const a = c.a;
+    const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
+    const epoch = Math.floor(c.now / c.timing.priceObsSecs);
+    let result: boolean | "benign" = "benign";
+    for (const quoteMint of [NATIVE_MINT, t.usdcMint as PublicKey]) {
+      const pool = a.pool(quoteMint);
+      const p: any = await c.p.amm.account.pool.fetchNullable(pool);
+      if (!p?.open) continue;
+      const log: any = await c.p.treasury.account.priceLog.fetchNullable(a.priceLog(pool));
+      if (log && log.count > 0) {
+        const newest = log.obs[(log.next + log.obs.length - 1) % log.obs.length];
+        if (c.now - Number(newest.at) < c.timing.priceObsSecs) continue;
+      }
+      const tag = quoteMint.equals(NATIVE_MINT) ? "sol" : "usdc";
+      const r = await this.chore(c, `observe:${tag}:${epoch}`, 7, () =>
+        c.p.treasury.methods.observePrice().accounts({
+          payer: c.me.publicKey, treasury: a.treasury, pool, priceLog: a.priceLog(pool), systemProgram: SystemProgram.programId,
+        }).rpc()
+      );
+      if (r === false) result = false;
+    }
+    return result;
   }
 
   private async fees(c: Ctx) {
@@ -210,7 +239,7 @@ export class Cranks {
         treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueUsdc: a.usdcQueueUsdc, usdcQueueTao: a.usdcQueueTao,
         ammConfig: a.ammConfig, usdcPool, pool: usdcPool, taoVault: a.poolAcct("tao_vault", usdcPool),
         quoteVault: a.poolAcct("quote_vault", usdcPool), lpMint: a.poolAcct("lp_mint", usdcPool),
-        protocolLp: a.poolAcct("protocol_lp", usdcPool), solPool: a.pool(NATIVE_MINT), pythSolUsd: PYTH_SOL_USD,
+        protocolLp: a.poolAcct("protocol_lp", usdcPool), usdcPriceLog: a.priceLog(usdcPool), solPool: a.pool(NATIVE_MINT), pythSolUsd: PYTH_SOL_USD,
         ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
       }).rpc()
     );

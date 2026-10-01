@@ -45,7 +45,7 @@ import { Alerter } from "../../daemons/src/alerts";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
-import { Arrivals, PlannedUser, WindowResult, attemptsInWindow, loadFactor, planUser, present, stressTarget, stressVerdict } from "./plan";
+import { Arrivals, PlannedUser, STALL_WINDOWS, WindowResult, attemptsInWindow, loadFactor, planUser, present, stalledFor, stressTarget, stressVerdict } from "./plan";
 import { Rng, randomSeed } from "./rng";
 import { Scenario, loadScenario } from "./scenario";
 
@@ -109,6 +109,9 @@ export class Simulator {
   private readonly closesAt = new Map<number, { closesAt: number; margin: number }>();
   private paidByUsers = { blessing: BigInt(0), acceleration: BigInt(0) };
   private readonly dir = path.join(homeDir(), "sim");
+  /** KKKKKKKK: how many windows had closed when last seen, and when that last changed. */
+  private closedSeen = -1;
+  private progressAt: number | null = null;
   private counts = { attemptsSent: 0, attemptsOk: 0, late: 0, blessings: 0, accelerations: 0, swaps: 0, liquidity: 0, votes: 0, proposals: 0, refused: 0 };
   private violations = 0;
   /** Per window still voting: its confirmed facts and the slot they last grew. */
@@ -235,6 +238,22 @@ export class Simulator {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     const next = cfg.nextWindowIndex.toNumber();
     const day = Math.floor(Math.max(0, next - 1) / WINDOWS_PER_DAY);
+
+    // KKKKKKKK: a stress run stops when the chain stops moving (no window closed for 3
+    // window-lengths), with what it measured until then.
+    if (this.scenario.stress && next > 0) {
+      const closed = cfg.windowOpen ? next - 1 : next;
+      if (closed !== this.closedSeen) {
+        this.closedSeen = closed;
+        this.progressAt = now;
+      }
+      const idle = stalledFor(this.progressAt, now, windowSecs);
+      if (idle !== null) {
+        const rows: WindowResult[] = this.store.all("SELECT window, counted, confirmed FROM window_stats ORDER BY window");
+        this.finish(`the chain stopped moving: no window has closed for ${Math.round(idle / 60)} minutes (more than ${STALL_WINDOWS} window-lengths) - keepers out of SOL or offline?`, stressVerdict(this.scenario, rows).ceiling);
+        return;
+      }
+    }
 
     // 1. Arrivals (QQQQQQQ).
     const target = this.scenario.stress ? stressTarget(this.scenario, cfg.windowOpen ? next - 1 : -1) : this.arrivals.targetBy(day);

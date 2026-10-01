@@ -116,6 +116,10 @@ It stops itself (an alert tells you) once the keepers or the indexer fall behind
   systemd stopped restarting it.
 - **high**: a keeper's watcher sees an **impossible state** (each keeper that sees it
   sends its own).
+- **high**: the **protocol stalled** — a window overdue to close or open, a closed window
+  not settling, or pairing waiting more than a window. Usually a keeper is out of SOL or
+  offline: check the keepers' balances (on the practice chain, refill them from the faucet).
+  Each keeper sends its own; a stall never pauses anything.
 - **normal**: a signing key is **low on SOL** for fees.
 - **high**: a simulation's user-level check failed (during simulations only).
 - **default**: a stress run finished; its summary is ready.

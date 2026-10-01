@@ -399,7 +399,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     const [U, T] = [await balance(queueUsdc), await balance(queueTao)];
     const pair = () => treasuryProgram.methods.pairUsdcLiquidity().accounts({
       treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")), usdcQueueUsdc: queueUsdc, usdcQueueTao: queueTao,
-      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), solPool, pythSolUsd: PYTH_SOL_USD,
+      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), usdcPriceLog: tpda(Buffer.from("price_log"), usdcPool.toBuffer()), solPool, pythSolUsd: PYTH_SOL_USD,
       ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
     }).rpc();
     const sp = await fetchPool(solPool);

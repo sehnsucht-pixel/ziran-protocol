@@ -186,5 +186,8 @@ mod sim_timing_values {
         assert_eq!(tao_indexer::HEARTBEAT_PERIOD_SECS, 3 * 3600 / 10);
         assert_eq!(PAYOUT_DAY_PERIODS, 8);
         assert_eq!(crate::eternal::BURN_FLOOR_UNITS, 10_000_000 * 1_000_000_000);
+        // LLLLLLLL: the pairing guard's price readings and lookback, production / 10.
+        assert_eq!(crate::prices::OBS_INTERVAL_SECS, 5 * 60 / 10);
+        assert_eq!(crate::prices::LOOKBACK_SECS, 30 * 60 / 10);
     }
 }

@@ -1382,6 +1382,145 @@
       "args": []
     },
     {
+      "name": "observe_price",
+      "docs": [
+        "Permissionless crank (LLLLLLLL, dev 2026-10-01): adds a reading of one of the",
+        "protocol's two pools to its price log, at most once per `OBS_INTERVAL_SECS`",
+        "(5 minutes in production). The pairing guard compares spot with the average since",
+        "the newest reading at least about 30 minutes old. Keepers crank it as a chore; the",
+        "first call for a pool creates its log (paid once by the caller, about 0.004 SOL)."
+      ],
+      "discriminator": [
+        147,
+        178,
+        4,
+        21,
+        14,
+        213,
+        81,
+        159
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "One of the protocol's two pools: TAO/SOL or TAO/USDC (seeds under tao-amm)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                159,
+                2,
+                226,
+                81,
+                124,
+                164,
+                108,
+                255,
+                113,
+                204,
+                144,
+                22,
+                243,
+                22,
+                245,
+                145,
+                182,
+                142,
+                75,
+                238,
+                17,
+                251,
+                110,
+                237,
+                144,
+                251,
+                171,
+                115,
+                203,
+                198,
+                204,
+                64
+              ]
+            }
+          }
+        },
+        {
+          "name": "price_log",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "open_claims",
       "docs": [
         "Terminal state, step 3 (permissionless): opens burn-to-claim once TAO minting",
@@ -1824,7 +1963,9 @@
         "pool's ratio, zapping the excess side.",
         "- 40% of each is queued for the TAO/USDC pool (converted in step 4c-i-b).",
         "- Refused while the pool's price is more than 5% off its time-weighted average",
-        "since the last pairing (anti-manipulation; try again later).",
+        "over about the last 30 minutes (anti-manipulation; try again later). Since",
+        "LLLLLLLL (2026-10-01) the average comes from the pool's price log; it was",
+        "\"since the last pairing\", which a steady trend could block for good.",
         "Several settlements since the last pairing are caught up in one go."
       ],
       "discriminator": [
@@ -2018,6 +2159,34 @@
           }
         },
         {
+          "name": "sol_price_log",
+          "docs": [
+            "yet (no readings taken), which the guard reads as empty."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sol_pool"
+              }
+            ]
+          }
+        },
+        {
           "name": "tao_vault",
           "writable": true
         },
@@ -2184,6 +2353,31 @@
                 64
               ]
             }
+          }
+        },
+        {
+          "name": "usdc_price_log",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_pool"
+              }
+            ]
           }
         },
         {
@@ -4140,6 +4334,19 @@
       ]
     },
     {
+      "name": "PriceLog",
+      "discriminator": [
+        93,
+        223,
+        109,
+        252,
+        68,
+        225,
+        23,
+        27
+      ]
+    },
+    {
       "name": "Treasury",
       "discriminator": [
         238,
@@ -4374,6 +4581,16 @@
       "code": 6035,
       "name": "WrongPayee",
       "msg": "Operator pay goes only to the operator's cold (withdraw) key"
+    },
+    {
+      "code": 6036,
+      "name": "TooSoon",
+      "msg": "A price reading was taken less than the minimum interval ago"
+    },
+    {
+      "code": 6037,
+      "name": "NotProtocolPool",
+      "msg": "Not one of the protocol's two pools"
     }
   ],
   "types": [
@@ -4467,6 +4684,22 @@
           {
             "name": "tao_supply",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Obs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "at",
+            "type": "i64"
+          },
+          {
+            "name": "cumulative",
+            "type": "u128"
           }
         ]
       }
@@ -4666,6 +4899,49 @@
           {
             "name": "last_update",
             "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceLog",
+      "docs": [
+        "One pool's recent price readings. PDA `[b\"price_log\", pool]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "obs",
+            "docs": [
+              "Readings, oldest overwritten first; `count` of them are valid."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Obs"
+                  }
+                },
+                16
+              ]
+            }
+          },
+          {
+            "name": "next",
+            "type": "u8"
+          },
+          {
+            "name": "count",
+            "type": "u8"
           },
           {
             "name": "bump",

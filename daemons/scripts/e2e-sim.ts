@@ -114,6 +114,16 @@ async function main() {
     console.table(rows);
     if (!rows.some((r) => r.participants > 0)) failures.push("no window had participants");
 
+    // Pairing keeps up (LLLLLLLL): the simulated traders push TAO/SOL's price around, and
+    // the old guard ("since the last pairing") could refuse pairing for good in a trend.
+    // Every settlement but the latest must be paired, and the keepers keep price readings.
+    const tr: any = await p.treasury.account.treasury.fetch(a.treasury);
+    const [recorded, paired] = [Number(tr.settlementsRecorded), Number(tr.settlementsPaired)];
+    if (paired < recorded - 1) failures.push(`pairing fell behind: ${paired} of ${recorded} settlements paired`);
+    const solLog: any = await p.treasury.account.priceLog.fetchNullable(a.priceLog(a.pool(NATIVE_MINT)));
+    if (!solLog || solLog.count < 2) failures.push(`the keepers kept ${solLog?.count ?? 0} TAO/SOL price readings (expected several)`);
+    log(`pairing: ${paired} of ${recorded} settlements paired; ${solLog?.count ?? 0} TAO/SOL price readings kept`);
+
     // The keepers saw nothing wrong; nothing paused.
     for (const n of keeperNames()) {
       const f = path.join(homeDir(), "status", `${n}.json`);

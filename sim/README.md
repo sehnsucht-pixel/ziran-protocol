@@ -28,7 +28,9 @@ and bless as soon as it opens.
 - **stress** — the stress test (5f-ii-b): 90 new users every window up to 720, filling
   every blessing slot, each window's transactions per user 1.25x the previous window's, until
   more than 1% of transactions go unconfirmed in 2 windows in a row (the ceiling) or 18
-  mining windows pass. Then it stops the users and writes `stress-summary.json`. A stress
+  mining windows pass - or the chain stops moving (no window closed for 3 window-lengths,
+  KKKKKKKK; on the tower's first stress run the keepers ran out of SOL and it waited forever).
+  Then it stops the users and writes `stress-summary.json` with the reason. A stress
   test, not a forecast.
 - **stress-quick** — a small stress run on test timing, used by `daemons/scripts/e2e-stress.sh`
   to check the mechanics (not a measure of capacity).

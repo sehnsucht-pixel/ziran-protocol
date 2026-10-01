@@ -42,6 +42,7 @@ pub mod pyth;
 pub mod stake;
 pub mod terminal;
 pub mod eternal;
+pub mod prices;
 
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
@@ -446,7 +447,9 @@ pub mod tao_treasury {
     ///   pool's ratio, zapping the excess side.
     /// - 40% of each is queued for the TAO/USDC pool (converted in step 4c-i-b).
     /// - Refused while the pool's price is more than 5% off its time-weighted average
-    ///   since the last pairing (anti-manipulation; try again later).
+    ///   over about the last 30 minutes (anti-manipulation; try again later). Since
+    ///   LLLLLLLL (2026-10-01) the average comes from the pool's price log; it was
+    ///   "since the last pairing", which a steady trend could block for good.
     /// Several settlements since the last pairing are caught up in one go.
     pub fn pair_liquidity(ctx: Context<PairLiquidity>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
@@ -459,8 +462,8 @@ pub mod tao_treasury {
         let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
         let pending_seeds: &[&[u8]] = &[PENDING_SOL_SEED, &[a.treasury.pending_sol_bump]];
 
-        // Manipulation guard: spot vs. the time-weighted average since last pairing.
-        price_guard(&a.sol_pool, a.treasury.observed_cumulative, a.treasury.observed_at, now)?;
+        // Manipulation guard: spot vs. the recent time-weighted average (LLLLLLLL).
+        recent_price_guard(&a.sol_pool, &a.sol_price_log.to_account_info(), now)?;
 
         // 1. Pending SOL: 60% into the pairing account, 40% into the USDC queue (both
         //    wrapped SOL). The pending account keeps its rent floor.
@@ -680,7 +683,7 @@ pub mod tao_treasury {
         } else {
             require!(a.treasury.conversions_done > a.treasury.conversions_paired, TreasuryError::NothingToPair);
             require!(usdc_in > 0 || tao_in > 0, TreasuryError::NothingToPair);
-            price_guard(&a.usdc_pool, a.treasury.usdc_observed_cumulative, a.treasury.usdc_observed_at, now)?;
+            recent_price_guard(&a.usdc_pool, &a.usdc_price_log.to_account_info(), now)?;
         }
 
         let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
@@ -713,6 +716,27 @@ pub mod tao_treasury {
         t.usdc_paired = t.usdc_paired.saturating_add(usdc_used);
         t.tao_paired_usdc = t.tao_paired_usdc.saturating_add(tao_used);
         msg!("Paired {} USDC units + {} TAO units into TAO/USDC", usdc_used, tao_used);
+        Ok(())
+    }
+
+    /// Permissionless crank (LLLLLLLL, dev 2026-10-01): adds a reading of one of the
+    /// protocol's two pools to its price log, at most once per `OBS_INTERVAL_SECS`
+    /// (5 minutes in production). The pairing guard compares spot with the average since
+    /// the newest reading at least about 30 minutes old. Keepers crank it as a chore; the
+    /// first call for a pool creates its log (paid once by the caller, about 0.004 SOL).
+    pub fn observe_price(ctx: Context<ObservePrice>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let pool = &ctx.accounts.pool;
+        let log = &mut ctx.accounts.price_log;
+        if log.pool == Pubkey::default() {
+            log.pool = pool.key();
+            log.bump = ctx.bumps.price_log;
+        }
+        if !pool.open {
+            return Ok(()); // nothing to read yet
+        }
+        let cum = prices::cumulative_now(pool, now).ok_or(TreasuryError::Overflow)?;
+        require!(log.record(now, cum), TreasuryError::TooSoon);
         Ok(())
     }
 
@@ -984,12 +1008,18 @@ fn role_pool_seed(role: u8) -> &'static [u8] {
 }
 
 /// Refuses a pairing while a pool's spot price is more than 5% off its time-weighted
-/// average since the treasury's last observation of it.
-fn price_guard(pool: &tao_amm::Pool, observed_cumulative: u128, observed_at: i64, now: i64) -> Result<()> {
-    if pool.open && observed_at > 0 && now > observed_at {
+/// average since the price log's reference reading - the newest one at least about 30
+/// minutes old (LLLLLLLL). With no usable reading yet (a pool only just opened, or no
+/// readings taken), there's nothing to compare with and the pairing goes ahead.
+fn recent_price_guard(pool: &tao_amm::Pool, log: &AccountInfo, now: i64) -> Result<()> {
+    if !pool.open {
+        return Ok(());
+    }
+    let log = prices::load(log, &crate::ID)?;
+    if let Some(o) = log.reference(now) {
         let spot = tao_amm::math::price_q64(pool.quote_reserve, pool.tao_reserve).ok_or(TreasuryError::Overflow)?;
-        let cum_now = pool.price_cumulative_q64.wrapping_add(spot.wrapping_mul((now - pool.last_update).max(0) as u128));
-        let twap = cum_now.wrapping_sub(observed_cumulative) / ((now - observed_at) as u128);
+        let cum_now = prices::cumulative_now(pool, now).ok_or(TreasuryError::Overflow)?;
+        let twap = cum_now.wrapping_sub(o.cumulative) / ((now - o.at) as u128);
         require!(within_deviation(spot, twap), TreasuryError::PriceDeviates);
     }
     Ok(())
@@ -1247,6 +1277,10 @@ pub struct PairLiquidity<'info> {
     /// The protocol's TAO/SOL pool (checked by seeds under tao-amm's ID).
     #[account(mut, seeds = [tao_amm::POOL_SEED, NATIVE_MINT.as_ref()], bump = sol_pool.bump, seeds::program = tao_amm::ID)]
     pub sol_pool: Box<Account<'info, tao_amm::Pool>>,
+    /// CHECK: the TAO/SOL pool's price log (LLLLLLLL), pinned by seeds; it may not exist
+    /// yet (no readings taken), which the guard reads as empty.
+    #[account(seeds = [prices::PRICE_LOG_SEED, sol_pool.key().as_ref()], bump)]
+    pub sol_price_log: UncheckedAccount<'info>,
     /// CHECK: validated by tao-amm (address = pool.tao_vault).
     #[account(mut)]
     pub tao_vault: UncheckedAccount<'info>,
@@ -1305,6 +1339,23 @@ pub struct FinishUsdcConversion<'info> {
 }
 
 #[derive(Accounts)]
+pub struct ObservePrice<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// One of the protocol's two pools: TAO/SOL or TAO/USDC (seeds under tao-amm).
+    #[account(
+        seeds = [tao_amm::POOL_SEED, pool.quote_mint.as_ref()], bump = pool.bump, seeds::program = tao_amm::ID,
+        constraint = pool.quote_mint == NATIVE_MINT || pool.quote_mint == treasury.usdc_mint @ TreasuryError::NotProtocolPool
+    )]
+    pub pool: Box<Account<'info, tao_amm::Pool>>,
+    #[account(init_if_needed, payer = payer, space = prices::PriceLog::SPACE, seeds = [prices::PRICE_LOG_SEED, pool.key().as_ref()], bump)]
+    pub price_log: Box<Account<'info, prices::PriceLog>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
 pub struct PairUsdcLiquidity<'info> {
     #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
     pub treasury: Box<Account<'info, Treasury>>,
@@ -1320,6 +1371,9 @@ pub struct PairUsdcLiquidity<'info> {
     /// The protocol's TAO/USDC pool (seeds under tao-amm, with the treasury's USDC mint).
     #[account(mut, seeds = [tao_amm::POOL_SEED, treasury.usdc_mint.as_ref()], bump = usdc_pool.bump, seeds::program = tao_amm::ID)]
     pub usdc_pool: Box<Account<'info, tao_amm::Pool>>,
+    /// CHECK: the TAO/USDC pool's price log (LLLLLLLL), pinned by seeds; may not exist yet.
+    #[account(seeds = [prices::PRICE_LOG_SEED, usdc_pool.key().as_ref()], bump)]
+    pub usdc_price_log: UncheckedAccount<'info>,
     /// The TAO/SOL pool, read for its time-weighted price when TAO/USDC opens.
     #[account(seeds = [tao_amm::POOL_SEED, NATIVE_MINT.as_ref()], bump = sol_pool.bump, seeds::program = tao_amm::ID)]
     pub sol_pool: Box<Account<'info, tao_amm::Pool>>,
@@ -1739,6 +1793,10 @@ pub enum TreasuryError {
     StakeGraceExpired,
     #[msg("Operator pay goes only to the operator's cold (withdraw) key")]
     WrongPayee,
+    #[msg("A price reading was taken less than the minimum interval ago")]
+    TooSoon,
+    #[msg("Not one of the protocol's two pools")]
+    NotProtocolPool,
 }
 
 #[cfg(test)]

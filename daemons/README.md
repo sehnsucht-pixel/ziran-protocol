@@ -65,7 +65,11 @@ It refreshes the list of blessed wallets from the chain and scans them in batche
 
 ## Treasury and AMM chores (5c-i, `src/cranks.ts`)
 
-After its window work each tick, a keeper also: pairs settlements into TAO/SOL, collects the protocol's fee share from each open pool, converts queued SOL to USDC (locally with stand-in USDC each keeper gets at setup), pairs USDC into TAO/USDC, refreshes stake requirements once a day and marks operators below them, and runs each day's payouts for keepers and indexers (open, roll call, pay to cold keys, close). A chore that keeps failing is retried with growing delays and never blocks window work.
+After its window work each tick, a keeper also: pairs settlements into TAO/SOL, collects the protocol's fee share from each open pool, converts queued SOL to USDC (locally with stand-in USDC each keeper gets at setup), pairs USDC into TAO/USDC, refreshes stake requirements once a day and marks operators below them, and runs each day's payouts for keepers and indexers (open, roll call, pay to cold keys, close). It also takes a price reading of each open pool every few minutes (5 in production, 30 seconds at 10x) for the pairing guard (LLLLLLLL: pairing is refused while a pool's price is more than 5% off its average over about the last 30 minutes; the first time a pool is read, its price log is created, about 0.004 SOL once). A chore that keeps failing is retried with growing delays and never blocks window work.
+
+## The stall alarm (JJJJJJJJ, `src/stall.ts`)
+
+Each keeper also watches for the clock stopping and sends a **high** phone alert ("protocol stalled") when: a window is more than an hour past its closing time, or the next window hasn't opened an hour after it may (6 minutes at 10x); a closed window hasn't settled its reporting deadline plus one window-length after closing (about 3½ hours; 21 minutes at 10x; 4 minutes in test builds); or pairing has waited more than a window. Reading the chain is free, so it works when every keeper is out of SOL. A stall never counts toward a pause. Each keeper sends its own alert (the 10-minute repeat rule applies per keeper). `scripts/e2e-stall.sh` replays the tower's stall: keepers drained, every keeper alerts, nobody pauses, a refill brings the clock back.
 
 ## Governance and Eternal Journey chores (5c-ii)
 

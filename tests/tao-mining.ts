@@ -337,6 +337,7 @@ describe("tao-mining", () => {
       waitingRoom: treasuryTao, ammConfig, solPool,
       taoVault: poolAcct("tao_vault", solPool), quoteVault: poolAcct("quote_vault", solPool),
       lpMint: poolAcct("lp_mint", solPool), protocolLp: poolAcct("protocol_lp", solPool),
+      solPriceLog: PublicKey.findProgramAddressSync([Buffer.from("price_log"), solPool.toBuffer()], treasuryProgram.programId)[0],
       ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
   const lamports = async (a: PublicKey) => BigInt(await conn.getBalance(a, "processed"));
@@ -686,14 +687,15 @@ describe("tao-mining", () => {
     // routing (step 4e-ii), and - only in the terminal state after a wind-down -
     // burn-to-claim and the sweep into the claim vaults (step 4d-ii-b).
     // The rest is setup, tao-mining's notices, the terminal state's other steps, and
-    // governance's setter for operator settings (step 4d-i-b; moves nothing).
+    // governance's setter for operator settings (step 4d-i-b; moves nothing), and the
+    // pairing guard's price readings (LLLLLLLL; moves nothing - the caller pays the log's rent).
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
     assert.deepEqual(ixs, [
       "begin_usdc_conversion", "burn_chapter", "burn_to_claim", "close_payout_day", "finish_usdc_conversion", "initialize",
       "initialize_burn_vault", "initialize_operator_pools",
-      "initialize_pairing_accounts", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
+      "initialize_pairing_accounts", "observe_price", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
       "record_chapter_end", "record_eternal_journey", "record_settlement", "record_wind_down", "refresh_stake_requirements",
       "roll_call", "route_eternal_tao", "set_governed_param", "sweep", "withdraw_protocol_lp",
     ]);

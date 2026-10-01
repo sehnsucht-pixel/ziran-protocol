@@ -104,6 +104,18 @@ export function stressVerdict(s: Scenario, rows: WindowResult[]): StressVerdict 
   return { stop: false, reason: "", ceiling };
 }
 
+/** Stress runs stop when the chain stops moving (decision KKKKKKKK, dev 2026-10-01): no
+ *  window has closed for 3 window-lengths. (On the tower's stress run the keepers ran out
+ *  of SOL, no window closed for nine hours, and the run never judged another window - so
+ *  it never stopped or wrote its summary.) `lastProgressAt` is when the number of closed
+ *  windows last changed. */
+export const STALL_WINDOWS = 3;
+export function stalledFor(lastProgressAt: number | null, now: number, windowSecs: number): number | null {
+  if (lastProgressAt === null) return null;
+  const idle = now - lastProgressAt;
+  return idle > STALL_WINDOWS * windowSecs ? idle : null;
+}
+
 /** How many transactions a blessed user sends in a window (0 = sits it out). `load`
  *  scales the counts in stress runs (fixed "hoping to lose" counts stay fixed). */
 export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window: number, day: number, load = 1): number {
