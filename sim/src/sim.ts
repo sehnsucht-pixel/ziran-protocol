@@ -155,7 +155,10 @@ export class Simulator {
       -- came to the deadline, what the keepers spent, and how busy the machine was.
       CREATE TABLE IF NOT EXISTS window_stats (window INTEGER PRIMARY KEY, users INTEGER, planned INTEGER, sent INTEGER,
         late INTEGER, counted INTEGER, confirmed INTEGER, lag_p50 REAL, lag_p95 REAL, lag_max REAL, margin_secs REAL,
-        keeper_sol REAL, load1 REAL, mem_mb INTEGER, at INTEGER);`);
+        keeper_sol REAL, load1 REAL, mem_mb INTEGER, at INTEGER);
+      -- Every swap a user made (decision HHHHHHHH): which way, the SOL and TAO that moved
+      -- (base units, from the swap transaction's own token balance changes), and the window.
+      CREATE TABLE IF NOT EXISTS trades (at INTEGER, user INTEGER, window INTEGER, sell INTEGER, sol TEXT, tao TEXT, sig TEXT);`);
     // Columns added after a run started (the store keeps its tables across updates).
     try { this.store.exec("ALTER TABLE txs ADD COLUMN at REAL"); } catch { /* already there */ }
     // Resume a run (same seed, same users), or start one.
@@ -289,7 +292,13 @@ export class Simulator {
       this.inFlight++;
       const fid = this.flightId++;
       this.flights.set(fid, now);
-      this.act(d, u, cfg, now).finally(() => {
+      this.act(d, u, cfg, now).finally(async () => {
+        // A swap or a liquidity add moves the user's own TAO. Re-read it before the user is
+        // free again - also when the action failed partway (a whale's buy can land and its
+        // deposit fail) - so the reward tracker never takes the user's own TAO for a reward.
+        if (d.kind === "swap" || d.kind === "bigswap" || d.kind === "liquidity") {
+          try { u.tao = await this.taoOf(u); } catch { /* the next action re-reads it */ }
+        }
         u.busy = false;
         this.inFlight--;
         this.flights.delete(fid);
@@ -462,7 +471,7 @@ export class Simulator {
             record(false, "not enough SOL to buy - waits for a top-up");
             return;
           }
-          await this.landed(u, "swap", await this.swap(u, sell ? tao / BigInt(2) : BigInt(buy), sell));
+          await this.tradedSwap(u, sell ? tao / BigInt(2) : BigInt(buy), sell, d.window, now);
           u.tao = await this.taoOf(u);
           this.counts.swaps++;
           record(true, sell ? `sold ${tao / BigInt(2)} TAO units` : `bought with ${(buy / LAMPORTS_PER_SOL).toFixed(3)} SOL`);
@@ -535,6 +544,49 @@ export class Simulator {
     return info && info.data.length >= 72 ? info.data.readBigUInt64LE(64) : BigInt(0);
   }
 
+  /** A swap, recorded with what actually moved: a buy's SOL in and TAO received, a sell's
+   *  TAO in and SOL received (sells leave their SOL wrapped in the user's account). Read from
+   *  the swap transaction's own token balance changes, so nothing else landing at the same
+   *  time (a reward payout, another action) can blur it. */
+  private async tradedSwap(u: User, amount: bigint, sell: boolean, window: number, now: number): Promise<string> {
+    const sig = await this.swap(u, amount, sell);
+    await this.landed(u, "swap", sig);
+    const moved = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), this.wsolOf(u)]);
+    if (!moved) {
+      // The swap landed but its record couldn't be read in time: keep it, amounts unknown.
+      this.log(`swap ${sig} by user ${u.id}: couldn't read its amounts - recorded without them`);
+      this.store.run("INSERT INTO trades VALUES (?,?,?,?,?,?,?)", now, u.id, window, sell ? 1 : 0, null, null, sig);
+      return sig;
+    }
+    const [taoDelta, wsolDelta] = moved;
+    const taoMoved = sell ? -taoDelta : taoDelta;
+    const solMoved = sell ? wsolDelta : amount;
+    this.store.run("INSERT INTO trades VALUES (?,?,?,?,?,?,?)", now, u.id, window, sell ? 1 : 0, solMoved.toString(), taoMoved.toString(), sig);
+    return sig;
+  }
+
+  /** How much each token account's balance changed in one transaction (post - pre), or
+   *  null if the transaction's record can't be read within about 30 seconds. Never throws:
+   *  measuring must not break the action it measures. */
+  private async tokenChanges(sig: string, accounts: PublicKey[]): Promise<bigint[] | null> {
+    let tx: any = null;
+    for (let k = 0; k < 60 && !tx?.meta; k++) {
+      try {
+        tx = await this.conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      } catch {
+        tx = null;
+      }
+      if (!tx?.meta) await sleep(500);
+    }
+    if (!tx?.meta) return null;
+    const keys = tx.transaction.message.getAccountKeys().staticAccountKeys.map((k: PublicKey) => k.toBase58());
+    const bal = (list: any[], i: number) => BigInt(list.find((b: any) => b.accountIndex === i)?.uiTokenAmount.amount ?? "0");
+    return accounts.map((acc) => {
+      const i = keys.indexOf(acc.toBase58());
+      return i < 0 ? BigInt(0) : bal(tx.meta.postTokenBalances ?? [], i) - bal(tx.meta.preTokenBalances ?? [], i);
+    });
+  }
+
   /** Swaps on TAO/SOL: `amount` of TAO (sell) or lamports (buy, wrapped first). */
   private async swap(u: User, amount: bigint, sell: boolean): Promise<string> {
     const pool = this.a.pool(NATIVE_MINT);
@@ -556,7 +608,7 @@ export class Simulator {
   /** A whale joins the TAO/SOL pool as an outside LP (buys half its TAO first). */
   private async addLiquidity(u: User) {
     const half = BigInt(Math.floor((this.scenario.types[u.type].liquiditySol! / 2) * LAMPORTS_PER_SOL));
-    await this.landed(u, "swap", await this.swap(u, half, false));
+    await this.tradedSwap(u, half, false, Math.max(0, this.plannedWindow), Math.floor(Date.now() / 1000));
     const pool = this.a.pool(NATIVE_MINT);
     const pl: any = await this.p.amm.account.pool.fetch(pool);
     const tao = await this.taoOf(u);
@@ -850,6 +902,20 @@ export class Simulator {
     return stressVerdict(this.scenario, this.store.all("SELECT window, counted, confirmed FROM window_stats ORDER BY window")).ceiling;
   }
 
+  /** Swaps by user type (HHHHHHHH): counts, and SOL and TAO each way, in whole units. */
+  private tradesByType() {
+    const out: Record<string, { swaps: number; buys: number; sells: number; solSpent: number; taoBought: number; taoSold: number; solReceived: number }> = {};
+    for (const r of this.store.all("SELECT u.type type, t.sell sell, t.sol sol, t.tao tao FROM trades t JOIN users u ON u.id = t.user") as any[]) {
+      const b = (out[r.type] ??= { swaps: 0, buys: 0, sells: 0, solSpent: 0, taoBought: 0, taoSold: 0, solReceived: 0 });
+      b.swaps++;
+      if (r.sol === null || r.tao === null) continue; // amounts unknown (see tradedSwap)
+      const sol = Number(BigInt(r.sol)) / LAMPORTS_PER_SOL;
+      const tao = Number(BigInt(r.tao)) / 1e9;
+      if (r.sell) { b.sells++; b.taoSold += tao; b.solReceived += sol; } else { b.buys++; b.solSpent += sol; b.taoBought += tao; }
+    }
+    return out;
+  }
+
   private writeStatus(now: number) {
     const byType: Record<string, { arrived: number; present: number; blessed: number }> = {};
     const cfgDay = Math.floor(Math.max(0, this.plannedWindow) / WINDOWS_PER_DAY);
@@ -865,6 +931,7 @@ export class Simulator {
       violations: this.violations, code: this.code,
       violationsByRule: Object.fromEntries(this.store.all("SELECT rule, COUNT(*) n FROM violations GROUP BY rule").map((r: any) => [r.rule, r.n])),
       lastWindow: this.store.all("SELECT * FROM window_stats ORDER BY window DESC LIMIT 1")[0] ?? null,
+      trades: this.tradesByType(),
       ...(this.scenario.stress ? { stress: { finished: this.store.get("finished") ?? null, ceilingSoFar: this.stressCeiling() } } : {}),
     };
     const f = path.join(this.dir, "status.json");

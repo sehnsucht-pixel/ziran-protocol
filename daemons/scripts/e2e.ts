@@ -114,12 +114,17 @@ async function main() {
   ), [trader], { commitment: "confirmed" });
   const solPool = a.pool(NATIVE_MINT);
   let swaps = 0;
-  const swap = (amountIn: bigint, taoIn: boolean) =>
-    p.amm.methods.swap(new anchor.BN(amountIn.toString()), new anchor.BN(0), taoIn).accounts({
+  // What the trader actually put in (FFFFFFFF/GGGGGGGG: the results view's volume must match).
+  const traded = { solIn: BigInt(0), taoIn: BigInt(0), buys: [] as bigint[], sells: [] as bigint[] };
+  const swap = async (amountIn: bigint, taoIn: boolean) => {
+    const sig = await p.amm.methods.swap(new anchor.BN(amountIn.toString()), new anchor.BN(0), taoIn).accounts({
       user: trader.publicKey, config: a.ammConfig, pool: solPool, taoVault: a.poolAcct("tao_vault", solPool),
       quoteVault: a.poolAcct("quote_vault", solPool), lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
       userSource: taoIn ? traderTao : traderSol, userDestination: taoIn ? traderSol : traderTao, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([trader]).rpc();
+    if (taoIn) { traded.taoIn += amountIn; traded.sells.push(amountIn); } else { traded.solIn += amountIn; traded.buys.push(amountIn); }
+    return sig;
+  };
   const tokenBal = async (acct: PublicKey) =>
     (await conn.getAccountInfo(acct)) ? BigInt((await conn.getTokenAccountBalance(acct)).value.amount) : BigInt(0);
 
@@ -447,6 +452,32 @@ async function main() {
           if (row.participants !== w.participants || row.hash_winners !== w.hashWinners) failures.push(`results view: window ${i} participants/winners differ from the chain`);
         }
         if (hist.snapshots.length < 2) failures.push("results view: fewer than 2 history snapshots");
+        // Trading (FFFFFFFF/GGGGGGGG): the volume worked out from the pools' fee totals must
+        // match what the trader put in. Allowed difference: the fee's rounding up (under
+        // 10,000 / 30 = 334 base units a swap) and, if the trader happens to trade in the
+        // snapshot step where governance moves the fee to 0.35%, that step's error (at most
+        // 5/35 of its trades; the two largest trades of each kind bound it). In practice the
+        // fee usually changes before TAO/SOL opens, so this checks the steady-fee path end to
+        // end; tests/dashboard-trading.ts covers the arithmetic across a fee change.
+        await sleep(12_000); // one more snapshot after the last trade
+        const tr = (await api("/api/history")).trading;
+        const top2 = (xs: bigint[]) => xs.slice().sort((x, y) => (x > y ? -1 : x < y ? 1 : 0)).slice(0, 2).reduce((x, y) => x + y, BigInt(0));
+        const near = (label: string, got: bigint, want: bigint, big: bigint[]) => {
+          const allowed = BigInt(334 * (traded.buys.length + traded.sells.length)) + (top2(big) * BigInt(5)) / BigInt(35);
+          const diff = got > want ? got - want : want - got;
+          if (diff > allowed) failures.push(`results view: ${label} ${got}, the trader put in ${want} (off by ${diff}, allowed ${allowed})`);
+          return diff;
+        };
+        const dBuy = near("TAO/SOL volume bought with SOL", BigInt(tr.totals.solPoolQuoteIn), traded.solIn, traded.buys);
+        const dSell = near("TAO/SOL volume sold as TAO", BigInt(tr.totals.solPoolTaoIn), traded.taoIn, traded.sells);
+        if (traded.buys.length === 0) failures.push("results view: no trades to check the volume against");
+        if (BigInt(tr.totals.usdcPoolQuoteIn) !== BigInt(0) || BigInt(tr.totals.usdcPoolTaoIn) !== BigInt(0)) failures.push("results view: TAO/USDC volume where nobody traded");
+        const perWindowSol = tr.windows.reduce((x: number, w: any) => x + w.solIn, 0);
+        if (perWindowSol > Number(tr.totals.solPoolQuoteIn) / 1e9 + 1e-6) failures.push(`results view: windows' volume ${perWindowSol} SOL exceeds the total`);
+        if (!tr.windows.some((w: any) => w.solIn > 0)) failures.push("results view: no window shows trading volume");
+        const sp: any = st.pools.find((x: any) => x.name === "TAO/SOL");
+        if (!(sp.priceUsd > 0) || !(st.solUsd > 0)) failures.push(`results view: no dollar price (TAO/SOL ${sp.priceUsd}, SOL ${st.solUsd})`);
+        log(`results view's trading volume matches the trader: ${traded.buys.length} buys (${Number(traded.solIn) / 1e9} SOL, off by ${dBuy} lamports), ${traded.sells.length} sells (off by ${dSell} TAO units); SOL $${st.solUsd}, TAO $${sp.priceUsd?.toPrecision(4)}`);
         if (!Array.isArray(al) || al.length !== 0) failures.push(`results view: expected no alerts, got ${JSON.stringify(al).slice(0, 200)}`);
         const post = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/state`, { method: "POST" });
         if (post.status !== 405) failures.push(`results view accepted a POST (HTTP ${post.status}) - it must be read-only`);

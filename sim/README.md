@@ -54,6 +54,8 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 (with the slot it landed in), each closed window's transactions per user counted by
 the protocol's own rule (after the user's blessing, strictly inside the window's open
 slots), every reward a user received, every action, and any failed check.
+Every swap is also recorded in `trades` (user, window, buy or sell, the SOL and TAO that moved, read from the swap transaction's own token balance changes), and `status.json` sums them by user type (`trades`: swaps, buys, sells, SOL spent, TAO bought, TAO sold, SOL received), which the results view shows (decision HHHHHHHH). Only traders and whales swap today, and only on TAO/SOL; the arbitrage trader (IIIIIIII) comes with decision G.
+
 `$TAO_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
 
 ## Per-window measurements

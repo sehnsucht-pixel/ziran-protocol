@@ -19,7 +19,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
-import { chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
+import { NATIVE_MINT, chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { daemonLogProblems, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
@@ -29,6 +29,8 @@ const WINDOWS = 8;
 const TIMEOUT_MS = 25 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-sim] ${s}`);
+
+const FEE_START = 30; // tao-amm's DEFAULT_FEE_BPS
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
@@ -70,6 +72,31 @@ async function main() {
     }
     if (st.violations !== 0) failures.push(`the simulator's user-level checks found ${st.violations} problem(s): ${JSON.stringify(q("SELECT rule, detail FROM violations"))}`);
     if (c.late > c.attemptsSent * 0.05) failures.push(`${c.late} attempts were too late for their window (over 5%)`);
+
+    // Trades by type (HHHHHHHH): every swap that landed is recorded with what moved, and the
+    // summary by type adds up. Only the simulated users trade on this chain, so when the fee
+    // didn't change during the run, the fees their recorded trades imply must equal the
+    // TAO/SOL pool's fee totals on-chain, to the base unit.
+    const trades = q("SELECT t.*, u.type type FROM trades t JOIN users u ON u.id = t.user");
+    const swapTxs = q("SELECT COUNT(*) n FROM txs WHERE kind = 'swap'")[0].n;
+    if (trades.length !== swapTxs) failures.push(`${swapTxs} swaps landed but ${trades.length} were recorded as trades`);
+    const unknown = trades.filter((t) => t.sol === null || t.tao === null).length;
+    if (unknown > 0) failures.push(`${unknown} trade(s) were recorded without their amounts (the swap's record couldn't be read in time)`);
+    if (trades.some((t) => t.sol !== null && t.tao !== null && (!(BigInt(t.sol) > BigInt(0)) || !(BigInt(t.tao) > BigInt(0))))) failures.push("a trade was recorded with nothing moving");
+    const byTypeSwaps = Object.values(st.trades ?? {}).reduce((x: number, b: any) => x + b.swaps, 0);
+    if (byTypeSwaps !== trades.length) failures.push(`status.json lists ${byTypeSwaps} swaps by type, the database ${trades.length}`);
+    const pool: any = await p.amm.account.pool.fetch(a.pool(NATIVE_MINT));
+    const feeEnd = (await p.amm.account.ammConfig.fetch(a.ammConfig)).feeBps as number;
+    if (feeEnd === FEE_START) {
+      const feeOf = (x: bigint) => (x * BigInt(feeEnd) + BigInt(9_999)) / BigInt(10_000); // rounded up, as the AMM does
+      const quoteFees = trades.filter((t) => !t.sell && t.sol !== null).reduce((x, t) => x + feeOf(BigInt(t.sol)), BigInt(0));
+      const taoFees = trades.filter((t) => t.sell && t.tao !== null).reduce((x, t) => x + feeOf(BigInt(t.tao)), BigInt(0));
+      if (quoteFees !== BigInt(pool.quoteFeesTotal.toString()) || taoFees !== BigInt(pool.taoFeesTotal.toString()))
+        failures.push(`the recorded trades imply fees ${quoteFees} lamports + ${taoFees} TAO units; the pool charged ${pool.quoteFeesTotal} + ${pool.taoFeesTotal}`);
+      else log(`trades: ${trades.length} recorded (${JSON.stringify(st.trades)}); their fees match the pool's on-chain totals exactly`);
+    } else {
+      log(`trades: ${trades.length} recorded; the fee changed during the run (${FEE_START} -> ${feeEnd} bps), so the exact fee match is skipped (the main check covers a fee change)`);
+    }
 
     // Window by window: the users paid are exactly the participants; facts cover the attempts.
     const rows: any[] = [];

@@ -7,7 +7,8 @@
 //                       pools, treasury, keepers, indexers, proposals, watchers
 //   GET /api/history  - every settled window (one row each) and snapshots over time,
 //                       for the charts (KKKKKKK: kept in its own SQLite file, so the
-//                       charts cover the whole run)
+//                       charts cover the whole run), and trading volume per window
+//                       (FFFFFFFF/GGGGGGGG: from the pools' own fee totals)
 //   GET /api/alerts   - the latest alerts the daemons sent (newest first)
 //
 //   daemons/src/dashboard.ts [--port 8780] [--host 0.0.0.0]
@@ -20,6 +21,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
+import { PYTH_SOL_USD } from "./cranks";
 import { Store } from "./store";
 import { SIM_WINDOW_SECS, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
@@ -48,6 +50,53 @@ export function uptimePercent(bits: bigint, lastPeriod: number, registeredPeriod
   return Math.floor((present * 10_000) / window) / 100;
 }
 
+/** Trading volume from the pools' fee totals (decision GGGGGGGG). Every swap pays
+ *  fee = ceil(amount in x fee rate), in the token it pays in, and the pool keeps the running
+ *  total by token; so between two snapshots, volume in = fee growth / fee rate. Each step
+ *  uses the fee rate of the later snapshot (a governance change mid-step reads slightly off),
+ *  and the rounding up adds at most 1/fee-rate base units per swap (334 at 0.30%). Volumes
+ *  are base units; a window's volume is the growth between the snapshot taken as it closed
+ *  and the one as the window before it closed. */
+export function tradingFrom(snapshots: any[], windows: any[]) {
+  const keys = ["sol_fees_q", "sol_fees_t", "usdc_fees_q", "usdc_fees_t"] as const;
+  const cum: { at: number; v: bigint[]; row: any }[] = [];
+  let prev: any = null;
+  let v = [BigInt(0), BigInt(0), BigInt(0), BigInt(0)];
+  for (const r of snapshots) {
+    if (r.fee_bps === null || r.fee_bps === undefined || r.sol_fees_q === null || r.sol_fees_q === undefined) continue; // older rows
+    const bps = BigInt(r.fee_bps);
+    v = v.map((x, k) => x + ((BigInt(r[keys[k]]) - (prev ? BigInt(prev[keys[k]]) : BigInt(0))) * BigInt(10_000)) / bps);
+    cum.push({ at: r.at, v, row: r });
+    prev = r;
+  }
+  const at = (t: number) => {
+    let best: (typeof cum)[number] | null = null;
+    for (const c of cum) if (c.at <= t) best = c; else break;
+    return best;
+  };
+  const units = (x: bigint, d: number) => Number(x) / 10 ** d;
+  const perWindow = [];
+  let before = [BigInt(0), BigInt(0), BigInt(0), BigInt(0)];
+  for (const w of windows) {
+    if (!w.closed_at) continue;
+    const c = at(w.closed_at);
+    if (!c) continue;
+    const d = c.v.map((x, k) => x - before[k]);
+    before = c.v;
+    const solUsd = c.row.sol_usd ?? null;
+    const usd = solUsd === null ? null
+      : units(d[0], 9) * solUsd + units(d[1], 9) * (c.row.sol_price ?? 0) * solUsd + units(d[2], 6) + units(d[3], 9) * (c.row.usdc_price ?? 0);
+    perWindow.push({ idx: w.idx, solIn: units(d[0], 9), solPoolTaoIn: units(d[1], 9), usdcIn: units(d[2], 6), usdcPoolTaoIn: units(d[3], 9), usd });
+  }
+  const last = cum.length ? cum[cum.length - 1].v : [BigInt(0), BigInt(0), BigInt(0), BigInt(0)];
+  return {
+    // Totals in base units (exact text): TAO/SOL buys (SOL in) and sells (TAO in), TAO/USDC the same.
+    totals: { solPoolQuoteIn: last[0].toString(), solPoolTaoIn: last[1].toString(), usdcPoolQuoteIn: last[2].toString(), usdcPoolTaoIn: last[3].toString() },
+    since: cum.length ? cum[0].at : null,
+    windows: perWindow,
+  };
+}
+
 export class Dashboard {
   private readonly conn: Connection;
   private readonly p: any;
@@ -72,6 +121,12 @@ export class Dashboard {
       CREATE TABLE IF NOT EXISTS snapshots (
         at INTEGER PRIMARY KEY, supply TEXT, minted TEXT, burned TEXT, sol_price REAL, usdc_price REAL,
         pending_sol TEXT, blessed INTEGER, windows_settled INTEGER);`);
+    // Trading (FFFFFFFF/GGGGGGGG): each snapshot also keeps both pools' fee totals (base
+    // units, per token), the fee rate then, and SOL's dollar price. Added after the first
+    // runs, so older snapshots have them empty (the store keeps its tables across updates).
+    for (const col of ["sol_fees_q TEXT", "sol_fees_t TEXT", "usdc_fees_q TEXT", "usdc_fees_t TEXT", "fee_bps INTEGER", "sol_usd REAL"]) {
+      try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
+    }
   }
 
   log(msg: string) {
@@ -96,6 +151,17 @@ export class Dashboard {
       }
     }
     return this.names.get(k.toBase58()) ?? short(k);
+  }
+
+  /** SOL's dollar price from the Pyth account the treasury uses (display only; null if it
+   *  can't be read). PriceUpdateV2: a fully verified message starts at byte 41; the price
+   *  is 32 bytes in, the exponent 48 bytes in. */
+  private async solUsd(): Promise<number | null> {
+    const d = (await this.conn.getAccountInfo(PYTH_SOL_USD, "confirmed"))?.data;
+    if (!d || d.length < 93 || d[40] !== 1) return null;
+    const price = Number(d.readBigInt64LE(73));
+    const expo = d.readInt32LE(89);
+    return price > 0 && expo <= 0 && expo >= -18 ? price * 10 ** expo : null;
   }
 
   private async tokenAmount(account: PublicKey): Promise<bigint> {
@@ -143,6 +209,8 @@ export class Dashboard {
       : { chapters: "0", protocol: "0", claims: "0" };
 
     // Pools.
+    const solUsd = await this.solUsd();
+    const feeBps = n(ammCfg?.feeBps);
     const pools: any[] = [];
     for (const [name, quote, quoteDecimals] of [["TAO/SOL", NATIVE_MINT, 9], ["TAO/USDC", tr?.usdcMint, 6]] as const) {
       if (!quote) continue;
@@ -150,10 +218,16 @@ export class Dashboard {
       if (!pool) continue;
       const taoR = n(pool.taoReserve) / 1e9;
       const quoteR = n(pool.quoteReserve) / 10 ** quoteDecimals;
+      const price = pool.open && taoR > 0 ? quoteR / taoR : null;
       pools.push({
         name, open: !!pool.open, taoReserve: s(pool.taoReserve), quoteReserve: s(pool.quoteReserve), quoteDecimals,
-        price: pool.open && taoR > 0 ? quoteR / taoR : null, lpSupply: s(pool.lpSupply),
+        price, lpSupply: s(pool.lpSupply),
+        // TAO's dollar price in this pool (TAO/SOL through SOL's Pyth price).
+        priceUsd: price === null ? null : name === "TAO/SOL" ? (solUsd === null ? null : price * solUsd) : price,
+        // Every swap fee ever charged, by the token paid in: quote = buys, TAO = sells.
         feesQuote: s(pool.quoteFeesTotal), feesTao: s(pool.taoFeesTotal),
+        // The protocol's operations share (decision AA), in the quote token: paid out + still owed.
+        opsQuote: (BigInt(s(pool.opsSettledQuote)) + BigInt(s(pool.opsOwedQuote))).toString(),
       });
     }
 
@@ -230,11 +304,27 @@ export class Dashboard {
       },
       current,
       supply: { supply: s(supply), minted: s(cfg.taoMinted), cap: "100000000000000000", burns },
-      pools, treasury,
+      pools, treasury, feeBps, solUsd,
       keepers: keepers.sort(byName), indexers: indexers.sort(byName),
       proposals,
+      sim: this.simStatus(),
     };
   }
+
+  /** A simulation's summary (5f-ii), when one is running on this chain: which run, and its
+   *  trades by user type (HHHHHHHH). Null when there's no simulation. */
+  private simStatus() {
+    const f = path.join(homeDir(), "sim", "status.json");
+    if (!fs.existsSync(f)) return null;
+    try {
+      const st = JSON.parse(fs.readFileSync(f, "utf8"));
+      return { scenario: st.scenario, label: st.label, note: st.note, seed: st.seed, updatedAt: st.updatedAt, window: st.window, users: st.users, trades: st.trades ?? null };
+    } catch {
+      return null; // mid-write: the next reading has it
+    }
+  }
+
+  private lastWindowSeen = "";
 
   /** Records newly settled windows (they never change) and, now and then, a snapshot. */
   async record(state: any) {
@@ -268,26 +358,31 @@ export class Dashboard {
       if (stop) break;
       i = idx[idx.length - 1] + 1;
     }
-    // A snapshot every sixth of a window (10 s in test builds, 30 min in production).
+    // A snapshot every sixth of a window (10 s in test builds, 30 min in production), and one
+    // as soon as a window closes or opens, so trading volume splits cleanly by window.
     const every = Math.max(10, Math.floor(state.build.windowSecs / 6));
-    if (state.now - this.lastSnapshotAt >= every) {
+    const seen = state.current ? `${state.current.index}:${state.current.status === "open" ? "open" : "closed"}` : "";
+    if (state.now - this.lastSnapshotAt >= every || seen !== this.lastWindowSeen) {
       this.lastSnapshotAt = state.now;
+      this.lastWindowSeen = seen;
       const b = state.supply.burns;
       const burned = BigInt(b.chapters) + BigInt(b.protocol) + BigInt(b.claims);
-      const price = (name: string) => state.pools.find((x: any) => x.name === name)?.price ?? null;
+      const pool = (name: string) => state.pools.find((x: any) => x.name === name);
       this.store.run(
-        "INSERT OR REPLACE INTO snapshots VALUES (?,?,?,?,?,?,?,?,?)",
-        state.now, state.supply.supply, state.supply.minted, burned.toString(), price("TAO/SOL"), price("TAO/USDC"),
-        state.treasury?.pendingSol ?? "0", state.protocol.blessedWallets, state.protocol.windowsSettled
+        `INSERT OR REPLACE INTO snapshots (at, supply, minted, burned, sol_price, usdc_price, pending_sol, blessed, windows_settled,
+           sol_fees_q, sol_fees_t, usdc_fees_q, usdc_fees_t, fee_bps, sol_usd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        state.now, state.supply.supply, state.supply.minted, burned.toString(), pool("TAO/SOL")?.price ?? null, pool("TAO/USDC")?.price ?? null,
+        state.treasury?.pendingSol ?? "0", state.protocol.blessedWallets, state.protocol.windowsSettled,
+        pool("TAO/SOL")?.feesQuote ?? "0", pool("TAO/SOL")?.feesTao ?? "0", pool("TAO/USDC")?.feesQuote ?? "0", pool("TAO/USDC")?.feesTao ?? "0",
+        state.feeBps || null, state.solUsd
       );
     }
   }
 
   history() {
-    return {
-      windows: this.store.all("SELECT * FROM windows WHERE chapter IS NOT NULL ORDER BY idx"),
-      snapshots: this.store.all("SELECT * FROM snapshots ORDER BY at"),
-    };
+    const windows = this.store.all("SELECT * FROM windows WHERE chapter IS NOT NULL ORDER BY idx");
+    const snapshots = this.store.all("SELECT * FROM snapshots ORDER BY at");
+    return { windows, snapshots, trading: tradingFrom(snapshots, windows) };
   }
 
   alerts(limit = 200) {

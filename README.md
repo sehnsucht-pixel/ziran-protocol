@@ -152,6 +152,8 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5f-ii-b: the stress run.** `sudo deploy/sim-start.sh stress` fills every blessing slot each window and steps the load up until the keepers or the indexer fall behind, then stops itself and writes a summary: the busiest window with nothing missed, the indexer's lag, the keepers' margin to the deadline and fee spend, and the machine's load. Every run now records these per window.
 
+**Trading report:** the results view shows trading in both pools — dollar prices side by side (and how far apart they are), volume per window worked out from the pools' own fee totals, fees and the protocol's share — and, during a simulation, the simulated traders by type.
+
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
 **71 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

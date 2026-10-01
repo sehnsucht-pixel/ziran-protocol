@@ -22,8 +22,24 @@ export interface Pool {
   quoteDecimals: number;
   price: number | null;
   lpSupply: string;
+  /** TAO's dollar price in this pool (TAO/SOL through SOL's Pyth price), or null. */
+  priceUsd: number | null;
+  /** Every swap fee ever charged, by the token paid in: quote = buys, TAO = sells. */
   feesQuote: string;
   feesTao: string;
+  /** The protocol's operations share of fees, in the quote token (paid out + owed). */
+  opsQuote: string;
+}
+
+/** Swaps by simulated user type (decision HHHHHHHH), in whole tokens. */
+export interface TraderTotals {
+  swaps: number;
+  buys: number;
+  sells: number;
+  solSpent: number;
+  taoBought: number;
+  taoSold: number;
+  solReceived: number;
 }
 
 export interface State {
@@ -80,6 +96,9 @@ export interface State {
     chaptersEnded: number;
     chaptersBurned: number;
   };
+  feeBps: number;
+  solUsd: number | null;
+  sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null };
   keepers: Operator[];
   indexers: Operator[];
   proposals: {
@@ -124,11 +143,22 @@ export interface Snapshot {
   pending_sol: string;
   blessed: number;
   windows_settled: number;
+  sol_usd: number | null;
+}
+
+/** Trading volume (decisions FFFFFFFF/GGGGGGGG), worked out from the pools' fee totals. */
+export interface Trading {
+  /** Base units, exact: TAO/SOL buys (SOL in) and sells (TAO in), and TAO/USDC the same. */
+  totals: { solPoolQuoteIn: string; solPoolTaoIn: string; usdcPoolQuoteIn: string; usdcPoolTaoIn: string };
+  since: number | null;
+  /** Per settled window, in whole tokens; usd is null without a SOL price. */
+  windows: { idx: number; solIn: number; solPoolTaoIn: number; usdcIn: number; usdcPoolTaoIn: number; usd: number | null }[];
 }
 
 export interface History {
   windows: WindowRow[];
   snapshots: Snapshot[];
+  trading: Trading;
 }
 
 export interface Alert {

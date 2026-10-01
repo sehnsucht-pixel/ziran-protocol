@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { get, type Alert, type History, type Operator, type State } from "./api";
-import { BarChart, ChartCard, LineChart } from "./components/Charts";
+import { BarChart, ChartCard, LineChart, MultiLineChart } from "./components/Charts";
 import { ago, amount, clock, compact, dateTime, duration, price, sol, stamp, tao, units, words } from "./format";
 
 function usePoll<T>(path: string, everyMs: number): { data: T | null; error: string | null; at: number } {
@@ -95,6 +95,8 @@ export default function App() {
           </div>
 
           <Charts hist={hist.data} />
+
+          <Trading s={s} hist={hist.data} />
 
           <div className="two-col">
             <Operators title="Keepers" ops={s.keepers} now={now} />
@@ -204,7 +206,11 @@ function Charts({ hist }: { hist: History | null }) {
   const snaps = hist?.snapshots ?? [];
   const wins = (hist?.windows ?? []).filter((w) => !w.ceremonial);
   const supplyPts = snaps.map((x) => ({ x: x.at, y: units(x.supply, 9) }));
-  const pricePts = snaps.filter((x) => x.sol_price !== null).map((x) => ({ x: x.at, y: x.sol_price as number }));
+  // TAO's dollar price in each pool: TAO/SOL through SOL's Pyth price, TAO/USDC directly.
+  const solPoolUsd = snaps.filter((x) => x.sol_price !== null && x.sol_usd !== null && x.sol_usd !== undefined)
+    .map((x) => ({ x: x.at, y: (x.sol_price as number) * (x.sol_usd as number) }));
+  const usdcPoolUsd = snaps.filter((x) => x.usdc_price !== null).map((x) => ({ x: x.at, y: x.usdc_price as number }));
+  const usd = (v: number) => `$${v >= 1 ? v.toFixed(2) : v.toPrecision(3)}`;
   const recentWins = wins.slice(-60);
   const time = (v: number) => clock(v);
   const numbersTable = (rows: [string, string][], head: [string, string]) => (
@@ -218,10 +224,18 @@ function Charts({ hist }: { hist: History | null }) {
         table={numbersTable(supplyPts.slice(-30).reverse().map((p) => [stamp(p.x), amount(p.y)]), ["Time", "TAO"])}>
         <LineChart points={supplyPts} formatY={(v) => compact(v)} formatX={time} label="TAO supply over time" />
       </ChartCard>
-      <ChartCard title="TAO price" subtitle="in SOL, from the TAO/SOL pool"
-        empty={pricePts.length < 2 ? "Appears once the TAO/SOL pool opens and has some history." : undefined}
-        table={numbersTable(pricePts.slice(-30).reverse().map((p) => [stamp(p.x), price(p.y, "SOL")]), ["Time", "Price"])}>
-        <LineChart points={pricePts} formatY={(v) => v.toPrecision(3)} formatX={time} label="TAO price in SOL over time" />
+      <ChartCard title="TAO price" subtitle="in dollars, in each pool (they should stay close)"
+        empty={solPoolUsd.length < 2 && usdcPoolUsd.length < 2 ? "Appears once a pool opens and has some history." : undefined}
+        table={
+          <table><thead><tr><th>Time</th><th className="num">TAO/SOL pool</th><th className="num">TAO/USDC pool</th></tr></thead>
+            <tbody>{snaps.slice(-30).reverse().map((x) => (
+              <tr key={x.at}><td>{stamp(x.at)}</td>
+                <td className="num">{x.sol_price !== null && x.sol_usd != null ? usd(x.sol_price * x.sol_usd) : "—"}</td>
+                <td className="num">{x.usdc_price !== null ? usd(x.usdc_price) : "—"}</td></tr>
+            ))}</tbody></table>
+        }>
+        <MultiLineChart series={[{ name: "TAO/SOL", className: "", points: solPoolUsd }, { name: "TAO/USDC", className: "s2", points: usdcPoolUsd }]}
+          formatY={usd} formatX={time} label="TAO's dollar price in the TAO/SOL and TAO/USDC pools over time" />
       </ChartCard>
       <ChartCard title="Participants per window" subtitle={`last ${recentWins.length} settled windows`}
         empty={recentWins.length === 0 ? "Appears once windows settle." : undefined}
@@ -230,6 +244,97 @@ function Charts({ hist }: { hist: History | null }) {
           formatY={(v) => String(v)} label="Participants per settled window" />
       </ChartCard>
     </div>
+  );
+}
+
+/** Trading (FFFFFFFF-HHHHHHHH): volume and fees from the pools' own fee totals, the gap
+ *  between the pools' prices, and - during a simulation - the simulated traders by type. */
+function Trading({ s, hist }: { s: State; hist: History | null }) {
+  const tr = hist?.trading;
+  const solPool = s.pools.find((p) => p.name === "TAO/SOL");
+  const usdcPool = s.pools.find((p) => p.name === "TAO/USDC");
+  const gap = solPool?.priceUsd && usdcPool?.priceUsd ? Math.max(solPool.priceUsd, usdcPool.priceUsd) / Math.min(solPool.priceUsd, usdcPool.priceUsd) : null;
+  const usd = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `$${amount(v)}`);
+  const wins = (tr?.windows ?? []).slice(-40);
+  const totalUsd = (tr?.windows ?? []).reduce((a, w) => a + (w.usd ?? 0), 0);
+  const rows = [
+    { p: solPool, quote: "SOL", d: 9, buys: tr?.totals.solPoolQuoteIn, sells: tr?.totals.solPoolTaoIn },
+    { p: usdcPool, quote: "USDC", d: 6, buys: tr?.totals.usdcPoolQuoteIn, sells: tr?.totals.usdcPoolTaoIn },
+  ];
+  const trades = s.sim?.trades ? Object.entries(s.sim.trades) : [];
+  return (
+    <section className="card trading">
+      <header className="trading-head">
+        <h3>Trading</h3>
+        <span className="muted small">
+          fee {(s.feeBps / 100).toFixed(2)}% · volume worked out from the pools' fee totals
+          {tr?.since ? ` · since ${dateTime(tr.since)}` : ""}
+        </span>
+      </header>
+      {gap !== null && (
+        <p className="gap-note">
+          {gap < 1.05 ? <Status tone="good">The two pools agree on TAO's price</Status>
+            : <Status tone={gap < 1.5 ? "warning" : "critical"}>The pools' prices are {gap < 2 ? `${((gap - 1) * 100).toFixed(0)}%` : `${gap.toFixed(1)}×`} apart</Status>}
+          <span className="muted small"> · TAO/SOL {usd(solPool!.priceUsd)} · TAO/USDC {usd(usdcPool!.priceUsd)}{s.solUsd ? ` · SOL ${usd(s.solUsd)}` : ""}</span>
+        </p>
+      )}
+      <div className="table-scroll">
+        <table>
+          <thead><tr>
+            <th>Pool</th><th className="num">TAO price</th><th className="num">Bought with</th><th className="num">TAO sold</th>
+            <th className="num">Fees paid</th><th className="num">Protocol's operations share</th>
+          </tr></thead>
+          <tbody>
+            {rows.map(({ p, quote, d, buys, sells }) => (
+              <tr key={quote}>
+                <td>TAO/{quote}</td>
+                {!p?.open ? <td colSpan={5} className="muted">not open yet</td> : <>
+                  <td className="num">{usd(p.priceUsd)}</td>
+                  <td className="num">{buys ? `${amount(units(buys, d))} ${quote}` : "—"}</td>
+                  <td className="num">{sells ? `${tao(sells)} TAO` : "—"}</td>
+                  <td className="num">{amount(units(p.feesQuote, d))} {quote} + {tao(p.feesTao)} TAO</td>
+                  <td className="num">{amount(units(p.opsQuote, d))} {quote}</td>
+                </>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ChartCard title="Volume per window" subtitle={`in dollars at each window's prices · ${usd(totalUsd)} over ${tr?.windows.length ?? 0} window(s)`}
+        empty={wins.length === 0 || wins.every((w) => !w.solIn && !w.solPoolTaoIn && !w.usdcIn && !w.usdcPoolTaoIn) ? "Appears once a window with trading settles." : undefined}
+        table={
+          <table><thead><tr><th className="num">Window</th><th className="num">TAO/SOL: SOL in</th><th className="num">TAO in</th>
+            <th className="num">TAO/USDC: USDC in</th><th className="num">TAO in</th><th className="num">Dollars</th></tr></thead>
+            <tbody>{wins.slice().reverse().map((w) => (
+              <tr key={w.idx}><td className="num">{w.idx}</td><td className="num">{amount(w.solIn)}</td><td className="num">{amount(w.solPoolTaoIn)}</td>
+                <td className="num">{amount(w.usdcIn)}</td><td className="num">{amount(w.usdcPoolTaoIn)}</td><td className="num">{usd(w.usd)}</td></tr>
+            ))}</tbody></table>
+        }>
+        <BarChart bars={wins.map((w) => ({ key: w.idx, label: String(w.idx), value: w.usd ?? 0,
+          note: `window ${w.idx} · ${amount(w.solIn)} SOL and ${amount(w.usdcIn)} USDC in, ${amount(w.solPoolTaoIn + w.usdcPoolTaoIn)} TAO sold` }))}
+          formatY={(v) => `$${compact(v)}`} label="Trading volume in dollars per settled window" />
+      </ChartCard>
+      {s.sim && (
+        <div>
+          <h3 className="small">Simulated traders <span className="muted">· {s.sim.label}</span></h3>
+          {trades.length === 0 ? <p className="empty">{s.sim.trades ? "No swaps yet." : "This run started before trades were recorded by type; the next run will show them."}</p> : (
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>User type</th><th className="num">Swaps</th><th className="num">Buys</th><th className="num">Sells</th>
+                  <th className="num">SOL spent</th><th className="num">TAO bought</th><th className="num">TAO sold</th><th className="num">SOL received</th></tr></thead>
+                <tbody>
+                  {trades.map(([type, t]) => (
+                    <tr key={type}><td>{words(type)}</td><td className="num">{t.swaps}</td><td className="num">{t.buys}</td><td className="num">{t.sells}</td>
+                      <td className="num">{amount(t.solSpent)}</td><td className="num">{amount(t.taoBought)}</td>
+                      <td className="num">{amount(t.taoSold)}</td><td className="num">{amount(t.solReceived)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

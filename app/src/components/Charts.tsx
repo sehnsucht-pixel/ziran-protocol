@@ -183,3 +183,98 @@ export function BarChart(props: {
     </div>
   );
 }
+
+/** Two or more series on one shared axis (same unit), e.g. TAO's dollar price in each pool.
+ *  A legend names every series and each line ends in a direct label; the crosshair tooltip
+ *  lists every series' value at the hovered time, so identity never rests on color. */
+export function MultiLineChart(props: {
+  series: { name: string; className: string; points: { x: number; y: number }[] }[];
+  formatY: (v: number) => string;
+  formatX: (v: number) => string;
+  height?: number;
+  label: string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hoverX, setHoverX] = useState<number | null>(null);
+  const H = props.height ?? 180;
+  const pad = { l: 64, r: 72, t: 12, b: 26 };
+  const all = props.series.flatMap((s) => s.points);
+  const geo = useMemo(() => {
+    const xs = all.map((p) => p.x);
+    const ys = all.map((p) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs);
+    let y0 = Math.min(...ys), y1 = Math.max(...ys);
+    if (y0 === y1) { y0 = y0 === 0 ? 0 : y0 * 0.9; y1 = y1 === 0 ? 1 : y1 * 1.1; }
+    if (y0 > 0 && y0 < (y1 - y0) * 0.5) y0 = 0;
+    const yt = ticks(y0, y1);
+    const lo = Math.min(y0, yt[0]), hi = Math.max(y1, yt[yt.length - 1]);
+    const sx = (x: number) => pad.l + (x1 === x0 ? 0.5 : (x - x0) / (x1 - x0)) * (width - pad.l - pad.r);
+    const sy = (y: number) => pad.t + (1 - (y - lo) / (hi - lo || 1)) * (H - pad.t - pad.b);
+    return { sx, sy, yt, x0, x1 };
+  }, [all, width, H]);
+  if (all.length === 0) return null;
+  const { sx, sy, yt, x0, x1 } = geo;
+  const nearest = (pts: { x: number; y: number }[], x: number) =>
+    pts.reduce((b, p) => (Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b), pts[0]);
+  const onMove = (e: React.PointerEvent<SVGRectElement>) => {
+    const r = (e.target as SVGRectElement).getBoundingClientRect();
+    const px = e.clientX - r.left + pad.l;
+    const frac = (px - pad.l) / Math.max(1, width - pad.l - pad.r);
+    setHoverX(x0 + frac * (x1 - x0));
+  };
+  const xt = x1 > x0 ? [x0, (x0 + x1) / 2, x1] : [x0];
+  // End labels, nudged apart (at least 13px) when the lines finish close together.
+  const endLabels = props.series.filter((s) => s.points.length)
+    .map((s) => { const last = s.points[s.points.length - 1]; return { name: s.name, x: sx(last.x) + 8, y: sy(last.y) }; })
+    .sort((p, q) => p.y - q.y);
+  for (let i = 1; i < endLabels.length; i++) endLabels[i].y = Math.max(endLabels[i].y, endLabels[i - 1].y + 13);
+  const hovered = hoverX === null ? [] : props.series.filter((s) => s.points.length).map((s) => ({ s, p: nearest(s.points, hoverX) }));
+  return (
+    <div className="chart" ref={ref}>
+      <div className="legend" aria-hidden>
+        {props.series.map((s) => <span key={s.name}><i className={`key ${s.className}`} />{s.name}</span>)}
+      </div>
+      <svg width={width} height={H} role="img" aria-label={props.label}>
+        {yt.map((t) => (
+          <g key={t}>
+            <line x1={pad.l} x2={width - pad.r} y1={sy(t)} y2={sy(t)} className="grid" />
+            <text x={pad.l - 8} y={sy(t)} className="tick" textAnchor="end" dominantBaseline="middle">{props.formatY(t)}</text>
+          </g>
+        ))}
+        {xt.map((t, i) => (
+          <text key={i} x={sx(t)} y={H - 8} className="tick" textAnchor={i === 0 ? "start" : i === xt.length - 1 ? "end" : "middle"}>
+            {props.formatX(t)}
+          </text>
+        ))}
+        {props.series.map((s) => {
+          if (s.points.length === 0) return null;
+          const line = s.points.map((p, i) => `${i ? "L" : "M"}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join("");
+          const last = s.points[s.points.length - 1];
+          return (
+            <g key={s.name}>
+              <path d={line} className={`series-line ${s.className}`} />
+              <circle cx={sx(last.x)} cy={sy(last.y)} r={4} className={`series-dot ${s.className}`} />
+            </g>
+          );
+        })}
+        {endLabels.map((l) => (
+          <text key={l.name} x={l.x} y={l.y} className="tick end-label" dominantBaseline="middle">{l.name.replace("TAO/", "")}</text>
+        ))}
+        {hovered.length > 0 && (
+          <g pointerEvents="none">
+            <line x1={sx(hovered[0].p.x)} x2={sx(hovered[0].p.x)} y1={pad.t} y2={H - pad.b} className="crosshair" />
+            {hovered.map(({ s, p }) => <circle key={s.name} cx={sx(p.x)} cy={sy(p.y)} r={4} className={`series-dot ${s.className}`} />)}
+          </g>
+        )}
+        <rect x={pad.l} y={pad.t} width={Math.max(0, width - pad.l - pad.r)} height={H - pad.t - pad.b} fill="transparent"
+          onPointerMove={onMove} onPointerLeave={() => setHoverX(null)} />
+      </svg>
+      {hovered.length > 0 && (
+        <div className="tooltip" style={{ left: Math.min(sx(hovered[0].p.x) + 10, width - 190), top: 30 }}>
+          {hovered.map(({ s, p }) => <span key={s.name}><i className={`key ${s.className}`} /> {s.name} <strong>{props.formatY(p.y)}</strong></span>)}
+          <span className="muted">{props.formatX(hovered[0].p.x)}</span>
+        </div>
+      )}
+    </div>
+  );
+}
