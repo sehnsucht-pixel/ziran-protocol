@@ -1,0 +1,148 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "AssetBacking.dc.html": {
+      "expand": "fill",
+      "h": 2160,
+      "is_interactive": true,
+      "title": "Asset Backing",
+      "w": 1440,
+      "x": 0,
+      "y": 5500
+    },
+    "Chapters.dc.html": {
+      "expand": "fill",
+      "h": 1960,
+      "is_interactive": true,
+      "title": "Chapters",
+      "w": 1440,
+      "x": 3040,
+      "y": 3150
+    },
+    "Community.dc.html": {
+      "expand": "fill",
+      "h": 2050,
+      "is_interactive": true,
+      "title": "Community Stats",
+      "w": 1440,
+      "x": 1520,
+      "y": 3150
+    },
+    "Governance.dc.html": {
+      "expand": "fill",
+      "h": 2000,
+      "is_interactive": true,
+      "title": "Governance",
+      "w": 1440,
+      "x": 3040,
+      "y": 5500
+    },
+    "HowTo.dc.html": {
+      "expand": "fill",
+      "h": 2700,
+      "is_interactive": true,
+      "title": "How To",
+      "w": 1440,
+      "x": 4560,
+      "y": 5500
+    },
+    "Keepers.dc.html": {
+      "expand": "fill",
+      "h": 1900,
+      "is_interactive": true,
+      "title": "Keepers",
+      "w": 1440,
+      "x": 1520,
+      "y": 5500
+    },
+    "Liquidity.dc.html": {
+      "expand": "fill",
+      "h": 1480,
+      "is_interactive": true,
+      "title": "Liquidity",
+      "w": 1440,
+      "x": 3040,
+      "y": 0
+    },
+    "Main.dc.html": {
+      "expand": "fill",
+      "h": 2850,
+      "is_interactive": true,
+      "title": "Home",
+      "w": 1440,
+      "x": 0,
+      "y": 0
+    },
+    "Mining.dc.html": {
+      "expand": "fill",
+      "h": 1760,
+      "is_interactive": true,
+      "title": "Mining",
+      "w": 1440,
+      "x": 4560,
+      "y": 0
+    },
+    "Personal.dc.html": {
+      "expand": "fill",
+      "h": 1640,
+      "is_interactive": true,
+      "title": "Personal Stats",
+      "w": 1440,
+      "x": 0,
+      "y": 3150
+    },
+    "Swap.dc.html": {
+      "expand": "fill",
+      "h": 1180,
+      "is_interactive": true,
+      "title": "Swap",
+      "w": 1440,
+      "x": 1520,
+      "y": 0
+    },
+    "Treasury.dc.html": {
+      "expand": "fill",
+      "h": 1780,
+      "is_interactive": true,
+      "title": "Treasury",
+      "w": 1440,
+      "x": 4560,
+      "y": 3150
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-09-30T22:58:20Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t": {
+      "kind": "title1",
+      "maxW": 5920,
+      "text": "TAO Protocol · look & layout · sample data",
+      "w": 240,
+      "x": 0,
+      "y": -300
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Swap.dc.html",
+    "Liquidity.dc.html",
+    "Mining.dc.html",
+    "Personal.dc.html",
+    "Community.dc.html",
+    "Chapters.dc.html",
+    "Treasury.dc.html",
+    "AssetBacking.dc.html",
+    "Keepers.dc.html",
+    "Governance.dc.html",
+    "HowTo.dc.html"
+  ],
+  "pages": [],
+  "title": "TAO Protocol UI — Look & Layout"
+}

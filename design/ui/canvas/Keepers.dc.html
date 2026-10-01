@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TAO Protocol · Keepers</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=Noto+Serif+TC:wght@500;600&amp;display=swap">
+<style>
+body{margin:0;background:#05070A}
+.app{--bg:#05070A;--s1:#0A0F14;--s2:#0F151C;--line:rgba(127,227,255,.10);--line2:rgba(255,255,255,.06);
+ --ink:#E6F3F9;--ink2:#A3B4C2;--mut:#72879A;--glow:#7FE3FF;--deep:#1B9CCB;--good:#3DBE5C;--warn:#F2B33D;--bad:#E5534B;
+ background:#05070A;color:#E6F3F9;font-family:'Geist',system-ui,sans-serif;font-size:15px;line-height:1.5;min-height:100vh;
+ -webkit-font-smoothing:antialiased}
+.app *{box-sizing:border-box}
+.app h1,.app h2,.app h3,.app h4,.app p{margin:0}
+a{color:#7FE3FF;text-decoration:none}a:hover{color:#B8F0FF}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.cjk{font-family:'Noto Serif TC',serif}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.ic{flex:none}
+/* nav */
+.nav{position:sticky;top:0;z-index:20;background:rgba(5,7,10,.82);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.06)}
+.nav-in{max-width:1200px;margin:0 auto;padding:0 32px;height:68px;display:flex;align-items:center;gap:16px}
+.brandw{position:relative}
+.brand{display:flex;align-items:center;gap:10px;background:none;border:0;color:#E6F3F9;font:inherit;cursor:pointer;padding:8px 10px 8px 0;min-height:44px}
+.brand img{width:34px;height:34px;filter:drop-shadow(0 0 8px rgba(127,227,255,.45))}
+.brand .bt{font-weight:600;letter-spacing:.02em}
+.brand .bp{color:#72879A}
+.brand .bc{color:#A3B4C2}
+.menu{position:absolute;top:58px;left:0;width:264px;background:#0B1117;border:1px solid rgba(127,227,255,.14);border-radius:14px;padding:6px;
+ box-shadow:0 24px 60px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mi{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;color:#A3B4C2;font-size:14px;min-height:42px}
+.mi:hover{background:rgba(127,227,255,.07);color:#E6F3F9}
+.mi.on{color:#7FE3FF;background:rgba(127,227,255,.06)}
+.msep{height:1px;background:rgba(255,255,255,.06);margin:6px 8px}
+.nav-r{margin-left:auto;display:flex;align-items:center;gap:18px}
+.pill{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#72879A;border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:4px 10px}
+.health{display:flex;align-items:center;gap:8px;font-size:13px;color:#A3B4C2}
+.dot{width:8px;height:8px;border-radius:50%;background:#3DBE5C;box-shadow:0 0 0 3px rgba(61,190,92,.15)}
+.price{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+.price .l{font-size:11px;color:#72879A;letter-spacing:.06em;text-transform:uppercase}
+.price .v{font-size:14px}
+.up{color:#3DBE5C}.down{color:#E5534B}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:inherit;font-weight:500;font-size:14px;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+.btn-p{background:#7FE3FF;color:#03141C}
+.btn-p:hover{background:#A6ECFF;color:#03141C}
+.btn-g{background:transparent;color:#E6F3F9;border-color:rgba(255,255,255,.12)}
+.btn-g:hover{border-color:rgba(127,227,255,.4);color:#E6F3F9}
+.btn-d{background:#141B22;color:#5E7180;cursor:not-allowed}
+.btn.block{width:100%}
+.btn.lg{min-height:52px;font-size:15px}
+/* page scaffolding */
+.page{padding:48px 0 96px;display:flex;flex-direction:column;gap:28px}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#72879A}
+.ph h1{font-size:34px;font-weight:500;letter-spacing:-.02em;margin-top:6px}
+.ph p{color:#A3B4C2;margin-top:6px}
+.card{background:#0A0F14;border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:24px}
+.card.hi{border-color:rgba(127,227,255,.14)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.ch h2,.ch h3{font-size:16px;font-weight:500}
+.sec{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#72879A;font-weight:500}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+.stat{display:flex;flex-direction:column;gap:6px}
+.stat .l{font-size:13px;color:#72879A;display:flex;align-items:center;gap:8px}
+.stat .v{font-size:28px;font-weight:500;letter-spacing:-.02em}
+.stat .s{font-size:13px;color:#A3B4C2}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px}
+.row:last-child{border-bottom:0}
+.row .k{color:#A3B4C2}
+.bar{height:6px;border-radius:3px;background:#161E26;overflow:hidden}
+.bar>div{height:100%;border-radius:3px;background:#1B9CCB}
+.bar.glow>div{background:#7FE3FF;box-shadow:0 0 12px rgba(127,227,255,.55)}
+.barl{display:flex;justify-content:space-between;font-size:13px;color:#A3B4C2;margin-bottom:8px}
+.tabs{display:inline-flex;gap:4px;padding:4px;max-width:100%;overflow-x:auto;background:#0A0F14;border:1px solid rgba(255,255,255,.06);border-radius:12px}
+.tab{background:none;border:0;color:#A3B4C2;font:inherit;font-size:14px;padding:0 16px;min-height:40px;border-radius:9px;cursor:pointer}
+.tab:hover{color:#E6F3F9}
+.tab.on{background:#141C24;color:#E6F3F9;box-shadow:inset 0 0 0 1px rgba(127,227,255,.18)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.1);color:#A3B4C2}
+.tag.c{color:#7FE3FF;border-color:rgba(127,227,255,.3)}
+.tag.g{color:#3DBE5C;border-color:rgba(61,190,92,.35)}
+.tag.w{color:#F2B33D;border-color:rgba(242,179,61,.35)}
+.tag.r{color:#E5534B;border-color:rgba(229,83,75,.35)}
+.note{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:rgba(127,227,255,.04);border:1px solid rgba(127,227,255,.10);color:#A3B4C2;font-size:14px}
+.note .ic{color:#7FE3FF;margin-top:2px}
+.muted{color:#72879A}.ink2{color:#A3B4C2}.cy{color:#7FE3FF}
+.small{font-size:13px}
+/* the token ring */
+.ring{position:relative;width:200px;height:200px;border-radius:50%;border:2px solid rgba(127,227,255,.8);display:grid;place-items:center;flex:none;
+ box-shadow:0 0 28px rgba(127,227,255,.35),inset 0 0 28px rgba(127,227,255,.14)}
+.ring::before{content:"";position:absolute;inset:9px;border-radius:50%;border:1px solid rgba(127,227,255,.5)}
+.ring .gl{font-family:'Noto Serif TC',serif;font-size:104px;line-height:1;color:#DDF7FF;text-shadow:0 0 18px rgba(127,227,255,.85),0 0 42px rgba(127,227,255,.35)}
+.ring.sm{width:120px;height:120px}.ring.sm .gl{font-size:60px}.ring.sm::before{inset:6px}
+.field{display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:14px;background:#0F151C;border:1px solid rgba(255,255,255,.06)}
+.field label{font-size:13px;color:#72879A}
+.fin{display:flex;align-items:center;gap:12px}
+.fin input{flex:1;min-width:0;background:none;border:0;color:#E6F3F9;font:500 28px 'Geist Mono',monospace;outline:none;padding:0}
+.tok{display:inline-flex;align-items:center;gap:8px;padding:0 12px;min-height:40px;border-radius:999px;background:#141C24;border:1px solid rgba(255,255,255,.08);color:#E6F3F9;font:inherit;font-size:14px;cursor:pointer}
+.tdot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600}
+.t-tao{background:#0C2A35;color:#7FE3FF;font-family:'Noto Serif TC',serif}
+.t-sol{background:#221B3A;color:#B7A6FF}
+.t-usdc{background:#10233F;color:#8DB8FF}
+input.txt{width:100%;background:#0F151C;border:1px solid rgba(255,255,255,.08);border-radius:10px;color:#E6F3F9;font:inherit;padding:0 14px;min-height:46px;outline:none}
+input.txt:focus{border-color:rgba(127,227,255,.4)}
+.chipc{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#0F151C;border:1px solid rgba(255,255,255,.06);color:#7FE3FF}
+.foot{border-top:1px solid rgba(255,255,255,.06);padding:28px 0 40px;color:#72879A;font-size:13px}
+.foot .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(1,minmax(0,1fr))}.split{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:720px){.wrap,.nav-in{padding:0 16px}.g2,.g4{grid-template-columns:minmax(0,1fr)}.price,.pill,.health span{display:none}
+ .ph h1{font-size:28px}.page{padding:32px 0 64px}.brand .bp,.brand .bc{display:none}.card{padding:18px}}
+
+.flow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center}
+.fbox{padding:18px;border-radius:14px;background:#0F151C;border:1px solid rgba(255,255,255,.07);text-align:center}
+.fbox b{font-weight:500;display:block}
+.farr{color:#7FE3FF}
+@media (max-width:900px){.flow{grid-template-columns:minmax(0,1fr)}.farr{transform:rotate(90deg);justify-self:center}}
+</style>
+</helmet>
+<div class="app">
+<header class="nav"><div class="nav-in">
+<div class="brandw">
+<button class="brand" onClick="{{toggleMenu}}" aria-label="Open the page menu">
+<img src="/_blob/6e3616b066945509a17b6c9492108567" alt="" width="34" height="34"><span class="bt">TAO Protocol</span><span class="bp">/</span><span class="bc">Keepers</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+</button>
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}">
+<nav class="menu" aria-label="Pages">
+<a class="mi" href="Main.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Home</span></a>
+<a class="mi" href="Swap.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg><span>Swap</span></a>
+<a class="mi" href="Liquidity.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg><span>Liquidity</span></a>
+<div class="msep"></div>
+<a class="mi" href="Mining.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><circle cx="12" cy="12" r="3"/></svg><span>Mining</span></a>
+<a class="mi" href="Personal.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Personal Stats</span></a>
+<a class="mi" href="Community.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 15c2 .7 3.2 2.3 3.8 5"/></svg><span>Community Stats</span></a>
+<div class="msep"></div>
+<a class="mi" href="Chapters.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg><span>Chapters</span></a>
+<a class="mi" href="Treasury.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5V7"/><path d="M3 9h2"/><path d="M3 15h2"/></svg><span>Treasury</span></a>
+<a class="mi" href="AssetBacking.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Asset Backing</span></a>
+<div class="msep"></div>
+<a class="mi on" href="Keepers.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01"/><path d="M7 16.5h.01"/></svg><span>Keepers</span></a>
+<a class="mi" href="Governance.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg><span>Governance</span></a>
+<a class="mi" href="HowTo.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span>How To</span></a>
+</nav>
+</sc-if>
+</div>
+<div class="nav-r">
+<span class="pill">Sample data</span>
+<div class="health"><i class="dot"></i><span>Protocol healthy</span></div>
+<div class="price"><span class="l">TAO</span><span class="v num">$0.0214 <span class="up">+3.8%</span></span></div>
+<button class="btn btn-p"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/></svg>Connect wallet</button>
+</div>
+</div></header>
+<main class="wrap">
+
+
+<div class="page">
+<div class="ph"><div><div class="eyebrow">Operators</div><h1>Network security</h1><p>Choose to be an <span class="cy">indexer</span>, a <span class="cy">keeper</span>, or both. Operators are paid only from the protocol's own trading fees.</p></div></div>
+<div class="g2">
+<section class="card hi" style="display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;gap:12px;align-items:center"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 15c2 .7 3.2 2.3 3.8 5"/></svg></span><div><h2 style="font-size:20px;font-weight:500">Indexer network</h2><div class="small muted">7 active</div></div></div><span class="tag">Not a indexer</span></div>
+<div><div class="sec" style="font-size:12px;margin-bottom:6px">Role: data collection</div><p class="small ink2">Indexers watch every blessed wallet for transactions and report them to the keepers. They stake, send a heartbeat each period, and earn.</p></div>
+<div><div class="sec" style="font-size:12px;margin-bottom:4px">Requirements</div><div class="rows">
+<div class="row"><span class="k">Stake</span><span class="num">1.0–5.0 SOL</span></div><div class="row"><span class="k">How the stake is set</span><span class="num">0.10% of protocol assets, within the range</span></div><div class="row"><span class="k">Uptime for rewards</span><span class="num">95% of the last 56 periods</span></div><div class="row"><span class="k">Leaving</span><span class="num">7-day cooldown, then stake returned</span></div></div></div>
+<div><div class="sec" style="font-size:12px;margin-bottom:4px">Reward pool</div><div class="rows"><div class="row"><span class="k">Share of protocol operations fees</span><span class="num">40%</span></div><div class="row"><span class="k">Paid</span><span class="num">Daily, by periods present</span></div></div></div>
+<div class="note"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.</span></div>
+<button class="btn btn-p block lg">Stake 1.0 SOL and become an indexer</button>
+</section>
+<section class="card hi" style="display:flex;flex-direction:column;gap:18px">
+<div style="display:flex;justify-content:space-between;align-items:center"><div style="display:flex;gap:12px;align-items:center"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01"/><path d="M7 16.5h.01"/></svg></span><div><h2 style="font-size:20px;font-weight:500">Keeper network</h2><div class="small muted">7 active</div></div></div><span class="tag">Not a keeper</span></div>
+<div><div class="sec" style="font-size:12px;margin-bottom:6px">Role: validation and consensus</div><p class="small ink2">Keepers check indexer reports and vote on each one; 5 of the 7 on duty must agree. They open and close windows and crank payouts.</p></div>
+<div><div class="sec" style="font-size:12px;margin-bottom:4px">Requirements</div><div class="rows">
+<div class="row"><span class="k">Stake</span><span class="num">0.5–2.5 SOL</span></div><div class="row"><span class="k">How the stake is set</span><span class="num">0.05% of protocol assets, within the range</span></div><div class="row"><span class="k">Uptime for rewards</span><span class="num">90% of the last 56 periods</span></div><div class="row"><span class="k">Leaving</span><span class="num">7-day cooldown, then stake returned</span></div></div></div>
+<div><div class="sec" style="font-size:12px;margin-bottom:4px">Reward pool</div><div class="rows"><div class="row"><span class="k">Share of protocol operations fees</span><span class="num">10%</span></div><div class="row"><span class="k">Paid</span><span class="num">Daily, by periods present</span></div></div></div>
+<div class="note"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.</span></div>
+<button class="btn btn-p block lg">Stake 0.5 SOL and become a keeper</button>
+</section>
+</div>
+<section class="card"><div class="ch"><h3>Two-layer architecture</h3></div>
+<div class="flow">
+<div class="fbox"><b>Blessed wallets</b><span class="small ink2">transact as usual</span></div><span class="farr"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+<div class="fbox"><b>Indexers</b><span class="small ink2">find and report each attempt</span></div><span class="farr"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></span>
+<div class="fbox" style="border-color:rgba(127,227,255,.3)"><b>Keepers</b><span class="small ink2">5 of 7 confirm · rewards paid</span></div>
+</div>
+<p class="small ink2" style="margin-top:18px">Separating data collection from validation means no single operator can invent or hide an attempt. Vouching for two versions of the same transaction costs the keeper its whole stake.</p>
+</section>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><span>TAO Protocol · Genesis · chapter 12 of 81</span><span>No team. No pre-mine. The code is the treasury's only key.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = Object.assign({ menu: false }, {}); }
+
+  renderVals() {
+    const s = this.state;
+    return Object.assign({
+      menuOpen: s.menu,
+      toggleMenu: () => this.setState({ menu: !s.menu })
+    }, this.vals ? this.vals(s) : {});
+  }
+}
+</script>
+</body>
+</html>

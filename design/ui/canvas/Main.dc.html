@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TAO Protocol · Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=Noto+Serif+TC:wght@500;600&amp;display=swap">
+<style>
+body{margin:0;background:#05070A}
+.app{--bg:#05070A;--s1:#0A0F14;--s2:#0F151C;--line:rgba(127,227,255,.10);--line2:rgba(255,255,255,.06);
+ --ink:#E6F3F9;--ink2:#A3B4C2;--mut:#72879A;--glow:#7FE3FF;--deep:#1B9CCB;--good:#3DBE5C;--warn:#F2B33D;--bad:#E5534B;
+ background:#05070A;color:#E6F3F9;font-family:'Geist',system-ui,sans-serif;font-size:15px;line-height:1.5;min-height:100vh;
+ -webkit-font-smoothing:antialiased}
+.app *{box-sizing:border-box}
+.app h1,.app h2,.app h3,.app h4,.app p{margin:0}
+a{color:#7FE3FF;text-decoration:none}a:hover{color:#B8F0FF}
+.num{font-family:'Geist Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.cjk{font-family:'Noto Serif TC',serif}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.ic{flex:none}
+/* nav */
+.nav{position:sticky;top:0;z-index:20;background:rgba(5,7,10,.82);backdrop-filter:blur(14px);border-bottom:1px solid rgba(255,255,255,.06)}
+.nav-in{max-width:1200px;margin:0 auto;padding:0 32px;height:68px;display:flex;align-items:center;gap:16px}
+.brandw{position:relative}
+.brand{display:flex;align-items:center;gap:10px;background:none;border:0;color:#E6F3F9;font:inherit;cursor:pointer;padding:8px 10px 8px 0;min-height:44px}
+.brand img{width:34px;height:34px;filter:drop-shadow(0 0 8px rgba(127,227,255,.45))}
+.brand .bt{font-weight:600;letter-spacing:.02em}
+.brand .bp{color:#72879A}
+.brand .bc{color:#A3B4C2}
+.menu{position:absolute;top:58px;left:0;width:264px;background:#0B1117;border:1px solid rgba(127,227,255,.14);border-radius:14px;padding:6px;
+ box-shadow:0 24px 60px rgba(0,0,0,.6);display:flex;flex-direction:column}
+.mi{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:9px;color:#A3B4C2;font-size:14px;min-height:42px}
+.mi:hover{background:rgba(127,227,255,.07);color:#E6F3F9}
+.mi.on{color:#7FE3FF;background:rgba(127,227,255,.06)}
+.msep{height:1px;background:rgba(255,255,255,.06);margin:6px 8px}
+.nav-r{margin-left:auto;display:flex;align-items:center;gap:18px}
+.pill{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#72879A;border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:4px 10px}
+.health{display:flex;align-items:center;gap:8px;font-size:13px;color:#A3B4C2}
+.dot{width:8px;height:8px;border-radius:50%;background:#3DBE5C;box-shadow:0 0 0 3px rgba(61,190,92,.15)}
+.price{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}
+.price .l{font-size:11px;color:#72879A;letter-spacing:.06em;text-transform:uppercase}
+.price .v{font-size:14px}
+.up{color:#3DBE5C}.down{color:#E5534B}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:10px;font:inherit;font-weight:500;font-size:14px;cursor:pointer;border:1px solid transparent;white-space:nowrap}
+.btn-p{background:#7FE3FF;color:#03141C}
+.btn-p:hover{background:#A6ECFF;color:#03141C}
+.btn-g{background:transparent;color:#E6F3F9;border-color:rgba(255,255,255,.12)}
+.btn-g:hover{border-color:rgba(127,227,255,.4);color:#E6F3F9}
+.btn-d{background:#141B22;color:#5E7180;cursor:not-allowed}
+.btn.block{width:100%}
+.btn.lg{min-height:52px;font-size:15px}
+/* page scaffolding */
+.page{padding:48px 0 96px;display:flex;flex-direction:column;gap:28px}
+.ph{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#72879A}
+.ph h1{font-size:34px;font-weight:500;letter-spacing:-.02em;margin-top:6px}
+.ph p{color:#A3B4C2;margin-top:6px}
+.card{background:#0A0F14;border:1px solid rgba(255,255,255,.06);border-radius:16px;padding:24px}
+.card.hi{border-color:rgba(127,227,255,.14)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.ch h2,.ch h3{font-size:16px;font-weight:500}
+.sec{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#72879A;font-weight:500}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.split{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:20px;align-items:start}
+.stat{display:flex;flex-direction:column;gap:6px}
+.stat .l{font-size:13px;color:#72879A;display:flex;align-items:center;gap:8px}
+.stat .v{font-size:28px;font-weight:500;letter-spacing:-.02em}
+.stat .s{font-size:13px;color:#A3B4C2}
+.rows{display:flex;flex-direction:column}
+.row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px}
+.row:last-child{border-bottom:0}
+.row .k{color:#A3B4C2}
+.bar{height:6px;border-radius:3px;background:#161E26;overflow:hidden}
+.bar>div{height:100%;border-radius:3px;background:#1B9CCB}
+.bar.glow>div{background:#7FE3FF;box-shadow:0 0 12px rgba(127,227,255,.55)}
+.barl{display:flex;justify-content:space-between;font-size:13px;color:#A3B4C2;margin-bottom:8px}
+.tabs{display:inline-flex;gap:4px;padding:4px;max-width:100%;overflow-x:auto;background:#0A0F14;border:1px solid rgba(255,255,255,.06);border-radius:12px}
+.tab{background:none;border:0;color:#A3B4C2;font:inherit;font-size:14px;padding:0 16px;min-height:40px;border-radius:9px;cursor:pointer}
+.tab:hover{color:#E6F3F9}
+.tab.on{background:#141C24;color:#E6F3F9;box-shadow:inset 0 0 0 1px rgba(127,227,255,.18)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.1);color:#A3B4C2}
+.tag.c{color:#7FE3FF;border-color:rgba(127,227,255,.3)}
+.tag.g{color:#3DBE5C;border-color:rgba(61,190,92,.35)}
+.tag.w{color:#F2B33D;border-color:rgba(242,179,61,.35)}
+.tag.r{color:#E5534B;border-color:rgba(229,83,75,.35)}
+.note{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border-radius:12px;background:rgba(127,227,255,.04);border:1px solid rgba(127,227,255,.10);color:#A3B4C2;font-size:14px}
+.note .ic{color:#7FE3FF;margin-top:2px}
+.muted{color:#72879A}.ink2{color:#A3B4C2}.cy{color:#7FE3FF}
+.small{font-size:13px}
+/* the token ring */
+.ring{position:relative;width:200px;height:200px;border-radius:50%;border:2px solid rgba(127,227,255,.8);display:grid;place-items:center;flex:none;
+ box-shadow:0 0 28px rgba(127,227,255,.35),inset 0 0 28px rgba(127,227,255,.14)}
+.ring::before{content:"";position:absolute;inset:9px;border-radius:50%;border:1px solid rgba(127,227,255,.5)}
+.ring .gl{font-family:'Noto Serif TC',serif;font-size:104px;line-height:1;color:#DDF7FF;text-shadow:0 0 18px rgba(127,227,255,.85),0 0 42px rgba(127,227,255,.35)}
+.ring.sm{width:120px;height:120px}.ring.sm .gl{font-size:60px}.ring.sm::before{inset:6px}
+.field{display:flex;flex-direction:column;gap:8px;padding:16px;border-radius:14px;background:#0F151C;border:1px solid rgba(255,255,255,.06)}
+.field label{font-size:13px;color:#72879A}
+.fin{display:flex;align-items:center;gap:12px}
+.fin input{flex:1;min-width:0;background:none;border:0;color:#E6F3F9;font:500 28px 'Geist Mono',monospace;outline:none;padding:0}
+.tok{display:inline-flex;align-items:center;gap:8px;padding:0 12px;min-height:40px;border-radius:999px;background:#141C24;border:1px solid rgba(255,255,255,.08);color:#E6F3F9;font:inherit;font-size:14px;cursor:pointer}
+.tdot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600}
+.t-tao{background:#0C2A35;color:#7FE3FF;font-family:'Noto Serif TC',serif}
+.t-sol{background:#221B3A;color:#B7A6FF}
+.t-usdc{background:#10233F;color:#8DB8FF}
+input.txt{width:100%;background:#0F151C;border:1px solid rgba(255,255,255,.08);border-radius:10px;color:#E6F3F9;font:inherit;padding:0 14px;min-height:46px;outline:none}
+input.txt:focus{border-color:rgba(127,227,255,.4)}
+.chipc{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#0F151C;border:1px solid rgba(255,255,255,.06);color:#7FE3FF}
+.foot{border-top:1px solid rgba(255,255,255,.06);padding:28px 0 40px;color:#72879A;font-size:13px}
+.foot .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media (max-width:1000px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(1,minmax(0,1fr))}.split{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:720px){.wrap,.nav-in{padding:0 16px}.g2,.g4{grid-template-columns:minmax(0,1fr)}.price,.pill,.health span{display:none}
+ .ph h1{font-size:28px}.page{padding:32px 0 64px}.brand .bp,.brand .bc{display:none}.card{padding:18px}}
+
+.stage{position:relative;display:flex;flex-direction:column;align-items:center;gap:22px;padding:56px 0 8px;text-align:center}
+.stage::before{content:"";position:absolute;left:50%;top:40px;width:min(760px,100%);height:420px;transform:translateX(-50%);
+ background:radial-gradient(closest-side,rgba(127,227,255,.10),transparent);pointer-events:none}
+.eyeb{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#72879A}
+.line{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:28px;width:100%}
+.side{font-family:'Noto Serif TC',serif;font-size:30px;letter-spacing:.18em;color:#BFD9E4;white-space:nowrap;overflow:hidden}
+.side.l{text-align:right}
+.side.r{text-align:left;color:#7FE3FF}
+.big{position:relative;width:300px;height:300px;display:grid;place-items:center}
+.big svg.arc{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.big .ring{width:236px;height:236px}
+.big .ring .gl{font-size:110px}
+.big .ring.wait .gl{color:rgba(127,227,255,.55);font-family:'Geist',sans-serif;font-weight:200;font-size:90px;animation:br 4s ease-in-out infinite}
+@keyframes br{50%{opacity:.55;text-shadow:0 0 30px rgba(127,227,255,.9)}}
+@media (prefers-reduced-motion:reduce){.big .ring.wait .gl{animation:none}}
+.cdown{font-size:44px;font-weight:300;letter-spacing:-.02em}
+.where{font-size:17px;color:#C9DAE3}
+.journey{display:flex;gap:3px;width:100%;max-width:880px}
+.js{flex:1;height:6px;border-radius:2px;background:#16202A}
+.js.done{background:#1B9CCB}
+.js.cur{background:#7FE3FF;box-shadow:0 0 10px rgba(127,227,255,.8)}
+.chap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;padding:36px}
+.cgrid{display:flex;flex-wrap:wrap;gap:4px;margin-top:18px}
+.cc{width:34px;height:40px;display:grid;place-items:center;font-family:'Noto Serif TC',serif;font-size:22px;color:#BFD9E4;border-radius:6px;background:#0F151C}
+.cc.last{color:#DDF7FF;background:rgba(127,227,255,.10);box-shadow:inset 0 0 0 1px rgba(127,227,255,.35);text-shadow:0 0 10px rgba(127,227,255,.7)}
+.cc.now{color:#7FE3FF;font-family:'Geist',sans-serif;font-size:15px;background:transparent;border:1px dashed rgba(127,227,255,.45)}
+.cc.off{color:#34434F;background:transparent}
+.eng{font-size:18px;line-height:1.75;color:#C9DAE3;font-family:'Noto Serif TC',Georgia,serif;font-weight:500}
+.eng .h{color:#2E3B45;letter-spacing:.2em}
+.rl{display:grid;grid-template-columns:auto minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:18px;align-items:center;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.rl:last-child{border-bottom:0}
+.rc{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-family:'Noto Serif TC',serif;font-size:24px;color:#DDF7FF;
+ border:1px solid rgba(127,227,255,.4);box-shadow:0 0 12px rgba(127,227,255,.18)}
+.yw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+.qa{display:flex;gap:16px;align-items:flex-start;padding:22px;border-radius:16px;background:#0A0F14;border:1px solid rgba(255,255,255,.06);color:#E6F3F9;min-height:44px}
+.qa:hover{border-color:rgba(127,227,255,.3);color:#E6F3F9}
+.qa h3{font-size:15px;font-weight:500}
+.qa p{font-size:13px;color:#A3B4C2;margin-top:4px}
+@media (max-width:960px){.chap{grid-template-columns:minmax(0,1fr);padding:22px}.rl{grid-template-columns:auto minmax(0,1fr)}.rl > span:nth-child(n+3){display:none}.yw{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){.side{display:none}.line{grid-template-columns:minmax(0,1fr)}.big{width:260px;height:260px;justify-self:center}.big .ring{width:204px;height:204px}.cdown{font-size:36px}}
+</style>
+</helmet>
+<div class="app">
+<header class="nav"><div class="nav-in">
+<div class="brandw">
+<button class="brand" onClick="{{toggleMenu}}" aria-label="Open the page menu">
+<img src="/_blob/6e3616b066945509a17b6c9492108567" alt="" width="34" height="34"><span class="bt">TAO Protocol</span><span class="bp">/</span><span class="bc">Home</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+</button>
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}">
+<nav class="menu" aria-label="Pages">
+<a class="mi on" href="Main.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg><span>Home</span></a>
+<a class="mi" href="Swap.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg><span>Swap</span></a>
+<a class="mi" href="Liquidity.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg><span>Liquidity</span></a>
+<div class="msep"></div>
+<a class="mi" href="Mining.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><circle cx="12" cy="12" r="3"/></svg><span>Mining</span></a>
+<a class="mi" href="Personal.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Personal Stats</span></a>
+<a class="mi" href="Community.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 15c2 .7 3.2 2.3 3.8 5"/></svg><span>Community Stats</span></a>
+<div class="msep"></div>
+<a class="mi" href="Chapters.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg><span>Chapters</span></a>
+<a class="mi" href="Treasury.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5V7"/><path d="M3 9h2"/><path d="M3 15h2"/></svg><span>Treasury</span></a>
+<a class="mi" href="AssetBacking.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>Asset Backing</span></a>
+<div class="msep"></div>
+<a class="mi" href="Keepers.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 7.5h.01"/><path d="M7 16.5h.01"/></svg><span>Keepers</span></a>
+<a class="mi" href="Governance.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg><span>Governance</span></a>
+<a class="mi" href="HowTo.dc.html"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg><span>How To</span></a>
+</nav>
+</sc-if>
+</div>
+<div class="nav-r">
+<span class="pill">Sample data</span>
+<div class="health"><i class="dot"></i><span>Protocol healthy</span></div>
+<div class="price"><span class="l">TAO</span><span class="v num">$0.0214 <span class="up">+3.8%</span></span></div>
+<button class="btn btn-p"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/></svg>Connect wallet</button>
+</div>
+</div></header>
+<main class="wrap">
+<div class="page" style="padding-top:0">
+
+
+<section class="stage" aria-label="The unveiling">
+<span class="eyeb">The unveiling · Genesis</span>
+<div class="line">
+<div class="side l" aria-hidden="true"><span style="opacity:0.24">爽</span><span style="opacity:0.30">馳</span><span style="opacity:0.36">騁</span><span style="opacity:0.41">畋</span><span style="opacity:0.47">獵</span><span style="opacity:0.53">令</span><span style="opacity:0.59">人</span><span style="opacity:0.65">心</span><span style="opacity:0.71">發</span><span style="opacity:0.77">狂</span><span style="opacity:0.82">難</span><span style="opacity:0.88">得</span><span style="opacity:0.94">之</span><span style="opacity:1.00">貨</span></div>
+<div class="big">
+<svg class="arc" viewBox="0 0 300 300" width="300" height="300" aria-hidden="true">
+<circle cx="150" cy="150" r="132" fill="none" stroke="#121B23" stroke-width="3"/>
+<circle cx="150" cy="150" r="132" fill="none" stroke="#7FE3FF" stroke-width="3" stroke-linecap="round"
+ stroke-dasharray="356.6 829.4" style="filter:drop-shadow(0 0 6px rgba(127,227,255,.8))"/>
+</svg>
+<div class="ring wait"><span class="gl" aria-label="Hidden until the window closes">?</span></div>
+</div>
+<div class="side r" aria-hidden="true"><span style="opacity:0.50">·</span><span style="opacity:0.47">·</span><span style="opacity:0.43">·</span><span style="opacity:0.40">·</span><span style="opacity:0.37">·</span><span style="opacity:0.33">·</span><span style="opacity:0.30">·</span><span style="opacity:0.27">·</span><span style="opacity:0.23">·</span><span style="opacity:0.20">·</span><span style="opacity:0.17">·</span><span style="opacity:0.13">·</span></div>
+</div>
+<div class="where">Character <span class="num">614</span> of <span class="num">5,288</span> · 第十二章 The Five Colors</div>
+<div><div class="small muted">Revealed in</div><div class="cdown num">1:42:18</div></div>
+<div style="display:flex;gap:12px;flex-wrap:wrap;justify-content:center">
+<a class="btn btn-p lg" href="Mining.dc.html"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><circle cx="12" cy="12" r="3"/></svg>Take part in this window</a>
+<a class="btn btn-g lg" href="Chapters.dc.html"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg>Read what's revealed</a>
+</div>
+<div style="width:100%;max-width:880px;display:flex;flex-direction:column;gap:8px;margin-top:18px">
+<div class="journey" aria-label="Chapter 12 of 81"><span class="js done" title="Chapter 1"></span><span class="js done" title="Chapter 2"></span><span class="js done" title="Chapter 3"></span><span class="js done" title="Chapter 4"></span><span class="js done" title="Chapter 5"></span><span class="js done" title="Chapter 6"></span><span class="js done" title="Chapter 7"></span><span class="js done" title="Chapter 8"></span><span class="js done" title="Chapter 9"></span><span class="js done" title="Chapter 10"></span><span class="js done" title="Chapter 11"></span><span class="js cur" title="Chapter 12"></span><span class="js" title="Chapter 13"></span><span class="js" title="Chapter 14"></span><span class="js" title="Chapter 15"></span><span class="js" title="Chapter 16"></span><span class="js" title="Chapter 17"></span><span class="js" title="Chapter 18"></span><span class="js" title="Chapter 19"></span><span class="js" title="Chapter 20"></span><span class="js" title="Chapter 21"></span><span class="js" title="Chapter 22"></span><span class="js" title="Chapter 23"></span><span class="js" title="Chapter 24"></span><span class="js" title="Chapter 25"></span><span class="js" title="Chapter 26"></span><span class="js" title="Chapter 27"></span><span class="js" title="Chapter 28"></span><span class="js" title="Chapter 29"></span><span class="js" title="Chapter 30"></span><span class="js" title="Chapter 31"></span><span class="js" title="Chapter 32"></span><span class="js" title="Chapter 33"></span><span class="js" title="Chapter 34"></span><span class="js" title="Chapter 35"></span><span class="js" title="Chapter 36"></span><span class="js" title="Chapter 37"></span><span class="js" title="Chapter 38"></span><span class="js" title="Chapter 39"></span><span class="js" title="Chapter 40"></span><span class="js" title="Chapter 41"></span><span class="js" title="Chapter 42"></span><span class="js" title="Chapter 43"></span><span class="js" title="Chapter 44"></span><span class="js" title="Chapter 45"></span><span class="js" title="Chapter 46"></span><span class="js" title="Chapter 47"></span><span class="js" title="Chapter 48"></span><span class="js" title="Chapter 49"></span><span class="js" title="Chapter 50"></span><span class="js" title="Chapter 51"></span><span class="js" title="Chapter 52"></span><span class="js" title="Chapter 53"></span><span class="js" title="Chapter 54"></span><span class="js" title="Chapter 55"></span><span class="js" title="Chapter 56"></span><span class="js" title="Chapter 57"></span><span class="js" title="Chapter 58"></span><span class="js" title="Chapter 59"></span><span class="js" title="Chapter 60"></span><span class="js" title="Chapter 61"></span><span class="js" title="Chapter 62"></span><span class="js" title="Chapter 63"></span><span class="js" title="Chapter 64"></span><span class="js" title="Chapter 65"></span><span class="js" title="Chapter 66"></span><span class="js" title="Chapter 67"></span><span class="js" title="Chapter 68"></span><span class="js" title="Chapter 69"></span><span class="js" title="Chapter 70"></span><span class="js" title="Chapter 71"></span><span class="js" title="Chapter 72"></span><span class="js" title="Chapter 73"></span><span class="js" title="Chapter 74"></span><span class="js" title="Chapter 75"></span><span class="js" title="Chapter 76"></span><span class="js" title="Chapter 77"></span><span class="js" title="Chapter 78"></span><span class="js" title="Chapter 79"></span><span class="js" title="Chapter 80"></span><span class="js" title="Chapter 81"></span></div>
+<div class="barl"><span>Chapter 1</span><span class="num">613 of 5,288 characters · 11.6%</span><span>Chapter 81</span></div>
+</div>
+</section>
+
+<section class="card hi chap">
+<div>
+<div class="eyeb">第十二章 · Chapter 12</div>
+<h2 style="font-size:30px;font-weight:500;margin-top:8px">The Five Colors</h2>
+<div class="cgrid" aria-label="Chapter 12 characters"><span class="cc" title="Character 1 of chapter 12">五</span><span class="cc" title="Character 2 of chapter 12">色</span><span class="cc" title="Character 3 of chapter 12">令</span><span class="cc" title="Character 4 of chapter 12">人</span><span class="cc" title="Character 5 of chapter 12">目</span><span class="cc" title="Character 6 of chapter 12">盲</span><span class="cc" title="Character 7 of chapter 12">五</span><span class="cc" title="Character 8 of chapter 12">音</span><span class="cc" title="Character 9 of chapter 12">令</span><span class="cc" title="Character 10 of chapter 12">人</span><span class="cc" title="Character 11 of chapter 12">耳</span><span class="cc" title="Character 12 of chapter 12">聾</span><span class="cc" title="Character 13 of chapter 12">五</span><span class="cc" title="Character 14 of chapter 12">味</span><span class="cc" title="Character 15 of chapter 12">令</span><span class="cc" title="Character 16 of chapter 12">人</span><span class="cc" title="Character 17 of chapter 12">口</span><span class="cc" title="Character 18 of chapter 12">爽</span><span class="cc" title="Character 19 of chapter 12">馳</span><span class="cc" title="Character 20 of chapter 12">騁</span><span class="cc" title="Character 21 of chapter 12">畋</span><span class="cc" title="Character 22 of chapter 12">獵</span><span class="cc" title="Character 23 of chapter 12">令</span><span class="cc" title="Character 24 of chapter 12">人</span><span class="cc" title="Character 25 of chapter 12">心</span><span class="cc" title="Character 26 of chapter 12">發</span><span class="cc" title="Character 27 of chapter 12">狂</span><span class="cc" title="Character 28 of chapter 12">難</span><span class="cc" title="Character 29 of chapter 12">得</span><span class="cc" title="Character 30 of chapter 12">之</span><span class="cc last" title="Character 31 of chapter 12">貨</span><span class="cc now" title="Being mined now">?</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span><span class="cc off">·</span></div>
+<div style="margin-top:22px"><div><div class="barl"><span>31 of 49 characters</span><span class="num">63.3%</span></div><div class="bar"><div style="width:63.3%"></div></div></div></div>
+</div>
+<div style="display:flex;flex-direction:column;justify-content:center;gap:14px">
+<span class="eyeb">The meaning, unfolding</span>
+<p class="eng">The five colors blind the eye. The five tones deafen the ear. The five flavors dull the taste. Racing and hunting madden the mind. Precious things lead one astray. The<span class="h"> ························</span></p>
+</div>
+</section>
+
+<section class="card">
+<div class="ch"><h2>Your window</h2><a class="small" href="Mining.dc.html">Open mining →</a></div>
+<div class="yw">
+<div class="stat"><span class="l">Your transactions counted</span><span class="v num">6</span><span class="s">Outcomes rolled after the window closes</span></div>
+<div class="stat"><span class="l">Chance of a hash win</span><span class="v num">32%</span><span class="s">at least one of 6 attempts, 1 in 16 each</span></div>
+<div class="stat"><span class="l">Your maturation</span><span class="v num">82.1%</span><span class="s">100% in 25 days, sooner with acceleration</span></div>
+<div class="stat"><span class="l">TAO per SOL spent</span><span class="v num">31,610</span><span class="s">4,318 TAO for 0.137 SOL (gift, boosts, fees)</span></div>
+</div>
+</section>
+
+<section class="card">
+<div class="ch"><h2>Recent unveilings</h2><a class="small" href="Chapters.dc.html">All chapters →</a></div>
+<div class="rl"><span class="rc">貨</span><span><span class="num">Character 613</span><span class="small muted"> · 1 h 18 m ago</span></span>
+<span class="small ink2"><span class="num">598</span> took part</span><span class="small ink2"><span class="num">236</span> hash winners</span><span class="small"><span class="num">28.6</span> <span class="muted">TAO each, on average</span></span></div><div class="rl"><span class="rc">之</span><span><span class="num">Character 612</span><span class="small muted"> · 4 h 18 m ago</span></span>
+<span class="small ink2"><span class="num">611</span> took part</span><span class="small ink2"><span class="num">244</span> hash winners</span><span class="small"><span class="num">28.0</span> <span class="muted">TAO each, on average</span></span></div><div class="rl"><span class="rc">得</span><span><span class="num">Character 611</span><span class="small muted"> · 7 h 18 m ago</span></span>
+<span class="small ink2"><span class="num">587</span> took part</span><span class="small ink2"><span class="num">229</span> hash winners</span><span class="small"><span class="num">29.1</span> <span class="muted">TAO each, on average</span></span></div><div class="rl"><span class="rc">難</span><span><span class="num">Character 610</span><span class="small muted"> · 10 h 18 m ago</span></span>
+<span class="small ink2"><span class="num">640</span> took part</span><span class="small ink2"><span class="num">251</span> hash winners</span><span class="small"><span class="num">26.7</span> <span class="muted">TAO each, on average</span></span></div><div class="rl"><span class="rc">狂</span><span><span class="num">Character 609</span><span class="small muted"> · 13 h 18 m ago</span></span>
+<span class="small ink2"><span class="num">603</span> took part</span><span class="small ink2"><span class="num">240</span> hash winners</span><span class="small"><span class="num">28.3</span> <span class="muted">TAO each, on average</span></span></div>
+</section>
+
+<div class="g4">
+<div class="card stat"><span class="l"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg>Chapters revealed</span><span class="v num">11 / 81</span><span class="s">11.6% of the text</span></div>
+<div class="card stat"><span class="l"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><circle cx="12" cy="12" r="3"/></svg>Total TAO mined</span><span class="v num">11,592,284</span><span class="s">of 100,000,000</span></div>
+<div class="card stat"><span class="l"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 15c2 .7 3.2 2.3 3.8 5"/></svg>Blessed wallets</span><span class="v num">9,412</span><span class="s">of 215,859 possible</span></div>
+<div class="card stat"><span class="l"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg>TAO price</span><span class="v num">$0.0214</span><span class="s"><span class="up">+3.8%</span> last 24 h</span></div>
+</div>
+
+<section style="display:flex;flex-direction:column;gap:16px">
+<h2 class="sec">Quick actions</h2>
+<div class="g3">
+<a class="qa" href="Mining.dc.html"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4"/><path d="M12 17v4"/><path d="M3 12h4"/><path d="M17 12h4"/><circle cx="12" cy="12" r="3"/></svg></span><span><h3>Start mining</h3><p>Receive your blessing and begin mining TAO</p></span></a>
+<a class="qa" href="Swap.dc.html"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16"/><path d="M3 8l4-4 4 4"/><path d="M17 20V4"/><path d="M13 16l4 4 4-4"/></svg></span><span><h3>Swap tokens</h3><p>Trade TAO for SOL or USDC</p></span></a>
+<a class="qa" href="Liquidity.dc.html"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg></span><span><h3>Add liquidity</h3><p>Provide liquidity and keep the fees it earns</p></span></a>
+<a class="qa" href="Chapters.dc.html"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5"/><path d="M8 7h7"/></svg></span><span><h3>View chapters</h3><p>Read the revealed chapters of the Tao Te Ching</p></span></a>
+<a class="qa" href="Governance.dc.html"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg></span><span><h3>Governance</h3><p>Vote on protocol proposals</p></span></a>
+<a class="qa" href="HowTo.dc.html"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg></span><span><h3>How it works</h3><p>Learn the protocol's mechanics</p></span></a>
+</div>
+</section>
+</div>
+</main>
+<footer class="foot"><div class="wrap"><span>TAO Protocol · Genesis · chapter 12 of 81</span><span>No team. No pre-mine. The code is the treasury's only key.</span></div></footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2850}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = Object.assign({ menu: false }, {}); }
+
+  renderVals() {
+    const s = this.state;
+    return Object.assign({
+      menuOpen: s.menu,
+      toggleMenu: () => this.setState({ menu: !s.menu })
+    }, this.vals ? this.vals(s) : {});
+  }
+}
+</script>
+</body>
+</html>
