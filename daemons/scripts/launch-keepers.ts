@@ -6,6 +6,7 @@
 //
 // Ctrl-C stops them all. Each keeper also logs to $TAO_HOME/logs/<name>.log.
 
+import { AccountInfo, Connection, PublicKey } from "@solana/web3.js";
 import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
@@ -83,8 +84,50 @@ export function daemonLogProblems(names: string[]): string[] {
   for (const n of names) {
     const f = path.join(logsDir(), `${n}.log`);
     if (!fs.existsSync(f)) continue;
-    const bad = fs.readFileSync(f, "utf8").split("\n").filter((l) => /(heartbeat check|fact voting|watcher check|tick) failed/.test(l));
+    const bad = fs.readFileSync(f, "utf8").split("\n").filter((l) => /(heartbeat check|fact voting|watcher check|stall check|tick) failed/.test(l));
     if (bad.length) out.push(`${n} logged ${bad.length} failed check(s), first: ${bad[0].slice(0, 160)}`);
   }
   return out;
+}
+
+/** The deposit float's books (MMMMMMMM): what's in the float plus what's tied up in the
+ *  open records it paid for must equal everything ever put into it - to the lamport. */
+export async function floatBooks(conn: Connection, p: any, a: any) {
+  // Keepers keep voting and closing records while this reads, so one pass can see a record
+  // that closes (refunding the float) before its balance is read. Read again until a pass
+  // sees no record vanish and balances; a real imbalance persists and is reported.
+  let pass: Awaited<ReturnType<typeof floatBooksOnce>> | null = null;
+  for (let i = 0; i < 10; i++) {
+    pass = await floatBooksOnce(conn, p, a);
+    if (!pass.vanished && pass.float + pass.tiedUp === pass.toppedUp) break;
+    await new Promise((r) => setTimeout(r, 2000));
+  }
+  return pass!.result;
+}
+
+async function floatBooksOnce(conn: Connection, p: any, a: any) {
+  const book: any = await p.treasury.account.floatBook.fetch(a.floatBook, "confirmed");
+  const keys: PublicKey[] = [];
+  for (const kind of ["miningFact", "participation"]) {
+    for (const r of await p.mining.account[kind].all()) if (r.account.rentPayer.equals(a.depositFloat)) keys.push(r.publicKey);
+  }
+  // The float and the records it paid for, read together (100 accounts a call).
+  const infos: (AccountInfo<Buffer> | null)[] = [];
+  const all = [a.depositFloat as PublicKey, ...keys];
+  for (let i = 0; i < all.length; i += 100) infos.push(...(await conn.getMultipleAccountsInfo(all.slice(i, i + 100), "confirmed")));
+  const float = BigInt(infos[0]?.lamports ?? 0);
+  let tiedUp = BigInt(0);
+  let records = 0;
+  let vanished = false;
+  for (const info of infos.slice(1)) {
+    if (!info) { vanished = true; continue; }
+    tiedUp += BigInt(info.lamports);
+    records++;
+  }
+  const toppedUp = BigInt(book.toppedUp.toString());
+  return { float, tiedUp, toppedUp, vanished, result: {
+    balanced: float + tiedUp === toppedUp, float, tiedUp, toppedUp, records,
+    reimbursed: BigInt(book.reimbursed.toString()), shortfalls: Number(book.shortfalls),
+    detail: `float ${Number(float) / 1e9} SOL + ${records} open record(s) holding ${Number(tiedUp) / 1e9} SOL vs ${Number(toppedUp) / 1e9} SOL put in; ${Number(book.reimbursed) / 1e9} SOL paid out for records so far; ${book.shortfalls} shortfall(s)`,
+  } };
 }

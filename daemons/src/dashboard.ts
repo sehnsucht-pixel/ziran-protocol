@@ -241,6 +241,15 @@ export class Dashboard {
           settlementsRecorded: n(tr.settlementsRecorded), settlementsPaired: n(tr.settlementsPaired),
           conversionsDone: n(tr.conversionsDone), keeperRequiredStake: s(tr.keeperRequiredStake),
           indexerRequiredStake: s(tr.indexerRequiredStake), chaptersEnded: n(tr.chaptersEnded), chaptersBurned: n(tr.chaptersBurned),
+          // The deposit float (MMMMMMMM): pays the rent of keepers' records, refunded on close.
+          float: await (async () => {
+            const book: any = await p.treasury.account.floatBook.fetchNullable(a.floatBook);
+            if (!book) return null;
+            return {
+              balance: s(await this.conn.getBalance(a.depositFloat, "confirmed")), toppedUp: s(book.toppedUp),
+              reimbursed: s(book.reimbursed), shortfalls: n(book.shortfalls),
+            };
+          })(),
         }
       : null;
 

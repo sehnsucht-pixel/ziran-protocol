@@ -145,7 +145,7 @@ export class Cranks {
         usdcQueueSol: a.usdcQueueSol, usdcQueueTao: a.usdcQueueTao, waitingRoom: a.treasuryTao, ammConfig: a.ammConfig,
         solPool, taoVault: a.poolAcct("tao_vault", solPool), quoteVault: a.poolAcct("quote_vault", solPool),
         lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
-        solPriceLog: a.priceLog(solPool),
+        solPriceLog: a.priceLog(solPool), depositFloat: a.depositFloat, floatBook: a.floatBook,
         ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
       }).rpc()
     );

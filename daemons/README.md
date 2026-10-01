@@ -71,6 +71,10 @@ After its window work each tick, a keeper also: pairs settlements into TAO/SOL, 
 
 Each keeper also watches for the clock stopping and sends a **high** phone alert ("protocol stalled") when: a window is more than an hour past its closing time, or the next window hasn't opened an hour after it may (6 minutes at 10x); a closed window hasn't settled its reporting deadline plus one window-length after closing (about 3½ hours; 21 minutes at 10x; 4 minutes in test builds); or pairing has waited more than a window. Reading the chain is free, so it works when every keeper is out of SOL. A stall never counts toward a pause. Each keeper sends its own alert (the 10-minute repeat rule applies per keeper). `scripts/e2e-stall.sh` replays the tower's stall: keepers drained, every keeper alerts, nobody pauses, a refill brings the clock back.
 
+## The deposit float (MMMMMMMM-QQQQQQQQ)
+
+Keepers no longer pay for the records they create while voting. When a vote creates a fact (one per confirmed transaction) or a wallet's payout record (one per wallet per window), the keeper puts the rent up inside its transaction and the treasury's deposit float pays it back in the same instruction; the record's refund returns to the float when it closes. Pairing tops the float up from blessing SOL first, to twice the busiest window's record rent (at least 1 SOL; 0.5 in test builds). If the float can't cover a record, the keeper pays as before and gets that refund itself, and the stall check sends a **high** "deposit float short" alert when the treasury's shortfall count rises. The results page shows the float's balance, top-ups, payouts and shortfalls; the main and simulator checks confirm its books balance exactly (balance + the open records it paid for = everything topped up).
+
 ## Governance and Eternal Journey chores (5c-ii)
 
 Keepers finalize every proposal whose vote has ended and execute every passed one once its timelock is over (settings, rotation size, wind-down, code upgrades, the freeze). In the Eternal Journey they create the burn vault, route newly received TAO (half to be burned, half to the pools) and burn the vault at each chapter end.

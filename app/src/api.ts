@@ -95,6 +95,8 @@ export interface State {
     indexerRequiredStake: string;
     chaptersEnded: number;
     chaptersBurned: number;
+    /** The deposit float (MMMMMMMM), or null before it's set up. */
+    float: null | { balance: string; toppedUp: string; reimbursed: string; shortfalls: number };
   };
   feeBps: number;
   solUsd: number | null;

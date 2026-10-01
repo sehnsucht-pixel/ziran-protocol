@@ -99,6 +99,8 @@ export class KeeperDaemon {
   private prevRules = new Set<number>();
   /** Stall alarm (JJJJJJJJ): since when pairing has been waiting, as this keeper saw it. */
   private pairingWaitingSince: number | null = null;
+  /** PPPPPPPP: the deposit float's shortfall count when last seen (null = not read yet). */
+  private floatShortfallsSeen: number | null = null;
   private lastAlertAt = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
 
@@ -488,6 +490,19 @@ export class KeeperDaemon {
       this.log(`ALERT: stall: ${x.detail}`);
       void this.alerts.send(x.key, "protocol stalled", x.detail, "high");
     }
+    // PPPPPPPP: the deposit float couldn't cover some records - keepers paid for them
+    // (and get their refunds). Pairing tops the float up from blessing SOL.
+    const book: any = await this.p.treasury.account.floatBook.fetchNullable(a.floatBook);
+    if (book) {
+      const n = Number(book.shortfalls);
+      if (this.floatShortfallsSeen !== null && n > this.floatShortfallsSeen) {
+        const have = (await this.conn.getBalance(a.depositFloat, "confirmed")) / 1e9;
+        const detail = `the deposit float couldn't cover ${n - this.floatShortfallsSeen} record(s) (${n} so far): keepers paid their rent and get it back when they close. Float ${have.toFixed(3)} SOL; pairing tops it up from blessing SOL.`;
+        this.log(`ALERT: ${detail}`);
+        void this.alerts.send("float-short", "deposit float short", detail, "high");
+      }
+      this.floatShortfallsSeen = n;
+    }
   }
 
   /** Candidate facts for window `i` from every indexer, merged by signature. */
@@ -580,7 +595,9 @@ export class KeeperDaemon {
           .accounts({
             payer: me, ...this.keeperAccounts(), config: a.config, window: a.window(i),
             blessingRecord: a.blessing(new PublicKey(c.wallet)), fact: factPda,
-            participation: a.participation(i, new PublicKey(c.wallet)), systemProgram: SystemProgram.programId,
+            participation: a.participation(i, new PublicKey(c.wallet)),
+            treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook, treasuryProgram: this.p.treasury.programId,
+            systemProgram: SystemProgram.programId,
           }).rpc()
       );
       if (ok) this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "voted", now);

@@ -120,6 +120,10 @@ It stops itself (an alert tells you) once the keepers or the indexer fall behind
   not settling, or pairing waiting more than a window. Usually a keeper is out of SOL or
   offline: check the keepers' balances (on the practice chain, refill them from the faucet).
   Each keeper sends its own; a stall never pauses anything.
+- **high**: the **deposit float is short** — the treasury's float couldn't cover some
+  records' rent, so keepers paid for them (and get those refunds back). It refills at the
+  next pairing and grows towards twice the busiest window. Repeated alerts mean pairing
+  isn't happening: check for a stall alert too.
 - **normal**: a signing key is **low on SOL** for fees.
 - **high**: a simulation's user-level check failed (during simulations only).
 - **default**: a stress run finished; its summary is ready.

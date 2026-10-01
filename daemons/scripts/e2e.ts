@@ -43,7 +43,7 @@ import * as path from "path";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { ataIx } from "../src/cranks";
 import { Store } from "../src/store";
-import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { daemonLogProblems, floatBooks, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const WINDOWS = 5;
@@ -423,6 +423,11 @@ async function main() {
     }
     if (watcherAlerts.length) failures.push(`false alarm from the watcher: ${watcherAlerts.join(" | ")}`);
     if ((await p.mining.account.protocolConfig.fetch(a.config)).paused) failures.push("the protocol ended up paused");
+    // The deposit float (MMMMMMMM): it paid for keepers' records, and its books balance.
+    const fb = await floatBooks(conn, p, a);
+    if (fb.reimbursed === BigInt(0)) failures.push("the deposit float never paid for a record");
+    if (!fb.balanced) failures.push(`the deposit float's books don't balance: ${fb.detail}`);
+    log(`deposit float: ${fb.detail}`);
 
     // The results view (6a) must show what the chain shows.
     const dashboardChecked = await (async () => {

@@ -20,7 +20,7 @@ import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
 import { NATIVE_MINT, chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
-import { daemonLogProblems, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { daemonLogProblems, floatBooks, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
 
@@ -123,6 +123,14 @@ async function main() {
     const solLog: any = await p.treasury.account.priceLog.fetchNullable(a.priceLog(a.pool(NATIVE_MINT)));
     if (!solLog || solLog.count < 2) failures.push(`the keepers kept ${solLog?.count ?? 0} TAO/SOL price readings (expected several)`);
     log(`pairing: ${paired} of ${recorded} settlements paired; ${solLog?.count ?? 0} TAO/SOL price readings kept`);
+
+    // The deposit float (MMMMMMMM): funded by pairing, paying for the keepers' records,
+    // and its books balance to the lamport - nothing taken out any other way.
+    const fb = await floatBooks(conn, p, a);
+    if (fb.toppedUp === BigInt(0)) failures.push("the deposit float was never funded");
+    if (fb.reimbursed === BigInt(0)) failures.push("the deposit float never paid for a record");
+    if (!fb.balanced) failures.push(`the deposit float's books don't balance: ${fb.detail}`);
+    log(`deposit float: ${fb.detail}`);
 
     // The keepers saw nothing wrong; nothing paused.
     for (const n of keeperNames()) {

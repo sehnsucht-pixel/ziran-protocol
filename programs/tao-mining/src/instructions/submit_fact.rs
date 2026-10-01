@@ -93,6 +93,18 @@ pub struct SubmitFact<'info> {
     )]
     pub participation: Box<Account<'info, Participation>>,
 
+    /// CHECK: tao-mining's notifier PDA - signs the treasury's reimbursement (MMMMMMMM).
+    #[account(seeds = [crate::token::TREASURY_NOTIFIER_SEED], bump)]
+    pub treasury_notifier: UncheckedAccount<'info>,
+    /// CHECK: the treasury's deposit float, pinned by seeds under tao-treasury.
+    #[account(mut, seeds = [tao_treasury::float::DEPOSIT_FLOAT_SEED], bump, seeds::program = tao_treasury::ID)]
+    pub deposit_float: UncheckedAccount<'info>,
+    /// CHECK: the float's book, pinned by seeds under tao-treasury (it may not exist yet:
+    /// then the keeper pays, as before the float).
+    #[account(mut, seeds = [tao_treasury::float::FLOAT_BOOK_SEED], bump, seeds::program = tao_treasury::ID)]
+    pub float_book: UncheckedAccount<'info>,
+    pub treasury_program: Program<'info, tao_treasury::program::TaoTreasury>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -157,13 +169,36 @@ pub fn submit_fact_handler(
         MiningError::NotBlessedAtLandingSlot
     );
 
+    // The deposit float (MMMMMMMM-PPPPPPPP): the records this vote creates - the fact on
+    // its first vote, the wallet's payout record on its first fact in the window - are
+    // paid for by the payer through Anchor's `init_if_needed` as before; the treasury's
+    // float then reimburses exactly that rent, and the records are marked as paid by the
+    // float, so their refunds go back to it when they close. Only records created in THIS
+    // instruction are reimbursed (an existing record's fields are already set), so no
+    // vote can draw on the float twice. If the float can't cover them (or isn't set up),
+    // the payer keeps paying and gets the refunds, as before.
+    let rent = Rent::get()?;
+    let new_participation = ctx.accounts.participation.wallet == Pubkey::default();
+    let new_fact = !ctx.accounts.fact.initialized;
+    let mut deposit = 0u64;
+    if new_participation {
+        deposit += rent.minimum_balance(8 + Participation::INIT_SPACE);
+    }
+    if new_fact {
+        deposit += rent.minimum_balance(8 + MiningFact::INIT_SPACE);
+    }
+    let book = &ctx.accounts.float_book;
+    let float_ready = book.owner == &tao_treasury::ID && !book.data_is_empty();
+    let float_pays = deposit > 0 && float_ready && tao_treasury::float::can_cover(ctx.accounts.deposit_float.lamports(), deposit);
+    let rent_payer = if float_pays { ctx.accounts.deposit_float.key() } else { ctx.accounts.payer.key() };
+
     let accounts = &mut ctx.accounts;
     let fact = &mut accounts.fact;
     let participation = &mut accounts.participation;
     if participation.wallet == Pubkey::default() {
         participation.wallet = wallet;
         participation.window_index = window_index;
-        participation.rent_payer = accounts.payer.key();
+        participation.rent_payer = rent_payer;
         participation.bump = ctx.bumps.participation;
     }
 
@@ -179,7 +214,7 @@ pub fn submit_fact_handler(
         fact.won = false;
         fact.outcome_slot = 0;
         fact.target_character_index = accounts.window.target_character_index;
-        fact.rent_payer = accounts.payer.key();
+        fact.rent_payer = rent_payer;
         // Judged by whichever keeper group is on duty at its first vote (§1.9 K).
         fact.committee = if accounts.window.rotation_drawn {
             Committee::Drawn
@@ -260,6 +295,38 @@ pub fn submit_fact_handler(
             votes,
             keeper_count
         );
+    }
+
+    // MMMMMMMM / PPPPPPPP: settle the new records' rent with the deposit float.
+    if deposit > 0 && float_ready {
+        let seeds: &[&[u8]] = &[crate::token::TREASURY_NOTIFIER_SEED, &[ctx.bumps.treasury_notifier]];
+        let a = &ctx.accounts;
+        if float_pays {
+            tao_treasury::cpi::reimburse_deposit(
+                CpiContext::new_with_signer(
+                    a.treasury_program.to_account_info(),
+                    tao_treasury::cpi::accounts::ReimburseDeposit {
+                        notifier: a.treasury_notifier.to_account_info(),
+                        deposit_float: a.deposit_float.to_account_info(),
+                        float_book: a.float_book.to_account_info(),
+                        recipient: a.payer.to_account_info(),
+                        system_program: a.system_program.to_account_info(),
+                    },
+                    &[seeds],
+                ),
+                window_index,
+                deposit,
+            )?;
+        } else {
+            tao_treasury::cpi::record_float_shortfall(CpiContext::new_with_signer(
+                a.treasury_program.to_account_info(),
+                tao_treasury::cpi::accounts::RecordFloatShortfall {
+                    notifier: a.treasury_notifier.to_account_info(),
+                    float_book: a.float_book.to_account_info(),
+                },
+                &[seeds],
+            ), window_index, deposit)?;
+        }
     }
 
     Ok(())

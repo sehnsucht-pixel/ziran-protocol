@@ -936,6 +936,83 @@
       "args": []
     },
     {
+      "name": "initialize_deposit_float",
+      "docs": [
+        "One-time, permissionless (MMMMMMMM): creates the deposit float's book. The float",
+        "itself is a plain SOL account at its PDA; pairing fills it."
+      ],
+      "discriminator": [
+        9,
+        79,
+        196,
+        151,
+        188,
+        73,
+        216,
+        226
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "deposit_float",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "initialize_operator_pools",
       "docs": [
         "One-time, permissionless: the keeper and indexer fee pools (decision VV), one",
@@ -2187,6 +2264,58 @@
           }
         },
         {
+          "name": "deposit_float",
+          "docs": [
+            "The deposit float (MMMMMMMM): topped up before pairing."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
           "name": "tao_vault",
           "writable": true
         },
@@ -3195,6 +3324,127 @@
       "args": []
     },
     {
+      "name": "record_float_shortfall",
+      "docs": [
+        "Only tao-mining's notifier PDA (PPPPPPPP): records the float couldn't cover (their",
+        "keeper paid, and gets their refunds). Their rent still counts towards the window's",
+        "need, so the target grows to fit; and once the float has been funded at all (before",
+        "the first pairing it's empty by design, not short), it's counted for the alarm."
+      ],
+      "discriminator": [
+        17,
+        0,
+        103,
+        123,
+        154,
+        234,
+        133,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "record_settlement",
       "docs": [
         "tao-mining tells the treasury a window has fully settled (all its TAO minted).",
@@ -3654,6 +3904,164 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "reimburse_deposit",
+      "docs": [
+        "Only tao-mining's notifier PDA (MMMMMMMM): pays `amount` from the deposit float to",
+        "`recipient` - the rent `recipient` just paid for a record tao-mining created in the",
+        "same instruction, which tao-mining marks as paid by the float so its refund comes",
+        "back here. tao-mining checks `float::can_cover` first; refused if it can't."
+      ],
+      "discriminator": [
+        138,
+        43,
+        172,
+        118,
+        249,
+        215,
+        151,
+        148
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "docs": [
+            "tao-mining's notifier PDA - only tao-mining can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "deposit_float",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "recipient",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "roll_call",
@@ -4295,6 +4703,19 @@
       ]
     },
     {
+      "name": "FloatBook",
+      "discriminator": [
+        127,
+        12,
+        164,
+        245,
+        67,
+        32,
+        33,
+        9
+      ]
+    },
+    {
       "name": "PayoutDay",
       "discriminator": [
         140,
@@ -4591,6 +5012,11 @@
       "code": 6037,
       "name": "NotProtocolPool",
       "msg": "Not one of the protocol's two pools"
+    },
+    {
+      "code": 6038,
+      "name": "FloatShort",
+      "msg": "The deposit float can't cover this and keep its reserve"
     }
   ],
   "types": [
@@ -4684,6 +5110,66 @@
           {
             "name": "tao_supply",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FloatBook",
+      "docs": [
+        "The float's public record. PDA `[b\"float_book\"]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "current_window",
+            "docs": [
+              "The window the running total below belongs to, and that total (lamports): the rent",
+              "of every record created in it - those the float paid AND those it couldn't (so the",
+              "target learns the real need, not only what a too-small float managed to pay)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "current_sum",
+            "type": "u64"
+          },
+          {
+            "name": "max_window_sum",
+            "docs": [
+              "The busiest earlier window's total."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "topped_up",
+            "docs": [
+              "Everything ever moved into the float from pending SOL."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "reimbursed",
+            "docs": [
+              "Everything ever paid out for records (each refunded when its record closes)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "shortfalls",
+            "docs": [
+              "Records the float couldn't cover (their keeper paid, and gets their refund)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "float_bump",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }

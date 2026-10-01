@@ -149,6 +149,11 @@ export function pdas(p: Programs) {
     usdcQueueTao: t(s("usdc_queue_tao")),
     usdcQueueUsdc: t(s("usdc_queue_usdc")),
     opPool: (role: "keeper_pool" | "indexer_pool", mint: PublicKey) => t(s(role), mint.toBuffer()),
+    /** The deposit float and its book (tao-treasury, MMMMMMMM), and tao-mining's notifier
+     *  PDA that signs the float's reimbursements. */
+    depositFloat: t(s("deposit_float")),
+    floatBook: t(s("float_book")),
+    miningNotifier: m(s("treasury_notifier")),
     /** tao-treasury's price log for one pool (LLLLLLLL). */
     priceLog: (pool: PublicKey) => t(s("price_log"), pool.toBuffer()),
     ammConfig: a(s("amm_config")),

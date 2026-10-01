@@ -43,6 +43,7 @@ pub mod stake;
 pub mod terminal;
 pub mod eternal;
 pub mod prices;
+pub mod float;
 
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
@@ -165,6 +166,49 @@ pub mod tao_treasury {
     pub fn record_settlement(ctx: Context<RecordSettlement>) -> Result<()> {
         let t = &mut ctx.accounts.treasury;
         t.settlements_recorded = t.settlements_recorded.checked_add(1).ok_or(TreasuryError::Overflow)?;
+        Ok(())
+    }
+
+    /// One-time, permissionless (MMMMMMMM): creates the deposit float's book. The float
+    /// itself is a plain SOL account at its PDA; pairing fills it.
+    pub fn initialize_deposit_float(ctx: Context<InitializeDepositFloat>) -> Result<()> {
+        let b = &mut ctx.accounts.float_book;
+        b.bump = ctx.bumps.float_book;
+        b.float_bump = ctx.bumps.deposit_float;
+        Ok(())
+    }
+
+    /// Only tao-mining's notifier PDA (MMMMMMMM): pays `amount` from the deposit float to
+    /// `recipient` - the rent `recipient` just paid for a record tao-mining created in the
+    /// same instruction, which tao-mining marks as paid by the float so its refund comes
+    /// back here. tao-mining checks `float::can_cover` first; refused if it can't.
+    pub fn reimburse_deposit(ctx: Context<ReimburseDeposit>, window_index: u64, amount: u64) -> Result<()> {
+        require!(float::can_cover(ctx.accounts.deposit_float.lamports(), amount), TreasuryError::FloatShort);
+        let seeds: &[&[u8]] = &[float::DEPOSIT_FLOAT_SEED, &[ctx.accounts.float_book.float_bump]];
+        system_program::transfer(
+            CpiContext::new_with_signer(
+                ctx.accounts.system_program.to_account_info(),
+                system_program::Transfer { from: ctx.accounts.deposit_float.to_account_info(), to: ctx.accounts.recipient.to_account_info() },
+                &[seeds],
+            ),
+            amount,
+        )?;
+        let b = &mut ctx.accounts.float_book;
+        b.note_demand(window_index, amount);
+        b.reimbursed = b.reimbursed.saturating_add(amount);
+        Ok(())
+    }
+
+    /// Only tao-mining's notifier PDA (PPPPPPPP): records the float couldn't cover (their
+    /// keeper paid, and gets their refunds). Their rent still counts towards the window's
+    /// need, so the target grows to fit; and once the float has been funded at all (before
+    /// the first pairing it's empty by design, not short), it's counted for the alarm.
+    pub fn record_float_shortfall(ctx: Context<RecordFloatShortfall>, window_index: u64, amount: u64) -> Result<()> {
+        let b = &mut ctx.accounts.float_book;
+        b.note_demand(window_index, amount);
+        if b.topped_up > 0 {
+            b.shortfalls = b.shortfalls.saturating_add(1);
+        }
         Ok(())
     }
 
@@ -465,6 +509,25 @@ pub mod tao_treasury {
         // Manipulation guard: spot vs. the recent time-weighted average (LLLLLLLL).
         recent_price_guard(&a.sol_pool, &a.sol_price_log.to_account_info(), now)?;
 
+        // 0. The deposit float first (NNNNNNNN): blessing SOL tops it up to its target
+        //    (twice the busiest window's deposits, at least the minimum) before the rest
+        //    is paired. It only ever pays the rent of mining records, which refund to it.
+        let spare = a.pending_sol.lamports().saturating_sub(a.treasury.pending_sol_rent_floor);
+        let top_up = float::top_up_amount(a.float_book.target(), a.deposit_float.lamports(), spare);
+        if top_up > 0 {
+            system_program::transfer(
+                CpiContext::new_with_signer(
+                    a.system_program.to_account_info(),
+                    system_program::Transfer { from: a.pending_sol.to_account_info(), to: a.deposit_float.to_account_info() },
+                    &[pending_seeds],
+                ),
+                top_up,
+            )?;
+            ctx.accounts.float_book.topped_up = ctx.accounts.float_book.topped_up.saturating_add(top_up);
+            msg!("Deposit float topped up by {} lamports (target {})", top_up, ctx.accounts.float_book.target());
+        }
+        let a = &ctx.accounts;
+
         // 1. Pending SOL: 60% into the pairing account, 40% into the USDC queue (both
         //    wrapped SOL). The pending account keeps its rent floor.
         let pending = a.pending_sol.lamports().saturating_sub(a.treasury.pending_sol_rent_floor);
@@ -686,6 +749,11 @@ pub mod tao_treasury {
             recent_price_guard(&a.usdc_pool, &a.usdc_price_log.to_account_info(), now)?;
         }
 
+        // What the queues held before the deposit: at opening only the part that matches
+        // the opening price goes in, so "used" is before minus after, never the matched
+        // amount minus what's left (found 2026-10-01: that underflowed whenever more was
+        // left over than went in).
+        let (usdc_before, tao_before) = (a.usdc_queue_usdc.amount, a.usdc_queue_tao.amount);
         let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
         let cpi = tao_amm::cpi::accounts::AddProtocolLiquidity {
             depositor: a.authority.to_account_info(),
@@ -705,8 +773,8 @@ pub mod tao_treasury {
         ctx.accounts.usdc_queue_usdc.reload()?;
         ctx.accounts.usdc_queue_tao.reload()?;
         let (open, cum, last) = (ctx.accounts.usdc_pool.open, ctx.accounts.usdc_pool.price_cumulative_q64, ctx.accounts.usdc_pool.last_update);
-        let usdc_used = usdc_in - ctx.accounts.usdc_queue_usdc.amount;
-        let tao_used = tao_in - ctx.accounts.usdc_queue_tao.amount;
+        let usdc_used = usdc_before.saturating_sub(ctx.accounts.usdc_queue_usdc.amount);
+        let tao_used = tao_before.saturating_sub(ctx.accounts.usdc_queue_tao.amount);
         let t = &mut ctx.accounts.treasury;
         if open && last == now {
             t.usdc_observed_cumulative = cum;
@@ -1255,6 +1323,41 @@ pub struct RecordSettlement<'info> {
 }
 
 #[derive(Accounts)]
+pub struct InitializeDepositFloat<'info> {
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(init, payer = payer, space = float::FloatBook::SPACE, seeds = [float::FLOAT_BOOK_SEED], bump)]
+    pub float_book: Box<Account<'info, float::FloatBook>>,
+    /// CHECK: the float's address (a plain SOL account; nothing is created here).
+    #[account(seeds = [float::DEPOSIT_FLOAT_SEED], bump)]
+    pub deposit_float: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct ReimburseDeposit<'info> {
+    /// tao-mining's notifier PDA - only tao-mining can produce this signature.
+    #[account(seeds = [MINING_NOTIFIER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub notifier: Signer<'info>,
+    #[account(mut, seeds = [float::DEPOSIT_FLOAT_SEED], bump = float_book.float_bump)]
+    pub deposit_float: SystemAccount<'info>,
+    #[account(mut, seeds = [float::FLOAT_BOOK_SEED], bump = float_book.bump)]
+    pub float_book: Box<Account<'info, float::FloatBook>>,
+    /// CHECK: whoever paid the record's rent in this instruction (tao-mining passes its payer).
+    #[account(mut)]
+    pub recipient: UncheckedAccount<'info>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RecordFloatShortfall<'info> {
+    #[account(seeds = [MINING_NOTIFIER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub notifier: Signer<'info>,
+    #[account(mut, seeds = [float::FLOAT_BOOK_SEED], bump = float_book.bump)]
+    pub float_book: Box<Account<'info, float::FloatBook>>,
+}
+
+#[derive(Accounts)]
 pub struct PairLiquidity<'info> {
     #[account(mut, seeds = [TREASURY_SEED], bump = treasury.bump)]
     pub treasury: Box<Account<'info, Treasury>>,
@@ -1281,6 +1384,11 @@ pub struct PairLiquidity<'info> {
     /// yet (no readings taken), which the guard reads as empty.
     #[account(seeds = [prices::PRICE_LOG_SEED, sol_pool.key().as_ref()], bump)]
     pub sol_price_log: UncheckedAccount<'info>,
+    /// The deposit float (MMMMMMMM): topped up before pairing.
+    #[account(mut, seeds = [float::DEPOSIT_FLOAT_SEED], bump = float_book.float_bump)]
+    pub deposit_float: SystemAccount<'info>,
+    #[account(mut, seeds = [float::FLOAT_BOOK_SEED], bump = float_book.bump)]
+    pub float_book: Box<Account<'info, float::FloatBook>>,
     /// CHECK: validated by tao-amm (address = pool.tao_vault).
     #[account(mut)]
     pub tao_vault: UncheckedAccount<'info>,
@@ -1797,6 +1905,8 @@ pub enum TreasuryError {
     TooSoon,
     #[msg("Not one of the protocol's two pools")]
     NotProtocolPool,
+    #[msg("The deposit float can't cover this and keep its reserve")]
+    FloatShort,
 }
 
 #[cfg(test)]

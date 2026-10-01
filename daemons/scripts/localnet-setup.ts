@@ -53,7 +53,7 @@ export async function setup(log: (s: string) => void = console.log) {
   log("stand-in USDC mint (local chains only)");
   const usdc = await createMint(conn, payer, 6);
 
-  log("tao-treasury: reserves, operator pools, pairing accounts");
+  log("tao-treasury: reserves, operator pools, pairing accounts, the deposit float");
   await p.treasury.methods.initialize().accounts({
     payer: me, treasury: a.treasury, authority: a.treasuryAuthority, taoAccount: a.treasuryTao, usdcMint: usdc,
     nativeMint: NATIVE_MINT, usdcReserve: a.usdcReserve, solReserve: a.solReserve, pendingSol: a.pendingSol,
@@ -69,6 +69,10 @@ export async function setup(log: (s: string) => void = console.log) {
     payer: me, treasury: a.treasury, authority: a.treasuryAuthority, taoMint: a.taoMint, usdcMint: usdc, nativeMint: NATIVE_MINT,
     usdcQueueUsdc: a.usdcQueueUsdc, pairingSol: a.pairingSol, usdcQueueSol: a.usdcQueueSol, usdcQueueTao: a.usdcQueueTao,
     tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+  }).rpc();
+  // The deposit float's book (MMMMMMMM): pairing fills the float from blessing SOL.
+  await p.treasury.methods.initializeDepositFloat().accounts({
+    payer: me, floatBook: a.floatBook, depositFloat: a.depositFloat, systemProgram: SystemProgram.programId,
   }).rpc();
 
   log("tao-amm: config and both pools (closed until the protocol's first deposit)");

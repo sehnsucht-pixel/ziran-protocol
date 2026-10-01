@@ -395,6 +395,8 @@ function Money({ s }: { s: State }) {
           <div><dt>Settlements paired</dt><dd>{t.settlementsPaired} of {t.settlementsRecorded}</dd></div>
           <div><dt>USDC conversions</dt><dd>{t.conversionsDone}</dd></div>
           <div><dt>Keeper stake required</dt><dd>{sol(t.keeperRequiredStake)} SOL</dd></div>
+          {t.float && <div><dt title="Pays the rent of the records keepers create; refunded when they close">Deposit float</dt>
+            <dd>{sol(t.float.balance)} SOL · {sol(t.float.reimbursed)} paid for records{t.float.shortfalls ? <> · <span className="warn-text">{t.float.shortfalls} short</span></> : null}</dd></div>}
         </>}
         <div><dt>TAO burned</dt><dd>{tao(burned.toString())} TAO</dd></div>
       </dl>

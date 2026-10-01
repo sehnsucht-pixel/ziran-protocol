@@ -310,6 +310,12 @@ describe("tao-mining", () => {
     PublicKey.findProgramAddressSync([Buffer.from(seed)], treasuryProgram.programId)[0];
   const treasuryAuthority = tpda("authority");
   const treasuryState = tpda("treasury");
+  // The deposit float and its book (MMMMMMMM), and tao-mining's notifier PDA that signs
+  // the float's reimbursements.
+  const depositFloat = tpda("deposit_float");
+  const floatBook = tpda("float_book");
+  const FLOAT_RESERVE = BigInt(1_000_000);
+  const FLOAT_MIN_TARGET = BigInt(500_000_000); // test builds: 0.5 SOL
   const solReserve = tpda("sol_reserve");
   const usdcReserve = tpda("usdc_reserve");
   const pendingSol = tpda("pending_sol");
@@ -338,6 +344,7 @@ describe("tao-mining", () => {
       taoVault: poolAcct("tao_vault", solPool), quoteVault: poolAcct("quote_vault", solPool),
       lpMint: poolAcct("lp_mint", solPool), protocolLp: poolAcct("protocol_lp", solPool),
       solPriceLog: PublicKey.findProgramAddressSync([Buffer.from("price_log"), solPool.toBuffer()], treasuryProgram.programId)[0],
+      depositFloat, floatBook,
       ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
   const lamports = async (a: PublicKey) => BigInt(await conn.getBalance(a, "processed"));
@@ -508,6 +515,8 @@ describe("tao-mining", () => {
         window: windowPdaFor(idx),
         blessingRecord: blessingPdaFor(w),
         fact: factPdaFor(idx, seed),
+        treasuryNotifier: PublicKey.findProgramAddressSync([Buffer.from("treasury_notifier")], program.programId)[0],
+        depositFloat, floatBook, treasuryProgram: treasuryProgram.programId,
         participation: participationPdaFor(idx, w),
         systemProgram: SystemProgram.programId,
       })
@@ -673,6 +682,10 @@ describe("tao-mining", () => {
       payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority, taoMint, usdcMint, nativeMint: NATIVE_MINT,
       usdcQueueUsdc: tpda("usdc_queue_usdc"), pairingSol, usdcQueueSol, usdcQueueTao, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
+    // The deposit float's book (MMMMMMMM); the float itself is empty until the first pairing.
+    await treasuryProgram.methods.initializeDepositFloat().accounts({
+      payer: provider.wallet.publicKey, floatBook, depositFloat, systemProgram: SystemProgram.programId,
+    }).rpc();
     for (const role of ["keeper_pool", "indexer_pool"]) {
       for (const mint of [NATIVE_MINT, usdcMint, taoMint]) {
         const info = (((await conn.getParsedAccountInfo(opPool(role, mint), "processed")).value!.data) as any).parsed.info;
@@ -688,15 +701,17 @@ describe("tao-mining", () => {
     // burn-to-claim and the sweep into the claim vaults (step 4d-ii-b).
     // The rest is setup, tao-mining's notices, the terminal state's other steps, and
     // governance's setter for operator settings (step 4d-i-b; moves nothing), and the
-    // pairing guard's price readings (LLLLLLLL; moves nothing - the caller pays the log's rent).
+    // pairing guard's price readings (LLLLLLLL; moves nothing - the caller pays the log's rent),
+    // and the deposit float (MMMMMMMM): `reimburse_deposit` pays a record's rent from the float
+    // only when tao-mining's notifier PDA signs, and the record's refund returns to the float.
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
     assert.deepEqual(ixs, [
       "begin_usdc_conversion", "burn_chapter", "burn_to_claim", "close_payout_day", "finish_usdc_conversion", "initialize",
-      "initialize_burn_vault", "initialize_operator_pools",
+      "initialize_burn_vault", "initialize_deposit_float", "initialize_operator_pools",
       "initialize_pairing_accounts", "observe_price", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
-      "record_chapter_end", "record_eternal_journey", "record_settlement", "record_wind_down", "refresh_stake_requirements",
+      "record_chapter_end", "record_eternal_journey", "record_float_shortfall", "record_settlement", "record_wind_down", "refresh_stake_requirements", "reimburse_deposit",
       "roll_call", "route_eternal_tao", "set_governed_param", "sweep", "withdraw_protocol_lp",
     ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
@@ -1140,10 +1155,12 @@ describe("tao-mining", () => {
       .signers([keeper])
       .rpc();
   }
-  const closeFact = (factPda: PublicKey, index: BN | number) =>
+  // The refund goes to whoever the fact records as its rent payer: the provider for
+  // facts from before the deposit float was funded, the float after (MMMMMMMM).
+  const closeFact = async (factPda: PublicKey, index: BN | number) =>
     program.methods
       .closeFact()
-      .accounts({ fact: factPda, window: windowPdaFor(index), rentPayer: provider.wallet.publicKey })
+      .accounts({ fact: factPda, window: windowPdaFor(index), rentPayer: (await program.account.miningFact.fetch(factPda, "processed")).rentPayer })
       .rpc();
   const drawLottery = (index: BN | number) =>
     program.methods.drawLottery().accounts({ window: windowPdaFor(index) }).rpc();
@@ -1349,12 +1366,19 @@ describe("tao-mining", () => {
     let t = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     assert.equal(t.settlementsRecorded, 1, "window 0's last payout notified the treasury");
     const floor = BigInt(t.pendingSolRentFloor.toString());
-    const P = (await lamports(pendingSol)) - floor; // blessing gifts + accelerations
+    const P0 = (await lamports(pendingSol)) - floor; // blessing gifts + accelerations
     const W = await tokenAmount(treasuryTao); // window 0's allocation + unmatured + dust
-    assert.isTrue(P > BigInt(0) && W > BigInt(0));
+    assert.isTrue(P0 > BigInt(0) && W > BigInt(0));
+    // The deposit float is filled first (NNNNNNNN): it's empty, and no window has had
+    // float-paid records yet, so it takes its minimum target plus its reserve.
+    assert.equal(await lamports(depositFloat), BigInt(0));
+    const X = P0 < FLOAT_MIN_TARGET + FLOAT_RESERVE ? P0 : FLOAT_MIN_TARGET + FLOAT_RESERVE;
+    const P = P0 - X;
     const solNow = (P * BigInt(60)) / BigInt(100), taoNow = (W * BigInt(60)) / BigInt(100);
 
     await pairLiquidity();
+    assert.equal(await lamports(depositFloat), X, "the float was topped up first");
+    assert.equal(BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).toppedUp.toString()), X);
 
     // The first pairing opens the pool at whatever ratio came in (decision FF).
     const p = await amm.account.pool.fetch(solPool, "processed");
@@ -1383,9 +1407,56 @@ describe("tao-mining", () => {
     const lonely = freshlyBlessed[1];
     const tx = await sendOrdinaryTx(lonely);
     // Voted before window 1's rotation is drawn: judged by the carried-over keepers.
-    await submitFact(keepers[0], lonely.publicKey, tx.sigBytes, tx.landingSlot, undefined, 1);
+    const floatBefore = await lamports(depositFloat);
+    const reimbursedBefore = BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).reimbursed.toString());
+    const lonelySig = await submitFact(keepers[0], lonely.publicKey, tx.sigBytes, tx.landingSlot, undefined, 1);
     const lonelyFactRec = await program.account.miningFact.fetch(factPdaFor(1, sha256(tx.sigBytes)));
     assert.property(lonelyFactRec.committee, "inherited");
+
+    // MMMMMMMM: the deposit float paid for the two records this first vote created - the
+    // fact and the wallet's payout record for window 1 - exactly their rent, and both are
+    // marked as paid by the float, so their refunds return to it. The payer (who fronted
+    // the rent inside the transaction) is back where it was, less the transaction fee.
+    const factInfo = (await conn.getAccountInfo(factPdaFor(1, sha256(tx.sigBytes)), "processed"))!;
+    const partInfo = (await conn.getAccountInfo(participationPdaFor(1, lonely.publicKey), "processed"))!;
+    const rentOf = async (n: number) => BigInt(await conn.getMinimumBalanceForRentExemption(n));
+    const deposit = (await rentOf(factInfo.data.length)) + (await rentOf(partInfo.data.length));
+    assert.isTrue(lonelyFactRec.rentPayer.equals(depositFloat), "the fact's refund goes to the float");
+    assert.isTrue((await program.account.participation.fetch(participationPdaFor(1, lonely.publicKey))).rentPayer.equals(depositFloat));
+    assert.equal(floatBefore - (await lamports(depositFloat)), deposit, "the float paid exactly the two records' rent");
+    assert.equal(BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).reimbursed.toString()) - reimbursedBefore, deposit);
+    const lonelyMeta = (await conn.getTransaction(lonelySig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))!.meta!;
+    // The test payer holds about 500 million SOL, past JavaScript's exact integers (balances
+    // that size step by 64 lamports), so allow two steps - the records' rent is ~3.6M lamports.
+    assert.approximately(lonelyMeta.postBalances[0] - lonelyMeta.preBalances[0], -lonelyMeta.fee, 128, "the payer paid only the transaction fee");
+    console.log(`      deposit float paid ${Number(deposit) / 1e9} SOL for a fact and a payout record; the payer paid only the fee`);
+
+    // Ways an operator might try to take float SOL - each refused (the dev's condition):
+    // (1) calling the reimbursement directly: only tao-mining's notifier PDA can sign it.
+    const thief = keepers[1];
+    let refused = "";
+    try {
+      await treasuryProgram.methods.reimburseDeposit(new BN(1), new BN(1_000_000)).accounts({
+        notifier: thief.publicKey, depositFloat, floatBook, recipient: thief.publicKey, systemProgram: SystemProgram.programId,
+      }).signers([thief]).rpc();
+    } catch (e: any) {
+      refused = String(e);
+    }
+    assert.include(refused, "ConstraintSeeds", "a keeper can't sign as tao-mining's notifier");
+    // (2) a record that already exists is never paid for again: the wallet's second
+    //     transaction makes a new fact, but its payout record for window 1 exists, so the
+    //     float pays the new fact's rent only. (The same keeper voting twice is refused.)
+    const floatMid = await lamports(depositFloat);
+    const tx3 = await sendOrdinaryTx(lonely);
+    await submitFact(keepers[0], lonely.publicKey, tx3.sigBytes, tx3.landingSlot, undefined, 1);
+    const fact3 = (await conn.getAccountInfo(factPdaFor(1, sha256(tx3.sigBytes)), "processed"))!;
+    assert.equal(floatMid - (await lamports(depositFloat)), await rentOf(fact3.data.length), "only the new fact's rent");
+    await expectAnchorError(() => submitFact(keepers[0], lonely.publicKey, tx3.sigBytes, tx3.landingSlot, undefined, 1), "DuplicateVote");
+    // (3) steering a record's refund elsewhere: only its recorded payer can receive it.
+    await expectAnchorError(
+      () => program.methods.closeFact().accounts({ fact: factPdaFor(1, sha256(tx.sigBytes)), window: windowPdaFor(1), rentPayer: thief.publicKey }).rpc(),
+      "ConstraintAddress"
+    );
 
     // Six more keepers join (9 active): window 1's rotation is 7 of them.
     const extra = Array.from({ length: 6 }, () => Keypair.generate());
@@ -1464,8 +1535,20 @@ describe("tao-mining", () => {
 
     // Its fact never reached consensus, but it's still closed and refunded.
     const lonelyFact = factPdaFor(1, sha256(tx.sigBytes));
+    const floatBeforeClose = await lamports(depositFloat);
     await closeFact(lonelyFact, 1);
     assert.isNull(await conn.getAccountInfo(lonelyFact, "processed"));
+    assert.equal((await lamports(depositFloat)) - floatBeforeClose, BigInt(factInfo.lamports), "the fact's refund went back to the float");
+
+    // The float's books balance exactly: what's in it, plus what's tied up in the open
+    // records it paid for, is everything ever put into it. Nothing leaked anywhere.
+    const book = await treasuryProgram.account.floatBook.fetch(floatBook, "processed");
+    const paidBy = (rs: any[]) => rs.filter((r) => r.account.rentPayer.equals(depositFloat));
+    let tiedUp = BigInt(0);
+    for (const r of [...paidBy(await program.account.miningFact.all()), ...paidBy(await program.account.participation.all())]) {
+      tiedUp += BigInt((await conn.getAccountInfo(r.publicKey, "processed"))!.lamports);
+    }
+    assert.equal((await lamports(depositFloat)) + tiedUp, BigInt(book.toppedUp.toString()), "float + open records it paid for = everything put in");
   });
 
   // --- Step 3c: slashing & emergency pause ---------------------------------------------
