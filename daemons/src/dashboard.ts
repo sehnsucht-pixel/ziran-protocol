@@ -10,6 +10,8 @@
 //                       charts cover the whole run), and trading volume per window
 //                       (FFFFFFFF/GGGGGGGG: from the pools' own fee totals)
 //   GET /api/alerts   - the latest alerts the daemons sent (newest first)
+// and the app's views (step 6b-i, appviews.ts): /api/chapters, /api/app, /api/wallet and
+// /api/wallets - the same kind of read, for the app's pages.
 //
 //   daemons/src/dashboard.ts [--port 8780] [--host 0.0.0.0]
 // As a service: tao-dashboard.service. Listens on the home network (IIIIIII); the page
@@ -23,6 +25,7 @@ import * as path from "path";
 import { NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
 import { PYTH_SOL_USD } from "./cranks";
 import { Store } from "./store";
+import { AppViews, chaptersView } from "./appviews";
 import { SIM_WINDOW_SECS, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
 
@@ -97,6 +100,32 @@ export function tradingFrom(snapshots: any[], windows: any[]) {
   };
 }
 
+/** Backing per TAO (the app's Asset Backing page; tao-amm's `quote_backing`, decision V):
+ *  the treasury's SOL and USDC reserves plus the SOL and USDC side of the protocol's own
+ *  pool positions, over all TAO in existence. TAO held anywhere counts for nothing. SOL is
+ *  valued as the program values it - by the two pools' own prices - or, until TAO/USDC
+ *  opens, by the Pyth price the treasury uses (`source` says which). Dollars; display only. */
+export function backingOf(pools: any[], treasury: any, supply: bigint, pythSolUsd: number | null) {
+  if (!treasury) return null;
+  const sol = pools.find((x) => x.name === "TAO/SOL");
+  const usdc = pools.find((x) => x.name === "TAO/USDC");
+  const share = (p: any) => (p && BigInt(p.lpSupply) > BigInt(0) ? (BigInt(p.quoteReserve) * BigInt(p.protocolLp)) / BigInt(p.lpSupply) : BigInt(0));
+  const lpSol = share(sol), lpUsdc = share(usdc);
+  const implied = sol?.price && usdc?.price ? usdc.price / sol.price : null; // dollars per SOL, by the pools
+  const solPrice = implied ?? pythSolUsd;
+  const reserveSol = BigInt(treasury.solReserve), reserveUsdc = BigInt(treasury.usdcReserve);
+  const solSide = Number(lpSol + reserveSol) / 1e9, usdcSide = Number(lpUsdc + reserveUsdc) / 1e6;
+  const totalUsd = solPrice === null ? null : usdcSide + solSide * solPrice;
+  const taoSupply = Number(supply) / 1e9;
+  return {
+    solPriceUsd: solPrice, source: implied !== null ? "pools" : pythSolUsd !== null ? "pyth" : null,
+    protocolLpSol: lpSol.toString(), protocolLpUsdc: lpUsdc.toString(), reserveSol: reserveSol.toString(), reserveUsdc: reserveUsdc.toString(),
+    reservesUsd: solPrice === null ? null : Number(reserveUsdc) / 1e6 + (Number(reserveSol) / 1e9) * solPrice,
+    liquidityUsd: solPrice === null ? null : Number(lpUsdc) / 1e6 + (Number(lpSol) / 1e9) * solPrice,
+    totalUsd, perTaoUsd: totalUsd === null || taoSupply <= 0 ? null : totalUsd / taoSupply,
+  };
+}
+
 export class Dashboard {
   private readonly conn: Connection;
   private readonly p: any;
@@ -106,6 +135,7 @@ export class Dashboard {
   private stopped = false;
   private lastSnapshotAt = 0;
   private names = new Map<string, string>();
+  readonly views: AppViews;
 
   constructor(private readonly port: number, private readonly host: string) {
     const { conn, programs } = connect(Keypair.generate()); // never signs anything
@@ -124,9 +154,11 @@ export class Dashboard {
     // Trading (FFFFFFFF/GGGGGGGG): each snapshot also keeps both pools' fee totals (base
     // units, per token), the fee rate then, and SOL's dollar price. Added after the first
     // runs, so older snapshots have them empty (the store keeps its tables across updates).
-    for (const col of ["sol_fees_q TEXT", "sol_fees_t TEXT", "usdc_fees_q TEXT", "usdc_fees_t TEXT", "fee_bps INTEGER", "sol_usd REAL"]) {
+    // backing: the protocol's assets per TAO, in dollars (the app's Asset Backing page).
+    for (const col of ["sol_fees_q TEXT", "sol_fees_t TEXT", "usdc_fees_q TEXT", "usdc_fees_t TEXT", "fee_bps INTEGER", "sol_usd REAL", "backing REAL"]) {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
+    this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
   }
 
   log(msg: string) {
@@ -222,6 +254,8 @@ export class Dashboard {
       pools.push({
         name, open: !!pool.open, taoReserve: s(pool.taoReserve), quoteReserve: s(pool.quoteReserve), quoteDecimals,
         price, lpSupply: s(pool.lpSupply),
+        // The protocol's own share of the pool (its LP units; the rest belongs to other providers).
+        protocolLp: s(await this.tokenAmount(pool.protocolLp)),
         // TAO's dollar price in this pool (TAO/SOL through SOL's Pyth price).
         priceUsd: price === null ? null : name === "TAO/SOL" ? (solUsd === null ? null : price * solUsd) : price,
         // Every swap fee ever charged, by the token paid in: quote = buys, TAO = sells.
@@ -241,6 +275,9 @@ export class Dashboard {
           settlementsRecorded: n(tr.settlementsRecorded), settlementsPaired: n(tr.settlementsPaired),
           conversionsDone: n(tr.conversionsDone), keeperRequiredStake: s(tr.keeperRequiredStake),
           indexerRequiredStake: s(tr.indexerRequiredStake), chaptersEnded: n(tr.chaptersEnded), chaptersBurned: n(tr.chaptersBurned),
+          // The settings governance can change (the app's Keepers and Governance pages).
+          keeperStakeRateBps: n(tr.keeperStakeRateBps), indexerStakeRateBps: n(tr.indexerStakeRateBps),
+          keeperUptimeBps: n(tr.keeperUptimeBps), indexerUptimeBps: n(tr.indexerUptimeBps),
           // The deposit float (MMMMMMMM): pays the rent of keepers' records, refunded on close.
           float: await (async () => {
             const book: any = await p.treasury.account.floatBook.fetchNullable(a.floatBook);
@@ -252,6 +289,8 @@ export class Dashboard {
           })(),
         }
       : null;
+
+    const backing = backingOf(pools, treasury, supply, solUsd);
 
     // Keepers and indexers: on-chain uptime, fee balance, and each keeper's watcher.
     const onDuty = new Set<string>();
@@ -313,7 +352,7 @@ export class Dashboard {
       },
       current,
       supply: { supply: s(supply), minted: s(cfg.taoMinted), cap: "100000000000000000", burns },
-      pools, treasury, feeBps, solUsd,
+      pools, treasury, feeBps, solUsd, backing,
       keepers: keepers.sort(byName), indexers: indexers.sort(byName),
       proposals,
       sim: this.simStatus(),
@@ -379,11 +418,11 @@ export class Dashboard {
       const pool = (name: string) => state.pools.find((x: any) => x.name === name);
       this.store.run(
         `INSERT OR REPLACE INTO snapshots (at, supply, minted, burned, sol_price, usdc_price, pending_sol, blessed, windows_settled,
-           sol_fees_q, sol_fees_t, usdc_fees_q, usdc_fees_t, fee_bps, sol_usd) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+           sol_fees_q, sol_fees_t, usdc_fees_q, usdc_fees_t, fee_bps, sol_usd, backing) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         state.now, state.supply.supply, state.supply.minted, burned.toString(), pool("TAO/SOL")?.price ?? null, pool("TAO/USDC")?.price ?? null,
         state.treasury?.pendingSol ?? "0", state.protocol.blessedWallets, state.protocol.windowsSettled,
         pool("TAO/SOL")?.feesQuote ?? "0", pool("TAO/SOL")?.feesTao ?? "0", pool("TAO/USDC")?.feesQuote ?? "0", pool("TAO/USDC")?.feesTao ?? "0",
-        state.feeBps || null, state.solUsd
+        state.feeBps || null, state.solUsd, state.backing?.perTaoUsd ?? null
       );
     }
   }
@@ -423,7 +462,7 @@ export class Dashboard {
   private serve() {
     const types: Record<string, string> = {
       ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png",
-      ".svg": "image/svg+xml", ".json": "application/json", ".ico": "image/x-icon", ".woff2": "font/woff2",
+      ".svg": "image/svg+xml", ".json": "application/json", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff",
     };
     this.server = http.createServer(async (req, res) => {
       const send = (code: number, body: string | Buffer, type = "application/json") => {
@@ -436,6 +475,14 @@ export class Dashboard {
         if (url.pathname === "/api/state") return send(200, await this.stateJson());
         if (url.pathname === "/api/history") return send(200, JSON.stringify(this.history()));
         if (url.pathname === "/api/alerts") return send(200, JSON.stringify(this.alerts()));
+        // The app's views (appviews.ts).
+        if (url.pathname === "/api/chapters") return send(200, JSON.stringify(chaptersView(JSON.parse(await this.stateJson()).protocol.charactersRevealed)));
+        if (url.pathname === "/api/app") return send(200, JSON.stringify(await this.views.app(JSON.parse(await this.stateJson()))));
+        if (url.pathname === "/api/wallets") return send(200, JSON.stringify(await this.views.wallets()));
+        if (url.pathname === "/api/wallet") {
+          const w = await this.views.wallet(url.searchParams.get("address") ?? "", JSON.parse(await this.stateJson()));
+          return w ? send(200, JSON.stringify(w)) : send(400, JSON.stringify({ error: "that isn't a Solana address" }));
+        }
         if (url.pathname.startsWith("/api/")) return send(404, JSON.stringify({ error: "no such view" }));
         // The page: files from app/dist only (never outside it); anything else gets the page itself.
         let file = path.normalize(path.join(DIST, decodeURIComponent(url.pathname)));
@@ -454,13 +501,19 @@ export class Dashboard {
 
   async run() {
     this.serve();
+    // Every 5 seconds; every 2 in the 60-second test build, where a wallet's window record
+    // can be finished and closed within a few seconds (the app's views copy them, appviews.ts).
+    let everyMs = 5000;
     while (!this.stopped) {
       try {
-        await this.record(await this.state());
+        const state = await this.state();
+        everyMs = state.build.windowSecs <= 120 ? 2000 : 5000;
+        await this.record(state);
+        await this.views.record(state);
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);
       }
-      await new Promise((r) => setTimeout(r, 5000));
+      await new Promise((r) => setTimeout(r, everyMs));
     }
     this.store.close();
   }

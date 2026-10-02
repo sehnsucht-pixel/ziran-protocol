@@ -1,0 +1,317 @@
+// Mining: this window (the ring and its countdown, the watched wallet's attempts and odds),
+// the blessing, the network's statistics, and a wallet monitor. Mining is passive: a
+// blessed wallet's ordinary transactions are its attempts, so there is no "mine" button.
+
+import { useEffect, useState } from "react";
+import { useData } from "../data";
+import { currentChapter, taoPerParticipant, windowElapsed } from "../derive";
+import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName } from "../format";
+import { winChance } from "../math";
+import { BarRow, Icon, Loading, NeedsWallet, Note, Ring, Row, Stat, Tabs } from "../ui";
+
+type Tab = "overview" | "blessing" | "stats" | "monitor";
+const TABS: [Tab, string][] = [["overview", "This window"], ["blessing", "Blessing"], ["stats", "Statistics"], ["monitor", "Monitor"]];
+
+export default function Mining() {
+  const d = useData();
+  const { s } = d;
+  const fromHash = (): Tab => (TABS.find(([k]) => k === window.location.hash.split("/")[2])?.[0] ?? "overview");
+  const [tab, setTab] = useState<Tab>(fromHash);
+  useEffect(() => {
+    const on = () => setTab(fromHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const go = (t: Tab) => { window.history.replaceState(null, "", t === "overview" ? "#/mining" : `#/mining/${t}`); setTab(t); };
+  if (!s || !d.chapters) return <Loading />;
+  const eternal = s.protocol.phase === "eternalJourney";
+  return (
+    <div className="page">
+      <div className="ph">
+        <div><div className="eyebrow">{eternal ? "The Eternal Journey" : "Genesis mining"}</div><h1>Mining</h1>
+          <p>81 chapters · {s.protocol.totalCharacters.toLocaleString()} characters · one character each {windowName(s.build.windowSecs)} window</p></div>
+        <Tabs value={tab} onChange={go} items={TABS} />
+      </div>
+      {tab === "overview" && <Overview />}
+      {tab === "blessing" && <Blessing />}
+      {tab === "stats" && <Statistics />}
+      {tab === "monitor" && <Monitor />}
+    </div>
+  );
+}
+
+/** A fact's place in the count: how many keepers have voted, then the roll. */
+function factTag(f: { confirmed: boolean; resolved: boolean; won: boolean | null }) {
+  if (f.resolved) return f.won ? <span className="tag g"><Icon name="check" size={12} />Match</span> : <span className="tag">No match</span>;
+  return f.confirmed ? <span className="tag">Awaiting the roll</span> : <span className="tag w">Confirming</span>;
+}
+
+function Overview() {
+  const { s, chapters, app, hist, wallet, watched, now } = useData();
+  const w = s!.current;
+  const open = w?.status === "open";
+  const odds = app?.constants.oddsDenominator ?? 16;
+  const reward = app ? units(app.constants.rewardPerCharacter, 9) : null;
+  const split = app?.constants.splitBps;
+  const settled = (hist?.windows ?? []).filter((x) => !x.ceremonial);
+  const last = settled[settled.length - 1];
+  const cur = wallet?.current;
+  const n = cur?.attempts ?? 0;
+  const left = !w ? Math.max(0, s!.protocol.genesisStartsAt - now) : open ? w.closesAt - now : Math.max(0, s!.protocol.nextWindowEarliestAt - now);
+  const elapsed = windowElapsed(s!, now);
+  const title = w ? chapters![w.chapter - 1]?.title : "";
+  const given = wallet?.blessing ? units(wallet.blessing.solGiven, 9) : 0;
+  const mined = wallet ? units(wallet.totals.matured, 9) : 0;
+  return (
+    <>
+      <section className="card hi" style={{ padding: 32 }}>
+        <div className="mhero">
+          <Ring glyph={!w ? "道" : open ? "?" : w.character || "道"} waiting={open} elapsed={elapsed} label={open ? "Hidden until the window closes" : "The latest character revealed"} />
+          <div className="col" style={{ gap: 10 }}>
+            {w ? <>
+              <div className="muted small" style={{ letterSpacing: ".08em", textTransform: "uppercase" }}>
+                {w.ceremonial ? "Ceremonial window" : <><span className="cjk">第{chineseNumber(w.chapter)}章</span> · Chapter {w.chapter}{title ? ` · ${title}` : ""}</>}
+              </div>
+              <div style={{ fontSize: 26, fontWeight: 500 }}>
+                {open ? <>Character <span className="num">{(s!.protocol.charactersRevealed + 1).toLocaleString()}</span> is being mined</>
+                  : <>Window <span className="num">{w.index.toLocaleString()}</span> {w.status === "settled" ? "is settled" : "has closed"}</>}
+              </div>
+              <div className="small ink2">
+                {open ? "It's revealed when the window closes. Then one roll decides every attempt at once."
+                  : w.status === "settled" ? `Revealed ${w.character}. Every reward for it has been paid.` : `Revealed ${w.character}. Keepers are finishing the count, the roll and the payouts.`}
+              </div>
+              <div className="col" style={{ gap: 14, marginTop: 8 }}>
+                {open && <BarRow label="Window elapsed" share={elapsed ?? 0} right={`${countdown(now - w.openedAt)} of ${countdown(w.closesAt - w.openedAt)}`} />}
+                {w.blessingSlots > 0 && <BarRow label="Blessing slots used" share={w.blessingsUsed / w.blessingSlots} right={`${w.blessingsUsed} of ${w.blessingSlots}`} />}
+              </div>
+            </> : <>
+              <div style={{ fontSize: 26, fontWeight: 500 }}>Genesis hasn't begun</div>
+              <div className="small ink2">The first window opens when the countdown ends.</div>
+            </>}
+          </div>
+          <div className="col" style={{ gap: 14, width: "100%" }}>
+            <div className="timer">
+              <span className="small muted"><Icon name="clock" size={14} /> {!w ? "Genesis begins in" : open ? "Revealed in" : "Next window in"}</span>
+              <span className="t num">{open && left <= 0 ? "closing…" : left > 0 ? countdown(left) : "opening…"}</span>
+            </div>
+            {w && <div className="rows">
+              <Row k={open ? "Taking part so far" : "Took part"}>{w.participants.toLocaleString()} wallet{w.participants === 1 ? "" : "s"}</Row>
+              <Row k={open ? "Attempts counted so far" : "Attempts counted"}>{w.factsConfirmed.toLocaleString()}</Row>
+              {!open && <Row k="Hash winners">{w.hashWinners.toLocaleString()}</Row>}
+              <Row k="Reward this character">{w.ceremonial ? "none (ceremonial)" : reward !== null ? `${amount(reward)} TAO` : "—"}</Row>
+            </div>}
+          </div>
+        </div>
+      </section>
+      <div className="split">
+        <section className="card">
+          <div className="ch"><h3>{watched ? "This wallet's attempts this window" : "Your attempts this window"}</h3>{cur && <span className="tag c">{n} counted</span>}</div>
+          {!watched ? <p className="empty">Watch a wallet (top right) to see its attempts as the keepers count them.</p>
+            : !wallet ? <p className="empty">Reading the wallet…</p>
+            : !wallet.blessing ? <p className="empty">This wallet isn't blessed, so its transactions aren't attempts.</p>
+            : !cur || cur.facts.length === 0 ? <p className="empty">{open ? "No transaction reported yet this window. Indexers report within their next pass." : "No attempts in this window."}</p>
+            : <>
+              {cur.facts.slice(0, 8).map((f) => (
+                <div className="tx" key={f.sig}>
+                  <span className="num ink2" title={f.sig}>{shortKey(f.sig)}</span>
+                  <span className="small">{f.confirmed ? `Counted by ${f.votes} of ${cur.committee} keepers` : `Reported: ${f.votes} of the ${cur.votesNeeded} votes it needs`}</span>
+                  <span className="small muted">{ago(Math.max(0, (s!.slot - f.slot) * 0.4))}</span>
+                  {factTag(f)}
+                </div>
+              ))}
+              {cur.factCount > 8 && <div className="small muted" style={{ paddingTop: 12 }}>+ {cur.factCount - 8} more</div>}
+            </>}
+        </section>
+        <section className="card">
+          <div className="ch"><h3>{watched ? "Its odds this window" : "Your odds this window"}</h3></div>
+          <div className="rows">
+            <Row k="Chance of at least one hash win">{n > 0 ? pct(winChance(n, odds), 0) : "—"}</Row>
+            <Row k="Hash pool, split among winners">{reward !== null && split ? `${amount((reward * split.hash) / 10_000)} TAO` : "—"}</Row>
+            <Row k="If no match: participation weight">{n > 0 ? <>{n}<sup>0.7</sup> = {Math.pow(n, 0.7).toFixed(1)}</> : "—"}</Row>
+            <Row k="Lottery ticket">{w && cur?.counted ? `1 of ${Math.max(1, w.participants).toLocaleString()}` : "—"}</Row>
+            <Row k="Maturation applied to the reward">{wallet?.blessing ? pct(wallet.blessing.maturation) : "—"}</Row>
+          </div>
+          <p className="small muted" style={{ marginTop: 12 }}>More attempts raise the chance of a hash win, but every winner splits the same pool. Attempts that don't match still earn participation.</p>
+        </section>
+      </div>
+      <div className="g4">
+        <Stat icon="users" label="Blessed wallets" value={s!.protocol.blessedWallets.toLocaleString()} sub={w ? `${w.participants.toLocaleString()} ${open ? "taking part now" : "took part in the last window"}` : "none taking part yet"} />
+        <Stat icon="mine" label="TAO per participant" value={taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)} sub={last ? `window ${last.idx}, on average, before maturation` : "no window has settled yet"} />
+        <Stat icon="swap" label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? "this wallet, all time (gift and boosts)" : "watch a blessed wallet"} />
+        <Stat icon="clock" label="Avg chapter time" value={app?.chapters.avgSecs ? span(app.chapters.avgSecs) : "—"} sub={app?.chapters.finished ? `over ${app.chapters.finished} finished chapter${app.chapters.finished === 1 ? "" : "s"}` : "no chapter has finished yet"} />
+      </div>
+    </>
+  );
+}
+
+function Blessing() {
+  const { s, wallet, watched, app, now } = useData();
+  const w = s!.current;
+  const b = wallet?.blessing;
+  const gift = app ? units(app.constants.blessingLamports, 9) : 0.1;
+  const m = app?.constants.maturation;
+  const slotsLeft = w && w.status === "open" ? w.blessingSlots - w.blessingsUsed : null;
+  if (!b) {
+    return (
+      <section className="card hi col" style={{ maxWidth: 760, margin: "0 auto", width: "100%", padding: 36, gap: 24 }}>
+        <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+          <span className="chipc" style={{ width: 56, height: 56, borderRadius: 16 }}><Icon name="gift" size={26} /></span>
+          <h2 style={{ fontSize: 26, fontWeight: 500 }}>Receive your blessing</h2>
+          <p className="ink2">{watched && wallet ? `The wallet you're watching (${shortKey(watched)}) isn't blessed.` : "Begin your journey on the path"}</p>
+        </div>
+        <div className="g3">
+          <div className="feat"><span className="chipc"><Icon name="gift" /></span><div><h3>A one-time gift</h3><p>{amount(gift)} SOL blesses your wallet for good. All of it becomes the protocol's own liquidity.</p></div></div>
+          <div className="feat"><span className="chipc"><Icon name="bolt" /></span><div><h3>Passive mining</h3><p>Every transaction you make after blessing is an attempt. Nothing to run.</p></div></div>
+          <div className="feat"><span className="chipc"><Icon name="book" /></span><div><h3>Reveal wisdom</h3><p>Help reveal the Tao Te Ching, one character each window.</p></div></div>
+        </div>
+        <div className="giftbox">
+          <div><div style={{ fontWeight: 500 }}>Blessing gift</div>
+            <div className="small muted">One per wallet · non-refundable · {slotsLeft === null ? "blessings open with the next window" : `${slotsLeft} of ${w!.blessingSlots} slots left this window`}</div></div>
+          <div className="num" style={{ fontSize: 24 }}>{amount(gift)} SOL</div>
+        </div>
+        <NeedsWallet>Connect a wallet to receive your blessing</NeedsWallet>
+      </section>
+    );
+  }
+  const next = b.nextAcceleration;
+  const mined = units(wallet!.totals.matured, 9), given = units(b.solGiven, 9);
+  return (
+    <div className="g2">
+      <section className="card hi col" style={{ gap: 20 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <span className="chipc" style={{ width: 52, height: 52 }}><Icon name="gift" size={24} /></span>
+          <div><h2 style={{ fontSize: 22, fontWeight: 500 }}>Blessing active</h2><p className="ink2 small num">{shortKey(wallet!.address)} · blessed in window {b.blessedInWindow}</p></div>
+        </div>
+        <div className="g2" style={{ gap: 14 }}>
+          <Stat card={false} big={false} label="Blessed since" value={day(b.blessedAt)} />
+          <Stat card={false} big={false} label="Time on the path" value={span(now - b.blessedAt)} />
+          <Stat card={false} big={false} label="TAO mined" value={amount(mined)} />
+          <Stat card={false} big={false} label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} />
+        </div>
+        <div>
+          <BarRow glow label="Wallet maturation" share={b.maturation} right={pct(b.maturation)} />
+          <div className="small muted" style={{ marginTop: 8 }}>
+            {m ? `${pct(Number(m.start) / Number(m.one), 0)} at blessing → 100% after ${span(m.periodSecs)}.` : ""} The unmatured part of each reward goes to the treasury.
+            {b.maturation < 1 ? ` Fully matured in ${span(Math.max(0, b.fullyMaturedAt - now))} without further accelerations.` : ""}
+          </div>
+        </div>
+      </section>
+      <section className="card col" style={{ gap: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="chipc"><Icon name="bolt" /></span><h3 style={{ fontSize: 17, fontWeight: 500 }}>Maturation acceleration</h3></div>
+        <div className="g2" style={{ gap: 14 }}>
+          <Stat card={false} big={false} label="Accelerations used" value={`${b.accelerations} / ${m?.max ?? 8}`} />
+          <Stat card={false} big={false} label="Next cost" value={next.costLamports ? `${amount(units(next.costLamports, 9))} SOL` : "—"} />
+        </div>
+        <p className="small ink2">Each acceleration adds {m ? pct(Number(m.bonus) / Number(m.one), 0) : "5%"} maturation at once. The cost doubles each time, and there's a {m ? span(m.cooldownSecs) : "3-day"} cooldown between them.</p>
+        {next.costLamports && !next.available && next.at !== undefined && (
+          <div className="timer"><span className="small muted">Next acceleration available in</span><span className="num" style={{ fontSize: 22 }}>{span(next.at - now)}</span></div>
+        )}
+        <NeedsWallet>{next.why === "all used" ? "All accelerations used" : next.why === "fully matured" ? "Already fully matured" : next.available ? "Connect a wallet to accelerate" : "On cooldown"}</NeedsWallet>
+      </section>
+    </div>
+  );
+}
+
+function Statistics() {
+  const { s, app, hist, chapters } = useData();
+  const c = app?.community;
+  const settled = (hist?.windows ?? []).filter((x) => !x.ceremonial);
+  const last = settled[settled.length - 1];
+  const busiest = settled.reduce<typeof last | undefined>((a, x) => (!a || x.facts > a.facts ? x : a), undefined);
+  const ch = currentChapter(chapters);
+  const blessingsThisChapter = ch ? settled.filter((x) => x.chapter === ch.chapter).reduce((a, x) => a + x.blessings, 0) + (s!.current?.chapter === ch.chapter && s!.current.status !== "settled" ? s!.current.blessingsUsed : 0) : 0;
+  const pace = app?.constants.pace ?? 1;
+  return (
+    <>
+      <div className="g2">
+        <section className="card"><div className="ch"><h3>Network statistics</h3></div><div className="rows">
+          <Row k="Blessed wallets">{s!.protocol.blessedWallets.toLocaleString()}</Row>
+          <Row k="Attempts counted, all time">{c ? c.lifetime.attempts.toLocaleString() : "—"}</Row>
+          <Row k="Hash wins (a wallet in a window)">{c ? c.lifetime.hashWins.toLocaleString() : "—"}</Row>
+          <Row k="TAO per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
+          <Row k={`Attempts in the last 24 h${pace !== 1 ? ` (${span(app!.constants.daySecs)} here)` : ""}`}>{c ? c.periods.day.attempts.toLocaleString() : "—"}</Row>
+          <Row k="Busiest window">{busiest ? `${busiest.facts.toLocaleString()} attempts · window ${busiest.idx}` : "—"}</Row>
+        </div></section>
+        <section className="card"><div className="ch"><h3>Chapter progress</h3></div><div className="rows">
+          <Row k="Current chapter">{ch ? `${ch.chapter} of 81` : "all 81 revealed"}</Row>
+          <Row k="Characters revealed">{s!.protocol.charactersRevealed.toLocaleString()} / {s!.protocol.totalCharacters.toLocaleString()}</Row>
+          <Row k="Avg chapter time">{app?.chapters.avgSecs ? span(app.chapters.avgSecs) : "—"}</Row>
+          <Row k="Fastest chapter">{app?.chapters.fastest ? `${span(app.chapters.fastest.secs)} · ch. ${app.chapters.fastest.chapter}` : "—"}</Row>
+          <Row k="Slowest chapter">{app?.chapters.slowest ? `${span(app.chapters.slowest.secs)} · ch. ${app.chapters.slowest.chapter}` : "—"}</Row>
+          <Row k="Blessings this chapter">{blessingsThisChapter.toLocaleString()}</Row>
+        </div></section>
+      </div>
+      <section className="card"><div className="ch"><h3>How hard wallets mine</h3><span className="small muted">every wallet in every window it took part in</span></div>
+        {c?.demographics ? (
+          <div className="col">
+            <BarRow label="Casual (1–5 attempts a window)" share={c.demographics.casual} />
+            <BarRow label="Active (6–30 a window)" share={c.demographics.active} />
+            <BarRow label="Intense (31+ a window)" share={c.demographics.intense} />
+          </div>
+        ) : <p className="empty">Appears once a window with participants settles.</p>}
+      </section>
+    </>
+  );
+}
+
+function Monitor() {
+  const { s, wallet, watched, watch, app, walletError } = useData();
+  const [text, setText] = useState(watched ?? "");
+  useEffect(() => { setText(watched ?? ""); }, [watched]);
+  const valid = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text.trim());
+  const odds = app?.constants.oddsDenominator ?? 16;
+  const w = s!.current;
+  const open = w?.status === "open";
+  const n = wallet?.current?.attempts ?? 0;
+  const lf = wallet?.lastFacts;
+  const hex = (v: number | null) => (v === null ? "?" : v.toString(16));
+  const given = wallet?.blessing ? units(wallet.blessing.solGiven, 9) : 0;
+  const mined = wallet ? units(wallet.totals.matured, 9) : 0;
+  return (
+    <>
+      <div className="split">
+        <section className="card col">
+          <div><h2 style={{ fontSize: 18, fontWeight: 500 }}>Wallet monitor</h2><p className="small ink2">Watch any wallet's attempts in the current window.</p></div>
+          <form className="col" onSubmit={(e) => { e.preventDefault(); if (valid) watch(text.trim()); }}>
+            <label className="small muted" htmlFor="mw">Solana wallet address</label>
+            <input className="txt num" id="mw" value={text} onChange={(e) => setText(e.target.value)} placeholder="Paste an address" />
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button className="btn btn-p" disabled={!valid || text.trim() === watched}>Start monitoring</button>
+              {watched && <button type="button" className="btn btn-g" onClick={() => watch(null)}>Stop monitoring</button>}
+            </div>
+          </form>
+          {walletError && watched && <p className="small down">Can't read that wallet: {walletError}</p>}
+          <Note>A transaction counts if it lands while the window is open, after the wallet's blessing. Its outcome is rolled once the window's reporting deadline has passed.</Note>
+        </section>
+        <section className="card hi" style={{ display: "flex", gap: 24, alignItems: "center", flexWrap: "wrap" }}>
+          <div className={open ? "ring sm wait" : "ring sm"}><span className="gl">{!w ? "道" : open ? "?" : w.character || "道"}</span></div>
+          <div className="rows" style={{ flex: 1, minWidth: 220 }}>
+            <Row k={open ? "Now mining" : "Last revealed"}>{w ? (open ? `character ${(s!.protocol.charactersRevealed + 1).toLocaleString()}` : `${w.character} · window ${w.index}`) : "—"}</Row>
+            <Row k="Hex target">{open ? "revealed at close" : lf && lf.window === w?.index ? hex(lf.target) : "—"}</Row>
+            <Row k="Attempts counted">{wallet ? n : "—"}</Row>
+            <Row k="Chance of a hash win">{n > 0 ? pct(winChance(n, odds), 0) : "—"}</Row>
+          </div>
+        </section>
+      </div>
+      <div className="g4">
+        <Stat label="Attempts" value={wallet ? wallet.totals.attempts.toLocaleString() : "—"} sub="counted, in settled windows" />
+        <Stat label="Windows with a hash win" value={wallet ? wallet.totals.hashWinWindows.toLocaleString() : "—"} sub={wallet ? `of ${wallet.totals.windows.toLocaleString()} taken part in` : "watch a wallet"} />
+        <Stat label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? `${amount(given)} SOL: gift and boosts` : "—"} />
+        <Stat label="TAO mined" value={wallet ? amount(mined) : "—"} sub="hash wins, participation and lottery" />
+      </div>
+      <section className="card">
+        <div className="ch"><h3>Transaction history</h3>{lf && <span className="small muted">Window {lf.window} · settled · revealed {lf.character}</span>}</div>
+        {!watched ? <p className="empty">Start monitoring a wallet to see its transactions and their outcomes.</p>
+          : !lf || lf.facts.length === 0 ? <p className="empty">{wallet ? "No settled window with this wallet's transactions on record yet." : "Reading the wallet…"}</p>
+          : lf.facts.map((f) => (
+            <div className="tx" key={f.sig}>
+              <span className="num ink2" title={f.sig}>{shortKey(f.sig)}</span>
+              <span className="small">{f.guess === null ? "Not rolled (it wasn't confirmed in time)" : <>Outcome <span className={f.won ? "nib m" : "nib"}>{hex(f.guess)}</span> · target <span className="nib">{hex(lf.target)}</span></>}</span>
+              <span className="small muted num">slot {f.slot.toLocaleString()}</span>
+              {f.won ? <span className="tag g"><Icon name="check" size={12} />Match</span> : <span className="tag">{f.guess === null ? "Not counted" : "No match"}</span>}
+            </div>
+          ))}
+      </section>
+    </>
+  );
+}

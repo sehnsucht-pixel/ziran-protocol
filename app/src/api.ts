@@ -29,6 +29,8 @@ export interface Pool {
   feesTao: string;
   /** The protocol's operations share of fees, in the quote token (paid out + owed). */
   opsQuote: string;
+  /** The protocol's own LP units in this pool (the rest belongs to other providers). */
+  protocolLp: string;
 }
 
 /** Swaps by simulated user type (decision HHHHHHHH), in whole tokens. */
@@ -110,9 +112,18 @@ export interface State {
     chaptersBurned: number;
     /** The deposit float (MMMMMMMM), or null before it's set up. */
     float: null | { balance: string; toppedUp: string; reimbursed: string; shortfalls: number };
+    keeperStakeRateBps: number;
+    indexerStakeRateBps: number;
+    keeperUptimeBps: number;
+    indexerUptimeBps: number;
   };
   feeBps: number;
   solUsd: number | null;
+  /** The protocol's assets per TAO, in dollars (null until SOL has a price). */
+  backing: null | {
+    solPriceUsd: number | null; source: "pools" | "pyth" | null; protocolLpSol: string; protocolLpUsdc: string; reserveSol: string;
+    reserveUsdc: string; reservesUsd: number | null; liquidityUsd: number | null; totalUsd: number | null; perTaoUsd: number | null;
+  };
   sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null; market?: SimMarket | null };
   keepers: Operator[];
   indexers: Operator[];
@@ -159,6 +170,7 @@ export interface Snapshot {
   blessed: number;
   windows_settled: number;
   sol_usd: number | null;
+  backing?: number | null;
 }
 
 /** Trading volume (decisions FFFFFFFF/GGGGGGGG), worked out from the pools' fee totals. */
@@ -189,4 +201,123 @@ export async function get<T>(path: string): Promise<T> {
   const r = await fetch(path, { cache: "no-store" });
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`);
   return (await r.json()) as T;
+}
+
+// ---- the app's views (daemons/src/appviews.ts)
+
+export interface Chapter {
+  chapter: number;
+  start: number;
+  length: number;
+  /** Characters of this chapter revealed so far. */
+  revealed: number;
+  title: string;
+  /** The revealed characters only. */
+  text: string;
+  /** The English meaning, unfolding in step with the characters. */
+  english: string;
+  englishHidden: number;
+}
+
+export interface Period {
+  windows: number;
+  participating: number;
+  hashWinners: number | null;
+  attempts: number;
+  avgAttempts: number | null;
+  newBlessings: number;
+  slots: number;
+}
+
+export interface AppInfo {
+  constants: {
+    /** How fast this build's clock runs against production (10 in the 10x build). */
+    pace: number;
+    /** A "day" at this build's pace, in seconds. */
+    daySecs: number;
+    rewardPerCharacter: string;
+    splitBps: { treasury: number; hash: number; participation: number; lottery: number };
+    blessingLamports: string;
+    maxBlessedWallets: number;
+    maturation: { start: string; one: string; periodSecs: number; bonus: string; baseCostLamports: string; max: number; cooldownSecs: number };
+    oddsDenominator: number;
+    windowSecs: number;
+    meditationSecs: number;
+    totalCharacters: number;
+    totalChapters: number;
+    burnFloor: string;
+    governance: {
+      bondLamports: string; quorumBps: number; bondRefundMinForBps: number; windDownBps: number; votingSecs: number; timelockSecs: number;
+      yearSecs: number; activitySecs: number; bounds: Record<string, [number, number]>;
+    };
+  };
+  community: {
+    blessed: number;
+    activeWeek: number;
+    avgSecsSinceBlessing: number | null;
+    accelerations: number;
+    periods: { window: Period | null; day: Period; week: Period; month: Period };
+    demographics: null | { casual: number; active: number; intense: number; walletWindows: number };
+    lifetime: { attempts: number; hashWins: number; lotteries: number; windows: number };
+    slots: { offered: number; used: number; left: number };
+    holders: { wallets: number; tiers: { t1000: number; t100: number; t10: number; any: number }; top: number; average: number; median: number; gini: number | null; total: string };
+    /** Settled windows whose wallet records didn't add up to the window's totals. */
+    incompleteWindows: number;
+    taoReceived: string;
+    taoPerSolGiven: number | null;
+  };
+  chapters: { finished: number; avgSecs: number | null; fastest: { chapter: number; secs: number } | null; slowest: { chapter: number; secs: number } | null };
+}
+
+export interface WalletFact {
+  sig: string;
+  slot: number;
+  votes: number;
+  confirmed: boolean;
+  resolved: boolean;
+  won: boolean | null;
+}
+
+export interface WalletView {
+  address: string;
+  sol: string;
+  wrappedSol: string;
+  tao: string;
+  usdc: string;
+  lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; tao: string; quote: string }[];
+  blessing: null | {
+    blessedAt: number;
+    blessedInWindow: number;
+    accelerations: number;
+    lastAccelerationAt: number;
+    lastMinedAt: number;
+    /** 0.5 to 1. */
+    maturation: number;
+    fullyMaturedAt: number;
+    nextAcceleration: { available: boolean; why?: string; at?: number; costLamports?: string };
+    solGiven: string;
+    voteWeight: number;
+  };
+  current: null | {
+    window: number;
+    status: string;
+    attempts: number;
+    counted: boolean;
+    won: boolean | null;
+    votesNeeded: number;
+    committee: number;
+    facts: WalletFact[];
+    factCount: number;
+  };
+  totals: { windows: number; attempts: number; hashWinWindows: number; lotteryWins: number; gross: string; matured: string; rank: number | null; miners: number };
+  recent: {
+    window: number; chapter: number; character: string; closedAt: number; attempts: number; won: boolean; lottery: boolean;
+    maturation: number; gross: string | null; matured: string | null; participants: number; hashWinners: number; complete: boolean;
+  }[];
+  lastFacts: null | { window: number; character: string; target: number | null; facts: { sig: string; slot: number; confirmed: boolean; won: boolean | null; guess: number | null }[] };
+}
+
+export interface WalletList {
+  source: "simulation" | "chain";
+  wallets: { address: string; label: string; type: string; blessed: boolean }[];
 }

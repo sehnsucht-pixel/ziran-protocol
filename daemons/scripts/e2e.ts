@@ -483,6 +483,56 @@ async function main() {
         const sp: any = st.pools.find((x: any) => x.name === "TAO/SOL");
         if (!(sp.priceUsd > 0) || !(st.solUsd > 0)) failures.push(`results view: no dollar price (TAO/SOL ${sp.priceUsd}, SOL ${st.solUsd})`);
         log(`results view's trading volume matches the trader: ${traded.buys.length} buys (${Number(traded.solIn) / 1e9} SOL, off by ${dBuy} lamports), ${traded.sells.length} sells (off by ${dSell} TAO units); SOL $${st.solUsd}, TAO $${sp.priceUsd?.toPrecision(4)}`);
+        // The app's views (step 6b-i, appviews.ts) must show what the chain shows.
+        {
+          const appInfo = await api("/api/app");
+          const chaps = await api("/api/chapters");
+          const cfgA: any = await p.mining.account.protocolConfig.fetch(a.config);
+          const revealedNow = Number(cfgA.charactersRevealed);
+          const shown = chaps.reduce((x: number, c: any) => x + c.revealed, 0);
+          const fullText = [...(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "data", "chapters.json"), "utf8")).full_text as string)];
+          const textShown = chaps.map((c: any) => c.text).join("");
+          // (a window may close between the two readings, so the page may be one character behind)
+          if (shown > revealedNow || shown < revealedNow - 1) failures.push(`app: chapters show ${shown} characters, the chain has revealed ${revealedNow}`);
+          if (textShown !== fullText.slice(0, shown).join("")) failures.push("app: the chapters' text isn't exactly the revealed characters");
+          if (chaps.length !== 81 || !chaps[0].title) failures.push("app: 81 chapters with titles expected");
+          if (appInfo.community.incompleteWindows !== 0) failures.push(`app: ${appInfo.community.incompleteWindows} settled window(s) whose wallet records don't add up to the window's totals`);
+          if (appInfo.community.blessed !== Number(cfgA.blessedWalletCount)) failures.push("app: blessed wallets differ from the chain");
+          if (appInfo.constants.rewardPerCharacter !== "18910741301059") failures.push(`app: reward per character ${appInfo.constants.rewardPerCharacter}`);
+          // Each wallet's history: these wallets only ever receive TAO as rewards, so what the
+          // app says each received (worked out window by window) must equal its balance on
+          // the chain - to the base unit - once every window it mined in has settled.
+          let walletsChecked = 0, guesses = 0;
+          const list = await api("/api/wallets");
+          for (const w of wallets) {
+            // (a window being paid out right now shows on the chain a moment before the
+            // server closes its books, so give it up to a minute to agree)
+            let v: any, onChain = BigInt(0);
+            for (let tries = 0; tries < 20; tries++) {
+              v = await api(`/api/wallet?address=${w.publicKey.toBase58()}`);
+              onChain = await tokenBal(a.taoAccountOf(w.publicKey));
+              if (BigInt(v.totals.matured) === onChain && BigInt(v.tao) === onChain) break;
+              await sleep(3000);
+            }
+            if (BigInt(v.totals.matured) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} shown as having received ${v.totals.matured}, its balance is ${onChain}`);
+            if (BigInt(v.tao) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} TAO balance ${v.tao}, chain ${onChain}`);
+            if (!v.blessing) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} not shown as blessed`);
+            if (!list.wallets.some((x: any) => x.address === w.publicKey.toBase58())) failures.push("app: a blessed wallet is missing from the list of wallets");
+            // An attempt's guess, worked out by the server, matches the target exactly when the chain says it won.
+            for (const f of v.lastFacts?.facts ?? []) {
+              if (f.guess === null) continue;
+              guesses++;
+              if ((f.guess === v.lastFacts.target) !== f.won) failures.push(`app: attempt ${f.sig.slice(0, 8)} guess ${f.guess}, target ${v.lastFacts.target}, but the chain says won=${f.won}`);
+            }
+            if (v.totals.windows > 0) walletsChecked++;
+          }
+          if (walletsChecked === 0) failures.push("app: no wallet has a mining history to check");
+          if (guesses === 0) failures.push("app: no attempt's guess to check");
+          const bad = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/wallet?address=not-an-address`);
+          if (bad.status !== 400) failures.push(`app: a bad address got HTTP ${bad.status}, expected 400`);
+          if (!(st.backing && st.backing.perTaoUsd > 0)) failures.push(`app: no backing per TAO (${JSON.stringify(st.backing)})`);
+          log(`app views match the chain: ${shown} characters shown, ${walletsChecked} wallets' rewards equal their balances to the base unit, ${guesses} guesses agree with the chain, backing $${st.backing?.perTaoUsd?.toPrecision(4)} per TAO`);
+        }
         if (!Array.isArray(al) || al.length !== 0) failures.push(`results view: expected no alerts, got ${JSON.stringify(al).slice(0, 200)}`);
         const post = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/state`, { method: "POST" });
         if (post.status !== 405) failures.push(`results view accepted a POST (HTTP ${post.status}) - it must be read-only`);

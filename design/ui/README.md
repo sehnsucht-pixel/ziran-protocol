@@ -33,8 +33,17 @@ After changing `build-mockup.py`: `python3 design/ui/build-mockup.py && python3 
 - Operators: stakes, uptime and the 7-day cooldown as built; a short stake pauses pay, it doesn't remove the operator.
 - The character being mined shows as "?" until its window closes (as in the results view).
 
-## Open for 6b
+## Built for real (6b-i, 2026-10-02)
 
-- Achievements (Personal Stats) aren't part of the protocol; the app would compute them, or they're cut.
-- Community Stats needs history the chain doesn't give cheaply (the results server's records can supply it).
-- The reveal moment: when the arc completes, the "?" gives way to the character, which joins the line of revealed text.
+The twelve pages are now in `app/src/pages/`, reading live from the results server (read-only;
+decisions EEEEEEEEE–MMMMMMMMM in ARCHITECTURE.md §1.23). This folder stays as the look's
+reference with sample data. What changed on the way from sample to live:
+
+- Chapter titles come from the chapter pages' own descriptions; the sample's "The Five Colors" was made up.
+- Left out, because the chain has no source for them: achievements, holder archetypes, streaks, peak and off-peak hours, fees earned per liquidity position.
+- "Connect wallet" became "Watch a wallet" until the wallet side (6b-ii) is built; buttons that need a signature are switched off.
+
+## Still open
+
+- The reveal moment: when the arc completes, the "?" gives way to the character, which joins the line of revealed text (the live page swaps them, without a transition yet).
+- Achievements: the protocol doesn't have them; the app would compute them, or they stay cut.

@@ -1,487 +1,202 @@
-// The results view (step 6a): what the protocol is doing, live. Read-only - it only
-// shows what the results server reads from the chain and the keepers' status files.
+// The TAO app (step 6b-i): the twelve pages of design/ui, reading live from the results
+// server, plus the results view (6a) as its own page. Read-only: nothing here signs a
+// transaction. Whatever needs a signing wallet is shown switched off until step 6b-ii.
 
 import { useEffect, useState } from "react";
-import { get, type Alert, type History, type Operator, type State } from "./api";
-import { BarChart, ChartCard, LineChart, MultiLineChart } from "./components/Charts";
-import { ago, amount, clock, compact, dateTime, duration, price, sol, stamp, tao, units, words } from "./format";
+import { DataProvider, useData, useWalletList } from "./data";
+import { buildBadge, dayChange, taoUsd } from "./derive";
+import { ago, pct, shortKey, usd, words } from "./format";
+import { Icon } from "./ui";
+import Home from "./pages/Home";
+import Swap from "./pages/Swap";
+import Liquidity from "./pages/Liquidity";
+import Mining from "./pages/Mining";
+import Personal from "./pages/Personal";
+import Community from "./pages/Community";
+import Chapters from "./pages/Chapters";
+import Treasury from "./pages/Treasury";
+import AssetBacking from "./pages/AssetBacking";
+import Keepers from "./pages/Keepers";
+import Governance from "./pages/Governance";
+import HowTo from "./pages/HowTo";
+import Results from "./pages/Results";
 
-function usePoll<T>(path: string, everyMs: number): { data: T | null; error: string | null; at: number } {
-  const [s, set] = useState<{ data: T | null; error: string | null; at: number }>({ data: null, error: null, at: 0 });
+const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: () => JSX.Element }[] = [
+  { route: "", label: "Home", icon: "home", page: Home },
+  { route: "swap", label: "Swap", icon: "swap", page: Swap },
+  { route: "liquidity", label: "Liquidity", icon: "drop", sep: true, page: Liquidity },
+  { route: "mining", label: "Mining", icon: "mine", page: Mining },
+  { route: "personal", label: "Personal Stats", icon: "user", page: Personal },
+  { route: "community", label: "Community Stats", icon: "users", sep: true, page: Community },
+  { route: "chapters", label: "Chapters", icon: "book", page: Chapters },
+  { route: "treasury", label: "Treasury", icon: "vault", page: Treasury },
+  { route: "backing", label: "Asset Backing", icon: "shield", sep: true, page: AssetBacking },
+  { route: "keepers", label: "Keepers", icon: "server", page: Keepers },
+  { route: "governance", label: "Governance", icon: "vote", page: Governance },
+  { route: "how", label: "How To", icon: "info", sep: true, page: HowTo },
+  { route: "results", label: "Results", icon: "chart", page: Results },
+];
+
+/** The page in the address bar: #/mining, #/mining/blessing ... */
+function useRoute(): string[] {
+  const read = () => window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const [r, set] = useState(read);
   useEffect(() => {
-    let live = true;
-    const tick = async () => {
-      try {
-        const data = await get<T>(path);
-        if (live) set({ data, error: null, at: Date.now() });
-      } catch (e: any) {
-        if (live) set((p) => ({ ...p, error: String(e?.message ?? e) }));
-      }
-    };
-    tick();
-    const id = setInterval(tick, everyMs);
-    return () => { live = false; clearInterval(id); };
-  }, [path, everyMs]);
-  return s;
-}
-
-/** Chain time now, estimated from the last reading (the countdown ticks between readings). */
-function useChainNow(state: State | null): number {
-  const [, setT] = useState(0);
-  useEffect(() => { const id = setInterval(() => setT((t) => t + 1), 1000); return () => clearInterval(id); }, []);
-  if (!state) return Math.floor(Date.now() / 1000);
-  return state.now + (Math.floor(Date.now() / 1000) - state.servedAt);
-}
-
-type Tone = "good" | "warning" | "critical" | "neutral";
-const ICON: Record<Tone, string> = { good: "✓", warning: "!", critical: "✕", neutral: "•" };
-function Status({ tone, children }: { tone: Tone; children: React.ReactNode }) {
-  return (
-    <span className={`status ${tone}`}>
-      <span className="status-icon" aria-hidden>{ICON[tone]}</span>
-      {children}
-    </span>
-  );
+    const on = () => { set(read()); window.scrollTo(0, 0); };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return r;
 }
 
 export default function App() {
-  const st = usePoll<State>("/api/state", 3000);
-  const hist = usePoll<History>("/api/history", 10000);
-  const alerts = usePoll<Alert[]>("/api/alerts", 10000);
-  const now = useChainNow(st.data);
-  const s = st.data;
-  const stale = st.at > 0 && Date.now() - st.at > 15000;
+  return <DataProvider><Shell /></DataProvider>;
+}
 
+function Shell() {
+  const route = useRoute();
+  const page = PAGES.find((p) => p.route === (route[0] ?? "")) ?? PAGES[0];
+  const Page = page.page;
+  useEffect(() => { document.title = page.route ? `TAO Protocol · ${page.label}` : "TAO Protocol"; }, [page]);
   return (
-    <div className="page">
-      <header className="top">
-        <img src="/brand/dao_logo_transparent_128x128.png" alt="" className="logo" />
-        <div className="title">
-          <h1>TAO Protocol</h1>
-          <p className="muted">Results · live from the chain</p>
-        </div>
-        <div className="top-right">
-          {s && <span className="badge">{s.build.speed === "sim-10x" ? "10× sim speed · 18-minute windows"
-            : s.build.testTiming ? `test timing · ${s.build.windowSecs}s windows` : "production timing"}</span>}
-          {st.error && !s ? (
-            <Status tone="critical">can't reach the results server</Status>
-          ) : stale || st.error ? (
-            <Status tone="warning">last update {ago(Math.round((Date.now() - st.at) / 1000))}</Status>
-          ) : s ? (
-            <Status tone="good">live · slot {compact(s.slot)}</Status>
-          ) : (
-            <span className="muted">connecting…</span>
-          )}
-        </div>
-      </header>
-
-      {!s ? (
-        <p className="empty big">{st.error ? `The results server says: ${st.error}` : "Reading the chain…"}</p>
-      ) : (
-        <main>
-          <ProtocolStrip s={s} alerts={alerts.data ?? []} now={now} />
-          <div className="hero-row">
-            <CurrentWindow s={s} now={now} />
-            <div className="tiles">
-              <Tile label="TAO minted" value={compact(units(s.supply.minted, 9))}
-                sub={`${((units(s.supply.minted, 9) / 1e8) * 100).toFixed(4)}% of 100M`} />
-              <Tile label="Characters revealed" value={`${s.protocol.charactersRevealed.toLocaleString()}`}
-                sub={`of ${s.protocol.totalCharacters.toLocaleString()} · ${s.protocol.windowsSettled.toLocaleString()} windows settled`} />
-              <Tile label="Blessed wallets" value={s.protocol.blessedWallets.toLocaleString()}
-                sub={`${sol(s.protocol.blessingSol)} SOL in blessing gifts`} />
-              <Tile label="TAO price" value={price(s.pools.find((p) => p.name === "TAO/SOL")?.price ?? null, "SOL")}
-                sub={s.pools.find((p) => p.name === "TAO/USDC")?.open ? price(s.pools.find((p) => p.name === "TAO/USDC")!.price, "USDC") : "TAO/USDC pool not open yet"} />
-            </div>
-          </div>
-
-          <Charts hist={hist.data} />
-
-          <Trading s={s} hist={hist.data} />
-
-          <div className="two-col">
-            <Operators title="Keepers" ops={s.keepers} now={now} />
-            <div className="stack">
-              <Operators title="Indexers" ops={s.indexers} now={now} />
-              <Money s={s} />
-            </div>
-          </div>
-
-          <WindowsTable hist={hist.data} />
-
-          <div className="two-col">
-            <Proposals s={s} now={now} />
-            <Alerts alerts={alerts.data ?? []} />
-          </div>
-          <footer className="muted small">
-            Read-only view. Chain time {clock(s.now)} · updates every 3 seconds.
-          </footer>
-        </main>
-      )}
+    <div className="app">
+      <div className="look"><Nav current={page.route} label={page.label} /></div>
+      {page.route === "results"
+        ? <div className="results grow"><Page /></div>
+        : <div className="look grow"><main className="wrap"><Page /></main></div>}
+      <div className="look"><Foot /></div>
     </div>
   );
 }
 
-function ProtocolStrip({ s, alerts, now }: { s: State; alerts: Alert[]; now: number }) {
-  const watchers = s.keepers.filter((k) => k.watcher);
-  const clear = watchers.filter((k) => k.watcher!.ok).length;
-  const recent = alerts.filter((a) => now - a.at < 24 * 3600);
-  const state: [Tone, string] = s.protocol.woundDown
-    ? ["critical", "wound down"]
-    : s.protocol.paused
-      ? ["critical", `PAUSED${s.protocol.pauseSignals ? ` · ${s.protocol.pauseSignals} pause signals` : ""}`]
-      : s.protocol.pauseSignals > 0
-        ? ["warning", `running · ${s.protocol.pauseSignals} pause signal(s)`]
-        : ["good", "running"];
+function Nav({ current, label }: { current: string; label: string }) {
+  const d = useData();
+  const [menu, setMenu] = useState(false);
+  const [picker, setPicker] = useState(false);
+  useEffect(() => { setMenu(false); }, [current]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [menu]);
+  const s = d.s;
+  const badge = s ? buildBadge(s) : null;
+  const price = s ? taoUsd(s) : null;
+  const change = dayChange(d.hist, d.app, d.now);
+  // One word on the protocol's state, with a colored dot - never the color alone.
+  const watchers = s?.keepers.filter((k) => k.watcher) ?? [];
+  const health: [string, string] = d.link === "down" ? ["b", "No connection"] : d.link === "connecting" ? ["n", "Connecting"]
+    : d.link === "stale" ? ["w", `Last update ${ago(Math.round((Date.now() - d.lastAt) / 1000))}`]
+    : s!.protocol.woundDown ? ["b", "Wound down"] : s!.protocol.paused ? ["b", "Paused"]
+    : watchers.some((k) => !k.watcher!.ok) ? ["w", "A watcher sees a problem"] : s!.protocol.pauseSignals > 0 ? ["w", "Pause signalled"]
+    : s!.protocol.phase === "preGenesis" ? ["n", "Before Genesis"] : ["", "Protocol healthy"];
   return (
-    <section className="strip">
-      <div><span className="muted small">Phase</span><strong>{words(s.protocol.phase)}</strong></div>
-      <div><span className="muted small">Protocol</span><Status tone={state[0]}>{state[1]}</Status></div>
-      <div>
-        <span className="muted small">Watchers</span>
-        {watchers.length === 0 ? <span className="muted">no reports yet</span>
-          : clear === watchers.length ? <Status tone="good">all clear ({clear}/{watchers.length})</Status>
-          : <Status tone="critical">{watchers.length - clear} of {watchers.length} see a problem</Status>}
-      </div>
-      <div>
-        <span className="muted small">Alerts, last 24 h</span>
-        {recent.length === 0 ? <Status tone="good">none</Status>
-          : <Status tone={recent.some((a) => a.priority !== "default") ? "critical" : "warning"}>{recent.length}</Status>}
-      </div>
-    </section>
-  );
-}
-
-function CurrentWindow({ s, now }: { s: State; now: number }) {
-  const w = s.current;
-  if (!w) {
-    const until = s.protocol.genesisStartsAt - now;
-    return (
-      <section className="card window-card">
-        <div className="glyph dim">道</div>
-        <div><h2>Genesis</h2><p className="muted">{until > 0 ? `begins in ${duration(until)}` : "the first window opens soon"}</p></div>
-      </section>
-    );
-  }
-  const open = w.status === "open";
-  const left = open ? w.closesAt - now : Math.max(0, s.protocol.nextWindowEarliestAt - now);
-  const slotsPct = w.blessingSlots ? (w.blessingsUsed / w.blessingSlots) * 100 : 0;
-  return (
-    <section className="card window-card">
-      <div className={`glyph ${open ? "hidden-char" : ""}`} title={open ? "revealed when the window closes" : `character ${(w.characterIndex ?? 0) + 1}`}>
-        {w.character}
-      </div>
-      <div className="window-info">
-        <p className="muted small">Window {w.index.toLocaleString()} · chapter {w.chapter}{w.ceremonial ? " · ceremonial" : ""}</p>
-        <h2>{open ? "Open" : w.status === "settled" ? "Meditation" : words(w.status)}</h2>
-        <p className="countdown">
-          {open ? (left > 0 ? <>closes in <strong>{duration(left)}</strong></> : "closing…") : left > 0 ? <>next window in <strong>{duration(left)}</strong></> : "next window opening…"}
-        </p>
-        <dl className="facts">
-          <div><dt>Blessing slots</dt><dd>{w.blessingsUsed} / {w.blessingSlots}</dd></div>
-          <div><dt>Participants</dt><dd>{w.participants}</dd></div>
-          <div><dt>Facts confirmed</dt><dd>{w.factsConfirmed}</dd></div>
-          {!open && <div><dt>Hash winners</dt><dd>{w.hashWinners}</dd></div>}
-        </dl>
-        {w.blessingSlots > 0 && (
-          <div className="meter" role="meter" aria-valuenow={w.blessingsUsed} aria-valuemax={w.blessingSlots} aria-label="blessing slots used">
-            <div style={{ width: `${slotsPct}%` }} />
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <section className="card tile">
-      <span className="muted small">{label}</span>
-      <strong className="tile-value">{value}</strong>
-      {sub && <span className="muted small">{sub}</span>}
-    </section>
-  );
-}
-
-function Charts({ hist }: { hist: History | null }) {
-  const snaps = hist?.snapshots ?? [];
-  const wins = (hist?.windows ?? []).filter((w) => !w.ceremonial);
-  const supplyPts = snaps.map((x) => ({ x: x.at, y: units(x.supply, 9) }));
-  // TAO's dollar price in each pool: TAO/SOL through SOL's Pyth price, TAO/USDC directly.
-  const solPoolUsd = snaps.filter((x) => x.sol_price !== null && x.sol_usd !== null && x.sol_usd !== undefined)
-    .map((x) => ({ x: x.at, y: (x.sol_price as number) * (x.sol_usd as number) }));
-  const usdcPoolUsd = snaps.filter((x) => x.usdc_price !== null).map((x) => ({ x: x.at, y: x.usdc_price as number }));
-  const usd = (v: number) => `$${v >= 1 ? v.toFixed(2) : v.toPrecision(3)}`;
-  const recentWins = wins.slice(-60);
-  const time = (v: number) => clock(v);
-  const numbersTable = (rows: [string, string][], head: [string, string]) => (
-    <table><thead><tr><th>{head[0]}</th><th className="num">{head[1]}</th></tr></thead>
-      <tbody>{rows.map(([a, b], i) => <tr key={i}><td>{a}</td><td className="num">{b}</td></tr>)}</tbody></table>
-  );
-  return (
-    <div className="charts">
-      <ChartCard title="TAO supply" subtitle="all TAO in existence"
-        empty={supplyPts.length < 2 ? "Builds up as the run goes on." : undefined}
-        table={numbersTable(supplyPts.slice(-30).reverse().map((p) => [stamp(p.x), amount(p.y)]), ["Time", "TAO"])}>
-        <LineChart points={supplyPts} formatY={(v) => compact(v)} formatX={time} label="TAO supply over time" />
-      </ChartCard>
-      <ChartCard title="TAO price" subtitle="in dollars, in each pool (they should stay close)"
-        empty={solPoolUsd.length < 2 && usdcPoolUsd.length < 2 ? "Appears once a pool opens and has some history." : undefined}
-        table={
-          <table><thead><tr><th>Time</th><th className="num">TAO/SOL pool</th><th className="num">TAO/USDC pool</th></tr></thead>
-            <tbody>{snaps.slice(-30).reverse().map((x) => (
-              <tr key={x.at}><td>{stamp(x.at)}</td>
-                <td className="num">{x.sol_price !== null && x.sol_usd != null ? usd(x.sol_price * x.sol_usd) : "—"}</td>
-                <td className="num">{x.usdc_price !== null ? usd(x.usdc_price) : "—"}</td></tr>
-            ))}</tbody></table>
-        }>
-        <MultiLineChart series={[{ name: "TAO/SOL", className: "", points: solPoolUsd }, { name: "TAO/USDC", className: "s2", points: usdcPoolUsd }]}
-          formatY={usd} formatX={time} label="TAO's dollar price in the TAO/SOL and TAO/USDC pools over time" />
-      </ChartCard>
-      <ChartCard title="Participants per window" subtitle={`last ${recentWins.length} settled windows`}
-        empty={recentWins.length === 0 ? "Appears once windows settle." : undefined}
-        table={numbersTable(recentWins.slice().reverse().map((w) => [`Window ${w.idx}`, String(w.participants)]), ["Window", "Participants"])}>
-        <BarChart bars={recentWins.map((w) => ({ key: w.idx, label: String(w.idx), value: w.participants, note: `window ${w.idx} · ${w.hash_winners} hash winner(s)` }))}
-          formatY={(v) => String(v)} label="Participants per settled window" />
-      </ChartCard>
-    </div>
-  );
-}
-
-/** Trading (FFFFFFFF-HHHHHHHH): volume and fees from the pools' own fee totals, the gap
- *  between the pools' prices, and - during a simulation - the simulated traders by type. */
-function Trading({ s, hist }: { s: State; hist: History | null }) {
-  const tr = hist?.trading;
-  const solPool = s.pools.find((p) => p.name === "TAO/SOL");
-  const usdcPool = s.pools.find((p) => p.name === "TAO/USDC");
-  const gap = solPool?.priceUsd && usdcPool?.priceUsd ? Math.max(solPool.priceUsd, usdcPool.priceUsd) / Math.min(solPool.priceUsd, usdcPool.priceUsd) : null;
-  const usd = (v: number | null | undefined) => (v === null || v === undefined ? "—" : `$${amount(v)}`);
-  const wins = (tr?.windows ?? []).slice(-40);
-  const totalUsd = (tr?.windows ?? []).reduce((a, w) => a + (w.usd ?? 0), 0);
-  const rows = [
-    { p: solPool, quote: "SOL", d: 9, buys: tr?.totals.solPoolQuoteIn, sells: tr?.totals.solPoolTaoIn },
-    { p: usdcPool, quote: "USDC", d: 6, buys: tr?.totals.usdcPoolQuoteIn, sells: tr?.totals.usdcPoolTaoIn },
-  ];
-  const trades = s.sim?.trades ? Object.entries(s.sim.trades) : [];
-  const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
-  return (
-    <section className="card trading">
-      <header className="trading-head">
-        <h3>Trading</h3>
-        <span className="muted small">
-          fee {(s.feeBps / 100).toFixed(2)}% · volume worked out from the pools' fee totals
-          {tr?.since ? ` · since ${dateTime(tr.since)}` : ""}
-        </span>
-      </header>
-      {gap !== null && (
-        <p className="gap-note">
-          {gap < 1.05 ? <Status tone="good">The two pools agree on TAO's price</Status>
-            : <Status tone={gap < 1.5 ? "warning" : "critical"}>The pools' prices are {gap < 2 ? `${((gap - 1) * 100).toFixed(0)}%` : `${gap.toFixed(1)}×`} apart</Status>}
-          <span className="muted small"> · TAO/SOL {usd(solPool!.priceUsd)} · TAO/USDC {usd(usdcPool!.priceUsd)}{s.solUsd ? ` · SOL ${usd(s.solUsd)}` : ""}</span>
-        </p>
-      )}
-      <div className="table-scroll">
-        <table>
-          <thead><tr>
-            <th>Pool</th><th className="num">TAO price</th><th className="num">Bought with</th><th className="num">TAO sold</th>
-            <th className="num">Fees paid</th><th className="num">Protocol's operations share</th>
-          </tr></thead>
-          <tbody>
-            {rows.map(({ p, quote, d, buys, sells }) => (
-              <tr key={quote}>
-                <td>TAO/{quote}</td>
-                {!p?.open ? <td colSpan={5} className="muted">not open yet</td> : <>
-                  <td className="num">{usd(p.priceUsd)}</td>
-                  <td className="num">{buys ? `${amount(units(buys, d))} ${quote}` : "—"}</td>
-                  <td className="num">{sells ? `${tao(sells)} TAO` : "—"}</td>
-                  <td className="num">{amount(units(p.feesQuote, d))} {quote} + {tao(p.feesTao)} TAO</td>
-                  <td className="num">{amount(units(p.opsQuote, d))} {quote}</td>
-                </>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <ChartCard title="Volume per window" subtitle={`in dollars at each window's prices · ${usd(totalUsd)} over ${tr?.windows.length ?? 0} window(s)`}
-        empty={wins.length === 0 || wins.every((w) => !w.solIn && !w.solPoolTaoIn && !w.usdcIn && !w.usdcPoolTaoIn) ? "Appears once a window with trading settles." : undefined}
-        table={
-          <table><thead><tr><th className="num">Window</th><th className="num">TAO/SOL: SOL in</th><th className="num">TAO in</th>
-            <th className="num">TAO/USDC: USDC in</th><th className="num">TAO in</th><th className="num">Dollars</th></tr></thead>
-            <tbody>{wins.slice().reverse().map((w) => (
-              <tr key={w.idx}><td className="num">{w.idx}</td><td className="num">{amount(w.solIn)}</td><td className="num">{amount(w.solPoolTaoIn)}</td>
-                <td className="num">{amount(w.usdcIn)}</td><td className="num">{amount(w.usdcPoolTaoIn)}</td><td className="num">{usd(w.usd)}</td></tr>
-            ))}</tbody></table>
-        }>
-        <BarChart bars={wins.map((w) => ({ key: w.idx, label: String(w.idx), value: w.usd ?? 0,
-          note: `window ${w.idx} · ${amount(w.solIn)} SOL and ${amount(w.usdcIn)} USDC in, ${amount(w.solPoolTaoIn + w.usdcPoolTaoIn)} TAO sold` }))}
-          formatY={(v) => `$${compact(v)}`} label="Trading volume in dollars per settled window" />
-      </ChartCard>
-      {s.sim && (
-        <div>
-          <h3 className="small">Simulated traders <span className="muted">· {s.sim.label}</span></h3>
-          {trades.length === 0 ? <p className="empty">{s.sim.trades ? "No swaps yet." : "This run started before trades were recorded by type; the next run will show them."}</p> : (
-            <div className="table-scroll">
-              <table>
-                <thead><tr><th>User type</th><th className="num">Swaps</th><th className="num">Buys</th><th className="num">Sells</th>
-                  <th className="num">SOL spent</th><th className="num">USDC spent</th><th className="num">TAO bought</th>
-                  <th className="num">TAO sold</th><th className="num">SOL received</th><th className="num">USDC received</th></tr></thead>
-                <tbody>
-                  {trades.map(([type, t]) => (
-                    <tr key={type}><td>{words(type)}</td><td className="num">{t.swaps}</td><td className="num">{t.buys}</td><td className="num">{t.sells}</td>
-                      <td className="num">{amount(t.solSpent)}</td><td className="num">{amount(t.usdcSpent ?? 0)}</td><td className="num">{amount(t.taoBought)}</td>
-                      <td className="num">{amount(t.taoSold)}</td><td className="num">{amount(t.solReceived)}</td><td className="num">{amount(t.usdcReceived ?? 0)}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {s.sim.market && s.sim.market.gapSamples > 0 && (
-            <p className="muted small">
-              Simulated arbitrage: {s.sim.market.arbitrage.roundTrips} round trip(s), ${amount(s.sim.market.arbitrage.profitUsd)} taken from the pools
-              {" · "}the pools' prices were typically {pct(s.sim.market.gapMedian)} apart over the run, {pct(s.sim.market.gapRecent)} lately
-            </p>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-function Operators({ title, ops, now }: { title: string; ops: Operator[]; now: number }) {
-  void now;
-  return (
-    <section className="card">
-      <header className="card-head"><h3>{title}</h3><span className="muted small">{ops.filter((o) => o.status === "active").length} active</span></header>
-      {ops.length === 0 ? <p className="empty">None registered.</p> : (
-        <div className="table-scroll">
-          <table>
-            <thead><tr>
-              <th>Name</th><th>Status</th><th className="num">Uptime</th><th>Last heartbeat</th><th className="num">Fee balance</th>
-              {ops[0].kind === "keeper" && <th>Watcher</th>}
-            </tr></thead>
-            <tbody>
-              {ops.map((o) => (
-                <tr key={o.address}>
-                  <td title={o.address}>{o.name}{o.onDuty && <span className="pill">on duty</span>}</td>
-                  <td>{o.status === "active" ? <Status tone="good">active</Status> : <Status tone="warning">{words(o.status)}</Status>}</td>
-                  <td className="num">
-                    <span className={o.uptime < 90 ? "warn-text" : ""}>{o.uptime.toFixed(1)}%</span>
-                  </td>
-                  <td>{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)}</td>
-                  <td className="num"><span className={units(o.balance, 9) < 0.05 ? "warn-text" : ""}>{sol(o.balance)} SOL</span></td>
-                  {o.kind === "keeper" && (
-                    <td>{!o.watcher ? <span className="muted">—</span> : o.watcher.ok ? <Status tone="good">clear</Status>
-                      : <Status tone="critical"><span title={o.watcher.problems.join("\n")}>{o.watcher.problems.length} problem(s)</span></Status>}</td>
-                  )}
-                </tr>
+    <header className="nav">
+      <div className="nav-in">
+        <div className="brandw">
+          <button className="brand" onClick={() => setMenu((m) => !m)} aria-label="Open the page menu" aria-expanded={menu}>
+            <img src="/brand/dao_logo_transparent_128x128.png" alt="" width={34} height={34} />
+            <span className="bt">TAO Protocol</span><span className="bp">/</span><span className="bc">{label}</span><Icon name="chev" size={16} />
+          </button>
+          {menu && (
+            <nav className="menu" aria-label="Pages">
+              {PAGES.map((p) => (
+                <span key={p.route} style={{ display: "contents" }}>
+                  <a className={p.route === current ? "mi on" : "mi"} href={`#/${p.route}`} onClick={() => setMenu(false)}><Icon name={p.icon} /><span>{p.label}</span></a>
+                  {p.sep && <div className="msep" />}
+                </span>
               ))}
-            </tbody>
-          </table>
+            </nav>
+          )}
         </div>
-      )}
-    </section>
-  );
-}
-
-function Money({ s }: { s: State }) {
-  const t = s.treasury;
-  const b = s.supply.burns;
-  const burned = BigInt(b.chapters) + BigInt(b.protocol) + BigInt(b.claims);
-  return (
-    <section className="card">
-      <header className="card-head"><h3>Pools &amp; treasury</h3></header>
-      <dl className="kv">
-        {s.pools.map((p) => (
-          <div key={p.name}>
-            <dt>{p.name} pool</dt>
-            <dd>{p.open ? `${tao(p.taoReserve)} TAO + ${amount(units(p.quoteReserve, p.quoteDecimals))} ${p.name.split("/")[1]}` : <span className="muted">not open yet</span>}</dd>
+        <div className="nav-r">
+          {badge && <span className="pill">{badge}</span>}
+          <div className="health" title={health[1]}><i className={`dot ${health[0]}`} /><span>{health[1]}</span></div>
+          <div className="price">
+            <span className="l">TAO</span>
+            <span className="v num">{usd(price)}{change !== null && <> <span className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : ""}{pct(change)}</span></>}</span>
           </div>
-        ))}
-        {t && <>
-          <div><dt>Pending SOL (to be paired)</dt><dd>{sol(t.pendingSol)} SOL</dd></div>
-          <div><dt>TAO waiting room</dt><dd>{tao(t.waitingRoomTao)} TAO</dd></div>
-          <div><dt>Reserves</dt><dd>{sol(t.solReserve)} SOL · {amount(units(t.usdcReserve, 6))} USDC</dd></div>
-          <div><dt>Settlements paired</dt><dd>{t.settlementsPaired} of {t.settlementsRecorded}</dd></div>
-          <div><dt>USDC conversions</dt><dd>{t.conversionsDone}</dd></div>
-          <div><dt>Keeper stake required</dt><dd>{sol(t.keeperRequiredStake)} SOL</dd></div>
-          {t.float && <div><dt title="Pays the rent of the records keepers create; refunded when they close">Deposit float</dt>
-            <dd>{sol(t.float.balance)} SOL · {sol(t.float.reimbursed)} paid for records{t.float.shortfalls ? <> · <span className="warn-text">{t.float.shortfalls} short</span></> : null}</dd></div>}
-        </>}
-        <div><dt>TAO burned</dt><dd>{tao(burned.toString())} TAO</dd></div>
-      </dl>
-    </section>
-  );
-}
-
-function WindowsTable({ hist }: { hist: History | null }) {
-  const rows = (hist?.windows ?? []).slice(-25).reverse();
-  return (
-    <section className="card">
-      <header className="card-head"><h3>Settled windows</h3><span className="muted small">latest {rows.length}</span></header>
-      {rows.length === 0 ? <p className="empty">None settled yet.</p> : (
-        <div className="table-scroll">
-          <table>
-            <thead><tr>
-              <th className="num">Window</th><th className="num">Chapter</th><th>Character</th><th className="num">Participants</th>
-              <th className="num">Hash winners</th><th className="num">Facts</th><th className="num">Blessings</th><th className="num">TAO minted</th><th>Closed</th>
-            </tr></thead>
-            <tbody>
-              {rows.map((w) => {
-                const ok = w.minted === w.expected;
-                return (
-                  <tr key={w.idx}>
-                    <td className="num">{w.idx}</td><td className="num">{w.chapter}</td>
-                    <td className="char-cell">{w.character}{w.ceremonial ? <span className="pill">ceremonial</span> : null}</td>
-                    <td className="num">{w.participants}</td><td className="num">{w.hash_winners}</td><td className="num">{w.facts}</td>
-                    <td className="num">{w.blessings}/{w.blessing_slots}</td>
-                    <td className="num">{ok ? tao(w.minted) : <Status tone="critical">{tao(w.minted)} (expected {tao(w.expected)})</Status>}</td>
-                    <td>{w.closed_at ? dateTime(w.closed_at) : "—"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <button className={d.watched ? "btn btn-g wbtn" : "btn btn-p wbtn"} onClick={() => setPicker(true)}>
+            <Icon name={d.watched ? "eye" : "wallet"} size={16} />
+            {d.watched ? <><span className="wl2">Watching</span> <span className="num">{shortKey(d.watched)}</span></> : "Watch a wallet"}
+          </button>
         </div>
-      )}
-    </section>
+      </div>
+      {picker && <WalletPicker close={() => setPicker(false)} />}
+    </header>
   );
 }
 
-function Proposals({ s, now }: { s: State; now: number }) {
+/** Pick a wallet to watch: paste an address, or choose one (a simulation's users during a
+ *  run, otherwise the blessed wallets). Watching only reads; it can't do anything. */
+export function WalletPicker({ close }: { close: () => void }) {
+  const d = useData();
+  const list = useWalletList(true);
+  const [text, setText] = useState("");
+  const [filter, setFilter] = useState("all");
+  const valid = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text.trim());
+  const pick = (a: string | null) => { d.watch(a); close(); };
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [close]);
+  const all = list.data?.wallets ?? [];
+  const types = [...new Set(all.map((w) => w.type))];
+  const shown = all.filter((w) => filter === "all" || w.type === filter);
   return (
-    <section className="card">
-      <header className="card-head"><h3>Governance</h3><span className="muted small">{s.proposals.length} proposal(s)</span></header>
-      {s.proposals.length === 0 ? <p className="empty">No proposals.</p> : (
-        <ul className="list">
-          {s.proposals.slice(0, 8).map((p) => (
-            <li key={p.id}>
-              <div><strong>#{p.id} {words(p.param)}</strong> → {p.value} <span className="muted small">by {p.proposer}</span></div>
-              <div className="muted small">
-                {words(p.status)} · {p.voters} voter(s) of {p.eligible} · for {p.votesFor} / against {p.votesAgainst}
-                {p.status === "voting" && p.votingEndsAt > now ? ` · voting ends in ${duration(p.votingEndsAt - now)}` : ""}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="sheet" role="dialog" aria-label="Watch a wallet">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <h2 style={{ fontSize: 20, fontWeight: 500 }}>Watch a wallet</h2>
+          <button className="btn btn-g sm" onClick={close} aria-label="Close"><Icon name="x" size={16} /></button>
+        </div>
+        <p className="small ink2">
+          The pages show this wallet's blessing, attempts, rewards and balances. Watching only reads the chain: nothing can be sent or
+          signed from here. Connecting a wallet of your own comes in the next step.
+        </p>
+        <form style={{ display: "flex", gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (valid) pick(text.trim()); }}>
+          <input className="txt num" placeholder="A Solana wallet address" value={text} onChange={(e) => setText(e.target.value)} aria-label="Wallet address" autoFocus />
+          <button className="btn btn-p" disabled={!valid}>Watch</button>
+        </form>
+        {all.length > 0 && (
+          <>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span className="sec">{list.data!.source === "simulation" ? "This simulation's users" : "Blessed wallets"} · <span className="num">{all.length}</span></span>
+              {types.length > 1 && (
+                <select className="txt" style={{ width: "auto", minHeight: 36 }} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="User type">
+                  <option value="all">All types</option>
+                  {types.map((t) => <option key={t} value={t}>{words(t)}</option>)}
+                </select>
+              )}
+            </div>
+            <div className="wlist">
+              {shown.slice(0, 300).map((w) => (
+                <button key={w.address} className={w.address === d.watched ? "wl on" : "wl"} onClick={() => pick(w.address)}>
+                  <span>{words(w.label)}{!w.blessed && <span className="muted small"> · not blessed</span>}</span>
+                  <span className="num ink2">{shortKey(w.address)}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        {list.data && all.length === 0 && <p className="empty">No blessed wallets yet. Paste any address above.</p>}
+        {d.watched && <button className="btn btn-g" onClick={() => pick(null)}>Stop watching {shortKey(d.watched)}</button>}
+      </div>
+    </div>
   );
 }
 
-function Alerts({ alerts }: { alerts: Alert[] }) {
-  const tone = (a: Alert): Tone => (a.priority === "default" ? "warning" : "critical");
+function Foot() {
+  const { s, chapters } = useData();
+  const cur = chapters?.find((c) => c.revealed < c.length);
   return (
-    <section className="card">
-      <header className="card-head"><h3>Alerts</h3><span className="muted small">latest {Math.min(alerts.length, 12)}</span></header>
-      {alerts.length === 0 ? <p className="empty"><Status tone="good">No alerts so far.</Status></p> : (
-        <ul className="list">
-          {alerts.slice(0, 12).map((a, i) => (
-            <li key={i}>
-              <div><Status tone={tone(a)}>{a.title}</Status> <span className="muted small">{a.from} · {dateTime(a.at)}</span></div>
-              <div className="small">{a.message}</div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <footer className="foot">
+      <div className="wrap">
+        <span>TAO Protocol{s ? ` · ${words(s.protocol.phase)}` : ""}{s && s.protocol.phase === "genesis" && cur ? ` · chapter ${cur.chapter} of 81` : ""}</span>
+        <span>No team. No pre-mine. The code is the treasury's only key.</span>
+      </div>
+    </footer>
   );
 }

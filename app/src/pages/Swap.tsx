@@ -1,0 +1,130 @@
+// Swap: TAO against SOL or USDC in the protocol's own pools. The quote is worked out with
+// the program's own arithmetic from the pool's reserves right now. Read-only for now.
+
+import { useState } from "react";
+import { BarChart, ChartCard, MultiLineChart } from "../components/Charts";
+import { useData } from "../data";
+import { dayChange, pool, poolValueUsd, taoUsd, volumeUsd } from "../derive";
+import { amount, clock, compact, pct, stamp, units, usd } from "../format";
+import { swapOut, toUnits } from "../math";
+import { Icon, Loading, NeedsWallet, Row, Stat, Tabs, TokenDot } from "../ui";
+
+type Frame = "1H" | "4H" | "1D" | "1W" | "All";
+const FRAME_SECS: Record<Frame, number | null> = { "1H": 3600, "4H": 4 * 3600, "1D": 86400, "1W": 7 * 86400, All: null };
+
+export default function Swap() {
+  const d = useData();
+  const { s, hist, app, now, wallet } = d;
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [quote, setQuote] = useState<"SOL" | "USDC">("SOL");
+  const [text, setText] = useState("1");
+  const [frame, setFrame] = useState<Frame>("1D");
+  if (!s) return <Loading />;
+  const p = pool(s, quote === "SOL" ? "TAO/SOL" : "TAO/USDC");
+  const qd = quote === "SOL" ? 9 : 6;
+  const buy = side === "buy";
+  const inDecimals = buy ? qd : 9, outDecimals = buy ? 9 : qd;
+  const amountIn = toUnits(text, inDecimals);
+  const rIn = p ? BigInt(buy ? p.quoteReserve : p.taoReserve) : BigInt(0);
+  const rOut = p ? BigInt(buy ? p.taoReserve : p.quoteReserve) : BigInt(0);
+  const q = p?.open && amountIn ? swapOut(amountIn, rIn, rOut, s.feeBps) : null;
+  const out = q ? Number(q.out) / 10 ** outDecimals : null;
+  const inNum = amountIn ? Number(amountIn) / 10 ** inDecimals : null;
+  // Price impact: how much worse than the pool's price before the swap (the fee aside).
+  const spot = Number(rOut) / 10 ** outDecimals / (Number(rIn) / 10 ** inDecimals || 1);
+  const impact = q && inNum && out !== null && spot > 0 ? Math.max(0, 1 - out / (inNum * (1 - s.feeBps / 10_000) * spot)) : null;
+  const price = taoUsd(s);
+  const change = dayChange(hist, app, now);
+  const pace = app?.constants.pace ?? 1;
+  const secs = FRAME_SECS[frame];
+  const since = secs === null ? 0 : now - secs / pace;
+  const snaps = (hist?.snapshots ?? []).filter((x) => x.at >= since);
+  const solPts = snaps.filter((x) => x.sol_price !== null && x.sol_usd != null).map((x) => ({ x: x.at, y: (x.sol_price as number) * (x.sol_usd as number) }));
+  const usdcPts = snaps.filter((x) => x.usdc_price !== null).map((x) => ({ x: x.at, y: x.usdc_price as number }));
+  const wins = (hist?.trading.windows ?? []).slice(-40);
+  const fmt = (v: number) => usd(v);
+  const balance = wallet ? (buy ? (quote === "SOL" ? units(wallet.sol, 9) : units(wallet.usdc, 6)) : units(wallet.tao, 9)) : null;
+  const inToken = buy ? quote : "TAO", outToken = buy ? "TAO" : quote;
+  const dot = (t: string) => <TokenDot t={t === "TAO" ? "tao" : t === "SOL" ? "sol" : "usdc"} />;
+  const outUsd = out === null ? null : buy ? (price === null ? null : out * price) : quote === "USDC" ? out : s.solUsd === null ? null : out * s.solUsd;
+
+  return (
+    <div className="page">
+      <div className="ph"><div><div className="eyebrow">Trade</div><h1>Swap</h1><p>Swap TAO against SOL or USDC in the protocol's own pools.</p></div></div>
+      <div className="split">
+        <div className="col">
+          <div className="viz">
+            <ChartCard title={`TAO price · ${usd(price)}${change !== null ? ` · ${change >= 0 ? "+" : ""}${pct(change)} last 24 h` : ""}`}
+              subtitle={`in dollars, in each pool${pace !== 1 ? ` · time frames run ${pace}× faster in this build` : ""}`}
+              empty={solPts.length < 2 && usdcPts.length < 2 ? "Appears once a pool opens and has some history in this time frame." : undefined}
+              table={
+                <table><thead><tr><th>Time</th><th className="num">TAO/SOL pool</th><th className="num">TAO/USDC pool</th></tr></thead>
+                  <tbody>{snaps.slice(-30).reverse().map((x) => (
+                    <tr key={x.at}><td>{stamp(x.at)}</td>
+                      <td className="num">{x.sol_price !== null && x.sol_usd != null ? usd(x.sol_price * x.sol_usd) : "—"}</td>
+                      <td className="num">{x.usdc_price !== null ? usd(x.usdc_price) : "—"}</td></tr>
+                  ))}</tbody></table>
+              }>
+              <MultiLineChart series={[{ name: "TAO/SOL", className: "", points: solPts }, { name: "TAO/USDC", className: "s2", points: usdcPts }]}
+                formatY={fmt} formatX={clock} label="TAO's dollar price in the TAO/SOL and TAO/USDC pools over time" />
+            </ChartCard>
+          </div>
+          <div className="tf" role="group" aria-label="Time frame" style={{ alignSelf: "flex-end", marginTop: -8 }}>
+            {(Object.keys(FRAME_SECS) as Frame[]).map((f) => <button key={f} className={f === frame ? "on" : ""} onClick={() => setFrame(f)} aria-pressed={f === frame}>{f}</button>)}
+          </div>
+          <div className="viz">
+            <ChartCard title="Volume per window" subtitle="in dollars, from the pools' own fee totals"
+              empty={wins.every((w) => !w.usd) ? "Appears once a window with trading settles." : undefined}
+              table={<table><thead><tr><th className="num">Window</th><th className="num">Dollars</th></tr></thead>
+                <tbody>{wins.slice().reverse().map((w) => <tr key={w.idx}><td className="num">{w.idx}</td><td className="num">{usd(w.usd)}</td></tr>)}</tbody></table>}>
+              <BarChart bars={wins.map((w) => ({ key: w.idx, label: String(w.idx), value: w.usd ?? 0, note: `window ${w.idx}` }))}
+                formatY={(v) => `$${compact(v)}`} label="Trading volume in dollars per settled window" />
+            </ChartCard>
+          </div>
+          <div className="g3">
+            <Stat label="24 h volume" value={usd(volumeUsd(hist, now, app?.constants.daySecs ?? 86400))} big={false} />
+            <Stat label="TAO / SOL pool" value={usd(poolValueUsd(pool(s, "TAO/SOL"), s.solUsd))} big={false} />
+            <Stat label="TAO / USDC pool" value={usd(poolValueUsd(pool(s, "TAO/USDC"), s.solUsd))} big={false} />
+          </div>
+        </div>
+
+        <section className="card hi swapc">
+          <div className="ch">
+            <Tabs value={side} onChange={setSide} items={[["buy", "Buy TAO"], ["sell", "Sell TAO"]]} />
+            <span className="small muted">Fee {(s.feeBps / 100).toFixed(2)}%</span>
+          </div>
+          <div className="field">
+            <label htmlFor="pay">You pay</label>
+            <div className="fin">
+              <input id="pay" value={text} inputMode="decimal" onChange={(e) => setText(e.target.value)} />
+              <span className="tok">{dot(inToken)}{inToken}</span>
+            </div>
+            <span className="small muted">{balance === null ? "Watch a wallet to see its balance" : <>Balance {amount(balance)} {inToken}</>}</span>
+          </div>
+          <button className="flip" aria-label="Switch direction" onClick={() => setSide(buy ? "sell" : "buy")}><Icon name="arrow" size={18} /></button>
+          <div className="field">
+            <label htmlFor="get">You receive</label>
+            <div className="fin">
+              <input id="get" value={out === null ? "" : amount(out)} placeholder="—" readOnly />
+              <span className="tok">{dot(outToken)}{outToken}</span>
+            </div>
+            <span className="small muted">{out === null ? (p?.open ? (amountIn === null ? "Enter an amount" : "Too small to swap") : `The TAO / ${quote} pool isn't open yet`) : `≈ ${usd(outUsd)}`}</span>
+          </div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0 0" }}>
+            <span className="small muted">Against</span>
+            {(["SOL", "USDC"] as const).map((t) => <button key={t} className={t === quote ? "tok on" : "tok"} onClick={() => setQuote(t)} aria-pressed={t === quote}>{dot(t)}{t}</button>)}
+          </div>
+          <div className="rows" style={{ margin: "10px 0 6px" }}>
+            <Row k="Rate">{out !== null && inNum ? `1 ${inToken} = ${amount(out / inNum)} ${outToken}` : "—"}</Row>
+            <Row k="Price impact">{impact === null ? "—" : <span className={impact < 0.01 ? "up" : impact < 0.05 ? "" : "down"}>{pct(impact, 2)}</span>}</Row>
+            <Row k="Minimum received (0.5% slippage)">{out === null ? "—" : `${amount(out * 0.995)} ${outToken}`}</Row>
+            <Row k="Fee">{q && inNum !== null ? `${amount(Number(q.fee) / 10 ** inDecimals)} ${inToken}` : "—"}</Row>
+            <Row k="Pool">TAO / {quote}</Row>
+          </div>
+          <NeedsWallet>Connect a wallet to swap</NeedsWallet>
+          <p className="small muted" style={{ marginTop: 8 }}>The quote is live, from the pool's reserves. Swapping from this page comes with wallet connection.</p>
+        </section>
+      </div>
+    </div>
+  );
+}

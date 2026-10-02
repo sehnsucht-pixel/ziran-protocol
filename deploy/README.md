@@ -23,6 +23,12 @@ Open **`http://<tower-address>:8780`** in a browser on the home network
 window and its countdown, TAO supply, pools, treasury, every keeper's uptime and
 watcher, settled windows, governance, and alerts, with charts over the whole run.
 
+Since step 6b-i that address opens the **app**: Home (the unveiling) and the other pages,
+reading the same live numbers. The results view is the last entry in the menu (the
+**道 TAO Protocol** button, top left), or go straight to `http://<tower-address>:8780/#/results`.
+**Watch a wallet** (top right) fills the "your wallet" parts of the pages with any wallet's
+numbers; during a simulation it lists the simulated users by type.
+
 It can't change anything: no keys, and it only answers read requests. If the page
 doesn't load from the laptop but `check-tower.sh` says the view is answering, the
 tower's firewall is blocking it; `check-tower.sh` prints the one command that opens

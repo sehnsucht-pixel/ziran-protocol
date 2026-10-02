@@ -160,6 +160,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **Batch voting:** keepers vote on, resolve and close many facts per transaction - about 2 keeper transactions per confirmed transaction where it was 7 - with the records and consensus rules unchanged. The deposit float now aims for three windows' worth of record rent and takes at most half of each pairing's SOL.
 
+**6b-i done: the app, read-only (awaiting the dev's confirmation of its decisions, EEEEEEEEE–MMMMMMMMM).** The twelve pages of `design/ui/` are built in `app/` and read live from the results server: Home (the unveiling), Swap, Liquidity, Mining, Personal Stats, Community Stats, Chapters, Treasury, Asset Backing, Keepers, Governance and How To, with the results view as a thirteenth page. "Watch a wallet" (any address, or one of a simulation's users) fills the "your wallet" parts. Nothing signs a transaction yet: blessing, swapping, liquidity, voting and staking are shown switched off until the wallet side (6b-ii) is decided and built. The results server keeps each wallet's history and checks every settled window's books against the window's own totals.
+
+
 **Realistic simulated users:** miners sell rewards by habit (hold, sell half, sell all); traders buy and sell in both pools, sized as a share of the pool; a buy-and-hold type; and an arbitrage trader that keeps the two pools' prices together and shows what that takes out of the pools.
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
