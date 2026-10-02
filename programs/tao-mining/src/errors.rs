@@ -178,4 +178,13 @@ pub enum MiningError {
 
     #[msg("Every confirmed fact in the window must be resolved against its outcome roll first.")]
     OutcomesPending,
+
+    #[msg("A batch needs its accounts in whole groups (three per fact to vote, two to resolve or close), and no more reports than facts.")]
+    BadBatch,
+
+    #[msg("This fact has no record yet: its first vote must carry its details (signature and landing slot).")]
+    FactNotReported,
+
+    #[msg("Every fact in this batch is already closed.")]
+    NothingToClose,
 }

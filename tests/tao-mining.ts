@@ -489,7 +489,33 @@ describe("tao-mining", () => {
       program.programId
     )[0];
 
-  /** A keeper attests to (wallet, signature, landing slot). */
+  /** One fact in a vote batch: with `report` it carries its details (a first report);
+   *  without, the keeper agrees with the record as written (YYYYYYYY). */
+  interface Ballot { wallet: PublicKey; sigBytes: Buffer; landingSlot?: number; agree?: boolean; seed?: Buffer }
+  const writable = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
+
+  /** A keeper votes on a batch of facts in one transaction (batch voting, XXXXXXXX). */
+  function submitFacts(keeper: Keypair, ballots: Ballot[], index: BN | number = windowIndex) {
+    const idx = new BN(index.toString());
+    const ordered = [...ballots.filter((b) => !b.agree), ...ballots.filter((b) => b.agree)];
+    return program.methods
+      .submitFacts(idx, ordered.filter((b) => !b.agree).map((b) => ({ txSignature: Array.from(b.sigBytes), landingSlot: new BN(b.landingSlot!) })))
+      .accounts({
+        payer: provider.wallet.publicKey,
+        keeper: keeper.publicKey,
+        keeperOperator: keeperOperator(keeper),
+        config: configPda,
+        window: windowPdaFor(idx),
+        treasuryNotifier: PublicKey.findProgramAddressSync([Buffer.from("treasury_notifier")], program.programId)[0],
+        depositFloat, floatBook, treasuryProgram: treasuryProgram.programId,
+        systemProgram: SystemProgram.programId,
+      })
+      .remainingAccounts(ordered.flatMap((b) => [factPdaFor(idx, b.seed ?? sha256(b.sigBytes)), participationPdaFor(idx, b.wallet), blessingPdaFor(b.wallet)].map(writable)))
+      .signers([keeper])
+      .rpc();
+  }
+
+  /** A keeper attests to (wallet, signature, landing slot): a batch of one. */
   function submitFact(
     keeper: Keypair,
     w: PublicKey,
@@ -498,30 +524,7 @@ describe("tao-mining", () => {
     seed: Buffer = sha256(sigBytes),
     index: BN | number = windowIndex
   ) {
-    const idx = new BN(index.toString());
-    return program.methods
-      .submitFact(
-        idx,
-        w,
-        Array.from(sigBytes),
-        new BN(landingSlot),
-        Array.from(seed)
-      )
-      .accounts({
-        payer: provider.wallet.publicKey,
-        keeper: keeper.publicKey,
-        keeperOperator: keeperOperator(keeper),
-        config: configPda,
-        window: windowPdaFor(idx),
-        blessingRecord: blessingPdaFor(w),
-        fact: factPdaFor(idx, seed),
-        treasuryNotifier: PublicKey.findProgramAddressSync([Buffer.from("treasury_notifier")], program.programId)[0],
-        depositFloat, floatBook, treasuryProgram: treasuryProgram.programId,
-        participation: participationPdaFor(idx, w),
-        systemProgram: SystemProgram.programId,
-      })
-      .signers([keeper])
-      .rpc();
+    return submitFacts(keeper, [{ wallet: w, sigBytes, landingSlot, seed }], index);
   }
 
   /** The wallet blesses itself (signs and pays) in window `index`. */
@@ -551,12 +554,9 @@ describe("tao-mining", () => {
   /** Permissionless: resolve a fact's outcome. */
   function resolveFact(factPda: PublicKey, w: PublicKey, index: BN | number = windowIndex) {
     return program.methods
-      .resolveOutcome()
-      .accounts({
-        fact: factPda,
-        window: windowPdaFor(index),
-        participation: participationPdaFor(index, w),
-      })
+      .resolveOutcomes(new BN(index.toString()))
+      .accounts({ window: windowPdaFor(index) })
+      .remainingAccounts([writable(factPda), writable(participationPdaFor(index, w))])
       .rpc();
   }
 
@@ -1159,8 +1159,9 @@ describe("tao-mining", () => {
   // facts from before the deposit float was funded, the float after (MMMMMMMM).
   const closeFact = async (factPda: PublicKey, index: BN | number) =>
     program.methods
-      .closeFact()
-      .accounts({ fact: factPda, window: windowPdaFor(index), rentPayer: (await program.account.miningFact.fetch(factPda, "processed")).rentPayer })
+      .closeFacts(new BN(index.toString()))
+      .accounts({ window: windowPdaFor(index) })
+      .remainingAccounts([writable(factPda), writable((await program.account.miningFact.fetch(factPda, "processed")).rentPayer)])
       .rpc();
   const drawLottery = (index: BN | number) =>
     program.methods.drawLottery().accounts({ window: windowPdaFor(index) }).rpc();
@@ -1372,7 +1373,8 @@ describe("tao-mining", () => {
     // The deposit float is filled first (NNNNNNNN): it's empty, and no window has had
     // float-paid records yet, so it takes its minimum target plus its reserve.
     assert.equal(await lamports(depositFloat), BigInt(0));
-    const X = P0 < FLOAT_MIN_TARGET + FLOAT_RESERVE ? P0 : FLOAT_MIN_TARGET + FLOAT_RESERVE;
+    // (DDDDDDDDD: never more than half of what is about to be paired.)
+    const X = P0 / BigInt(2) < FLOAT_MIN_TARGET + FLOAT_RESERVE ? P0 / BigInt(2) : FLOAT_MIN_TARGET + FLOAT_RESERVE;
     const P = P0 - X;
     const solNow = (P * BigInt(60)) / BigInt(100), taoNow = (W * BigInt(60)) / BigInt(100);
 
@@ -1458,12 +1460,8 @@ describe("tao-mining", () => {
     const fact3 = (await conn.getAccountInfo(factPdaFor(1, sha256(tx3.sigBytes)), "processed"))!;
     assert.equal(floatMid - (await lamports(depositFloat)), await rentOf(fact3.data.length), "only the new fact's rent");
     await expectAnchorError(() => submitFact(keepers[0], lonely.publicKey, tx3.sigBytes, tx3.landingSlot, undefined, 1), "DuplicateVote");
-    // (3) steering a record's refund elsewhere: only its recorded payer can receive it.
-    await expectAnchorError(
-      () => program.methods.closeFact().accounts({ fact: factPdaFor(1, sha256(tx.sigBytes)), window: windowPdaFor(1), rentPayer: thief.publicKey }).rpc(),
-      "ConstraintAddress"
-    );
-
+    // (3) steering a record's refund elsewhere is tried below, once the window has settled
+    //     (closing is refused outright before that).
     // Six more keepers join (9 active): window 1's rotation is 7 of them.
     const extra = Array.from({ length: 6 }, () => Keypair.generate());
     extraKeepers = extra;
@@ -1542,6 +1540,12 @@ describe("tao-mining", () => {
     // Its fact never reached consensus, but it's still closed and refunded.
     const lonelyFact = factPdaFor(1, sha256(tx.sigBytes));
     const floatBeforeClose = await lamports(depositFloat);
+    // (3) steering a record's refund elsewhere: only its recorded payer can receive it.
+    await expectAnchorError(
+      () => program.methods.closeFacts(new BN(1)).accounts({ window: windowPdaFor(1) })
+        .remainingAccounts([writable(lonelyFact), writable(keepers[1].publicKey)]).rpc(),
+      "ConstraintAddress"
+    );
     await closeFact(lonelyFact, 1);
     assert.isNull(await conn.getAccountInfo(lonelyFact, "processed"));
     assert.equal((await lamports(depositFloat)) - floatBeforeClose, BigInt(factInfo.lamports), "the fact's refund went back to the float");
@@ -1688,6 +1692,108 @@ describe("tao-mining", () => {
     await expectAnchorError(
       () => resolveFact(factPdaFor(2, sha256(late.sigBytes)), freshlyBlessed[5].publicKey, 2),
       "ConsensusNotReached"
+    );
+  });
+
+  it("batch voting: many facts per transaction - first reports, agreeing votes, harmless ones skipped (XXXXXXXX-AAAAAAAAA)", async () => {
+    // A and B already have a payout record for window 2; C has none yet.
+    const [A, B, C] = [freshlyBlessed[4], freshlyBlessed[5], freshlyBlessed[3]];
+    const owner = [C, C, A, B];
+    const txs = [];
+    for (const o of owner) txs.push(await sendOrdinaryTx(o));
+    const fact = (k: number) => factPdaFor(2, sha256(txs[k].sigBytes));
+    const report = (k: number): Ballot => ({ wallet: owner[k].publicKey, sigBytes: txs[k].sigBytes, landingSlot: txs[k].landingSlot });
+    const agree = (k: number): Ballot => ({ wallet: owner[k].publicKey, sigBytes: txs[k].sigBytes, agree: true });
+    const all = [0, 1, 2, 3];
+    const votesOn = async (k: number) => (await program.account.miningFact.fetch(fact(k), "processed")).votes.length;
+    const units = async (sig: string) => {
+      for (let k = 0; k < 40; k++) {
+        const t = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        if (t?.meta) return t.meta.computeUnitsConsumed;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return undefined;
+    };
+    // The window's committee, and the keepers on it we hold keys for (still staked).
+    const before = await program.account.miningWindow.fetch(windowPdaFor(2));
+    const committee: PublicKey[] = before.rotationDrawn ? before.rotation.slice(0, before.rotationLen) : before.inheritedRotation.slice(0, before.inheritedLen);
+    const voters = [keepers[1], keepers[2], ...extraKeepers.slice(0, 4)].filter((k) => committee.some((c) => c.equals(k.publicKey)));
+    const needed = Math.ceil((committee.length * 2) / 3);
+    assert.isAtLeast(voters.length, 3);
+    assert.isAtLeast(needed, 4, "room for three keepers' votes without confirming");
+
+    // Nobody can agree with a record that doesn't exist yet; a batch needs whole groups of accounts.
+    await expectAnchorError(() => submitFacts(voters[0], [agree(0)], 2), "FactNotReported");
+    await expectAnchorError(
+      () => program.methods.submitFacts(new BN(2), []).accounts({
+        payer: provider.wallet.publicKey, keeper: voters[0].publicKey, keeperOperator: keeperOperator(voters[0]), config: configPda, window: windowPdaFor(2),
+        treasuryNotifier: PublicKey.findProgramAddressSync([Buffer.from("treasury_notifier")], program.programId)[0],
+        depositFloat, floatBook, treasuryProgram: treasuryProgram.programId, systemProgram: SystemProgram.programId,
+      }).remainingAccounts([writable(fact(0)), writable(participationPdaFor(2, C.publicKey))]).signers([voters[0]]).rpc(),
+      "BadBatch"
+    );
+
+    // One keeper reports all four in ONE transaction: four new fact records, each with
+    // its vote, plus C's payout record - created by C's first fact in the batch and
+    // shared by its second. The float pays exactly their rent, once.
+    const floatBefore = await lamports(depositFloat);
+    const reimbursedBefore = BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).reimbursed.toString());
+    assert.isNull(await conn.getAccountInfo(participationPdaFor(2, C.publicKey), "processed"));
+    const sig4 = await submitFacts(voters[0], all.map(report), 2);
+    const rentOf = async (key: PublicKey) => BigInt(await conn.getMinimumBalanceForRentExemption((await conn.getAccountInfo(key, "processed"))!.data.length));
+    const rent = (await rentOf(fact(0))) * BigInt(4) + (await rentOf(participationPdaFor(2, C.publicKey)));
+    for (const k of all) {
+      const f = await program.account.miningFact.fetch(fact(k), "processed");
+      assert.isTrue(f.wallet.equals(owner[k].publicKey));
+      assert.equal(f.landingSlot.toNumber(), txs[k].landingSlot);
+      assert.deepEqual(f.votes.map((v: PublicKey) => v.toBase58()), [voters[0].publicKey.toBase58()]);
+      assert.isTrue(f.rentPayer.equals(depositFloat), "paid by the float");
+    }
+    const partC = await program.account.participation.fetch(participationPdaFor(2, C.publicKey), "processed");
+    assert.isTrue(partC.wallet.equals(C.publicKey));
+    assert.isTrue(partC.rentPayer.equals(depositFloat));
+    assert.equal(floatBefore - (await lamports(depositFloat)), rent, "the float paid exactly four facts' and one payout record's rent");
+    assert.equal(BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).reimbursed.toString()) - reimbursedBefore, rent);
+
+    // YYYYYYYY: a later keeper agrees with all four records as written - no details sent.
+    const sigAgree = await submitFacts(voters[1], all.map(agree), 2);
+    for (const k of all) assert.equal(await votesOn(k), 2);
+    console.log(`      one transaction: 4 first reports used ${await units(sig4)} compute units, 4 agreeing votes ${await units(sigAgree)}`);
+
+    // A vote can't rewrite a record: details that differ from it, or another wallet's
+    // records passed with it, are refused.
+    await expectAnchorError(() => submitFacts(voters[2], [{ ...report(0), landingSlot: txs[0].landingSlot + 1 }], 2), "WindowMismatch");
+    await expectAnchorError(() => submitFacts(voters[2], [{ ...agree(0), wallet: B.publicKey }], 2), "WindowMismatch");
+
+    // AAAAAAAAA: a fact this keeper already voted on is skipped and the rest of the batch
+    // goes through; a batch with nothing left to vote on fails with the reason (no fee).
+    const extra = await sendOrdinaryTx(A);
+    const extraFact = factPdaFor(2, sha256(extra.sigBytes));
+    await submitFacts(voters[0], [report(0), { wallet: A.publicKey, sigBytes: extra.sigBytes, landingSlot: extra.landingSlot }, agree(1)], 2);
+    assert.equal(await votesOn(0), 2, "no second vote from the same keeper");
+    assert.equal(await votesOn(1), 2);
+    assert.equal((await program.account.miningFact.fetch(extraFact, "processed")).votes.length, 1, "the new fact in the same batch went through");
+    await expectAnchorError(() => submitFacts(voters[0], [agree(0), agree(1)], 2), "DuplicateVote");
+
+    // A third keeper's batch: every fact one vote further, none confirmed yet (this
+    // window stays without participants for the tests that settle it later).
+    await submitFacts(voters[2], all.map(agree), 2);
+    for (const k of all) {
+      assert.equal(await votesOn(k), 3);
+      assert.isFalse((await program.account.miningFact.fetch(fact(k), "processed")).consensusFinalized);
+    }
+    const after = await program.account.miningWindow.fetch(windowPdaFor(2), "processed");
+    assert.equal(after.factsConfirmed, before.factsConfirmed);
+    assert.equal(after.participants, 0);
+    // Outcomes come in batches too - and only for confirmed facts.
+    await expectAnchorError(
+      () => program.methods.resolveOutcomes(new BN(2)).accounts({ window: windowPdaFor(2) })
+        .remainingAccounts([0, 1].flatMap((k) => [writable(fact(k)), writable(participationPdaFor(2, C.publicKey))])).rpc(),
+      "ConsensusNotReached"
+    );
+    await expectAnchorError(
+      () => program.methods.resolveOutcomes(new BN(2)).accounts({ window: windowPdaFor(2) }).remainingAccounts([writable(fact(0))]).rpc(),
+      "BadBatch"
     );
   });
 

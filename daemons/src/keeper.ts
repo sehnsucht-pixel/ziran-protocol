@@ -45,6 +45,7 @@ import {
   pdas,
 } from "./chain";
 import { Alerter } from "./alerts";
+import { MOST, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
@@ -58,7 +59,7 @@ const BENIGN = [
   "OutcomeAlreadyResolved", "WindowNotClosed", "WindowAlreadyFinalized", "FinalizeNotYetDue",
   "OutcomesPending", "LotteryNotPending", "LotteryNotYetDue", "AlreadyPaid", "AccountNotInitialized",
   "WindowNotSettled", "NotOnDuty", "ProtocolPaused",
-  "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn",
+  "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn", "NothingToClose",
   "lost a race on-chain",
 ];
 
@@ -352,13 +353,18 @@ export class KeeperDaemon {
             await this.act(`roll:${i}`, now, () => m.captureOutcomeRoll().accounts({ window: a.window(i) }).rpc());
           }
         } else if (this.myTurn(`resolve:${i}`, now, i, duty, now)) {
-          for (const f of await this.facts(i)) {
-            // Re-read just before acting: another keeper may have resolved it meanwhile.
-            const fact: any = await this.p.mining.account.miningFact.fetchNullable(f.publicKey);
-            if (!fact || !fact.consensusFinalized || fact.outcomeResolved) continue;
-            await this.act(`resolve:${i}:${f.publicKey.toBase58().slice(0, 8)}`, now, () =>
-              m.resolveOutcome().accounts({ fact: f.publicKey, window: a.window(i), participation: a.participation(i, fact.wallet) }).rpc()
-            );
+          // Many outcomes per transaction (ZZZZZZZZ); one already resolved by someone
+          // else is skipped by the program.
+          const due = (await this.facts(i)).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved);
+          const build = (group: any[]) =>
+            m.resolveOutcomes(new anchor.BN(i)).accounts({ window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
+              { pubkey: f.publicKey, isSigner: false, isWritable: true },
+              { pubkey: a.participation(i, f.account.wallet), isSigner: false, isWritable: true },
+            ]));
+          const send = (group: any[]) => this.act(`resolve:${i}:${group[0].publicKey.toBase58().slice(0, 8)}+${group.length - 1}`, now, () => build(group).rpc());
+          for (const group of await fitBatches<any>(due, MOST.outcomes, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+            // A batch that fails is retried one fact at a time, so one bad fact can't hold up settling.
+            if (!(await send(group)) && group.length > 1) for (const f of group) await send([f]);
           }
         }
       } else if (slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber()) {
@@ -403,12 +409,15 @@ export class KeeperDaemon {
     const facts = await this.facts(i);
     if (facts.length === 0) return true;
     if (this.myTurn(`closefacts:${i}`, now, i, duty, now)) {
-      for (const f of facts) {
-        const fact: any = await this.p.mining.account.miningFact.fetchNullable(f.publicKey);
-        if (!fact) continue; // already closed
-        await this.act(`closefact:${i}:${f.publicKey.toBase58().slice(0, 8)}`, now, () =>
-          m.closeFact().accounts({ fact: f.publicKey, window: a.window(i), rentPayer: fact.rentPayer }).rpc()
-        );
+      // Many closings per transaction (ZZZZZZZZ); one already closed is skipped by the program.
+      const build = (group: any[]) =>
+        m.closeFacts(new anchor.BN(i)).accounts({ window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
+          { pubkey: f.publicKey, isSigner: false, isWritable: true },
+          { pubkey: f.account.rentPayer, isSigner: false, isWritable: true },
+        ]));
+      const send = (group: any[]) => this.act(`closefacts:${i}:${group[0].publicKey.toBase58().slice(0, 8)}+${group.length - 1}`, now, () => build(group).rpc());
+      for (const group of await fitBatches<any>(facts, MOST.closings, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+        if (!(await send(group)) && group.length > 1) for (const f of group) await send([f]);
       }
     }
     return false;
@@ -553,9 +562,17 @@ export class KeeperDaemon {
     return null;
   }
 
+  /**
+   * Votes on window `i`'s candidate facts, many per transaction (batch voting,
+   * XXXXXXXX-AAAAAAAAA). A fact with no record yet goes as a first report (signature and
+   * slot); one that has a record gets an agreeing vote - after checking the record says
+   * what this keeper itself saw on the chain (YYYYYYYY).
+   */
   private async voteOnFacts(i: number, w: any, now: number) {
     const me = this.hot.publicKey;
     const a = this.a;
+    interface Ballot { claim: string; label: string; wallet: PublicKey; fact: PublicKey; report: { txSignature: number[]; landingSlot: anchor.BN } | null }
+    const ballots: Ballot[] = [];
     for (const c of await this.candidates(i)) {
       const claim = `${c.signature}:${c.wallet}:${c.slot}`;
       if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
@@ -582,25 +599,48 @@ export class KeeperDaemon {
         : this.onDuty(w);
       if (!committee.some((k) => k.equals(me))) continue;
 
-      const why = await this.verify(c, w);
+      // The chain itself is the judge (WWWWW) - and an agreeing vote signs the record as
+      // written, so the record must say exactly what the chain says.
+      const why = (await this.verify(c, w)) ??
+        (fact && (fact.wallet.toBase58() !== c.wallet || fact.landingSlot.toNumber() !== c.slot) ? "its on-chain record gives a different wallet or slot" : null);
       if (why) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, `rejected: ${why}`, now);
         this.store.record(now, `reject:${i}:${c.signature.slice(0, 8)}`, true, why);
         this.log(`rejected fact ${c.signature.slice(0, 8)} for window ${i}: ${why}`);
         continue;
       }
-      const ok = await this.act(`vote:${i}:${c.signature.slice(0, 8)}`, now, () =>
-        this.p.mining.methods
-          .submitFact(new anchor.BN(i), new PublicKey(c.wallet), Array.from(sig), new anchor.BN(c.slot), Array.from(seed))
-          .accounts({
-            payer: me, ...this.keeperAccounts(), config: a.config, window: a.window(i),
-            blessingRecord: a.blessing(new PublicKey(c.wallet)), fact: factPda,
-            participation: a.participation(i, new PublicKey(c.wallet)),
-            treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook, treasuryProgram: this.p.treasury.programId,
-            systemProgram: SystemProgram.programId,
-          }).rpc()
-      );
-      if (ok) this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "voted", now);
+      ballots.push({
+        claim, label: c.signature.slice(0, 8), wallet: new PublicKey(c.wallet), fact: factPda,
+        report: fact ? null : { txSignature: Array.from(sig), landingSlot: new anchor.BN(c.slot) },
+      });
+    }
+    if (!ballots.length) return;
+
+    const build = (group: Ballot[]) => {
+      const ordered = reportsFirst(group);
+      return this.p.mining.methods
+        .submitFacts(new anchor.BN(i), ordered.filter((b) => b.report).map((b) => b.report))
+        .accounts({
+          payer: me, ...this.keeperAccounts(), config: a.config, window: a.window(i),
+          treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook, treasuryProgram: this.p.treasury.programId,
+          systemProgram: SystemProgram.programId,
+        })
+        .remainingAccounts(ordered.flatMap((b) => [b.fact, a.participation(i, b.wallet), a.blessing(b.wallet)].map((pubkey) => ({ pubkey, isSigner: false, isWritable: true }))))
+        // A full batch can need more than a transaction's default computing allowance
+        // (200,000 units): 4 first reports measure about 85,000, but 8 votes that share
+        // wallets failed their simulation without this. Asking for more costs nothing extra.
+        .preInstructions([VOTE_ALLOWANCE]);
+    };
+    const send = async (group: Ballot[]) => {
+      const ok = await this.attempt(`vote:${i}:${group[0].label}${group.length > 1 ? `+${group.length - 1}` : ""}`, now, () => build(group).rpc());
+      if (ok === true) for (const b of group) this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", b.claim, i, "voted", now);
+      return ok;
+    };
+    for (const group of await fitBatches(reportsFirst(ballots), MOST.votes, me, async (g) => [...(await build(g).transaction()).instructions])) {
+      // One bad fact fails its whole batch (AAAAAAAAA skips only the harmless cases): send
+      // the batch's facts one by one, so the rest still get this keeper's vote. (Not when
+      // the batch was merely beaten to it by other keepers - nothing is left to vote on.)
+      if ((await send(group)) === false && group.length > 1) for (const b of group) await send([b]);
     }
   }
 

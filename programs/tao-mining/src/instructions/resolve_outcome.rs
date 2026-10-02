@@ -23,27 +23,22 @@ use crate::state::{MiningFact, MiningWindow, Participation, WindowStatus};
 /// tally to the hash-winner tally that finalize_window uses to split rewards
 /// (ARCHITECTURE.md §1.6). `finalize_window` waits until every confirmed fact in the
 /// window is resolved, so no one can settle a window with winners left unresolved.
+/// Permissionless: computes confirmed facts' outcomes on-chain, many in one transaction
+/// (batch voting, decision ZZZZZZZZ). `remaining_accounts` holds two writable accounts per
+/// fact: the fact record and its wallet's participation record for the window. A fact
+/// already resolved is skipped; if every one was, the transaction fails (no fee).
 #[derive(Accounts)]
-pub struct ResolveOutcome<'info> {
-    #[account(mut)]
-    pub fact: Box<Account<'info, MiningFact>>,
-
+#[instruction(window_index: u64)]
+pub struct ResolveOutcomes<'info> {
     #[account(
         mut,
-        seeds = [b"window", fact.window_index.to_le_bytes().as_ref()],
+        seeds = [b"window", window_index.to_le_bytes().as_ref()],
         bump = window.bump,
     )]
     pub window: Box<Account<'info, MiningWindow>>,
-
-    #[account(
-        mut,
-        seeds = [b"participation", fact.window_index.to_le_bytes().as_ref(), fact.wallet.as_ref()],
-        bump = participation.bump,
-    )]
-    pub participation: Box<Account<'info, Participation>>,
+    // remaining_accounts: [fact, participation] per fact, both writable.
 }
 
-/// Result of looking up the first produced slot at or after a target slot.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum OutcomeSlotLookup {
     /// Index into the SlotHashes entries of the resolving slot.
@@ -87,70 +82,68 @@ pub(crate) fn find_outcome_slot(entries: &[PodSlotHash], target_slot: u64) -> Ou
     }
 }
 
-pub fn resolve_outcome_handler(mut ctx: Context<ResolveOutcome>) -> Result<()> {
-    let accounts = &mut ctx.accounts;
+pub fn resolve_outcomes_handler<'info>(
+    mut ctx: Context<'_, '_, 'info, 'info, ResolveOutcomes<'info>>,
+    window_index: u64,
+) -> Result<()> {
+    let rem = ctx.remaining_accounts;
+    require!(!rem.is_empty() && rem.len() % 2 == 0, MiningError::BadBatch);
+    let window = &mut ctx.accounts.window;
     require!(
-        matches!(accounts.window.status, WindowStatus::Open | WindowStatus::Closed),
+        matches!(window.status, WindowStatus::Open | WindowStatus::Closed),
         MiningError::WindowAlreadyFinalized
     );
-    let fact = &mut accounts.fact;
-    require!(fact.consensus_finalized, MiningError::ConsensusNotReached);
-    require!(!fact.outcome_resolved, MiningError::OutcomeAlreadyResolved);
-    require!(accounts.window.roll_captured, MiningError::OutcomeRollNotYetDue);
-    let roll = accounts.window.roll;
-    let roll_first_slot = accounts.window.roll_first_slot;
+    let roll_captured = window.roll_captured;
+    let roll = window.roll;
+    let roll_first_slot = window.roll_first_slot;
+    let mut resolved = 0u32;
 
-    // outcome_hash = SHA256(tx_signature_bytes ‖ window_roll_bytes)
-    // your_guess   = outcome_hash's last hex nibble (low 4 bits of the last byte -
-    //                the same nibble a hex-string `digest[-1]` would print).
-    // TAO-Technical-Architecture-v2.md "Hash Matching Algorithm" / "Appendix: Key
-    // Formulas" - this is the exact 1/16 (6.25%) mechanic, not an approximation.
-    let mut preimage = [0u8; 64 + 32];
-    preimage[..64].copy_from_slice(&fact.tx_signature);
-    preimage[64..].copy_from_slice(&roll);
-    let outcome_hash = hash(&preimage);
-    let your_guess = outcome_hash.to_bytes()[31] & 0x0F;
+    for pair in rem.chunks(2) {
+        let mut fact: Account<MiningFact> = Account::try_from(&pair[0])?;
+        require_eq!(fact.window_index, window_index, MiningError::WindowMismatch);
+        if fact.outcome_resolved {
+            continue; // someone else got to it first
+        }
+        require!(fact.consensus_finalized, MiningError::ConsensusNotReached);
+        require!(roll_captured, MiningError::OutcomeRollNotYetDue);
+        // (Only this program creates participation records, each at its wallet's own
+        // address for the window - so matching wallet and window identifies it.)
+        let mut participation: Account<Participation> = Account::try_from(&pair[1])?;
+        require_keys_eq!(participation.wallet, fact.wallet, MiningError::WindowMismatch);
+        require_eq!(participation.window_index, window_index, MiningError::WindowMismatch);
 
-    let expected_hex = CHARACTER_HEX
-        .get(fact.target_character_index as usize)
-        .copied()
-        .ok_or(MiningError::AllCharactersRevealed)?;
+        // outcome = sha256(signature || the window's roll); the last nibble is the guess.
+        let mut preimage = [0u8; 64 + 32];
+        preimage[..64].copy_from_slice(&fact.tx_signature);
+        preimage[64..].copy_from_slice(&roll);
+        let your_guess = hash(&preimage).to_bytes()[31] & 0x0F;
+        let expected_hex = CHARACTER_HEX
+            .get(fact.target_character_index as usize)
+            .copied()
+            .ok_or(MiningError::AllCharactersRevealed)?;
 
-    fact.outcome_resolved = true;
-    fact.outcome_slot = roll_first_slot;
-    fact.won = your_guess == expected_hex;
-    let window = &mut accounts.window;
-    window.facts_resolved = window.facts_resolved.checked_add(1).ok_or(MiningError::Overflow)?;
+        fact.outcome_resolved = true;
+        fact.outcome_slot = roll_first_slot;
+        fact.won = your_guess == expected_hex;
+        window.facts_resolved = window.facts_resolved.checked_add(1).ok_or(MiningError::Overflow)?;
 
-    if fact.won {
-        let participation = &mut accounts.participation;
-        if !participation.won {
+        if fact.won && !participation.won {
+            // The wallet becomes a hash winner (once per window, however many of its
+            // attempts matched) and leaves the participation pool's score.
             participation.won = true;
-            window.hash_winners = window
-                .hash_winners
-                .checked_add(1)
-                .ok_or(MiningError::Overflow)?;
+            window.hash_winners = window.hash_winners.checked_add(1).ok_or(MiningError::Overflow)?;
             window.total_score = window
                 .total_score
                 .checked_sub(u128::from(participation_score(participation.attempts)))
                 .ok_or(MiningError::Overflow)?;
+            participation.exit(&crate::ID)?;
         }
-        msg!(
-            "Wallet {} matched (nibble {:x}) for character index {} - a hash winner for this window",
-            fact.wallet,
-            your_guess,
-            fact.target_character_index
-        );
-    } else {
-        msg!(
-            "Wallet {} did not match (got {:x}, needed {:x}) for character index {}",
-            fact.wallet,
-            your_guess,
-            expected_hex,
-            fact.target_character_index
-        );
+        // Written back before the next fact is read (two facts can share a wallet).
+        fact.exit(&crate::ID)?;
+        resolved += 1;
     }
-
+    require!(resolved > 0, MiningError::OutcomeAlreadyResolved);
+    msg!("Window {}: resolved {} outcome(s)", window_index, resolved);
     Ok(())
 }
 

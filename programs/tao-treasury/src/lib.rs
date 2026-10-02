@@ -203,11 +203,12 @@ pub mod tao_treasury {
     /// keeper paid, and gets their refunds). Their rent still counts towards the window's
     /// need, so the target grows to fit; and once the float has been funded at all (before
     /// the first pairing it's empty by design, not short), it's counted for the alarm.
-    pub fn record_float_shortfall(ctx: Context<RecordFloatShortfall>, window_index: u64, amount: u64) -> Result<()> {
+    /// `records`: how many records the batch created (batch voting, XXXXXXXX).
+    pub fn record_float_shortfall(ctx: Context<RecordFloatShortfall>, window_index: u64, amount: u64, records: u32) -> Result<()> {
         let b = &mut ctx.accounts.float_book;
         b.note_demand(window_index, amount);
         if b.topped_up > 0 {
-            b.shortfalls = b.shortfalls.saturating_add(1);
+            b.shortfalls = b.shortfalls.saturating_add(u64::from(records));
         }
         Ok(())
     }
@@ -509,9 +510,10 @@ pub mod tao_treasury {
         // Manipulation guard: spot vs. the recent time-weighted average (LLLLLLLL).
         recent_price_guard(&a.sol_pool, &a.sol_price_log.to_account_info(), now)?;
 
-        // 0. The deposit float first (NNNNNNNN): blessing SOL tops it up to its target
-        //    (twice the busiest window's deposits, at least the minimum) before the rest
-        //    is paired. It only ever pays the rent of mining records, which refund to it.
+        // 0. The deposit float first (NNNNNNNN): blessing SOL tops it up towards its target
+        //    (three times the busiest window's deposits, at least the minimum - CCCCCCCCC),
+        //    with at most half of the SOL about to be paired (DDDDDDDDD); the rest is
+        //    paired. It only ever pays the rent of mining records, which refund to it.
         let spare = a.pending_sol.lamports().saturating_sub(a.treasury.pending_sol_rent_floor);
         let top_up = float::top_up_amount(a.float_book.target(), a.deposit_float.lamports(), spare);
         if top_up > 0 {

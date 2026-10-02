@@ -11,7 +11,7 @@ use crate::state::{MiningWindow, WindowStatus};
 /// ARCHITECTURE.md §1.3/§1.23): SHA-256 of the hashes of the first OUTCOME_ROLL_SLOTS
 /// produced slots at or after `roll_target_slot` - the slot after the window's
 /// reporting deadline, fixed when the window closed. Every attempt in the window is
-/// then resolved against this one roll, at any pace (`resolve_outcome`).
+/// then resolved against this one roll, at any pace (`resolve_outcomes`).
 ///
 /// SlotHashes only remembers the last 512 produced slots (about 3.4 minutes). If
 /// nobody captures the roll in that time, it re-arms at the next slot instead (as

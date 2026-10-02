@@ -15,9 +15,12 @@
 //!   A keeper ends up at zero; the float gets back at least what it paid (a record can
 //!   only hold more, if someone sent SOL to its address first).
 //! - `FloatBook` keeps the numbers: what went in, what was paid out, and each window's
-//!   total, for the float's target - twice the busiest window's deposits, at least 1 SOL
-//!   (OOOOOOOO). If the float can't cover a record, the keeper pays as before and gets
-//!   that refund itself (PPPPPPPP), and `shortfalls` counts it for the alarm.
+//!   total, for the float's target - three times the busiest window's deposits, at least
+//!   1 SOL (OOOOOOOO, raised from twice by CCCCCCCCC: records stay open for more than one
+//!   window). Pairing gives the float at most half of the SOL it is about to pair
+//!   (DDDDDDDDD), so the pools always get some. If the float can't cover a batch of
+//!   records, the keeper pays as before and gets those refunds itself (PPPPPPPP), and
+//!   `shortfalls` counts them for the alarm.
 
 use anchor_lang::prelude::*;
 
@@ -34,6 +37,9 @@ pub const FLOAT_RESERVE_LAMPORTS: u64 = 1_000_000;
 pub const FLOAT_MIN_TARGET_LAMPORTS: u64 = 1_000_000_000;
 #[cfg(feature = "test-timing")]
 pub const FLOAT_MIN_TARGET_LAMPORTS: u64 = 500_000_000;
+
+/// The float's target, in busiest windows' worth of record rent (CCCCCCCCC).
+pub const FLOAT_TARGET_WINDOWS: u64 = 3;
 
 /// The float's public record. PDA `[b"float_book"]`.
 #[account]
@@ -59,10 +65,13 @@ pub struct FloatBook {
 impl FloatBook {
     pub const SPACE: usize = 8 + 8 * 6 + 1 + 1;
 
-    /// What pairing tops the float up to: twice the busiest window's deposits (the
-    /// window running now included), never less than the minimum.
+    /// What pairing tops the float up to: three times the busiest window's deposits (the
+    /// window running now included), never less than the minimum. Three, not two
+    /// (CCCCCCCCC, dev 2026-10-01): a record stays open from its first vote until its
+    /// window is settled and closed - more than one window - so at twice, the simulator
+    /// ran the float short on 12-35% of records.
     pub fn target(&self) -> u64 {
-        self.max_window_sum.max(self.current_sum).saturating_mul(2).max(FLOAT_MIN_TARGET_LAMPORTS)
+        self.max_window_sum.max(self.current_sum).saturating_mul(FLOAT_TARGET_WINDOWS).max(FLOAT_MIN_TARGET_LAMPORTS)
     }
 
     /// Adds a window's record rent (paid by the float or not) to its running total.
@@ -83,11 +92,14 @@ impl FloatBook {
 }
 
 /// How much of `pending` (spendable pending SOL) pairing moves into the float: enough
-/// to bring what it can spend up to the target, and to restore its reserve.
+/// to bring what it can spend up to the target, and to restore its reserve - but never
+/// more than half of what is about to be paired (DDDDDDDDD, dev 2026-10-01), so the
+/// pools get SOL at every pairing and a busy window can't stop pairing for several
+/// windows. Until the float has caught up, keepers front the difference (PPPPPPPP).
 pub fn top_up_amount(target: u64, float_lamports: u64, pending: u64) -> u64 {
     let spendable = float_lamports.saturating_sub(FLOAT_RESERVE_LAMPORTS);
     let reserve_gap = FLOAT_RESERVE_LAMPORTS.saturating_sub(float_lamports);
-    target.saturating_sub(spendable).saturating_add(reserve_gap).min(pending)
+    target.saturating_sub(spendable).saturating_add(reserve_gap).min(pending / 2)
 }
 
 /// Whether the float can pay `amount` and keep its reserve (tao-mining asks the same
@@ -101,15 +113,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_target_is_twice_the_busiest_window_and_at_least_the_minimum() {
+    fn the_target_is_three_times_the_busiest_window_and_at_least_the_minimum() {
         let mut b = FloatBook::default();
         assert_eq!(b.target(), FLOAT_MIN_TARGET_LAMPORTS);
         b.note_demand(4, 7_000_000_000); // window 4: 7 SOL of record rent
         b.note_demand(5, 1_000_000_000);
         assert_eq!(b.max_window_sum, 7_000_000_000);
-        assert_eq!(b.target(), 14_000_000_000);
+        assert_eq!(b.target(), 21_000_000_000);
         b.note_demand(5, 9_000_000_000); // window 5 overtakes it while running
-        assert_eq!(b.target(), 20_000_000_000);
+        assert_eq!(b.target(), 30_000_000_000);
         // A late record for an earlier window counts towards the busiest, not the current.
         b.note_demand(3, 1);
         assert_eq!(b.current_window, 5);
@@ -117,7 +129,7 @@ mod tests {
     }
 
     #[test]
-    fn top_ups_fill_to_the_target_and_restore_the_reserve_never_more_than_pending() {
+    fn top_ups_fill_to_the_target_and_restore_the_reserve_never_more_than_half_of_what_is_paired() {
         let t = 2_000_000_000;
         // Empty float: target plus the reserve.
         assert_eq!(top_up_amount(t, 0, 10_000_000_000), t + FLOAT_RESERVE_LAMPORTS);
@@ -125,8 +137,12 @@ mod tests {
         assert_eq!(top_up_amount(t, t + FLOAT_RESERVE_LAMPORTS, 10_000_000_000), 0);
         // Half full: the other half.
         assert_eq!(top_up_amount(t, t / 2 + FLOAT_RESERVE_LAMPORTS, 10_000_000_000), t / 2);
-        // Never more than there is.
-        assert_eq!(top_up_amount(t, 0, 300), 300);
+        // DDDDDDDDD: at most half of the SOL about to be paired - the pools get the rest.
+        assert_eq!(top_up_amount(t, 0, 3_000_000_000), 1_500_000_000);
+        assert_eq!(top_up_amount(t, 0, 300), 150);
+        // The stress run's window 4: about 10 SOL of record rent (a 30 SOL target)
+        // against about 8 SOL of blessings a window - pairing still gets 4 SOL each time.
+        assert_eq!(top_up_amount(30_000_000_000, 0, 8_000_000_000), 4_000_000_000);
     }
 
     #[test]

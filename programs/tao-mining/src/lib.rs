@@ -103,30 +103,21 @@ pub mod tao_mining {
         instructions::slash_double_report_handler(ctx)
     }
 
-    /// Permissionless: once a window is settled, closes one of its facts and refunds
-    /// the rent to whoever paid it.
-    pub fn close_fact(ctx: Context<CloseFact>) -> Result<()> {
-        instructions::close_fact_handler(ctx)
+    /// Permissionless: once a window is settled, closes its facts - many in one
+    /// transaction - and refunds each one's rent to whoever paid it.
+    pub fn close_facts<'info>(ctx: Context<'_, '_, 'info, 'info, CloseFacts<'info>>, window_index: u64) -> Result<()> {
+        instructions::close_facts_handler(ctx, window_index)
     }
 
-    /// Keepers report the fact `(wallet, signature, landing_slot)` only - never a
-    /// win/loss result. See ARCHITECTURE.md §1.3 and instructions::submit_fact.
-    pub fn submit_fact(
-        ctx: Context<SubmitFact>,
+    /// Keepers report facts `(wallet, signature, landing_slot)` only - never a win/loss
+    /// result - many in one transaction (batch voting, XXXXXXXX). See ARCHITECTURE.md
+    /// §1.3 and instructions::submit_facts.
+    pub fn submit_facts<'info>(
+        ctx: Context<'_, '_, 'info, 'info, SubmitFacts<'info>>,
         window_index: u64,
-        wallet: Pubkey,
-        tx_signature: [u8; 64],
-        landing_slot: u64,
-        fact_seed: [u8; 32],
+        reports: Vec<FactReport>,
     ) -> Result<()> {
-        instructions::submit_fact_handler(
-            ctx,
-            window_index,
-            wallet,
-            tx_signature,
-            landing_slot,
-            fact_seed,
-        )
+        instructions::submit_facts_handler(ctx, window_index, reports)
     }
 
     /// Only tao-governance (applying a passed proposal): keepers drawn per window,
@@ -163,15 +154,13 @@ pub mod tao_mining {
         instructions::retire_mint_authority_handler(ctx)
     }
 
-    /// Permissionless: captures a closed window's outcome roll from the blocks after
-    /// its reporting deadline (decisions KKKKK-MMMMM). See ARCHITECTURE.md §1.3.
     pub fn capture_outcome_roll(ctx: Context<CaptureOutcomeRoll>) -> Result<()> {
         instructions::capture_outcome_roll_handler(ctx)
     }
 
-    /// Permissionless: computes a confirmed fact's outcome on-chain from its
-    /// signature and the window's roll. See ARCHITECTURE.md §1.3.
-    pub fn resolve_outcome(ctx: Context<ResolveOutcome>) -> Result<()> {
-        instructions::resolve_outcome_handler(ctx)
+    /// Permissionless: computes confirmed facts' outcomes on-chain from their
+    /// signatures and the window's roll, many in one transaction. See ARCHITECTURE.md §1.3.
+    pub fn resolve_outcomes<'info>(ctx: Context<'_, '_, 'info, 'info, ResolveOutcomes<'info>>, window_index: u64) -> Result<()> {
+        instructions::resolve_outcomes_handler(ctx, window_index)
     }
 }

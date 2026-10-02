@@ -158,8 +158,10 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **The protocol fronts the record deposits:** the rent for the records keepers create while mining (one per confirmed transaction, one per wallet per window) now comes from a treasury-owned deposit float, filled from blessing SOL at each pairing, and every record's refund goes back to it. Keepers pay only transaction fees. Only the mining program can pay out of the float, only for records it has just created, and the float's books balance exactly, so no operator can take float SOL for themselves. The results view shows the float, and keepers alert when it runs short.
 
+**Batch voting:** keepers vote on, resolve and close many facts per transaction - about 2 keeper transactions per confirmed transaction where it was 7 - with the records and consensus rules unchanged. The deposit float now aims for three windows' worth of record rent and takes at most half of each pairing's SOL.
+
 **Realistic simulated users:** miners sell rewards by habit (hold, sell half, sell all); traders buy and sell in both pools, sized as a share of the pool; a buy-and-hold type; and an arbitrage trader that keeps the two pools' prices together and shows what that takes out of the pools.
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
-**90 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**94 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

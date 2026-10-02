@@ -14,13 +14,14 @@
 //
 //   daemons/scripts/e2e-sim.sh
 
+import * as anchor from "@coral-xyz/anchor";
 import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
 import { NATIVE_MINT, chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
-import { daemonLogProblems, floatBooks, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { daemonLogProblems, floatBooks, keeperSends, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
 
@@ -31,6 +32,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-sim] ${s}`);
 
 const FEE_START = 30; // tao-amm's DEFAULT_FEE_BPS
+/** Batch voting: the most keeper transactions per confirmed fact (7 one at a time). */
+const SENDS_PER_FACT_LIMIT = 3;
 /** With an arbitrageur, the two pools' dollar prices typically (the middle reading of the
  *  whole run) stay within this of each other. On test timing a window's rewards are sold
  *  into pools holding about 1 SOL, so single sales move a price 10% and more until the
@@ -170,6 +173,34 @@ async function main() {
     const solLog: any = await p.treasury.account.priceLog.fetchNullable(a.priceLog(a.pool(NATIVE_MINT)));
     if (!solLog || solLog.count < 2) failures.push(`the keepers kept ${solLog?.count ?? 0} TAO/SOL price readings (expected several)`);
     log(`pairing: ${paired} of ${recorded} settlements paired; ${solLog?.count ?? 0} TAO/SOL price readings kept`);
+
+    // Batches count every fact: in each window not yet paid out, the wallets' confirmed
+    // attempts add up to the window's confirmed facts (several of a wallet's facts confirmed
+    // in one transaction share its payout record - each must be counted).
+    const cfgNow: any = await p.mining.account.protocolConfig.fetch(a.config);
+    for (let i = Number(cfgNow.windowsSettled); i < cfgNow.nextWindowIndex.toNumber(); i++) {
+      const w: any = await p.mining.account.miningWindow.fetchNullable(a.window(i));
+      if (!w || !("open" in w.status || "closed" in w.status)) continue;
+      const idx = Buffer.alloc(8);
+      idx.writeBigUInt64LE(BigInt(i));
+      const parts = await p.mining.account.participation.all([{ memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(idx) } }]);
+      const attempts = parts.reduce((x: number, r: any) => x + r.account.attempts, 0);
+      const now: any = await p.mining.account.miningWindow.fetch(a.window(i));
+      // (Read twice around the records: keepers keep confirming while this looks.)
+      if (attempts < w.factsConfirmed || attempts > now.factsConfirmed) failures.push(`window ${i}: its wallets' confirmed attempts add up to ${attempts}, the window counts ${w.factsConfirmed}-${now.factsConfirmed} confirmed facts`);
+      else log(`window ${i} (${Object.keys(w.status)[0]}): ${attempts} confirmed attempts across ${parts.length} wallets = its confirmed facts`);
+    }
+
+    // Batch voting (XXXXXXXX-ZZZZZZZZ): the keepers' transactions per confirmed fact. One
+    // at a time it was 7 (5 votes, an outcome, a closing); in batches it must be well under.
+    // (Every window so far, not only the 8 settled ones: the keepers' logs cover them all.)
+    let confirmed = 0;
+    for (let i = 0; i < cfgNow.nextWindowIndex.toNumber(); i++) confirmed += Number(((await p.mining.account.miningWindow.fetch(a.window(i))) as any).factsConfirmed);
+    const sends = keeperSends(keeperNames());
+    const perFact = sends.total / Math.max(1, confirmed);
+    log(`batch voting: ${sends.total} keeper transactions (${sends.votes} votes, ${sends.outcomes} outcomes, ${sends.closings} closings) for ${confirmed} confirmed facts = ${perFact.toFixed(2)} per fact (7 one at a time: 5 votes, an outcome, a closing); the biggest vote carried ${sends.biggestVote} facts`);
+    if (!(perFact <= SENDS_PER_FACT_LIMIT)) failures.push(`the keepers sent ${perFact.toFixed(2)} transactions per confirmed fact (limit ${SENDS_PER_FACT_LIMIT}; 7 one at a time)`);
+    if (sends.biggestVote < 2) failures.push("no vote carried more than one fact");
 
     // The deposit float (MMMMMMMM): funded by pairing, paying for the keepers' records,
     // and its books balance to the lamport - nothing taken out any other way.

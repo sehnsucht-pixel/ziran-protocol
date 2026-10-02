@@ -1,0 +1,54 @@
+use anchor_lang::prelude::*;
+use anchor_lang::system_program;
+use anchor_lang::AccountsClose;
+
+use crate::errors::MiningError;
+use crate::state::{MiningFact, MiningWindow, WindowStatus};
+
+/// Closes mining facts once their window is fully settled, many in one transaction
+/// (batch voting, decision ZZZZZZZZ), refunding each one's rent (~0.0043 SOL) to whoever
+/// paid for it - the treasury's deposit float, or the keeper that first reported it when
+/// the float couldn't.
+///
+/// Permissionless: after settlement a fact has no further use (its outcome is already
+/// counted in the paid-out window), and the refund can only ever go to the recorded
+/// payer, so anyone may crank it. `remaining_accounts` holds two writable accounts per
+/// fact: the fact record and its recorded rent payer. A fact already closed is skipped;
+/// if every one was, the transaction fails (no fee).
+#[derive(Accounts)]
+#[instruction(window_index: u64)]
+pub struct CloseFacts<'info> {
+    #[account(
+        seeds = [b"window", window_index.to_le_bytes().as_ref()],
+        bump = window.bump,
+    )]
+    pub window: Box<Account<'info, MiningWindow>>,
+    // remaining_accounts: [fact, rent_payer] per fact, both writable.
+}
+
+pub fn close_facts_handler<'info>(
+    ctx: Context<'_, '_, 'info, 'info, CloseFacts<'info>>,
+    window_index: u64,
+) -> Result<()> {
+    let rem = ctx.remaining_accounts;
+    require!(!rem.is_empty() && rem.len() % 2 == 0, MiningError::BadBatch);
+    require!(
+        ctx.accounts.window.status == WindowStatus::Settled,
+        MiningError::WindowNotSettled
+    );
+    let mut closed = 0u32;
+    for pair in rem.chunks(2) {
+        if pair[0].owner == &system_program::ID {
+            continue; // already closed
+        }
+        let fact: Account<MiningFact> = Account::try_from(&pair[0])?;
+        require_eq!(fact.window_index, window_index, MiningError::WindowMismatch);
+        // The refund goes to the recorded payer and nobody else.
+        require_keys_eq!(pair[1].key(), fact.rent_payer, anchor_lang::error::ErrorCode::ConstraintAddress);
+        fact.close(pair[1].clone())?;
+        closed += 1;
+    }
+    require!(closed > 0, MiningError::NothingToClose);
+    msg!("Window {}: closed {} fact(s), rent refunded to whoever paid it", window_index, closed);
+    Ok(())
+}

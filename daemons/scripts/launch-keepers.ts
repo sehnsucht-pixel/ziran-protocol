@@ -90,6 +90,28 @@ export function daemonLogProblems(names: string[]): string[] {
   return out;
 }
 
+/** Batch voting (XXXXXXXX): the keepers' own transactions for facts, counted from their
+ *  logs - votes, outcomes and closings that went through - to set against the facts confirmed.
+ *  Before batching every confirmed fact cost 7 (5 votes, 1 outcome, 1 closing). */
+export function keeperSends(names: string[]): { votes: number; outcomes: number; closings: number; total: number; biggestVote: number } {
+  const out = { votes: 0, outcomes: 0, closings: 0, total: 0, biggestVote: 0 };
+  for (const n of names) {
+    const f = path.join(logsDir(), `${n}.log`);
+    if (!fs.existsSync(f)) continue;
+    for (const l of fs.readFileSync(f, "utf8").split("\n")) {
+      const m = l.match(/ did (vote|resolve|closefacts):\d+:\w+(?:\+(\d+))?/);
+      if (!m) continue;
+      if (m[1] === "vote") {
+        out.votes++;
+        out.biggestVote = Math.max(out.biggestVote, 1 + Number(m[2] ?? 0));
+      } else if (m[1] === "resolve") out.outcomes++;
+      else out.closings++;
+    }
+  }
+  out.total = out.votes + out.outcomes + out.closings;
+  return out;
+}
+
 /** The deposit float's books (MMMMMMMM): what's in the float plus what's tied up in the
  *  open records it paid for must equal everything ever put into it - to the lamport. */
 export async function floatBooks(conn: Connection, p: any, a: any) {

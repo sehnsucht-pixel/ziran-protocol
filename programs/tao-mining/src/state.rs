@@ -129,7 +129,7 @@ pub enum ProtocolPhase {
 #[derive(InitSpace)]
 pub struct BlessingRecord {
     pub wallet: Pubkey,
-    /// Slot at which this wallet was blessed. submit_fact uses it: only transactions
+    /// Slot at which this wallet was blessed. submit_facts uses it: only transactions
     /// that landed strictly after this slot are mining attempts.
     pub blessed_at_slot: u64,
     /// On-chain timestamp (to the second) of the blessing. Maturation (ARCHITECTURE.md
@@ -296,7 +296,7 @@ pub struct MiningFact {
 
     pub consensus_finalized: bool,
 
-    /// Set once `resolve_outcome` runs.
+    /// Set once `resolve_outcomes` runs.
     pub outcome_resolved: bool,
     /// True if this attempt's computed nibble matched the window's target
     /// character's expected hex value (ARCHITECTURE.md / TAO-Technical-Architecture-
@@ -322,7 +322,7 @@ pub struct MiningFact {
     pub committee: Committee,
 
     /// Who paid this account's rent (the first reporting keeper's fee payer). Refunded
-    /// by `close_fact` once the window is settled.
+    /// by `close_facts` once the window is settled.
     pub rent_payer: Pubkey,
 
     pub bump: u8,

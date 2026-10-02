@@ -3329,7 +3329,8 @@
         "Only tao-mining's notifier PDA (PPPPPPPP): records the float couldn't cover (their",
         "keeper paid, and gets their refunds). Their rent still counts towards the window's",
         "need, so the target grows to fit; and once the float has been funded at all (before",
-        "the first pairing it's empty by design, not short), it's counted for the alarm."
+        "the first pairing it's empty by design, not short), it's counted for the alarm.",
+        "`records`: how many records the batch created (batch voting, XXXXXXXX)."
       ],
       "discriminator": [
         17,
@@ -3441,6 +3442,10 @@
         {
           "name": "amount",
           "type": "u64"
+        },
+        {
+          "name": "records",
+          "type": "u32"
         }
       ]
     },

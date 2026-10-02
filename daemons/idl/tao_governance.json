@@ -1155,7 +1155,7 @@
           {
             "name": "blessed_at_slot",
             "docs": [
-              "Slot at which this wallet was blessed. submit_fact uses it: only transactions",
+              "Slot at which this wallet was blessed. submit_facts uses it: only transactions",
               "that landed strictly after this slot are mining attempts."
             ],
             "type": "u64"

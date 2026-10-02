@@ -414,10 +414,6 @@
     },
     {
       "name": "capture_outcome_roll",
-      "docs": [
-        "Permissionless: captures a closed window's outcome roll from the blocks after",
-        "its reporting deadline (decisions KKKKK-MMMMM). See ARCHITECTURE.md §1.3."
-      ],
       "discriminator": [
         217,
         192,
@@ -457,30 +453,22 @@
       "args": []
     },
     {
-      "name": "close_fact",
+      "name": "close_facts",
       "docs": [
-        "Permissionless: once a window is settled, closes one of its facts and refunds",
-        "the rent to whoever paid it."
+        "Permissionless: once a window is settled, closes its facts - many in one",
+        "transaction - and refunds each one's rent to whoever paid it."
       ],
       "discriminator": [
-        24,
-        243,
-        128,
-        36,
-        174,
+        82,
         251,
-        163,
-        51
+        15,
+        168,
+        10,
+        61,
+        120,
+        8
       ],
       "accounts": [
-        {
-          "name": "fact",
-          "docs": [
-            "Any MiningFact account (Anchor verifies it's owned by this program and is a",
-            "genuine MiningFact); its window is looked up from the fact's own data below."
-          ],
-          "writable": true
-        },
         {
           "name": "window",
           "pda": {
@@ -497,19 +485,19 @@
                 ]
               },
               {
-                "kind": "account",
-                "path": "fact.window_index",
-                "account": "MiningFact"
+                "kind": "arg",
+                "path": "window_index"
               }
             ]
           }
-        },
-        {
-          "name": "rent_payer",
-          "writable": true
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "close_window",
@@ -1748,26 +1736,22 @@
       "args": []
     },
     {
-      "name": "resolve_outcome",
+      "name": "resolve_outcomes",
       "docs": [
-        "Permissionless: computes a confirmed fact's outcome on-chain from its",
-        "signature and the window's roll. See ARCHITECTURE.md §1.3."
+        "Permissionless: computes confirmed facts' outcomes on-chain from their",
+        "signatures and the window's roll, many in one transaction. See ARCHITECTURE.md §1.3."
       ],
       "discriminator": [
-        163,
-        82,
-        25,
-        106,
-        219,
-        103,
-        143,
-        14
+        96,
+        152,
+        16,
+        207,
+        252,
+        105,
+        156,
+        63
       ],
       "accounts": [
-        {
-          "name": "fact",
-          "writable": true
-        },
         {
           "name": "window",
           "writable": true,
@@ -1785,51 +1769,19 @@
                 ]
               },
               {
-                "kind": "account",
-                "path": "fact.window_index",
-                "account": "MiningFact"
-              }
-            ]
-          }
-        },
-        {
-          "name": "participation",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  97,
-                  114,
-                  116,
-                  105,
-                  99,
-                  105,
-                  112,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "fact.window_index",
-                "account": "MiningFact"
-              },
-              {
-                "kind": "account",
-                "path": "fact.wallet",
-                "account": "MiningFact"
+                "kind": "arg",
+                "path": "window_index"
               }
             ]
           }
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "retire_mint_authority",
@@ -3156,20 +3108,21 @@
       "args": []
     },
     {
-      "name": "submit_fact",
+      "name": "submit_facts",
       "docs": [
-        "Keepers report the fact `(wallet, signature, landing_slot)` only - never a",
-        "win/loss result. See ARCHITECTURE.md §1.3 and instructions::submit_fact."
+        "Keepers report facts `(wallet, signature, landing_slot)` only - never a win/loss",
+        "result - many in one transaction (batch voting, XXXXXXXX). See ARCHITECTURE.md",
+        "§1.3 and instructions::submit_facts."
       ],
       "discriminator": [
-        46,
-        104,
-        157,
-        44,
-        145,
-        45,
-        63,
-        11
+        234,
+        249,
+        233,
+        115,
+        225,
+        105,
+        22,
+        87
       ],
       "accounts": [
         {
@@ -3180,7 +3133,7 @@
         {
           "name": "keeper",
           "docs": [
-            "The keeper attesting to this fact. Must sign, and must be an active, staked",
+            "The keeper attesting to these facts. Must sign, and must be an active, staked",
             "keeper in tao-keeper."
           ],
           "signer": true
@@ -3286,102 +3239,6 @@
               {
                 "kind": "arg",
                 "path": "window_index"
-              }
-            ]
-          }
-        },
-        {
-          "name": "blessing_record",
-          "docs": [
-            "Proof the reported wallet is blessed: its BlessingRecord PDA must exist.",
-            "Keepers are reporters, never trusted deciders (ARCHITECTURE.md §1.2/§1.3), so",
-            "the chain itself refuses facts about unblessed wallets rather than relying on",
-            "keepers to filter them. A missing record fails here with Anchor's",
-            "AccountNotInitialized.",
-            "Mutable: reaching consensus stamps its `last_mined_at` (step 4d-i, RRR)."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  98,
-                  108,
-                  101,
-                  115,
-                  115,
-                  105,
-                  110,
-                  103
-                ]
-              },
-              {
-                "kind": "arg",
-                "path": "wallet"
-              }
-            ]
-          }
-        },
-        {
-          "name": "fact",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  102,
-                  97,
-                  99,
-                  116
-                ]
-              },
-              {
-                "kind": "arg",
-                "path": "window_index"
-              },
-              {
-                "kind": "arg",
-                "path": "fact_seed"
-              }
-            ]
-          }
-        },
-        {
-          "name": "participation",
-          "docs": [
-            "The wallet's participation record for this window (created by the first vote",
-            "on any of its facts here; see state.rs::Participation)."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  112,
-                  97,
-                  114,
-                  116,
-                  105,
-                  99,
-                  105,
-                  112,
-                  97,
-                  116,
-                  105,
-                  111,
-                  110
-                ]
-              },
-              {
-                "kind": "arg",
-                "path": "window_index"
-              },
-              {
-                "kind": "arg",
-                "path": "wallet"
               }
             ]
           }
@@ -3556,29 +3413,13 @@
           "type": "u64"
         },
         {
-          "name": "wallet",
-          "type": "pubkey"
-        },
-        {
-          "name": "tx_signature",
+          "name": "reports",
           "type": {
-            "array": [
-              "u8",
-              64
-            ]
-          }
-        },
-        {
-          "name": "landing_slot",
-          "type": "u64"
-        },
-        {
-          "name": "fact_seed",
-          "type": {
-            "array": [
-              "u8",
-              32
-            ]
+            "vec": {
+              "defined": {
+                "name": "FactReport"
+              }
+            }
           }
         }
       ]
@@ -4422,6 +4263,21 @@
       "code": 6058,
       "name": "OutcomesPending",
       "msg": "Every confirmed fact in the window must be resolved against its outcome roll first."
+    },
+    {
+      "code": 6059,
+      "name": "BadBatch",
+      "msg": "A batch needs its accounts in whole groups (three per fact to vote, two to resolve or close), and no more reports than facts."
+    },
+    {
+      "code": 6060,
+      "name": "FactNotReported",
+      "msg": "This fact has no record yet: its first vote must carry its details (signature and landing slot)."
+    },
+    {
+      "code": 6061,
+      "name": "NothingToClose",
+      "msg": "Every fact in this batch is already closed."
     }
   ],
   "types": [
@@ -4440,7 +4296,7 @@
           {
             "name": "blessed_at_slot",
             "docs": [
-              "Slot at which this wallet was blessed. submit_fact uses it: only transactions",
+              "Slot at which this wallet was blessed. submit_facts uses it: only transactions",
               "that landed strictly after this slot are mining attempts."
             ],
             "type": "u64"
@@ -4507,6 +4363,31 @@
           },
           {
             "name": "Drawn"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FactReport",
+      "docs": [
+        "One transaction as a keeper reports it: its signature and the slot it landed in.",
+        "The wallet comes from the blessing record passed with it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "tx_signature",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "landing_slot",
+            "type": "u64"
           }
         ]
       }
@@ -4930,7 +4811,7 @@
           {
             "name": "outcome_resolved",
             "docs": [
-              "Set once `resolve_outcome` runs."
+              "Set once `resolve_outcomes` runs."
             ],
             "type": "bool"
           },
@@ -4983,7 +4864,7 @@
             "name": "rent_payer",
             "docs": [
               "Who paid this account's rent (the first reporting keeper's fee payer). Refunded",
-              "by `close_fact` once the window is settled."
+              "by `close_facts` once the window is settled."
             ],
             "type": "pubkey"
           },

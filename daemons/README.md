@@ -55,6 +55,12 @@ Every few seconds (2 locally, 10 in production), it reads the chain and does wha
 - drawing the lottery, paying out every participant, closing facts for their rent;
 - voting on facts: it reads candidates from every indexer in `indexers.json`, checks each one on the chain itself (succeeded, the wallet paid, right slot, while the window was open, after the blessing), and votes only for those that hold up, only while it's on the fact's committee.
 
+## Batch voting (piece 4, `src/batch.ts`)
+
+A keeper's votes, outcomes and closings each carry many facts per transaction. The first keeper to report a transaction sends its signature and slot; later keepers vote "this record is right as written", after checking the on-chain record gives the wallet and slot they saw themselves. Each batch is built and measured against Solana's 1,232-byte transaction limit: 4 first reports or 7 agreeing votes fit in one, 15 outcomes, 28 closings (the keeper stops at 12 and 20). The program skips a fact that is already confirmed or that this keeper already voted on, so racing keepers don't fail each other's batches; if a batch does fail for a real reason, its facts are sent one by one. Nothing waits to fill a batch: the indexer reports in passes, so a pass's transactions arrive together.
+
+In the simulator check this takes the keepers from 7 transactions per confirmed fact to about 2. Most of what's left is keepers racing: all 7 vote and 5 are needed, so the slowest lose the race and their transaction does nothing.
+
 Heartbeats and fact votes each run on their own loop, so a long stretch of payouts never makes a keeper miss a heartbeat or a window's voting deadline.
 
 ## What the indexer does
@@ -73,7 +79,7 @@ Each keeper also watches for the clock stopping and sends a **high** phone alert
 
 ## The deposit float (MMMMMMMM-QQQQQQQQ)
 
-Keepers no longer pay for the records they create while voting. When a vote creates a fact (one per confirmed transaction) or a wallet's payout record (one per wallet per window), the keeper puts the rent up inside its transaction and the treasury's deposit float pays it back in the same instruction; the record's refund returns to the float when it closes. Pairing tops the float up from blessing SOL first, to twice the busiest window's record rent (at least 1 SOL; 0.5 in test builds). If the float can't cover a record, the keeper pays as before and gets that refund itself, and the stall check sends a **high** "deposit float short" alert when the treasury's shortfall count rises. The results page shows the float's balance, top-ups, payouts and shortfalls; the main and simulator checks confirm its books balance exactly (balance + the open records it paid for = everything topped up).
+Keepers no longer pay for the records they create while voting. When a vote creates a fact (one per confirmed transaction) or a wallet's payout record (one per wallet per window), the keeper puts the rent up inside its transaction and the treasury's deposit float pays it back in the same instruction; the record's refund returns to the float when it closes. Pairing tops the float up from blessing SOL, to three times the busiest window's record rent (at least 1 SOL; 0.5 in test builds), taking at most half of what is about to be paired so the pools always get some. If the float can't cover a record, the keeper pays as before and gets that refund itself, and the stall check sends a **high** "deposit float short" alert when the treasury's shortfall count rises. The results page shows the float's balance, top-ups, payouts and shortfalls; the main and simulator checks confirm its books balance exactly (balance + the open records it paid for = everything topped up).
 
 ## Governance and Eternal Journey chores (5c-ii)
 
