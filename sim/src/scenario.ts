@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter"] as const;
+export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur"] as const;
 export type UserType = (typeof USER_TYPES)[number];
 
 export interface TypeSettings {
@@ -23,12 +23,29 @@ export interface TypeSettings {
   votes?: boolean;
   proposeChancePerDay?: number;
   swapsPerDay?: [number, number];
-  swapSol?: [number, number];
+  /** TTTTTTTT: each swap's size as a share of the pool it trades in: [least, most] of the
+   *  pool's quote side for a buy, of its TAO side for a sell. (Fixed SOL amounts put 252
+   *  SOL into a pool fed by 40 SOL of blessings on the tower's stress run.) */
+  swapPoolShare?: [number, number];
   bigSwapChancePerDay?: number;
+  /** A whale's liquidity deposit, in SOL worth - its buy leg is capped at the top of
+   *  `swapPoolShare` of the pool's SOL (TTTTTTTT). */
   liquiditySol?: number;
+  /** VVVVVVVV: a holder buys TAO this many times ([least, most]) soon after arriving, then holds. */
+  holderBuys?: [number, number];
+  /** RRRRRRRR: how often an arbitrageur compares the two pools, and the gap (beyond the
+   *  two swap fees) it needs before trading. */
+  checksPerWindow?: number;
+  minGap?: number;
   /** SOL given on arrival (and topped up when low). */
   fundSol: number;
+  /** Stand-in USDC given on arrival (and topped up when low): lets the type trade TAO/USDC. */
+  fundUsdc?: number;
 }
+
+/** SSSSSSSS: what mining users do with their rewards - each gets one habit on arrival,
+ *  by these weights: hold everything, sell about half of each reward, or sell all of it. */
+export interface SellingSettings { hold: number; half: number; all: number }
 
 /** A stress run (RRRRRRR; 5f-ii-b decisions A-E): users arrive by the window, filling
  *  every blessing slot, and the load steps up each window until misses show where the
@@ -58,6 +75,11 @@ export interface Scenario {
   churn: { share: number; withinDays: number };
   mix: Record<UserType, number>;
   types: Record<UserType, TypeSettings>;
+  /** Left out: every miner holds. */
+  selling?: SellingSettings;
+  /** RRRRRRRR: arbitrageurs aren't part of the mix - one is there from day one, and a
+   *  second joins once this many users have arrived. Left out: no arbitrage. */
+  arbitrage?: { secondAtUsers: number };
   stress?: StressSettings;
 }
 
@@ -70,6 +92,7 @@ export function loadScenario(name: string): Scenario {
   for (const t of USER_TYPES) {
     if (!(t in s.mix) || !(t in s.types)) throw new Error(`scenario "${name}" is missing user type "${t}"`);
   }
+  if (s.mix.arbitrageur !== 0) throw new Error(`scenario "${name}": arbitrageurs arrive by the "arbitrage" setting, not the mix (set mix.arbitrageur to 0)`);
   if (s.arrivals.cap < s.arrivals.startUsers) throw new Error(`scenario "${name}": cap below startUsers`);
   return s;
 }

@@ -40,6 +40,19 @@ export interface TraderTotals {
   taoBought: number;
   taoSold: number;
   solReceived: number;
+  /** Trades in TAO/USDC (absent in runs from before simulated users traded it). */
+  usdcSpent?: number;
+  usdcReceived?: number;
+}
+
+/** A simulation's view of the two pools (piece 3): how far apart their dollar prices have
+ *  been (0.05 = 5%), and what simulated arbitrage took out of the pools. */
+export interface SimMarket {
+  gapNow: number | null;
+  gapMedian: number | null;
+  gapRecent: number | null;
+  gapSamples: number;
+  arbitrage: { roundTrips: number; usdIn: number; profitUsd: number };
 }
 
 export interface State {
@@ -100,7 +113,7 @@ export interface State {
   };
   feeBps: number;
   solUsd: number | null;
-  sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null };
+  sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null; market?: SimMarket | null };
   keepers: Operator[];
   indexers: Operator[];
   proposals: {

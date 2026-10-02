@@ -2,17 +2,21 @@
   "name": "grassroots",
   "label": "Grassroots: a slow, realistic start",
   "forecastNote": "One possible early life of the protocol under these assumptions - not a prediction.",
-  "arrivals": { "startUsers": 5, "dailyGrowth": 0.023, "spikeChance": 0.03, "spikeExtra": [0.2, 0.5], "cap": 300 },
-  "churn": { "share": 0.2, "withinDays": 30 },
-  "mix": { "casual": 35, "regular": 25, "heavy": 8, "hopingToLose": 10, "accelerator": 7, "trader": 7, "whale": 3, "voter": 5 },
+  "arrivals": {"startUsers": 5, "dailyGrowth": 0.023, "spikeChance": 0.03, "spikeExtra": [0.2, 0.5], "cap": 300},
+  "churn": {"share": 0.2, "withinDays": 30},
+  "mix": {"casual": 30, "regular": 25, "heavy": 8, "hopingToLose": 10, "accelerator": 7, "trader": 7, "whale": 3, "voter": 5, "holder": 5, "arbitrageur": 0},
+  "arbitrage": {"secondAtUsers": 100},
+  "selling": {"hold": 40, "half": 40, "all": 20},
   "types": {
-    "casual":       { "blesses": true,  "activeShare": 0.4, "attempts": [1, 2],   "dayOffChance": 0.25, "fundSol": 2 },
-    "regular":      { "blesses": true,  "activeShare": 0.8, "attempts": [1, 4],   "fundSol": 3 },
-    "heavy":        { "blesses": true,  "activeShare": 1.0, "attempts": [10, 30], "fundSol": 10 },
-    "hopingToLose": { "blesses": true,  "activeShare": 1.0, "fixedCounts": [1, 2, 3, 5, 8, 13, 20], "fundSol": 4 },
-    "accelerator":  { "blesses": true,  "activeShare": 0.8, "attempts": [1, 4],   "accelerates": true, "fundSol": 6 },
-    "trader":       { "blesses": false, "swapsPerDay": [2, 5], "swapSol": [0.2, 2], "fundSol": 20 },
-    "whale":        { "blesses": true,  "activeShare": 0.5, "attempts": [1, 3],   "liquiditySol": 50, "bigSwapChancePerDay": 0.3, "swapSol": [5, 20], "fundSol": 150 },
-    "voter":        { "blesses": true,  "activeShare": 0.8, "attempts": [1, 4],   "votes": true, "proposeChancePerDay": 0.05, "fundSol": 6 }
+    "casual":       {"blesses": true, "activeShare": 0.4, "attempts": [1, 2], "dayOffChance": 0.25, "fundSol": 2},
+    "regular":      {"blesses": true, "activeShare": 0.8, "attempts": [1, 4], "fundSol": 3},
+    "heavy":        {"blesses": true, "activeShare": 1.0, "attempts": [10, 30], "fundSol": 10},
+    "hopingToLose": {"blesses": true, "activeShare": 1.0, "fixedCounts": [1, 2, 3, 5, 8, 13, 20], "fundSol": 4},
+    "accelerator":  {"blesses": true, "activeShare": 0.8, "attempts": [1, 4], "accelerates": true, "fundSol": 6},
+    "trader":       {"blesses": false, "swapsPerDay": [2, 5], "fundSol": 20, "swapPoolShare": [0.005, 0.03], "fundUsdc": 3000},
+    "whale":        {"blesses": true, "activeShare": 0.5, "attempts": [1, 3], "liquiditySol": 50, "bigSwapChancePerDay": 0.3, "fundSol": 150, "swapPoolShare": [0.05, 0.15]},
+    "voter":        {"blesses": true, "activeShare": 0.8, "attempts": [1, 4], "votes": true, "proposeChancePerDay": 0.05, "fundSol": 6},
+    "holder":       {"blesses": false, "holderBuys": [1, 2], "swapPoolShare": [0.005, 0.03], "fundSol": 10},
+    "arbitrageur":  {"blesses": false, "checksPerWindow": 6, "minGap": 0.004, "fundSol": 50, "fundUsdc": 7500}
   }
 }

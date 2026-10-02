@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, attemptsInWindow, planUser, present } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, attemptsInWindow, betterSale, buyChance, planArb, planUser, poolPriceUsd, present, priceGap, swapOutExact } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -89,5 +89,119 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.isFalse(present(u, 9));
     assert.equal(attemptsInWindow(s, r, u, 80, 9), 0);
     assert.isAbove(attemptsInWindow(s, r, u, 50, 6), 0);
+  });
+
+  // ---- piece 3: realistic users (RRRRRRRR-WWWWWWWW) ----------------------------------
+
+  it("selling habits: miners split about 40/40/20 between holding, selling half and selling all; the rest hold", () => {
+    const r = new Rng(21);
+    const users = Array.from({ length: 6000 }, (_, i) => planUser(s, r, i, 0));
+    const miners = users.filter((u) => SELLING_TYPES.includes(u.type));
+    const share = (x: number) => miners.filter((u) => u.sellShare === x).length / miners.length;
+    assert.approximately(share(0), 0.4, 0.03);
+    assert.approximately(share(0.5), 0.4, 0.03);
+    assert.approximately(share(1), 0.2, 0.03);
+    // "Hoping to lose" users keep a fixed number of transactions a window, so they never
+    // sell; traders, whales and holders aren't miners selling rewards.
+    users.filter((u) => !SELLING_TYPES.includes(u.type)).forEach((u) => assert.equal(u.sellShare, 0, u.type));
+    // Without the setting (stress runs), every miner holds.
+    const st = loadScenario("stress");
+    Array.from({ length: 300 }, (_, i) => planUser(st, r, i, 0)).forEach((u) => assert.equal(u.sellShare, 0));
+  });
+
+  it("holders buy once or twice, never mine; arbitrageurs come by their own setting, not the mix, and stay", () => {
+    const r = new Rng(4);
+    const users = Array.from({ length: 3000 }, (_, i) => planUser(s, r, i, 0));
+    const holders = users.filter((u) => u.type === "holder");
+    assert.approximately(holders.length / users.length, 0.05, 0.015);
+    assert.sameMembers([...new Set(holders.map((u) => u.holderBuys))], [1, 2]);
+    holders.forEach((u) => assert.equal(attemptsInWindow(s, r, u, 3, 0), 0));
+    users.filter((u) => u.type !== "holder").forEach((u) => assert.equal(u.holderBuys, 0));
+    assert.equal(users.filter((u) => u.type === "arbitrageur").length, 0);
+    for (let i = 0; i < 200; i++) {
+      const arb = planUser(s, r, i, 0, "arbitrageur");
+      assert.equal(arb.type, "arbitrageur");
+      assert.isNull(arb.quitDay);
+    }
+    // Forcing a type leaves everyone else's plan as it was.
+    assert.deepEqual(planUser(s, r, 7, 0), users[7]);
+    for (const name of ["grassroots", "quick", "stress", "stress-quick"]) {
+      const sc = loadScenario(name);
+      assert.isAtMost(sc.types.trader.swapPoolShare![1], 0.03, `${name}: a trader's swap is at most 3% of the pool`);
+      assert.isAtMost(sc.types.whale.swapPoolShare![1], 0.15, `${name}: a whale's at most 15%`);
+      assert.notProperty(sc.types.trader, "swapSol", `${name}: no fixed-size swaps`);
+    }
+  });
+
+  it("the simulator's swap arithmetic is the AMM's: fee rounded up and kept in the pool, output rounded down", () => {
+    // 1 SOL into a 10 SOL : 1,000,000 TAO pool at 0.30%.
+    const [out, fee] = swapOutExact(BigInt(1_000_000_000), BigInt(10_000_000_000), BigInt(1_000_000) * BigInt(1_000_000_000), 30);
+    assert.equal(fee, BigInt(3_000_000));
+    assert.equal(out, (BigInt(1_000_000) * BigInt(1_000_000_000) * BigInt(997_000_000)) / BigInt(10_997_000_000));
+    assert.equal(swapOutExact(BigInt(1), BigInt(1000), BigInt(1000), 30)[1], BigInt(1), "the smallest fee is 1 unit");
+  });
+
+  it("arbitrage: buys in the cheaper pool, sells in the dearer, and leaves the prices about two fees apart", () => {
+    // The tower's screen: TAO/SOL at $0.0059, TAO/USDC at $0.0032 (86% apart), SOL at $150.
+    const sol: PoolView = { tao: 26_810, quote: 1.05, quoteUsd: 150 };
+    const usdc: PoolView = { tao: 7_489, quote: 23.76, quoteUsd: 1 };
+    assert.approximately(priceGap(poolPriceUsd(sol), poolPriceUsd(usdc)), 0.85, 0.02);
+    const plenty = { a: 1e9, b: 1e9 };
+    const plan = planArb(sol, usdc, 30, 0.004, plenty)!;
+    assert.equal(plan.buyIn, "b", "TAO is cheaper in TAO/USDC");
+    assert.isAbove(plan.usdOut, plan.usdIn, "at a profit");
+    // After the trade (fees stay in the pools) the prices are within about two fees.
+    const after = (p: PoolView, taoIn: number, quoteIn: number): PoolView => ({ ...p, tao: p.tao + taoIn, quote: p.quote + quoteIn });
+    const gapAfter = priceGap(poolPriceUsd(after(usdc, -plan.tao, plan.quoteIn)), poolPriceUsd(after(sol, plan.tao, -plan.quoteOut)));
+    assert.isBelow(gapAfter, 0.007);
+    assert.isAbove(gapAfter, 0.005, "it doesn't trade past the point the fees eat the profit");
+    // The other way round is the mirror image.
+    assert.equal(planArb(usdc, sol, 30, 0.004, plenty)!.buyIn, "a");
+    // A larger trade would earn less: the plan is the most profitable size.
+    const profit = (usd: number) => {
+      const net = (x: number) => x * 0.997;
+      const tao = (usdc.tao * net(usd)) / (usdc.quote + net(usd));
+      return ((sol.quote * net(tao)) / (sol.tao + net(tao))) * 150 - usd;
+    };
+    assert.approximately(profit(plan.usdIn), plan.usdOut - plan.usdIn, 1e-6);
+    assert.isBelow(profit(plan.usdIn * 1.2), profit(plan.usdIn));
+    assert.isBelow(profit(plan.usdIn * 0.8), profit(plan.usdIn));
+    // Short of money, it trades what it has (still at a profit).
+    const small = planArb(sol, usdc, 30, 0.004, { a: 1e9, b: 2 })!;
+    assert.approximately(small.usdIn, 2, 1e-6);
+    assert.isAbove(small.usdOut, small.usdIn);
+  });
+
+  it("arbitrage leaves a gap alone when it's within both fees plus its margin, or a pool is empty", () => {
+    const a: PoolView = { tao: 100_000, quote: 10, quoteUsd: 150 }; // $0.015
+    const at = (gap: number): PoolView => ({ tao: 100_000, quote: 1500 * (1 + gap), quoteUsd: 1 });
+    const plenty = { a: 1e9, b: 1e9 };
+    assert.isNull(planArb(a, at(0), 30, 0.004, plenty));
+    assert.isNull(planArb(a, at(0.009), 30, 0.004, plenty), "0.9% apart: under 0.6% fees + 0.4% margin");
+    assert.isNotNull(planArb(a, at(0.02), 30, 0.004, plenty));
+    assert.isNull(planArb(a, at(0.02), 30, 0.004, { a: 0, b: 1e9 }), "nothing to buy with in the cheaper pool");
+    assert.isNull(planArb(a, { tao: 0, quote: 0, quoteUsd: 1 }, 30, 0.004, plenty));
+  });
+
+  it("traders lean against the price: even at the recent average, buying after a dip, selling after a rise", () => {
+    assert.equal(buyChance(1, 1), 0.5);
+    assert.closeTo(buyChance(1.1, 1), 0.3, 1e-9);
+    assert.closeTo(buyChance(0.9, 1), 0.7, 1e-9);
+    assert.equal(buyChance(5, 1), 0.1, "never surer than 90/10");
+    assert.equal(buyChance(0.1, 1), 0.9);
+    assert.equal(buyChance(1, 0), 0.5, "no average yet");
+  });
+
+  it("a seller picks the pool that pays more dollars for the sale", () => {
+    const sol: PoolView = { tao: 26_810, quote: 1.05, quoteUsd: 150 }; // dearer, but shallow
+    const usdc: PoolView = { tao: 7_489, quote: 23.76, quoteUsd: 1 };
+    assert.equal(betterSale(100, sol, usdc, 30), "a");
+    assert.equal(betterSale(100, usdc, sol, 30), "b");
+    assert.equal(betterSale(100, null, usdc, 30), "b", "only one pool open");
+    assert.isNull(betterSale(100, null, null, 30));
+    // A sale big enough to sink the dearer pool's price gets more in the other one.
+    const deep: PoolView = { tao: 7_489_000, quote: 23_760 * 0.9, quoteUsd: 1 }; // 10% cheaper, 1000x deeper
+    assert.equal(betterSale(100, sol, deep, 30), "a");
+    assert.equal(betterSale(50_000, sol, deep, 30), "b");
   });
 });

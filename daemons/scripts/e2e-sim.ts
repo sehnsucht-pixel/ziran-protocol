@@ -24,13 +24,18 @@ import { daemonLogProblems, floatBooks, launchIndexer, launchKeepers, stopAll } 
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
 
-const SEED = 2026; // with this seed the first 30 users include all 8 types
+const SEED = 2033; // with this seed the first 30 users include every type in the mix (the arbitrageur comes on top)
 const WINDOWS = 8;
 const TIMEOUT_MS = 25 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-sim] ${s}`);
 
 const FEE_START = 30; // tao-amm's DEFAULT_FEE_BPS
+/** With an arbitrageur, the two pools' dollar prices typically (the middle reading of the
+ *  whole run) stay within this of each other. On test timing a window's rewards are sold
+ *  into pools holding about 1 SOL, so single sales move a price 10% and more until the
+ *  arbitrageur's next look; "typically" is what holds. */
+const GAP_LIMIT = 0.03;
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
@@ -58,6 +63,12 @@ async function main() {
       await sleep(5000);
     }
     await sleep(8000); // let the simulator see the last payouts
+    // Stop the simulator before reading its results: it finishes what's in flight and writes
+    // a last summary, so the summary and the database are read at the same point. (With an
+    // arbitrageur trading every few seconds, a summary read mid-run was two trades behind.)
+    sim.kill("SIGTERM");
+    for (let k = 0; k < 120 && sim.exitCode === null; k++) await sleep(500);
+    if (sim.exitCode === null) failures.push("the simulator didn't stop within a minute");
 
     const st = JSON.parse(fs.readFileSync(path.join(homeDir(), "sim", "status.json"), "utf8"));
     const db = new Database(path.join(homeDir(), "sim", "sim.sqlite"), { readonly: true });
@@ -65,7 +76,7 @@ async function main() {
 
     // Every type arrived and acted.
     const types = Object.keys(st.byType);
-    if (types.length !== 8) failures.push(`only ${types.length} user types arrived: ${types.join(", ")}`);
+    if (types.length !== 10) failures.push(`only ${types.length} user types arrived: ${types.join(", ")}`);
     const c = st.counts;
     for (const [k, min] of [["blessings", 20], ["attemptsOk", 100], ["accelerations", 1], ["swaps", 3], ["liquidity", 1], ["proposals", 1], ["votes", 1]] as const) {
       if (c[k] < min) failures.push(`only ${c[k]} ${k} (expected at least ${min})`);
@@ -78,25 +89,61 @@ async function main() {
     // didn't change during the run, the fees their recorded trades imply must equal the
     // TAO/SOL pool's fee totals on-chain, to the base unit.
     const trades = q("SELECT t.*, u.type type FROM trades t JOIN users u ON u.id = t.user");
+    // A swap is one trade; an arbitrage round trip is one transaction and two trades.
     const swapTxs = q("SELECT COUNT(*) n FROM txs WHERE kind = 'swap'")[0].n;
-    if (trades.length !== swapTxs) failures.push(`${swapTxs} swaps landed but ${trades.length} were recorded as trades`);
+    const arbTxs = q("SELECT COUNT(*) n FROM txs WHERE kind = 'arb'")[0].n;
+    if (trades.length !== swapTxs + 2 * arbTxs) failures.push(`${swapTxs} swaps and ${arbTxs} arbitrage round trips landed but ${trades.length} trades were recorded`);
     const unknown = trades.filter((t) => t.sol === null || t.tao === null).length;
     if (unknown > 0) failures.push(`${unknown} trade(s) were recorded without their amounts (the swap's record couldn't be read in time)`);
     if (trades.some((t) => t.sol !== null && t.tao !== null && (!(BigInt(t.sol) > BigInt(0)) || !(BigInt(t.tao) > BigInt(0))))) failures.push("a trade was recorded with nothing moving");
     const byTypeSwaps = Object.values(st.trades ?? {}).reduce((x: number, b: any) => x + b.swaps, 0);
     if (byTypeSwaps !== trades.length) failures.push(`status.json lists ${byTypeSwaps} swaps by type, the database ${trades.length}`);
-    const pool: any = await p.amm.account.pool.fetch(a.pool(NATIVE_MINT));
+    const usdcMint = ((await p.treasury.account.treasury.fetch(a.treasury)) as any).usdcMint;
     const feeEnd = (await p.amm.account.ammConfig.fetch(a.ammConfig)).feeBps as number;
     if (feeEnd === FEE_START) {
       const feeOf = (x: bigint) => (x * BigInt(feeEnd) + BigInt(9_999)) / BigInt(10_000); // rounded up, as the AMM does
-      const quoteFees = trades.filter((t) => !t.sell && t.sol !== null).reduce((x, t) => x + feeOf(BigInt(t.sol)), BigInt(0));
-      const taoFees = trades.filter((t) => t.sell && t.tao !== null).reduce((x, t) => x + feeOf(BigInt(t.tao)), BigInt(0));
-      if (quoteFees !== BigInt(pool.quoteFeesTotal.toString()) || taoFees !== BigInt(pool.taoFeesTotal.toString()))
-        failures.push(`the recorded trades imply fees ${quoteFees} lamports + ${taoFees} TAO units; the pool charged ${pool.quoteFeesTotal} + ${pool.taoFeesTotal}`);
-      else log(`trades: ${trades.length} recorded (${JSON.stringify(st.trades)}); their fees match the pool's on-chain totals exactly`);
+      for (const [name, key, mint] of [["TAO/SOL", "sol", NATIVE_MINT], ["TAO/USDC", "usdc", usdcMint]] as const) {
+        const pool: any = await p.amm.account.pool.fetch(a.pool(mint));
+        const mine = trades.filter((t) => t.pool === key);
+        const quoteFees = mine.filter((t) => !t.sell && t.sol !== null).reduce((x, t) => x + feeOf(BigInt(t.sol)), BigInt(0));
+        const taoFees = mine.filter((t) => t.sell && t.tao !== null).reduce((x, t) => x + feeOf(BigInt(t.tao)), BigInt(0));
+        if (quoteFees !== BigInt(pool.quoteFeesTotal.toString()) || taoFees !== BigInt(pool.taoFeesTotal.toString()))
+          failures.push(`${name}: the recorded trades imply fees ${quoteFees} quote units + ${taoFees} TAO units; the pool charged ${pool.quoteFeesTotal} + ${pool.taoFeesTotal}`);
+        else log(`${name}: ${mine.length} trades recorded; their fees match the pool's on-chain totals exactly`);
+      }
+      log(`trades by type: ${JSON.stringify(st.trades)}`);
     } else {
       log(`trades: ${trades.length} recorded; the fee changed during the run (${FEE_START} -> ${feeEnd} bps), so the exact fee match is skipped (the main check covers a fee change)`);
     }
+
+    // Realistic users (piece 3, WWWWWWWW):
+    // - both pools see buys and sells;
+    for (const key of ["sol", "usdc"]) {
+      for (const sell of [0, 1]) {
+        if (!trades.some((t) => t.pool === key && t.sell === sell)) failures.push(`nobody ${sell ? "sold" : "bought"} in TAO/${key.toUpperCase()}`);
+      }
+    }
+    // - miners sell rewards by their habit: the sellers sold, and nobody who holds did;
+    const sold = new Set(trades.filter((t) => t.sell).map((t) => t.user));
+    const miners = q("SELECT id, type, sell_share FROM users WHERE type IN ('casual','regular','heavy','accelerator','voter','hopingToLose')");
+    const sellers = miners.filter((u) => u.sell_share > 0);
+    if (sellers.length === 0 || sellers.length === miners.length) failures.push(`${sellers.length} of ${miners.length} miners have a selling habit (expected a mix)`);
+    if (!sellers.some((u) => sold.has(u.id))) failures.push("no miner with a selling habit sold a reward");
+    const wrong = miners.filter((u) => !(u.sell_share > 0) && sold.has(u.id));
+    if (wrong.length) failures.push(`${wrong.length} miner(s) who hold sold TAO (user ${wrong[0].id}, ${wrong[0].type})`);
+    if (!["casual", "regular", "heavy", "accelerator", "voter"].some((t) => (st.trades?.[t]?.sells ?? 0) > 0)) failures.push("the trades report by type shows no miner's sale");
+    // - a holder bought, and never sold;
+    if (!((st.trades?.holder?.buys ?? 0) > 0)) failures.push("no holder bought");
+    if ((st.trades?.holder?.sells ?? 0) > 0) failures.push("a holder sold");
+    // - the arbitrageur traded, never at a loss, and with it the two pools' dollar
+    //   prices stay close: typically within a few percent.
+    const arbs = q("SELECT * FROM arbs");
+    const mk = st.market;
+    if (arbs.length === 0) failures.push("the arbitrageur never traded");
+    if (arbs.some((x) => x.usd_out < x.usd_in)) failures.push("an arbitrage round trip lost money");
+    if (!mk || mk.gapSamples < 20) failures.push(`only ${mk?.gapSamples ?? 0} readings of the gap between the pools`);
+    else if (!(mk.gapMedian <= GAP_LIMIT)) failures.push(`the pools' prices were typically ${(mk.gapMedian * 100).toFixed(1)}% apart over the run (limit ${GAP_LIMIT * 100}%)`);
+    log(`market: ${arbs.length} arbitrage round trip(s) took $${(mk?.arbitrage?.profitUsd ?? 0).toFixed(2)} from the pools; prices typically ${((mk?.gapMedian ?? 0) * 100).toFixed(1)}% apart over the run, ${((mk?.gapRecent ?? 0) * 100).toFixed(1)}% at the end, ${((mk?.gapNow ?? 0) * 100).toFixed(1)}% now`);
 
     // Window by window: the users paid are exactly the participants; facts cover the attempts.
     const rows: any[] = [];

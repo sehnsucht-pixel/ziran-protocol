@@ -1425,7 +1425,13 @@ describe("tao-mining", () => {
     assert.isTrue((await program.account.participation.fetch(participationPdaFor(1, lonely.publicKey))).rentPayer.equals(depositFloat));
     assert.equal(floatBefore - (await lamports(depositFloat)), deposit, "the float paid exactly the two records' rent");
     assert.equal(BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).reimbursed.toString()) - reimbursedBefore, deposit);
-    const lonelyMeta = (await conn.getTransaction(lonelySig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))!.meta!;
+    // The transaction's record can take a moment to become readable after it confirms.
+    let lonelyTx = null;
+    for (let k = 0; k < 40 && !lonelyTx?.meta; k++) {
+      lonelyTx = await conn.getTransaction(lonelySig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      if (!lonelyTx?.meta) await new Promise((r) => setTimeout(r, 500));
+    }
+    const lonelyMeta = lonelyTx!.meta!;
     // The test payer holds about 500 million SOL, past JavaScript's exact integers (balances
     // that size step by 64 lamports), so allow two steps - the records' rent is ~3.6M lamports.
     assert.approximately(lonelyMeta.postBalances[0] - lonelyMeta.preBalances[0], -lonelyMeta.fee, 128, "the payer paid only the transaction fee");

@@ -17,14 +17,16 @@
     "withinDays": 1
   },
   "mix": {
-    "casual": 35,
+    "casual": 30,
     "regular": 25,
     "heavy": 8,
     "hopingToLose": 10,
     "accelerator": 7,
     "trader": 7,
     "whale": 3,
-    "voter": 5
+    "voter": 5,
+    "holder": 5,
+    "arbitrageur": 0
   },
   "types": {
     "casual": {
@@ -85,11 +87,12 @@
         8,
         16
       ],
-      "swapSol": [
-        0.2,
-        2
+      "fundSol": 20,
+      "swapPoolShare": [
+        0.005,
+        0.03
       ],
-      "fundSol": 20
+      "fundUsdc": 3000
     },
     "whale": {
       "blesses": true,
@@ -100,11 +103,11 @@
       ],
       "liquiditySol": 20,
       "bigSwapChancePerDay": 4,
-      "swapSol": [
-        5,
-        20
-      ],
-      "fundSol": 60
+      "fundSol": 60,
+      "swapPoolShare": [
+        0.05,
+        0.15
+      ]
     },
     "voter": {
       "blesses": true,
@@ -116,6 +119,33 @@
       "votes": true,
       "proposeChancePerDay": 1.0,
       "fundSol": 6
+    },
+    "holder": {
+      "blesses": false,
+      "holderBuys": [
+        1,
+        2
+      ],
+      "swapPoolShare": [
+        0.005,
+        0.03
+      ],
+      "fundSol": 10
+    },
+    "arbitrageur": {
+      "blesses": false,
+      "checksPerWindow": 10,
+      "minGap": 0.004,
+      "fundSol": 50,
+      "fundUsdc": 7500
     }
+  },
+  "arbitrage": {
+    "secondAtUsers": 100
+  },
+  "selling": {
+    "hold": 40,
+    "half": 40,
+    "all": 20
   }
 }

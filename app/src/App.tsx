@@ -262,6 +262,7 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
     { p: usdcPool, quote: "USDC", d: 6, buys: tr?.totals.usdcPoolQuoteIn, sells: tr?.totals.usdcPoolTaoIn },
   ];
   const trades = s.sim?.trades ? Object.entries(s.sim.trades) : [];
+  const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
   return (
     <section className="card trading">
       <header className="trading-head">
@@ -321,16 +322,23 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
             <div className="table-scroll">
               <table>
                 <thead><tr><th>User type</th><th className="num">Swaps</th><th className="num">Buys</th><th className="num">Sells</th>
-                  <th className="num">SOL spent</th><th className="num">TAO bought</th><th className="num">TAO sold</th><th className="num">SOL received</th></tr></thead>
+                  <th className="num">SOL spent</th><th className="num">USDC spent</th><th className="num">TAO bought</th>
+                  <th className="num">TAO sold</th><th className="num">SOL received</th><th className="num">USDC received</th></tr></thead>
                 <tbody>
                   {trades.map(([type, t]) => (
                     <tr key={type}><td>{words(type)}</td><td className="num">{t.swaps}</td><td className="num">{t.buys}</td><td className="num">{t.sells}</td>
-                      <td className="num">{amount(t.solSpent)}</td><td className="num">{amount(t.taoBought)}</td>
-                      <td className="num">{amount(t.taoSold)}</td><td className="num">{amount(t.solReceived)}</td></tr>
+                      <td className="num">{amount(t.solSpent)}</td><td className="num">{amount(t.usdcSpent ?? 0)}</td><td className="num">{amount(t.taoBought)}</td>
+                      <td className="num">{amount(t.taoSold)}</td><td className="num">{amount(t.solReceived)}</td><td className="num">{amount(t.usdcReceived ?? 0)}</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          )}
+          {s.sim.market && s.sim.market.gapSamples > 0 && (
+            <p className="muted small">
+              Simulated arbitrage: {s.sim.market.arbitrage.roundTrips} round trip(s), ${amount(s.sim.market.arbitrage.profitUsd)} taken from the pools
+              {" · "}the pools' prices were typically {pct(s.sim.market.gapMedian)} apart over the run, {pct(s.sim.market.gapRecent)} lately
+            </p>
           )}
         </div>
       )}

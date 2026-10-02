@@ -327,7 +327,7 @@ export class Dashboard {
     if (!fs.existsSync(f)) return null;
     try {
       const st = JSON.parse(fs.readFileSync(f, "utf8"));
-      return { scenario: st.scenario, label: st.label, note: st.note, seed: st.seed, updatedAt: st.updatedAt, window: st.window, users: st.users, trades: st.trades ?? null };
+      return { scenario: st.scenario, label: st.label, note: st.note, seed: st.seed, updatedAt: st.updatedAt, window: st.window, users: st.users, trades: st.trades ?? null, market: st.market ?? null };
     } catch {
       return null; // mid-write: the next reading has it
     }

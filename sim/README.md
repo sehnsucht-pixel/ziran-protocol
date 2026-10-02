@@ -46,9 +46,36 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | heavy | every window, 10–30 transactions |
 | hopingToLose | every window, a fixed count per user: 1, 2, 3, 5, 8, 13 or 20 (the BBBBB study) |
 | accelerator | like regular; accelerates right after blessing and whenever allowed (up to 8) |
-| trader | never blesses; swaps TAO/SOL a few times a day |
-| whale | blesses, adds liquidity once, makes occasional large swaps |
+| trader | never blesses; swaps a few times a day in either pool, buying and selling, 0.5–3% of the pool a swap |
+| whale | blesses, adds liquidity once, makes occasional large swaps (5–15% of the pool) |
 | voter | like regular; votes on every proposal; now and then proposes a small AMM fee change |
+| holder | never blesses; buys a little TAO once or twice soon after arriving, then holds |
+| arbitrageur | not part of the mix: one from day one, a second once 100 users have arrived; trades the two pools against each other |
+
+## Realistic users (piece 3)
+
+- **Miners sell.** Each mining user gets one habit on arrival (`selling` in the scenario):
+  40% hold everything, 40% sell half of each reward, 20% sell all of it. A reward's share
+  is sold some time in the next window, in whichever pool pays more dollars for it. The
+  sale is a transaction the miner pays for, so it counts as a mining transaction in its
+  window. "Hoping to lose" users and whales always hold. Stress runs: everyone holds (the
+  load there is the mining transactions).
+- **Sizes follow the pool** (`swapPoolShare`): a buy is that share of the pool's quote side,
+  a sell that share of its TAO side. A whale's liquidity deposit is capped so its buy is
+  at most 15% of the pool's SOL.
+- **Traders** hold SOL and stand-in USDC, pick an open pool at random, and lean against the
+  price: an even chance of buying at the average over about the last window, less after a
+  rise, more after a dip.
+- **The arbitrageur** looks at both pools several times a window (`checksPerWindow`). When
+  their dollar prices are more than 1% apart (both fees plus `minGap`), it buys TAO in the
+  cheaper pool and sells it in the dearer one in one transaction, sized for the most
+  profit - which leaves the prices about 0.6% apart. The transaction fails as a whole
+  unless the sale brings back at least what it paid, so a round trip never loses. What it
+  takes (dollars out minus in) comes out of the pools; `status.json` and the results page
+  show the total.
+- **Stand-in USDC** is minted to traders and arbitrageurs by the practice chain's wallet
+  (it created the mint at setup). Top-ups of SOL and USDC are the outside world's money
+  coming in.
 
 ## What it records
 
@@ -56,7 +83,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 (with the slot it landed in), each closed window's transactions per user counted by
 the protocol's own rule (after the user's blessing, strictly inside the window's open
 slots), every reward a user received, every action, and any failed check.
-Every swap is also recorded in `trades` (user, window, buy or sell, the SOL and TAO that moved, read from the swap transaction's own token balance changes), and `status.json` sums them by user type (`trades`: swaps, buys, sells, SOL spent, TAO bought, TAO sold, SOL received), which the results view shows (decision HHHHHHHH). Only traders and whales swap today, and only on TAO/SOL; the arbitrage trader (IIIIIIII) comes with decision G.
+Every swap is also recorded in `trades` (user, window, buy or sell, the SOL and TAO that moved, read from the swap transaction's own token balance changes), and `status.json` sums them by user type (`trades`: swaps, buys, sells, SOL spent, TAO bought, TAO sold, SOL received), which the results view shows (decision HHHHHHHH). Each trade records its pool (`pool`: `sol` or `usdc`; the `sol` column holds the quote token that moved - lamports or USDC units). An arbitrage round trip is one transaction and two trades, with its dollars in and out in `arbs`; `gaps` samples how far apart the two pools' dollar prices are; `status.json`'s `market` sums them up (the gap now, typical over the run and lately; round trips and what they took).
 
 `$TAO_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
 
