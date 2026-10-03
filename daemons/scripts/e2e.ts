@@ -562,7 +562,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
@@ -780,7 +780,12 @@ async function main() {
                   await expect("selling TAO for USDC again", await swap(usdcMint, some, minimumOut(await quote(usdcMint, some, true), 100), true), 200);
                   const usdcHave = (await held(usdcAcct)) ?? BigInt(0);
                   r = await reserves(usdcMint);
-                  const lp2: bigint = lpFor((usdcHave * BigInt(9)) / BigInt(10), r.quote, r.supply);
+                  // Sized by whichever the wallet has less of: most of its USDC, or half of its TAO.
+                  // (The sale just made USDC scarce in this small pool, so the USDC it bought can
+                  // call for more TAO than the wallet has left.)
+                  const byUsdc: bigint = lpFor((usdcHave * BigInt(9)) / BigInt(10), r.quote, r.supply);
+                  const byTao: bigint = lpFor((await tao()) / BigInt(2), r.tao, r.supply);
+                  const lp2 = byUsdc < byTao ? byUsdc : byTao;
                   const d2 = depositOf(lp2, r.tao, r.quote, r.supply);
                   await expect("adding liquidity to TAO/USDC", await act((f) => addLiquidityTransaction(f.programs, me, usdcMint, lp2, maximumIn(d2.tao, 100), maximumIn(d2.quote, 100), f.blockhash)), 200);
                   if (((await held(lpAcct(r.lpMint))) ?? BigInt(0)) !== lp2) bad.push(`the USDC add didn't give ${lp2} LP units`);
@@ -853,6 +858,45 @@ async function main() {
                   if (!lateBlessed) bad.push("a second practice wallet couldn't be blessed within 150 seconds");
                   else await expect("a vote by a wallet blessed after the proposal opened", await vote(late, id, true), 400, /blessed before the proposal opened/);
                   log(`practice wallet voting: voted against proposal ${id} with weight ${stated} (as stated; cost as stated); a second vote and a late-blessed wallet's vote refused`);
+
+                  // Making a proposal (6b-ii-e): the practice wallet tops up from the faucet (the bond
+                  // is 2 SOL) and proposes through the results server.
+                  {
+                    const { createProposalInstruction, PROPOSAL_DEPOSIT, PROPOSER_MARKER_DEPOSIT } = appModule("tx");
+                    const make = async (setting: number, value: number, idShift = 0) => {
+                      await sleep(1200);
+                      const fresh = await api("/api/practice");
+                      const tx: Transaction = transactionOf(createProposalInstruction(fresh.programs, me, fresh.nextProposalId + idShift, setting, value), me, fresh.blockhash);
+                      tx.sign(kp);
+                      return { answer: await send("/api/send", { tx: b64(tx) }), id: fresh.nextProposalId as number };
+                    };
+                    for (let i = 0; i < 4 && (await sol()) < BigInt(2_100_000_000); i++) {
+                      await expect("practice SOL for the bond", await send("/api/practice-sol", { address }), 200);
+                      await sleep(5200);
+                    }
+                    const st3 = await api("/api/state");
+                    if (st3.governance?.openByParam?.[0] !== id) bad.push(`the app doesn't show setting 0 as taken by proposal ${id}: ${JSON.stringify(st3.governance)}`);
+                    await expect("a proposal for a setting that already has one", (await make(0, 40)).answer, 400, /already has an open proposal/);
+                    await expect("a proposal outside the setting's range", (await make(5, 12)).answer, 400, /allowed range/);
+                    await expect("a code-upgrade proposal", (await make(7, 0)).answer, 400, /isn't made from this page/);
+                    await expect("a proposal with the wrong number", (await make(5, 5, 5)).answer, 400, /number moved on/);
+                    const solP = await sol();
+                    const made = await make(5, 5);
+                    await expect("making a proposal (keepers on duty: 5)", made.answer, 200);
+                    const mine: any = await g.account.proposal.fetchNullable(gpda(Buffer.from("proposal"), u64(made.id)));
+                    if (!mine || !mine.proposer.equals(kp.publicKey) || mine.param !== 5 || Number(mine.value.toString()) !== 5 || !("voting" in mine.status)) bad.push(`the chain's proposal ${made.id} is ${JSON.stringify(mine)}`);
+                    const statedCost = BigInt(2_000_000_000) + BigInt(PROPOSAL_DEPOSIT) + BigInt(PROPOSER_MARKER_DEPOSIT) + FEE;
+                    if (solP - (await sol()) !== statedCost) bad.push(`the proposal cost ${solP - (await sol())} lamports, the page states ${statedCost}`);
+                    await sleep(2500);
+                    const st4 = await api("/api/state");
+                    const v4 = await api(`/api/wallet?address=${address}`);
+                    const listed2 = st4.proposals.find((x: any) => x.id === made.id);
+                    if (st4.governance?.openByParam?.[5] !== made.id || st4.governance?.nextProposalId !== made.id + 1 || v4.openProposal !== made.id || !listed2 || listed2.param !== "5" || listed2.value !== "5")
+                      bad.push(`after the proposal the app shows ${JSON.stringify({ gov: st4.governance, mine: v4.openProposal, listed: listed2 })}`);
+                    await expect("a second proposal by the same wallet", (await make(3, 9000)).answer, 400, /wallet already has an open proposal/);
+                    await expect("voting for its own proposal", await vote(kp, made.id, true), 200);
+                    log(`practice wallet proposal: made proposal ${made.id} (keepers on duty: 5) through the results server, cost as stated (2 SOL bond + deposits + fee), and voted for it; 5 more kinds of request refused`);
+                  }
                 }
                 for (const x of bad) failures.push(`practice wallet swaps: ${x}`);
                 log(`practice wallet swaps: bought ${Number(bought) / 1e9} TAO for 0.2 SOL, sold half for ${Number(sol2 - sol1 + FEE) / 1e9} SOL, a quarter for ${Number(usdc3) / 1e6} USDC and bought back with it; costs as stated, no wrapped SOL left behind; 2 more kinds of request refused`);

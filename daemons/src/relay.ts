@@ -10,7 +10,7 @@
 // one of the actions built so far, signed by exactly one wallet, for that wallet.
 // The list grows as each action of the app is built (RRRRRRRRR): blessing (6b-ii-a),
 // swapping (6b-ii-b), adding and removing liquidity (6b-ii-c), acceleration and voting
-// (6b-ii-d). A pool action may bring a
+// (6b-ii-d), making a proposal (6b-ii-e). A pool action may bring a
 // fixed set of helper steps with it, each only for the signing wallet's own accounts
 // (VVVVVVVVV, ZZZZZZZZZ; see helperProblem).
 //
@@ -55,7 +55,17 @@ export interface Action {
   walletIndex: number;
   /** Whether the helper steps (helperProblem) may come along with it. */
   helpers: boolean;
+  /** A further limit on the instruction itself: returns what's wrong, or null. */
+  limit?: (data: Buffer) => string | null;
 }
+
+/** The kinds of proposal the app makes (GGGGGGGGGG): the six settings and a wind-down
+ *  (settings 0-6). Code upgrades, the emergency fix and the freeze (7-9) need program code
+ *  uploaded first and aren't made from the page, so the route doesn't pass them on.
+ *  create_proposal's data: 8 bytes of name, the proposal's number (8), then the setting (1). */
+export const LAST_PROPOSABLE_SETTING = 6;
+const proposalLimit = (data: Buffer): string | null =>
+  data.length >= 17 && data[16] <= LAST_PROPOSABLE_SETTING ? null : "that kind of proposal isn't made from this page";
 
 /** The actions built so far, from the programs' interface files (daemons/idl). */
 export function actionsFrom(idls: { mining: any; amm: any; governance: any }): Action[] {
@@ -71,6 +81,7 @@ export function actionsFrom(idls: { mining: any; amm: any; governance: any }): A
     { name: "remove liquidity", ...ix(idls.amm, "remove_liquidity"), helpers: true },
     { name: "accelerate", ...ix(idls.mining, "accelerate"), helpers: false },
     { name: "vote", ...ix(idls.governance, "cast_vote"), helpers: false },
+    { name: "propose", ...ix(idls.governance, "create_proposal"), helpers: false, limit: proposalLimit },
   ];
 }
 
@@ -164,6 +175,8 @@ export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
     if (found) return no("one action at a time");
     const wallet = ix.keys[action.walletIndex];
     if (!wallet || !wallet.isSigner || !wallet.pubkey.equals(payer)) return no("the action isn't for the wallet that signed it");
+    const over = action.limit?.(ix.data);
+    if (over) return no(over);
     found = action;
   }
   for (const ix of others) {
@@ -242,6 +255,11 @@ export function plainRefusal(code: string): string {
     AccelerationEnded: "Acceleration ended with Genesis.",
     VotingClosed: "Voting on this proposal has closed.",
     BlessedAfterProposal: "Only wallets blessed before the proposal opened may vote on it.",
+    ProposalIdMismatch: "Someone else made a proposal a moment ago, so the number moved on. Please try again.",
+    ValueOutOfBounds: "That value is outside the setting's allowed range.",
+    ParameterBusy: "That setting already has an open proposal.",
+    ProposerBusy: "This wallet already has an open proposal.",
+    AccountNotInitialized: "An account this needs doesn't exist yet. If this wallet isn't blessed, bless it first.",
     "Blockhash not found": "That took too long to arrive. Please try again.",
   };
   if (code.includes("already been processed")) return "That transaction was already sent, and it went through.";

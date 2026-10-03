@@ -29,6 +29,7 @@ const amm = idl("tao_amm");
 const governance = idl("tao_governance");
 const actions = actionsFrom({ mining, amm, governance });
 const { ACCELERATE, CAST_VOTE, VOTE_RECEIPT_DEPOSIT, accelerateInstruction, castVoteInstruction } = appModule("tx");
+const { CREATE_PROPOSAL, PROPOSAL_DEPOSIT, PROPOSER_MARKER_DEPOSIT, createProposalInstruction } = appModule("tx");
 const BLOCKHASH = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"; // any 32 bytes; nothing is sent
 
 /** A blessing transaction as the app builds it, signed by `kp`. */
@@ -68,7 +69,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const kp = Keypair.generate();
     const c = checkTransaction(raw(blessing(kp)), actions);
     assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "bless"]);
-    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote"]);
+    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose"]);
     // The fee and computing-allowance settings may come along.
     const withBudget = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH })
       .add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), blessInstruction(programs, new PublicKey(kp.publicKey.toBase58()), 3));
@@ -315,6 +316,45 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const forOther = castVoteInstruction(programs, new PublicKey(Keypair.generate().publicKey.toBase58()), 42, true);
     forOther.keys[0].isSigner = false;
     assert.equal(why(sign(forOther)), "the action isn't for the wallet that signed it");
+  });
+
+  it("making a proposal: built as the interface file describes it; settings and a wind-down are passed on, code changes are not", async () => {
+    const kp = Keypair.generate();
+    const me = new PublicKey(kp.publicKey.toBase58());
+    const { programs: p } = connect(Keypair.generate());
+    const a = pdas(p);
+    const g = p.governance;
+    const gpda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, g.programId)[0];
+    const id64 = Buffer.alloc(8); id64.writeBigUInt64LE(BigInt(7));
+    assert.deepEqual(CREATE_PROPOSAL, governance.instructions.find((i: any) => i.name === "create_proposal").discriminator);
+    for (const [setting, value] of [[0, 35], [5, 9], [6, 1]]) {
+      const want = await g.methods.createProposal(new anchor.BN(7), setting, new anchor.BN(value)).accounts({
+        proposer: kp.publicKey, blessingRecord: a.blessing(kp.publicKey), miningConfig: a.config, config: gpda(Buffer.from("governance")),
+        proposal: gpda(Buffer.from("proposal"), id64), proposerState: gpda(Buffer.from("proposer"), kp.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
+      }).instruction();
+      const got = createProposalInstruction(programs, me, 7, setting, value);
+      assert.equal(got.programId.toBase58(), want.programId.toBase58());
+      assert.deepEqual([...got.data], [...want.data], `setting ${setting}`);
+      assert.deepEqual(got.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), want.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]));
+    }
+    assert.equal(PROPOSAL_DEPOSIT, 2_025_360); // 163 bytes + 128, at 6,960 lamports a byte
+    assert.equal(PROPOSER_MARKER_DEPOSIT, 1_231_920); // 49 bytes + 128
+    const sign = (...ixs: any[]) => { const tx = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH }).add(...ixs); tx.sign(kp); return raw(tx); };
+    for (const setting of [0, 1, 2, 3, 4, 5, 6]) {
+      const c = checkTransaction(sign(createProposalInstruction(programs, me, 7, setting, 1)), actions);
+      assert.deepEqual(c.ok && c.action, "propose", `setting ${setting}`);
+    }
+    // A code upgrade, the emergency fix and the freeze aren't made from the page.
+    for (const setting of [7, 8, 9, 200]) assert.equal(why(sign(createProposalInstruction(programs, me, 7, setting, 1))), "that kind of proposal isn't made from this page", `setting ${setting}`);
+    // Alone, and for the signing wallet.
+    assert.equal(why(sign(createProposalInstruction(programs, me, 7, 0, 35), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5 }))),
+      "it does something this page can't do yet - only the actions built so far are passed on");
+    assert.equal(why(sign(createProposalInstruction(programs, me, 7, 0, 35), castVoteInstruction(programs, me, 7, true))), "one action at a time");
+    const forOther = createProposalInstruction(programs, new PublicKey(Keypair.generate().publicKey.toBase58()), 7, 0, 35);
+    forOther.keys[0].isSigner = false;
+    assert.equal(why(sign(forOther)), "the action isn't for the wallet that signed it");
+    assert.include(plainRefusal("ParameterBusy"), "already has an open proposal");
+    assert.include(plainRefusal("ValueOutOfBounds"), "allowed range");
   });
 
   it("opens only on a practice chain, and only to its own page", () => {

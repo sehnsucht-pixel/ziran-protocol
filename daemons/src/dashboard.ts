@@ -21,8 +21,8 @@
 //                             to build a transaction (program addresses, a recent blockhash)
 //   POST /api/send          - passes on one signed transaction, if it is one of the actions
 //                             built so far (blessing, swapping, adding and removing
-//                             liquidity, acceleration, voting), signed by one wallet,
-//                             for that wallet
+//                             liquidity, acceleration, voting, making a proposal),
+//                             signed by one wallet, for that wallet
 //   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
 // Every other path refuses anything but GET, and both POST routes answer "not here" on
@@ -219,6 +219,8 @@ export class Dashboard {
       actions: practice ? this.actions.map((x) => x.name) : [],
       programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58(), governance: this.p.governance.programId.toBase58() },
       usdcMint: this.usdcMint,
+      // The number the next proposal must take (read fresh for each transaction the browser builds).
+      nextProposalId: practice ? JSON.parse(await this.stateJson()).governance?.nextProposalId ?? null : null,
       blockhash: practice ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
       faucet: { lamports: String(FAUCET_LAMPORTS), capLamports: String(FAUCET_CAP_LAMPORTS) },
     };
@@ -455,7 +457,9 @@ export class Dashboard {
     const indexers = await Promise.all((await p.indexer.account.indexerOperator.all()).map((x: any) => operator(x, "indexer")));
     const byName = (x: any, y: any) => x.name.localeCompare(y.name, undefined, { numeric: true });
 
-    // Governance.
+    // Governance: the next proposal's number, and which settings have an open proposal.
+    const govAddress = PublicKey.findProgramAddressSync([Buffer.from("governance")], p.governance.programId)[0];
+    const gov: any = await p.governance.account.governanceConfig.fetchNullable(govAddress);
     const proposals = (await p.governance.account.proposal.all())
       .map((x: any) => {
         const pr = x.account;
@@ -487,6 +491,7 @@ export class Dashboard {
       pools, treasury, feeBps, solUsd, backing,
       keepers: keepers.sort(byName), indexers: indexers.sort(byName),
       proposals,
+      governance: gov ? { nextProposalId: n(gov.nextProposalId), openByParam: (gov.openByParam as any[]).map(n) } : null,
       sim: this.simStatus(),
     };
   }

@@ -502,6 +502,10 @@ export class AppViews {
 
     // How the wallet voted on each proposal still being voted on (its vote receipt exists
     // until the keepers close it after voting ends).
+    // The wallet's own open proposal, if it has one (a wallet may have one at a time).
+    const marker: any = await this.p.governance.account.proposerState.fetchNullable(
+      PublicKey.findProgramAddressSync([Buffer.from("proposer"), key.toBuffer()], this.p.governance.programId)[0]);
+    const openProposal = marker ? n(marker.openProposal) : 0;
     const votes: Record<string, { support: boolean; weight: number }> = {};
     const open = ((state.proposals ?? []) as any[]).filter((x) => x.status === "voting");
     if (open.length) {
@@ -569,7 +573,7 @@ export class AppViews {
     const body = {
       address: id, sol: sol.toString(), wrappedSol: wsol.toString(), tao: tao.toString(), usdc: usdc.toString(),
       // Whether the wallet has an account for each token yet (opening one costs a refundable deposit).
-      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, votes, blessing, current,
+      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, votes, openProposal, blessing, current,
       totals: { windows: t.windows ?? 0, attempts: t.attempts ?? 0, hashWinWindows: t.wins ?? 0, lotteryWins: t.lotteries ?? 0,
         gross: gross.toString(), matured: matured.toString(), rank, miners: byWallet.size },
       recent: recent.map((r: any) => ({ window: r.window, chapter: r.chapter, character: r.character, closedAt: r.closed_at, attempts: r.attempts,

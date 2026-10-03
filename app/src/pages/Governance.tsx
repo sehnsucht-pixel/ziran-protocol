@@ -7,7 +7,7 @@ import type { State } from "../api";
 import { useData } from "../data";
 import { GOV_PARAMS } from "../derive";
 import { amount, sol, span, words } from "../format";
-import { SIGNATURE_FEE, VOTE_RECEIPT_DEPOSIT, castVoteInstruction, transactionOf } from "../tx";
+import { PROPOSAL_DEPOSIT, PROPOSER_MARKER_DEPOSIT, SIGNATURE_FEE, VOTE_RECEIPT_DEPOSIT, castVoteInstruction, createProposalInstruction, transactionOf } from "../tx";
 import { Icon, Loading, NeedsWallet, Note, Row, Tabs } from "../ui";
 
 type Filter = "all" | "voting" | "passed" | "rejected";
@@ -37,9 +37,99 @@ function VoteRow({ p, onAsk }: { p: State["proposals"][number]; onAsk: (support:
   );
 }
 
+/** The settings a proposal can change (GGGGGGGGGG), as people read them: the chain keeps
+ *  percentages in hundredths of a percent. Setting 6 is the wind-down. */
+const SETTINGS: { param: number; key: string; name: string; unit: string; scale: number; decimals: number }[] = [
+  { param: 0, key: "ammFeeBps", name: "Swap fee", unit: "%", scale: 100, decimals: 2 },
+  { param: 1, key: "keeperStakeRateBps", name: "Keeper stake rate", unit: "%", scale: 100, decimals: 2 },
+  { param: 2, key: "indexerStakeRateBps", name: "Indexer stake rate", unit: "%", scale: 100, decimals: 2 },
+  { param: 3, key: "keeperUptimeBps", name: "Keeper uptime", unit: "%", scale: 100, decimals: 0 },
+  { param: 4, key: "indexerUptimeBps", name: "Indexer uptime", unit: "%", scale: 100, decimals: 0 },
+  { param: 5, key: "rotationSize", name: "Keepers on duty", unit: "", scale: 1, decimals: 0 },
+];
+const WIND_DOWN = 6;
+
+interface Proposing { param: number; value: number; what: string; windDown: boolean }
+
+/** The form for a new proposal: pick a setting, enter a value inside its range (HHHHHHHHHH:
+ *  nothing outside the range can be sent), or propose a wind-down. */
+function ProposeForm({ start, now, close, onContinue }: { start: number; now: Record<string, number | undefined>; close: () => void; onContinue: (p: Proposing) => void }) {
+  const { s, app } = useData();
+  const [param, setParam] = useState(start);
+  const [text, setText] = useState("");
+  const taken = s?.governance?.openByParam ?? [];
+  const bounds = app?.constants.governance.bounds ?? {};
+  const set = SETTINGS.find((x) => x.param === param);
+  const show = (raw: number, x: (typeof SETTINGS)[number]) => `${(raw / x.scale).toFixed(x.decimals)}${x.unit}`;
+  const range = set ? bounds[set.key] : undefined;
+  const current = set ? now[set.key] : undefined;
+  // The typed value in the chain's own units; null unless it is a number on the setting's own step.
+  const typed = set && /^\d+(\.\d+)?$/.test(text.trim()) ? Math.round(Number(text) * set.scale) : null;
+  const exact = typed !== null && set ? Math.abs(Number(text) * set.scale - typed) < 1e-6 : false;
+  const problem = param === WIND_DOWN ? null
+    : !set || !range ? "Reading the allowed range…"
+    : text.trim() === "" ? "Enter the new value"
+    : typed === null || !exact ? `Enter a number${set.decimals ? ` with at most ${set.decimals} decimals` : ", no decimals"}`
+    : typed < range[0] || typed > range[1] ? `Outside the allowed range: ${show(range[0], set)} to ${show(range[1], set)}`
+    : typed === current ? "That is the value now" : null;
+  const busy = taken[param] ? `This already has an open proposal (#${taken[param]}); a setting has one at a time.` : null;
+  return (
+    <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+      <div className="sheet" role="dialog" aria-label="Create a proposal">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <h2 style={{ fontSize: 20, fontWeight: 500 }}>Create a proposal</h2><span className="ptag">Practice</span>
+        </div>
+        <label className="small ink2" htmlFor="pset">What to change</label>
+        <select id="pset" className="txt" value={param} onChange={(e) => { setParam(Number(e.target.value)); setText(""); }}>
+          {SETTINGS.map((x) => <option key={x.param} value={x.param}>{x.name}{taken[x.param] ? ` (open proposal #${taken[x.param]})` : ""}</option>)}
+          <option value={WIND_DOWN}>Wind-down: end the protocol{taken[WIND_DOWN] ? ` (open proposal #${taken[WIND_DOWN]})` : ""}</option>
+        </select>
+        {set ? (
+          <>
+            <div className="rows">
+              <Row k="Now">{current === undefined ? "—" : show(current, set)}</Row>
+              <Row k="Allowed range">{range ? `${show(range[0], set)} to ${show(range[1], set)}` : "—"}</Row>
+            </div>
+            <label className="small ink2" htmlFor="pval">New value{set.unit ? ` (${set.unit})` : ""}</label>
+            <input id="pval" className="txt num" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder={range ? `${(range[0] / set.scale).toFixed(set.decimals)} to ${(range[1] / set.scale).toFixed(set.decimals)}` : ""} autoFocus />
+          </>
+        ) : (
+          <div className="note bad" role="alert"><Icon name="alert" size={16} /><span>A wind-down ends the protocol: mining stops for good and the assets become claimable. It needs 60% of <b>all</b> blessed wallets to vote for it, one wallet one vote.</span></div>
+        )}
+        {(busy || problem) && <p className="small muted" role="status">{busy ?? problem}</p>}
+        <div style={{ display: "flex", gap: 10 }}>
+          <button className="btn btn-g" style={{ flex: 1 }} onClick={close}>Cancel</button>
+          <button className="btn btn-p" style={{ flex: 2 }} disabled={!!busy || !!problem}
+            onClick={() => onContinue(set
+              ? { param, value: typed!, what: `${set.name}: ${current === undefined ? "" : `${show(current, set)} → `}${show(typed!, set)}`, windDown: false }
+              : { param: WIND_DOWN, value: 1, what: "Wind-down: end the protocol", windDown: true })}>Continue</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The button that starts a proposal, or why this wallet can't make one. */
+function ProposeButton({ label, lg, onOpen }: { label: string; lg?: boolean; onOpen: () => void }) {
+  const { s, wallet, isOwn, practice, app } = useData();
+  if (!practice?.practice || !practice.actions.includes("propose")) return <NeedsWallet lg={!!lg}>Connect a wallet to {label.toLowerCase()}</NeedsWallet>;
+  const off = (why: string) => <button className={`btn btn-d${lg ? " block lg" : ""}`} disabled>{why}</button>;
+  if (s?.protocol.woundDown) return off("The protocol has been wound down");
+  if (isOwn && wallet && !wallet.blessing) return off("Only blessed wallets make proposals");
+  if (isOwn && wallet?.openProposal) return off(`You already have an open proposal (#${wallet.openProposal})`);
+  const needs = BigInt(app?.constants.governance.bondLamports ?? "2000000000") + BigInt(PROPOSAL_DEPOSIT + PROPOSER_MARKER_DEPOSIT + SIGNATURE_FEE);
+  return (
+    <Gate what={label.toLowerCase()} needs={needs}>
+      <button className={`btn btn-p${lg ? " block lg" : ""}`} onClick={onOpen}><Icon name="plus" size={16} />{label}</button>
+    </Gate>
+  );
+}
+
 export default function Governance() {
   const { s, app, wallet, now, own } = useData();
   const [asking, ask] = useState<null | { id: number; title: string; support: boolean; weight: number }>(null);
+  const [form, openForm] = useState<null | number>(null); // the setting the form starts on
+  const [proposing, propose] = useState<null | Proposing>(null);
   const [tab, setTab] = useState<"o" | "p">("o");
   const [filter, setFilter] = useState<Filter>("all");
   if (!s) return <Loading />;
@@ -52,6 +142,11 @@ export default function Governance() {
     keeperUptimeBps: t ? `${(t.keeperUptimeBps / 100).toFixed(0)}%` : undefined, indexerUptimeBps: t ? `${(t.indexerUptimeBps / 100).toFixed(0)}%` : undefined,
     rotationSize: String(s.protocol.rotationSize),
   };
+  const nowRaw: Record<string, number | undefined> = {
+    ammFeeBps: s.feeBps, keeperStakeRateBps: t?.keeperStakeRateBps, indexerStakeRateBps: t?.indexerStakeRateBps,
+    keeperUptimeBps: t?.keeperUptimeBps, indexerUptimeBps: t?.indexerUptimeBps, rotationSize: s.protocol.rotationSize,
+  };
+  const bond = g ? Number(g.bondLamports) / 1e9 : 2;
   const bounds: [string, string, string][] = [["Swap fee", "0.10–0.50%", "ammFeeBps"], ["Keeper stake rate", "0–0.10%", "keeperStakeRateBps"], ["Indexer stake rate", "0–0.20%", "indexerStakeRateBps"],
     ["Keeper uptime", "85–99%", "keeperUptimeBps"], ["Indexer uptime", "90–99%", "indexerUptimeBps"], ["Keepers on duty", "3–11", "rotationSize"]];
   const shown = s.proposals.filter((p) => filter === "all" || (filter === "passed" ? p.status === "passed" || p.status === "executed" : p.status === filter));
@@ -60,6 +155,25 @@ export default function Governance() {
     <div className="page">
       <div className="ph"><div><div className="eyebrow">Autonomous by design</div><h1>Governance</h1><p>Blessed wallets adjust a few technical settings, within limits set in code.</p></div>
         <Tabs value={tab} onChange={setTab} items={[["o", "Overview"], ["p", `Proposals${s.proposals.length ? ` · ${s.proposals.length}` : ""}`]]} /></div>
+      {form !== null && <ProposeForm start={form} now={nowRaw} close={() => openForm(null)} onContinue={(p) => { openForm(null); propose(p); }} />}
+      {proposing && own && (
+        <Confirm title="Create a proposal" close={() => propose(null)}
+          leaves={[
+            ["Bond", `${amount(bond)} SOL`],
+            ["Solana's deposits for the proposal's records (returned when it closes)", `${amount((PROPOSAL_DEPOSIT + PROPOSER_MARKER_DEPOSIT) / 1e9)} SOL`],
+            ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+          ]}
+          arrives={[
+            ["Your proposal", proposing.what],
+            ["Voting stays open for", voting],
+            ["If it passes", proposing.windDown ? "the wind-down begins, with no waiting period" : `the change applies after ${wait}`],
+          ]}
+          warn={proposing.windDown ? "This proposes ending the protocol. If 60% of all blessed wallets vote for it, mining stops for good and the protocol's assets become claimable." : undefined}
+          twice={proposing.windDown ? "Press again to propose ending the protocol" : undefined}
+          note={<>The bond comes back if the vote reaches quorum ({g ? g.quorumBps / 100 : 5}% of blessed wallets) and at least {g ? g.bondRefundMinForBps / 100 : 25}% of the weighted vote is for it; otherwise it goes to the protocol's liquidity. A proposal can't be withdrawn, and a wallet has one open at a time.</>}
+          done="Proposal made."
+          run={() => signAndSend((info) => transactionOf(createProposalInstruction(info.programs, new PublicKey(own), info.nextProposalId ?? 0, proposing.param, proposing.value), new PublicKey(own), info.blockhash))} />
+      )}
       <div className="g2">
         <Note icon="vote"><b>{open === 0 ? "No open proposals." : `${open} open proposal${open === 1 ? "" : "s"}.`}</b> Proposals need a {g ? sol(g.bondLamports) : "2"} SOL bond, returned if quorum is reached and at least 25% vote for.</Note>
         <Note icon="users">{wallet?.blessing ? <><b>This wallet's vote weight: {wallet.blessing.voteWeight}.</b> </> : <><b>Vote weight: 1 to 5.</b> </>}1–4 by time since blessing, plus 1 if it mined in the last 30 days (5 at most).</Note>
@@ -81,7 +195,7 @@ export default function Governance() {
             <div className="col" style={{ gap: 20 }}>
               <section className="card"><div className="ch"><h3>Wind-down vote</h3><span className="tag w">Last resort</span></div>
                 <p className="small ink2">Ends the protocol and makes its assets claimable. Needs 60% of all blessed wallets voting for, one wallet one vote. Then a 7-day withdrawal period.</p>
-                <div style={{ marginTop: 16 }}><NeedsWallet lg={false}>Connect a wallet to create a wind-down proposal</NeedsWallet></div></section>
+                <div style={{ marginTop: 16 }}><ProposeButton label="Create a wind-down proposal" onOpen={() => openForm(WIND_DOWN)} /></div></section>
               <section className="card"><div className="ch"><h3>Emergency signal</h3><span className="tag r">Keepers only</span></div>
                 <p className="small ink2">For a critical flaw: when 2/3 of active keepers signal a pause, mining stops; during a pause, 2/3 can start the wind-down.</p>
                 <div className="rows" style={{ marginTop: 10 }}>
@@ -95,7 +209,7 @@ export default function Governance() {
         <>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <Tabs value={filter} onChange={setFilter} items={[["all", "All"], ["voting", "Active"], ["passed", "Passed"], ["rejected", "Rejected"]]} />
-            <button className="btn btn-d" disabled title="Needs a connected wallet"><Icon name="plus" size={16} />Create proposal</button>
+            <ProposeButton label="Create a proposal" onOpen={() => openForm(0)} />
           </div>
           {asking && own && (
             <Confirm title={`Vote ${asking.support ? "for" : "against"}`} close={() => ask(null)}

@@ -127,6 +127,8 @@ export interface State {
   sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null; market?: SimMarket | null };
   keepers: Operator[];
   indexers: Operator[];
+  /** The next proposal's number, and for each setting the number of its open proposal (0 = none). */
+  governance?: null | { nextProposalId: number; openByParam: number[] };
   proposals: {
     id: number;
     param: string;
@@ -293,6 +295,8 @@ export interface WalletView {
   lpAccounts?: Record<string, boolean>;
   /** How the wallet voted on proposals still being voted on, by proposal number. */
   votes?: Record<string, { support: boolean; weight: number }>;
+  /** The number of the wallet's own open proposal, or 0. */
+  openProposal?: number;
   lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; tao: string; quote: string }[];
   blessing: null | {
     blessedAt: number;
@@ -342,6 +346,8 @@ export interface PracticeInfo {
   programs: { mining: string; treasury: string; amm: string; governance: string };
   /** The (stand-in) USDC token's address, or null before the treasury exists. */
   usdcMint: string | null;
+  /** The number the next proposal must take. */
+  nextProposalId?: number | null;
   blockhash: string | null;
   faucet: { lamports: string; capLamports: string };
 }

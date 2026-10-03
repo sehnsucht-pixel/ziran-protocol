@@ -328,3 +328,38 @@ export function castVoteInstruction(programs: Programs, wallet: PublicKey, propo
     data: Buffer.from(data),
   });
 }
+
+// ---- making a proposal (step 6b-ii-e)
+
+/** tao-governance's `create_proposal`, as named in its interface file. */
+export const CREATE_PROPOSAL = [132, 116, 68, 174, 216, 160, 198, 22];
+
+/** Solana's deposits for a proposal's record (163 bytes) and the proposer's "one open
+ *  proposal" marker (49 bytes). Both return to the proposer when the proposal closes. */
+export const PROPOSAL_DEPOSIT = (163 + 128) * RENT_PER_BYTE;
+export const PROPOSER_MARKER_DEPOSIT = (49 + 128) * RENT_PER_BYTE;
+
+/** A proposal to change one setting (0-5) to `value`, or to wind the protocol down (6, value 1).
+ *  `proposalId` must be the next number (the results server gives it with the blockhash). */
+export function createProposalInstruction(programs: Programs, wallet: PublicKey, proposalId: number, setting: number, value: number): TransactionInstruction {
+  const governance = new PublicKey(programs.governance);
+  const mining = new PublicKey(programs.mining);
+  const data = new Uint8Array(8 + 8 + 1 + 8);
+  data.set(CREATE_PROPOSAL, 0);
+  data.set(u64(proposalId), 8);
+  data[16] = setting;
+  data.set(u64(value), 17);
+  return new TransactionInstruction({
+    programId: governance,
+    keys: [
+      { pubkey: wallet, isSigner: true, isWritable: true },
+      { pubkey: at(mining, seed("blessing"), wallet.toBytes()), isSigner: false, isWritable: false },
+      { pubkey: at(mining, seed("config")), isSigner: false, isWritable: false },
+      { pubkey: at(governance, seed("governance")), isSigner: false, isWritable: true },
+      { pubkey: at(governance, seed("proposal"), u64(proposalId)), isSigner: false, isWritable: true },
+      { pubkey: at(governance, seed("proposer"), wallet.toBytes()), isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(data),
+  });
+}

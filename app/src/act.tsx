@@ -54,13 +54,16 @@ export function Gate({ what, needs, children }: { what: string; needs?: bigint; 
  * The confirmation step: what leaves the wallet, what arrives, what it costs - then
  * "Sign and send". Stays open to say how it went.
  */
-export function Confirm({ title, leaves, arrives, warn, note, done, run, close }: {
+export function Confirm({ title, leaves, arrives, warn, twice, note, done, run, close }: {
   title: string;
   /** What leaves the wallet: [what, how much]. */
   leaves: [string, string][];
   arrives: [string, string][];
   /** Something to think twice about (YYYYYYYYY: a swap that moves the price a lot). It warns; it doesn't block. */
   warn?: string;
+  /** For something that can't be taken lightly (IIIIIIIIII: a wind-down proposal): "Sign and
+   *  send" must be pressed twice, and after the first press the button says this instead. */
+  twice?: string;
   note?: ReactNode;
   /** Said when it went through. */
   done: string;
@@ -74,7 +77,9 @@ export function Confirm({ title, leaves, arrives, warn, note, done, run, close }
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
   }, [close, state.at]);
+  const [armed, arm] = useState(false);
   const go = async () => {
+    if (twice && !armed) return arm(true);
     set({ at: "sending" });
     try {
       const sent = await run();
@@ -110,7 +115,7 @@ export function Confirm({ title, leaves, arrives, warn, note, done, run, close }
             <div style={{ display: "flex", gap: 10 }}>
               <button className="btn btn-g" style={{ flex: 1 }} onClick={close} disabled={state.at === "sending"}>Cancel</button>
               <button className="btn btn-p" style={{ flex: 2 }} onClick={go} disabled={state.at === "sending"}>
-                {state.at === "sending" ? "Sending…" : state.at === "failed" ? "Try again" : "Sign and send"}
+                {state.at === "sending" ? "Sending…" : state.at === "failed" ? "Try again" : twice && armed ? twice : "Sign and send"}
               </button>
             </div>
           )}
