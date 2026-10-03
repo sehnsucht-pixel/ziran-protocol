@@ -1,12 +1,15 @@
 // The TAO app (step 6b-i): the twelve pages of design/ui, reading live from the results
-// server, plus the results view (6a) as its own page. Read-only: nothing here signs a
-// transaction. Whatever needs a signing wallet is shown switched off until step 6b-ii.
+// server, plus the results view (6a) as its own page. Since step 6b-ii-a a practice wallet
+// (wallet.ts, practice chain only) can act: blessing so far. Whatever isn't built yet is
+// shown switched off.
 
 import { useEffect, useState } from "react";
 import { DataProvider, useData, useWalletList } from "./data";
 import { buildBadge, dayChange, taoUsd } from "./derive";
-import { ago, pct, shortKey, usd, words } from "./format";
+import { post } from "./api";
+import { amount, ago, pct, shortKey, units, usd, words } from "./format";
 import { Icon } from "./ui";
+import { backupText, createPracticeWallet, removePracticeWallet, restorePracticeWallet } from "./wallet";
 import Home from "./pages/Home";
 import Swap from "./pages/Swap";
 import Liquidity from "./pages/Liquidity";
@@ -54,6 +57,7 @@ export default function App() {
 }
 
 function Shell() {
+  const d = useData();
   const route = useRoute();
   const page = PAGES.find((p) => p.route === (route[0] ?? "")) ?? PAGES[0];
   const Page = page.page;
@@ -65,6 +69,8 @@ function Shell() {
         ? <div className="results grow"><Page /></div>
         : <div className="look grow"><main className="wrap"><Page /></main></div>}
       <div className="look"><Foot /></div>
+      {/* Outside the header: its blur would otherwise confine the sheet to the header's own box. */}
+      {d.sheet && <div className="look"><WalletPicker close={() => d.openSheet(false)} /></div>}
     </div>
   );
 }
@@ -72,7 +78,6 @@ function Shell() {
 function Nav({ current, label }: { current: string; label: string }) {
   const d = useData();
   const [menu, setMenu] = useState(false);
-  const [picker, setPicker] = useState(false);
   useEffect(() => { setMenu(false); }, [current]);
   useEffect(() => {
     if (!menu) return;
@@ -117,19 +122,122 @@ function Nav({ current, label }: { current: string; label: string }) {
             <span className="l">TAO</span>
             <span className="v num">{usd(price)}{change !== null && <> <span className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : ""}{pct(change)}</span></>}</span>
           </div>
-          <button className={d.watched ? "btn btn-g wbtn" : "btn btn-p wbtn"} onClick={() => setPicker(true)}>
-            <Icon name={d.watched ? "eye" : "wallet"} size={16} />
-            {d.watched ? <><span className="wl2">Watching</span> <span className="num">{shortKey(d.watched)}</span></> : "Watch a wallet"}
+          <button className={d.watched ? "btn btn-g wbtn" : "btn btn-p wbtn"} onClick={() => d.openSheet(true)}>
+            <Icon name={d.watched && !d.isOwn ? "eye" : "wallet"} size={16} />
+            {d.isOwn ? <><span className="ptag">Practice</span> <span className="num wl2">{shortKey(d.watched!)}</span></>
+              : d.watched ? <><span className="wl2">Watching</span> <span className="num">{shortKey(d.watched)}</span></>
+              : d.practice?.practice ? "Wallet" : "Watch a wallet"}
           </button>
         </div>
       </div>
-      {picker && <WalletPicker close={() => setPicker(false)} />}
+
     </header>
   );
 }
 
-/** Pick a wallet to watch: paste an address, or choose one (a simulation's users during a
- *  run, otherwise the blessed wallets). Watching only reads; it can't do anything. */
+/** This browser's practice wallet: make one, get practice SOL, back it up, restore it,
+ *  remove it. Shown on a practice chain only. */
+function PracticeWallet() {
+  const d = useData();
+  const [busy, setBusy] = useState(false);
+  const [said, say] = useState<{ ok: boolean; text: string } | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const [text, setText] = useState("");
+  const [removing, setRemoving] = useState(false);
+  const cap = d.practice ? units(d.practice.faucet.capLamports, 9) : 5;
+  const per = d.practice ? units(d.practice.faucet.lamports, 9) : 1;
+  const sol = d.ownWallet ? units(d.ownWallet.sol, 9) : null;
+  const create = () => {
+    const a = createPracticeWallet();
+    if (!a) return say({ ok: false, text: "This browser won't store a wallet (private browsing?)." });
+    d.ownChanged(); d.watch(null);
+    say({ ok: true, text: "Practice wallet created. Back it up if you want to keep it." });
+  };
+  const restore = (t: string) => {
+    const a = restorePracticeWallet(t);
+    if (!a) return say({ ok: false, text: "That isn't a wallet backup: it should be the backup file's contents, a list of 64 numbers." });
+    d.ownChanged(); d.watch(null); setRestoring(false); setText("");
+    say({ ok: true, text: `Restored ${shortKey(a)}.` });
+  };
+  const getSol = async () => {
+    setBusy(true); say(null);
+    try {
+      await post("/api/practice-sol", { address: d.own });
+      say({ ok: true, text: `${amount(per)} practice SOL is on its way.` });
+    } catch (e: any) {
+      say({ ok: false, text: String(e?.message ?? e) });
+    }
+    setBusy(false);
+  };
+  const backup = () => {
+    const t = backupText();
+    if (!t) return;
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([t], { type: "application/json" }));
+    a.download = `tao-practice-wallet-${d.own!.slice(0, 6)}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    say({ ok: true, text: "Backup saved to your downloads. Anyone with that file can use this practice wallet." });
+  };
+  const restoreBox = (
+    <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); restore(text); }}>
+      <textarea className="txt num" rows={3} placeholder="Paste the backup file's contents, or choose the file" value={text} onChange={(e) => setText(e.target.value)} aria-label="Wallet backup" />
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <button className="btn btn-p sm" disabled={!text.trim()}>Restore</button>
+        <label className="btn btn-g sm">Choose the file
+          <input type="file" accept=".json,application/json" style={{ display: "none" }} onChange={async (e) => { const f = e.target.files?.[0]; if (f) restore(await f.text()); }} />
+        </label>
+        <button type="button" className="btn btn-g sm" onClick={() => setRestoring(false)}>Cancel</button>
+      </div>
+      {d.own && <span className="small muted">Restoring replaces the practice wallet in this browser.</span>}
+    </form>
+  );
+  return (
+    <div className="pw">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span className="sec" style={{ whiteSpace: "nowrap" }}>Your practice wallet</span><span className="ptag">Practice chain only</span>
+      </div>
+      {!d.own ? (
+        <>
+          <p className="small ink2">A wallet for this practice chain, kept in this browser. Its SOL and TAO are play money. It lets you receive a blessing here as a real wallet will later.</p>
+          {restoring ? restoreBox : (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button className="btn btn-p" onClick={create}><Icon name="plus" size={16} />Create a practice wallet</button>
+              <button className="btn btn-g" onClick={() => setRestoring(true)}>Restore from a backup</button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="num pwa" title="Your practice wallet's address">{d.own}</div>
+          <div className="small ink2">
+            {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> TAO · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
+          </div>
+          {restoring ? restoreBox : (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <button className="btn btn-p sm" onClick={getSol} disabled={busy || (sol !== null && sol >= cap)} title={sol !== null && sol >= cap ? `Not while the wallet holds ${cap} SOL or more` : undefined}>
+                {busy ? "Asking the faucet…" : `Get ${amount(per)} practice SOL`}
+              </button>
+              <button className="btn btn-g sm" onClick={backup}>Back up</button>
+              <button className="btn btn-g sm" onClick={() => setRestoring(true)}>Restore</button>
+              {removing
+                ? <><button className="btn btn-g sm warn" onClick={() => { removePracticeWallet(); d.ownChanged(); setRemoving(false); say({ ok: true, text: "Removed from this browser." }); }}>Yes, remove it</button>
+                  <button className="btn btn-g sm" onClick={() => setRemoving(false)}>Keep it</button></>
+                : <button className="btn btn-g sm" onClick={() => setRemoving(true)}>Remove</button>}
+            </div>
+          )}
+          {removing && <span className="small muted">Without a backup, a removed wallet and whatever it holds can't be reached again.</span>}
+          {!d.isOwn && <button className="btn btn-p" onClick={() => d.watch(null)}>Switch back to your practice wallet</button>}
+        </>
+      )}
+      {said && <div className={said.ok ? "small ink2" : "small down"} role="status">{said.text}</div>}
+    </div>
+  );
+}
+
+/** The wallet sheet: this browser's practice wallet (practice chain only), and picking a
+ *  wallet to watch - paste an address, or choose one (a simulation's users during a run,
+ *  otherwise the blessed wallets). Watching only reads; it can't do anything. */
 export function WalletPicker({ close }: { close: () => void }) {
   const d = useData();
   const list = useWalletList(true);
@@ -137,6 +245,7 @@ export function WalletPicker({ close }: { close: () => void }) {
   const [filter, setFilter] = useState("all");
   const valid = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text.trim());
   const pick = (a: string | null) => { d.watch(a); close(); };
+  const practice = !!d.practice?.practice;
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", on);
@@ -147,17 +256,19 @@ export function WalletPicker({ close }: { close: () => void }) {
   const shown = all.filter((w) => filter === "all" || w.type === filter);
   return (
     <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="sheet" role="dialog" aria-label="Watch a wallet">
+      <div className="sheet" role="dialog" aria-label="Wallet">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 500 }}>Watch a wallet</h2>
+          <h2 style={{ fontSize: 20, fontWeight: 500 }}>{practice ? "Wallet" : "Watch a wallet"}</h2>
           <button className="btn btn-g sm" onClick={close} aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
+        {practice && <PracticeWallet />}
+        {practice && <span className="sec">Watch another wallet</span>}
         <p className="small ink2">
-          The pages show this wallet's blessing, attempts, rewards and balances. Watching only reads the chain: nothing can be sent or
-          signed from here. Connecting a wallet of your own comes in the next step.
+          The pages show a watched wallet's blessing, attempts, rewards and balances. Watching only reads the chain: nothing can be sent or
+          signed for a watched wallet.{practice ? "" : " Connecting a wallet of your own comes with devnet."}
         </p>
         <form style={{ display: "flex", gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (valid) pick(text.trim()); }}>
-          <input className="txt num" placeholder="A Solana wallet address" value={text} onChange={(e) => setText(e.target.value)} aria-label="Wallet address" autoFocus />
+          <input className="txt num" placeholder="A Solana wallet address" value={text} onChange={(e) => setText(e.target.value)} aria-label="Wallet address" autoFocus={!practice} />
           <button className="btn btn-p" disabled={!valid}>Watch</button>
         </form>
         {all.length > 0 && (
@@ -174,7 +285,7 @@ export function WalletPicker({ close }: { close: () => void }) {
             <div className="wlist">
               {shown.slice(0, 300).map((w) => (
                 <button key={w.address} className={w.address === d.watched ? "wl on" : "wl"} onClick={() => pick(w.address)}>
-                  <span>{words(w.label)}{!w.blessed && <span className="muted small"> · not blessed</span>}</span>
+                  <span>{w.address === d.own ? "Your practice wallet" : words(w.label)}{!w.blessed && <span className="muted small"> · not blessed</span>}</span>
                   <span className="num ink2">{shortKey(w.address)}</span>
                 </button>
               ))}
@@ -182,7 +293,7 @@ export function WalletPicker({ close }: { close: () => void }) {
           </>
         )}
         {list.data && all.length === 0 && <p className="empty">No blessed wallets yet. Paste any address above.</p>}
-        {d.watched && <button className="btn btn-g" onClick={() => pick(null)}>Stop watching {shortKey(d.watched)}</button>}
+        {d.watched && !d.isOwn && <button className="btn btn-g" onClick={() => pick(null)}>Stop watching {shortKey(d.watched)}</button>}
       </div>
     </div>
   );

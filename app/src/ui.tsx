@@ -95,10 +95,11 @@ export function Note({ icon = "info", children, plain }: { icon?: string; childr
   return <div className={plain ? "note plain" : "note"}><Icon name={icon} size={16} /><span>{children}</span></div>;
 }
 
-/** A button for something that needs a signing wallet, which this read-only step doesn't have. */
+/** A button for an action that isn't built for a wallet yet (or, off a practice chain, that
+ *  needs a real wallet's connection). act.tsx's Gate replaces it action by action. */
 export function NeedsWallet({ children, lg = true }: { children: ReactNode; lg?: boolean }) {
   return (
-    <button className={`btn btn-d block${lg ? " lg" : ""}`} disabled title="This page is read-only for now: signing with a wallet comes in the next step.">
+    <button className={`btn btn-d block${lg ? " lg" : ""}`} disabled title="Not available yet: this action hasn't been built for a wallet.">
       <Icon name="lock" size={15} />{children}
     </button>
   );

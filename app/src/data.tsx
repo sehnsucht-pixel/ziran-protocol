@@ -1,8 +1,10 @@
-// What every page reads: the results server's views, fetched on a timer and shared.
-// Read-only - nothing here signs or sends anything.
+// What every page reads: the results server's views, fetched on a timer and shared, and
+// which wallet the pages show: this browser's practice wallet (wallet.ts), or another
+// wallet being watched. Nothing here signs or sends anything; act.tsx does that.
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { get, type Alert, type AppInfo, type Chapter, type History, type State, type WalletList, type WalletView } from "./api";
+import { get, type Alert, type AppInfo, type Chapter, type History, type PracticeInfo, type State, type WalletList, type WalletView } from "./api";
+import { practiceAddress } from "./wallet";
 
 export function usePoll<T>(path: string | null, everyMs: number): { data: T | null; error: string | null; at: number } {
   const [s, set] = useState<{ data: T | null; error: string | null; at: number }>({ data: null, error: null, at: 0 });
@@ -42,11 +44,26 @@ export interface Data {
   app: AppInfo | null;
   chapters: Chapter[] | null;
   alerts: Alert[];
-  /** The wallet being watched (read-only), or null. */
+  /** The wallet the pages show: another wallet being watched, else this browser's practice
+   *  wallet, else null. */
   watched: string | null;
   wallet: WalletView | null;
   walletError: string | null;
+  /** Watch another wallet (read-only); null goes back to the practice wallet, if any. */
   watch: (address: string | null) => void;
+  /** This browser's practice wallet, or null. Only ever set on a practice chain. */
+  own: string | null;
+  /** The practice wallet's own view (also while another wallet is being watched). */
+  ownWallet: WalletView | null;
+  /** True when the wallet shown is the practice wallet. */
+  isOwn: boolean;
+  /** Call after the practice wallet was made, restored or removed. */
+  ownChanged: () => void;
+  /** What the server says about the chain; null until read. */
+  practice: PracticeInfo | null;
+  /** The wallet sheet (top right), which any page can open. */
+  sheet: boolean;
+  openSheet: (open: boolean) => void;
   now: number;
   /** "live", "stale" (no fresh reading for 15 s) or "down" (never reached the server). */
   link: "connecting" | "live" | "stale" | "down";
@@ -63,10 +80,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const app = usePoll<AppInfo>("/api/app", 10000);
   const chapters = usePoll<Chapter[]>("/api/chapters", 10000);
   const alerts = usePoll<Alert[]>("/api/alerts", 10000);
-  const [watched, setWatched] = useState<string | null>(() => {
+  const practice = usePoll<PracticeInfo>("/api/practice", 30000);
+  const [watching, setWatching] = useState<string | null>(() => {
     try { return localStorage.getItem(KEY); } catch { return null; }
   });
+  const [stored, setStored] = useState<string | null>(practiceAddress);
+  const [sheet, openSheet] = useState(false);
+  // The practice wallet counts only on a practice chain (OOOOOOOOO): anywhere else a key
+  // left in this browser is ignored.
+  const own = practice.data?.practice ? stored : null;
+  const watched = watching && watching !== own ? watching : own;
   const wallet = usePoll<WalletView>(watched ? `/api/wallet?address=${encodeURIComponent(watched)}` : null, 3000);
+  const other = usePoll<WalletView>(own && watched !== own ? `/api/wallet?address=${encodeURIComponent(own)}` : null, 3000);
   const now = useChainNow(st.data);
   const stale = st.at > 0 && Date.now() - st.at > 15000;
   const value = useMemo<Data>(() => ({
@@ -74,10 +99,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     watched, wallet: wallet.data && wallet.data.address === watched ? wallet.data : null, walletError: wallet.error,
     watch: (address) => {
       try { if (address) localStorage.setItem(KEY, address); else localStorage.removeItem(KEY); } catch { /* private mode */ }
-      setWatched(address);
+      setWatching(address);
     },
+    own, isOwn: !!own && watched === own,
+    ownWallet: !own ? null : watched === own ? (wallet.data && wallet.data.address === own ? wallet.data : null) : other.data && other.data.address === own ? other.data : null,
+    ownChanged: () => setStored(practiceAddress()),
+    practice: practice.data, sheet, openSheet,
     now, link: st.data ? (stale || st.error ? "stale" : "live") : st.error ? "down" : "connecting", error: st.error, lastAt: st.at,
-  }), [st.data, st.error, st.at, hist.data, app.data, chapters.data, alerts.data, watched, wallet.data, wallet.error, now, stale]);
+  }), [st.data, st.error, st.at, hist.data, app.data, chapters.data, alerts.data, watched, wallet.data, wallet.error, now, stale, own, other.data, practice.data, sheet]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

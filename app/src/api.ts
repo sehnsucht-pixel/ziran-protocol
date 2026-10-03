@@ -321,3 +321,31 @@ export interface WalletList {
   source: "simulation" | "chain";
   wallets: { address: string; label: string; type: string; blessed: boolean }[];
 }
+
+// ---- the practice wallet's way to the chain (daemons/src/relay.ts; step 6b-ii-a)
+
+export interface PracticeInfo {
+  /** True only on a practice chain: the practice wallet and its two routes exist only then. */
+  practice: boolean;
+  /** The actions the server passes on so far ("bless", ...). */
+  actions: string[];
+  programs: { mining: string; treasury: string; amm: string };
+  blockhash: string | null;
+  faucet: { lamports: string; capLamports: string };
+}
+
+export interface Sent {
+  ok: true;
+  action: string;
+  wallet: string;
+  signature: string;
+  slot: number;
+}
+
+/** A POST to one of the practice wallet's two routes. Throws the server's own words. */
+export async function post<T>(path: string, body: object): Promise<T> {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+  const answer = await r.json().catch(() => null);
+  if (!r.ok) throw new Error(answer?.error ?? `HTTP ${r.status}`);
+  return answer as T;
+}

@@ -38,6 +38,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as http from "http";
+import { appModule } from "../src/appcode";
 import * as os from "os";
 import * as path from "path";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
@@ -535,7 +536,85 @@ async function main() {
         }
         if (!Array.isArray(al) || al.length !== 0) failures.push(`results view: expected no alerts, got ${JSON.stringify(al).slice(0, 200)}`);
         const post = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/state`, { method: "POST" });
-        if (post.status !== 405) failures.push(`results view accepted a POST (HTTP ${post.status}) - it must be read-only`);
+        if (post.status !== 405) failures.push(`results view accepted a POST (HTTP ${post.status}) - its views must only read`);
+
+        // The practice wallet's way to the chain (6b-ii-a): a brand-new wallet gets practice
+        // SOL and blesses itself with the transaction the app builds, sent through the
+        // results server - and everything else sent the same way is refused.
+        {
+          const base = `http://127.0.0.1:${DASHBOARD_PORT}`;
+          const send = (route: string, body: any, headers: Record<string, string> = {}) =>
+            fetch(base + route, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+          const expect = async (what: string, r: Response, status: number, says?: RegExp) => {
+            const text = await r.text();
+            if (r.status !== status || (says && !says.test(text))) failures.push(`practice wallet: ${what}: HTTP ${r.status} ${text.slice(0, 160)} (expected ${status}${says ? ` saying ${says}` : ""})`);
+          };
+          const { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, transactionOf } = appModule("tx"); // the browser's own code
+          const b64 = (tx: Transaction) => tx.serialize().toString("base64");
+          const kp = Keypair.generate();
+          const me = new PublicKey(kp.publicKey.toBase58());
+          const address = me.toBase58();
+          let info = await api("/api/practice");
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+
+          // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
+          await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
+          await expect("practice SOL for a bad address", await send("/api/practice-sol", { address: "nope" }), 400);
+          await expect("practice SOL", await send("/api/practice-sol", { address }), 200);
+          const funded = await conn.getBalance(me, "confirmed");
+          if (funded !== LAMPORTS_PER_SOL) failures.push(`practice wallet: holds ${funded} lamports after one press, expected exactly 1 SOL`);
+          await expect("a second press straight away", await send("/api/practice-sol", { address }), 429);
+
+          // Refused: wrong method, not JSON, too large, and a correctly signed transaction
+          // that isn't a listed action (a plain transfer).
+          await expect("GET /api/send", await fetch(`${base}/api/send`), 405);
+          await expect("a send that isn't JSON", await fetch(`${base}/api/send`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "x" }), 415);
+          await expect("an oversized send", await send("/api/send", { tx: "A".repeat(5000) }), 413);
+          const transfer = new Transaction({ feePayer: kp.publicKey, recentBlockhash: info.blockhash }).add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: payer.publicKey, lamports: 1000 }));
+          transfer.sign(kp);
+          await expect("a signed transfer", await send("/api/send", { tx: b64(transfer) }), 400, /can't do yet/);
+          await expect("a send from another website", await send("/api/send", { tx: b64(transfer) }, { Origin: "http://somewhere-else.example" }), 403);
+          if ((await conn.getBalance(me, "confirmed")) !== funded) failures.push("practice wallet: a refused transaction changed the wallet's balance");
+
+          // The blessing: wait for an open window with a slot and time left, then send it.
+          let open: any = null;
+          for (let i = 0; i < 150 && !open; i++) {
+            const now = await api("/api/state");
+            const c = now.current;
+            if (c && c.status === "open" && c.blessingsUsed < c.blessingSlots && c.closesAt - now.now >= 12) open = c;
+            else await sleep(1000);
+          }
+          if (!open) failures.push("practice wallet: no open window with a blessing slot came within 150 seconds");
+          else {
+            info = await api("/api/practice");
+            const bless = transactionOf(blessInstruction(info.programs, me, open.index), me, info.blockhash);
+            const changed = Buffer.from(bless.serialize({ requireAllSignatures: false, verifySignatures: false }));
+            await expect("an unsigned blessing", await send("/api/send", { tx: changed.toString("base64") }), 400, /isn't signed/);
+            bless.sign(kp);
+            const tampered = Buffer.from(bless.serialize());
+            tampered[tampered.length - 1] ^= 1;
+            await expect("a blessing changed after signing", await send("/api/send", { tx: tampered.toString("base64") }), 400, /signature doesn't match/);
+            const sent = await send("/api/send", { tx: b64(bless) });
+            const answer: any = await sent.json().catch(() => null);
+            if (sent.status !== 200 || !answer?.signature) failures.push(`practice wallet: the blessing wasn't passed on: HTTP ${sent.status} ${JSON.stringify(answer).slice(0, 200)}`);
+            else {
+              const rec: any = await p.mining.account.blessingRecord.fetchNullable(a.blessing(kp.publicKey));
+              if (!rec || !rec.wallet.equals(kp.publicKey) || rec.blessedInWindow.toNumber() !== open.index) failures.push(`practice wallet: the chain's blessing record is ${JSON.stringify(rec)}`);
+              // The cost is exactly what the confirmation step states before signing.
+              const stated = Number((await api("/api/app")).constants.blessingLamports) + BLESSING_RECORD_DEPOSIT + TOKEN_ACCOUNT_DEPOSIT + SIGNATURE_FEE;
+              const spent = funded - (await conn.getBalance(me, "confirmed"));
+              if (spent !== stated) failures.push(`practice wallet: the blessing cost ${spent} lamports, the page states ${stated}`);
+              const view = await api(`/api/wallet?address=${address}`);
+              if (!view.blessing || view.blessing.blessedInWindow !== open.index) failures.push(`practice wallet: the app doesn't show it blessed (${JSON.stringify(view.blessing)})`);
+              await sleep(1200);
+              info = await api("/api/practice");
+              const again = transactionOf(blessInstruction(info.programs, me, open.index), me, info.blockhash);
+              again.sign(kp);
+              await expect("a second blessing of the same wallet", await send("/api/send", { tx: b64(again) }), 400, /already (blessed|sent)/);
+              log(`practice wallet: ${address.slice(0, 6)} got 1 practice SOL and was blessed in window ${open.index} through the results server (cost ${spent} lamports, as stated); 11 kinds of request refused`);
+            }
+          }
+        }
         log(`results view matches the chain: supply, minted, ${st.keepers.length} keepers, windows 0-${WINDOWS - 1}, ${hist.snapshots.length} snapshots`);
         return true;
       } catch (e: any) {

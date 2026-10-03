@@ -14,7 +14,7 @@ It all runs under a `tao` system account that can't log in. The services: `tao-l
 (the practice chain), `tao-keeper@keeper-1` … `@keeper-7`, `tao-indexer@indexer-1`,
 `tao-dashboard` (the results view), grouped under `tao.target`. The practice chain and
 the indexer listen only on the tower itself (127.0.0.1). The results view is the one
-thing on your home network: a read-only page on port 8780.
+thing on your home network: the app's page on port 8780.
 
 ## The results view
 
@@ -29,7 +29,15 @@ reading the same live numbers. The results view is the last entry in the menu (t
 **Watch a wallet** (top right) fills the "your wallet" parts of the pages with any wallet's
 numbers; during a simulation it lists the simulated users by type.
 
-It can't change anything: no keys, and it only answers read requests. If the page
+**Your practice wallet** (the same button, since step 6b-ii-a): create one, press **Get 1 practice SOL**,
+then **Mining → Blessing → Receive your blessing**. Its key stays in that browser; **Back up**
+saves it as a file, and **Restore** on another device gives both the same wallet. It is
+labeled "Practice" everywhere and exists only on a practice chain.
+
+The server holds no keys. Its views only read. Two routes do more, on a practice chain
+only: one passes on a transaction your browser already signed (only the actions built so
+far, for the wallet that signed), the other asks the practice chain's faucet for practice
+SOL (1 a press, none for a wallet holding 5 or more). If the page
 doesn't load from the laptop but `check-tower.sh` says the view is answering, the
 tower's firewall is blocking it; `check-tower.sh` prints the one command that opens
 port 8780 to the home network only.

@@ -1,0 +1,175 @@
+// The practice wallet's way to the chain (step 6b-ii-a, decisions PPPPPPPPP, RRRRRRRRR,
+// SSSSSSSSS): what the results server will pass on, and what it refuses.
+//
+// The practice chain listens only on the tower itself. A browser on the home network
+// reaches it through the results server, which
+//   - passes on a transaction the browser already signed (POST /api/send), and
+//   - asks the practice chain's own faucet for practice SOL (POST /api/practice-sol).
+// The server holds no keys: it can't sign anything, so it can't move anyone's funds. It
+// only decides whether to pass on what it is given, and it passes on very little:
+// one of the actions listed in ACTIONS, signed by exactly one wallet, for that wallet.
+// The list grows as each action of the app is built (RRRRRRRRR).
+//
+// Both routes exist only on a practice chain: on devnet, testnet or mainnet they answer
+// "not here" (a real wallet talks to the chain itself there).
+//
+// Everything in this file is plain arithmetic and decoding - no chain, no network - so
+// tests/relay.ts can check every refusal without one.
+
+import { ComputeBudgetProgram, PublicKey, Transaction, VersionedMessage } from "@solana/web3.js";
+
+/** The public clusters' first-block hashes. A chain with any other one is a practice chain. */
+export const PUBLIC_CLUSTERS: Record<string, string> = {
+  "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d": "mainnet",
+  EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG: "devnet",
+  "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY": "testnet",
+};
+
+/** Closed unless we know: no hash read yet counts as "not a practice chain". */
+export const isPracticeChain = (genesisHash: string | null): boolean => !!genesisHash && !(genesisHash in PUBLIC_CLUSTERS);
+
+/** A Solana transaction's largest size on the wire. */
+export const MAX_TX_BYTES = 1232;
+/** The largest request body either route reads (a full transaction in base64, with room). */
+export const MAX_BODY_BYTES = 4096;
+
+/** Practice SOL (SSSSSSSSS): 1 SOL a press, refused while the wallet holds 5 or more. */
+export const FAUCET_LAMPORTS = 1_000_000_000;
+export const FAUCET_CAP_LAMPORTS = 5_000_000_000;
+
+/** One action the route passes on: a program's instruction, named for people. */
+export interface Action {
+  name: string;
+  program: PublicKey;
+  /** The instruction's 8-byte discriminator, from the program's interface file. */
+  discriminator: Buffer;
+  /** Where in the instruction's accounts the acting wallet sits (it must be the signer). */
+  walletIndex: number;
+}
+
+/** The actions built so far, from the programs' interface files (daemons/idl). */
+export function actionsFrom(idls: { mining: any }): Action[] {
+  const ix = (idl: any, name: string) => {
+    const found = idl.instructions.find((i: any) => i.name === name);
+    if (!found) throw new Error(`the interface file has no instruction "${name}"`);
+    return { program: new PublicKey(idl.address), discriminator: Buffer.from(found.discriminator), walletIndex: found.accounts.findIndex((a: any) => a.signer) };
+  };
+  return [{ name: "bless", ...ix(idls.mining, "bless_wallet") }];
+}
+
+export type Checked =
+  | { ok: true; wallet: string; action: string; signature: Buffer }
+  | { ok: false; why: string };
+
+const no = (why: string): Checked => ({ ok: false, why });
+
+/**
+ * Whether the route passes this transaction on. It must be:
+ *  - a whole, ordinary transaction no larger than the chain accepts;
+ *  - signed by exactly one wallet, with a signature that checks out (so nobody can
+ *    send in another wallet's name, and no second party is involved);
+ *  - exactly one action from the list, acting for that same wallet; the only other
+ *    instructions allowed are the fee and computing-allowance settings.
+ */
+export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
+  if (raw.length === 0) return no("nothing was sent");
+  if (raw.length > MAX_TX_BYTES) return no("that is larger than a transaction can be");
+  let tx: Transaction;
+  try {
+    // The message starts after the signatures: one count byte, then 64 bytes each.
+    const count = raw[0];
+    if (count !== 1) return no(count === 0 ? "the transaction isn't signed" : "only transactions signed by one wallet are passed on");
+    const version = VersionedMessage.deserializeMessageVersion(raw.subarray(1 + 64));
+    if (version !== "legacy") return no("only ordinary (legacy) transactions are passed on");
+    tx = Transaction.from(raw);
+  } catch {
+    return no("that isn't a transaction");
+  }
+  const payer = tx.feePayer;
+  if (!payer || tx.signatures.length !== 1 || !tx.signatures[0].signature) return no("the transaction isn't signed");
+  if (!tx.signatures[0].publicKey.equals(payer)) return no("the transaction isn't signed by the wallet that pays for it");
+  let good = false;
+  try {
+    good = tx.verifySignatures(true);
+  } catch {
+    good = false;
+  }
+  if (!good) return no("the signature doesn't match the transaction");
+  // Re-encoding must give back the same bytes: nothing may ride along after the transaction.
+  if (!tx.serialize({ requireAllSignatures: true, verifySignatures: false }).equals(raw)) return no("that isn't a transaction");
+
+  let found: Action | null = null;
+  for (const ix of tx.instructions) {
+    if (ix.programId.equals(ComputeBudgetProgram.programId)) continue;
+    const action = actions.find((a) => a.program.equals(ix.programId) && ix.data.length >= 8 && ix.data.subarray(0, 8).equals(a.discriminator));
+    if (!action) return no("it does something this page can't do yet - only the actions built so far are passed on");
+    if (found) return no("one action at a time");
+    const wallet = ix.keys[action.walletIndex];
+    if (!wallet || !wallet.isSigner || !wallet.pubkey.equals(payer)) return no("the action isn't for the wallet that signed it");
+    found = action;
+  }
+  if (!found) return no("the transaction does nothing");
+  return { ok: true, wallet: payer.toBase58(), action: found.name, signature: Buffer.from(tx.signatures[0].signature) };
+}
+
+/** Practice SOL: how much to give a wallet holding `balance`, or why not. */
+export function faucetDecision(balance: number): { give: number } | { why: string } {
+  if (balance >= FAUCET_CAP_LAMPORTS) return { why: `this wallet already holds ${FAUCET_CAP_LAMPORTS / 1e9} SOL or more - spend some first` };
+  return { give: FAUCET_LAMPORTS };
+}
+
+/**
+ * A page from somewhere else must not be able to use these routes through someone's
+ * browser. Browsers say where a request came from (the Origin header); it has to be this
+ * same server. A request with no Origin isn't from a web page (a script on the home
+ * network): the checks above still apply to it.
+ */
+export function sameOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true;
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/** How often one wallet (or one sender) may use a route: a gap between uses and a count a minute. */
+export class Limiter {
+  private readonly seen = new Map<string, number[]>();
+  private readonly perMinute: number;
+  private readonly gapMs: number;
+  constructor(perMinute: number, gapMs: number) {
+    this.perMinute = perMinute;
+    this.gapMs = gapMs;
+  }
+
+  /** True if `key` may go now (and counts it). */
+  allow(key: string, nowMs: number): boolean {
+    const recent = (this.seen.get(key) ?? []).filter((t) => nowMs - t < 60_000);
+    const ok = recent.length < this.perMinute && (recent.length === 0 || nowMs - recent[recent.length - 1] >= this.gapMs);
+    if (ok) recent.push(nowMs);
+    this.seen.set(key, recent);
+    // Forget quiet keys, so the table can't grow without limit.
+    if (this.seen.size > 5000) for (const [k, v] of this.seen) if (v.every((t) => nowMs - t >= 60_000)) this.seen.delete(k);
+    return ok;
+  }
+}
+
+/** A program's refusal, in plain words. `code` is what daemons/src/chain.ts errorCode() gives. */
+export function plainRefusal(code: string): string {
+  const known: Record<string, string> = {
+    WindowNotOpen: "No window is open right now. Blessings open with the next window.",
+    BlessingSlotsFull: "This window's blessing slots are all taken. Blessings open again with the next window.",
+    BlessingEnded: "Blessing ended with Genesis: the blessed wallets are fixed now.",
+    BlessedWalletCapReached: "Every blessing there will ever be has been given.",
+    ProtocolPaused: "The protocol is paused.",
+    WoundDown: "The protocol has been wound down.",
+    "already in use": "This wallet is already blessed.",
+    "insufficient funds": "The wallet doesn't hold enough SOL for this.",
+    "insufficient lamports": "The wallet doesn't hold enough SOL for this.",
+    "Blockhash not found": "That took too long to arrive. Please try again.",
+  };
+  if (code.includes("already been processed")) return "That transaction was already sent, and it went through.";
+  return known[code] ?? `The chain refused it: ${code}`;
+}

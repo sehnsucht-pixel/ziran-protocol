@@ -3,7 +3,10 @@
 // blessed wallet's ordinary transactions are its attempts, so there is no "mine" button.
 
 import { useEffect, useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { Confirm, Gate, signAndSend } from "../act";
 import { useData } from "../data";
+import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, transactionOf } from "../tx";
 import { currentChapter, taoPerParticipant, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName } from "../format";
 import { winChance } from "../math";
@@ -144,8 +147,47 @@ function Overview() {
   );
 }
 
+/** Receiving a blessing with the practice wallet: the gate, then the confirmation step. */
+function BlessButton({ gift }: { gift: number }) {
+  const { s, app, own, ownWallet } = useData();
+  const [asking, ask] = useState(false);
+  const w = s!.current;
+  const open = !!w && w.status === "open";
+  const giftLamports = BigInt(app?.constants.blessingLamports ?? "100000000");
+  // The wallet's TAO account is opened with the blessing unless it already has one.
+  const deposits = BLESSING_RECORD_DEPOSIT + TOKEN_ACCOUNT_DEPOSIT;
+  const needs = giftLamports + BigInt(deposits + SIGNATURE_FEE);
+  const closed = s!.protocol.paused ? "The protocol is paused" : s!.protocol.woundDown ? "The protocol has been wound down"
+    : s!.protocol.phase !== "genesis" ? (s!.protocol.phase === "eternalJourney" ? "Blessing ended with Genesis" : "Blessings open when Genesis begins")
+    : !open ? "Blessings open with the next window" : w!.blessingsUsed >= w!.blessingSlots ? "This window's blessing slots are all taken" : null;
+  return (
+    <>
+      <Gate what="receive your blessing" needs={closed ? undefined : needs}>
+        {closed
+          ? <button className="btn btn-d block lg" disabled><Icon name="clock" size={15} />{closed}</button>
+          : <button className="btn btn-p block lg" onClick={() => ask(true)}><Icon name="gift" size={16} />Receive your blessing</button>}
+      </Gate>
+      {asking && own && w && (
+        <Confirm title="Receive your blessing" close={() => ask(false)}
+          leaves={[
+            ["Blessing gift (becomes the protocol's liquidity)", `${amount(gift)} SOL`],
+            ["Solana's deposits for your blessing record and TAO account", `${amount(deposits / 1e9)} SOL`],
+            ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+          ]}
+          arrives={[
+            ["A blessed wallet, for good", `slot ${w.blessingsUsed + 1} of ${w.blessingSlots} in window ${w.index}`],
+            ["Maturation starts at", app ? pct(Number(app.constants.maturation.start) / Number(app.constants.maturation.one), 0) : "50%"],
+          ]}
+          note={<>You hold {ownWallet ? amount(units(ownWallet.sol, 9)) : "—"} SOL. The gift isn't refundable. From then on, every transaction this wallet makes while a window is open is a mining attempt.</>}
+          done="Your wallet is blessed."
+          run={() => signAndSend((info) => transactionOf(blessInstruction(info.programs, new PublicKey(own), w.index), new PublicKey(own), info.blockhash))} />
+      )}
+    </>
+  );
+}
+
 function Blessing() {
-  const { s, wallet, watched, app, now } = useData();
+  const { s, wallet, watched, isOwn, app, now } = useData();
   const w = s!.current;
   const b = wallet?.blessing;
   const gift = app ? units(app.constants.blessingLamports, 9) : 0.1;
@@ -157,7 +199,7 @@ function Blessing() {
         <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
           <span className="chipc" style={{ width: 56, height: 56, borderRadius: 16 }}><Icon name="gift" size={26} /></span>
           <h2 style={{ fontSize: 26, fontWeight: 500 }}>Receive your blessing</h2>
-          <p className="ink2">{watched && wallet ? `The wallet you're watching (${shortKey(watched)}) isn't blessed.` : "Begin your journey on the path"}</p>
+          <p className="ink2">{watched && wallet && !isOwn ? `The wallet you're watching (${shortKey(watched)}) isn't blessed.` : "Begin your journey on the path"}</p>
         </div>
         <div className="g3">
           <div className="feat"><span className="chipc"><Icon name="gift" /></span><div><h3>A one-time gift</h3><p>{amount(gift)} SOL blesses your wallet for good. All of it becomes the protocol's own liquidity.</p></div></div>
@@ -169,7 +211,7 @@ function Blessing() {
             <div className="small muted">One per wallet · non-refundable · {slotsLeft === null ? "blessings open with the next window" : `${slotsLeft} of ${w!.blessingSlots} slots left this window`}</div></div>
           <div className="num" style={{ fontSize: 24 }}>{amount(gift)} SOL</div>
         </div>
-        <NeedsWallet>Connect a wallet to receive your blessing</NeedsWallet>
+        <BlessButton gift={gift} />
       </section>
     );
   }

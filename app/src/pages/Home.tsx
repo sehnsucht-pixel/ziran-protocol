@@ -141,11 +141,11 @@ export default function Home() {
 
 /** The watched wallet's place in the current window. */
 function YourWindow() {
-  const { s, wallet, watched, app, walletError } = useData();
+  const { s, wallet, watched, isOwn, app, walletError } = useData();
   const odds = app?.constants.oddsDenominator ?? 16;
-  const head = <div className="ch"><h2>{watched ? "This wallet's window" : "Your window"}</h2><a className="small" href="#/mining">Open mining →</a></div>;
+  const head = <div className="ch"><h2>{watched && !isOwn ? "This wallet's window" : "Your window"}</h2><a className="small" href="#/mining">Open mining →</a></div>;
   if (!watched) {
-    return <section className="card">{head}<p className="empty">Watch a wallet (top right) to see its attempts, odds and maturation here.</p></section>;
+    return <section className="card">{head}<p className="empty">Choose a wallet (top right) to see its attempts, odds and maturation here.</p></section>;
   }
   if (!wallet) return <section className="card">{head}<p className="empty">{walletError ? `Can't read that wallet: ${walletError}` : "Reading the wallet…"}</p></section>;
   const b = wallet.blessing;

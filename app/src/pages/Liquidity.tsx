@@ -10,7 +10,7 @@ import { Icon, Loading, NeedsWallet, Row, Stat, Tabs, TokenDot } from "../ui";
 import type { Pool } from "../api";
 
 export default function Liquidity() {
-  const { s, wallet, watched } = useData();
+  const { s, wallet, watched, isOwn } = useData();
   const [which, setWhich] = useState<"TAO/SOL" | "TAO/USDC">("TAO/SOL");
   const [mode, setMode] = useState<"add" | "rem">("add");
   const [text, setText] = useState("1000");
@@ -103,7 +103,7 @@ export default function Liquidity() {
         </section>
       </div>
       <section className="card">
-        <div className="ch"><h2>{watched ? "This wallet's liquidity positions" : "Your liquidity positions"}</h2>
+        <div className="ch"><h2>{watched && !isOwn ? "This wallet's liquidity positions" : "Your liquidity positions"}</h2>
           {wallet && wallet.lp.length > 0 && <span className="small muted">{wallet.lp.length} position{wallet.lp.length === 1 ? "" : "s"} · {usd(total)}</span>}</div>
         {!watched ? <p className="empty">Watch a wallet (top right) to see its positions.</p>
           : !wallet ? <p className="empty">Reading the wallet…</p>

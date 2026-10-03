@@ -1,8 +1,11 @@
 // The results view's server (step 6a, decisions IIIIIII-MMMMMMM).
 //
-// Read-only: it holds no keys (its "wallet" is a throwaway that never signs), answers
-// only GET requests, and only reads - the chain, the keepers' watcher status files,
-// and the alert log in $TAO_HOME. It serves the page (app/dist) and three JSON views:
+// It holds no keys (its "wallet" is a throwaway that never signs) and its views only
+// read - the chain, the keepers' watcher status files, and the alert log in $TAO_HOME.
+// Since step 6b-ii-a it is no longer read-only: on a practice chain it also passes on
+// transactions a browser has already signed, and asks the practice chain's faucet for
+// practice SOL (two POST routes, at the end of this list; relay.ts has the rules).
+// It serves the page (app/dist) and three JSON views:
 //   GET /api/state    - everything as of now: protocol, current window, supply,
 //                       pools, treasury, keepers, indexers, proposals, watchers
 //   GET /api/history  - every settled window (one row each) and snapshots over time,
@@ -13,16 +16,31 @@
 // and the app's views (step 6b-i, appviews.ts): /api/chapters, /api/app, /api/wallet and
 // /api/wallets - the same kind of read, for the app's pages.
 //
+// The practice wallet's way to the chain (step 6b-ii-a; PPPPPPPPP, RRRRRRRRR, SSSSSSSSS):
+//   GET  /api/practice      - whether this is a practice chain, and what the browser needs
+//                             to build a transaction (program addresses, a recent blockhash)
+//   POST /api/send          - passes on one signed transaction, if it is one of the actions
+//                             built so far, signed by one wallet, for that wallet
+//   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
+//                             holding less than 5
+// Every other path refuses anything but GET, and both POST routes answer "not here" on
+// devnet, testnet or mainnet.
+//
 //   daemons/src/dashboard.ts [--port 8780] [--host 0.0.0.0]
 // As a service: tao-dashboard.service. Listens on the home network (IIIIIII); the page
-// shows nothing secret, and nothing it serves can change anything.
+// shows nothing secret. What can change something is the two POST routes above, and only
+// with a transaction its wallet signed, or with the practice chain's own play money.
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
+import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
+import {
+  Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionsFrom, checkTransaction, faucetDecision,
+  isPracticeChain, plainRefusal, sameOrigin,
+} from "./relay";
 import { PYTH_SOL_USD } from "./cranks";
 import { Store } from "./store";
 import { AppViews, chaptersView } from "./appviews";
@@ -136,6 +154,15 @@ export class Dashboard {
   private lastSnapshotAt = 0;
   private names = new Map<string, string>();
   readonly views: AppViews;
+  // The practice wallet's routes (relay.ts).
+  private readonly actions: Action[];
+  private genesisHash: string | null = null;
+  /** A wallet: 20 transactions a minute, one a second. Everyone together: 300 a minute. */
+  private readonly sendLimit = new Limiter(20, 1000);
+  private readonly allSends = new Limiter(300, 0);
+  /** Practice SOL: one press every 5 seconds a wallet, 60 a minute for everyone. */
+  private readonly faucetLimit = new Limiter(6, 5000);
+  private readonly allFaucet = new Limiter(60, 0);
 
   constructor(private readonly port: number, private readonly host: string) {
     const { conn, programs } = connect(Keypair.generate()); // never signs anything
@@ -159,6 +186,99 @@ export class Dashboard {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
+    this.actions = actionsFrom({ mining: JSON.parse(fs.readFileSync(path.join(IDL_DIR, "tao_mining.json"), "utf8")) });
+  }
+
+  /** Whether the chain is a practice chain: read once (a chain's first block never changes).
+   *  Until it has been read the answer is no, so the POST routes stay shut. */
+  private async practice(): Promise<boolean> {
+    if (!this.genesisHash) {
+      try {
+        this.genesisHash = await this.conn.getGenesisHash();
+        this.log(isPracticeChain(this.genesisHash) ? "this is a practice chain: the practice wallet's routes are open" : "this is a public chain: the practice wallet's routes are shut");
+      } catch {
+        return false;
+      }
+    }
+    return isPracticeChain(this.genesisHash);
+  }
+
+  /** What the browser needs to build a transaction itself. */
+  private async practiceView() {
+    const practice = await this.practice();
+    return {
+      practice,
+      actions: practice ? this.actions.map((x) => x.name) : [],
+      programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58() },
+      blockhash: practice ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
+      faucet: { lamports: String(FAUCET_LAMPORTS), capLamports: String(FAUCET_CAP_LAMPORTS) },
+    };
+  }
+
+  /** Passes one signed transaction on to the chain and waits for it to land.
+   *  Returns the HTTP status and the answer. */
+  private async relay(body: any): Promise<[number, object]> {
+    if (!(await this.practice())) return [403, { error: "This route exists only on a practice chain." }];
+    if (typeof body?.tx !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(body.tx)) return [400, { error: "Nothing to send." }];
+    const raw = Buffer.from(body.tx, "base64");
+    const c = checkTransaction(raw, this.actions);
+    if (!c.ok) return [400, { error: `Not passed on: ${c.why}.` }];
+    if (!this.allSends.allow("all", Date.now()) || !this.sendLimit.allow(c.wallet, Date.now())) return [429, { error: "Too many at once. Wait a moment and try again." }];
+    let signature: string;
+    try {
+      // The chain tries the transaction first (a simulation) and refuses it here, at no
+      // cost to the wallet, if a program would refuse it.
+      signature = await this.conn.sendRawTransaction(raw, { preflightCommitment: "confirmed", maxRetries: 3 });
+    } catch (e: any) {
+      const code = errorCode(e);
+      this.log(`${c.action} from ${short(c.wallet)} refused by the chain: ${code}`);
+      return [400, { error: plainRefusal(code), code }];
+    }
+    // Up to 40 seconds for it to land.
+    for (let i = 0; i < 80; i++) {
+      const st = (await this.conn.getSignatureStatuses([signature])).value[0];
+      if (st?.err) {
+        this.log(`${c.action} from ${short(c.wallet)} failed on the chain: ${JSON.stringify(st.err)}`);
+        return [400, { error: "The chain took the transaction but it failed. Its fee was paid; nothing else changed.", signature }];
+      }
+      if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
+        this.log(`${c.action} from ${short(c.wallet)} passed on: ${signature}`);
+        this.cached = null;
+        return [200, { ok: true, action: c.action, wallet: c.wallet, signature, slot: st.slot }];
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    return [504, { error: "Sent, but the chain hasn't confirmed it yet. Check the wallet in a moment before trying again.", signature }];
+  }
+
+  /** Practice SOL from the practice chain's own faucet. The server gives nothing of its own. */
+  private async practiceSol(body: any): Promise<[number, object]> {
+    if (!(await this.practice())) return [403, { error: "This route exists only on a practice chain." }];
+    let wallet: PublicKey;
+    try {
+      if (typeof body?.address !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(body.address)) throw new Error("no");
+      wallet = new PublicKey(body.address);
+    } catch {
+      return [400, { error: "That isn't a Solana address." }];
+    }
+    const d = faucetDecision(await this.conn.getBalance(wallet, "confirmed"));
+    if ("why" in d) return [400, { error: `No practice SOL: ${d.why}.` }];
+    if (!this.allFaucet.allow("all", Date.now()) || !this.faucetLimit.allow(wallet.toBase58(), Date.now())) return [429, { error: "Too many at once. Wait a moment and try again." }];
+    try {
+      const signature = await this.conn.requestAirdrop(wallet, d.give);
+      for (let i = 0; i < 60; i++) {
+        const st = (await this.conn.getSignatureStatuses([signature])).value[0];
+        if (st && !st.err && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
+          this.log(`practice SOL: ${d.give / 1e9} SOL to ${short(wallet)}`);
+          return [200, { ok: true, lamports: String(d.give), signature }];
+        }
+        if (st?.err) break;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      return [502, { error: "The practice chain's faucet didn't deliver. Try again." }];
+    } catch (e: any) {
+      return [502, { error: `The practice chain's faucet isn't answering: ${errorCode(e)}` }];
+    }
   }
 
   log(msg: string) {
@@ -469,9 +589,36 @@ export class Dashboard {
         res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
         res.end(body);
       };
-      if (req.method !== "GET" && req.method !== "HEAD") return send(405, JSON.stringify({ error: "read-only" }));
       const url = new URL(req.url ?? "/", "http://x");
+      // The two routes that take a POST (the practice wallet's; relay.ts). Nothing else does.
+      const post = url.pathname === "/api/send" ? (b: any) => this.relay(b) : url.pathname === "/api/practice-sol" ? (b: any) => this.practiceSol(b) : null;
+      if (post) {
+        if (req.method !== "POST") return send(405, JSON.stringify({ error: "this route takes a POST" }));
+        if (!sameOrigin(req.headers.origin, req.headers.host)) return send(403, JSON.stringify({ error: "not from this page" }));
+        if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return send(415, JSON.stringify({ error: "send JSON" }));
+        const chunks: Buffer[] = [];
+        let size = 0;
+        for await (const chunk of req) {
+          size += (chunk as Buffer).length;
+          if (size > MAX_BODY_BYTES) return send(413, JSON.stringify({ error: "too large" }));
+          chunks.push(chunk as Buffer);
+        }
+        let body: any;
+        try {
+          body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        } catch {
+          return send(400, JSON.stringify({ error: "send JSON" }));
+        }
+        try {
+          const [code, answer] = await post(body);
+          return send(code, JSON.stringify(answer));
+        } catch (e: any) {
+          return send(502, JSON.stringify({ error: `can't reach the chain right now: ${errorCode(e)}` }));
+        }
+      }
+      if (req.method !== "GET" && req.method !== "HEAD") return send(405, JSON.stringify({ error: "read-only" }));
       try {
+        if (url.pathname === "/api/practice") return send(200, JSON.stringify(await this.practiceView()));
         if (url.pathname === "/api/state") return send(200, await this.stateJson());
         if (url.pathname === "/api/history") return send(200, JSON.stringify(this.history()));
         if (url.pathname === "/api/alerts") return send(200, JSON.stringify(this.alerts()));
@@ -496,7 +643,7 @@ export class Dashboard {
       }
     });
     this.server.listen(this.port, this.host);
-    this.log(`serving the results view on http://${this.host}:${this.port} (read-only)`);
+    this.log(`serving the app on http://${this.host}:${this.port} (its views only read; the practice wallet's two routes open on a practice chain only)`);
   }
 
   async run() {
