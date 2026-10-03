@@ -6,11 +6,11 @@ import { useEffect, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { Confirm, Gate, signAndSend } from "../act";
 import { useData } from "../data";
-import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, transactionOf } from "../tx";
+import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, accelerateInstruction, blessInstruction, transactionOf } from "../tx";
 import { currentChapter, taoPerParticipant, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName } from "../format";
 import { winChance } from "../math";
-import { BarRow, Icon, Loading, NeedsWallet, Note, Ring, Row, Stat, Tabs } from "../ui";
+import { BarRow, Icon, Loading, Note, Ring, Row, Stat, Tabs } from "../ui";
 
 type Tab = "overview" | "blessing" | "stats" | "monitor";
 const TABS: [Tab, string][] = [["overview", "This window"], ["blessing", "Blessing"], ["stats", "Statistics"], ["monitor", "Monitor"]];
@@ -199,17 +199,35 @@ function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
 /** The Blessing tab. The confirmation sheet lives here, above both of the tab's faces, so it
  *  survives the change from "Receive your blessing" to "Blessing active". */
 function Blessing() {
-  const { app } = useData();
+  const { app, own } = useData();
   const [asking, ask] = useState(false);
+  // An acceleration's figures, fixed when its sheet opens (the cost doubles the moment it lands).
+  const [boost, setBoost] = useState<null | Boost>(null);
   return (
     <>
       {asking && <BlessConfirm gift={app ? units(app.constants.blessingLamports, 9) : 0.1} close={() => ask(false)} />}
-      <BlessingBody onAsk={() => ask(true)} />
+      {boost && own && (
+        <Confirm title="Accelerate maturation" close={() => setBoost(null)}
+          leaves={[
+            [`Acceleration ${boost.number} of ${boost.max} (becomes the protocol's liquidity)`, `${amount(Number(boost.cost) / 1e9)} SOL`],
+            ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+          ]}
+          arrives={[
+            ["Maturation, at once", `${pct(boost.from)} → ${pct(Math.min(1, boost.from + boost.bonus))}`],
+            ["The next acceleration", boost.number >= boost.max ? "none: this is the last one" : Math.min(1, boost.from + boost.bonus) >= 1 ? "none: the wallet is then fully matured" : `${amount((Number(boost.cost) * 2) / 1e9)} SOL, after a ${span(boost.cooldownSecs)} cooldown`],
+          ]}
+          note={<>Each acceleration costs twice the one before. It isn't refundable. Maturation also rises by itself with time; this only brings it forward.</>}
+          done="Accelerated."
+          run={() => signAndSend((info) => transactionOf(accelerateInstruction(info.programs, new PublicKey(own)), new PublicKey(own), info.blockhash))} />
+      )}
+      <BlessingBody onAsk={() => ask(true)} onBoost={setBoost} />
     </>
   );
 }
 
-function BlessingBody({ onAsk }: { onAsk: () => void }) {
+interface Boost { cost: bigint; number: number; max: number; from: number; bonus: number; cooldownSecs: number }
+
+function BlessingBody({ onAsk, onBoost }: { onAsk: () => void; onBoost: (b: Boost) => void }) {
   const { s, wallet, watched, isOwn, app, now } = useData();
   const w = s!.current;
   const b = wallet?.blessing;
@@ -271,7 +289,18 @@ function BlessingBody({ onAsk }: { onAsk: () => void }) {
         {next.costLamports && !next.available && next.at !== undefined && (
           <div className="timer"><span className="small muted">Next acceleration available in</span><span className="num" style={{ fontSize: 22 }}>{span(next.at - now)}</span></div>
         )}
-        <NeedsWallet>{next.why === "all used" ? "All accelerations used" : next.why === "fully matured" ? "Already fully matured" : next.available ? "Connect a wallet to accelerate" : "On cooldown"}</NeedsWallet>
+        {!next.costLamports || !next.available
+          ? <button className="btn btn-d block lg" disabled><Icon name="clock" size={15} />{next.why === "all used" ? "All accelerations used" : next.why === "fully matured" ? "Already fully matured" : "On cooldown"}</button>
+          : s!.protocol.paused || s!.protocol.woundDown || s!.protocol.phase !== "genesis"
+          ? <button className="btn btn-d block lg" disabled><Icon name="clock" size={15} />{s!.protocol.paused ? "The protocol is paused" : s!.protocol.woundDown ? "The protocol has been wound down" : "Acceleration ended with Genesis"}</button>
+          : (
+            <Gate what="accelerate" needs={BigInt(next.costLamports) + BigInt(SIGNATURE_FEE)}>
+              <button className="btn btn-p block lg" onClick={() => onBoost({
+                cost: BigInt(next.costLamports!), number: b.accelerations + 1, max: m?.max ?? 8, from: b.maturation,
+                bonus: m ? Number(m.bonus) / Number(m.one) : 0.05, cooldownSecs: m?.cooldownSecs ?? 0,
+              })}><Icon name="bolt" size={16} />Accelerate for {amount(units(next.costLamports, 9))} SOL</button>
+            </Gate>
+          )}
       </section>
     </div>
   );

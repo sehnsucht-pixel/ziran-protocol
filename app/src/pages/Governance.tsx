@@ -1,15 +1,45 @@
 // Governance: what blessed wallets can change, and the proposals on the chain.
 
 import { useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { Confirm, Gate, signAndSend } from "../act";
+import type { State } from "../api";
 import { useData } from "../data";
 import { GOV_PARAMS } from "../derive";
-import { sol, span, words } from "../format";
+import { amount, sol, span, words } from "../format";
+import { SIGNATURE_FEE, VOTE_RECEIPT_DEPOSIT, castVoteInstruction, transactionOf } from "../tx";
 import { Icon, Loading, NeedsWallet, Note, Row, Tabs } from "../ui";
 
 type Filter = "all" | "voting" | "passed" | "rejected";
 
+/** Under a proposal still being voted on: how this wallet voted, why it can't, or the two buttons. */
+function VoteRow({ p, onAsk }: { p: State["proposals"][number]; onAsk: (support: boolean, weight: number) => void }) {
+  const { wallet, isOwn, practice } = useData();
+  const mine = wallet?.votes?.[String(p.id)];
+  const who = isOwn ? "You" : "This wallet";
+  if (mine) return <div className="note plain"><Icon name="check" size={16} /><span><b>{who} voted {mine.support ? "for" : "against"}</b>, with a weight of {mine.weight}. A vote is final.</span></div>;
+  if (!practice?.practice || !practice.actions.includes("vote")) return <NeedsWallet lg={false}>Connect a wallet to vote</NeedsWallet>;
+  const b = wallet?.blessing;
+  if (isOwn && wallet && !b) return <p className="small muted">Only blessed wallets vote. Receive your blessing on the Mining page; it counts for proposals made after it.</p>;
+  if (isOwn && b && p.createdSlot !== undefined && b.blessedAtSlot !== undefined && b.blessedAtSlot >= p.createdSlot) {
+    return <p className="small muted">Your wallet was blessed after this proposal opened, so it can't vote on this one.</p>;
+  }
+  // A wind-down vote is one wallet, one vote; the rest are weighted by time on the path.
+  const weight = p.param === "6" ? 1 : b?.voteWeight ?? 0;
+  return (
+    <Gate what="vote" needs={BigInt(VOTE_RECEIPT_DEPOSIT + SIGNATURE_FEE)}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <button className="btn btn-p" onClick={() => onAsk(true, weight)}>Vote for</button>
+        <button className="btn btn-g" onClick={() => onAsk(false, weight)}>Vote against</button>
+        <span className="small muted">Your vote weighs {weight}. One vote per proposal, and it's final.</span>
+      </div>
+    </Gate>
+  );
+}
+
 export default function Governance() {
-  const { s, app, wallet, now } = useData();
+  const { s, app, wallet, now, own } = useData();
+  const [asking, ask] = useState<null | { id: number; title: string; support: boolean; weight: number }>(null);
   const [tab, setTab] = useState<"o" | "p">("o");
   const [filter, setFilter] = useState<Filter>("all");
   if (!s) return <Loading />;
@@ -67,6 +97,20 @@ export default function Governance() {
             <Tabs value={filter} onChange={setFilter} items={[["all", "All"], ["voting", "Active"], ["passed", "Passed"], ["rejected", "Rejected"]]} />
             <button className="btn btn-d" disabled title="Needs a connected wallet"><Icon name="plus" size={16} />Create proposal</button>
           </div>
+          {asking && own && (
+            <Confirm title={`Vote ${asking.support ? "for" : "against"}`} close={() => ask(null)}
+              leaves={[
+                ["Solana's deposit for your vote receipt (returned after voting ends)", `${amount(VOTE_RECEIPT_DEPOSIT / 1e9)} SOL`],
+                ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+              ]}
+              arrives={[
+                ["Your vote on", asking.title],
+                [asking.support ? "Counted for" : "Counted against", `weight ${asking.weight}`],
+              ]}
+              note={<>A vote is final: it can't be changed or withdrawn. Voting costs nothing but the fee; the deposit comes back when the keepers close the receipt after voting ends.</>}
+              done={`Voted ${asking.support ? "for" : "against"}.`}
+              run={() => signAndSend((info) => transactionOf(castVoteInstruction(info.programs, new PublicKey(own), asking.id, asking.support), new PublicKey(own), info.blockhash))} />
+          )}
           {shown.length === 0 && <p className="empty">{s.proposals.length === 0 ? "No proposals have been made." : "None in this group."}</p>}
           {shown.map((p) => {
             const meta = GOV_PARAMS[p.param] ?? { name: words(p.param), fmt: (v: string) => v };
@@ -89,9 +133,7 @@ export default function Governance() {
                   <div className="bar" style={{ background: f + a > 0 ? "#3A2A2A" : "#161E26" }}><div style={{ width: `${share * 100}%` }} /></div>
                 </div>
                 <div className="small muted">{(f + a).toLocaleString()} weighted vote{f + a === 1 ? "" : "s"} from {p.voters.toLocaleString()} wallet{p.voters === 1 ? "" : "s"} · quorum {p.voters >= quorum ? "met" : `${p.voters} / ${quorum} wallets`}</div>
-                {p.status === "voting" && p.votingEndsAt > now && <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <button className="btn btn-d" disabled title="Needs a connected wallet">Vote for</button><button className="btn btn-d" disabled title="Needs a connected wallet">Vote against</button>
-                  <span className="small muted" style={{ alignSelf: "center" }}>Voting needs a connected wallet.</span></div>}
+                {p.status === "voting" && p.votingEndsAt > now && <VoteRow p={p} onAsk={(support, weight) => ask({ id: p.id, title: `#${p.id} · ${meta.name} → ${meta.fmt(p.value)}`, support, weight })} />}
               </section>
             );
           })}

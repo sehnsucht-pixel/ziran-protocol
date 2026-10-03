@@ -24,9 +24,11 @@ const { backupText, createPracticeWallet, keyFromText, keyToText, practiceAddres
 
 const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
 const mining = idl("tao_mining");
-const programs = { mining: mining.address as string, treasury: idl("tao_treasury").address as string, amm: idl("tao_amm").address as string };
+const programs = { mining: mining.address as string, treasury: idl("tao_treasury").address as string, amm: idl("tao_amm").address as string, governance: idl("tao_governance").address as string };
 const amm = idl("tao_amm");
-const actions = actionsFrom({ mining, amm });
+const governance = idl("tao_governance");
+const actions = actionsFrom({ mining, amm, governance });
+const { ACCELERATE, CAST_VOTE, VOTE_RECEIPT_DEPOSIT, accelerateInstruction, castVoteInstruction } = appModule("tx");
 const BLOCKHASH = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"; // any 32 bytes; nothing is sent
 
 /** A blessing transaction as the app builds it, signed by `kp`. */
@@ -66,7 +68,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const kp = Keypair.generate();
     const c = checkTransaction(raw(blessing(kp)), actions);
     assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "bless"]);
-    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity"]);
+    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote"]);
     // The fee and computing-allowance settings may come along.
     const withBudget = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH })
       .add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), blessInstruction(programs, new PublicKey(kp.publicKey.toBase58()), 3));
@@ -114,10 +116,10 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.equal(why(signed(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5 }))), notYet);
     // A blessing with a transfer riding along.
     assert.equal(why(signed(blessInstruction(programs, me, 3), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5 }))), notYet);
-    // Another instruction of the same program (acceleration isn't built yet).
-    const accelerate = blessInstruction(programs, me, 3);
-    accelerate.data = Buffer.from(mining.instructions.find((i: any) => i.name === "accelerate").discriminator);
-    assert.equal(why(signed(accelerate)), notYet);
+    // Another instruction of the same program (a keeper's, not a wallet's).
+    const other = blessInstruction(programs, me, 3);
+    other.data = Buffer.from(mining.instructions.find((i: any) => i.name === "open_window").discriminator);
+    assert.equal(why(signed(other)), notYet);
     // The right instruction sent to another program.
     const elsewhere = blessInstruction({ ...programs, mining: programs.amm }, me, 3);
     assert.equal(why(signed(elsewhere)), notYet);
@@ -274,6 +276,47 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.equal(why(sign(other)), "the action isn't for the wallet that signed it");
   });
 
+  it("acceleration and voting: built as the interface files describe them, passed on alone, for the signing wallet", async () => {
+    const kp = Keypair.generate();
+    const me = new PublicKey(kp.publicKey.toBase58());
+    const { programs: p } = connect(Keypair.generate());
+    const a = pdas(p);
+    const g = p.governance;
+    const gpda = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, g.programId)[0];
+    const id64 = Buffer.alloc(8); id64.writeBigUInt64LE(BigInt(42));
+    const same = (got: any, want: any, what: string) => {
+      assert.equal(got.programId.toBase58(), want.programId.toBase58(), what);
+      assert.deepEqual([...got.data], [...want.data], what);
+      assert.deepEqual(got.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), want.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), what);
+    };
+    assert.deepEqual(ACCELERATE, mining.instructions.find((i: any) => i.name === "accelerate").discriminator);
+    assert.deepEqual(CAST_VOTE, governance.instructions.find((i: any) => i.name === "cast_vote").discriminator);
+    same(accelerateInstruction(programs, me), await p.mining.methods.accelerate().accounts({
+      wallet: kp.publicKey, config: a.config, blessingRecord: a.blessing(kp.publicKey), pendingSol: a.pendingSol, systemProgram: SystemProgram.programId,
+    }).instruction(), "accelerate");
+    for (const support of [true, false]) {
+      same(castVoteInstruction(programs, me, 42, support), await g.methods.castVote(new anchor.BN(42), support).accounts({
+        voter: kp.publicKey, blessingRecord: a.blessing(kp.publicKey), proposal: gpda(Buffer.from("proposal"), id64),
+        voteRecord: gpda(Buffer.from("vote"), id64, kp.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
+      }).instruction(), `vote ${support}`);
+    }
+    assert.equal(VOTE_RECEIPT_DEPOSIT, 1_350_240); // 66 bytes + 128, at 6,960 lamports a byte
+    const sign = (...ixs: any[]) => { const tx = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH }).add(...ixs); tx.sign(kp); return raw(tx); };
+    let c = checkTransaction(sign(accelerateInstruction(programs, me)), actions);
+    assert.deepEqual(c.ok && c.action, "accelerate");
+    c = checkTransaction(sign(castVoteInstruction(programs, me, 42, true)), actions);
+    assert.deepEqual(c.ok && c.action, "vote");
+    // Neither brings helper steps, and neither goes with another action.
+    const notYet = "it does something this page can't do yet - only the actions built so far are passed on";
+    assert.equal(why(sign(castVoteInstruction(programs, me, 42, true), openTokenAccount(me, new PublicKey(NATIVE_MINT.toBase58())))), notYet);
+    assert.equal(why(sign(accelerateInstruction(programs, me), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5 }))), notYet);
+    assert.equal(why(sign(castVoteInstruction(programs, me, 42, true), castVoteInstruction(programs, me, 43, true))), "one action at a time");
+    // A vote in another wallet's name.
+    const forOther = castVoteInstruction(programs, new PublicKey(Keypair.generate().publicKey.toBase58()), 42, true);
+    forOther.keys[0].isSigner = false;
+    assert.equal(why(sign(forOther)), "the action isn't for the wallet that signed it");
+  });
+
   it("opens only on a practice chain, and only to its own page", () => {
     for (const hash of Object.keys(PUBLIC_CLUSTERS)) assert.isFalse(isPracticeChain(hash), PUBLIC_CLUSTERS[hash]);
     assert.isFalse(isPracticeChain(null), "not known yet counts as not a practice chain");
@@ -300,7 +343,8 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.isFalse(l.allow("a", 3000), "three a minute");
     assert.isTrue(l.allow("a", 60_001), "the first has aged out");
     assert.include(plainRefusal("BlessingSlotsFull"), "slots are all taken");
-    assert.include(plainRefusal("already in use"), "already blessed");
+    assert.include(plainRefusal("already in use"), "votes once");
+    assert.include(plainRefusal("AccelerationCooldown"), "cooldown");
     assert.include(plainRefusal("SlippageExceeded"), "Nothing was done");
     assert.include(plainRefusal("SomethingNew"), "SomethingNew");
   });

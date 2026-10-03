@@ -139,6 +139,8 @@ export interface State {
     votingEndsAt: number;
     executableAt: number;
     proposer: string;
+    /** Only wallets blessed before this slot may vote on it. */
+    createdSlot?: number;
   }[];
 }
 
@@ -289,9 +291,12 @@ export interface WalletView {
   hasUsdcAccount?: boolean;
   /** Whether the wallet has an account for each pool's LP units yet, by pool name. */
   lpAccounts?: Record<string, boolean>;
+  /** How the wallet voted on proposals still being voted on, by proposal number. */
+  votes?: Record<string, { support: boolean; weight: number }>;
   lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; tao: string; quote: string }[];
   blessing: null | {
     blessedAt: number;
+    blessedAtSlot?: number;
     blessedInWindow: number;
     accelerations: number;
     lastAccelerationAt: number;
@@ -334,7 +339,7 @@ export interface PracticeInfo {
   practice: boolean;
   /** The actions the server passes on so far ("bless", ...). */
   actions: string[];
-  programs: { mining: string; treasury: string; amm: string };
+  programs: { mining: string; treasury: string; amm: string; governance: string };
   /** The (stand-in) USDC token's address, or null before the treasury exists. */
   usdcMint: string | null;
   blockhash: string | null;

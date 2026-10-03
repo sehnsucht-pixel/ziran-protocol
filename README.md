@@ -164,7 +164,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **6b-ii-b done: the practice wallet swaps.** On the Swap page it buys and sells TAO against SOL or USDC, with a slippage choice (0.5%, 1%, 3%) and the same confirmation step, which warns in red when a swap moves the price by 5% or more. Against SOL the swap wraps what it spends and unwraps what it gets inside one transaction, so the wallet only ever holds SOL. A blessed wallet's swaps are mining attempts.
 
-**6b-ii-c done: the practice wallet provides liquidity.** On the Liquidity page it adds to either pool (type TAO or the other token; the page fills in the rest) and withdraws 25%, 50%, 75% or everything, with the same slippage choice and confirmation step. Acceleration is next, then voting and staking.
+**6b-ii-c done: the practice wallet provides liquidity.** On the Liquidity page it adds to either pool (type TAO or the other token; the page fills in the rest) and withdraws 25%, 50%, 75% or everything, with the same slippage choice and confirmation step.
+
+**6b-ii-d done: the practice wallet accelerates and votes.** On Mining → Blessing it buys an acceleration (the confirmation shows the cost, the maturation gained and the next one's doubled cost). On Governance it votes for or against a proposal, once and finally, with its weight shown; a wallet blessed after a proposal opened is told it can't vote on that one. Creating a proposal is next, then staking.
 
 **6b-i done: the app, read-only (its decisions, EEEEEEEEE–MMMMMMMMM, confirmed by the dev 2026-10-03).** The twelve pages of `design/ui/` are built in `app/` and read live from the results server: Home (the unveiling), Swap, Liquidity, Mining, Personal Stats, Community Stats, Chapters, Treasury, Asset Backing, Keepers, Governance and How To, with the results view as a thirteenth page. "Watch a wallet" (any address, or one of a simulation's users) fills the "your wallet" parts. Nothing signs a transaction yet: blessing, swapping, liquidity, voting and staking are shown switched off until the wallet side (6b-ii) is decided and built. The results server keeps each wallet's history and checks every settled window's books against the window's own totals.
 
@@ -173,4 +175,4 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
-**113 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**114 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

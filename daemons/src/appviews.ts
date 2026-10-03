@@ -491,13 +491,24 @@ export class AppViews {
       // SOL given to the protocol: the blessing gift and each acceleration (the cost doubles).
       const given = big(g?.blessingCostLamports ?? 100_000_000) + BigInt(rules.baseCostLamports) * ((BigInt(1) << BigInt(acc)) - BigInt(1));
       blessing = {
-        blessedAt, blessedInWindow: n(b.blessedInWindow), accelerations: acc, lastAccelerationAt: lastAcc, lastMinedAt: n(b.lastMinedAt),
+        blessedAt, blessedAtSlot: n(b.blessedAtSlot), blessedInWindow: n(b.blessedInWindow), accelerations: acc, lastAccelerationAt: lastAcc, lastMinedAt: n(b.lastMinedAt),
         maturation: Number(mat) / Number(m.one), fullyMaturedAt: fullAt,
         nextAcceleration: acc >= rules.max ? { available: false, why: "all used" } : full ? { available: false, why: "fully matured" }
           : { available: acc === 0 || now >= lastAcc + rules.cooldownSecs, at: acc === 0 ? now : lastAcc + rules.cooldownSecs,
               costLamports: (BigInt(rules.baseCostLamports) << BigInt(acc)).toString() },
         solGiven: given.toString(), voteWeight: voteWeight(gov, blessedAt, n(b.lastMinedAt), now),
       };
+    }
+
+    // How the wallet voted on each proposal still being voted on (its vote receipt exists
+    // until the keepers close it after voting ends).
+    const votes: Record<string, { support: boolean; weight: number }> = {};
+    const open = ((state.proposals ?? []) as any[]).filter((x) => x.status === "voting");
+    if (open.length) {
+      const id64 = (i: number) => { const buf = Buffer.alloc(8); buf.writeBigUInt64LE(BigInt(i)); return buf; };
+      const receipts = open.map((x) => PublicKey.findProgramAddressSync([Buffer.from("vote"), id64(x.id), key.toBuffer()], this.p.governance.programId)[0]);
+      const found: any[] = await this.p.governance.account.voteRecord.fetchMultiple(receipts);
+      found.forEach((r, i) => { if (r) votes[String(open[i].id)] = { support: !!r.support, weight: n(r.weight) }; });
     }
 
     // This window (or the last one opened, until it's paid out): the wallet's record and
@@ -558,7 +569,7 @@ export class AppViews {
     const body = {
       address: id, sol: sol.toString(), wrappedSol: wsol.toString(), tao: tao.toString(), usdc: usdc.toString(),
       // Whether the wallet has an account for each token yet (opening one costs a refundable deposit).
-      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, blessing, current,
+      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, votes, blessing, current,
       totals: { windows: t.windows ?? 0, attempts: t.attempts ?? 0, hashWinWindows: t.wins ?? 0, lotteryWins: t.lotteries ?? 0,
         gross: gross.toString(), matured: matured.toString(), rank, miners: byWallet.size },
       recent: recent.map((r: any) => ({ window: r.window, chapter: r.chapter, character: r.character, closedAt: r.closed_at, attempts: r.attempts,

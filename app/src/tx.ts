@@ -26,6 +26,7 @@ export interface Programs {
   mining: string;
   treasury: string;
   amm: string;
+  governance: string;
 }
 
 const seed = (text: string) => new TextEncoder().encode(text);
@@ -280,4 +281,50 @@ export function removeLiquidityTransaction(programs: Programs, wallet: PublicKey
   tx.add(removeLiquidityInstruction(programs, wallet, quoteMint, lp, minTao, minQuote));
   if (!usdcMint) tx.add(unwrap(wallet, tokenAccountOf(wallet, NATIVE_MINT)));
   return tx;
+}
+
+// ---- acceleration and voting (step 6b-ii-d)
+
+/** tao-mining's `accelerate` and tao-governance's `cast_vote`, as named in their interface files. */
+export const ACCELERATE = [254, 9, 77, 75, 136, 200, 160, 61];
+export const CAST_VOTE = [20, 212, 15, 189, 69, 180, 69, 151];
+
+/** Solana's deposit for a vote receipt (66 bytes). It stops a second vote while voting is
+ *  open, and returns to the voter when the receipt is closed after voting ends. */
+export const VOTE_RECEIPT_DEPOSIT = (66 + 128) * RENT_PER_BYTE;
+
+/** Acceleration: the wallet pays the next acceleration's cost and gains maturation at once. */
+export function accelerateInstruction(programs: Programs, wallet: PublicKey): TransactionInstruction {
+  const mining = new PublicKey(programs.mining);
+  return new TransactionInstruction({
+    programId: mining,
+    keys: [
+      { pubkey: wallet, isSigner: true, isWritable: true },
+      { pubkey: at(mining, seed("config")), isSigner: false, isWritable: true },
+      { pubkey: at(mining, seed("blessing"), wallet.toBytes()), isSigner: false, isWritable: true },
+      { pubkey: at(new PublicKey(programs.treasury), seed("pending_sol")), isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(ACCELERATE),
+  });
+}
+
+/** A vote on a proposal: for (`support`) or against. One per wallet per proposal, final. */
+export function castVoteInstruction(programs: Programs, wallet: PublicKey, proposalId: number, support: boolean): TransactionInstruction {
+  const governance = new PublicKey(programs.governance);
+  const data = new Uint8Array(8 + 8 + 1);
+  data.set(CAST_VOTE, 0);
+  data.set(u64(proposalId), 8);
+  data[16] = support ? 1 : 0;
+  return new TransactionInstruction({
+    programId: governance,
+    keys: [
+      { pubkey: wallet, isSigner: true, isWritable: true },
+      { pubkey: at(new PublicKey(programs.mining), seed("blessing"), wallet.toBytes()), isSigner: false, isWritable: false },
+      { pubkey: at(governance, seed("proposal"), u64(proposalId)), isSigner: false, isWritable: true },
+      { pubkey: at(governance, seed("vote"), u64(proposalId), wallet.toBytes()), isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(data),
+  });
 }

@@ -9,7 +9,8 @@
 // only decides whether to pass on what it is given, and it passes on very little:
 // one of the actions built so far, signed by exactly one wallet, for that wallet.
 // The list grows as each action of the app is built (RRRRRRRRR): blessing (6b-ii-a),
-// swapping (6b-ii-b), adding and removing liquidity (6b-ii-c). A pool action may bring a
+// swapping (6b-ii-b), adding and removing liquidity (6b-ii-c), acceleration and voting
+// (6b-ii-d). A pool action may bring a
 // fixed set of helper steps with it, each only for the signing wallet's own accounts
 // (VVVVVVVVV, ZZZZZZZZZ; see helperProblem).
 //
@@ -57,7 +58,7 @@ export interface Action {
 }
 
 /** The actions built so far, from the programs' interface files (daemons/idl). */
-export function actionsFrom(idls: { mining: any; amm: any }): Action[] {
+export function actionsFrom(idls: { mining: any; amm: any; governance: any }): Action[] {
   const ix = (idl: any, name: string) => {
     const found = idl.instructions.find((i: any) => i.name === name);
     if (!found) throw new Error(`the interface file has no instruction "${name}"`);
@@ -68,6 +69,8 @@ export function actionsFrom(idls: { mining: any; amm: any }): Action[] {
     { name: "swap", ...ix(idls.amm, "swap"), helpers: true },
     { name: "add liquidity", ...ix(idls.amm, "add_liquidity"), helpers: true },
     { name: "remove liquidity", ...ix(idls.amm, "remove_liquidity"), helpers: true },
+    { name: "accelerate", ...ix(idls.mining, "accelerate"), helpers: false },
+    { name: "vote", ...ix(idls.governance, "cast_vote"), helpers: false },
   ];
 }
 
@@ -226,13 +229,19 @@ export function plainRefusal(code: string): string {
     BlessedWalletCapReached: "Every blessing there will ever be has been given.",
     ProtocolPaused: "The protocol is paused.",
     WoundDown: "The protocol has been wound down.",
-    "already in use": "This wallet is already blessed.",
+    "already in use": "That was already done: a wallet is blessed once, and votes once on a proposal.",
     "insufficient funds": "The wallet doesn't hold enough for this.",
     "insufficient lamports": "The wallet doesn't hold enough SOL for this.",
     SlippageExceeded: "The pool moved by more than the slippage you allowed. Nothing was done.",
     PoolNotOpen: "That pool isn't open yet.",
     DepositTooSmall: "That amount is too small, or more than the pool can give.",
     Paused: "The protocol is paused.",
+    AccelerationCooldown: "The cooldown between accelerations hasn't passed yet.",
+    MaxAccelerationsReached: "This wallet has used all its accelerations.",
+    AlreadyFullyMatured: "This wallet is already fully matured.",
+    AccelerationEnded: "Acceleration ended with Genesis.",
+    VotingClosed: "Voting on this proposal has closed.",
+    BlessedAfterProposal: "Only wallets blessed before the proposal opened may vote on it.",
     "Blockhash not found": "That took too long to arrive. Please try again.",
   };
   if (code.includes("already been processed")) return "That transaction was already sent, and it went through.";

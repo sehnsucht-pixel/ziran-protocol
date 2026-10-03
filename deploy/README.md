@@ -32,13 +32,14 @@ numbers; during a simulation it lists the simulated users by type.
 **Your practice wallet** (the same button, since step 6b-ii-a): create one, press **Get 1 practice SOL**,
 then **Mining → Blessing → Receive your blessing**. On **Swap** it buys and sells TAO (since
 step 6b-ii-b), and on **Liquidity** it adds to a pool and withdraws (6b-ii-c); once blessed,
-each of these is also a mining attempt. Its key stays in that browser; **Back up**
+each of these is also a mining attempt. A blessed wallet can also **accelerate** (Mining →
+Blessing) and **vote** on proposals made after its blessing (Governance), since 6b-ii-d. Its key stays in that browser; **Back up**
 saves it as a file, and **Restore** on another device gives both the same wallet. It is
 labeled "Practice" everywhere and exists only on a practice chain.
 
 The server holds no keys. Its views only read. Two routes do more, on a practice chain
 only: one passes on a transaction your browser already signed (only the actions built so
-far - blessing, swapping, liquidity - for the wallet that signed), the other asks the practice chain's faucet for practice
+far - blessing, swapping, liquidity, acceleration, voting - for the wallet that signed), the other asks the practice chain's faucet for practice
 SOL (1 a press, none for a wallet holding 5 or more). If the page
 doesn't load from the laptop but `check-tower.sh` says the view is answering, the
 tower's firewall is blocking it; `check-tower.sh` prints the one command that opens

@@ -438,12 +438,19 @@ async function main() {
         return r.json() as Promise<any>;
       };
       try {
-        const st = await api("/api/state");
+        // The view and the chain are read a moment apart, and windows keep settling (each mints
+        // its reward): if one settled in between, read both again rather than call it a difference.
+        let st: any, chainSupply = BigInt(0), cfgNow: any;
+        for (let tries = 0; ; tries++) {
+          st = await api("/api/state");
+          chainSupply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
+          cfgNow = await p.mining.account.protocolConfig.fetch(a.config);
+          if ((BigInt(st.supply.supply) === chainSupply && BigInt(st.supply.minted) === BigInt(cfgNow.taoMinted.toString())) || tries >= 3) break;
+          await sleep(1500);
+        }
         const hist = await api("/api/history");
         const al = await api("/api/alerts");
-        const chainSupply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
         if (BigInt(st.supply.supply) !== chainSupply) failures.push(`results view: supply ${st.supply.supply}, chain ${chainSupply}`);
-        const cfgNow: any = await p.mining.account.protocolConfig.fetch(a.config);
         if (BigInt(st.supply.minted) !== BigInt(cfgNow.taoMinted.toString())) failures.push("results view: TAO minted differs from the chain");
         if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
         if (st.keepers.length !== 7 || st.keepers.some((k: any, i: number) => k.name !== `keeper-${i + 1}` || !k.watcher?.ok))
@@ -555,7 +562,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
@@ -610,7 +617,39 @@ async function main() {
               info = await api("/api/practice");
               const again = transactionOf(blessInstruction(info.programs, me, open.index), me, info.blockhash);
               again.sign(kp);
-              await expect("a second blessing of the same wallet", await send("/api/send", { tx: b64(again) }), 400, /already (blessed|sent)/);
+              await expect("a second blessing of the same wallet", await send("/api/send", { tx: b64(again) }), 400, /already (done|sent)/);
+
+              // Acceleration (6b-ii-d), straight after the blessing: on test timing a wallet is
+              // fully matured 30 seconds after it, and the cooldown is 4 seconds.
+              {
+                const { accelerateInstruction } = appModule("tx");
+                const accelerate = async () => {
+                  await sleep(1200);
+                  const fresh = await api("/api/practice");
+                  const tx: Transaction = transactionOf(accelerateInstruction(fresh.programs, me), me, fresh.blockhash);
+                  tx.sign(kp);
+                  return send("/api/send", { tx: b64(tx) });
+                };
+                const record = async () => (await p.mining.account.blessingRecord.fetch(a.blessing(kp.publicKey))) as any;
+                const before = await api(`/api/wallet?address=${address}`);
+                const cost1 = BigInt(before.blessing.nextAcceleration.costLamports);
+                let balance = BigInt(await conn.getBalance(me, "confirmed"));
+                await expect("the first acceleration", await accelerate(), 200);
+                let now = BigInt(await conn.getBalance(me, "confirmed"));
+                if (balance - now !== cost1 + BigInt(SIGNATURE_FEE) || cost1 !== BigInt(10_000_000)) failures.push(`practice wallet: the first acceleration cost ${balance - now} lamports, the page states ${cost1 + BigInt(SIGNATURE_FEE)}`);
+                if ((await record()).accelerations !== 1) failures.push("practice wallet: the chain doesn't show one acceleration");
+                await expect("a second acceleration inside the cooldown", await accelerate(), 400, /cooldown/);
+                await sleep(4500);
+                const mid = await api(`/api/wallet?address=${address}`);
+                const cost2 = BigInt(mid.blessing.nextAcceleration.costLamports);
+                if (mid.blessing.accelerations !== 1 || cost2 !== cost1 * BigInt(2) || !(mid.blessing.maturation > before.blessing.maturation)) failures.push(`practice wallet: after one acceleration the app shows ${JSON.stringify(mid.blessing).slice(0, 300)}`);
+                balance = BigInt(await conn.getBalance(me, "confirmed"));
+                await expect("the second acceleration, after the cooldown", await accelerate(), 200);
+                now = BigInt(await conn.getBalance(me, "confirmed"));
+                if (balance - now !== cost2 + BigInt(SIGNATURE_FEE)) failures.push(`practice wallet: the second acceleration cost ${balance - now} lamports, the page states ${cost2 + BigInt(SIGNATURE_FEE)} (twice the first)`);
+                if ((await record()).accelerations !== 2) failures.push("practice wallet: the chain doesn't show two accelerations");
+                log(`practice wallet: accelerated twice through the results server (${cost1} then ${cost2} lamports, as stated); one inside the cooldown refused`);
+              }
               log(`practice wallet: ${address.slice(0, 6)} got 1 practice SOL and was blessed in window ${open.index} through the results server (cost ${spent} lamports, as stated); 11 kinds of request refused`);
 
               // Swapping (6b-ii-b): the blessed practice wallet buys and sells in both pools with
@@ -756,6 +795,64 @@ async function main() {
                   v = await api(`/api/wallet?address=${address}`);
                   if (v.lp.length !== 0 || !v.lpAccounts?.["TAO/USDC"]) bad.push(`after withdrawing everything the app still shows ${JSON.stringify(v.lp)}`);
                   log(`practice wallet liquidity: added ${lp1} LP units to TAO/SOL (${Number(taoIn) / 1e9} TAO + ${Number(solIn) / 1e9} SOL), withdrew half then the rest; added ${lp2} to TAO/USDC and withdrew it; within the stated limits, no wrapped SOL left behind; 1 more kind of request refused`);
+                }
+
+                // Voting (6b-ii-d): another blessed wallet makes a proposal now (after the practice
+                // wallet's blessing), and the practice wallet votes on it through the results server.
+                {
+                  const { castVoteInstruction, VOTE_RECEIPT_DEPOSIT } = appModule("tx");
+                  const vote = async (who: Keypair, id: number, support: boolean) => {
+                    await sleep(1200);
+                    const fresh = await api("/api/practice");
+                    const pk = new PublicKey(who.publicKey.toBase58());
+                    const tx: Transaction = transactionOf(castVoteInstruction(fresh.programs, pk, id, support), pk, fresh.blockhash);
+                    tx.sign(who);
+                    return send("/api/send", { tx: b64(tx) });
+                  };
+                  const proposer = wallets[1];
+                  await sendAndConfirmTransaction(conn, new Transaction().add(
+                    SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: proposer.publicKey, lamports: 3 * LAMPORTS_PER_SOL })), [payer], { commitment: "confirmed" });
+                  const id = (await g.account.governanceConfig.fetch(govConfig)).nextProposalId.toNumber();
+                  const proposal = gpda(Buffer.from("proposal"), u64(id));
+                  await g.methods.createProposal(new anchor.BN(id), 0, new anchor.BN(30)).accounts({
+                    proposer: proposer.publicKey, blessingRecord: a.blessing(proposer.publicKey), miningConfig: a.config, config: govConfig,
+                    proposal, proposerState: gpda(Buffer.from("proposer"), proposer.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
+                  }).signers([proposer]).rpc();
+                  await sleep(2500);
+                  let v = await api(`/api/wallet?address=${address}`);
+                  const stated = v.blessing.voteWeight as number;
+                  const listed = (await api("/api/state")).proposals.find((x: any) => x.id === id);
+                  if (!listed || listed.status !== "voting" || !(listed.createdSlot > v.blessing.blessedAtSlot)) bad.push(`the app lists the new proposal as ${JSON.stringify(listed)}`);
+                  const solV = await sol();
+                  await expect("voting against a proposal", await vote(kp, id, false), 200);
+                  const pr: any = await g.account.proposal.fetch(proposal);
+                  const receipt: any = await g.account.voteRecord.fetchNullable(gpda(Buffer.from("vote"), u64(id), kp.publicKey.toBuffer()));
+                  if (Number(pr.votesAgainst.toString()) !== stated || Number(pr.votesFor.toString()) !== 0 || Number(pr.voters.toString()) !== 1 || stated < 1) bad.push(`after the vote the proposal has ${pr.votesFor} for, ${pr.votesAgainst} against, ${pr.voters} voters; the page stated a weight of ${stated}`);
+                  if (!receipt || receipt.support !== false || Number(receipt.weight.toString()) !== stated) bad.push(`the vote receipt is ${JSON.stringify(receipt)}`);
+                  if (solV - (await sol()) !== BigInt(VOTE_RECEIPT_DEPOSIT) + FEE) bad.push(`the vote cost ${solV - (await sol())} lamports, the page states ${BigInt(VOTE_RECEIPT_DEPOSIT) + FEE}`);
+                  await sleep(2500);
+                  v = await api(`/api/wallet?address=${address}`);
+                  if (!v.votes?.[String(id)] || v.votes[String(id)].support !== false || v.votes[String(id)].weight !== stated) bad.push(`the app shows the wallet's votes as ${JSON.stringify(v.votes)}`);
+                  await expect("a second vote on the same proposal", await vote(kp, id, true), 400, /votes once/);
+                  // A wallet blessed after the proposal opened can't vote on it.
+                  const late = Keypair.generate();
+                  const latePk = new PublicKey(late.publicKey.toBase58());
+                  await expect("practice SOL for a second wallet", await send("/api/practice-sol", { address: latePk.toBase58() }), 200);
+                  let lateBlessed = false;
+                  for (let i = 0; i < 150 && !lateBlessed; i++) {
+                    const st2 = await api("/api/state");
+                    const c = st2.current;
+                    if (c && c.status === "open" && c.blessingsUsed < c.blessingSlots && c.closesAt - st2.now >= 12) {
+                      const fresh = await api("/api/practice");
+                      const tx: Transaction = transactionOf(blessInstruction(fresh.programs, latePk, c.index), latePk, fresh.blockhash);
+                      tx.sign(late);
+                      lateBlessed = (await send("/api/send", { tx: b64(tx) })).status === 200;
+                    }
+                    if (!lateBlessed) await sleep(1000);
+                  }
+                  if (!lateBlessed) bad.push("a second practice wallet couldn't be blessed within 150 seconds");
+                  else await expect("a vote by a wallet blessed after the proposal opened", await vote(late, id, true), 400, /blessed before the proposal opened/);
+                  log(`practice wallet voting: voted against proposal ${id} with weight ${stated} (as stated; cost as stated); a second vote and a late-blessed wallet's vote refused`);
                 }
                 for (const x of bad) failures.push(`practice wallet swaps: ${x}`);
                 log(`practice wallet swaps: bought ${Number(bought) / 1e9} TAO for 0.2 SOL, sold half for ${Number(sol2 - sol1 + FEE) / 1e9} SOL, a quarter for ${Number(usdc3) / 1e6} USDC and bought back with it; costs as stated, no wrapped SOL left behind; 2 more kinds of request refused`);

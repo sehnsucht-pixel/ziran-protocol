@@ -21,7 +21,8 @@
 //                             to build a transaction (program addresses, a recent blockhash)
 //   POST /api/send          - passes on one signed transaction, if it is one of the actions
 //                             built so far (blessing, swapping, adding and removing
-//                             liquidity), signed by one wallet, for that wallet
+//                             liquidity, acceleration, voting), signed by one wallet,
+//                             for that wallet
 //   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
 // Every other path refuses anything but GET, and both POST routes answer "not here" on
@@ -159,8 +160,10 @@ export class Dashboard {
   private readonly actions: Action[];
   private genesisHash: string | null = null;
   private usdcMint: string | null = null;
-  /** A wallet: 20 transactions a minute, one a second. Everyone together: 300 a minute. */
-  private readonly sendLimit = new Limiter(20, 1000);
+  /** A wallet: 20 transactions a minute. Everyone together: 300 a minute. (Until 6b-ii-d a
+   *  wallet was also held to one a second, counted from when the last one was sent; a person
+   *  acting straight after a transaction landed - bless, then accelerate - ran into it.) */
+  private readonly sendLimit = new Limiter(20, 0);
   private readonly allSends = new Limiter(300, 0);
   /** Practice SOL: one press every 5 seconds a wallet, 60 a minute for everyone. */
   private readonly faucetLimit = new Limiter(6, 5000);
@@ -189,7 +192,7 @@ export class Dashboard {
     }
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
     const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
-    this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm") });
+    this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance") });
   }
 
   /** Whether the chain is a practice chain: read once (a chain's first block never changes).
@@ -214,7 +217,7 @@ export class Dashboard {
     return {
       practice,
       actions: practice ? this.actions.map((x) => x.name) : [],
-      programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58() },
+      programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58(), governance: this.p.governance.programId.toBase58() },
       usdcMint: this.usdcMint,
       blockhash: practice ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
       faucet: { lamports: String(FAUCET_LAMPORTS), capLamports: String(FAUCET_CAP_LAMPORTS) },
@@ -460,6 +463,7 @@ export class Dashboard {
           id: n(pr.id), param: variant(pr.param), value: s(pr.value), status: variant(pr.status),
           votesFor: s(pr.votesFor), votesAgainst: s(pr.votesAgainst), voters: n(pr.voters), eligible: n(pr.eligibleWallets),
           votingEndsAt: n(pr.votingEndsAt), executableAt: n(pr.executableAt), proposer: short(pr.proposer),
+          createdSlot: n(pr.createdSlot), // only wallets blessed before this slot may vote on it
         };
       })
       .sort((x: any, y: any) => y.id - x.id);
