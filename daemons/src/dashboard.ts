@@ -20,7 +20,8 @@
 //   GET  /api/practice      - whether this is a practice chain, and what the browser needs
 //                             to build a transaction (program addresses, a recent blockhash)
 //   POST /api/send          - passes on one signed transaction, if it is one of the actions
-//                             built so far, signed by one wallet, for that wallet
+//                             built so far (blessing, swapping), signed by one wallet, for
+//                             that wallet
 //   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
 // Every other path refuses anything but GET, and both POST routes answer "not here" on
@@ -157,6 +158,7 @@ export class Dashboard {
   // The practice wallet's routes (relay.ts).
   private readonly actions: Action[];
   private genesisHash: string | null = null;
+  private usdcMint: string | null = null;
   /** A wallet: 20 transactions a minute, one a second. Everyone together: 300 a minute. */
   private readonly sendLimit = new Limiter(20, 1000);
   private readonly allSends = new Limiter(300, 0);
@@ -186,7 +188,8 @@ export class Dashboard {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
-    this.actions = actionsFrom({ mining: JSON.parse(fs.readFileSync(path.join(IDL_DIR, "tao_mining.json"), "utf8")) });
+    const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
+    this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm") });
   }
 
   /** Whether the chain is a practice chain: read once (a chain's first block never changes).
@@ -206,10 +209,13 @@ export class Dashboard {
   /** What the browser needs to build a transaction itself. */
   private async practiceView() {
     const practice = await this.practice();
+    // The stand-in USDC's address, which the browser needs for the TAO/USDC pool (it never changes).
+    if (!this.usdcMint) this.usdcMint = ((await this.p.treasury.account.treasury.fetchNullable(this.a.treasury)) as any)?.usdcMint?.toBase58() ?? null;
     return {
       practice,
       actions: practice ? this.actions.map((x) => x.name) : [],
       programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58() },
+      usdcMint: this.usdcMint,
       blockhash: practice ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
       faucet: { lamports: String(FAUCET_LAMPORTS), capLamports: String(FAUCET_CAP_LAMPORTS) },
     };
@@ -243,7 +249,9 @@ export class Dashboard {
       }
       if (st && (st.confirmationStatus === "confirmed" || st.confirmationStatus === "finalized")) {
         this.log(`${c.action} from ${short(c.wallet)} passed on: ${signature}`);
+        // The next read shows the result at once, not a remembered view from before it.
         this.cached = null;
+        this.views.forget(c.wallet);
         return [200, { ok: true, action: c.action, wallet: c.wallet, signature, slot: st.slot }];
       }
       await new Promise((r) => setTimeout(r, 500));

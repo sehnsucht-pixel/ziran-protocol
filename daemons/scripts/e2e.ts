@@ -555,7 +555,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
@@ -612,6 +612,81 @@ async function main() {
               again.sign(kp);
               await expect("a second blessing of the same wallet", await send("/api/send", { tx: b64(again) }), 400, /already (blessed|sent)/);
               log(`practice wallet: ${address.slice(0, 6)} got 1 practice SOL and was blessed in window ${open.index} through the results server (cost ${spent} lamports, as stated); 11 kinds of request refused`);
+
+              // Swapping (6b-ii-b): the blessed practice wallet buys and sells in both pools with
+              // the transactions the app builds, quoted with the app's own arithmetic.
+              {
+                const { swapTransaction, minimumOut } = appModule("tx");
+                const { swapOut } = appModule("math");
+                const usdcMint = new PublicKey(info.usdcMint);
+                const wrapped = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: kp.publicKey });
+                const usdcAcct = anchor.utils.token.associatedAddress({ mint: usdcMint, owner: kp.publicKey });
+                const held = async (acct: PublicKey) => { const i = await conn.getAccountInfo(acct, "confirmed"); return i ? i.data.readBigUInt64LE(64) : null; };
+                const sol = async () => BigInt(await conn.getBalance(me, "confirmed"));
+                const tao = async () => (await held(a.taoAccountOf(kp.publicKey))) ?? BigInt(0);
+                const feeBps = (await p.amm.account.ammConfig.fetch(a.ammConfig)).feeBps as number;
+                /** What the app would quote right now for `amountIn` in a pool. */
+                const quote = async (mint: PublicKey, amountIn: bigint, sell: boolean): Promise<bigint> => {
+                  const po: any = await p.amm.account.pool.fetch(a.pool(mint));
+                  const [t, q] = [BigInt(po.taoReserve.toString()), BigInt(po.quoteReserve.toString())];
+                  return swapOut(amountIn, sell ? t : q, sell ? q : t, feeBps).out;
+                };
+                /** One swap through the server; returns the HTTP answer. A second pause keeps to the route's one-a-second limit. */
+                const swap = async (mint: PublicKey | null, amountIn: bigint, minOut: bigint, sell: boolean, edit?: (tx: Transaction) => void) => {
+                  await sleep(1200);
+                  const fresh = await api("/api/practice");
+                  const tx: Transaction = swapTransaction(fresh.programs, me, mint, amountIn, minOut, sell, fresh.blockhash);
+                  edit?.(tx);
+                  tx.sign(kp);
+                  return send("/api/send", { tx: b64(tx) });
+                };
+                const FEE = BigInt(SIGNATURE_FEE);
+                const bad: string[] = [];
+
+                // 1. Buy TAO with 0.2 SOL, 1% slippage.
+                const pay = BigInt(200_000_000);
+                let [sol0, tao0] = [await sol(), await tao()];
+                let min = minimumOut(await quote(NATIVE_MINT, pay, false), 100);
+                await expect("buying TAO with SOL", await swap(null, pay, min, false), 200);
+                let [sol1, tao1] = [await sol(), await tao()];
+                if (tao1 - tao0 < min || min <= BigInt(0)) bad.push(`the SOL buy gave ${tao1 - tao0} TAO units, the minimum was ${min}`);
+                if (sol0 - sol1 !== pay + FEE) bad.push(`the SOL buy cost ${sol0 - sol1} lamports, the page states ${pay + FEE}`);
+                if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the buy");
+                const bought = tao1 - tao0;
+
+                // 2. Refused by the chain when the price is worse than the minimum; nothing moves, nothing is charged.
+                await expect("a swap whose minimum can't be met", await swap(null, pay, (await quote(NATIVE_MINT, pay, false)) * BigInt(2), false), 400, /Nothing was swapped/);
+                // 3. Refused by the server: a real swap with a transfer to a stranger riding along.
+                await expect("a swap with a transfer riding along", await swap(null, pay, BigInt(1), false, (tx) => tx.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: payer.publicKey, lamports: 1000 }))), 400, /somewhere other than/);
+                if ((await sol()) !== sol1 || (await tao()) !== tao1) bad.push("a refused swap changed the wallet's balances");
+
+                // 4. Sell half of it for SOL.
+                const half = bought / BigInt(2);
+                min = minimumOut(await quote(NATIVE_MINT, half, true), 100);
+                await expect("selling TAO for SOL", await swap(null, half, min, true), 200);
+                let [sol2, tao2] = [await sol(), await tao()];
+                if (tao1 - tao2 !== half) bad.push(`the SOL sale took ${tao1 - tao2} TAO units, not ${half}`);
+                if (sol2 - sol1 + FEE < min) bad.push(`the SOL sale gave ${sol2 - sol1 + FEE} lamports, the minimum was ${min}`);
+                if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the sale");
+
+                // 5. Sell a quarter for USDC (the wallet's first USDC: its account is opened), then buy TAO back with all of it.
+                const quarter = bought / BigInt(4);
+                min = minimumOut(await quote(usdcMint, quarter, true), 100);
+                await expect("selling TAO for USDC", await swap(usdcMint, quarter, min, true), 200);
+                const [sol3, tao3, usdc3] = [await sol(), await tao(), (await held(usdcAcct)) ?? BigInt(0)];
+                if (tao2 - tao3 !== quarter || usdc3 < min || min <= BigInt(0)) bad.push(`the USDC sale took ${tao2 - tao3} TAO units and gave ${usdc3} USDC units (minimum ${min})`);
+                if (sol2 - sol3 !== BigInt(TOKEN_ACCOUNT_DEPOSIT) + FEE) bad.push(`the USDC sale cost ${sol2 - sol3} lamports, the page states ${BigInt(TOKEN_ACCOUNT_DEPOSIT) + FEE}`);
+                min = minimumOut(await quote(usdcMint, usdc3, false), 100);
+                await expect("buying TAO with USDC", await swap(usdcMint, usdc3, min, false), 200);
+                const [tao4, usdc4] = [await tao(), (await held(usdcAcct)) ?? BigInt(0)];
+                if (usdc4 !== BigInt(0) || tao4 - tao3 < min) bad.push(`the USDC buy left ${usdc4} USDC units and gave ${tao4 - tao3} TAO units (minimum ${min})`);
+
+                await sleep(2500);
+                const seen = await api(`/api/wallet?address=${address}`);
+                if (seen.wrappedSol !== "0" || seen.tao !== tao4.toString() || !seen.hasTaoAccount || !seen.hasUsdcAccount) bad.push(`the app shows ${JSON.stringify({ wrappedSol: seen.wrappedSol, tao: seen.tao, hasTao: seen.hasTaoAccount, hasUsdc: seen.hasUsdcAccount })}, the chain has ${tao4} TAO units`);
+                for (const x of bad) failures.push(`practice wallet swaps: ${x}`);
+                log(`practice wallet swaps: bought ${Number(bought) / 1e9} TAO for 0.2 SOL, sold half for ${Number(sol2 - sol1 + FEE) / 1e9} SOL, a quarter for ${Number(usdc3) / 1e6} USDC and bought back with it; costs as stated, no wrapped SOL left behind; 2 more kinds of request refused`);
+              }
             }
           }
         }

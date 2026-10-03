@@ -54,11 +54,13 @@ export function Gate({ what, needs, children }: { what: string; needs?: bigint; 
  * The confirmation step: what leaves the wallet, what arrives, what it costs - then
  * "Sign and send". Stays open to say how it went.
  */
-export function Confirm({ title, leaves, arrives, note, done, run, close }: {
+export function Confirm({ title, leaves, arrives, warn, note, done, run, close }: {
   title: string;
   /** What leaves the wallet: [what, how much]. */
   leaves: [string, string][];
   arrives: [string, string][];
+  /** Something to think twice about (YYYYYYYYY: a swap that moves the price a lot). It warns; it doesn't block. */
+  warn?: string;
   note?: ReactNode;
   /** Said when it went through. */
   done: string;
@@ -76,6 +78,7 @@ export function Confirm({ title, leaves, arrives, note, done, run, close }: {
     set({ at: "sending" });
     try {
       const sent = await run();
+      d.refresh();
       set({ at: "done", signature: sent.signature });
     } catch (e: any) {
       set({ at: "failed", text: String(e?.message ?? e) });
@@ -97,6 +100,7 @@ export function Confirm({ title, leaves, arrives, note, done, run, close }: {
         <p className="small ink2">From your practice wallet <span className="num">{shortKey(d.own ?? "")}</span>. Nothing is sent until you press Sign and send.</p>
         {list("Leaves your wallet", leaves)}
         {list("You receive", arrives)}
+        {warn && state.at !== "done" && <div className="note bad" role="alert"><Icon name="alert" size={16} /><span>{warn}</span></div>}
         {note && <p className="small muted">{note}</p>}
         {state.at === "failed" && <div className="note" role="alert"><Icon name="alert" size={16} /><span><b>Not done.</b> {state.text}</span></div>}
         {state.at === "done" && <div className="note" role="status"><Icon name="check" size={16} /><span><b>{done}</b> <span className="num muted">Transaction {shortKey(state.signature ?? "")}</span></span></div>}

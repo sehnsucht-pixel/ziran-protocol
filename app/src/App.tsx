@@ -163,6 +163,7 @@ function PracticeWallet() {
     setBusy(true); say(null);
     try {
       await post("/api/practice-sol", { address: d.own });
+      d.refresh();
       say({ ok: true, text: `${amount(per)} practice SOL is on its way.` });
     } catch (e: any) {
       say({ ok: false, text: String(e?.message ?? e) });

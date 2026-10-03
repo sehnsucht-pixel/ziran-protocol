@@ -147,46 +147,69 @@ function Overview() {
   );
 }
 
-/** Receiving a blessing with the practice wallet: the gate, then the confirmation step. */
-function BlessButton({ gift }: { gift: number }) {
-  const { s, app, own, ownWallet } = useData();
-  const [asking, ask] = useState(false);
+/** What a blessing takes in SOL besides the gift: Solana's deposits. The wallet's TAO account
+ *  is opened with the blessing unless it already has one (it does if it bought TAO first). */
+const blessingDeposits = (hasTaoAccount: boolean | undefined) => BLESSING_RECORD_DEPOSIT + (hasTaoAccount ? 0 : TOKEN_ACCOUNT_DEPOSIT);
+
+/** Receiving a blessing with the practice wallet: the gate in front of the button. */
+function BlessButton({ onAsk }: { onAsk: () => void }) {
+  const { s, app, ownWallet } = useData();
   const w = s!.current;
   const open = !!w && w.status === "open";
   const giftLamports = BigInt(app?.constants.blessingLamports ?? "100000000");
-  // The wallet's TAO account is opened with the blessing unless it already has one.
-  const deposits = BLESSING_RECORD_DEPOSIT + TOKEN_ACCOUNT_DEPOSIT;
-  const needs = giftLamports + BigInt(deposits + SIGNATURE_FEE);
+  const needs = giftLamports + BigInt(blessingDeposits(ownWallet?.hasTaoAccount) + SIGNATURE_FEE);
   const closed = s!.protocol.paused ? "The protocol is paused" : s!.protocol.woundDown ? "The protocol has been wound down"
     : s!.protocol.phase !== "genesis" ? (s!.protocol.phase === "eternalJourney" ? "Blessing ended with Genesis" : "Blessings open when Genesis begins")
     : !open ? "Blessings open with the next window" : w!.blessingsUsed >= w!.blessingSlots ? "This window's blessing slots are all taken" : null;
   return (
-    <>
-      <Gate what="receive your blessing" needs={closed ? undefined : needs}>
-        {closed
-          ? <button className="btn btn-d block lg" disabled><Icon name="clock" size={15} />{closed}</button>
-          : <button className="btn btn-p block lg" onClick={() => ask(true)}><Icon name="gift" size={16} />Receive your blessing</button>}
-      </Gate>
-      {asking && own && w && (
-        <Confirm title="Receive your blessing" close={() => ask(false)}
+    <Gate what="receive your blessing" needs={closed ? undefined : needs}>
+      {closed
+        ? <button className="btn btn-d block lg" disabled><Icon name="clock" size={15} />{closed}</button>
+        : <button className="btn btn-p block lg" onClick={onAsk}><Icon name="gift" size={16} />Receive your blessing</button>}
+    </Gate>
+  );
+}
+
+/** The blessing's confirmation step. It stays open after the blessing lands (the page
+ *  behind it changes to "Blessing active" at once), until it is closed. */
+function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
+  const { s, app, own, ownWallet } = useData();
+  const w = s!.current;
+  // What it cost is fixed when the sheet opens: afterwards the wallet has its TAO account.
+  const [deposits] = useState(() => blessingDeposits(ownWallet?.hasTaoAccount));
+  const [slot] = useState(() => (w ? `slot ${w.blessingsUsed + 1} of ${w.blessingSlots} in window ${w.index}` : "—"));
+  if (!own || !w) return null;
+  return (
+        <Confirm title="Receive your blessing" close={close}
           leaves={[
             ["Blessing gift (becomes the protocol's liquidity)", `${amount(gift)} SOL`],
-            ["Solana's deposits for your blessing record and TAO account", `${amount(deposits / 1e9)} SOL`],
+            [deposits === BLESSING_RECORD_DEPOSIT ? "Solana's deposit for your blessing record" : "Solana's deposits for your blessing record and TAO account", `${amount(deposits / 1e9)} SOL`],
             ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
           ]}
           arrives={[
-            ["A blessed wallet, for good", `slot ${w.blessingsUsed + 1} of ${w.blessingSlots} in window ${w.index}`],
+            ["A blessed wallet, for good", slot],
             ["Maturation starts at", app ? pct(Number(app.constants.maturation.start) / Number(app.constants.maturation.one), 0) : "50%"],
           ]}
           note={<>You hold {ownWallet ? amount(units(ownWallet.sol, 9)) : "—"} SOL. The gift isn't refundable. From then on, every transaction this wallet makes while a window is open is a mining attempt.</>}
           done="Your wallet is blessed."
           run={() => signAndSend((info) => transactionOf(blessInstruction(info.programs, new PublicKey(own), w.index), new PublicKey(own), info.blockhash))} />
-      )}
+  );
+}
+
+/** The Blessing tab. The confirmation sheet lives here, above both of the tab's faces, so it
+ *  survives the change from "Receive your blessing" to "Blessing active". */
+function Blessing() {
+  const { app } = useData();
+  const [asking, ask] = useState(false);
+  return (
+    <>
+      {asking && <BlessConfirm gift={app ? units(app.constants.blessingLamports, 9) : 0.1} close={() => ask(false)} />}
+      <BlessingBody onAsk={() => ask(true)} />
     </>
   );
 }
 
-function Blessing() {
+function BlessingBody({ onAsk }: { onAsk: () => void }) {
   const { s, wallet, watched, isOwn, app, now } = useData();
   const w = s!.current;
   const b = wallet?.blessing;
@@ -211,7 +234,7 @@ function Blessing() {
             <div className="small muted">One per wallet · non-refundable · {slotsLeft === null ? "blessings open with the next window" : `${slotsLeft} of ${w!.blessingSlots} slots left this window`}</div></div>
           <div className="num" style={{ fontSize: 24 }}>{amount(gift)} SOL</div>
         </div>
-        <BlessButton gift={gift} />
+        <BlessButton onAsk={onAsk} />
       </section>
     );
   }

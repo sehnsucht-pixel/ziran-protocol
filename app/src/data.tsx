@@ -6,8 +6,15 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { get, type Alert, type AppInfo, type Chapter, type History, type PracticeInfo, type State, type WalletList, type WalletView } from "./api";
 import { practiceAddress } from "./wallet";
 
-export function usePoll<T>(path: string | null, everyMs: number): { data: T | null; error: string | null; at: number } {
+export function usePoll<T>(path: string | null, everyMs: number, again = 0): { data: T | null; error: string | null; at: number } {
   const [s, set] = useState<{ data: T | null; error: string | null; at: number }>({ data: null, error: null, at: 0 });
+  // `again` changing asks for one read right now, keeping what is shown until it arrives.
+  useEffect(() => {
+    if (!path || again === 0) return;
+    let live = true;
+    get<T>(path).then((data) => { if (live) set({ data, error: null, at: Date.now() }); }).catch(() => { /* the timer's next read will say */ });
+    return () => { live = false; };
+  }, [again]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!path) {
       set({ data: null, error: null, at: 0 });
@@ -64,6 +71,8 @@ export interface Data {
   /** The wallet sheet (top right), which any page can open. */
   sheet: boolean;
   openSheet: (open: boolean) => void;
+  /** Reads the chain and the wallet again right now (after the wallet did something). */
+  refresh: () => void;
   now: number;
   /** "live", "stale" (no fresh reading for 15 s) or "down" (never reached the server). */
   link: "connecting" | "live" | "stale" | "down";
@@ -75,7 +84,8 @@ const Ctx = createContext<Data | null>(null);
 const KEY = "tao.watched";
 
 export function DataProvider({ children }: { children: ReactNode }) {
-  const st = usePoll<State>("/api/state", 3000);
+  const [again, setAgain] = useState(0);
+  const st = usePoll<State>("/api/state", 3000, again);
   const hist = usePoll<History>("/api/history", 10000);
   const app = usePoll<AppInfo>("/api/app", 10000);
   const chapters = usePoll<Chapter[]>("/api/chapters", 10000);
@@ -90,7 +100,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // left in this browser is ignored.
   const own = practice.data?.practice ? stored : null;
   const watched = watching && watching !== own ? watching : own;
-  const wallet = usePoll<WalletView>(watched ? `/api/wallet?address=${encodeURIComponent(watched)}` : null, 3000);
+  const wallet = usePoll<WalletView>(watched ? `/api/wallet?address=${encodeURIComponent(watched)}` : null, 3000, again);
   const other = usePoll<WalletView>(own && watched !== own ? `/api/wallet?address=${encodeURIComponent(own)}` : null, 3000);
   const now = useChainNow(st.data);
   const stale = st.at > 0 && Date.now() - st.at > 15000;
@@ -105,6 +115,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ownWallet: !own ? null : watched === own ? (wallet.data && wallet.data.address === own ? wallet.data : null) : other.data && other.data.address === own ? other.data : null,
     ownChanged: () => setStored(practiceAddress()),
     practice: practice.data, sheet, openSheet,
+    refresh: () => setAgain((n) => n + 1),
     now, link: st.data ? (stale || st.error ? "stale" : "live") : st.error ? "down" : "connecting", error: st.error, lastAt: st.at,
   }), [st.data, st.error, st.at, hist.data, app.data, chapters.data, alerts.data, watched, wallet.data, wallet.error, now, stale, own, other.data, practice.data, sheet]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

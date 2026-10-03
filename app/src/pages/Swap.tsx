@@ -1,20 +1,27 @@
 // Swap: TAO against SOL or USDC in the protocol's own pools. The quote is worked out with
-// the program's own arithmetic from the pool's reserves right now. Read-only for now.
+// the program's own arithmetic from the pool's reserves right now. On a practice chain the
+// practice wallet swaps from here (step 6b-ii-b): against SOL the swap wraps what it spends
+// and unwraps what it gets, so the wallet only ever sees SOL (VVVVVVVVV).
 
 import { useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { Confirm, Gate, signAndSend } from "../act";
+import { SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, minimumOut, swapTransaction } from "../tx";
 import { BarChart, ChartCard, MultiLineChart } from "../components/Charts";
 import { useData } from "../data";
 import { dayChange, pool, poolValueUsd, taoUsd, volumeUsd } from "../derive";
 import { amount, clock, compact, pct, stamp, units, usd } from "../format";
 import { swapOut, toUnits } from "../math";
-import { Icon, Loading, NeedsWallet, Row, Stat, Tabs, TokenDot } from "../ui";
+import { Icon, Loading, Row, Stat, Tabs, TokenDot } from "../ui";
 
 type Frame = "1H" | "4H" | "1D" | "1W" | "All";
 const FRAME_SECS: Record<Frame, number | null> = { "1H": 3600, "4H": 4 * 3600, "1D": 86400, "1W": 7 * 86400, All: null };
 
 export default function Swap() {
   const d = useData();
-  const { s, hist, app, now, wallet } = d;
+  const { s, hist, app, now, wallet, own, isOwn } = d;
+  const [slip, setSlip] = useState(50); // slippage in hundredths of a percent (WWWWWWWWW)
+  const [asking, ask] = useState(false);
   const [side, setSide] = useState<"buy" | "sell">("buy");
   const [quote, setQuote] = useState<"SOL" | "USDC">("SOL");
   const [text, setText] = useState("1");
@@ -46,6 +53,15 @@ export default function Swap() {
   const balance = wallet ? (buy ? (quote === "SOL" ? units(wallet.sol, 9) : units(wallet.usdc, 6)) : units(wallet.tao, 9)) : null;
   const inToken = buy ? quote : "TAO", outToken = buy ? "TAO" : quote;
   const dot = (t: string) => <TokenDot t={t === "TAO" ? "tao" : t === "SOL" ? "sol" : "usdc"} />;
+  // What the practice wallet needs for this swap. In SOL: the amount (when buying with SOL),
+  // the network fee, the deposit for the wrapped-SOL account the swap opens and closes again,
+  // and the deposit for an account the wallet doesn't have yet for the token it receives.
+  const held = wallet ? BigInt(buy ? (quote === "SOL" ? wallet.sol : wallet.usdc) : wallet.tao) : null;
+  const opens = wallet ? (buy ? wallet.hasTaoAccount === false : quote === "USDC" && wallet.hasUsdcAccount === false) : false;
+  const solNeeded = (buy && quote === "SOL" ? amountIn ?? BigInt(0) : BigInt(0)) + BigInt(SIGNATURE_FEE)
+    + BigInt(quote === "SOL" ? TOKEN_ACCOUNT_DEPOSIT : 0) + BigInt(opens ? TOKEN_ACCOUNT_DEPOSIT : 0);
+  const short = !(buy && quote === "SOL") && held !== null && amountIn !== null && held < amountIn;
+  const minOut = q ? minimumOut(q.out, slip) : null;
   const outUsd = out === null ? null : buy ? (price === null ? null : out * price) : quote === "USDC" ? out : s.solUsd === null ? null : out * s.solUsd;
 
   return (
@@ -117,12 +133,39 @@ export default function Swap() {
           <div className="rows" style={{ margin: "10px 0 6px" }}>
             <Row k="Rate">{out !== null && inNum ? `1 ${inToken} = ${amount(out / inNum)} ${outToken}` : "—"}</Row>
             <Row k="Price impact">{impact === null ? "—" : <span className={impact < 0.01 ? "up" : impact < 0.05 ? "" : "down"}>{pct(impact, 2)}</span>}</Row>
-            <Row k="Minimum received (0.5% slippage)">{out === null ? "—" : `${amount(out * 0.995)} ${outToken}`}</Row>
+            <Row k={`Minimum received (${slip / 100}% slippage)`}>{minOut === null ? "—" : `${amount(Number(minOut) / 10 ** outDecimals)} ${outToken}`}</Row>
             <Row k="Fee">{q && inNum !== null ? `${amount(Number(q.fee) / 10 ** inDecimals)} ${inToken}` : "—"}</Row>
             <Row k="Pool">TAO / {quote}</Row>
           </div>
-          <NeedsWallet>Connect a wallet to swap</NeedsWallet>
-          <p className="small muted" style={{ marginTop: 8 }}>The quote is live, from the pool's reserves. Swapping from this page comes with wallet connection.</p>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 12px", flexWrap: "wrap" }}>
+            <span className="small muted">Slippage</span>
+            {[50, 100, 300].map((b) => <button key={b} className={b === slip ? "tok on" : "tok"} onClick={() => setSlip(b)} aria-pressed={b === slip}>{b / 100}%</button>)}
+            <span className="small muted">the swap is refused if the price moves further</span>
+          </div>
+          <Gate what="swap" needs={q ? solNeeded : undefined}>
+            {!q || minOut === null
+              ? <button className="btn btn-d block lg" disabled>{p?.open ? (amountIn === null ? "Enter an amount" : "Too small to swap") : `The TAO / ${quote} pool isn't open yet`}</button>
+              : short ? <button className="btn btn-d block lg" disabled>Not enough {inToken}</button>
+              : <button className="btn btn-p block lg" onClick={() => ask(true)}><Icon name="swap" size={16} />{buy ? "Buy TAO" : "Sell TAO"}</button>}
+          </Gate>
+          <p className="small muted" style={{ marginTop: 8 }}>The quote is live, from the pool's reserves.{isOwn && wallet?.blessing ? " Your wallet is blessed, so each swap is also a mining attempt." : ""}</p>
+          {asking && own && q && minOut !== null && amountIn !== null && inNum !== null && out !== null && (
+            <Confirm title={buy ? "Buy TAO" : "Sell TAO"} close={() => ask(false)}
+              leaves={[
+                [`${inToken} you pay (the ${(s.feeBps / 100).toFixed(2)}% swap fee is inside it)`, `${amount(inNum)} ${inToken}`],
+                ...(opens ? [[`Solana's deposit for your new ${outToken} account (refundable)`, `${amount(TOKEN_ACCOUNT_DEPOSIT / 1e9)} SOL`] as [string, string]] : []),
+                ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+              ]}
+              arrives={[
+                [`${outToken}, at the price right now`, `≈ ${amount(out)} ${outToken}`],
+                [`At the very least (${slip / 100}% slippage)`, `${amount(Number(minOut) / 10 ** outDecimals)} ${outToken}`],
+                ["Price impact", impact === null ? "—" : pct(impact, 2)],
+              ]}
+              warn={impact !== null && impact >= 0.05 ? `This swap moves the price by ${pct(impact, 1)}: you get that much less than the price shown before it.` : undefined}
+              note={<>The amount you receive is set when the swap lands, from the pool at that moment. If it would be less than the minimum, nothing is swapped.{quote === "SOL" ? " SOL is wrapped and unwrapped inside the swap; your wallet only ever holds SOL." : ""}</>}
+              done={buy ? "Bought." : "Sold."}
+              run={() => signAndSend((info) => swapTransaction(info.programs, new PublicKey(own), quote === "USDC" ? new PublicKey(info.usdcMint!) : null, amountIn, minOut, !buy, info.blockhash))} />
+          )}
         </section>
       </div>
     </div>

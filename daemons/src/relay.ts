@@ -7,8 +7,10 @@
 //   - asks the practice chain's own faucet for practice SOL (POST /api/practice-sol).
 // The server holds no keys: it can't sign anything, so it can't move anyone's funds. It
 // only decides whether to pass on what it is given, and it passes on very little:
-// one of the actions listed in ACTIONS, signed by exactly one wallet, for that wallet.
-// The list grows as each action of the app is built (RRRRRRRRR).
+// one of the actions built so far, signed by exactly one wallet, for that wallet.
+// The list grows as each action of the app is built (RRRRRRRRR): blessing (6b-ii-a),
+// swapping (6b-ii-b). A swap may bring a fixed set of helper steps with it, each only for
+// the signing wallet's own accounts (VVVVVVVVV; see helperProblem).
 //
 // Both routes exist only on a practice chain: on devnet, testnet or mainnet they answer
 // "not here" (a real wallet talks to the chain itself there).
@@ -16,7 +18,11 @@
 // Everything in this file is plain arithmetic and decoding - no chain, no network - so
 // tests/relay.ts can check every refusal without one.
 
-import { ComputeBudgetProgram, PublicKey, Transaction, VersionedMessage } from "@solana/web3.js";
+import { ComputeBudgetProgram, PublicKey, SystemProgram, Transaction, TransactionInstruction, VersionedMessage } from "@solana/web3.js";
+
+const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ASSOCIATED_TOKEN_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
 
 /** The public clusters' first-block hashes. A chain with any other one is a practice chain. */
 export const PUBLIC_CLUSTERS: Record<string, string> = {
@@ -45,16 +51,21 @@ export interface Action {
   discriminator: Buffer;
   /** Where in the instruction's accounts the acting wallet sits (it must be the signer). */
   walletIndex: number;
+  /** Whether the helper steps (helperProblem) may come along with it. */
+  helpers: boolean;
 }
 
 /** The actions built so far, from the programs' interface files (daemons/idl). */
-export function actionsFrom(idls: { mining: any }): Action[] {
+export function actionsFrom(idls: { mining: any; amm: any }): Action[] {
   const ix = (idl: any, name: string) => {
     const found = idl.instructions.find((i: any) => i.name === name);
     if (!found) throw new Error(`the interface file has no instruction "${name}"`);
     return { program: new PublicKey(idl.address), discriminator: Buffer.from(found.discriminator), walletIndex: found.accounts.findIndex((a: any) => a.signer) };
   };
-  return [{ name: "bless", ...ix(idls.mining, "bless_wallet") }];
+  return [
+    { name: "bless", ...ix(idls.mining, "bless_wallet"), helpers: false },
+    { name: "swap", ...ix(idls.amm, "swap"), helpers: true },
+  ];
 }
 
 export type Checked =
@@ -63,13 +74,52 @@ export type Checked =
 
 const no = (why: string): Checked => ({ ok: false, why });
 
+/** A wallet's account for one token (its associated token account). */
+export function tokenAccountOf(wallet: PublicKey, mint: PublicKey): PublicKey {
+  return PublicKey.findProgramAddressSync([wallet.toBuffer(), TOKEN_PROGRAM.toBuffer(), mint.toBuffer()], ASSOCIATED_TOKEN_PROGRAM)[0];
+}
+
+/**
+ * The helper steps a swap may bring along (VVVVVVVVV), so that a wallet only ever sees SOL:
+ * the pools trade "wrapped SOL", and a swap wraps what it spends and unwraps what it gets
+ * inside the same transaction. Exactly four steps are allowed, each only on the signing
+ * wallet's own accounts:
+ *   1. opening the wallet's own account for a token (paid by the wallet, owned by it);
+ *   2. moving SOL from the wallet into its own wrapped-SOL account;
+ *   3. telling the token program that account received SOL;
+ *   4. closing that wrapped-SOL account, with everything in it returning to the wallet.
+ * Returns null if `ix` is one of them for `wallet`, otherwise what's wrong.
+ */
+export function helperProblem(ix: TransactionInstruction, wallet: PublicKey): string | null {
+  const key = (i: number) => ix.keys[i]?.pubkey;
+  const is = (i: number, k: PublicKey) => !!key(i) && key(i).equals(k);
+  const wrapped = tokenAccountOf(wallet, NATIVE_MINT);
+  const notOwn = "a step in it touches an account that isn't the signing wallet's own";
+  if (ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM)) {
+    if (ix.data.length !== 1 || ix.data[0] !== 1 || ix.keys.length !== 6) return "a step in it isn't one a swap needs";
+    return is(0, wallet) && is(2, wallet) && is(1, tokenAccountOf(wallet, key(3))) && is(4, SystemProgram.programId) && is(5, TOKEN_PROGRAM) ? null : notOwn;
+  }
+  if (ix.programId.equals(SystemProgram.programId)) {
+    // A plain transfer: instruction number 2, then the amount.
+    if (ix.data.length !== 12 || ix.data.readUInt32LE(0) !== 2 || ix.keys.length !== 2) return "a step in it isn't one a swap needs";
+    return is(0, wallet) && is(1, wrapped) ? null : "it sends SOL somewhere other than the wallet's own wrapped-SOL account";
+  }
+  if (ix.programId.equals(TOKEN_PROGRAM)) {
+    if (ix.data.length === 1 && ix.data[0] === 17 && ix.keys.length === 1) return is(0, wrapped) ? null : notOwn;
+    if (ix.data.length === 1 && ix.data[0] === 9 && ix.keys.length === 3) return is(0, wrapped) && is(1, wallet) && is(2, wallet) ? null : notOwn;
+    return "a step in it isn't one a swap needs";
+  }
+  return "it does something this page can't do yet - only the actions built so far are passed on";
+}
+
 /**
  * Whether the route passes this transaction on. It must be:
  *  - a whole, ordinary transaction no larger than the chain accepts;
  *  - signed by exactly one wallet, with a signature that checks out (so nobody can
  *    send in another wallet's name, and no second party is involved);
  *  - exactly one action from the list, acting for that same wallet; the only other
- *    instructions allowed are the fee and computing-allowance settings.
+ *    instructions allowed are the fee and computing-allowance settings and, with a swap,
+ *    its helper steps (helperProblem).
  */
 export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
   if (raw.length === 0) return no("nothing was sent");
@@ -98,15 +148,22 @@ export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
   // Re-encoding must give back the same bytes: nothing may ride along after the transaction.
   if (!tx.serialize({ requireAllSignatures: true, verifySignatures: false }).equals(raw)) return no("that isn't a transaction");
 
+  const actionOf = (ix: TransactionInstruction) => actions.find((a) => a.program.equals(ix.programId) && ix.data.length >= 8 && ix.data.subarray(0, 8).equals(a.discriminator));
+  const others = tx.instructions.filter((ix) => !ix.programId.equals(ComputeBudgetProgram.programId));
   let found: Action | null = null;
-  for (const ix of tx.instructions) {
-    if (ix.programId.equals(ComputeBudgetProgram.programId)) continue;
-    const action = actions.find((a) => a.program.equals(ix.programId) && ix.data.length >= 8 && ix.data.subarray(0, 8).equals(a.discriminator));
-    if (!action) return no("it does something this page can't do yet - only the actions built so far are passed on");
+  for (const ix of others) {
+    const action = actionOf(ix);
+    if (!action) continue;
     if (found) return no("one action at a time");
     const wallet = ix.keys[action.walletIndex];
     if (!wallet || !wallet.isSigner || !wallet.pubkey.equals(payer)) return no("the action isn't for the wallet that signed it");
     found = action;
+  }
+  for (const ix of others) {
+    if (actionOf(ix)) continue;
+    // Anything else must be a helper step of an action that allows them, on the wallet's own accounts.
+    const problem = found?.helpers ? helperProblem(ix, payer) : "it does something this page can't do yet - only the actions built so far are passed on";
+    if (problem) return no(problem);
   }
   if (!found) return no("the transaction does nothing");
   return { ok: true, wallet: payer.toBase58(), action: found.name, signature: Buffer.from(tx.signatures[0].signature) };
@@ -166,8 +223,12 @@ export function plainRefusal(code: string): string {
     ProtocolPaused: "The protocol is paused.",
     WoundDown: "The protocol has been wound down.",
     "already in use": "This wallet is already blessed.",
-    "insufficient funds": "The wallet doesn't hold enough SOL for this.",
+    "insufficient funds": "The wallet doesn't hold enough for this.",
     "insufficient lamports": "The wallet doesn't hold enough SOL for this.",
+    SlippageExceeded: "The price moved by more than the slippage you allowed. Nothing was swapped.",
+    PoolNotOpen: "That pool isn't open yet.",
+    DepositTooSmall: "That amount is too small to swap, or more than the pool can give.",
+    Paused: "The protocol is paused.",
     "Blockhash not found": "That took too long to arrive. Please try again.",
   };
   if (code.includes("already been processed")) return "That transaction was already sent, and it went through.";

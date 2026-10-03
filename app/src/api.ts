@@ -284,6 +284,9 @@ export interface WalletView {
   wrappedSol: string;
   tao: string;
   usdc: string;
+  /** Whether the wallet has an account for each token yet. */
+  hasTaoAccount?: boolean;
+  hasUsdcAccount?: boolean;
   lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; tao: string; quote: string }[];
   blessing: null | {
     blessedAt: number;
@@ -330,6 +333,8 @@ export interface PracticeInfo {
   /** The actions the server passes on so far ("bless", ...). */
   actions: string[];
   programs: { mining: string; treasury: string; amm: string };
+  /** The (stand-in) USDC token's address, or null before the treasury exists. */
+  usdcMint: string | null;
   blockhash: string | null;
   faucet: { lamports: string; capLamports: string };
 }

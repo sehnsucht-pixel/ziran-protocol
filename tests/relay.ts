@@ -17,12 +17,14 @@ import {
 
 // The app's own code, as the browser runs it (app/src/tx.ts, app/src/wallet.ts).
 const { BLESSING_RECORD_DEPOSIT, BLESS_WALLET, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, taoAccountOf, transactionOf } = appModule("tx");
+const { NATIVE_MINT, SWAP, minimumOut, openTokenAccount, swapInstruction, swapTransaction, tokenAccountOf } = appModule("tx");
 const { backupText, createPracticeWallet, keyFromText, keyToText, practiceAddress, removePracticeWallet, restorePracticeWallet, signWithPracticeWallet } = appModule("wallet");
 
 const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
 const mining = idl("tao_mining");
 const programs = { mining: mining.address as string, treasury: idl("tao_treasury").address as string, amm: idl("tao_amm").address as string };
-const actions = actionsFrom({ mining });
+const amm = idl("tao_amm");
+const actions = actionsFrom({ mining, amm });
 const BLOCKHASH = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"; // any 32 bytes; nothing is sent
 
 /** A blessing transaction as the app builds it, signed by `kp`. */
@@ -62,7 +64,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const kp = Keypair.generate();
     const c = checkTransaction(raw(blessing(kp)), actions);
     assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "bless"]);
-    assert.deepEqual(actions.map((x) => x.name), ["bless"]);
+    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap"]);
     // The fee and computing-allowance settings may come along.
     const withBudget = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH })
       .add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), blessInstruction(programs, new PublicKey(kp.publicKey.toBase58()), 3));
@@ -129,6 +131,78 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.equal(why(Buffer.from(v0.serialize())), "only ordinary (legacy) transactions are passed on");
   });
 
+  it("the app builds a swap exactly as the program's interface file describes it", async () => {
+    const wallet = Keypair.generate().publicKey;
+    const usdc = Keypair.generate().publicKey;
+    const { programs: p } = connect(Keypair.generate());
+    const a = pdas(p);
+    assert.deepEqual(SWAP, amm.instructions.find((i: any) => i.name === "swap").discriminator);
+    for (const [quoteMint, sell] of [[new PublicKey(NATIVE_MINT.toBase58()), false], [new PublicKey(NATIVE_MINT.toBase58()), true], [usdc, false], [usdc, true]] as [PublicKey, boolean][]) {
+      const pool = a.pool(quoteMint);
+      const tao = a.taoAccountOf(wallet), quote = anchor.utils.token.associatedAddress({ mint: quoteMint, owner: wallet });
+      const want = await p.amm.methods.swap(new anchor.BN("123456789012"), new anchor.BN("987654321"), sell).accounts({
+        user: wallet, config: a.ammConfig, pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
+        protocolLp: a.poolAcct("protocol_lp", pool), userSource: sell ? tao : quote, userDestination: sell ? quote : tao,
+        tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
+      }).instruction();
+      const got = swapInstruction(programs, new PublicKey(wallet.toBase58()), new PublicKey(quoteMint.toBase58()), BigInt("123456789012"), BigInt("987654321"), sell);
+      assert.equal(got.programId.toBase58(), want.programId.toBase58());
+      assert.deepEqual([...got.data], [...want.data]);
+      assert.deepEqual(got.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), want.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]));
+    }
+    // The least a swap may give: the quote less the slippage, rounded down.
+    assert.equal(minimumOut(BigInt(1_000_000), 50), BigInt(995_000));
+    assert.equal(minimumOut(BigInt(999), 300), BigInt(969));
+    assert.equal(minimumOut(BigInt(1), 100), BigInt(0));
+  });
+
+  it("passes on the four kinds of swap, each with its own helper steps and nothing else", () => {
+    const kp = Keypair.generate();
+    const me = new PublicKey(kp.publicKey.toBase58());
+    const usdc = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const stranger = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const sign = (tx: Transaction) => { tx.sign(kp); return raw(tx); };
+    const swap = (mint: PublicKey | null, sell: boolean) => swapTransaction(programs, me, mint, BigInt(250_000_000), BigInt(1), sell, BLOCKHASH) as Transaction;
+    for (const [mint, sell] of [[null, false], [null, true], [usdc, false], [usdc, true]] as [PublicKey | null, boolean][]) {
+      const c = checkTransaction(sign(swap(mint, sell)), actions);
+      assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "swap"], `${mint ? "USDC" : "SOL"} ${sell ? "sell" : "buy"}`);
+    }
+    // What a SOL buy is made of: open two accounts, move SOL in, wrap, swap, unwrap.
+    assert.equal(swap(null, false).instructions.length, 6);
+    assert.equal(swap(null, true).instructions.length, 3);
+    assert.equal(swap(usdc, false).instructions.length, 2);
+
+    const own = "a step in it touches an account that isn't the signing wallet's own";
+    const change = (edit: (tx: Transaction) => void) => { const tx = swap(null, false); edit(tx); return why(sign(tx)); };
+    // The SOL goes somewhere other than the wallet's own wrapped-SOL account.
+    assert.equal(change((tx) => { tx.instructions[2] = SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: stranger, lamports: 250_000_000 }); }),
+      "it sends SOL somewhere other than the wallet's own wrapped-SOL account");
+    // An extra transfer to a stranger riding along with a real swap.
+    assert.equal(change((tx) => { tx.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: stranger, lamports: 5 })); }),
+      "it sends SOL somewhere other than the wallet's own wrapped-SOL account");
+    // The unwrap pays the SOL out to someone else.
+    assert.equal(change((tx) => { tx.instructions[5].keys[1].pubkey = stranger; }), own);
+    // Closing an account other than the wrapped-SOL one.
+    assert.equal(change((tx) => { tx.instructions[5].keys[0].pubkey = tokenAccountOf(me, usdc); }), own);
+    // Opening a token account for somebody else (the wallet would pay their deposit).
+    assert.equal(change((tx) => { tx.instructions[0] = openTokenAccount(stranger, usdc); tx.instructions[0].keys[0] = { pubkey: me, isSigner: true, isWritable: true }; }), own);
+    // Other token-program steps: a plain token transfer, an approval for someone to spend.
+    const tokenStep = (n: number) => new anchor.web3.TransactionInstruction({
+      programId: anchor.utils.token.TOKEN_PROGRAM_ID,
+      keys: [{ pubkey: tokenAccountOf(me, usdc), isSigner: false, isWritable: true }, { pubkey: stranger, isSigner: false, isWritable: true }, { pubkey: kp.publicKey, isSigner: true, isWritable: false }],
+      data: Buffer.concat([Buffer.from([n]), Buffer.alloc(8, 1)]),
+    });
+    for (const n of [3, 4]) assert.equal(change((tx) => { tx.add(tokenStep(n)); }), "a step in it isn't one a swap needs", `token step ${n}`);
+    // Other system-program steps (creating an account, assigning one to a program).
+    assert.equal(change((tx) => { tx.add(SystemProgram.assign({ accountPubkey: kp.publicKey, programId: stranger })); }), "a step in it isn't one a swap needs");
+    // A swap for a wallet that didn't sign, and two swaps at once.
+    assert.equal(change((tx) => { tx.instructions[4].keys[0] = { pubkey: stranger, isSigner: false, isWritable: false }; }), "the action isn't for the wallet that signed it");
+    assert.equal(change((tx) => { tx.add(swapInstruction(programs, me, usdc, BigInt(5), BigInt(1), true)); }), "one action at a time");
+    // The helper steps alone, with no swap, and helper steps brought along with a blessing.
+    assert.equal(change((tx) => { tx.instructions.splice(4, 1); }), "it does something this page can't do yet - only the actions built so far are passed on");
+    assert.equal(change((tx) => { tx.instructions[4] = blessInstruction(programs, me, 3); }), "it does something this page can't do yet - only the actions built so far are passed on");
+  });
+
   it("opens only on a practice chain, and only to its own page", () => {
     for (const hash of Object.keys(PUBLIC_CLUSTERS)) assert.isFalse(isPracticeChain(hash), PUBLIC_CLUSTERS[hash]);
     assert.isFalse(isPracticeChain(null), "not known yet counts as not a practice chain");
@@ -156,6 +230,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.isTrue(l.allow("a", 60_001), "the first has aged out");
     assert.include(plainRefusal("BlessingSlotsFull"), "slots are all taken");
     assert.include(plainRefusal("already in use"), "already blessed");
+    assert.include(plainRefusal("SlippageExceeded"), "Nothing was swapped");
     assert.include(plainRefusal("SomethingNew"), "SomethingNew");
   });
 

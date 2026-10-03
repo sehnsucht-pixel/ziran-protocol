@@ -420,9 +420,19 @@ export class AppViews {
 
   // ---- /api/wallet
 
-  private async tokenAmount(account: PublicKey): Promise<bigint> {
+  /** A token account's balance, or null if the account doesn't exist. */
+  private async tokenHeld(account: PublicKey): Promise<bigint | null> {
     const info = await this.conn.getAccountInfo(account, "confirmed");
-    return info && info.data.length >= 72 ? info.data.readBigUInt64LE(64) : BigInt(0);
+    return info && info.data.length >= 72 ? info.data.readBigUInt64LE(64) : null;
+  }
+
+  private async tokenAmount(account: PublicKey): Promise<bigint> {
+    return (await this.tokenHeld(account)) ?? BigInt(0);
+  }
+
+  /** Drops what is remembered about a wallet, so its next view is read fresh (after it acted). */
+  forget(address: string) {
+    this.walletCache.delete(address);
   }
 
   async wallet(address: string, state: any) {
@@ -443,12 +453,13 @@ export class AppViews {
     const rules = this.maturationRules(g);
     const gov = governanceRules(state.build.windowSecs, !!state.build.testTiming);
 
-    const [sol, tao, usdc, wsol, b] = await Promise.all([
-      this.conn.getBalance(key, "confirmed"), this.tokenAmount(this.a.taoAccountOf(key)),
-      tr?.usdcMint ? this.tokenAmount(ata(tr.usdcMint)) : Promise.resolve(BigInt(0)), this.tokenAmount(ata(NATIVE_MINT)),
+    const [sol, taoHeld, usdcHeld, wsol, b] = await Promise.all([
+      this.conn.getBalance(key, "confirmed"), this.tokenHeld(this.a.taoAccountOf(key)),
+      tr?.usdcMint ? this.tokenHeld(ata(tr.usdcMint)) : Promise.resolve(null), this.tokenAmount(ata(NATIVE_MINT)),
       this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(key)) as Promise<any>,
     ]);
 
+    const tao = taoHeld ?? BigInt(0), usdc = usdcHeld ?? BigInt(0);
     // Liquidity positions: the wallet's share of each pool, and what it would get back.
     const lp: any[] = [];
     for (const [name, quote, decimals] of [["TAO/SOL", NATIVE_MINT, 9], ["TAO/USDC", tr?.usdcMint, 6]] as const) {
@@ -541,7 +552,9 @@ export class AppViews {
     const rank = byWallet.has(id) ? [...byWallet.values()].filter((v) => v > matured).length + 1 : null;
 
     const body = {
-      address: id, sol: sol.toString(), wrappedSol: wsol.toString(), tao: tao.toString(), usdc: usdc.toString(), lp, blessing, current,
+      address: id, sol: sol.toString(), wrappedSol: wsol.toString(), tao: tao.toString(), usdc: usdc.toString(),
+      // Whether the wallet has an account for each token yet (opening one costs a refundable deposit).
+      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lp, blessing, current,
       totals: { windows: t.windows ?? 0, attempts: t.attempts ?? 0, hashWinWindows: t.wins ?? 0, lotteryWins: t.lotteries ?? 0,
         gross: gross.toString(), matured: matured.toString(), rank, miners: byWallet.size },
       recent: recent.map((r: any) => ({ window: r.window, chapter: r.chapter, character: r.character, closedAt: r.closed_at, attempts: r.attempts,

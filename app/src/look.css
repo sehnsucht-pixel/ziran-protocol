@@ -161,6 +161,8 @@ html, body { margin: 0; background: #05070A; }
   textarea.txt { width: 100%; background: #0F151C; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; color: #E6F3F9; font: inherit; font-size: 13px; padding: 10px 14px; outline: none; resize: vertical; }
   textarea.txt:focus { border-color: rgba(127,227,255,.4); }
   .btn.warn { color: #FF9B8A; border-color: rgba(255,155,138,.4); }
+  .note.bad { background: rgba(229,83,75,.07); border-color: rgba(229,83,75,.35); color: #FFB4AC; }
+  .note.bad .ic { color: #E5534B; }
   .btn.block { white-space: normal; text-align: center; padding-top: 8px; padding-bottom: 8px; }
 
   /* home: the unveiling */

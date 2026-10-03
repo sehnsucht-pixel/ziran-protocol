@@ -73,3 +73,114 @@ export function transactionOf(ix: TransactionInstruction, wallet: PublicKey, blo
   tx.add(ix);
   return tx;
 }
+
+// ---- swapping (step 6b-ii-b)
+
+export const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
+/** tao-amm's `swap`, as named in its interface file (daemons/idl/tao_amm.json). */
+export const SWAP = [248, 198, 158, 145, 225, 117, 135, 200];
+
+/** A wallet's account for one token (its associated token account). */
+export function tokenAccountOf(wallet: PublicKey, mint: PublicKey): PublicKey {
+  return at(ASSOCIATED_TOKEN_PROGRAM, wallet.toBytes(), TOKEN_PROGRAM.toBytes(), mint.toBytes());
+}
+
+/** Opens the wallet's account for a token if it has none (does nothing if it has). */
+export function openTokenAccount(wallet: PublicKey, mint: PublicKey): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: ASSOCIATED_TOKEN_PROGRAM,
+    keys: [
+      { pubkey: wallet, isSigner: true, isWritable: true },
+      { pubkey: tokenAccountOf(wallet, mint), isSigner: false, isWritable: true },
+      { pubkey: wallet, isSigner: false, isWritable: false },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from([1]),
+  });
+}
+
+/** Tells the token program that SOL was added to the wallet's wrapped-SOL account. */
+function syncWrapped(account: PublicKey): TransactionInstruction {
+  return new TransactionInstruction({ programId: TOKEN_PROGRAM, keys: [{ pubkey: account, isSigner: false, isWritable: true }], data: Buffer.from([17]) });
+}
+
+/** Closes the wallet's wrapped-SOL account: everything in it returns to the wallet as SOL. */
+function unwrap(wallet: PublicKey, account: PublicKey): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: TOKEN_PROGRAM,
+    keys: [
+      { pubkey: account, isSigner: false, isWritable: true },
+      { pubkey: wallet, isSigner: false, isWritable: true },
+      { pubkey: wallet, isSigner: true, isWritable: false },
+    ],
+    data: Buffer.from([9]),
+  });
+}
+
+/** tao-amm's swap alone: `amountIn` of TAO (a sale) or of the pool's other token (a buy). */
+export function swapInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, amountIn: bigint, minOut: bigint, sell: boolean): TransactionInstruction {
+  const amm = new PublicKey(programs.amm);
+  const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
+  const pool = at(amm, seed("pool"), quoteMint.toBytes());
+  const tao = tokenAccountOf(wallet, taoMint), quote = tokenAccountOf(wallet, quoteMint);
+  const data = new Uint8Array(8 + 8 + 8 + 1);
+  data.set(SWAP, 0);
+  const view = new DataView(data.buffer);
+  view.setBigUint64(8, amountIn, true);
+  view.setBigUint64(16, minOut, true);
+  data[24] = sell ? 1 : 0;
+  return new TransactionInstruction({
+    programId: amm,
+    keys: [
+      { pubkey: wallet, isSigner: true, isWritable: false },
+      { pubkey: at(amm, seed("amm_config")), isSigner: false, isWritable: false },
+      { pubkey: pool, isSigner: false, isWritable: true },
+      { pubkey: at(amm, seed("tao_vault"), pool.toBytes()), isSigner: false, isWritable: true },
+      { pubkey: at(amm, seed("quote_vault"), pool.toBytes()), isSigner: false, isWritable: true },
+      { pubkey: at(amm, seed("protocol_lp"), pool.toBytes()), isSigner: false, isWritable: false },
+      { pubkey: sell ? tao : quote, isSigner: false, isWritable: true },
+      { pubkey: sell ? quote : tao, isSigner: false, isWritable: true },
+      { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(data),
+  });
+}
+
+/**
+ * A whole swap as one transaction (VVVVVVVVV): the wallet only ever holds SOL, never
+ * "wrapped SOL". The pools trade the wrapped form, so a swap against SOL wraps exactly what
+ * it spends, on the way in, and unwraps whatever it holds, on the way out - inside the same
+ * transaction, which either all happens or not at all.
+ *   buy with SOL:   open accounts, move the SOL in and wrap it, swap, unwrap what's left
+ *   sell for SOL:   open the wrapped account, swap, unwrap the proceeds
+ *   with USDC:      open the account the swap pays into, swap
+ * `usdcMint` is null for the TAO/SOL pool.
+ */
+export function swapTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, amountIn: bigint, minOut: bigint, sell: boolean, blockhash: string): Transaction {
+  const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
+  const quoteMint = usdcMint ?? NATIVE_MINT;
+  const tx = new Transaction();
+  tx.feePayer = wallet;
+  tx.recentBlockhash = blockhash;
+  if (!usdcMint) {
+    const wrapped = tokenAccountOf(wallet, NATIVE_MINT);
+    tx.add(openTokenAccount(wallet, NATIVE_MINT));
+    if (!sell) {
+      tx.add(openTokenAccount(wallet, taoMint));
+      tx.add(SystemProgram.transfer({ fromPubkey: wallet, toPubkey: wrapped, lamports: amountIn }));
+      tx.add(syncWrapped(wrapped));
+    }
+    tx.add(swapInstruction(programs, wallet, quoteMint, amountIn, minOut, sell));
+    tx.add(unwrap(wallet, wrapped));
+  } else {
+    tx.add(openTokenAccount(wallet, sell ? usdcMint : taoMint));
+    tx.add(swapInstruction(programs, wallet, quoteMint, amountIn, minOut, sell));
+  }
+  return tx;
+}
+
+/** The least a swap may give before it is refused: the quote less the chosen slippage
+ *  (in hundredths of a percent), rounded down. */
+export const minimumOut = (quotedOut: bigint, slippageBps: number): bigint => (quotedOut * BigInt(10_000 - slippageBps)) / BigInt(10_000);
