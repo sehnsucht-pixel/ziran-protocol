@@ -1,16 +1,29 @@
 // Liquidity: the two pools, what adding or withdrawing would give at the pool's ratio right
-// now, and the watched wallet's positions. Read-only for now.
+// now, and the wallet's positions. On a practice chain the practice wallet adds and withdraws
+// from here (step 6b-ii-c): against SOL the transaction wraps what it puts in and unwraps
+// what it gets, so the wallet only ever holds SOL (ZZZZZZZZZ).
 
 import { useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { Confirm, Gate, signAndSend } from "../act";
 import { useData } from "../data";
+import { SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, addLiquidityTransaction, maximumIn, minimumOut, removeLiquidityTransaction } from "../tx";
 import { pool, poolValueUsd, taoUsd } from "../derive";
 import { amount, compact, pct, units, usd } from "../format";
-import { depositFor, toUnits } from "../math";
-import { Icon, Loading, NeedsWallet, Row, Stat, Tabs, TokenDot } from "../ui";
+import { depositOf, lpFor, toUnits, withdrawalOf } from "../math";
+import { Icon, Loading, Row, Stat, Tabs, TokenDot } from "../ui";
 import type { Pool } from "../api";
 
 export default function Liquidity() {
-  const { s, wallet, watched, isOwn } = useData();
+  const { s, wallet, watched, isOwn, own } = useData();
+  // Which of the two amounts was typed (AAAAAAAAAA): the other is worked out from the pool's ratio.
+  const [typed, setTyped] = useState<"tao" | "quote">("tao");
+  const [slip, setSlip] = useState(50); // hundredths of a percent (BBBBBBBBBB)
+  // What the open confirmation sheet is about, fixed when it opens: the page behind it changes
+  // the moment the action lands (a full withdrawal removes the position it was worked out from).
+  const [asking, ask] = useState<null
+    | { kind: "add"; lp: bigint; tao: bigint; quote: bigint; maxTao: bigint; maxQuote: bigint; opensLp: boolean; part: number }
+    | { kind: "rem"; burn: bigint; tao: bigint; quote: bigint; deposits: number; share: number }>(null);
   const [which, setWhich] = useState<"TAO/SOL" | "TAO/USDC">("TAO/SOL");
   const [mode, setMode] = useState<"add" | "rem">("add");
   const [text, setText] = useState("1000");
@@ -20,8 +33,35 @@ export default function Liquidity() {
   const quote = which === "TAO/SOL" ? "SOL" : "USDC";
   const qd = which === "TAO/SOL" ? 9 : 6;
   const price = taoUsd(s);
-  const dep = p?.open ? depositFor(toUnits(text, 9) ?? BigInt(0), BigInt(p.taoReserve), BigInt(p.quoteReserve), BigInt(p.lpSupply)) : null;
+  const [taoR, quoteR, supply] = p ? [BigInt(p.taoReserve), BigInt(p.quoteReserve), BigInt(p.lpSupply)] : [BigInt(0), BigInt(0), BigInt(0)];
+  // Adding: the LP units the typed amount buys, and what both sides must then come with.
+  const amountTyped = toUnits(text, typed === "tao" ? 9 : qd);
+  const lp = p?.open && amountTyped ? lpFor(amountTyped, typed === "tao" ? taoR : quoteR, supply) : null;
+  const sides = lp ? depositOf(lp, taoR, quoteR, supply) : null;
+  const dep = lp && sides ? { lp, ...sides } : null;
+  const maxTao = dep ? maximumIn(dep.tao, slip) : null, maxQuote = dep ? maximumIn(dep.quote, slip) : null;
   const pos = wallet?.lp.find((x) => x.pool === which);
+  const dQ = TOKEN_ACCOUNT_DEPOSIT, fee = BigInt(SIGNATURE_FEE);
+  const opensLp = !!wallet?.lpAccounts && !wallet.lpAccounts[which];
+  // The SOL an add takes: its SOL side at most (TAO/SOL), the deposit for the wrapped-SOL
+  // account it opens and closes again, a deposit for the wallet's first LP account, the fee.
+  const addNeeds = (quote === "SOL" ? (maxQuote ?? BigInt(0)) + BigInt(dQ) : BigInt(0)) + BigInt(opensLp ? dQ : 0) + fee;
+  const addShort = wallet && maxTao !== null && maxQuote !== null
+    ? BigInt(wallet.tao) < maxTao ? "TAO" : quote === "USDC" && BigInt(wallet.usdc) < maxQuote ? "USDC" : null : null;
+  // Withdrawing: a share of the position's LP units, and what they give back.
+  const burn = pos ? (share === 100 ? BigInt(pos.lp) : (BigInt(pos.lp) * BigInt(share)) / BigInt(100)) : null;
+  const gets = burn ? withdrawalOf(burn, taoR, quoteR, supply) : null;
+  const opensQuote = quote === "USDC" && wallet?.hasUsdcAccount === false, opensTao = wallet?.hasTaoAccount === false;
+  const remNeeds = fee + BigInt(quote === "SOL" ? dQ : 0) + BigInt(opensQuote ? dQ : 0) + BigInt(opensTao ? dQ : 0);
+  const shown = (side: "tao" | "quote") => typed === side ? text : dep ? String(Number(side === "tao" ? dep.tao : dep.quote) / 10 ** (side === "tao" ? 9 : qd)) : "";
+  const slipRow = (
+    <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+      <span className="small muted">Slippage</span>
+      {[50, 100, 300].map((b) => <button key={b} className={b === slip ? "tok on" : "tok"} onClick={() => setSlip(b)} aria-pressed={b === slip}>{b / 100}%</button>)}
+      <span className="small muted">refused if the pool moves further</span>
+    </div>
+  );
+  const q = (v: bigint) => `${amount(Number(v) / 10 ** qd)} ${quote}`, t = (v: bigint) => `${amount(Number(v) / 1e9)} TAO`;
   const card = (name: "TAO/SOL" | "TAO/USDC", pl: Pool | undefined) => {
     const qn = name === "TAO/SOL" ? "SOL" : "USDC";
     return (
@@ -39,7 +79,7 @@ export default function Liquidity() {
       </button>
     );
   };
-  const back = pos ? { tao: (units(pos.tao, 9) * share) / 100, quote: (units(pos.quote, pos.quoteDecimals) * share) / 100 } : null;
+  const back = gets ? { tao: Number(gets.tao) / 1e9, quote: Number(gets.quote) / 10 ** qd } : null;
   const valueOf = (x: { pool: string; tao: string; quote: string; quoteDecimals: number }) => {
     const q = units(x.quote, x.quoteDecimals);
     return x.pool === "TAO/USDC" ? 2 * q : s.solUsd === null ? null : 2 * q * s.solUsd;
@@ -60,20 +100,25 @@ export default function Liquidity() {
             <>
               <div className="field">
                 <label htmlFor="a1">TAO</label>
-                <div className="fin"><input id="a1" value={text} inputMode="decimal" onChange={(e) => setText(e.target.value)} /><span className="tok"><TokenDot t="tao" />TAO</span></div>
+                <div className="fin"><input id="a1" value={shown("tao")} placeholder="—" inputMode="decimal" onChange={(e) => { setTyped("tao"); setText(e.target.value); }} /><span className="tok"><TokenDot t="tao" />TAO</span></div>
                 <span className="small muted">{wallet ? `Balance ${amount(units(wallet.tao, 9))} TAO` : "Watch a wallet to see its balance"}</span>
               </div>
               <div className="field">
                 <label htmlFor="a2">{quote}</label>
-                <div className="fin"><input id="a2" value={dep ? amount(Number(dep.quote) / 10 ** qd) : ""} placeholder="—" readOnly /><span className="tok"><TokenDot t={quote === "SOL" ? "sol" : "usdc"} />{quote}</span></div>
-                <span className="small muted">{p?.open ? "Matched to the pool's ratio automatically" : "This pool isn't open yet"}</span>
+                <div className="fin"><input id="a2" value={shown("quote")} placeholder="—" inputMode="decimal" onChange={(e) => { setTyped("quote"); setText(e.target.value); }} /><span className="tok"><TokenDot t={quote === "SOL" ? "sol" : "usdc"} />{quote}</span></div>
+                <span className="small muted">{p?.open ? `Type either amount; the other follows the pool's ratio${wallet ? ` · balance ${amount(units(quote === "SOL" ? wallet.sol : wallet.usdc, qd))} ${quote}` : ""}` : "This pool isn't open yet"}</span>
               </div>
               <div className="rows">
                 <Row k="You receive">{dep ? `${amount(Number(dep.lp) / 1e9)} LP units` : "—"}</Row>
                 <Row k="Your share of the pool">{dep && p ? pct(Number(dep.lp) / Number(BigInt(p.lpSupply) + dep.lp), 2) : "—"}</Row>
                 <Row k="Worth">{dep && price !== null ? usd(2 * (Number(dep.tao) / 1e9) * price) : "—"}</Row>
               </div>
-              <NeedsWallet>Connect a wallet to add</NeedsWallet>
+              {slipRow}
+              <Gate what="add liquidity" needs={dep ? addNeeds : undefined}>
+                {!dep ? <button className="btn btn-d block lg" disabled>{p?.open ? "Enter an amount" : `The TAO / ${quote} pool isn't open yet`}</button>
+                  : addShort ? <button className="btn btn-d block lg" disabled>Not enough {addShort}</button>
+                  : <button className="btn btn-p block lg" onClick={() => ask({ kind: "add", lp: dep.lp, tao: dep.tao, quote: dep.quote, maxTao: maxTao!, maxQuote: maxQuote!, opensLp, part: Number(dep.lp + BigInt(pos?.lp ?? "0")) / Number(supply + dep.lp) })}><Icon name="plus" size={16} />Add liquidity</button>}
+              </Gate>
             </>
           ) : (
             <>
@@ -85,13 +130,48 @@ export default function Liquidity() {
                 </div>
               </div>
               <div className="rows">
-                <Row k="You get back">{back ? `≈ ${amount(back.tao)} TAO + ${amount(back.quote)} ${quote}` : watched ? "This wallet has no position in this pool" : "Watch a wallet to see its position"}</Row>
+                <Row k="You get back">{back ? `≈ ${amount(back.tao)} TAO + ${amount(back.quote)} ${quote}` : watched ? (isOwn ? "You have no position in this pool" : "This wallet has no position in this pool") : "Choose a wallet to see its position"}</Row>
                 <Row k="Fees">Already inside your share</Row>
               </div>
-              <NeedsWallet>Connect a wallet to withdraw</NeedsWallet>
+              {slipRow}
+              <Gate what="withdraw" needs={gets ? remNeeds : undefined}>
+                {!gets || !burn ? <button className="btn btn-d block lg" disabled>No position in this pool</button>
+                  : <button className="btn btn-p block lg" onClick={() => ask({ kind: "rem", burn, tao: gets.tao, quote: gets.quote, deposits: (opensQuote ? dQ : 0) + (opensTao ? dQ : 0), share })}><Icon name="drop" size={16} />Withdraw {share === 100 ? "everything" : `${share}%`}</button>}
+              </Gate>
             </>
           )}
         </section>
+        {asking?.kind === "add" && own && (
+          <Confirm title={`Add liquidity to TAO / ${quote}`} close={() => ask(null)}
+            leaves={[
+              [`TAO (at most, with ${slip / 100}% slippage: ${t(asking.maxTao)})`, `≈ ${t(asking.tao)}`],
+              [`${quote} (at most ${q(asking.maxQuote)})`, `≈ ${q(asking.quote)}`],
+              ...(asking.opensLp ? [["Solana's deposit for your new pool-share account (refundable)", `${amount(dQ / 1e9)} SOL`] as [string, string]] : []),
+              ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+            ]}
+            arrives={[
+              ["Pool shares (LP units)", amount(Number(asking.lp) / 1e9)],
+              ["Your part of the pool after this", pct(asking.part, 2)],
+            ]}
+            note={<>You receive exactly these pool shares. What they cost in TAO and {quote} is set when it lands, from the pool at that moment; anything not needed stays in your wallet. If it would cost more than the "at most" amounts, nothing is added.</>}
+            done="Liquidity added."
+            run={() => signAndSend((info) => addLiquidityTransaction(info.programs, new PublicKey(own), quote === "USDC" ? new PublicKey(info.usdcMint!) : null, asking.lp, asking.maxTao, asking.maxQuote, info.blockhash))} />
+        )}
+        {asking?.kind === "rem" && own && (
+          <Confirm title={`Withdraw from TAO / ${quote}`} close={() => ask(null)}
+            leaves={[
+              [`${asking.share === 100 ? "All" : `${asking.share}%`} of your pool shares`, `${amount(Number(asking.burn) / 1e9)} LP units`],
+              ...(asking.deposits ? [["Solana's deposit for a new token account (refundable)", `${amount(asking.deposits / 1e9)} SOL`] as [string, string]] : []),
+              ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
+            ]}
+            arrives={[
+              [`TAO (at the very least ${t(minimumOut(asking.tao, slip))})`, `≈ ${t(asking.tao)}`],
+              [`${quote} (at the very least ${q(minimumOut(asking.quote, slip))})`, `≈ ${q(asking.quote)}`],
+            ]}
+            note={<>The fees your share earned are inside these amounts. They are set when the withdrawal lands; if either would be less than its minimum, nothing is withdrawn.</>}
+            done="Withdrawn."
+            run={() => signAndSend((info) => removeLiquidityTransaction(info.programs, new PublicKey(own), quote === "USDC" ? new PublicKey(info.usdcMint!) : null, asking.burn, minimumOut(asking.tao, slip), minimumOut(asking.quote, slip), info.blockhash))} />
+        )}
         <section className="card">
           <div className="ch"><h2>How pool liquidity works</h2></div>
           <div className="rows">
@@ -105,9 +185,9 @@ export default function Liquidity() {
       <section className="card">
         <div className="ch"><h2>{watched && !isOwn ? "This wallet's liquidity positions" : "Your liquidity positions"}</h2>
           {wallet && wallet.lp.length > 0 && <span className="small muted">{wallet.lp.length} position{wallet.lp.length === 1 ? "" : "s"} · {usd(total)}</span>}</div>
-        {!watched ? <p className="empty">Watch a wallet (top right) to see its positions.</p>
+        {!watched ? <p className="empty">Choose a wallet (top right) to see its positions.</p>
           : !wallet ? <p className="empty">Reading the wallet…</p>
-          : wallet.lp.length === 0 ? <p className="empty">This wallet has no liquidity in either pool.</p>
+          : wallet.lp.length === 0 ? <p className="empty">{isOwn ? "You have" : "This wallet has"} no liquidity in either pool.</p>
           : wallet.lp.map((x) => (
             <div className="pos" key={x.pool}>
               <span className="pair" style={{ fontSize: 15 }}><TokenDot t="tao" /><TokenDot t={x.pool === "TAO/SOL" ? "sol" : "usdc"} />{x.pool.replace("/", " / ")}</span>

@@ -287,6 +287,8 @@ export interface WalletView {
   /** Whether the wallet has an account for each token yet. */
   hasTaoAccount?: boolean;
   hasUsdcAccount?: boolean;
+  /** Whether the wallet has an account for each pool's LP units yet, by pool name. */
+  lpAccounts?: Record<string, boolean>;
   lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; tao: string; quote: string }[];
   blessing: null | {
     blessedAt: number;

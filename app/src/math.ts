@@ -38,3 +38,25 @@ export function toUnits(text: string, decimals: number): bigint | null {
 
 /** The chance that at least one of `attempts` matches, each 1 in `odds`. */
 export const winChance = (attempts: number, odds: number) => (attempts <= 0 ? 0 : 1 - Math.pow(1 - 1 / odds, attempts));
+
+/** The LP units an amount of one side buys (rounded down): the side may be TAO or the
+ *  pool's other token; `reserve` is that same side's reserve. */
+export function lpFor(amount: bigint, reserve: bigint, lpSupply: bigint): bigint | null {
+  if (reserve <= ZERO || lpSupply <= ZERO || amount <= ZERO) return null;
+  const lp = (amount * lpSupply) / reserve;
+  return lp > ZERO ? lp : null;
+}
+
+/** What `lp` new LP units must come with, each side rounded UP, as tao-amm's
+ *  `deposit_for_lp` does (a depositor never adds less than the share is worth). */
+export function depositOf(lp: bigint, taoReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { tao: bigint; quote: bigint } | null {
+  if (lpSupply <= ZERO || lp <= ZERO) return null;
+  const up = (a: bigint, b: bigint) => (a + b - BigInt(1)) / b;
+  return { tao: up(lp * taoReserve, lpSupply), quote: up(lp * quoteReserve, lpSupply) };
+}
+
+/** What burning `lp` LP units gives back, each side rounded DOWN (`withdraw_for_lp`). */
+export function withdrawalOf(lp: bigint, taoReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { tao: bigint; quote: bigint } | null {
+  if (lpSupply <= ZERO || lp <= ZERO) return null;
+  return { tao: (lp * taoReserve) / lpSupply, quote: (lp * quoteReserve) / lpSupply };
+}

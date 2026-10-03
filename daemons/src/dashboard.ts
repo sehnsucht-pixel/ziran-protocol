@@ -20,8 +20,8 @@
 //   GET  /api/practice      - whether this is a practice chain, and what the browser needs
 //                             to build a transaction (program addresses, a recent blockhash)
 //   POST /api/send          - passes on one signed transaction, if it is one of the actions
-//                             built so far (blessing, swapping), signed by one wallet, for
-//                             that wallet
+//                             built so far (blessing, swapping, adding and removing
+//                             liquidity), signed by one wallet, for that wallet
 //   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
 // Every other path refuses anything but GET, and both POST routes answer "not here" on

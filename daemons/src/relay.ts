@@ -9,8 +9,9 @@
 // only decides whether to pass on what it is given, and it passes on very little:
 // one of the actions built so far, signed by exactly one wallet, for that wallet.
 // The list grows as each action of the app is built (RRRRRRRRR): blessing (6b-ii-a),
-// swapping (6b-ii-b). A swap may bring a fixed set of helper steps with it, each only for
-// the signing wallet's own accounts (VVVVVVVVV; see helperProblem).
+// swapping (6b-ii-b), adding and removing liquidity (6b-ii-c). A pool action may bring a
+// fixed set of helper steps with it, each only for the signing wallet's own accounts
+// (VVVVVVVVV, ZZZZZZZZZ; see helperProblem).
 //
 // Both routes exist only on a practice chain: on devnet, testnet or mainnet they answer
 // "not here" (a real wallet talks to the chain itself there).
@@ -65,6 +66,8 @@ export function actionsFrom(idls: { mining: any; amm: any }): Action[] {
   return [
     { name: "bless", ...ix(idls.mining, "bless_wallet"), helpers: false },
     { name: "swap", ...ix(idls.amm, "swap"), helpers: true },
+    { name: "add liquidity", ...ix(idls.amm, "add_liquidity"), helpers: true },
+    { name: "remove liquidity", ...ix(idls.amm, "remove_liquidity"), helpers: true },
   ];
 }
 
@@ -80,9 +83,10 @@ export function tokenAccountOf(wallet: PublicKey, mint: PublicKey): PublicKey {
 }
 
 /**
- * The helper steps a swap may bring along (VVVVVVVVV), so that a wallet only ever sees SOL:
- * the pools trade "wrapped SOL", and a swap wraps what it spends and unwraps what it gets
- * inside the same transaction. Exactly four steps are allowed, each only on the signing
+ * The helper steps a pool action (a swap, adding or removing liquidity) may bring along
+ * (VVVVVVVVV, ZZZZZZZZZ), so that a wallet only ever sees SOL: the pools hold "wrapped
+ * SOL", and the action wraps what it puts in and unwraps what it gets inside the same
+ * transaction. Exactly four steps are allowed, each only on the signing
  * wallet's own accounts:
  *   1. opening the wallet's own account for a token (paid by the wallet, owned by it);
  *   2. moving SOL from the wallet into its own wrapped-SOL account;
@@ -96,18 +100,18 @@ export function helperProblem(ix: TransactionInstruction, wallet: PublicKey): st
   const wrapped = tokenAccountOf(wallet, NATIVE_MINT);
   const notOwn = "a step in it touches an account that isn't the signing wallet's own";
   if (ix.programId.equals(ASSOCIATED_TOKEN_PROGRAM)) {
-    if (ix.data.length !== 1 || ix.data[0] !== 1 || ix.keys.length !== 6) return "a step in it isn't one a swap needs";
+    if (ix.data.length !== 1 || ix.data[0] !== 1 || ix.keys.length !== 6) return "a step in it isn't one a pool action needs";
     return is(0, wallet) && is(2, wallet) && is(1, tokenAccountOf(wallet, key(3))) && is(4, SystemProgram.programId) && is(5, TOKEN_PROGRAM) ? null : notOwn;
   }
   if (ix.programId.equals(SystemProgram.programId)) {
     // A plain transfer: instruction number 2, then the amount.
-    if (ix.data.length !== 12 || ix.data.readUInt32LE(0) !== 2 || ix.keys.length !== 2) return "a step in it isn't one a swap needs";
+    if (ix.data.length !== 12 || ix.data.readUInt32LE(0) !== 2 || ix.keys.length !== 2) return "a step in it isn't one a pool action needs";
     return is(0, wallet) && is(1, wrapped) ? null : "it sends SOL somewhere other than the wallet's own wrapped-SOL account";
   }
   if (ix.programId.equals(TOKEN_PROGRAM)) {
     if (ix.data.length === 1 && ix.data[0] === 17 && ix.keys.length === 1) return is(0, wrapped) ? null : notOwn;
     if (ix.data.length === 1 && ix.data[0] === 9 && ix.keys.length === 3) return is(0, wrapped) && is(1, wallet) && is(2, wallet) ? null : notOwn;
-    return "a step in it isn't one a swap needs";
+    return "a step in it isn't one a pool action needs";
   }
   return "it does something this page can't do yet - only the actions built so far are passed on";
 }
@@ -225,9 +229,9 @@ export function plainRefusal(code: string): string {
     "already in use": "This wallet is already blessed.",
     "insufficient funds": "The wallet doesn't hold enough for this.",
     "insufficient lamports": "The wallet doesn't hold enough SOL for this.",
-    SlippageExceeded: "The price moved by more than the slippage you allowed. Nothing was swapped.",
+    SlippageExceeded: "The pool moved by more than the slippage you allowed. Nothing was done.",
     PoolNotOpen: "That pool isn't open yet.",
-    DepositTooSmall: "That amount is too small to swap, or more than the pool can give.",
+    DepositTooSmall: "That amount is too small, or more than the pool can give.",
     Paused: "The protocol is paused.",
     "Blockhash not found": "That took too long to arrive. Please try again.",
   };

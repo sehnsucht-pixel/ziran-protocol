@@ -18,6 +18,8 @@ import {
 // The app's own code, as the browser runs it (app/src/tx.ts, app/src/wallet.ts).
 const { BLESSING_RECORD_DEPOSIT, BLESS_WALLET, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, taoAccountOf, transactionOf } = appModule("tx");
 const { NATIVE_MINT, SWAP, minimumOut, openTokenAccount, swapInstruction, swapTransaction, tokenAccountOf } = appModule("tx");
+const { ADD_LIQUIDITY, REMOVE_LIQUIDITY, addLiquidityInstruction, addLiquidityTransaction, maximumIn, removeLiquidityInstruction, removeLiquidityTransaction } = appModule("tx");
+const { depositOf, lpFor, withdrawalOf } = appModule("math");
 const { backupText, createPracticeWallet, keyFromText, keyToText, practiceAddress, removePracticeWallet, restorePracticeWallet, signWithPracticeWallet } = appModule("wallet");
 
 const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
@@ -64,7 +66,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const kp = Keypair.generate();
     const c = checkTransaction(raw(blessing(kp)), actions);
     assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "bless"]);
-    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap"]);
+    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity"]);
     // The fee and computing-allowance settings may come along.
     const withBudget = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH })
       .add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), blessInstruction(programs, new PublicKey(kp.publicKey.toBase58()), 3));
@@ -192,15 +194,84 @@ describe("the practice wallet's route: what is passed on and what is refused", (
       keys: [{ pubkey: tokenAccountOf(me, usdc), isSigner: false, isWritable: true }, { pubkey: stranger, isSigner: false, isWritable: true }, { pubkey: kp.publicKey, isSigner: true, isWritable: false }],
       data: Buffer.concat([Buffer.from([n]), Buffer.alloc(8, 1)]),
     });
-    for (const n of [3, 4]) assert.equal(change((tx) => { tx.add(tokenStep(n)); }), "a step in it isn't one a swap needs", `token step ${n}`);
+    for (const n of [3, 4]) assert.equal(change((tx) => { tx.add(tokenStep(n)); }), "a step in it isn't one a pool action needs", `token step ${n}`);
     // Other system-program steps (creating an account, assigning one to a program).
-    assert.equal(change((tx) => { tx.add(SystemProgram.assign({ accountPubkey: kp.publicKey, programId: stranger })); }), "a step in it isn't one a swap needs");
+    assert.equal(change((tx) => { tx.add(SystemProgram.assign({ accountPubkey: kp.publicKey, programId: stranger })); }), "a step in it isn't one a pool action needs");
     // A swap for a wallet that didn't sign, and two swaps at once.
     assert.equal(change((tx) => { tx.instructions[4].keys[0] = { pubkey: stranger, isSigner: false, isWritable: false }; }), "the action isn't for the wallet that signed it");
     assert.equal(change((tx) => { tx.add(swapInstruction(programs, me, usdc, BigInt(5), BigInt(1), true)); }), "one action at a time");
     // The helper steps alone, with no swap, and helper steps brought along with a blessing.
     assert.equal(change((tx) => { tx.instructions.splice(4, 1); }), "it does something this page can't do yet - only the actions built so far are passed on");
     assert.equal(change((tx) => { tx.instructions[4] = blessInstruction(programs, me, 3); }), "it does something this page can't do yet - only the actions built so far are passed on");
+  });
+
+  it("the app builds adding and withdrawing liquidity as the interface file describes them, with the program's rounding", async () => {
+    const wallet = Keypair.generate().publicKey;
+    const usdc = Keypair.generate().publicKey;
+    const { programs: p } = connect(Keypair.generate());
+    const a = pdas(p);
+    const disc = (name: string) => amm.instructions.find((i: any) => i.name === name).discriminator;
+    assert.deepEqual(ADD_LIQUIDITY, disc("add_liquidity"));
+    assert.deepEqual(REMOVE_LIQUIDITY, disc("remove_liquidity"));
+    for (const quoteMint of [new PublicKey(NATIVE_MINT.toBase58()), usdc]) {
+      const pool = a.pool(quoteMint), lpMint = a.poolAcct("lp_mint", pool);
+      const ata = (mint: PublicKey) => anchor.utils.token.associatedAddress({ mint, owner: wallet });
+      const accounts = {
+        user: wallet, config: a.ammConfig, pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool), lpMint,
+        userTao: a.taoAccountOf(wallet), userQuote: ata(quoteMint), userLp: ata(lpMint), tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
+      };
+      const bn = (x: string) => new anchor.BN(x);
+      const same = (got: any, want: any, what: string) => {
+        assert.equal(got.programId.toBase58(), want.programId.toBase58(), what);
+        assert.deepEqual([...got.data], [...want.data], what);
+        assert.deepEqual(got.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), want.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), what);
+      };
+      const me = new PublicKey(wallet.toBase58()), qm = new PublicKey(quoteMint.toBase58());
+      same(addLiquidityInstruction(programs, me, qm, BigInt("111222333444"), BigInt("555666777"), BigInt("888999")),
+        await p.amm.methods.addLiquidity(bn("111222333444"), bn("555666777"), bn("888999")).accounts(accounts).instruction(), "add");
+      same(removeLiquidityInstruction(programs, me, qm, BigInt("111222333444"), BigInt("555666777"), BigInt("888999")),
+        await p.amm.methods.removeLiquidity(bn("111222333444"), bn("555666777"), bn("888999")).accounts(accounts).instruction(), "remove");
+    }
+    // The program's rounding (programs/tao-amm/src/math.rs): LP units bought round down;
+    // what an add must bring rounds UP; what a withdrawal returns rounds DOWN.
+    const [taoR, quoteR, supply] = [BigInt(1_000_003), BigInt(7_001), BigInt(90_000)];
+    assert.equal(lpFor(BigInt(500), quoteR, supply), BigInt(6427)); // 500 x 90000 / 7001 = 6427.6
+    assert.equal(lpFor(BigInt(11), taoR, supply), null, "too small for one LP unit");
+    assert.deepEqual(depositOf(BigInt(6427), taoR, quoteR, supply), { tao: BigInt(71_412), quote: BigInt(500) }); // 71411.3 and 499.95, up
+    assert.deepEqual(withdrawalOf(BigInt(6427), taoR, quoteR, supply), { tao: BigInt(71_411), quote: BigInt(499) }); // the same, down
+    assert.equal(maximumIn(BigInt(1_000_000), 50), BigInt(1_005_000));
+    assert.equal(maximumIn(BigInt(999), 300), BigInt(1029)); // 1028.97, up
+  });
+
+  it("passes on adding and withdrawing liquidity in both pools, with the same helper steps and nothing else", () => {
+    const kp = Keypair.generate();
+    const me = new PublicKey(kp.publicKey.toBase58());
+    const usdc = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const stranger = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const sign = (tx: Transaction) => { tx.sign(kp); return raw(tx); };
+    const add = (mint: PublicKey | null) => addLiquidityTransaction(programs, me, mint, BigInt(5_000), BigInt(70_000), BigInt(600), BLOCKHASH) as Transaction;
+    const rem = (mint: PublicKey | null) => removeLiquidityTransaction(programs, me, mint, BigInt(5_000), BigInt(1), BigInt(1), BLOCKHASH) as Transaction;
+    for (const mint of [null, usdc]) {
+      let c = checkTransaction(sign(add(mint)), actions);
+      assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "add liquidity"]);
+      c = checkTransaction(sign(rem(mint)), actions);
+      assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "remove liquidity"]);
+    }
+    assert.deepEqual([add(null), add(usdc), rem(null), rem(usdc)].map((t) => t.instructions.length), [6, 2, 4, 3]);
+    // The SOL an add wraps goes to a stranger; the unwrap after a withdrawal pays a stranger.
+    const a1 = add(null);
+    a1.instructions[2] = SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: stranger, lamports: 600 });
+    assert.equal(why(sign(a1)), "it sends SOL somewhere other than the wallet's own wrapped-SOL account");
+    const r1 = rem(null);
+    r1.instructions[3].keys[1].pubkey = stranger;
+    assert.equal(why(sign(r1)), "a step in it touches an account that isn't the signing wallet's own");
+    // An add and a withdrawal together, and an add for a wallet that didn't sign.
+    const both = add(usdc);
+    both.add(removeLiquidityInstruction(programs, me, usdc, BigInt(5), BigInt(1), BigInt(1)));
+    assert.equal(why(sign(both)), "one action at a time");
+    const other = add(usdc);
+    other.instructions[1].keys[0] = { pubkey: stranger, isSigner: false, isWritable: false };
+    assert.equal(why(sign(other)), "the action isn't for the wallet that signed it");
   });
 
   it("opens only on a practice chain, and only to its own page", () => {
@@ -230,7 +301,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.isTrue(l.allow("a", 60_001), "the first has aged out");
     assert.include(plainRefusal("BlessingSlotsFull"), "slots are all taken");
     assert.include(plainRefusal("already in use"), "already blessed");
-    assert.include(plainRefusal("SlippageExceeded"), "Nothing was swapped");
+    assert.include(plainRefusal("SlippageExceeded"), "Nothing was done");
     assert.include(plainRefusal("SomethingNew"), "SomethingNew");
   });
 

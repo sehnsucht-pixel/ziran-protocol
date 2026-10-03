@@ -462,12 +462,16 @@ export class AppViews {
     const tao = taoHeld ?? BigInt(0), usdc = usdcHeld ?? BigInt(0);
     // Liquidity positions: the wallet's share of each pool, and what it would get back.
     const lp: any[] = [];
+    // Whether the wallet has an account for each pool's LP units yet (opening one costs a refundable deposit).
+    const lpAccounts: Record<string, boolean> = {};
     for (const [name, quote, decimals] of [["TAO/SOL", NATIVE_MINT, 9], ["TAO/USDC", tr?.usdcMint, 6]] as const) {
       if (!quote) continue;
       const pool = this.a.pool(quote);
       const po: any = await this.p.amm.account.pool.fetchNullable(pool);
       if (!po) continue;
-      const units = await this.tokenAmount(ata(po.lpMint));
+      const lpHeld = await this.tokenHeld(ata(po.lpMint));
+      lpAccounts[name] = lpHeld !== null;
+      const units = lpHeld ?? BigInt(0);
       const supply = big(po.lpSupply);
       if (units === BigInt(0) || supply === BigInt(0)) continue;
       lp.push({ pool: name, quoteDecimals: decimals, lp: units.toString(), lpSupply: supply.toString(),
@@ -554,7 +558,7 @@ export class AppViews {
     const body = {
       address: id, sol: sol.toString(), wrappedSol: wsol.toString(), tao: tao.toString(), usdc: usdc.toString(),
       // Whether the wallet has an account for each token yet (opening one costs a refundable deposit).
-      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lp, blessing, current,
+      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, blessing, current,
       totals: { windows: t.windows ?? 0, attempts: t.attempts ?? 0, hashWinWindows: t.wins ?? 0, lotteryWins: t.lotteries ?? 0,
         gross: gross.toString(), matured: matured.toString(), rank, miners: byWallet.size },
       recent: recent.map((r: any) => ({ window: r.window, chapter: r.chapter, character: r.character, closedAt: r.closed_at, attempts: r.attempts,

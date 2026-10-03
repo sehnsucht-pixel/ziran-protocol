@@ -184,3 +184,100 @@ export function swapTransaction(programs: Programs, wallet: PublicKey, usdcMint:
 /** The least a swap may give before it is refused: the quote less the chosen slippage
  *  (in hundredths of a percent), rounded down. */
 export const minimumOut = (quotedOut: bigint, slippageBps: number): bigint => (quotedOut * BigInt(10_000 - slippageBps)) / BigInt(10_000);
+
+// ---- liquidity (step 6b-ii-c)
+
+/** tao-amm's `add_liquidity` and `remove_liquidity`, as named in its interface file. */
+export const ADD_LIQUIDITY = [181, 157, 89, 67, 143, 182, 52, 72];
+export const REMOVE_LIQUIDITY = [80, 85, 209, 72, 24, 206, 177, 108];
+
+/** The most an add may take (the amount plus the chosen slippage, rounded up). */
+export const maximumIn = (amount: bigint, slippageBps: number): bigint => (amount * BigInt(10_000 + slippageBps) + BigInt(9_999)) / BigInt(10_000);
+
+function poolAccounts(programs: Programs, wallet: PublicKey, quoteMint: PublicKey) {
+  const amm = new PublicKey(programs.amm);
+  const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
+  const pool = at(amm, seed("pool"), quoteMint.toBytes());
+  const lpMint = at(amm, seed("lp_mint"), pool.toBytes());
+  const w = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
+  return {
+    amm, taoMint, lpMint,
+    user: { pubkey: wallet, isSigner: true, isWritable: false },
+    config: { pubkey: at(amm, seed("amm_config")), isSigner: false, isWritable: false },
+    pool: w(pool), taoVault: w(at(amm, seed("tao_vault"), pool.toBytes())), quoteVault: w(at(amm, seed("quote_vault"), pool.toBytes())), lp: w(lpMint),
+    userTao: w(tokenAccountOf(wallet, taoMint)), userQuote: w(tokenAccountOf(wallet, quoteMint)), userLp: w(tokenAccountOf(wallet, lpMint)),
+    token: { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
+  };
+}
+
+function threeAmounts(name: number[], a: bigint, b: bigint, c: bigint): Buffer {
+  const data = new Uint8Array(32);
+  data.set(name, 0);
+  const view = new DataView(data.buffer);
+  view.setBigUint64(8, a, true);
+  view.setBigUint64(16, b, true);
+  view.setBigUint64(24, c, true);
+  return Buffer.from(data);
+}
+
+/** tao-amm's add_liquidity alone: exactly `lp` new LP units, for at most `maxTao` and `maxQuote`. */
+export function addLiquidityInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, lp: bigint, maxTao: bigint, maxQuote: bigint): TransactionInstruction {
+  const k = poolAccounts(programs, wallet, quoteMint);
+  return new TransactionInstruction({
+    programId: k.amm,
+    keys: [k.user, k.config, k.pool, k.taoVault, k.quoteVault, k.lp, k.userTao, k.userQuote, k.userLp, k.token],
+    data: threeAmounts(ADD_LIQUIDITY, lp, maxTao, maxQuote),
+  });
+}
+
+/** tao-amm's remove_liquidity alone: burns `lp` LP units for at least `minTao` and `minQuote`. */
+export function removeLiquidityInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, lp: bigint, minTao: bigint, minQuote: bigint): TransactionInstruction {
+  const k = poolAccounts(programs, wallet, quoteMint);
+  return new TransactionInstruction({
+    programId: k.amm,
+    keys: [k.user, k.pool, k.taoVault, k.quoteVault, k.lp, k.userLp, k.userTao, k.userQuote, k.token],
+    data: threeAmounts(REMOVE_LIQUIDITY, lp, minTao, minQuote),
+  });
+}
+
+/**
+ * Adding liquidity as one transaction (ZZZZZZZZZ: the wallet only ever holds SOL).
+ *   TAO/SOL:  open the wrapped-SOL and LP accounts, move in the most SOL the add may take
+ *             and wrap it, add, unwrap what wasn't needed
+ *   TAO/USDC: open the LP account, add
+ */
+export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, maxTao: bigint, maxQuote: bigint, blockhash: string): Transaction {
+  const quoteMint = usdcMint ?? NATIVE_MINT;
+  const k = poolAccounts(programs, wallet, quoteMint);
+  const tx = new Transaction();
+  tx.feePayer = wallet;
+  tx.recentBlockhash = blockhash;
+  if (!usdcMint) {
+    const wrapped = tokenAccountOf(wallet, NATIVE_MINT);
+    tx.add(openTokenAccount(wallet, NATIVE_MINT), openTokenAccount(wallet, k.lpMint));
+    tx.add(SystemProgram.transfer({ fromPubkey: wallet, toPubkey: wrapped, lamports: maxQuote }), syncWrapped(wrapped));
+    tx.add(addLiquidityInstruction(programs, wallet, quoteMint, lp, maxTao, maxQuote));
+    tx.add(unwrap(wallet, wrapped));
+  } else {
+    tx.add(openTokenAccount(wallet, k.lpMint));
+    tx.add(addLiquidityInstruction(programs, wallet, quoteMint, lp, maxTao, maxQuote));
+  }
+  return tx;
+}
+
+/**
+ * Withdrawing liquidity as one transaction.
+ *   TAO/SOL:  open the wrapped-SOL and TAO accounts, withdraw, unwrap the SOL
+ *   TAO/USDC: open the USDC and TAO accounts, withdraw
+ */
+export function removeLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, minTao: bigint, minQuote: bigint, blockhash: string): Transaction {
+  const quoteMint = usdcMint ?? NATIVE_MINT;
+  const k = poolAccounts(programs, wallet, quoteMint);
+  const tx = new Transaction();
+  tx.feePayer = wallet;
+  tx.recentBlockhash = blockhash;
+  tx.add(openTokenAccount(wallet, quoteMint), openTokenAccount(wallet, k.taoMint));
+  tx.add(removeLiquidityInstruction(programs, wallet, quoteMint, lp, minTao, minQuote));
+  if (!usdcMint) tx.add(unwrap(wallet, tokenAccountOf(wallet, NATIVE_MINT)));
+  return tx;
+}

@@ -555,7 +555,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
@@ -655,7 +655,7 @@ async function main() {
                 const bought = tao1 - tao0;
 
                 // 2. Refused by the chain when the price is worse than the minimum; nothing moves, nothing is charged.
-                await expect("a swap whose minimum can't be met", await swap(null, pay, (await quote(NATIVE_MINT, pay, false)) * BigInt(2), false), 400, /Nothing was swapped/);
+                await expect("a swap whose minimum can't be met", await swap(null, pay, (await quote(NATIVE_MINT, pay, false)) * BigInt(2), false), 400, /Nothing was done/);
                 // 3. Refused by the server: a real swap with a transfer to a stranger riding along.
                 await expect("a swap with a transfer riding along", await swap(null, pay, BigInt(1), false, (tx) => tx.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: payer.publicKey, lamports: 1000 }))), 400, /somewhere other than/);
                 if ((await sol()) !== sol1 || (await tao()) !== tao1) bad.push("a refused swap changed the wallet's balances");
@@ -684,6 +684,79 @@ async function main() {
                 await sleep(2500);
                 const seen = await api(`/api/wallet?address=${address}`);
                 if (seen.wrappedSol !== "0" || seen.tao !== tao4.toString() || !seen.hasTaoAccount || !seen.hasUsdcAccount) bad.push(`the app shows ${JSON.stringify({ wrappedSol: seen.wrappedSol, tao: seen.tao, hasTao: seen.hasTaoAccount, hasUsdc: seen.hasUsdcAccount })}, the chain has ${tao4} TAO units`);
+
+                // Liquidity (6b-ii-c): the same wallet adds to both pools and withdraws, with the
+                // transactions the app builds and the app's own arithmetic.
+                {
+                  const { addLiquidityTransaction, removeLiquidityTransaction, maximumIn } = appModule("tx");
+                  const { lpFor, depositOf, withdrawalOf } = appModule("math");
+                  const reserves = async (mint: PublicKey) => {
+                    const po: any = await p.amm.account.pool.fetch(a.pool(mint));
+                    return { tao: BigInt(po.taoReserve.toString()), quote: BigInt(po.quoteReserve.toString()), supply: BigInt(po.lpSupply.toString()), lpMint: po.lpMint as PublicKey };
+                  };
+                  const act = async (build: (fresh: any) => Transaction) => {
+                    await sleep(1200);
+                    const fresh = await api("/api/practice");
+                    const tx = build(fresh);
+                    tx.sign(kp);
+                    return send("/api/send", { tx: b64(tx) });
+                  };
+                  const lpAcct = (lpMint: PublicKey) => anchor.utils.token.associatedAddress({ mint: lpMint, owner: kp.publicKey });
+                  const DEP = BigInt(TOKEN_ACCOUNT_DEPOSIT);
+
+                  // TAO/SOL: add with a quarter of the wallet's TAO at 1% slippage.
+                  let r = await reserves(NATIVE_MINT);
+                  let [solA, taoA] = [await sol(), await tao()];
+                  const lp1: bigint = lpFor(taoA / BigInt(4), r.tao, r.supply);
+                  const d1 = depositOf(lp1, r.tao, r.quote, r.supply);
+                  const [mt, mq] = [maximumIn(d1.tao, 100), maximumIn(d1.quote, 100)];
+                  await expect("an add that would cost more than its limit", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, BigInt(1), mq, f.blockhash)), 400, /Nothing was done/);
+                  await expect("adding liquidity to TAO/SOL", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, mt, mq, f.blockhash)), 200);
+                  let [solB, taoB] = [await sol(), await tao()];
+                  const gotLp = (await held(lpAcct(r.lpMint))) ?? BigInt(0);
+                  if (gotLp !== lp1) bad.push(`the add gave ${gotLp} LP units, not ${lp1}`);
+                  const [taoIn, solIn] = [taoA - taoB, solA - solB - DEP - FEE]; // the LP account was opened: one deposit
+                  if (taoIn <= BigInt(0) || taoIn > mt || solIn <= BigInt(0) || solIn > mq) bad.push(`the add took ${taoIn} TAO units (at most ${mt}) and ${solIn} lamports (at most ${mq})`);
+                  if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the add");
+                  await sleep(2500);
+                  let v = await api(`/api/wallet?address=${address}`);
+                  const shownPos = v.lp.find((x: any) => x.pool === "TAO/SOL");
+                  if (!shownPos || shownPos.lp !== lp1.toString() || !v.lpAccounts?.["TAO/SOL"]) bad.push(`the app shows the position as ${JSON.stringify(shownPos)}, the chain has ${lp1} LP units`);
+
+                  // Withdraw half, then the rest.
+                  for (const part of [lp1 / BigInt(2), lp1 - lp1 / BigInt(2)]) {
+                    r = await reserves(NATIVE_MINT);
+                    const w = withdrawalOf(part, r.tao, r.quote, r.supply);
+                    const [nt, nq] = [minimumOut(w.tao, 100), minimumOut(w.quote, 100)];
+                    const [s0, t0] = [await sol(), await tao()];
+                    await expect("withdrawing from TAO/SOL", await act((f) => removeLiquidityTransaction(f.programs, me, null, part, nt, nq, f.blockhash)), 200);
+                    const [s1, t1] = [await sol(), await tao()];
+                    if (t1 - t0 < nt || s1 - s0 + FEE < nq) bad.push(`a withdrawal gave ${t1 - t0} TAO units (at least ${nt}) and ${s1 - s0 + FEE} lamports (at least ${nq})`);
+                    if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after a withdrawal");
+                  }
+                  if (((await held(lpAcct(r.lpMint))) ?? BigInt(1)) !== BigInt(0)) bad.push("LP units were left after withdrawing everything");
+
+                  // TAO/USDC: sell some TAO for USDC, add with most of it, withdraw everything.
+                  const some = (await tao()) / BigInt(4);
+                  await expect("selling TAO for USDC again", await swap(usdcMint, some, minimumOut(await quote(usdcMint, some, true), 100), true), 200);
+                  const usdcHave = (await held(usdcAcct)) ?? BigInt(0);
+                  r = await reserves(usdcMint);
+                  const lp2: bigint = lpFor((usdcHave * BigInt(9)) / BigInt(10), r.quote, r.supply);
+                  const d2 = depositOf(lp2, r.tao, r.quote, r.supply);
+                  await expect("adding liquidity to TAO/USDC", await act((f) => addLiquidityTransaction(f.programs, me, usdcMint, lp2, maximumIn(d2.tao, 100), maximumIn(d2.quote, 100), f.blockhash)), 200);
+                  if (((await held(lpAcct(r.lpMint))) ?? BigInt(0)) !== lp2) bad.push(`the USDC add didn't give ${lp2} LP units`);
+                  const usdcMid = (await held(usdcAcct)) ?? BigInt(0);
+                  if (usdcHave - usdcMid <= BigInt(0) || usdcHave - usdcMid > maximumIn(d2.quote, 100)) bad.push(`the USDC add took ${usdcHave - usdcMid} USDC units (at most ${maximumIn(d2.quote, 100)})`);
+                  r = await reserves(usdcMint);
+                  const w2 = withdrawalOf(lp2, r.tao, r.quote, r.supply);
+                  await expect("withdrawing from TAO/USDC", await act((f) => removeLiquidityTransaction(f.programs, me, usdcMint, lp2, minimumOut(w2.tao, 100), minimumOut(w2.quote, 100), f.blockhash)), 200);
+                  const usdcEnd = (await held(usdcAcct)) ?? BigInt(0);
+                  if (usdcEnd - usdcMid < minimumOut(w2.quote, 100) || ((await held(lpAcct(r.lpMint))) ?? BigInt(1)) !== BigInt(0)) bad.push(`the USDC withdrawal gave ${usdcEnd - usdcMid} USDC units (at least ${minimumOut(w2.quote, 100)})`);
+                  await sleep(2500);
+                  v = await api(`/api/wallet?address=${address}`);
+                  if (v.lp.length !== 0 || !v.lpAccounts?.["TAO/USDC"]) bad.push(`after withdrawing everything the app still shows ${JSON.stringify(v.lp)}`);
+                  log(`practice wallet liquidity: added ${lp1} LP units to TAO/SOL (${Number(taoIn) / 1e9} TAO + ${Number(solIn) / 1e9} SOL), withdrew half then the rest; added ${lp2} to TAO/USDC and withdrew it; within the stated limits, no wrapped SOL left behind; 1 more kind of request refused`);
+                }
                 for (const x of bad) failures.push(`practice wallet swaps: ${x}`);
                 log(`practice wallet swaps: bought ${Number(bought) / 1e9} TAO for 0.2 SOL, sold half for ${Number(sol2 - sol1 + FEE) / 1e9} SOL, a quarter for ${Number(usdc3) / 1e6} USDC and bought back with it; costs as stated, no wrapped SOL left behind; 2 more kinds of request refused`);
               }
