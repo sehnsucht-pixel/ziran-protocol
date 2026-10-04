@@ -91,6 +91,7 @@ is on your phone.
 | Get the latest code from GitHub and rebuild (programs, daemons, the page, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
 | Start over with a fresh practice chain | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
+| Get phone alerts about proposals that wait for *your* vote (6c) | `echo "TAO_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/tao/tao.env`, then `sudo /opt/tao/tao-protocol/deploy/update.sh` |
 
 **Speeds:** `TAO_BUILD_FEATURES` in `/etc/tao/tao.env` picks the program build: `test-timing`
 (60-second windows, for quick checks), `sim-timing` (10x: 18-minute windows, for long

@@ -42,6 +42,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Alerter } from "../../daemons/src/alerts";
+import { holdVote, myWallet, standing } from "../../daemons/src/proposalwatch";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
@@ -927,6 +928,9 @@ export class Simulator {
   }
 
   /** Votes on every open proposal it hasn't voted on (70% for). */
+  /** Proposals the simulated voters are holding their votes on (said once each in the log). */
+  private readonly heldVotes = new Set<number>();
+
   private async vote(u: User, now: number, record: (ok: boolean, d?: string) => void) {
     for (const x of await this.p.governance.account.proposal.all()) {
       const pr: any = x.account;
@@ -934,6 +938,23 @@ export class Simulator {
       const id = pr.id.toNumber();
       const voteRecord = this.gov(Buffer.from("vote"), u64(id), u.kp.publicKey.toBuffer());
       if (await this.conn.getAccountInfo(voteRecord, "confirmed")) continue;
+      // The person running the simulation votes first (10P): while their wallet
+      // (TAO_MY_WALLET) could still vote on this proposal and hasn't, simulated voters hold
+      // theirs - until the last tenth of the voting period, when they vote regardless.
+      const mine = myWallet();
+      if (mine) {
+        const me = new PublicKey(mine);
+        const blessing: any = await this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(me));
+        const receipt = await this.conn.getAccountInfo(this.gov(Buffer.from("vote"), u64(id), me.toBuffer()), "confirmed");
+        const stand = standing(mine, blessing ? Number(blessing.blessedAtSlot.toString()) : null, Number(pr.createdSlot.toString()), !!receipt);
+        if (holdVote({ createdAt: pr.createdAt.toNumber(), votingEndsAt: pr.votingEndsAt.toNumber() }, now, stand)) {
+          if (!this.heldVotes.has(id)) {
+            this.heldVotes.add(id);
+            this.log(`proposal ${id}: simulated voters hold their votes until the operator's wallet has voted, or the last tenth of the voting period`);
+          }
+          continue;
+        }
+      }
       const yes = this.rng.fork(`vote-${u.id}-${id}`).chance(0.7);
       const voteSig = await this.userSends(u, await this.p.governance.methods.castVote(new anchor.BN(id), yes).accounts({
         voter: u.kp.publicKey, blessingRecord: this.a.blessing(u.kp.publicKey), proposal: x.publicKey, voteRecord, systemProgram: SystemProgram.programId,

@@ -541,7 +541,13 @@ async function main() {
           if (!(st.backing && st.backing.perTaoUsd > 0)) failures.push(`app: no backing per TAO (${JSON.stringify(st.backing)})`);
           log(`app views match the chain: ${shown} characters shown, ${walletsChecked} wallets' rewards equal their balances to the base unit, ${guesses} guesses agree with the chain, backing $${st.backing?.perTaoUsd?.toPrecision(4)} per TAO`);
         }
-        if (!Array.isArray(al) || al.length !== 0) failures.push(`results view: expected no alerts, got ${JSON.stringify(al).slice(0, 200)}`);
+        // The only alerts of a healthy run are about proposals (step 6c): one when the run's
+        // proposal opened for voting, saying what it proposes; nothing from a watcher or a keeper.
+        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-")) : null;
+        if (!other || other.length !== 0) failures.push(`results view: expected no alerts but proposal ones, got ${JSON.stringify(other ?? al).slice(0, 200)}`);
+        const opened = (al as any[]).filter((x: any) => x.key === `proposal-opened-${proposalId}`);
+        if (opened.length !== 1 || opened[0].from !== "results" || !/Swap fee to 0\.35%/.test(opened[0].message) || !/Voting closes in/.test(opened[0].message))
+          failures.push(`results view: expected one alert that proposal ${proposalId} opened, got ${JSON.stringify(opened).slice(0, 300)}`);
         const post = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/state`, { method: "POST" });
         if (post.status !== 405) failures.push(`results view accepted a POST (HTTP ${post.status}) - its views must only read`);
 

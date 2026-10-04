@@ -143,6 +143,7 @@ export interface State {
     proposer: string;
     /** Only wallets blessed before this slot may vote on it. */
     createdSlot?: number;
+    createdAt?: number;
   }[];
 }
 

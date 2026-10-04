@@ -170,7 +170,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **6b-ii-e done: the practice wallet makes proposals.** On Governance it proposes a change to one of the six settings, inside its allowed range, or a wind-down (which warns and asks for a second press). The confirmation shows the 2 SOL bond, when it comes back, and the refundable deposits.
 
-**6b-iii done: the meditation is shown as one.** Between chapters the ring rests on 息 (rest, breath) and breathes slowly, Home and Mining say the chapter is complete and when the next begins, and the chapter card shows the completed chapter whole with a link to its own page. Next: phone alerts for proposals, then an operator kit.
+**6b-iii done: the meditation is shown as one.** Between chapters the ring rests on 息 (rest, breath) and breathes slowly, Home and Mining say the chapter is complete and when the next begins, and the chapter card shows the completed chapter whole with a link to its own page.
+
+**6c done: phone alerts for proposals.** The results server sends a phone alert when a proposal opens for voting and a reminder in the last tenth of the voting period, unless the wallet named in the tower's settings (`TAO_MY_WALLET`) has voted. During a simulation the simulated voters hold their votes until that wallet has voted or the last tenth begins. Next: an operator kit.
 
 **6b-i done: the app, read-only (its decisions, EEEEEEEEE–MMMMMMMMM, confirmed by the dev 2026-10-03).** The twelve pages of `design/ui/` are built in `app/` and read live from the results server: Home (the unveiling), Swap, Liquidity, Mining, Personal Stats, Community Stats, Chapters, Treasury, Asset Backing, Keepers, Governance and How To, with the results view as a thirteenth page. "Watch a wallet" (any address, or one of a simulation's users) fills the "your wallet" parts. Nothing signs a transaction yet: blessing, swapping, liquidity, voting and staking are shown switched off until the wallet side (6b-ii) is decided and built. The results server keeps each wallet's history and checks every settled window's books against the window's own totals.
 
@@ -179,4 +181,4 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
-**119 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**125 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

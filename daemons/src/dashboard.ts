@@ -5,6 +5,8 @@
 // Since step 6b-ii-a it is no longer read-only: on a practice chain it also passes on
 // transactions a browser has already signed, and asks the practice chain's faucet for
 // practice SOL (two POST routes, at the end of this list; relay.ts has the rules).
+// It also sends phone alerts about proposals (step 6c, proposalwatch.ts): when one opens
+// for voting, and before it closes.
 // It serves the page (app/dist) and three JSON views:
 //   GET /api/state    - everything as of now: protocol, current window, supply,
 //                       pools, treasury, keepers, indexers, proposals, watchers
@@ -44,6 +46,8 @@ import {
   isPracticeChain, plainRefusal, sameOrigin,
 } from "./relay";
 import { PYTH_SOL_USD } from "./cranks";
+import { Alerter } from "./alerts";
+import { Mine, alertsDue, myWallet, standing } from "./proposalwatch";
 import { Store } from "./store";
 import { AppViews, chaptersView } from "./appviews";
 import { SIM_WINDOW_SECS, timingFor } from "./timing";
@@ -158,6 +162,10 @@ export class Dashboard {
   readonly views: AppViews;
   // The practice wallet's routes (relay.ts).
   private readonly actions: Action[];
+  /** Phone alerts about proposals (proposalwatch.ts; 10P, 10T): the one thing this server
+   *  sends anywhere on its own. */
+  private readonly alerter = new Alerter("results", (m) => this.log(m));
+  private readonly mine = myWallet();
   private genesisHash: string | null = null;
   private usdcMint: string | null = null;
   /** A wallet: 20 transactions a minute. Everyone together: 300 a minute. (Until 6b-ii-d a
@@ -190,9 +198,34 @@ export class Dashboard {
     for (const col of ["sol_fees_q TEXT", "sol_fees_t TEXT", "usdc_fees_q TEXT", "usdc_fees_t TEXT", "fee_bps INTEGER", "sol_usd REAL", "backing REAL"]) {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
+    this.store.exec("CREATE TABLE IF NOT EXISTS sent_alerts (key TEXT PRIMARY KEY, at INTEGER)");
+    if (process.env.TAO_MY_WALLET && !this.mine) this.log("TAO_MY_WALLET is set but isn't a Solana address - ignored");
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
     const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
     this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance") });
+  }
+
+  /** A phone alert when a proposal opens, and a reminder in its last tenth unless the
+   *  operator's wallet (TAO_MY_WALLET) has voted. Each goes out once, ever: the keys sent
+   *  are kept in this server's own database, so a restart doesn't repeat them. */
+  private async watchProposals(state: any) {
+    const open = ((state.proposals ?? []) as any[]).filter((x) => x.status === "voting" && state.now < x.votingEndsAt);
+    if (!open.length) return;
+    const g = this.p.governance;
+    const stand = new Map<number, Mine>();
+    if (this.mine) {
+      const me = new PublicKey(this.mine);
+      const blessing: any = await this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(me));
+      const id64 = (i: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(i)); return b; };
+      const receipts: any[] = await g.account.voteRecord.fetchMultiple(open.map((x) => PublicKey.findProgramAddressSync([Buffer.from("vote"), id64(x.id), me.toBuffer()], g.programId)[0]));
+      open.forEach((x, i) => stand.set(x.id, standing(this.mine, blessing ? n(blessing.blessedAtSlot) : null, x.createdSlot, !!receipts[i])));
+    }
+    const sent = (key: string) => this.store.all("SELECT 1 FROM sent_alerts WHERE key = ?", key).length > 0;
+    for (const al of alertsDue(open, state.now, sent, (id) => stand.get(id) ?? "none")) {
+      this.store.run("INSERT OR IGNORE INTO sent_alerts VALUES (?, ?)", al.key, state.now);
+      await this.alerter.send(al.key, al.title, al.message, al.priority);
+      this.log(`proposal alert: ${al.title} - ${al.message}`);
+    }
   }
 
   /** Whether the chain is a practice chain: read once (a chain's first block never changes).
@@ -468,6 +501,7 @@ export class Dashboard {
           votesFor: s(pr.votesFor), votesAgainst: s(pr.votesAgainst), voters: n(pr.voters), eligible: n(pr.eligibleWallets),
           votingEndsAt: n(pr.votingEndsAt), executableAt: n(pr.executableAt), proposer: short(pr.proposer),
           createdSlot: n(pr.createdSlot), // only wallets blessed before this slot may vote on it
+          createdAt: n(pr.createdAt),
         };
       })
       .sort((x: any, y: any) => y.id - x.id);
@@ -674,6 +708,7 @@ export class Dashboard {
         everyMs = state.build.windowSecs <= 120 ? 2000 : 5000;
         await this.record(state);
         await this.views.record(state);
+        await this.watchProposals(state);
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);
       }
