@@ -368,3 +368,32 @@ export async function post<T>(path: string, body: object): Promise<T> {
   if (!r.ok) throw new Error(answer?.error ?? `HTTP ${r.status}`);
   return answer as T;
 }
+
+// ---- what an operator costs to run (daemons/src/costs.ts; operator kit, piece 1)
+
+export interface CostPerDay {
+  lookups: number;
+  by: { wallets: number; facts: number; sending: number; steady: number };
+  transactions: number;
+  feesSol: number;
+}
+
+export interface CostProjection {
+  wallets: number;
+  attemptsPerDay: number;
+  keeper: CostPerDay | null;
+  indexer: CostPerDay | null;
+}
+
+export interface Costs {
+  ready: boolean;
+  why?: string;
+  split: { keeperPct: number; indexerPct: number };
+  stretch?: { realSecs: number; chainSecs: number; pace: number; wallets: number; facts: number; rotation: number };
+  measured?: { keeper: { operators: number } | null; indexer: { operators: number } | null };
+  /** Each operator's own totals at the latest reading. */
+  operators?: { name: string; role: "keeper" | "indexer"; since: number; lookups: number; sent: number; landed: number }[];
+  /** One operator of each role, per production day, at the run's own number of wallets. */
+  atThisSize?: CostProjection | null;
+  projections?: (CostProjection | null)[];
+}

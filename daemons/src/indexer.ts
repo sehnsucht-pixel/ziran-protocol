@@ -14,6 +14,7 @@
 //
 // Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]
 
+import { Meter } from "./meter";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
@@ -71,9 +72,12 @@ export class IndexerDaemon {
   private testSeen = 0;
   private lastBalanceWarn = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
+  /** Counts this indexer's lookups and transactions, for the cost figures (meter.ts). */
+  private readonly meter: Meter;
 
   constructor(readonly name: string, readonly hot: Keypair, readonly port: number) {
     const { conn, programs } = connect(hot);
+    this.meter = new Meter(name, "indexer").watch(conn).start();
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -142,6 +146,7 @@ export class IndexerDaemon {
       await new Promise((r) => setTimeout(r, this.timing.pollMs));
     }
     await beats;
+    this.meter.stop();
     this.store.close();
     this.log("stopped");
   }

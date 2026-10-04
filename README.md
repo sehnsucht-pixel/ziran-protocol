@@ -174,6 +174,8 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **6c done: phone alerts for proposals.** The results server sends a phone alert when a proposal opens for voting and a reminder in the last tenth of the voting period, unless the wallet named in the tower's settings (`TAO_MY_WALLET`) has voted. During a simulation the simulated voters hold their votes until that wallet has voted or the last tenth begins. Next: an operator kit.
 
+**Operator kit, piece 1 done: what an operator costs to run.** Each keeper and indexer counts its own requests to the node and its transactions; the Results page shows, per operator per day, the lookups and fees for each role at this run's size and projected to 100, 10,000 and 215,859 blessed wallets (a model, with its assumptions stated). Next: the one-command "join as an operator".
+
 **6b-i done: the app, read-only (its decisions, EEEEEEEEE–MMMMMMMMM, confirmed by the dev 2026-10-03).** The twelve pages of `design/ui/` are built in `app/` and read live from the results server: Home (the unveiling), Swap, Liquidity, Mining, Personal Stats, Community Stats, Chapters, Treasury, Asset Backing, Keepers, Governance and How To, with the results view as a thirteenth page. "Watch a wallet" (any address, or one of a simulation's users) fills the "your wallet" parts. Nothing signs a transaction yet: blessing, swapping, liquidity, voting and staking are shown switched off until the wallet side (6b-ii) is decided and built. The results server keeps each wallet's history and checks every settled window's books against the window's own totals.
 
 
@@ -181,4 +183,4 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
-**125 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**130 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

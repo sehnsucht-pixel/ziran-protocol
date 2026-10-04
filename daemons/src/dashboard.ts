@@ -15,6 +15,8 @@
 //                       charts cover the whole run), and trading volume per window
 //                       (FFFFFFFF/GGGGGGGG: from the pools' own fee totals)
 //   GET /api/alerts   - the latest alerts the daemons sent (newest first)
+//   GET /api/costs    - what a keeper and an indexer cost to run: lookups and transactions
+//                       measured from the daemons' own counters, and projected (costs.ts)
 // and the app's views (step 6b-i, appviews.ts): /api/chapters, /api/app, /api/wallet and
 // /api/wallets - the same kind of read, for the app's pages.
 //
@@ -49,7 +51,9 @@ import { PYTH_SOL_USD } from "./cranks";
 import { Alerter } from "./alerts";
 import { Mine, alertsDue, myWallet, standing } from "./proposalwatch";
 import { Store } from "./store";
-import { AppViews, chaptersView } from "./appviews";
+import { AppViews, chaptersView, paceOf } from "./appviews";
+import { Reading, SIZES, Stretch, measure, project } from "./costs";
+import { MeterFile, costsDir } from "./meter";
 import { SIM_WINDOW_SECS, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
 
@@ -199,10 +203,87 @@ export class Dashboard {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
     this.store.exec("CREATE TABLE IF NOT EXISTS sent_alerts (key TEXT PRIMARY KEY, at INTEGER)");
+    // What each operator costs to run (costs.ts): readings of every daemon's own counter,
+    // taken about once a minute, and the transactions that landed from each signing key.
+    this.store.exec(`CREATE TABLE IF NOT EXISTS cost_samples (at_real INTEGER PRIMARY KEY, at_chain INTEGER, body TEXT);
+      CREATE TABLE IF NOT EXISTS cost_landed (name TEXT PRIMARY KEY, last_sig TEXT, landed INTEGER)`);
     if (process.env.TAO_MY_WALLET && !this.mine) this.log("TAO_MY_WALLET is set but isn't a Solana address - ignored");
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
     const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
     this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance") });
+  }
+
+  private lastCostSampleAt = 0;
+
+  /** The transactions that have landed from a signing key so far: counted from the chain
+   *  itself, a page at a time, from where the last count stopped. */
+  private async landedFrom(name: string, address: string): Promise<number> {
+    const row = this.store.all("SELECT last_sig, landed FROM cost_landed WHERE name = ?", name)[0];
+    let landed = row?.landed ?? 0;
+    const until: string | undefined = row?.last_sig ?? undefined;
+    let newest: string | undefined, before: string | undefined;
+    for (let page = 0; page < 20; page++) {
+      const sigs = await this.conn.getSignaturesForAddress(new PublicKey(address), { until, before, limit: 1000 }, "confirmed");
+      if (!sigs.length) break;
+      newest ??= sigs[0].signature;
+      landed += sigs.length;
+      if (sigs.length < 1000) break;
+      before = sigs[sigs.length - 1].signature;
+    }
+    if (newest) this.store.run("INSERT INTO cost_landed (name, last_sig, landed) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET last_sig = excluded.last_sig, landed = excluded.landed", name, newest, landed);
+    return landed;
+  }
+
+  /** One reading of every operator's counter (its meter file) with its landed transactions,
+   *  about once a minute (every 10 seconds on the 60-second test build). */
+  private async sampleCosts(state: any) {
+    const every = state.build.windowSecs <= 120 ? 10 : 60;
+    const real = Math.floor(Date.now() / 1000);
+    if (real - this.lastCostSampleAt < every) return;
+    this.lastCostSampleAt = real;
+    const readings: Reading[] = [];
+    for (const o of [...state.keepers, ...state.indexers] as any[]) {
+      let file: MeterFile;
+      try {
+        file = JSON.parse(fs.readFileSync(path.join(costsDir(), `${o.name}.json`), "utf8"));
+      } catch {
+        continue; // a daemon that isn't on this machine, or hasn't written yet
+      }
+      readings.push({ ...file, landed: await this.landedFrom(o.name, o.address) });
+    }
+    if (!readings.length) return;
+    this.store.run("INSERT OR REPLACE INTO cost_samples VALUES (?, ?, ?)", real, state.now, JSON.stringify(readings));
+    this.store.run("DELETE FROM cost_samples WHERE at_real < ?", real - 3 * 86_400);
+  }
+
+  /** What an operator of each role costs to run: measured over the last day of chain time
+   *  (or as much as there is), and projected to more blessed wallets (costs.ts). */
+  costs(state: any) {
+    const latest = this.store.all("SELECT * FROM cost_samples ORDER BY at_real DESC LIMIT 1")[0];
+    const pace = paceOf(state.build.windowSecs);
+    // From the earliest reading in the last day of chain time that has every operator the
+    // latest one has (an operator that joined since is measured from when it joined).
+    const names = (row: any) => new Set((JSON.parse(row.body) as Reading[]).map((r) => r.name));
+    const now = latest ? [...names(latest)] : [];
+    const first = latest ? this.store.all("SELECT * FROM cost_samples WHERE at_chain >= ? ORDER BY at_real", latest.at_chain - 86_400 / pace).find((row: any) => { const had = names(row); return now.every((x) => had.has(x)); }) : null;
+    const split = { keeperPct: 4, indexerPct: 16 };
+    if (!latest || !first || latest.at_real - first.at_real < 30) return { ready: false, why: "Not measured yet: the figures need the daemons' counters read twice, a little apart.", split };
+    const [from, to] = [JSON.parse(first.body) as Reading[], JSON.parse(latest.body) as Reading[]];
+    const t = timingFor(state.build.windowSecs);
+    const facts = this.store.all("SELECT COALESCE(SUM(facts), 0) n FROM windows WHERE closed_at > ? AND closed_at <= ?", first.at_chain, latest.at_chain)[0].n as number;
+    const stretch: Stretch = {
+      realSecs: latest.at_real - first.at_real, chainSecs: latest.at_chain - first.at_chain, pollMs: t.pollMs, indexerPassSecs: t.indexerPassSecs,
+      windowSecs: state.build.windowSecs, pace, wallets: state.protocol.blessedWallets, facts, rotation: state.protocol.rotationSize,
+    };
+    const keeper = measure("keeper", from, to), indexer = measure("indexer", from, to);
+    return {
+      ready: true, split, stretch, measured: { keeper, indexer },
+      // Each operator's own totals at the latest reading (since its counter began).
+      at: latest.at_chain,
+      operators: to.map((r) => ({ name: r.name, role: r.role, since: r.since, lookups: Object.values(r.lookups).reduce((x, y) => x + y, 0), sent: r.sent, landed: r.landed })),
+      atThisSize: project(keeper, indexer, stretch, stretch.wallets),
+      projections: SIZES.map((w) => project(keeper, indexer, stretch, w)),
+    };
   }
 
   /** A phone alert when a proposal opens, and a reminder in its last tenth unless the
@@ -673,6 +754,7 @@ export class Dashboard {
         if (url.pathname === "/api/state") return send(200, await this.stateJson());
         if (url.pathname === "/api/history") return send(200, JSON.stringify(this.history()));
         if (url.pathname === "/api/alerts") return send(200, JSON.stringify(this.alerts()));
+        if (url.pathname === "/api/costs") return send(200, JSON.stringify(this.costs(JSON.parse(await this.stateJson()))));
         // The app's views (appviews.ts).
         if (url.pathname === "/api/chapters") return send(200, JSON.stringify(chaptersView(JSON.parse(await this.stateJson()).protocol.charactersRevealed)));
         if (url.pathname === "/api/app") return send(200, JSON.stringify(await this.views.app(JSON.parse(await this.stateJson()))));
@@ -709,6 +791,7 @@ export class Dashboard {
         await this.record(state);
         await this.views.record(state);
         await this.watchProposals(state);
+        await this.sampleCosts(state);
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);
       }

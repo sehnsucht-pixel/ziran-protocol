@@ -24,6 +24,7 @@
 //   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
 //   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
 
+import { Meter } from "./meter";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { createHash } from "crypto";
@@ -77,9 +78,12 @@ export class KeeperDaemon {
   private readonly store: Store;
   private readonly logFile: string;
   private readonly conn: Connection;
+  /** Counts this keeper's lookups and transactions, for the cost figures (meter.ts). */
+  private readonly meter: Meter;
 
   constructor(readonly name: string, readonly hot: Keypair) {
     const { conn, programs } = connect(hot);
+    this.meter = new Meter(name, "keeper").watch(conn).start();
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -136,6 +140,7 @@ export class KeeperDaemon {
     }
     await beats;
     await votes;
+    this.meter.stop();
     this.store.close();
     this.log("stopped");
   }

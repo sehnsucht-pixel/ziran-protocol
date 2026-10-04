@@ -3,9 +3,9 @@
 // Since step 6b-i it is one page of the app (the app's menu and header are above it), and
 // reads through the app's shared data (data.tsx) instead of fetching for itself.
 
-import { type Alert, type History, type Operator, type State } from "../api";
+import { type Alert, type CostPerDay, type Costs, type History, type Operator, type State } from "../api";
 import { BarChart, ChartCard, LineChart, MultiLineChart } from "../components/Charts";
-import { useData } from "../data";
+import { useData, usePoll } from "../data";
 import { ago, amount, clock, compact, dateTime, duration, price, sol, stamp, tao, units, words } from "../format";
 
 type Tone = "good" | "warning" | "critical" | "neutral";
@@ -80,6 +80,8 @@ export default function Results() {
               <Money s={s} />
             </div>
           </div>
+
+          <OperatorCosts />
 
           <WindowsTable hist={hist.data} />
 
@@ -352,6 +354,54 @@ function Operators({ title, ops, now }: { title: string; ops: Operator[]; now: n
             </tbody>
           </table>
         </div>
+      )}
+    </section>
+  );
+}
+
+/** What a keeper and an indexer cost to run (10S): measured from the daemons' own counters,
+ *  and projected to more blessed wallets. The projection is a model; its assumptions are in
+ *  daemons/src/costs.ts and summed up under the table. */
+function OperatorCosts() {
+  const c = usePoll<Costs>("/api/costs", 30000).data;
+  const cell = (d: CostPerDay | null | undefined, what: "lookups" | "fees") =>
+    !d ? "—" : what === "lookups" ? compact(d.lookups) : `${d.feesSol < 0.001 ? d.feesSol.toFixed(5) : d.feesSol.toFixed(3)} SOL`;
+  const rows = c?.ready ? [c.atThisSize, ...(c.projections ?? [])].filter((x): x is NonNullable<typeof x> => !!x) : [];
+  const now = c?.atThisSize;
+  const part = (d: CostPerDay | null | undefined, k: keyof CostPerDay["by"]) => (!d || !d.lookups ? "—" : `${Math.round((d.by[k] / d.lookups) * 100)}%`);
+  return (
+    <section className="card">
+      <header className="card-head"><h3>What an operator costs to run</h3>
+        <span className="muted small">{c?.ready && c.stretch ? `measured over ${duration(c.stretch.realSecs)}${c.stretch.pace !== 1 ? ` (${duration(c.stretch.chainSecs * c.stretch.pace)} of protocol time)` : ""} · ${c.stretch.wallets} blessed wallets · ${c.stretch.facts.toLocaleString()} attempts` : "per operator, per production day"}</span></header>
+      {!c ? <p className="empty">Reading…</p> : !c.ready ? <p className="empty">{c.why}</p> : (
+        <>
+          <div className="table-scroll">
+            <table>
+              <thead><tr><th>Blessed wallets</th><th className="num">Attempts a day</th><th className="num">A keeper: lookups a day</th><th className="num">fees a day</th><th className="num">An indexer: lookups a day</th><th className="num">fees a day</th></tr></thead>
+              <tbody>
+                {rows.map((r, i) => (
+                  <tr key={`${r.wallets}-${i}`}>
+                    <td className="num">{r.wallets.toLocaleString()}{i === 0 ? <span className="pill">this run</span> : ""}</td>
+                    <td className="num">{r.attemptsPerDay.toLocaleString()}</td>
+                    <td className="num">{cell(r.keeper, "lookups")}</td><td className="num">{cell(r.keeper, "fees")}</td>
+                    <td className="num">{cell(r.indexer, "lookups")}</td><td className="num">{cell(r.indexer, "fees")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {now && (
+            <p className="muted small" style={{ marginTop: 12 }}>
+              At this run's size, a keeper's lookups are {part(now.keeper, "steady")} steady watching, {part(now.keeper, "facts")} reading attempts and {part(now.keeper, "sending")} around its own transactions;
+              an indexer's are {part(now.indexer, "wallets")} listing each wallet's transactions, {part(now.indexer, "facts")} reading attempts and {part(now.indexer, "steady")} steady watching.
+              Fees paid to operators today: keepers share {c.split.keeperPct}% of the protocol's pool fees, indexers {c.split.indexerPct}%.
+            </p>
+          )}
+          <p className="muted small" style={{ marginTop: 8 }}>
+            The first row is measured, scaled to production's pace; the others are a model. It assumes: steady watching doesn't grow; an indexer lists every blessed wallet 72 times a day whether it's busy or not;
+            each wallet mines as often per window as in this run; at volume a mining attempt costs the keepers on duty about 1.2 transactions between them. "Lookups" are requests to a Solana node, which providers charge for; a transaction costs its sender 0.000005 SOL.
+          </p>
+        </>
       )}
     </section>
   );

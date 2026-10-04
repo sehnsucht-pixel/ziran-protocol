@@ -910,6 +910,35 @@ async function main() {
             }
           }
         }
+        // What an operator costs to run (operator kit, piece 1): every keeper and the indexer
+        // measured from its own counter, and its landed transactions counted from the chain.
+        {
+          let costs = await api("/api/costs");
+          for (let i = 0; i < 20 && !costs.ready; i++) { await sleep(3000); costs = await api("/api/costs"); }
+          const bad: string[] = [];
+          if (!costs.ready) bad.push(`not measured: ${costs.why}`);
+          else {
+            const k = costs.measured.keeper, ix = costs.measured.indexer;
+            if (k?.operators !== st.keepers.length) bad.push(`${k?.operators ?? 0} keepers measured, ${st.keepers.length} are registered`);
+            if (!ix || ix.operators < 1) bad.push("no indexer measured");
+            if (k && !(k.lookups.steady > 0 && k.lookups.facts > 0 && k.sent > 0 && k.landed > 0)) bad.push(`a keeper's measured work is ${JSON.stringify(k)}`);
+            if (ix && !(ix.lookups.wallets > 0 && ix.lookups.facts > 0)) bad.push(`the indexer's measured work is ${JSON.stringify(ix)}`);
+            // Landed transactions are the chain's own count for each signing key: no fewer than
+            // had landed a moment before the reading, no more than have landed by now.
+            const address = new Map<string, string>([...st.keepers, ...st.indexers].map((o: any) => [o.name, o.address]));
+            for (const o of costs.operators as any[]) {
+              const sigs = await conn.getSignaturesForAddress(new PublicKey(address.get(o.name)!), { limit: 1000 }, "confirmed");
+              const before = sigs.filter((x: any) => (x.blockTime ?? 0) < costs.at - 2).length;
+              if (sigs.length < 1000 && (o.landed < before || o.landed > sigs.length)) bad.push(`${o.name}: ${o.landed} transactions counted as landed, the chain has ${before} to ${sigs.length}`);
+              if (!(o.lookups > 0)) bad.push(`${o.name} counted no lookups`);
+            }
+            const [small, , full] = costs.projections;
+            if (!(full.keeper.lookups > small.keeper.lookups && full.indexer.lookups > small.indexer.lookups && full.keeper.feesSol > small.keeper.feesSol)) bad.push("the projection doesn't grow with blessed wallets");
+            if (full.indexer.transactions !== 8) bad.push(`an indexer is projected ${full.indexer.transactions} transactions a day, not its 8 heartbeats`);
+            if (!bad.length) log(`operator costs: ${k.operators} keepers and ${ix.operators} indexer measured over ${costs.stretch.realSecs}s; landed transactions match the chain for ${costs.operators.length} signing keys; at ${full.wallets} wallets a keeper is projected ${full.keeper.lookups} lookups and ${full.keeper.feesSol.toFixed(3)} SOL of fees a day, an indexer ${full.indexer.lookups} lookups`);
+          }
+          for (const x of bad) failures.push(`operator costs: ${x}`);
+        }
         log(`results view matches the chain: supply, minted, ${st.keepers.length} keepers, windows 0-${WINDOWS - 1}, ${hist.snapshots.length} snapshots`);
         return true;
       } catch (e: any) {

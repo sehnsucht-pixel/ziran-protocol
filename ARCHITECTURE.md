@@ -1494,7 +1494,51 @@ What a keeper can still do is what it could already do: vote on real transaction
   sudo /opt/tao/tao-protocol/deploy/update.sh
   ```
 
-**Next, in the order agreed (2026-10-03):** the operator kit (10Q, 10R), which also gives the cost figures 10S needs. The next new label is **10V**. 5f-iii (the simulation panel) is still owed and fits the Results page.
+**Decisions of 2026-10-03/04, the operator kit (dev, all as recommended, with one correction):**
+- **10V. Order:** first the cost-per-role figures on the running chain (which 10S needs), then the one-command "join as an operator", then a "Become an operator" page.
+- **10W. The tower test adds an eighth keeper and a second indexer through the kit.**
+- **10X. The kit makes the withdrawal key, shows it once to be saved off the machine, and doesn't keep it.**
+- **10Y. The app's practice wallet gains a "Send SOL" action,** so the dev funds the new operator himself; the results server's route will pass a plain SOL transfer from the signing wallet.
+- **The dev's correction (2026-10-04): the tower test is a full dress rehearsal, not a pre-funded daemon.** It goes as it would on devnet and mainnet: install, the node's address, keys, read the stake required, the dev sends the SOL himself, register, start the service, first heartbeat and first duty, and later unstake and withdraw.
+
+**Implemented (operator kit, piece 1, 2026-10-04): what a keeper and an indexer cost to run, measured and projected.**
+- **Each daemon counts its own work** (`daemons/src/meter.ts`): every request it makes to the Solana node, by kind, and every transaction it hands over. The totals are written to `$TAO_HOME/costs/<name>.json` every 15 seconds and carry on across restarts.
+- **The results server reads the counters** about once a minute (every 10 seconds on the test build), and counts from the chain the transactions that landed from each operator's signing key (each cost that key 5,000 lamports, whether it succeeded or lost a race). It keeps three days of readings in its own database.
+- **`GET /api/costs`** and a new section on the Results page, "What an operator costs to run": per operator, per production day - lookups and fees for a keeper and for an indexer, at this run's size and projected to 100, 10,000 and 215,859 blessed wallets.
+- **The projection is a model** (`daemons/src/costs.ts`; its assumptions are written at the top of that file and under the table):
+  - lookups are sorted by what drives them: *steady* watching (doesn't grow), listing each *wallet's* transactions (grows with wallets, 72 passes a day in production), reading each mining *attempt*, and those around *sending*;
+  - each wallet mines as often per window as in the measured run;
+  - a keeper's transactions are its chores per window as measured, plus the attempts' share - about 1.22 transactions per attempt between the seven on duty at volume;
+  - an indexer's transactions are its 8 heartbeats a day.
+  - It gives lookups a day, not dollars: what a node provider charges isn't known to it.
+- **First reading** (test build, 30 simulated users, 22 blessed, a six-minute stretch - a first look, not a settled figure), per operator per production day:
+
+  | Blessed wallets | Keeper: lookups | Keeper: fees | Indexer: lookups | Indexer: fees |
+  |---|---|---|---|---|
+  | 22 (the run) | 430 thousand | 0.003 SOL | 87 thousand | 0.00004 SOL |
+  | 10,000 | 935 thousand | 0.28 SOL | 1.1 million | 0.00004 SOL |
+  | 215,859 | 11 million | 5.9 SOL | 22 million | 0.00004 SOL |
+
+  The main end-to-end check's own run (different traffic) gave 16 million lookups and 3.2 SOL for a keeper and 18 million lookups for an indexer at 215,859: the figures move with how busy wallets are.
+- **What it says for 10S, so far:** the dev's view holds on fees - a keeper pays real SOL that grows with activity, an indexer pays next to nothing on chain. On lookups they are the same order of size: a keeper's are mostly steady watching until the thousands of wallets, an indexer's overtake at around 10,000 wallets because it lists every blessed wallet whether busy or not. And seven keepers share 4% while indexers share 16%. **10S stays open** until the tower's 10x run has given a day or more of figures.
+- **Claude's calls, flagged:**
+  - *Fees are counted from the chain, not from the daemon's own count:* a transaction refused before it lands costs nothing, one that lands and loses a race costs the same as one that wins.
+  - *An operator that joined during the measured day* moves the start of the measured stretch to when it joined.
+  - *A keeper's steady watching is heavy as built:* about 49 lookups every poll. That is an efficiency job for later (it could be cut several-fold), noted, not done here.
+- **Tests:**
+  - Unit (`tests/costs.ts`, 5, no chain): the counter counts single and batched requests and sending apart from looking up; the sorting; what was done between two readings; the projection on figures worked by hand; a fast build read back at production's pace.
+  - **Main end-to-end check**, added: all seven keepers and the indexer are measured; each one's landed count is the chain's own count for its signing key; the projection grows with wallets; an indexer's transactions are its 8 heartbeats.
+  - **In a headless browser** against a live practice chain with a simulation, at 1440 px and 390 px: the section shows, with no page errors and no sideways overflow.
+  - *Shown to fail:* with the indexer's passes doubled, and with wallet listing no longer sorted as wallet-driven, the unit tests failed. With landed transactions miscounted, the end-to-end check failed. All put back.
+- **Results in the sandbox:** anchor suite **130 passing** (125 + the 5 new unit tests). Main end-to-end check PASS, 2 of 2 on the final code. Simulator check PASS. The browser run passed at both widths. *Not rerun for this piece:* the stress, stall, watcher and Eternal Journey checks, and the earlier browser runs.
+- **Honest limits:**
+  - **Short runs on the test build.** The model reads them back at production's pace, but a six-minute stretch is thin; the tower's run will give the first day-long figures.
+  - **Daemons on other machines aren't measured:** the results server reads the counter files beside it.
+  - Simulated users are busier than most real wallets would be, which raises the attempt-driven figures.
+  - No dollar figure, and no figure for the machine itself (that comes with the "Become an operator" page).
+- **On the tower:** no program changed. `sudo /opt/tao/tao-protocol/deploy/update.sh` restarts the daemons with their counters; the table fills in after about a minute and steadies over a day.
+
+**Next:** the one-command "join as an operator" (10V), with "Send SOL" (10Y) and the dress rehearsal on the tower (10W). The next new label is **10Z**. 5f-iii (the simulation panel) is still owed.
 
 ---
 
