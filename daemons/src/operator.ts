@@ -1,48 +1,43 @@
-// Joining and leaving as an operator (operator kit, piece 3; decisions 10V-10Y, 11B-11J).
+// Being an operator - a keeper or an indexer - on a machine of your own (operator kit;
+// decisions 10V-10Y, 11G, 11J, 11P-11X).
 //
-// What `deploy/operator.sh` does on a machine, step by step, the same on a practice chain
-// as it will be on devnet and mainnet:
-//   join      - makes the operator's two keys: the SIGNING key, which stays on this machine
-//               and which the daemon uses every day, and the WITHDRAWAL key, which is shown
-//               once to be saved somewhere else and is not kept here (10X);
-//             - reads from the chain what must be staked, and says exactly how much SOL to
-//               send to the signing key (the stake, the deposits Solana holds for the new
-//               records, and running money for fees - 11G);
-//             - waits until that SOL has arrived (the operator sends it himself - 10Y);
-//             - registers; then the service is started and its first heartbeat and first
-//               duty are watched for.
-//   leave     - with the withdrawal key pasted back in (11D): takes the operator off duty
-//               and starts the wait before its stake can be taken out.
-//   withdraw  - with the withdrawal key again, once the wait is over: the stake and the
-//               record's deposit go to the withdrawal key's address, and what is left in the
-//               signing key follows it.
+// Who does what (11P-11R):
+//   THE OWNER'S WALLET, on the site: sends the operator its SOL, and later leaves and
+//     withdraws. It is the only key that can take the stake out, and the stake comes back
+//     to it. It never comes near the operator's machine - only its address does.
+//   THE MACHINE, with one command (`tao-operator join <role> --owner <wallet address>`):
+//     makes the operator's SIGNING key, locks it to the machine, and starts the service.
+//     The daemon then waits until its signing address has been sent what registering takes,
+//     registers itself with the owner's wallet named as the withdrawal address, and goes
+//     to work. Nothing about money is typed into the machine.
+//   When the owner has left and withdrawn on the site, `tao-operator remove <name>` sends
+//     what the signing key still holds to the owner's wallet and destroys the key - but not
+//     while mining records it paid deposits for are still open (their deposits return to it).
 //
-// Nothing here needs systemd or root: deploy/operator.sh does those parts (locking the
-// signing key to the machine, the service). The end-to-end check
-// (daemons/scripts/e2e-operator.ts) drives these same functions against a real chain.
+// Nothing here needs systemd or root: the `tao-operator` command (deploy/package/) does
+// the machine's own parts. The end-to-end check (daemons/scripts/e2e-operator.ts) drives
+// these same functions against a real chain.
 
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
-import { TOKEN_PROGRAM_ID, connect, errorCode, homeDir, keysDir, listedKeepers, loadKeypair, pdas } from "./chain";
-import { ataIx } from "./cranks";
+import { connect, errorCode, homeDir, keysDir, listedKeepers, pdas } from "./chain";
 import { isPracticeChain } from "./relay";
 import { timingFor } from "./timing";
 
 export type OperatorRole = "keeper" | "indexer";
 
-/** What the kit remembers about an operator it set up: never the withdrawal key itself. */
+/** What the machine remembers about an operator set up on it. No key is in it. */
 export interface OperatorRecord {
   role: OperatorRole;
   name: string;
   /** The signing key's address. */
   signing: string;
-  /** The withdrawal key's address (only the address). */
-  withdraw: string;
+  /** The owner's wallet: the withdrawal address named at registration. */
+  owner: string;
   /** An indexer's port on this machine. */
   port?: number;
-  state: "made" | "registered" | "left" | "withdrawn";
 }
 
 export const operatorsDir = () => path.join(homeDir(), "operators");
@@ -63,9 +58,21 @@ export function writeRecord(r: OperatorRecord) {
   fs.renameSync(tmp, recordFile(r.name));
 }
 
+export function removeRecord(name: string) {
+  try { fs.unlinkSync(recordFile(name)); } catch { /* already gone */ }
+}
+
+export function allRecords(): OperatorRecord[] {
+  try {
+    return fs.readdirSync(operatorsDir()).filter((f) => f.endsWith(".json")).map((f) => readRecord(f.slice(0, -5))).filter((r): r is OperatorRecord => !!r).sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }));
+  } catch {
+    return [];
+  }
+}
+
 // ---- plain rules (no chain; tests/operator.ts) ---------------------------------------------
 
-/** A name the services can carry: "keeper-8", "indexer-2", or the operator's own choice. */
+/** A name the services can carry: "keeper-1", "indexer-2", or the operator's own choice. */
 export function nameProblem(role: OperatorRole, name: string, taken: string[]): string | null {
   if (!/^[a-z][a-z0-9-]{1,30}$/.test(name)) return "a name is 2 to 31 lowercase letters, digits and dashes, starting with a letter";
   if (!name.startsWith(`${role}-`)) return `a ${role}'s name starts with "${role}-" (the services are told apart by it)`;
@@ -73,7 +80,7 @@ export function nameProblem(role: OperatorRole, name: string, taken: string[]): 
   return null;
 }
 
-/** The next free name of the usual kind: keeper-8 after keeper-1..7. */
+/** The next free name of the usual kind: keeper-1, keeper-2 ... */
 export function nextName(role: OperatorRole, taken: string[]): string {
   let i = 1;
   while (taken.includes(`${role}-${i}`)) i++;
@@ -85,6 +92,18 @@ export function nextPort(used: number[]): number {
   let p = 8765;
   while (used.includes(p)) p++;
   return p;
+}
+
+/** The owner's wallet address as typed, or why it can't be one. */
+export function ownerProblem(owner: string | undefined): string | null {
+  if (!owner) return "say whose operator this is: --owner <your wallet's address> (the site shows the whole command with it filled in)";
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(owner)) return "that isn't a wallet address";
+  try {
+    new PublicKey(owner);
+  } catch {
+    return "that isn't a wallet address";
+  }
+  return null;
 }
 
 /** Running money (11G): about 30 days of transaction fees at the measured rate, never less
@@ -100,7 +119,7 @@ export function runningMoney(feesSolPerDay: number | null, pace: number): number
 
 /** Working money, keepers only. A keeper pays the deposit for each mining record it is
  *  first to report, when the protocol's own deposit float is short, and gets it back as
- *  the records close a window or two later; a keeper without it can't vote (found in this
+ *  the records close a window or two later; a keeper without it can't vote (found in the
  *  kit's first rehearsal: a keeper given fee money alone ran dry inside five windows).
  *  Two windows of the measured attempts, each at one record's deposit; never less than
  *  1 SOL nor more than 3. */
@@ -111,20 +130,22 @@ export function workingMoney(attemptsPerWindow: number | null, recordDeposit: nu
   return Math.min(WORKING_CAP_LAMPORTS, Math.max(WORKING_FLOOR_LAMPORTS, measured));
 }
 
-/** A key pasted back in: the 64 numbers shown at joining (the form of a Solana key file).
- *  Null if it isn't one. */
-export function keyFromPaste(text: string): Keypair | null {
+/** What the signing key must hold beyond the stake and deposits before it registers itself:
+ *  enough for the registration's own fee and its first transactions. */
+export const REGISTER_MARGIN_LAMPORTS = 10_000_000;
+
+/** A key as a Solana key file holds it (64 numbers), or null if the text isn't one. */
+export function keyFromText(text: string): Keypair | null {
   try {
     const numbers = JSON.parse(text.trim());
     if (!Array.isArray(numbers) || numbers.length !== 64 || numbers.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
-    const kp = Keypair.fromSecretKey(Uint8Array.from(numbers));
-    return kp;
+    return Keypair.fromSecretKey(Uint8Array.from(numbers));
   } catch {
     return null;
   }
 }
 
-export const keyToPaste = (k: Keypair) => JSON.stringify(Array.from(k.secretKey));
+export const keyToText = (k: Keypair) => JSON.stringify(Array.from(k.secretKey));
 
 export const sol = (lamports: number | bigint) => {
   const text = (Number(lamports) / LAMPORTS_PER_SOL).toFixed(9).replace(/0+$/, "").replace(/\.$/, "");
@@ -140,39 +161,18 @@ export function span(secs: number): string {
   return [part(d, "day"), part(h, "hour"), d ? "" : part(m, "minute")].filter(Boolean).join(" ");
 }
 
-/** Adds an operator's name to the machine's list of names (setup.json), which the results
- *  page reads; and an indexer's address to the list keepers read (indexers.json). */
-export function noteNames(home: string, r: OperatorRecord) {
-  const file = path.join(home, "setup.json");
-  let setup: any = {};
-  try { setup = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* a machine with no local setup */ }
-  const key = r.role === "keeper" ? "keepers" : "indexers";
-  const list: any[] = (setup[key] ?? []).filter((x: any) => x.name !== r.name);
-  list.push({ name: r.name, signing: r.signing, cold: r.withdraw });
-  setup[key] = list;
-  fs.writeFileSync(file, JSON.stringify(setup, null, 2));
-}
-
 export const indexerUrl = (port: number) => `http://127.0.0.1:${port}`;
 
-export function listIndexer(home: string, port: number, on: boolean) {
-  const file = path.join(home, "indexers.json");
-  let urls: string[] = [];
-  try { urls = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* none yet */ }
-  urls = urls.filter((u) => u !== indexerUrl(port));
-  if (on) urls.push(indexerUrl(port));
-  const tmp = `${file}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(urls, null, 2));
-  fs.renameSync(tmp, file);
+/** The ports of this machine's own indexers. */
+export function portsInUse(): number[] {
+  return allRecords().map((r) => r.port ?? 0).filter((n) => n > 0);
 }
 
-/** The ports of indexers this machine already lists. */
-export function portsInUse(home: string): number[] {
-  try {
-    return (JSON.parse(fs.readFileSync(path.join(home, "indexers.json"), "utf8")) as string[]).map((u) => Number(new URL(u).port)).filter((n) => n > 0);
-  } catch {
-    return [];
-  }
+/** The names already used on this machine: its operators and any key files. */
+export function namesTaken(): string[] {
+  const names = new Set<string>(allRecords().map((r) => r.name));
+  try { for (const f of fs.readdirSync(keysDir())) if (f.endsWith(".json")) names.add(f.slice(0, -5)); } catch { /* none */ }
+  return [...names];
 }
 
 // ---- reading the chain -----------------------------------------------------------------------
@@ -212,15 +212,24 @@ export interface Plan {
   /** Whether `running` came from measured figures or is the floor. */
   measured: boolean;
   total: number;
+  /** The least the signing key must hold before it registers itself. */
+  toRegister: number;
   /** This chain's rhythm. */
   windowSecs: number;
   heartbeatSecs: number;
   practice: boolean;
 }
 
-/** What joining takes right now, read from the chain (and, for running money, from the
- *  results server's measured costs if one answers at `costsUrl`). */
-export async function plan(c: Chain, role: OperatorRole, costsUrl: string | null): Promise<Plan> {
+/** What `/api/costs` measured, as far as the plan needs it. */
+export interface MeasuredCosts {
+  feesSolPerDay: number | null;
+  pace: number;
+  attemptsPerWindow: number | null;
+}
+
+/** What becoming an operator takes right now, read from the chain; `costs` (the site's
+ *  measured figures) sizes the running and working money, which otherwise are the floors. */
+export async function plan(c: Chain, role: OperatorRole, costs: MeasuredCosts | null = null): Promise<Plan> {
   const cfg: any = await c.p.mining.account.protocolConfig.fetchNullable(c.a.config);
   if (!cfg) throw new Error("this node doesn't have the TAO protocol on it (no protocol record found) - check the node's address");
   const registry: any = await registryAccount(c, role).fetch(registryOf(c, role));
@@ -228,110 +237,93 @@ export async function plan(c: Chain, role: OperatorRole, costsUrl: string | null
   const recordBytes: number = operatorAccount(c, role).size;
   const deposits = (await c.conn.getMinimumBalanceForRentExemption(recordBytes)) + (role === "keeper" ? (await c.conn.getMinimumBalanceForRentExemption(32)) - (await c.conn.getMinimumBalanceForRentExemption(0)) : 0);
   const windowSecs = n(cfg.windowDurationSecs);
-  let fees: number | null = null, pace = 1, attemptsPerWindow: number | null = null;
-  if (costsUrl) {
-    try {
-      const costs: any = await (await fetch(`${costsUrl.replace(/\/$/, "")}/api/costs`, { signal: AbortSignal.timeout(4000) })).json();
-      if (costs?.ready) {
-        fees = costs.atThisSize?.[role]?.feesSol ?? null;
-        pace = costs.stretch?.pace ?? 1;
-        if (costs.stretch?.chainSecs > 0) attemptsPerWindow = costs.stretch.facts / (costs.stretch.chainSecs / costs.stretch.windowSecs);
-      }
-    } catch { /* no results server here: the floor */ }
-  }
-  const running = runningMoney(fees, pace);
-  const working = role === "keeper" ? workingMoney(attemptsPerWindow, await c.conn.getMinimumBalanceForRentExemption(c.p.mining.account.miningFact.size)) : 0;
+  const running = runningMoney(costs?.feesSolPerDay ?? null, costs?.pace ?? 1);
+  const working = role === "keeper" ? workingMoney(costs?.attemptsPerWindow ?? null, await c.conn.getMinimumBalanceForRentExemption(c.p.mining.account.miningFact.size)) : 0;
   return {
     role, stake, deposits, running, working, measured: running > RUNNING_FLOOR_LAMPORTS, total: stake + deposits + running + working,
+    toRegister: stake + deposits + REGISTER_MARGIN_LAMPORTS,
     windowSecs, heartbeatSecs: timingFor(windowSecs).heartbeatPeriodSecs, practice: isPracticeChain(await c.conn.getGenesisHash()),
   };
 }
 
-/** The names of operators this machine already knows: its key files, its kit records and
- *  the names in setup.json. */
-export function namesTaken(home: string): string[] {
-  const names = new Set<string>();
-  for (const dir of [path.join(home, "keys"), path.join(home, "operators")]) {
-    try { for (const f of fs.readdirSync(dir)) if (f.endsWith(".json")) names.add(f.slice(0, -5)); } catch { /* none */ }
-  }
-  try {
-    const setup = JSON.parse(fs.readFileSync(path.join(home, "setup.json"), "utf8"));
-    for (const x of [...(setup.keepers ?? []), ...(setup.indexers ?? []), ...(setup.indexer ? [setup.indexer] : [])]) if (x?.name) names.add(x.name);
-  } catch { /* none */ }
-  return [...names];
+/** The site's measured costs for a role, read from its `/api/costs` answer. */
+export function measuredFrom(costs: any, role: OperatorRole): MeasuredCosts | null {
+  if (!costs?.ready) return null;
+  const s = costs.stretch;
+  return {
+    feesSolPerDay: costs.atThisSize?.[role]?.feesSol ?? null, pace: s?.pace ?? 1,
+    attemptsPerWindow: s?.chainSecs > 0 ? s.facts / (s.chainSecs / s.windowSecs) : null,
+  };
 }
 
-// ---- joining -----------------------------------------------------------------------------------
+// ---- setting up ------------------------------------------------------------------------------
 
-/** Makes the two keys. The signing key is written to $TAO_HOME/keys/<name>.json (deploy/
- *  operator.sh then locks it to the machine and deletes that file); the withdrawal key is
- *  returned to be shown once, and only its address is kept. */
-export function makeKeys(role: OperatorRole, name: string, port?: number): { record: OperatorRecord; withdrawal: Keypair } {
-  const existing = readRecord(name);
-  if (existing) throw new Error(`${name} was already made on this machine (its record is in ${recordFile(name)})`);
-  const file = path.join(keysDir(), `${name}.json`);
-  if (fs.existsSync(file)) throw new Error(`a key file for ${name} already exists (${file})`);
-  fs.mkdirSync(keysDir(), { recursive: true, mode: 0o700 });
-  const signing = Keypair.generate(), withdrawal = Keypair.generate();
-  fs.writeFileSync(file, keyToPaste(signing), { mode: 0o600 });
-  const record: OperatorRecord = { role, name, signing: signing.publicKey.toBase58(), withdraw: withdrawal.publicKey.toBase58(), state: "made", ...(port ? { port } : {}) };
+/** Makes an operator on this machine: its signing key, written to `keyOut` (the
+ *  `tao-operator` command then locks it to the machine and destroys that file), and its
+ *  record, with the owner's wallet address. */
+export function makeOperator(role: OperatorRole, name: string, owner: string, port?: number, keyOut: string = path.join(keysDir(), `${name}.json`)): OperatorRecord {
+  const bad = ownerProblem(owner) ?? nameProblem(role, name, namesTaken());
+  if (bad) throw new Error(bad);
+  fs.mkdirSync(path.dirname(keyOut), { recursive: true, mode: 0o700 });
+  const signing = Keypair.generate();
+  if (signing.publicKey.toBase58() === owner) throw new Error("the owner's wallet can't be the signing key");
+  fs.writeFileSync(keyOut, keyToText(signing), { mode: 0o600, flag: "wx" });
+  const record: OperatorRecord = { role, name, signing: signing.publicKey.toBase58(), owner, ...(port ? { port } : {}) };
   writeRecord(record);
-  return { record, withdrawal };
+  return record;
 }
 
-/** Waits until `address` holds `lamports`. `tick` is told what has arrived so far, each time
- *  it changes. Returns false if `giveUp` says to stop first. */
-export async function waitForFunds(c: Chain, address: PublicKey, lamports: number, tick: (held: number) => void, giveUp: () => boolean = () => false): Promise<boolean> {
-  let last = -1;
-  for (;;) {
-    const held = await c.conn.getBalance(address, "confirmed");
-    if (held !== last) tick(held);
-    last = held;
-    if (held >= lamports) return true;
-    if (giveUp()) return false;
-    await new Promise((r) => setTimeout(r, 3000));
-  }
-}
-
-/** Registers the operator: its signing key stakes `stake` and names the withdrawal address. */
+/** Registers the operator: its signing key stakes `stake` and names the owner's wallet as
+ *  the withdrawal address. */
 export async function register(record: OperatorRecord, signing: Keypair, stake: number): Promise<string> {
   if (signing.publicKey.toBase58() !== record.signing) throw new Error("that isn't this operator's signing key");
   const c = chain(signing);
   const me = signing.publicKey;
   const accounts: any = { authority: me, registry: registryOf(c, record.role), operator: operatorOf(c, record.role, me), systemProgram: SystemProgram.programId };
   if (record.role === "keeper") accounts.keeperList = c.a.keeperList;
-  const sig = await prog(c, record.role).methods.register(new anchor.BN(stake), new PublicKey(record.withdraw)).accounts(accounts).signers([signing]).rpc();
-  writeRecord({ ...record, state: "registered" });
-  return sig;
+  return prog(c, record.role).methods.register(new anchor.BN(stake), new PublicKey(record.owner)).accounts(accounts).signers([signing]).rpc();
 }
 
 /**
- * Practice chains only: a keeper fills the treasury's SOL-to-USDC conversions from stand-in
- * USDC of its own (on mainnet it will route through Jupiter instead). The practice chain's
- * setup gives each of its keepers some; this gives a joining keeper the same, if the key
- * that made the stand-in USDC is on this machine (`payerFile`). Returns whether it did.
+ * What a daemon does before it starts work, when it was set up by this kit: if its
+ * signing key isn't registered yet, it waits until the key holds what registering takes
+ * and registers itself, naming the owner's wallet. Returns once the operator is on the
+ * chain (at once if it already is, or if this daemon has no kit record - the practice
+ * chain's own daemons are registered by its setup). `stopped` lets a shutdown end the wait.
  */
-export async function practiceUsdc(c: Chain, keeper: PublicKey, payerFile: string): Promise<boolean> {
-  if (!isPracticeChain(await c.conn.getGenesisHash()) || !fs.existsSync(payerFile)) return false;
-  const payer = loadKeypair(payerFile);
-  const treasury: any = await c.p.treasury.account.treasury.fetch(c.a.treasury);
-  const usdc: PublicKey = treasury.usdcMint;
-  const mint = await c.conn.getAccountInfo(usdc);
-  // A token mint keeps its authority at bytes 4-36 (after a 4-byte "there is one" marker).
-  if (!mint || mint.data.readUInt32LE(0) !== 1 || !new PublicKey(mint.data.subarray(4, 36)).equals(payer.publicKey)) return false;
-  const data = Buffer.alloc(9);
-  data.writeUInt8(7, 0); // MintTo
-  data.writeBigUInt64LE(BigInt(1_000_000) * BigInt(1_000_000), 1); // 1,000,000 stand-in USDC, as the setup gives
-  const ata = anchor.utils.token.associatedAddress({ mint: usdc, owner: keeper });
-  await sendAndConfirmTransaction(c.conn, new Transaction().add(
-    ataIx(payer.publicKey, keeper, usdc),
-    new TransactionInstruction({
-      programId: TOKEN_PROGRAM_ID,
-      keys: [{ pubkey: usdc, isSigner: false, isWritable: true }, { pubkey: ata, isSigner: false, isWritable: true }, { pubkey: payer.publicKey, isSigner: true, isWritable: false }],
-      data,
-    })
-  ), [payer], { commitment: "confirmed" });
-  return true;
+export async function ensureRegistered(name: string, role: OperatorRole, signing: Keypair, log: (text: string) => void, stopped: () => boolean = () => false): Promise<boolean> {
+  const record = readRecord(name);
+  if (!record || record.role !== role) return true;
+  if (record.signing !== signing.publicKey.toBase58()) throw new Error(`the key given to ${name} isn't the one its record names (${record.signing})`);
+  const c = chain(signing);
+  let told = -1;
+  for (;;) {
+    if (await operatorAccount(c, role).fetchNullable(operatorOf(c, role, signing.publicKey))) return true;
+    let pl: Plan;
+    try {
+      pl = await plan(c, role);
+    } catch (e: any) {
+      log(`can't read the chain yet (${String(e?.message ?? e).slice(0, 120)}) - trying again`);
+      if (stopped()) return false;
+      await new Promise((r) => setTimeout(r, 5000));
+      continue;
+    }
+    const held = await c.conn.getBalance(signing.publicKey, "confirmed");
+    if (held >= pl.toRegister) {
+      try {
+        const sig = await register(record, signing, pl.stake);
+        log(`registered: staked ${sol(pl.stake)}, owner ${record.owner} (transaction ${sig})`);
+        return true;
+      } catch (e: any) {
+        log(`registering was refused (${plain(e)}) - trying again`);
+      }
+    } else if (held !== told) {
+      told = held;
+      log(`not registered yet: waiting for SOL at the signing address ${record.signing} - it holds ${sol(held)}, registering takes ${sol(pl.toRegister)} (the site shows what to send in all)`);
+    }
+    if (stopped()) return false;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
 }
 
 // ---- how it stands -----------------------------------------------------------------------------
@@ -341,7 +333,8 @@ export interface Standing {
   status: string | null;
   stake: number;
   required: number;
-  withdraw: string | null;
+  /** The withdrawal address on the chain (the owner's wallet). */
+  owner: string | null;
   /** The signing key's SOL. */
   balance: number;
   /** Whether a heartbeat has landed since it registered, and how long ago the last was. */
@@ -377,7 +370,7 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
   const beats = op ? BigInt(op.presenceBits.toString()) !== BigInt(0) : false;
   return {
     registered: !!op, status: op ? variant(op.status) : null, stake: op ? n(op.stakeLamports) : 0, required: n(registry.requiredStakeLamports),
-    withdraw: op ? op.withdrawAuthority.toBase58() : null,
+    owner: op ? op.withdrawAuthority.toBase58() : null,
     balance: await c.conn.getBalance(signing, "confirmed"),
     heartbeat: beats, heartbeatAgoSecs: beats ? Math.max(0, now - n(op.lastHeartbeatPeriod) * period) : null,
     onDuty, window,
@@ -387,7 +380,7 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
 }
 
 /** Whether an indexer's own daemon answers on this machine, and how many wallets it follows. */
-export async function indexerHealth(port: number): Promise<{ wallets: number; windowsKnown: number } | null> {
+export async function indexerHealth(port: number): Promise<{ wallets: number; windowsKnown: number; signing?: string } | null> {
   try {
     const r = await fetch(`${indexerUrl(port)}/health`, { signal: AbortSignal.timeout(3000) });
     return r.ok ? ((await r.json()) as any) : null;
@@ -396,61 +389,37 @@ export async function indexerHealth(port: number): Promise<{ wallets: number; wi
   }
 }
 
-// ---- leaving -----------------------------------------------------------------------------------
+// ---- leaving (the owner's wallet does these on the site; here for the end-to-end check) --------
 
-/** What the withdrawal key needs for its own transactions' fees (11E): the operator sends it
- *  this from his wallet before leaving. */
-export const WITHDRAWAL_FEE_MONEY = 10_000_000;
-/** The least it can go ahead with: two transactions' fees, and the deposit an address must keep. */
-export const WITHDRAWAL_FEE_LEAST = 1_000_000;
-
-function checkWithdrawalKey(record: OperatorRecord, key: Keypair) {
-  if (key.publicKey.toBase58() !== record.withdraw) throw new Error(`that key's address is ${key.publicKey.toBase58()}, but ${record.name}'s withdrawal address is ${record.withdraw} - it is a different key`);
-}
-
-/** Takes the operator off duty and starts the wait (begin_unstake), signed by its
- *  withdrawal key. Returns when the stake can be withdrawn (chain time). */
-export async function leave(record: OperatorRecord, withdrawal: Keypair): Promise<number> {
-  checkWithdrawalKey(record, withdrawal);
-  const c = chain(withdrawal);
-  const signing = new PublicKey(record.signing);
-  const accounts: any = { withdrawAuthority: withdrawal.publicKey, registry: registryOf(c, record.role), operator: operatorOf(c, record.role, signing) };
-  if (record.role === "keeper") {
+/** Takes the operator off duty and starts the wait (begin_unstake), signed by the owner's
+ *  wallet. Returns when the stake can be withdrawn (chain time). */
+export async function leave(role: OperatorRole, signing: PublicKey, owner: Keypair): Promise<number> {
+  const c = chain(owner);
+  const accounts: any = { withdrawAuthority: owner.publicKey, registry: registryOf(c, role), operator: operatorOf(c, role, signing) };
+  if (role === "keeper") {
     // The keeper last in the list moves into the leaving keeper's place.
     const listed = await listedKeepers(c.conn, c.p, c.a.keeperList);
     const last = listed[listed.length - 1];
     accounts.keeperList = c.a.keeperList;
     accounts.movedOperator = last && !last.equals(signing) ? c.a.keeperOperator(last) : null;
   }
-  await prog(c, record.role).methods.beginUnstake().accounts(accounts).signers([withdrawal]).rpc();
-  writeRecord({ ...record, state: "left" });
-  const op: any = await operatorAccount(c, record.role).fetch(operatorOf(c, record.role, signing));
+  await prog(c, role).methods.beginUnstake().accounts(accounts).signers([owner]).rpc();
+  const op: any = await operatorAccount(c, role).fetch(operatorOf(c, role, signing));
   return n(op.unstakeUnlocksAt);
 }
 
 /** Takes the stake out, once the wait is over: it and the record's deposit go to the
- *  withdrawal key's address. Returns what arrived there. */
-export async function withdraw(record: OperatorRecord, withdrawal: Keypair): Promise<number> {
-  checkWithdrawalKey(record, withdrawal);
-  const c = chain(withdrawal);
-  const before = await c.conn.getBalance(withdrawal.publicKey, "confirmed");
-  await prog(c, record.role).methods.withdraw()
-    .accounts({ withdrawAuthority: withdrawal.publicKey, registry: registryOf(c, record.role), operator: operatorOf(c, record.role, new PublicKey(record.signing)) })
-    .signers([withdrawal]).rpc();
-  writeRecord({ ...record, state: "withdrawn" });
-  return (await c.conn.getBalance(withdrawal.publicKey, "confirmed")) - before;
+ *  owner's wallet. Returns what arrived there. */
+export async function withdraw(role: OperatorRole, signing: PublicKey, owner: Keypair): Promise<number> {
+  const c = chain(owner);
+  const before = await c.conn.getBalance(owner.publicKey, "confirmed");
+  await prog(c, role).methods.withdraw()
+    .accounts({ withdrawAuthority: owner.publicKey, registry: registryOf(c, role), operator: operatorOf(c, role, signing) })
+    .signers([owner]).rpc();
+  return (await c.conn.getBalance(owner.publicKey, "confirmed")) - before;
 }
 
-/** Sends everything `from` holds to `to`, less the one transaction's fee. Returns what was
- *  sent (0 if there was nothing worth sending). */
-export async function sweep(from: Keypair, to: PublicKey): Promise<number> {
-  const c = chain(from);
-  const held = await c.conn.getBalance(from.publicKey, "confirmed");
-  const lamports = held - 5000;
-  if (lamports <= 0) return 0;
-  await sendAndConfirmTransaction(c.conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: from.publicKey, toPubkey: to, lamports })), [from], { commitment: "confirmed" });
-  return lamports;
-}
+// ---- removing the operator from the machine --------------------------------------------------
 
 /** What is still owed back to a signing key: the mining records it paid the deposit for
  *  that haven't closed yet. Each returns its deposit to that key when it closes, so the key
@@ -466,15 +435,41 @@ export async function owedBack(c: Chain, signing: PublicKey): Promise<{ records:
   return { records: keys.length, lamports };
 }
 
+/** Sends everything `from` holds to `to`, less the one transaction's fee. Returns what was
+ *  sent (0 if there was nothing worth sending). */
+export async function sweep(from: Keypair, to: PublicKey): Promise<number> {
+  const c = chain(from);
+  const held = await c.conn.getBalance(from.publicKey, "confirmed");
+  const lamports = held - 5000;
+  if (lamports <= 0) return 0;
+  await sendAndConfirmTransaction(c.conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: from.publicKey, toPubkey: to, lamports })), [from], { commitment: "confirmed" });
+  return lamports;
+}
+
+/** Whether an operator can be removed from this machine now, and if not, why. It can when
+ *  it isn't on the chain (never registered, or its owner has withdrawn) and nothing is on
+ *  its way back to its signing key. */
+export async function removable(c: Chain, record: OperatorRecord): Promise<{ ok: true } | { ok: false; why: string }> {
+  const s = await standing(c, record.role, new PublicKey(record.signing));
+  if (s.registered) {
+    if (s.status === "active") return { ok: false, why: `${record.name} is still active. Its owner leaves and withdraws on the site first; then it can be removed here.` };
+    if (s.status === "unstaking") return { ok: false, why: `${record.name} has left, but its stake hasn't been withdrawn yet${s.unlocksAt && s.unlocksAt > s.now ? ` (possible in ${span(s.unlocksAt - s.now)})` : " (possible now)"}. Withdraw on the site first.` };
+    return { ok: false, why: `${record.name} is ${s.status} on the chain.` };
+  }
+  const owed = await owedBack(c, new PublicKey(record.signing));
+  if (owed.records > 0) return { ok: false, why: `${owed.records} mining record${owed.records === 1 ? "" : "s"} that ${record.name} paid the deposit for ${owed.records === 1 ? "is" : "are"} still open: ${sol(owed.lamports)} returns to its signing address as they close (other keepers close them once their windows have settled). Its key stays until then - run this again later.` };
+  return { ok: true };
+}
+
 /** A program's refusal, for the person at the keyboard. */
 export function plain(e: any): string {
   const code = errorCode(e);
   const known: Record<string, string> = {
-    StakeBelowRequirement: "the stake required went up since it was read - run it again",
+    StakeBelowRequirement: "the stake required went up since it was read",
     StakeBelowFloor: "that is less than the least stake",
     CooldownActive: "the wait before the stake can be withdrawn isn't over yet",
     NotActive: "this operator isn't on the active list (it may have left already)",
-    NotUnstaking: "this operator hasn't left yet - run 'leave' first",
+    NotUnstaking: "this operator hasn't left yet",
     "already in use": "this signing key is already registered",
     "insufficient lamports": "the key doesn't hold enough SOL for this",
     "insufficient funds": "the key doesn't hold enough SOL for this",

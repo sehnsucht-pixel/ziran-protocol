@@ -213,6 +213,10 @@ export class Cranks {
     const me = c.me.publicKey;
     const mySol = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: me });
     const myUsdc = anchor.utils.token.associatedAddress({ mint: usdc, owner: me });
+    // A keeper fills the conversion from USDC of its own. One that holds none leaves the
+    // chore to the others (on a practice chain only the setup's keepers were given the
+    // stand-in USDC; on mainnet a keeper will route through Jupiter instead).
+    if ((await tokenBalance(c.conn, myUsdc)) === BigInt(0)) return "benign";
     return this.chore(c, `convert:${t.conversionsDone}`, 3, async () => {
       // One transaction: make sure both token accounts exist, borrow the queued SOL,
       // hand back at least 99% of its Pyth value in USDC.

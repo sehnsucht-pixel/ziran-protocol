@@ -27,6 +27,8 @@ echo "build done"
 echo "building the results page (app)..."
 as_tao "npm ci --prefix app --no-audit --no-fund --loglevel=error && npm run build --prefix app >$BASE/app-build.log 2>&1" || { echo "PAGE BUILD FAILED - see $BASE/app-build.log"; exit 1; }
 echo "page built"
+# The operator download the site offers (deploy/package.sh): rebuilt from this same code.
+as_tao "deploy/package.sh >$BASE/package.log 2>&1" && echo "operator download built ($(as_tao 'cat download/manifest.json' | sed -n 's/.*"version": "\([^"]*\)".*/\1/p'))" || { echo "PACKAGE BUILD FAILED - see $BASE/package.log"; exit 1; }
 
 # Service files: refreshed from the code every time, so an update that adds a service
 # needs nothing extra (the results view arrived this way in 6a).

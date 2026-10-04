@@ -15,7 +15,7 @@ OnFailure=tao-alert@%n.service
 User=tao
 Group=tao
 EnvironmentFile=/etc/tao/tao.env
-# Settings of this one operator, if it has any (deploy/operator.sh writes them): an
+# Settings of this one operator, if it has any (none are written today): an
 # indexer's port, a node address other than the machine's usual one.
 EnvironmentFile=-/etc/tao/%i.env
 Environment=NODE_OPTIONS=--no-deprecation

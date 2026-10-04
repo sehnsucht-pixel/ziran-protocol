@@ -1,0 +1,30 @@
+# One TAO keeper set up from the operator download (deploy/package/): the service
+# `tao-operator join keeper` starts. Until its owner has sent its signing address what
+# registering takes, it waits; then it registers itself and goes to work.
+[Unit]
+Description=TAO keeper %i (operator download)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+User=tao-operator
+Group=tao-operator
+EnvironmentFile=/etc/tao-operator/operator.env
+EnvironmentFile=-/etc/tao-operator/%i.env
+WorkingDirectory=/opt/tao-operator
+# The signing key: encrypted on disk, locked to this machine; systemd decrypts it at start
+# into a private, memory-only folder only this service can read.
+LoadCredentialEncrypted=%i:/etc/credstore.encrypted/tao-operator-%i.cred
+ExecStart=/opt/tao-operator/bin/node lib/keeper.js --name %i
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/tao-operator
+
+[Install]
+WantedBy=multi-user.target

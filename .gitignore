@@ -25,3 +25,4 @@ dist/
 .env*
 target/deploy/*.json
 
+/download/

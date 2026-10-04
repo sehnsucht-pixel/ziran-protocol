@@ -17,14 +17,15 @@
 // that hold up - and only while it's on the fact's committee and the window's
 // reporting deadline hasn't passed. Votes run on their own loop (like heartbeats), so
 // a busy stretch of other work can't make the keeper miss that deadline.
-// Indexers: TAO_INDEXERS (comma-separated URLs) or $TAO_HOME/indexers.json (a JSON
-// list of URLs).
+// Indexers: TAO_INDEXERS (comma-separated URLs), or the site's list (TAO_SITE, for a
+// keeper set up from the operator download), or $TAO_HOME/indexers.json (a JSON list).
 //
 // Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
 //   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
 //   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
 
 import { Meter } from "./meter";
+import { ensureRegistered } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { createHash } from "crypto";
@@ -93,13 +94,26 @@ export class KeeperDaemon {
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
   }
-  /** The indexers to read candidate facts from. The list file is read afresh each time, so
-   *  an indexer that joins or leaves on this machine (deploy/operator.sh) is picked up
-   *  without restarting the keeper. */
+  /** The indexers to read candidate facts from: TAO_INDEXERS if set; otherwise the list file,
+   *  read afresh each time. A keeper set up from the download (TAO_SITE) has no list of its
+   *  own: it asks the site which indexers there are, about once a minute. (A stopgap until
+   *  indexers publish their address on the chain.) */
   private lastIndexers: string[] = [];
+  private siteAskedAt = 0;
   private get indexers(): string[] {
     const env = process.env.TAO_INDEXERS;
     if (env) return env.split(",").map((u) => u.trim()).filter(Boolean);
+    const site = process.env.TAO_SITE;
+    if (site) {
+      if (Date.now() - this.siteAskedAt > 60_000) {
+        this.siteAskedAt = Date.now();
+        void fetch(`${site.replace(/\/$/, "")}/api/network`, { signal: AbortSignal.timeout(5000) })
+          .then((r) => r.json())
+          .then((net: any) => { if (Array.isArray(net?.indexers)) this.lastIndexers = net.indexers.filter((u: unknown) => typeof u === "string"); })
+          .catch((e) => this.log(`the site ${site} didn't answer with its list of indexers: ${String(e?.message ?? e)}`));
+      }
+      return this.lastIndexers;
+    }
     try {
       const list = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8"));
       if (Array.isArray(list)) this.lastIndexers = list.filter((u) => typeof u === "string");
@@ -173,9 +187,14 @@ export class KeeperDaemon {
   }
 
   private async voteLoop() {
-    if (this.indexers.length === 0) return;
     const a = this.a;
     while (!this.stopped) {
+      // No indexers known (yet): nothing to read. A keeper from the download learns its
+      // list from the site a moment after starting, so this is looked at again each time.
+      if (this.indexers.length === 0) {
+        await new Promise((r) => setTimeout(r, 2000));
+        continue;
+      }
       try {
         const { slot, now } = await chainClock(this.conn);
         const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
@@ -677,8 +696,15 @@ if (require.main === module) {
     console.error("usage: keeper.ts --name <keeper-name>   (key file: $TAO_HOME/keys/<name>.json)");
     process.exit(2);
   }
-  const d = new KeeperDaemon(name, signingKey(name));
-  process.on("SIGTERM", () => d.stop());
-  process.on("SIGINT", () => d.stop());
-  d.run().then(() => process.exit(0));
+  const key = signingKey(name);
+  let ending = false;
+  let d: KeeperDaemon | null = null;
+  const end = () => { ending = true; d?.stop(); };
+  process.on("SIGTERM", end);
+  process.on("SIGINT", end);
+  // Set up from the download: wait for the owner's SOL and register first (operator.ts).
+  ensureRegistered(name, "keeper", key, (t) => console.log(`${new Date().toISOString()} [${name}] ${t}`), () => ending)
+    .then((ok) => { if (!ok) process.exit(0); d = new KeeperDaemon(name, key); return d.run(); })
+    .then(() => process.exit(0))
+    .catch((e) => { console.error(`${name}: ${e?.message ?? e}`); process.exit(1); });
 }

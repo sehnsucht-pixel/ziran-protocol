@@ -1,50 +1,53 @@
-// End-to-end check of the operator kit (operator kit, piece 3) on test timing: a fresh
-// local chain with its 7 keepers, its indexer, the results server and a simulation of
-// users; then an EIGHTH KEEPER and a SECOND INDEXER join the way a person does it with
-// deploy/operator.sh, and later leave and withdraw. Everything the kit does on the chain
-// is done here by the same functions (daemons/src/operator.ts); only the machine's own
-// parts (locking the key, the service) are stood in for by starting the daemons directly.
+// End-to-end check of the operator kit on test timing: a fresh local chain with its 7
+// keepers, its indexer, the site (the results server) and a simulation of users; then a
+// STRANGER'S keeper and indexer, run from the operator download itself.
 //
-// The SOL is found and sent as the dev will do it: a practice wallet presses the practice
-// chain's faucet and sends through the results server's route ("Send SOL").
-//
-// It checks, against the chain:
-//   joining   - what the kit says to send is what registering takes; an underfunded key
-//               can't register; after registering the operator is active with the stake
-//               required and the withdrawal address named; the withdrawal key is nowhere
-//               on the machine; the new keeper heartbeats, comes on duty and votes; the
-//               new indexer heartbeats and serves the wallets; the keepers already
-//               running pick up the new indexer; windows go on settling with 8 keepers;
-//   leaving   - a key that isn't the withdrawal key changes nothing; leaving takes the
-//               operator off the active list; withdrawing before the wait is refused;
-//               after it, the stake and the record's deposit arrive at the withdrawal
-//               address to the lamport; what the signing key had left follows it;
-//               windows go on settling with 7 keepers and the protocol isn't paused.
+// It goes the way a newcomer goes (decisions 11P-11X):
+//   - the download is built, and the site serves it with the checksum it states;
+//   - it is unpacked into a folder of its own, with a data folder of its own - nothing
+//     shared with the chain's own daemons but the site's address and the node's;
+//   - the packed command makes each operator's signing key, with the owner's WALLET
+//     ADDRESS only; the packed daemons start and wait;
+//   - the owner's practice wallet presses the faucet and sends each signing address what
+//     the site says it takes, through the site's route (Send SOL);
+//   - each daemon registers ITSELF once that has arrived, naming the owner's wallet.
+// Checked against the chain: not registered while short of the stake; registered within
+// seconds of being funded, with the stake required and the owner named; registering took
+// what the site said; the keeper heartbeats, comes on duty and votes, finding the indexers
+// through the site; the indexer asks the site to list it, is listed, and reports the same
+// transactions as the chain's own; windows settle with 8 keepers. Then the owner's wallet
+// leaves and withdraws (a stranger's wallet can't; not before the wait): the stake and
+// the record's deposit arrive at the owner's wallet to the lamport; the operators can be
+// removed only then, and only once nothing more is on its way back to their keys; what the
+// keys held goes to the owner; nothing arrives at them afterwards; the site drops the
+// indexer from its list; 7 keepers and 1 indexer carry on.
 // Writes $TAO_HOME/e2e-operator-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-operator.sh
 
-import { ChildProcess, spawn } from "child_process";
+import { ChildProcess, execFileSync, spawn } from "child_process";
+import { createHash } from "crypto";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
-import { connect, dataDir, homeDir, keysDir, loadKeypair, pdas } from "../src/chain";
-import {
-  OperatorRole, WITHDRAWAL_FEE_MONEY, chain, indexerHealth, indexerUrl, keyToPaste, leave, listIndexer, makeKeys, namesTaken, nextName, nextPort, noteNames,
-  owedBack, plain, plan, portsInUse, practiceUsdc, readRecord, register, standing, sweep, withdraw,
-} from "../src/operator";
+import { connect, homeDir, loadKeypair, pdas, rpcUrl } from "../src/chain";
+import { OperatorRecord, OperatorRole, chain, indexerHealth, indexerUrl, leave, owedBack, plain, plan, removable, standing, sweep, withdraw } from "../src/operator";
 import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const PORT = 8781;
-const base = `http://127.0.0.1:${PORT}`;
+const site = `http://127.0.0.1:${PORT}`;
+const ROOT = path.join(__dirname, "..", "..");
 const TIMEOUT_MS = 20 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-operator] ${s}`);
 
 async function main() {
+  // The download, built as update.sh builds it.
+  execFileSync(path.join(ROOT, "deploy", "package.sh"), { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+
   await setup((s) => log(`setup: ${s}`));
   const payerFile = process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json");
   const { conn, programs: p } = connect(loadKeypair(payerFile));
@@ -57,7 +60,7 @@ async function main() {
   const simLog = fs.openSync(path.join(homeDir(), "sim.log"), "w");
   const sim: ChildProcess = spawn(
     process.execPath,
-    ["-r", "ts-node/register/transpile-only", path.join(__dirname, "..", "..", "sim", "src", "sim.ts"), "--scenario", "quick", "--seed", "2033"],
+    ["-r", "ts-node/register/transpile-only", path.join(ROOT, "sim", "src", "sim.ts"), "--scenario", "quick", "--seed", "2033"],
     { env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, stdio: ["ignore", simLog, simLog] }
   );
   const settled = async () => Number(((await p.mining.account.protocolConfig.fetch(a.config)) as any).windowsSettled);
@@ -67,22 +70,23 @@ async function main() {
       await sleep(3000);
     }
   };
-
-  // The dev: a practice wallet that presses the faucet and sends through the route.
-  const dev = Keypair.generate();
+  const get = async (route: string) => (await fetch(site + route)).json() as Promise<any>;
   const post = async (route: string, body: any) => {
-    const r = await fetch(base + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(site + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     return { status: r.status, text: await r.text() };
   };
-  const devSends = async (to: PublicKey, lamports: number) => {
-    while ((await conn.getBalance(dev.publicKey, "confirmed")) < lamports + 5000) {
-      const r = await post("/api/practice-sol", { address: dev.publicKey.toBase58() });
+
+  // The owner: a practice wallet that presses the faucet and sends through the site's route.
+  const owner = Keypair.generate();
+  const ownerSends = async (to: PublicKey, lamports: number) => {
+    while ((await conn.getBalance(owner.publicKey, "confirmed")) < lamports + 5000) {
+      const r = await post("/api/practice-sol", { address: owner.publicKey.toBase58() });
       if (r.status !== 200 && r.status !== 429) throw new Error(`the faucet answered ${r.status} ${r.text}`);
       await sleep(5200);
     }
-    const info: any = await (await fetch(`${base}/api/practice`)).json();
-    const tx = new Transaction({ feePayer: dev.publicKey, recentBlockhash: info.blockhash }).add(SystemProgram.transfer({ fromPubkey: dev.publicKey, toPubkey: to, lamports }));
-    tx.sign(dev);
+    const info = await get("/api/practice");
+    const tx = new Transaction({ feePayer: owner.publicKey, recentBlockhash: info.blockhash }).add(SystemProgram.transfer({ fromPubkey: owner.publicKey, toPubkey: to, lamports }));
+    tx.sign(owner);
     const r = await post("/api/send", { tx: tx.serialize().toString("base64") });
     if (r.status !== 200) throw new Error(`Send SOL was refused: ${r.status} ${r.text}`);
   };
@@ -95,88 +99,95 @@ async function main() {
       if (!says.test(text)) failures.push(`${what}: refused, but saying "${text.slice(0, 200)}"`);
     }
   };
-  /** Every file under $TAO_HOME (but the chain's own ledger) that contains `text`. */
-  const filesHolding = (text: string): string[] => {
-    const found: string[] = [];
-    const walk = (dir: string) => {
-      for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, f.name);
-        if (f.isDirectory()) { if (f.name !== "ledger") walk(full); } else if (f.isFile() && fs.statSync(full).size < 5_000_000 && fs.readFileSync(full).includes(text)) found.push(full);
-      }
-    };
-    walk(homeDir());
-    return found;
-  };
 
-  const owed: { name: string; key: PublicKey; records: number }[] = [];
-  const joined: { role: OperatorRole; name: string; withdrawal: Keypair; child: ChildProcess; stake: number; deposits: number }[] = [];
+  // The stranger's machine: the unpacked download and a data folder of its own.
+  const machine = fs.mkdtempSync(path.join(os.tmpdir(), "tao-stranger-"));
+  const pkg = path.join(machine, "tao-operator");
+  const home = path.join(machine, "data");
+  const strangerEnv = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: rpcUrl(), TAO_SITE: site, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
+  const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env: strangerEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
+
+  const joined: { role: OperatorRole; name: string; signing: PublicKey; child: ChildProcess; logFile: string; stake: number; deposits: number; port?: number }[] = [];
+  const emptied: { name: string; key: PublicKey }[] = [];
   try {
+    // The site serves the download it describes.
+    for (let i = 0; i < 60; i++) { try { await get("/api/network"); break; } catch { await sleep(1000); } }
+    const manifest = await get("/api/download");
+    const served = Buffer.from(await (await fetch(`${site}/download/${manifest.file}`)).arrayBuffer());
+    const sum = createHash("sha256").update(served).digest("hex");
+    if (sum !== manifest.sha256 || served.length !== manifest.bytes) failures.push(`the download served is ${served.length} bytes with checksum ${sum}; the site states ${manifest.bytes} and ${manifest.sha256}`);
+    if ((await fetch(`${site}/download/manifest.json`)).status !== 404 || (await fetch(`${site}/download/..%2Fpackage.json`)).status !== 404) failures.push("the download route serves files other than the package");
+    fs.writeFileSync(path.join(machine, manifest.file), served);
+    execFileSync("tar", ["xzf", manifest.file], { cwd: machine });
+    fs.mkdirSync(home, { recursive: true });
+    const said = packed("site", "--site", site);
+    if (!said.includes(`rpc=${rpcUrl()}`) || !said.includes(`sha256=${manifest.sha256}`) || !said.includes("practice=1")) failures.push(`the packed command read the site's settings as: ${said}`);
+    log(`the download: ${(served.length / 1e6).toFixed(1)} MB, version ${manifest.version}, served with the checksum the site states; unpacked into ${machine}`);
+
     await settledTo(2, "the first two windows to settle");
-    log("two windows settled with 7 keepers and 1 indexer; joining");
+    log("two windows settled with 7 keepers and 1 indexer; the stranger joins");
 
     for (const role of ["keeper", "indexer"] as OperatorRole[]) {
-      // What the person is told.
-      const name = nextName(role, namesTaken(homeDir()));
-      if (name !== (role === "keeper" ? "keeper-8" : "indexer-2")) failures.push(`the next ${role} would be named ${name}`);
-      const pl = await plan(c, role, base);
-      const required = Number(((await (role === "keeper" ? p.keeper.account.keeperRegistry.fetch(a.keeperRegistry) : p.indexer.account.indexerRegistry.fetch(a.indexerRegistry))) as any).requiredStakeLamports);
-      if (pl.stake !== required || !pl.practice || pl.total !== pl.stake + pl.deposits + pl.running + pl.working) failures.push(`${name}: the plan is ${JSON.stringify(pl)}, the chain requires ${required}`);
-      if (role === "keeper" ? pl.working < 1_000_000_000 : pl.working !== 0) failures.push(`${name}: working money is ${pl.working}`);
+      const name = `${role}-1`; // the stranger's own machine has no operators yet
+      // The command needs the owner's wallet address, and a real one.
+      for (const [bad, says] of [[[], /--owner/], [["--owner", "nonsense"], /isn't a wallet address/]] as [string[], RegExp][]) {
+        try { packed("make", "--role", role, "--key-out", path.join(home, "keys", `${name}.json`), ...bad); failures.push(`${name}: made with ${bad.join(" ") || "no owner"}`); } catch (e: any) { if (!says.test(String(e.stderr))) failures.push(`${name}: refused ${bad.join(" ") || "no owner"} saying ${String(e.stderr).slice(0, 120)}`); }
+      }
+      const made = packed("make", "--role", role, "--owner", owner.publicKey.toBase58(), "--key-out", path.join(home, "keys", `${name}.json`)).trim().split(" ");
+      const rec = record(name);
+      const signing = new PublicKey(rec.signing);
+      if (made[0] !== "MADE" || made[1] !== name || made[4] !== rec.signing || rec.owner !== owner.publicKey.toBase58() || loadKeypair(path.join(home, "keys", `${name}.json`)).publicKey.toBase58() !== rec.signing) failures.push(`${name}: made as ${made.join(" ")}, recorded as ${JSON.stringify(rec)}`);
+      // An indexer's port: not the one the chain's own indexer already listens on.
+      if (role === "indexer" && rec.port !== 8766) failures.push(`${name}: given port ${rec.port} (8765 is taken on this machine)`);
+      try { packed("make", "--role", role, "--owner", owner.publicKey.toBase58(), "--name", name, "--key-out", path.join(home, "keys", `${name}-again.json`)); failures.push(`${name}: made a second time`); } catch (e: any) { if (!/already in use/.test(String(e.stderr))) failures.push(`${name}: a second making refused saying ${String(e.stderr).slice(0, 120)}`); }
 
-      // The keys: the signing key on the machine, the withdrawal key nowhere on it.
-      const port = role === "indexer" ? nextPort(portsInUse(homeDir())) : undefined;
-      const { record, withdrawal } = makeKeys(role, name, port);
-      const signing = loadKeypair(path.join(keysDir(), `${name}.json`));
-      if (signing.publicKey.toBase58() !== record.signing || withdrawal.publicKey.toBase58() !== record.withdraw || record.state !== "made") failures.push(`${name}: its record is ${JSON.stringify(record)}`);
-      const secret = keyToPaste(withdrawal);
-      const leaked = [...filesHolding(secret), ...filesHolding(secret.slice(1, 60))];
-      if (leaked.length) failures.push(`${name}: the withdrawal key is on the machine, in ${leaked.join(", ")}`);
-      await refusal(`${name}: making its keys a second time`, async () => makeKeys(role, name, port), /already made/);
+      // The packed daemon starts with nothing: it waits, registered nowhere.
+      const logFile = path.join(machine, `${name}.log`);
+      const out = fs.openSync(logFile, "w");
+      const child = spawn(path.join(pkg, "bin", "node"), [`lib/${role}.js`, "--name", name], { cwd: pkg, env: { ...strangerEnv, ...(rec.port ? { TAO_INDEXER_PORT: String(rec.port) } : {}) }, stdio: ["ignore", out, out] });
 
-      // Short of what it takes: registering is refused and nothing is staked.
-      await devSends(signing.publicKey, pl.stake - 1_000_000);
-      await refusal(`${name}: registering with less than the stake`, () => register(record, signing, pl.stake), /insufficient|doesn't hold enough|custom program error: 0x1/);
-      if ((await standing(c, role, signing.publicKey)).registered || readRecord(name)!.state !== "made") failures.push(`${name}: registered, or recorded as registered, without the stake`);
-      await refusal(`${name}: registering with another key`, () => register(record, Keypair.generate(), pl.stake), /isn't this operator's signing key/);
+      // What the site says it takes is what the chain requires.
+      const quoted = await get(`/api/operator-plan?role=${role}`);
+      const mine = await plan(c, role);
+      if (quoted.stake !== mine.stake || quoted.deposits !== mine.deposits || quoted.toRegister !== mine.toRegister || quoted.total !== quoted.stake + quoted.deposits + quoted.running + quoted.working || (role === "keeper" ? quoted.working < 1_000_000_000 : quoted.working !== 0))
+        failures.push(`${name}: the site quotes ${JSON.stringify(quoted)}; the chain requires stake ${mine.stake}, deposits ${mine.deposits}`);
 
-      // The rest arrives: it holds exactly what the kit asked for, and registers.
-      await devSends(signing.publicKey, pl.total - (pl.stake - 1_000_000));
-      const before = await conn.getBalance(signing.publicKey, "confirmed");
-      if (before !== pl.total) failures.push(`${name}: holds ${before} after the sends, the kit asked for ${pl.total}`);
-      await register(record, signing, pl.stake);
-      const after = await conn.getBalance(signing.publicKey, "confirmed");
-      // Registering took the stake, the deposits and one fee - what the kit said it would.
-      if (before - after !== pl.stake + pl.deposits + 5000) failures.push(`${name}: registering took ${before - after} lamports, the kit said ${pl.stake} + ${pl.deposits} + a 5,000 fee`);
-      const st = await standing(c, role, signing.publicKey);
-      if (!st.registered || st.status !== "active" || st.stake !== pl.stake || st.withdraw !== record.withdraw || readRecord(name)!.state !== "registered") failures.push(`${name}: after registering it stands ${JSON.stringify(st)}`);
-      if (role === "keeper" && !(await practiceUsdc(c, signing.publicKey, payerFile))) failures.push(`${name}: wasn't given stand-in USDC`);
-      noteNames(homeDir(), readRecord(name)!);
-      if (port) listIndexer(homeDir(), port, true);
+      // Short of the stake: it stays unregistered, and says what it is waiting for.
+      await ownerSends(signing, quoted.stake - 1_000_000);
+      await sleep(8000);
+      if ((await standing(c, role, signing)).registered) failures.push(`${name}: registered while holding less than the stake`);
+      if (child.exitCode !== null) failures.push(`${name}: its daemon exited while waiting to be funded`);
+      if (!/not registered yet: waiting for SOL/.test(fs.readFileSync(logFile, "utf8"))) failures.push(`${name}: its log doesn't say it is waiting for SOL`);
 
-      // The service (stood in for): the daemon starts with the signing key.
-      const child = role === "keeper" ? launchKeepers([name], true)[0] : launchIndexer(name, port!, true);
-      joined.push({ role, name, withdrawal, child, stake: pl.stake, deposits: pl.deposits });
-      log(`${name} joined: sent ${pl.total} lamports (${pl.stake} stake, ${pl.deposits} deposits, ${pl.running} running, ${pl.working} working), registered, daemon started`);
+      // The rest arrives: it registers itself, naming the owner's wallet.
+      await ownerSends(signing, quoted.total - (quoted.stake - 1_000_000));
+      let st = await standing(c, role, signing);
+      for (let i = 0; i < 20 && !st.registered; i++) { await sleep(1500); st = await standing(c, role, signing); }
+      if (!st.registered || st.status !== "active" || st.stake !== quoted.stake || st.owner !== owner.publicKey.toBase58()) failures.push(`${name}: after being funded it stands ${JSON.stringify(st)}`);
+      // Registering took the stake, the deposits and little else (its first heartbeat's fee may be in).
+      const spent = quoted.total - st.balance;
+      // (A keeper starts paying mining records' deposits at once, so only an indexer has an upper bound.)
+      if (spent < quoted.stake + quoted.deposits + 5000 || (role === "indexer" && spent > quoted.stake + quoted.deposits + 200_000)) failures.push(`${name}: ${spent} lamports left its signing key on registering; the site said ${quoted.stake} + ${quoted.deposits} and fees`);
+      joined.push({ role, name, signing, child, logFile, stake: quoted.stake, deposits: quoted.deposits, port: rec.port });
+      log(`${name} joined: made with the owner's address only; sent ${quoted.total} lamports (${quoted.stake} stake, ${quoted.deposits} deposits, ${quoted.running} running, ${quoted.working} working); it registered itself`);
     }
 
     // First heartbeat and first duty.
     const from = await settled();
     for (const j of joined) {
-      const rec = readRecord(j.name)!;
-      const key = new PublicKey(rec.signing);
       let ok = false;
       for (let i = 0; i < 90 && !ok; i++) {
-        const st = await standing(c, j.role, key);
-        ok = st.heartbeat && (j.role === "keeper" ? st.onDuty : !!(await indexerHealth(rec.port!)));
+        const st = await standing(c, j.role, j.signing);
+        ok = st.heartbeat && (j.role === "keeper" ? st.onDuty : !!(await indexerHealth(j.port!)));
         if (!ok) await sleep(2000);
       }
       if (!ok) failures.push(`${j.name}: no heartbeat${j.role === "keeper" ? " or never on duty" : " or its daemon doesn't answer"} within 3 minutes`);
     }
-    // While they settle: what each keeper is owed back (the deposits it paid for open
-    // mining records) is read the way the kit reads it before destroying a key, and
+    // While three windows settle: what each keeper is owed back (the deposits it paid for
+    // open mining records) is read the way the kit reads it before destroying a key, and
     // checked against a plain reading of every record.
-    const setupFile = JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8"));
-    const keeperKeys: PublicKey[] = setupFile.keepers.map((k: any) => new PublicKey(k.signing));
+    const keeperKeys: PublicKey[] = [...JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8")).keepers.map((k: any) => new PublicKey(k.signing)), joined[0].signing];
     let owedSeen = 0;
     while ((await settled()) < from + 3) {
       if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out waiting for three windows to settle with 8 keepers");
@@ -184,78 +195,81 @@ async function main() {
       const facts: any[] = await p.mining.account.miningFact.all();
       for (const k of keeperKeys) {
         const o = await owedBack(c, k);
-        const again: any[] = await p.mining.account.participation.all();
-        const lo = Math.min(parts.length, again.length) === 0 ? 0 : 1;
-        const mineBefore = parts.filter((x) => x.account.rentPayer.equals(k)).length + facts.filter((x) => x.account.rentPayer.equals(k)).length;
+        const mine = parts.filter((x) => x.account.rentPayer.equals(k)).length + facts.filter((x) => x.account.rentPayer.equals(k)).length;
         owedSeen = Math.max(owedSeen, o.records);
         // Records open and close between the two readings, so they may differ a little -
         // but a keeper with many open records can't read as owed nothing, nor the reverse.
-        if ((mineBefore > 20 && o.records === 0) || (mineBefore === 0 && o.records > 20 && lo)) failures.push(`what a keeper is owed back reads ${o.records} records, a plain reading of every record finds ${mineBefore}`);
+        if ((mine > 20 && o.records === 0) || (mine === 0 && o.records > 20)) failures.push(`what a keeper is owed back reads ${o.records} records, a plain reading of every record finds ${mine}`);
         if (o.records > 0 && !(o.lamports > 0)) failures.push(`${o.records} records owed back but no lamports`);
       }
       await sleep(4000);
     }
-    log(`deposits owed back to keepers, read while 8 were working: up to ${owedSeen} open records for one keeper at a time`);
     {
-      const votes = new Database(path.join(dataDir(), "keeper-8.sqlite"), { readonly: true }).prepare("SELECT COUNT(*) n FROM votes WHERE result = 'voted'").get() as any;
-      if (!(votes.n > 0)) failures.push("keeper-8 never voted");
-      const second = joined.find((j) => j.role === "indexer")!;
-      const health = await indexerHealth(readRecord(second.name)!.port!);
-      if (!health || !(health.wallets > 0)) failures.push(`indexer-2 answers ${JSON.stringify(health)}`);
-      // It reports what the first indexer reports, for a settled window.
+      const [k, ix] = joined;
+      const votes = new Database(path.join(home, "data", `${k.name}.sqlite`), { readonly: true }).prepare("SELECT COUNT(*) n FROM votes WHERE result = 'voted'").get() as any;
+      if (!(votes.n > 0)) failures.push("the stranger's keeper never voted (it finds the indexers through the site)");
+      const health = await indexerHealth(ix.port!);
+      if (!health || !(health.wallets > 0) || health.signing !== ix.signing.toBase58()) failures.push(`the stranger's indexer answers ${JSON.stringify(health)}`);
+      // It reports what the chain's own indexer reports, for a settled window.
       const w = (await settled()) - 1;
       const facts = async (port: number) => ((await (await fetch(`${indexerUrl(port)}/facts?window=${w}`)).json()) as any[]).map((f) => f.signature).sort();
-      const [one, two] = [await facts(8765), await facts(readRecord(second.name)!.port!)];
-      if (!one.length || one.join() !== two.join()) failures.push(`for window ${w} indexer-1 reports ${one.length} transactions and indexer-2 ${two.length}, not the same ones`);
-      // The keepers already running read the new indexer too (its address joined their list).
-      const list = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8"));
-      if (list.length !== 2) failures.push(`the keepers' list of indexers is ${JSON.stringify(list)}`);
-      const state: any = await (await fetch(`${base}/api/state`)).json();
-      const names = [...state.keepers, ...state.indexers].map((o: any) => `${o.name}:${o.status}`).sort().join();
-      const want = [...keeperNames(), "keeper-8", INDEXER_NAME, "indexer-2"].map((n) => `${n}:active`).sort().join();
-      if (names !== want) failures.push(`the results page lists ${names}`);
+      const [one, two] = [await facts(8765), await facts(ix.port!)];
+      if (!one.length || one.join() !== two.join()) failures.push(`for window ${w} the chain's indexer reports ${one.length} transactions and the stranger's ${two.length}, not the same ones`);
+      // It asked the site to list it, and the site did - so every keeper reads it.
+      const net = await get("/api/network");
+      if (net.indexers.join() !== [indexerUrl(8765), indexerUrl(ix.port!)].join()) failures.push(`the site lists the indexers ${JSON.stringify(net.indexers)}`);
+      if (!/listed by the site/.test(fs.readFileSync(ix.logFile, "utf8"))) failures.push("the stranger's indexer doesn't say the site listed it");
+      // Nobody can be listed who isn't an active indexer on the chain.
+      const fake = await post("/api/indexer-announce", { port: 8765 + 200 });
+      if (fake.status !== 400) failures.push(`announcing a port with no indexer on it: HTTP ${fake.status} ${fake.text}`);
+      const state = await get("/api/state");
+      if (state.keepers.length !== 8 || state.indexers.length !== 2 || [...state.keepers, ...state.indexers].some((o: any) => o.status !== "active")) failures.push(`the results page lists ${state.keepers.length} keepers and ${state.indexers.length} indexers`);
       if (state.protocol.paused) failures.push("the protocol is paused with 8 keepers");
-      log(`with 8 keepers and 2 indexers: 3 more windows settled; keeper-8 voted ${votes.n} times; both indexers report the same ${one.length} transactions for window ${w}; the results page names all ten`);
+      log(`with 8 keepers and 2 indexers: 3 more windows settled; the stranger's keeper voted ${votes.n} times; both indexers report the same ${one.length} transactions for window ${w}; the site lists both; up to ${owedSeen} open records owed back to one keeper at a time`);
     }
 
-    // Leaving and withdrawing.
+    // The owner leaves and withdraws (what the site's buttons will send); then removal.
+    const stranger = Keypair.generate();
+    await ownerSends(stranger.publicKey, 20_000_000);
     for (const j of joined) {
-      const rec = readRecord(j.name)!;
-      const signing = loadKeypair(path.join(keysDir(), `${j.name}.json`));
-      await refusal(`${j.name}: leaving with a key that isn't its withdrawal key`, () => leave(rec, Keypair.generate()), /different key/);
-      await refusal(`${j.name}: leaving with its signing key`, () => leave(rec, signing), /different key/);
-      await refusal(`${j.name}: withdrawing before leaving`, () => withdraw(rec, j.withdrawal), /hasn't left yet|NotUnstaking|doesn't hold enough|insufficient|not found|no record of a prior credit/);
-      if ((await standing(c, j.role, signing.publicKey)).status !== "active") failures.push(`${j.name}: a refused leave or withdrawal changed its status`);
-      await devSends(j.withdrawal.publicKey, WITHDRAWAL_FEE_MONEY);
-      const unlocks = await leave(rec, j.withdrawal);
-      let st = await standing(c, j.role, signing.publicKey);
-      if (st.status !== "unstaking" || st.unlocksAt !== unlocks || readRecord(j.name)!.state !== "left") failures.push(`${j.name}: after leaving it stands ${JSON.stringify(st)}`);
-      await refusal(`${j.name}: withdrawing before the wait is over`, () => withdraw(readRecord(j.name)!, j.withdrawal), /wait before the stake can be withdrawn isn't over/);
-      if (j.role === "indexer") listIndexer(homeDir(), rec.port!, false);
-      await stopAll([j.child]);
-      while ((await standing(c, j.role, signing.publicKey)).now < unlocks) await sleep(1000);
-      const got = await withdraw(readRecord(j.name)!, j.withdrawal);
+      const rec = record(j.name);
+      const key = loadKeypair(path.join(home, "keys", `${j.name}.json`));
+      await refusal(`${j.name}: another wallet leaving it`, () => leave(j.role, j.signing, stranger), /ConstraintHasOne|has one|2001|A has one constraint/i);
+      await refusal(`${j.name}: its own signing key leaving it`, () => leave(j.role, j.signing, key), /ConstraintHasOne|has one|2001|A has one constraint/i);
+      await refusal(`${j.name}: withdrawing before leaving`, () => withdraw(j.role, j.signing, owner), /hasn't left yet/);
+      let can = await removable(c, rec);
+      if (can.ok || !/still active/.test(can.why)) failures.push(`${j.name}: removable while active: ${JSON.stringify(can)}`);
+      const unlocks = await leave(j.role, j.signing, owner);
+      let st = await standing(c, j.role, j.signing);
+      if (st.status !== "unstaking" || st.unlocksAt !== unlocks) failures.push(`${j.name}: after leaving it stands ${JSON.stringify(st)}`);
+      await refusal(`${j.name}: withdrawing before the wait is over`, () => withdraw(j.role, j.signing, owner), /wait before the stake can be withdrawn isn't over/);
+      can = await removable(c, rec);
+      if (can.ok || !/hasn't been withdrawn yet/.test(can.why)) failures.push(`${j.name}: removable before its stake is withdrawn: ${JSON.stringify(can)}`);
+      await refusal(`${j.name}: another wallet withdrawing it`, () => withdraw(j.role, j.signing, stranger), /ConstraintHasOne|has one|2001|A has one constraint/i);
+      while ((await standing(c, j.role, j.signing)).now < unlocks) await sleep(1000);
+      const got = await withdraw(j.role, j.signing, owner);
       // The stake and the operator record's deposit, less the one fee. (A keeper's line in
       // the keeper list stays with the list.)
       const recordDeposit = j.role === "keeper" ? j.deposits - 32 * 6960 : j.deposits;
-      if (got !== j.stake + recordDeposit - 5000) failures.push(`${j.name}: ${got} lamports arrived at the withdrawal address; the stake ${j.stake} + the record's deposit ${recordDeposit} - a 5,000 fee is ${j.stake + recordDeposit - 5000}`);
-      st = await standing(c, j.role, signing.publicKey);
-      if (st.registered || readRecord(j.name)!.state !== "withdrawn") failures.push(`${j.name}: after withdrawing it is still registered`);
-      // The deposits the keeper paid for mining records come back to its signing key as
-      // the records close: the key is only emptied (and, on a real machine, destroyed)
-      // once none are open.
-      const owedAtWithdrawal = await owedBack(c, signing.publicKey);
-      for (let i = 0; i < 150 && (await owedBack(c, signing.publicKey)).records > 0; i++) await sleep(2000);
-      const still = await owedBack(c, signing.publicKey);
-      if (still.records > 0) failures.push(`${j.name}: ${still.records} records it paid for never closed`);
-      owed.push({ name: j.name, key: signing.publicKey, records: owedAtWithdrawal.records });
-      const left = await conn.getBalance(signing.publicKey, "confirmed");
-      const swept = await sweep(signing, j.withdrawal.publicKey);
-      if (swept !== left - 5000 || (await conn.getBalance(signing.publicKey, "confirmed")) !== 0) failures.push(`${j.name}: its signing key held ${left}; ${swept} was sent on and ${await conn.getBalance(signing.publicKey, "confirmed")} is left`);
-      const devBefore = await conn.getBalance(dev.publicKey, "confirmed");
-      const home = await sweep(j.withdrawal, dev.publicKey);
-      if ((await conn.getBalance(dev.publicKey, "confirmed")) - devBefore !== home || (await conn.getBalance(j.withdrawal.publicKey, "confirmed")) !== 0) failures.push(`${j.name}: sending the withdrawn SOL on to the dev's wallet didn't add up`);
-      log(`${j.name} left and withdrew: ${got} lamports to the withdrawal address (stake + record deposit - fee), ${swept} more from the signing key, ${home} sent on to the dev's wallet; 4 kinds of request refused`);
+      if (got !== j.stake + recordDeposit - 5000) failures.push(`${j.name}: ${got} lamports arrived at the owner's wallet; the stake ${j.stake} + the record's deposit ${recordDeposit} - a 5,000 fee is ${j.stake + recordDeposit - 5000}`);
+      if ((await standing(c, j.role, j.signing)).registered) failures.push(`${j.name}: after withdrawing it is still registered`);
+      await stopAll([j.child]);
+      // The key is emptied (and, on a real machine, destroyed) only once nothing more is on
+      // its way back to it.
+      const owedAtWithdrawal = (await owedBack(c, j.signing)).records;
+      for (let i = 0; i < 150; i++) {
+        can = await removable(c, rec);
+        if (can.ok) break;
+        if (!/still open/.test(can.why)) { failures.push(`${j.name}: not removable after withdrawing: ${can.why}`); break; }
+        await sleep(2000);
+      }
+      if (!can.ok) failures.push(`${j.name}: never became removable`);
+      const left = await conn.getBalance(j.signing, "confirmed");
+      const ownerBefore = await conn.getBalance(owner.publicKey, "confirmed");
+      const swept = await sweep(key, owner.publicKey);
+      if (swept !== left - 5000 || (await conn.getBalance(j.signing, "confirmed")) !== 0 || (await conn.getBalance(owner.publicKey, "confirmed")) - ownerBefore !== swept) failures.push(`${j.name}: its signing key held ${left}; ${swept} was sent to the owner and ${await conn.getBalance(j.signing, "confirmed")} is left`);
+      emptied.push({ name: j.name, key: j.signing });
+      log(`${j.name}: the owner left and withdrew ${got} lamports (stake + record deposit - fee); ${owedAtWithdrawal} records were still owed to its key then; once none were, its remaining ${swept} went to the owner; 5 kinds of request refused`);
     }
 
     // Back to 7 keepers and 1 indexer, and the protocol carries on.
@@ -265,13 +279,13 @@ async function main() {
     const then = await settled();
     await settledTo(then + 2, "two windows to settle after the two left");
     if (((await p.mining.account.protocolConfig.fetch(a.config)) as any).paused) failures.push("the protocol is paused");
+    const net = await get("/api/network");
+    if (net.indexers.join() !== indexerUrl(8765)) failures.push(`after the stranger's indexer left, the site still lists ${JSON.stringify(net.indexers)}`);
     // Nothing was stranded: no SOL arrived at a signing key after it was emptied.
-    for (const o of owed) {
+    for (const o of emptied) {
       const late = await conn.getBalance(o.key, "confirmed");
       if (late !== 0) failures.push(`${o.name}: ${late} lamports arrived at its signing key after the key was emptied`);
     }
-    if (!owed.some((o) => o.records > 0)) log("note: no deposits were still owed to keeper-8 when it withdrew (the wait for them wasn't exercised this run)");
-    else log(`deposits owed back when withdrawing: ${owed.map((o) => `${o.name} ${o.records} records`).join(", ")}; all returned before the signing keys were emptied, and nothing arrived after`);
     failures.push(...daemonLogProblems([...keeperNames(), INDEXER_NAME]));
     children.forEach((ch, k) => { if (ch.exitCode !== null) failures.push(`daemon ${k} exited`); });
     if (sim.exitCode !== null) failures.push("the simulator exited");
@@ -286,6 +300,7 @@ async function main() {
   } finally {
     sim.kill("SIGTERM");
     await stopAll([...joined.map((j) => j.child), ...children]);
+    fs.rmSync(machine, { recursive: true, force: true });
   }
 }
 

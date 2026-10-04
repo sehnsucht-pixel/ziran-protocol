@@ -15,6 +15,12 @@
 //                       charts cover the whole run), and trading volume per window
 //                       (FFFFFFFF/GGGGGGGG: from the pools' own fee totals)
 //   GET /api/alerts   - the latest alerts the daemons sent (newest first)
+//   GET /api/network, /api/download, /download/<file>
+//                     - for setting up an operator from the download: the node and the
+//                       indexers there are; the package, its size and checksum
+//   POST /api/indexer-announce
+//                     - an indexer on this machine asks to be listed for keepers (checked
+//                       against the chain; a stopgap until indexers publish an address)
 //   GET /api/costs    - what a keeper and an indexer cost to run: lookups and transactions
 //                       measured from the daemons' own counters, and projected (costs.ts)
 // and the app's views (step 6b-i, appviews.ts): /api/chapters, /api/app, /api/wallet and
@@ -42,7 +48,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.j
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
+import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -54,13 +60,26 @@ import { Store } from "./store";
 import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { MeterFile, costsDir } from "./meter";
+import { measuredFrom, plan } from "./operator";
 import { SIM_WINDOW_SECS, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
 
 const ROOT = path.join(__dirname, "..", "..");
 const DIST = path.join(ROOT, "app", "dist");
+/** The operator download (deploy/package.sh builds it here): the package and its manifest. */
+const DOWNLOAD = path.join(ROOT, "download");
 const TEXT = [...JSON.parse(fs.readFileSync(path.join(ROOT, "data", "chapters.json"), "utf8")).full_text as string];
 const UPTIME_PERIODS = 56; // tao-keeper UPTIME_PERIODS
+
+/** The download's manifest (written by deploy/package.sh), if a package has been built. */
+export function downloadManifest(): { file: string; bytes: number; sha256: string; version: string; builtAt: string } | null {
+  try {
+    const m = JSON.parse(fs.readFileSync(path.join(DOWNLOAD, "manifest.json"), "utf8"));
+    return typeof m?.file === "string" && typeof m?.sha256 === "string" ? m : null;
+  } catch {
+    return null;
+  }
+}
 
 const n = (x: any) => (x === null || x === undefined ? 0 : typeof x === "number" ? x : Number(x.toString()));
 const s = (x: any) => (x === null || x === undefined ? "0" : x.toString()); // big numbers stay exact as text
@@ -340,6 +359,71 @@ export class Dashboard {
     };
   }
 
+  /** What a newcomer's machine needs to know about this network: the node this site
+   *  itself uses, and the indexers there are for keepers to read. (The indexer list is a
+   *  stopgap: until indexers publish their address on the chain, the site keeps it.) */
+  private async network() {
+    let indexers: string[] = [];
+    try { indexers = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8")); } catch { /* none */ }
+    return { rpc: rpcUrl(), practice: await this.practice(), genesisHash: this.genesisHash, indexers };
+  }
+
+  private readonly announceLimit = new Limiter(30, 0);
+  private announcedFile = () => path.join(homeDir(), "announced-indexers.json");
+  private announced(): Record<string, string> {
+    try { return JSON.parse(fs.readFileSync(this.announcedFile(), "utf8")); } catch { return {}; }
+  }
+  private writeIndexers(urls: string[], announced: Record<string, string>) {
+    for (const [file, body] of [[path.join(homeDir(), "indexers.json"), urls], [this.announcedFile(), announced]] as const) {
+      fs.writeFileSync(`${file}.tmp`, JSON.stringify(body, null, 2));
+      fs.renameSync(`${file}.tmp`, file);
+    }
+  }
+
+  /** An indexer set up from the download says it is here (indexer.ts). The site lists it
+   *  for keepers only if the claim holds: the call comes from this same machine, a daemon
+   *  answers on that port, and the signing address it gives is an active indexer on the
+   *  chain. Holds no key and moves nothing: it only adds an address to a list. */
+  private async announceIndexer(body: any, from: string): Promise<[number, object]> {
+    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(from)) return [403, { error: "only an indexer on the site's own machine can be listed yet" }];
+    if (!this.announceLimit.allow("all", Date.now())) return [429, { error: "Too many at once. Wait a moment and try again." }];
+    const port = Number(body?.port);
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) return [400, { error: "no port given" }];
+    const url = `http://127.0.0.1:${port}`;
+    let health: any = null;
+    try { health = await (await fetch(`${url}/health`, { signal: AbortSignal.timeout(3000) })).json(); } catch { /* nothing there */ }
+    let signing: PublicKey;
+    try { signing = new PublicKey(health?.signing); } catch { return [400, { error: "no indexer answers on that port" }]; }
+    const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(this.a.indexerOperator(signing));
+    if (!op || !("active" in op.status)) return [400, { error: "that indexer isn't registered and active on the chain" }];
+    let urls: string[] = [];
+    try { urls = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8")); } catch { /* none yet */ }
+    if (!urls.includes(url)) {
+      this.writeIndexers([...urls, url], { ...this.announced(), [url]: signing.toBase58() });
+      this.log(`indexer ${short(signing.toBase58())} announced itself on port ${port}: listed for keepers`);
+    }
+    return [200, { ok: true, listed: url }];
+  }
+
+  /** Takes announced indexers off the list once they are no longer active on the chain. */
+  private lastPruneAt = 0;
+  private async pruneIndexers() {
+    if (Date.now() - this.lastPruneAt < 30_000) return;
+    this.lastPruneAt = Date.now();
+    const announced = this.announced();
+    const gone: string[] = [];
+    for (const [url, signing] of Object.entries(announced)) {
+      const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(this.a.indexerOperator(new PublicKey(signing)));
+      if (!op || !("active" in op.status)) gone.push(url);
+    }
+    if (!gone.length) return;
+    let urls: string[] = [];
+    try { urls = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8")); } catch { /* none */ }
+    for (const url of gone) delete announced[url];
+    this.writeIndexers(urls.filter((u) => !gone.includes(u)), announced);
+    this.log(`took ${gone.join(", ")} off the keepers' list of indexers (no longer active on the chain)`);
+  }
+
   /** Passes one signed transaction on to the chain and waits for it to land.
    *  Returns the HTTP status and the answer. */
   private async relay(body: any): Promise<[number, object]> {
@@ -421,7 +505,7 @@ export class Dashboard {
   private namesReadAt = -1;
   private nameOf(k: PublicKey): string {
     // Read again whenever the file changes: an operator that joins on this machine
-    // (deploy/operator.sh) adds its name to it.
+    // could add its name to it.
     const file = path.join(homeDir(), "setup.json");
     let changed = 0;
     try { changed = fs.statSync(file).mtimeMs; } catch { /* no local setup */ }
@@ -730,7 +814,8 @@ export class Dashboard {
       };
       const url = new URL(req.url ?? "/", "http://x");
       // The two routes that take a POST (the practice wallet's; relay.ts). Nothing else does.
-      const post = url.pathname === "/api/send" ? (b: any) => this.relay(b) : url.pathname === "/api/practice-sol" ? (b: any) => this.practiceSol(b) : null;
+      const post = url.pathname === "/api/send" ? (b: any) => this.relay(b) : url.pathname === "/api/practice-sol" ? (b: any) => this.practiceSol(b)
+        : url.pathname === "/api/indexer-announce" ? (b: any) => this.announceIndexer(b, req.socket.remoteAddress ?? "") : null;
       if (post) {
         if (req.method !== "POST") return send(405, JSON.stringify({ error: "this route takes a POST" }));
         if (!sameOrigin(req.headers.origin, req.headers.host)) return send(403, JSON.stringify({ error: "not from this page" }));
@@ -770,6 +855,25 @@ export class Dashboard {
           const w = await this.views.wallet(url.searchParams.get("address") ?? "", JSON.parse(await this.stateJson()));
           return w ? send(200, JSON.stringify(w)) : send(400, JSON.stringify({ error: "that isn't a Solana address" }));
         }
+        // For someone setting up an operator from the download (operator kit).
+        if (url.pathname === "/api/network") return send(200, JSON.stringify(await this.network()));
+        if (url.pathname === "/api/operator-plan") {
+          const role = url.searchParams.get("role");
+          if (role !== "keeper" && role !== "indexer") return send(400, JSON.stringify({ error: "role is keeper or indexer" }));
+          // What becoming an operator takes right now (operator.ts): the stake from the chain,
+          // the running and working money sized from this site's own measured costs.
+          const costs = this.costs(JSON.parse(await this.stateJson()));
+          return send(200, JSON.stringify(await plan({ conn: this.conn, p: this.p, a: this.a }, role, measuredFrom(costs, role))));
+        }
+        if (url.pathname === "/api/download") return send(200, JSON.stringify(downloadManifest() ?? { ready: false }));
+        if (url.pathname.startsWith("/download/")) {
+          const m = downloadManifest();
+          const file = path.join(DOWNLOAD, path.basename(url.pathname));
+          if (!m || (path.basename(file) !== m.file && path.basename(file) !== "install.sh") || !fs.existsSync(file)) return send(404, "No such download.", "text/plain");
+          res.writeHead(200, { "Content-Type": file.endsWith(".sh") ? "text/plain; charset=utf-8" : "application/gzip", "Content-Length": fs.statSync(file).size, "Content-Disposition": `attachment; filename="${path.basename(file)}"`, "X-Content-Type-Options": "nosniff" });
+          if (req.method === "HEAD") return res.end();
+          return void fs.createReadStream(file).pipe(res);
+        }
         if (url.pathname.startsWith("/api/")) return send(404, JSON.stringify({ error: "no such view" }));
         // The page: files from app/dist only (never outside it); anything else gets the page itself.
         let file = path.normalize(path.join(DIST, decodeURIComponent(url.pathname)));
@@ -798,6 +902,7 @@ export class Dashboard {
         await this.record(state);
         await this.views.record(state);
         await this.watchProposals(state);
+        await this.pruneIndexers();
         await this.sampleCosts(state);
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);

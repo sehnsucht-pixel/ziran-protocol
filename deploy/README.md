@@ -107,62 +107,84 @@ If the practice chain's own settings changed (how much history it keeps, for exa
 **History:** the practice chain keeps about 2 days of transactions at 10x (up to about
 125 GB of disk), so a problem found hours later can still be looked into.
 
-## Joining as an operator (the operator kit)
+## Becoming an operator (the operator download)
 
-`operator.sh` takes a keeper or an indexer through the whole of an operator's life, the
-same way on a practice chain as it will go on devnet and mainnet. Nothing is given to it
-for free: you send it its SOL yourself.
+How someone who finds the site becomes a keeper or an indexer. It is built for a stranger:
+nothing below needs this repo, a compiler, or a GitHub account - only the site.
+
+**Who does what.** Your *wallet*, on the site, sends the operator its SOL and later
+leaves and withdraws; it is the only key that can take the stake back out, and the stake
+returns to it. The *machine* gets one command with your wallet's **address** in it; it
+makes the operator's own signing key, locks it to the machine, and runs the service. No
+wallet key is ever typed into the machine, and the machine asks nothing about money.
+
+**1. Download and check** (Linux, x86_64; the site's page shows these lines with the real
+address and checksum filled in):
+
+```bash
+curl -fsSLO http://<the site>/download/tao-operator-linux-x64.tar.gz
+echo "<the checksum the site shows>  tao-operator-linux-x64.tar.gz" | sha256sum -c -
+tar xzf tao-operator-linux-x64.tar.gz
+sudo ./tao-operator/install.sh --site http://<the site>
+```
+
+The download (about 45 MB) holds the keeper and indexer daemons already built and their
+own copy of the runtime. The installer makes an account `tao-operator` that can't log in,
+and uses `/opt/tao-operator` (software), `/var/lib/tao-operator` (data) and
+`/etc/tao-operator` (settings). It takes the Solana node's address from the site; give
+your own with `--rpc https://…`. It starts nothing.
+
+**2. Set up the operator**
+
+```bash
+sudo tao-operator join keeper --owner <your wallet's address>      # or: join indexer
+```
+
+It makes the signing key, locks it to the machine (no readable copy is kept), starts the
+service, and prints the operator's **signing address**. The operator is now running and
+waiting.
+
+**3. Fund it from your wallet.** On the site, send the signing address what the site
+shows for that role: the stake required today, the deposits Solana holds for its records,
+running money for fees, and for a keeper working money (a keeper pays the deposits for
+mining records when the protocol's own float is short, and gets them back as they close).
+On a practice chain that is the wallet sheet's **Send SOL**. The operator registers itself
+within seconds of the SOL arriving, naming your wallet as the withdrawal address, and goes
+to work. `sudo tao-operator status` shows how it stands.
+
+**4. Leaving.** Your wallet leaves and, after the protocol's wait (7 days; 16.8 hours at
+10x; 5 seconds on the test build), withdraws - on the site. The stake and the record's
+deposit return to your wallet. Then, on the machine:
+
+```bash
+sudo tao-operator remove keeper-1
+```
+
+sends what the signing key still holds to your wallet and destroys the key. It refuses
+while the operator is still on the chain, and while any mining record the key paid a
+deposit for is still open (those deposits return to the key as the records close): run it
+again later.
 
 | To… | Run |
 |---|---|
-| Join as a keeper or an indexer | `sudo /opt/tao/tao-protocol/deploy/operator.sh join` |
-| See how your operators stand | `sudo /opt/tao/tao-protocol/deploy/operator.sh status` |
-| Leave (starts the wait before the stake comes back) | `sudo /opt/tao/tao-protocol/deploy/operator.sh leave keeper-8` |
-| Take the stake out, once the wait is over | `sudo /opt/tao/tao-protocol/deploy/operator.sh withdraw keeper-8` |
+| See how your operators stand | `sudo tao-operator status` |
+| Read an operator's log | `sudo tao-operator logs keeper-1` |
+| Get the newest software from the site | `sudo tao-operator update` |
+| See the installed version | `tao-operator version` |
 
-**Joining, step by step.** `join` asks three things - the node to use (Enter for this
-machine's), keeper or indexer, and a name (Enter for the next free one, `keeper-8`,
-`indexer-2`) - and then:
+**On the tower** the download is rebuilt by `update.sh` on every update and served by the
+results server. Rehearsing it there means installing from the site onto the tower itself:
+it lives beside the tower's own daemons and shares nothing with them.
 
-1. **Makes two keys.** The *signing key* stays on this machine; the daemon uses it every
-   day. The *withdrawal key* is shown **once**, as a line of 64 numbers: copy it somewhere
-   that isn't this machine (a password manager, a file on another device) and type
-   `saved`. It is not kept here. It is the only key that can take the stake back out.
-2. **Says what to send, and where.** The stake the protocol requires today, the deposits
-   Solana holds for the new records, running money for fees, and - for a keeper - working
-   money (a keeper pays the deposits for mining records when the protocol's own float is
-   short, and gets them back as the records close). It prints the signing address and the
-   total.
-3. **Waits for the SOL.** On the practice chain: in the app, open the wallet sheet, get
-   practice SOL (1 a press), press **Send SOL**, paste the signing address, enter the
-   total. You can send it in parts; the wait shows what has arrived. Ctrl-C stops the
-   wait; running `join --role … --name …` again carries on.
-4. **Registers**, locks the signing key to this machine (the readable key file is
-   destroyed), starts the service, and watches for the first heartbeat and the first duty.
+**Not yet possible: an operator on a different machine from the site.** The practice
+chain only listens on the tower; and keepers learn where indexers are from the site,
+which for now lists only indexers on its own machine (an indexer asks the site to list it,
+and the site checks it against the chain). Indexers publishing their own address on the
+chain is the planned fix; it changes a program.
 
-**Leaving.** `leave <name>` asks you to type `leave`, then to paste the withdrawal key
-(it isn't shown and isn't stored). The withdrawal key pays that transaction's fee itself:
-if its address holds nothing, the command shows the address and waits for 0.01 SOL - send
-it from the app as before. The operator comes off the active list at once and its service
-stops. The stake can be withdrawn after the protocol's wait: 7 days (16.8 hours at 10x,
-5 seconds on the test build).
-
-**Withdrawing.** `withdraw <name>`, with the withdrawal key pasted again: the stake and the
-record's deposit arrive at the withdrawal address. Then it offers to send everything on to
-another address (your practice wallet's, say). A keeper's signing key is emptied and
-destroyed only when no mining record it paid a deposit for is still open - those deposits
-return to the signing key as the records close. If some are open, the command says so and
-keeps the key; run `withdraw <name>` again later (no withdrawal key needed the second
-time) to collect what came back and remove the key.
-
-**On this one machine only, for now:** keepers find indexers from a list on their own
-machine (`/var/lib/tao/indexers.json`), and an indexer answers only on its own machine.
-The kit adds a new indexer to that list and the keepers pick it up without a restart.
-An operator on a second machine needs a way for keepers to reach indexers elsewhere,
-which isn't designed yet.
-
-**On a machine without the TAO code:** copy `install.sh` and `operator.sh` to it and run
-`sudo bash operator.sh join`; it installs first. That path has not been rehearsed.
+**The checksum** the site shows guards against a damaged download. It is the site vouching
+for its own file: when the code is public the same file will also be published on GitHub,
+built from the public source, as an independent check.
 
 ## Simulations (5f)
 

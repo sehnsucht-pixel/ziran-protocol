@@ -15,6 +15,7 @@
 // Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]   (or TAO_INDEXER_PORT)
 
 import { Meter } from "./meter";
+import { ensureRegistered } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
@@ -121,13 +122,34 @@ export class IndexerDaemon {
         return res.end(JSON.stringify(this.candidates(w)));
       }
       if (url.pathname === "/health") {
-        return res.end(JSON.stringify({ name: this.name, wallets: this.wallets.length, windowsKnown: this.spans.length }));
+        return res.end(JSON.stringify({ name: this.name, signing: this.hot.publicKey.toBase58(), wallets: this.wallets.length, windowsKnown: this.spans.length }));
       }
       res.statusCode = 404;
       res.end(JSON.stringify({ error: "not found" }));
     });
     this.server.listen(this.port, "127.0.0.1");
     this.log(`serving candidate facts on http://127.0.0.1:${this.port}/facts?window=N`);
+  }
+
+  /** Set up from the download (TAO_SITE): tells the site this indexer is here, now and every
+   *  ten minutes, so the site can list it for keepers. (A stopgap until indexers publish
+   *  their address on the chain; the site checks the claim against the chain.) */
+  private async announceLoop() {
+    const site = process.env.TAO_SITE;
+    if (!site) return;
+    let said = "";
+    while (!this.stopped) {
+      let now: string;
+      try {
+        const r = await fetch(`${site.replace(/\/$/, "")}/api/indexer-announce`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ port: this.port }), signal: AbortSignal.timeout(8000) });
+        now = r.ok ? "listed by the site for keepers to read" : `the site didn't list this indexer: ${((await r.json().catch(() => ({}))) as any).error ?? `HTTP ${r.status}`}`;
+      } catch (e: any) {
+        now = `the site ${site} didn't answer: ${String(e?.message ?? e)}`;
+      }
+      if (now !== said) this.log(now);
+      said = now;
+      for (let i = 0; i < (said.startsWith("listed") ? 600 : 20) && !this.stopped; i++) await new Promise((r) => setTimeout(r, 1000));
+    }
   }
 
   async run() {
@@ -137,6 +159,7 @@ export class IndexerDaemon {
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
     // Heartbeats on their own loop, so a long scan never costs a period.
     const beats = this.heartbeatLoop();
+    void this.announceLoop();
     while (!this.stopped) {
       try {
         await this.tick();
@@ -295,10 +318,18 @@ if (require.main === module) {
     console.error("usage: indexer.ts --name <indexer-name> [--port 8765]   (key file: $TAO_HOME/keys/<name>.json)");
     process.exit(2);
   }
-  const d = new IndexerDaemon(name, signingKey(name), Number(arg("port") ?? process.env.TAO_INDEXER_PORT ?? 8765));
-  process.on("SIGTERM", () => d.stop());
-  process.on("SIGINT", () => d.stop());
-  d.run().then(() => process.exit(0));
+  const key = signingKey(name);
+  const port = Number(arg("port") ?? process.env.TAO_INDEXER_PORT ?? 8765);
+  let ending = false;
+  let d: IndexerDaemon | null = null;
+  const end = () => { ending = true; d?.stop(); };
+  process.on("SIGTERM", end);
+  process.on("SIGINT", end);
+  // Set up from the download: wait for the owner's SOL and register first (operator.ts).
+  ensureRegistered(name, "indexer", key, (t) => console.log(`${new Date().toISOString()} [${name}] ${t}`), () => ending)
+    .then((ok) => { if (!ok) process.exit(0); d = new IndexerDaemon(name, key, port); return d.run(); })
+    .then(() => process.exit(0))
+    .catch((e) => { console.error(`${name}: ${e?.message ?? e}`); process.exit(1); });
 }
 
 export { anchor };
