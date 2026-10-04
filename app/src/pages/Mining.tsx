@@ -10,6 +10,7 @@ import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, accelera
 import { currentChapter, taoPerParticipant, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName } from "../format";
 import { winChance } from "../math";
+import { REST_GLYPH, restElapsed, restOf } from "../rest";
 import { BarRow, Icon, Loading, Note, Ring, Row, Stat, Tabs } from "../ui";
 
 type Tab = "overview" | "blessing" | "stats" | "monitor";
@@ -62,6 +63,7 @@ function Overview() {
   const n = cur?.attempts ?? 0;
   const left = !w ? Math.max(0, s!.protocol.genesisStartsAt - now) : open ? w.closesAt - now : Math.max(0, s!.protocol.nextWindowEarliestAt - now);
   const elapsed = windowElapsed(s!, now);
+  const rest = restOf(w, chapters!, s!.protocol.windowOpen, s!.protocol.nextWindowEarliestAt, now);
   const title = w ? chapters![w.chapter - 1]?.title : "";
   const given = wallet?.blessing ? units(wallet.blessing.solGiven, 9) : 0;
   const mined = wallet ? units(wallet.totals.matured, 9) : 0;
@@ -69,18 +71,22 @@ function Overview() {
     <>
       <section className="card hi" style={{ padding: 32 }}>
         <div className="mhero">
-          <Ring glyph={!w ? "道" : open ? "?" : w.character || "道"} waiting={open} elapsed={elapsed} label={open ? "Hidden until the window closes" : "The latest character revealed"} />
+          {rest
+            ? <Ring rest glyph={REST_GLYPH} waiting={false} elapsed={restElapsed(rest, now)} label="Rest: the meditation between chapters" />
+            : <Ring glyph={!w ? "道" : open ? "?" : w.character || "道"} waiting={open} elapsed={elapsed} label={open ? "Hidden until the window closes" : "The latest character revealed"} />}
           <div className="col" style={{ gap: 10 }}>
             {w ? <>
               <div className="muted small" style={{ letterSpacing: ".08em", textTransform: "uppercase" }}>
                 {w.ceremonial ? "Ceremonial window" : <><span className="cjk">第{chineseNumber(w.chapter)}章</span> · Chapter {w.chapter}{title ? ` · ${title}` : ""}</>}
               </div>
               <div style={{ fontSize: 26, fontWeight: 500 }}>
-                {open ? <>Character <span className="num">{(s!.protocol.charactersRevealed + 1).toLocaleString()}</span> is being mined</>
+                {rest ? <>Meditation: chapter <span className="num">{rest.chapter}</span> is complete</>
+                  : open ? <>Character <span className="num">{(s!.protocol.charactersRevealed + 1).toLocaleString()}</span> is being mined</>
                   : <>Window <span className="num">{w.index.toLocaleString()}</span> {w.status === "settled" ? "is settled" : "has closed"}</>}
               </div>
               <div className="small ink2">
-                {open ? "It's revealed when the window closes. Then one roll decides every attempt at once."
+                {rest ? `Mining rests between chapters. The last character revealed was ${w.character}; ${w.status === "settled" ? "every reward for it has been paid" : "keepers are finishing its count, roll and payouts"}. Transactions made now aren't attempts: no window is open.`
+                  : open ? "It's revealed when the window closes. Then one roll decides every attempt at once."
                   : w.status === "settled" ? `Revealed ${w.character}. Every reward for it has been paid.` : `Revealed ${w.character}. Keepers are finishing the count, the roll and the payouts.`}
               </div>
               <div className="col" style={{ gap: 14, marginTop: 8 }}>
@@ -94,7 +100,7 @@ function Overview() {
           </div>
           <div className="col" style={{ gap: 14, width: "100%" }}>
             <div className="timer">
-              <span className="small muted"><Icon name="clock" size={14} /> {!w ? "Genesis begins in" : open ? "Revealed in" : "Next window in"}</span>
+              <span className="small muted"><Icon name="clock" size={14} /> {!w ? "Genesis begins in" : rest ? (rest.next === null ? "Mining resumes in" : `Chapter ${rest.next} begins in`) : open ? "Revealed in" : "Next window in"}</span>
               <span className="t num">{open && left <= 0 ? "closing…" : left > 0 ? countdown(left) : "opening…"}</span>
             </div>
             {w && <div className="rows">
@@ -153,14 +159,15 @@ const blessingDeposits = (hasTaoAccount: boolean | undefined) => BLESSING_RECORD
 
 /** Receiving a blessing with the practice wallet: the gate in front of the button. */
 function BlessButton({ onAsk }: { onAsk: () => void }) {
-  const { s, app, ownWallet } = useData();
+  const { s, app, ownWallet, chapters, now } = useData();
   const w = s!.current;
+  const resting = !!chapters && !!restOf(w, chapters, s!.protocol.windowOpen, s!.protocol.nextWindowEarliestAt, now);
   const open = !!w && w.status === "open";
   const giftLamports = BigInt(app?.constants.blessingLamports ?? "100000000");
   const needs = giftLamports + BigInt(blessingDeposits(ownWallet?.hasTaoAccount) + SIGNATURE_FEE);
   const closed = s!.protocol.paused ? "The protocol is paused" : s!.protocol.woundDown ? "The protocol has been wound down"
     : s!.protocol.phase !== "genesis" ? (s!.protocol.phase === "eternalJourney" ? "Blessing ended with Genesis" : "Blessings open when Genesis begins")
-    : !open ? "Blessings open with the next window" : w!.blessingsUsed >= w!.blessingSlots ? "This window's blessing slots are all taken" : null;
+    : resting ? "Blessings rest during the meditation" : !open ? "Blessings open with the next window" : w!.blessingsUsed >= w!.blessingSlots ? "This window's blessing slots are all taken" : null;
   return (
     <Gate what="receive your blessing" needs={closed ? undefined : needs}>
       {closed

@@ -88,7 +88,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const st = usePoll<State>("/api/state", 3000, again);
   const hist = usePoll<History>("/api/history", 10000);
   const app = usePoll<AppInfo>("/api/app", 10000);
-  const chapters = usePoll<Chapter[]>("/api/chapters", 10000);
+  // The chapters are read every 10 seconds, and again at once whenever a character is revealed.
+  const chapters = usePoll<Chapter[]>("/api/chapters", 10000, st.data?.protocol.charactersRevealed ?? 0);
   const alerts = usePoll<Alert[]>("/api/alerts", 10000);
   const practice = usePoll<PracticeInfo>("/api/practice", 30000);
   const [watching, setWatching] = useState<string | null>(() => {

@@ -1,10 +1,13 @@
 // Home: the unveiling. The text runs through the token ring; the character being mined
-// waits inside it, hidden, and the ring's outer arc is the window's time.
+// waits inside it, hidden, and the ring's outer arc is the window's time. Between chapters
+// the protocol meditates (rest.ts): the ring rests on 息 and breathes, the page says so, and
+// the chapter just completed is shown whole, with its own page to open (10M, 10N).
 
 import { useData } from "../data";
 import { currentChapter, dayChange, taoPerParticipant, taoUsd, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, compact, countdown, pct, units, usd, words } from "../format";
 import { winChance } from "../math";
+import { REST_GLYPH, restElapsed, restOf } from "../rest";
 import { BarRow, Icon, Loading, Ring, Stat } from "../ui";
 
 export default function Home() {
@@ -13,7 +16,16 @@ export default function Home() {
   if (!s || !chapters) return <Loading what={d.link === "down" ? `Can't reach the results server: ${d.error}` : undefined} />;
   const w = s.current;
   const open = w?.status === "open";
-  const ch = currentChapter(chapters);
+  const rest = restOf(w, chapters, s.protocol.windowOpen, s.protocol.nextWindowEarliestAt, now);
+  const completed = rest ? chapters[rest.chapter - 1] : null;
+  // During a meditation the card shows the chapter just completed, not the empty next one.
+  // The chapters are read less often than the window (data.tsx reads them again as soon as
+  // the count of revealed characters moves): for the moment in between, the card fills the
+  // chapter's last character in from the window, and offers the chapter's own page once
+  // the chapter's reading has caught up.
+  const ch = completed ?? currentChapter(chapters);
+  const resting = !!rest && ch === completed;
+  const settledChapter = resting && ch!.revealed >= ch!.length;
   const revealed = s.protocol.charactersRevealed;
   const total = s.protocol.totalCharacters;
   const genesis = s.protocol.phase === "genesis";
@@ -34,12 +46,15 @@ export default function Home() {
     <div className="page" style={{ paddingTop: 0 }}>
       <section className="stage" aria-label="The unveiling">
         <span className="eyeb">The unveiling · {words(s.protocol.phase)}</span>
+        {rest && <span className="restline" role="status">Meditation · chapter {rest.chapter} is complete</span>}
         <div className="line">
           <div className="side l" aria-hidden="true">
             <span>{before.map((c, i) => <span key={i} style={{ opacity: 0.18 + (0.82 * (i + 1)) / before.length }}>{c}</span>)}</span>
           </div>
-          <Ring glyph={!w ? "道" : open ? "?" : w.character || "道"} waiting={open} elapsed={s ? windowElapsed(s, now) : null}
-            label={open ? "Hidden until the window closes" : "The latest character revealed"} />
+          {rest
+            ? <Ring rest glyph={REST_GLYPH} waiting={false} elapsed={restElapsed(rest, now)} label="Rest: the meditation between chapters" />
+            : <Ring glyph={!w ? "道" : open ? "?" : w.character || "道"} waiting={open} elapsed={s ? windowElapsed(s, now) : null}
+              label={open ? "Hidden until the window closes" : "The latest character revealed"} />}
           <div className="side r" aria-hidden="true">
             {Array.from({ length: upcoming }, (_, i) => <span key={i} style={{ opacity: 0.5 - (0.4 * i) / 12 }}>·</span>)}
           </div>
@@ -49,6 +64,17 @@ export default function Home() {
             <div className="where">Genesis hasn't begun</div>
             <div><div className="small muted">{untilGenesis > 0 ? "The first window opens in" : "The first window opens soon"}</div>
               {untilGenesis > 0 && <div className="cdown num">{countdown(untilGenesis)}</div>}</div>
+          </>
+        ) : rest ? (
+          <>
+            <div className="where">
+              <span className="cjk">第{chineseNumber(rest.chapter)}章</span>{chapters[rest.chapter - 1]?.title ? ` ${chapters[rest.chapter - 1].title}` : ` Chapter ${rest.chapter}`} is complete
+              <div className="small muted" style={{ marginTop: 6 }}>Last revealed: <span className="cjk" style={{ fontSize: 18, color: "#DDF7FF" }}>{w.character}</span> · mining rests during the meditation</div>
+            </div>
+            <div>
+              <div className="small muted">{rest.next === null ? (eternal ? "The text begins again in" : "The Eternal Journey begins in") : `Chapter ${rest.next} begins in`}</div>
+              <div className="cdown num">{countdown(rest.until - now)}</div>
+            </div>
           </>
         ) : (
           <>
@@ -64,7 +90,9 @@ export default function Home() {
           </>
         )}
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
-          <a className="btn btn-p lg" href="#/mining"><Icon name="mine" size={16} />{open ? "See this window" : "Open mining"}</a>
+          {settledChapter
+            ? <a className="btn btn-p lg" href={`/chapters/tao_chapter_${rest!.chapter}.html`} target="_blank" rel="noreferrer"><Icon name="book" size={16} />Open chapter {rest!.chapter}'s page</a>
+            : <a className="btn btn-p lg" href="#/mining"><Icon name="mine" size={16} />{open ? "See this window" : "Open mining"}</a>}
           <a className="btn btn-g lg" href="#/chapters"><Icon name="book" size={16} />Read what's revealed</a>
         </div>
         <div style={{ width: "100%", maxWidth: 880, display: "flex", flexDirection: "column", gap: 8, marginTop: 18 }}>
@@ -78,22 +106,24 @@ export default function Home() {
       {ch && (
         <section className="card hi chap">
           <div>
-            <div className="eyeb"><span className="cjk">第{chineseNumber(ch.chapter)}章</span> · Chapter {ch.chapter}</div>
+            <div className="eyeb"><span className="cjk">第{chineseNumber(ch.chapter)}章</span> · Chapter {ch.chapter}{resting ? " · complete" : ""}</div>
             <h2 style={{ fontSize: 30, fontWeight: 500, marginTop: 8 }}>{ch.title || (ch.revealed === 0 ? "Not yet begun" : `Chapter ${ch.chapter}`)}</h2>
             <div className="cgrid" aria-label={`Chapter ${ch.chapter} characters`}>
               {Array.from({ length: ch.length }, (_, i) => {
                 const mining = open && !w!.ceremonial && w!.chapter === ch.chapter && i === ch.revealed;
-                return i < ch.revealed
-                  ? <span key={i} className={i === ch.revealed - 1 ? "cc last" : "cc"} title={`Character ${i + 1} of chapter ${ch.chapter}`}>{[...ch.text][i]}</span>
+                const lastOfChapter = resting && i === ch.length - 1 && i >= ch.revealed && !!w?.character;
+                return i < ch.revealed || lastOfChapter
+                  ? <span key={i} className={i === ch.revealed - 1 && !resting ? "cc last" : "cc"} title={`Character ${i + 1} of chapter ${ch.chapter}`}>{lastOfChapter ? w!.character : [...ch.text][i]}</span>
                   : mining ? <span key={i} className="cc now" title="Being mined now">?</span> : <span key={i} className="cc off">·</span>;
               })}
             </div>
-            <div style={{ marginTop: 22 }}><BarRow label={`${ch.revealed} of ${ch.length} characters`} share={ch.revealed / ch.length} /></div>
+            <div style={{ marginTop: 22 }}><BarRow label={resting ? `${ch.length} of ${ch.length} characters` : `${ch.revealed} of ${ch.length} characters`} share={resting ? 1 : ch.revealed / ch.length} /></div>
           </div>
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 14 }}>
-            <span className="eyeb">The meaning, unfolding</span>
+            <span className="eyeb">{settledChapter ? "The meaning" : "The meaning, unfolding"}</span>
             <p className="eng">{ch.english || <span className="muted">The first words appear as the chapter's characters are revealed.</span>}
               {ch.englishHidden > 0 && <span className="h"> {"·".repeat(Math.min(Math.ceil(ch.englishHidden / 4), 40))}</span>}</p>
+            {settledChapter && <a className="btn btn-g" style={{ alignSelf: "flex-start" }} href={`/chapters/tao_chapter_${ch.chapter}.html`} target="_blank" rel="noreferrer"><Icon name="book" size={16} />Read it on its own page</a>}
           </div>
         </section>
       )}

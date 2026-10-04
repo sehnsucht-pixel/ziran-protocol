@@ -63,20 +63,22 @@ export function BarRow({ label, share, right, glow }: { label: ReactNode; share:
   );
 }
 
-/** The token ring: the character inside it, and the window's time as its outer arc. */
-export function Ring({ glyph, waiting, elapsed, label }: { glyph: string; waiting: boolean; elapsed: number | null; label: string }) {
+/** The token ring: the character inside it, and the window's time as its outer arc.
+ *  `rest` is the meditation between chapters (10M): a soft glyph that isn't one of the
+ *  text's characters, the whole ring slowly breathing, and the arc as the meditation's time. */
+export function Ring({ glyph, waiting, elapsed, label, rest }: { glyph: string; waiting: boolean; elapsed: number | null; label: string; rest?: boolean }) {
   const R = 132, C = 2 * Math.PI * R;
   const e = elapsed === null ? 0 : Math.max(0, Math.min(1, elapsed));
   return (
-    <div className="ringbox">
+    <div className={rest ? "ringbox rest" : "ringbox"}>
       <svg className="arc" viewBox="0 0 300 300" aria-hidden="true">
         <circle cx="150" cy="150" r={R} fill="none" stroke="#121B23" strokeWidth="3" />
         {elapsed !== null && (
-          <circle cx="150" cy="150" r={R} fill="none" stroke="#7FE3FF" strokeWidth="3" strokeLinecap="round"
-            strokeDasharray={`${(C * e).toFixed(1)} ${C.toFixed(1)}`} style={{ filter: "drop-shadow(0 0 6px rgba(127,227,255,.8))" }} />
+          <circle cx="150" cy="150" r={R} fill="none" stroke={rest ? "#5C8FA3" : "#7FE3FF"} strokeWidth="3" strokeLinecap="round"
+            strokeDasharray={`${(C * e).toFixed(1)} ${C.toFixed(1)}`} style={rest ? undefined : { filter: "drop-shadow(0 0 6px rgba(127,227,255,.8))" }} />
         )}
       </svg>
-      <div className={waiting ? "ring wait" : "ring"}><span className="gl" aria-label={label}>{glyph}</span></div>
+      <div className={rest ? "ring rest" : waiting ? "ring wait" : "ring"}><span className="gl" aria-label={label}>{glyph}</span></div>
     </div>
   );
 }

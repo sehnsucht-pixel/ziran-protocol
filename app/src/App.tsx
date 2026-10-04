@@ -8,6 +8,7 @@ import { DataProvider, useData, useWalletList } from "./data";
 import { buildBadge, dayChange, taoUsd } from "./derive";
 import { post } from "./api";
 import { amount, ago, pct, shortKey, units, usd, words } from "./format";
+import { restOf } from "./rest";
 import { Icon } from "./ui";
 import { backupText, createPracticeWallet, removePracticeWallet, restorePracticeWallet } from "./wallet";
 import Home from "./pages/Home";
@@ -87,6 +88,7 @@ function Nav({ current, label }: { current: string; label: string }) {
   }, [menu]);
   const s = d.s;
   const badge = s ? buildBadge(s) : null;
+  const rest = s && d.chapters ? restOf(s.current, d.chapters, s.protocol.windowOpen, s.protocol.nextWindowEarliestAt, d.now) : null;
   const price = s ? taoUsd(s) : null;
   const change = dayChange(d.hist, d.app, d.now);
   // One word on the protocol's state, with a colored dot - never the color alone.
@@ -117,6 +119,7 @@ function Nav({ current, label }: { current: string; label: string }) {
         </div>
         <div className="nav-r">
           {badge && <span className="pill">{badge}</span>}
+          {rest && <span className="pill rest" title={`Chapter ${rest.chapter} is complete. Mining rests until the meditation has passed.`}>Meditation</span>}
           <div className="health" title={health[1]}><i className={`dot ${health[0]}`} /><span>{health[1]}</span></div>
           <div className="price">
             <span className="l">TAO</span>
