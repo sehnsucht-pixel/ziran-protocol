@@ -12,7 +12,7 @@
 //     GET /health. Keepers check every one against the chain themselves (WWWWW).
 //   - sends its own heartbeat each period (it earns fees by uptime, §1.9).
 //
-// Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]
+// Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]   (or TAO_INDEXER_PORT)
 
 import { Meter } from "./meter";
 import * as anchor from "@coral-xyz/anchor";
@@ -295,7 +295,7 @@ if (require.main === module) {
     console.error("usage: indexer.ts --name <indexer-name> [--port 8765]   (key file: $TAO_HOME/keys/<name>.json)");
     process.exit(2);
   }
-  const d = new IndexerDaemon(name, signingKey(name), Number(arg("port") ?? 8765));
+  const d = new IndexerDaemon(name, signingKey(name), Number(arg("port") ?? process.env.TAO_INDEXER_PORT ?? 8765));
   process.on("SIGTERM", () => d.stop());
   process.on("SIGINT", () => d.stop());
   d.run().then(() => process.exit(0));

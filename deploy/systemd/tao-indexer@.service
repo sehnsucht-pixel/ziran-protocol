@@ -15,12 +15,15 @@ OnFailure=tao-alert@%n.service
 User=tao
 Group=tao
 EnvironmentFile=/etc/tao/tao.env
+# Settings of this one operator, if it has any (deploy/operator.sh writes them): an
+# indexer's port, a node address other than the machine's usual one.
+EnvironmentFile=-/etc/tao/%i.env
 Environment=NODE_OPTIONS=--no-deprecation
 WorkingDirectory=/opt/tao/tao-protocol
 # The signing key: encrypted on disk, locked to this machine's TPM (PPPPPP); systemd
 # decrypts it at start into a private, memory-only folder only this service can read.
 LoadCredentialEncrypted=%i:/etc/credstore.encrypted/tao-%i.cred
-ExecStart=/opt/tao/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/indexer.ts --name %i --port 8765
+ExecStart=/opt/tao/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/indexer.ts --name %i
 Restart=always
 RestartSec=10
 NoNewPrivileges=yes

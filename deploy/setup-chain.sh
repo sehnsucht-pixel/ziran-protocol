@@ -32,6 +32,8 @@ for u in $(systemctl list-unit-files --plain --no-legend 'tao-keeper@*' 'tao-ind
 # (a simulation belongs to its chain: a fresh chain stops it - sim-start.sh starts a new one)
 for u in $(ls /etc/systemd/system/tao.target.wants/ 2>/dev/null | grep -E '^tao-(keeper|indexer|sim)@'); do systemctl disable -q "$u"; done
 rm -rf "${DATA:?}"/* $STORE/tao-*.cred
+# (operators that joined through operator.sh belong to the old chain too: their settings go with it)
+rm -f /etc/tao/keeper-*.env /etc/tao/indexer-*.env
 echo "wiped"
 
 say "2/4 starting the practice chain and setting it up"

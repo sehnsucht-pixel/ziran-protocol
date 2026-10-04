@@ -1563,7 +1563,57 @@ What a keeper can still do is what it could already do: vote on real transaction
   - The faucet's cap (5 SOL held) still applies, so funding an operator may take several presses and sends; the join kit's piece decides whether that needs changing (10L was deferred to it).
 - **On the tower:** no program changed. `sudo /opt/tao/tao-protocol/deploy/update.sh` rebuilds the page and restarts the results server.
 
-**Next:** the one-command "join as an operator" (11B, 11C) and the dress rehearsal on the tower (10W). The next new label is **11D**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-04, the join kit (dev, all as recommended):**
+- **11D. Leaving and withdrawing ask for the withdrawal key to be pasted in;** it is used for that one transaction and never written to disk. (For mainnet: signing elsewhere and handing over the signed transaction - noted, not built.)
+- **11E. The withdrawal key pays its own fees:** the operator sends its address 0.01 SOL when leaving, the way he funded the signing key.
+- **11F. The faucet's cap stays** (1 SOL a press, none while holding 5): the kit says the exact amount and the operator presses and sends. This settles the deferred 10L.
+- **11G. Running money: about 30 days of fees at the measured rate, never under 0.05 SOL,** shown as its own line.
+- **11H. One script, `deploy/operator.sh`: `join`, `status`, `leave`, `withdraw`.** On a machine that already has the code it skips the install; on a fresh machine it installs first (written, not rehearsed).
+- **11J. The signing key is locked to the machine** the way the tower's other keys are, and the readable file destroyed.
+
+**Implemented (operator kit, piece 3, 2026-10-04): joining and leaving as an operator.**
+- **`deploy/operator.sh join`** asks the node, keeper or indexer, and a name (or takes them as options), then:
+  1. makes the signing key (kept on the machine) and the withdrawal key, which is shown once as 64 numbers, to be saved elsewhere, and is not kept - only its address is;
+  2. reads from the chain the stake required today and prints what to send to the signing address: stake, the deposits for the new records, running money, and for a keeper working money (below);
+  3. waits until that SOL has arrived (in parts is fine; Ctrl-C and running it again carries on);
+  4. registers; locks the signing key to the machine; starts the service; watches for the first heartbeat and the first duty.
+- **`leave <name>`**: "type leave", paste the withdrawal key (not shown, not stored), wait for 0.01 SOL of fee money at the withdrawal address if it has none; the operator comes off the active list and its service stops.
+- **`withdraw <name>`**, once the protocol's wait is over (7 days; 16.8 hours at 10x): the stake and the record's deposit go to the withdrawal address; it offers to send everything on to another address. The signing key is emptied and removed from the machine only when nothing more is on its way back to it (below).
+- **`status [name]`**: stake, required stake, heartbeat, duty, balances, the wait left, whether the service runs.
+- **The rules and the chain work** are in `daemons/src/operator.ts`, the questions in `daemons/scripts/operator.ts`; the script itself only does the machine's parts (root, the key's lock, the service).
+- **So that nothing needs restarting when an operator joins:** keepers now read their list of indexers afresh each time (it was read once at start); the results server re-reads the names file when it changes; an indexer takes its port from its own settings (`/etc/tao/<name>.env`), so a second one can run beside the first.
+- **Two things the first rehearsals found, and what was done:**
+  - **A keeper needs working money, not just fee money.** A keeper pays the deposit for each mining record it is first to report whenever the protocol's own deposit float is short, and gets it back when the record closes. In the kit's first sandbox run, a keeper given the stake and 0.05 SOL ran dry inside five windows and its votes failed. *Claude's call, added to 11G:* the kit also asks a keeper for working money - two windows of the measured attempts at one record's deposit each, never under 1 SOL nor over 3. With it the keeper worked without a failed vote. (The practice chain's setup gives its own seven keepers 2.5 SOL beyond the stake, which is why this hadn't shown before.)
+  - **A leaving keeper's signing key must outlive its open records.** Those deposits return to the signing key's address as the records close, which can be after the stake is withdrawn. In the first run 0.105 SOL arrived at a key that had already been destroyed - lost for good. *Fixed:* `withdraw` counts the open records the key paid for; while there are any it keeps the key locked on the machine and says how much is still to come; a later `withdraw` (no withdrawal key needed) collects it and only then removes the key. In the second run: 135 records and 0.579 SOL were still open at withdrawal; the later run collected 1.0455 SOL; nothing arrived afterwards.
+- **A design gap found, not fixed - needs a decision before devnet:** keepers learn where indexers are from a list file on their own machine, and an indexer answers only on its own machine (`127.0.0.1`). On the tower that is enough. A keeper on one machine has no way to find or reach an indexer on another. Options to weigh later: each indexer records a public address on the chain when it registers; or keepers stop depending on indexers' own servers.
+- **Claude's calls, flagged:**
+  - *The withdrawal key is shown on the screen once,* in the form of a Solana key file. It can stay in the terminal's scroll-back: close the terminal after saving it. (It is the same form the app's practice wallet restores from.)
+  - *Practice chains only: a joining keeper is given stand-in USDC,* as the chain's setup gives its other keepers, because a keeper fills the treasury's conversions from USDC of its own and only the practice chain's setup key can make the stand-in kind. This is the one thing the kit gives rather than asks for; on devnet and mainnet it doesn't happen (a keeper will route through Jupiter).
+  - *Names are `keeper-…` or `indexer-…`,* because the services are told apart by them.
+  - *A keeper's line in the keeper list* (32 bytes, 0.0002 SOL) is paid on joining and doesn't come back; the kit's "deposits" line includes it.
+  - *What a signing key is owed is found by reading every open mining record:* fine on a practice chain, too heavy for a busy public network - to be narrowed before then.
+- **Tests:**
+  - Unit (`tests/operator.ts`, 7, no chain): names (the next free one; nothing a service or file name could trip on); an indexer's port; running money and working money on worked figures; the withdrawal key as pasted, and eight things that aren't one; amounts and lengths of time in words; making the keys - the signing key kept owner-only, the withdrawal key in no file - and the machine's lists.
+  - **End to end** (`daemons/scripts/e2e-operator.sh`, new, about 10 minutes): a fresh chain with 7 keepers, an indexer, the results server and simulated users; a practice wallet presses the faucet and funds an eighth keeper and a second indexer through Send SOL. Checked against the chain: what the kit asks for is what registering takes, to the lamport; a key short of the stake can't register; the withdrawal key is in no file on the machine; keeper-8 heartbeats, comes on duty and votes; indexer-2 reports the same transactions as indexer-1; the running keepers' list gains it; the results page names all ten; windows settle with 8 keepers. Then: a wrong key and the signing key can't leave; withdrawing before leaving and before the wait are refused; the stake and the record's deposit arrive to the lamport; the signing keys end empty and nothing arrives at them afterwards; 7 keepers and 1 indexer remain; windows go on settling; not paused.
+  - **The script itself, in the sandbox** (a scratch run, not in the repo): `deploy/operator.sh` run as written, with stand-ins only for systemd's commands: both joins, status, a wrong key, leaving, withdrawing, and the second withdraw that collects returned deposits. Twice, the second time on the final code.
+  - *Shown to fail:* with a taken name allowed, and with no floor under working money, the unit tests failed. With the withdrawal key kept in the kit's record, the end-to-end check failed. All put back.
+- **Results in the sandbox:** anchor suite **138 passing** (131 + the 7 new unit tests). Operator end-to-end check PASS, 2 of 2 on the final code. Main end-to-end check PASS; simulator check PASS (keepers and the results server changed how they read their lists). The script's sandbox run passed on the final code, and its hidden key entry was checked on a real pseudo-terminal (the key never appears on screen). *Not rerun for this piece:* the browser runs (no page changed), and the stress, stall, watcher and Eternal Journey checks.
+- **Honest limits:**
+  - **Not run in the sandbox: the real key lock (systemd, the TPM) and the real service.** The script uses the same lines `setup-chain.sh` has used on the tower since step 5e, but its first true run is the tower rehearsal.
+  - **The fresh-machine path (install first) is written, not run.**
+  - **The 10x wait wasn't waited out:** the sandbox runs the test build (a 5-second wait). The tower's is 16.8 hours.
+  - The test build makes keepers pay deposits far more often than a real chain should (its pools and float are tiny), so the working-money figure is tuned on a harsh case.
+  - A keeper that leaves while it is the eighth of eight leaves the protocol at seven, which is the rotation's size: fine. The kit doesn't stop an operator from leaving when that would take the keepers below the rotation's size.
+- **On the tower - the dress rehearsal:**
+  ```bash
+  sudo /opt/tao/tao-protocol/deploy/update.sh
+  sudo /opt/tao/tao-protocol/deploy/operator.sh join      # keeper; save the withdrawal key; send the SOL from the app
+  sudo /opt/tao/tao-protocol/deploy/operator.sh join      # indexer
+  sudo /opt/tao/tao-protocol/deploy/operator.sh status
+  ```
+  and, later: `leave keeper-8`, then after 16.8 hours `withdraw keeper-8` (and the same for `indexer-2`).
+
+**Next:** the "Become an operator" page (10V), with the live requirements. Open: 10S (the fee split), now with a second finding - keepers also tie up working money; and how keepers reach indexers on other machines (above). The next new label is **11K**. 5f-iii (the simulation panel) is still owed.
 
 ---
 

@@ -418,10 +418,17 @@ export class Dashboard {
   }
 
   /** Names from the local setup (keeper-1 ...), where there is one; otherwise short addresses. */
+  private namesReadAt = -1;
   private nameOf(k: PublicKey): string {
-    if (this.names.size === 0) {
+    // Read again whenever the file changes: an operator that joins on this machine
+    // (deploy/operator.sh) adds its name to it.
+    const file = path.join(homeDir(), "setup.json");
+    let changed = 0;
+    try { changed = fs.statSync(file).mtimeMs; } catch { /* no local setup */ }
+    if (changed !== this.namesReadAt) {
+      this.namesReadAt = changed;
       try {
-        const setup = JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8"));
+        const setup = JSON.parse(fs.readFileSync(file, "utf8"));
         for (const x of [...(setup.keepers ?? []), ...(setup.indexers ?? []), ...(setup.indexer ? [setup.indexer] : [])]) {
           if (x?.signing && x?.name) this.names.set(x.signing, x.name);
         }

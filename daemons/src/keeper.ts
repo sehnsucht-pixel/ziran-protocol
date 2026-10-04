@@ -92,12 +92,20 @@ export class KeeperDaemon {
       fact TEXT PRIMARY KEY, window INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL)`);
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
-    const env = process.env.TAO_INDEXERS;
-    const file = path.join(homeDir(), "indexers.json");
-    this.indexers = env ? env.split(",").map((u) => u.trim()).filter(Boolean)
-      : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
   }
-  private readonly indexers: string[];
+  /** The indexers to read candidate facts from. The list file is read afresh each time, so
+   *  an indexer that joins or leaves on this machine (deploy/operator.sh) is picked up
+   *  without restarting the keeper. */
+  private lastIndexers: string[] = [];
+  private get indexers(): string[] {
+    const env = process.env.TAO_INDEXERS;
+    if (env) return env.split(",").map((u) => u.trim()).filter(Boolean);
+    try {
+      const list = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8"));
+      if (Array.isArray(list)) this.lastIndexers = list.filter((u) => typeof u === "string");
+    } catch { /* missing, or caught mid-write: keep the last list read */ }
+    return this.lastIndexers;
+  }
   private readonly cranks = new Cranks();
   private watcher?: Watcher;
   /** The rules broken on the previous check (5d: two in a row before acting). */
