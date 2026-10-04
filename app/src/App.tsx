@@ -4,6 +4,9 @@
 // shown switched off.
 
 import { useEffect, useState } from "react";
+import { PublicKey } from "@solana/web3.js";
+import { Confirm, signAndSend } from "./act";
+import { SIGNATURE_FEE, addressOf, maxSend, sendSolProblem, sendSolTransaction } from "./tx";
 import { DataProvider, useData, useWalletList } from "./data";
 import { buildBadge, dayChange, taoUsd } from "./derive";
 import { post } from "./api";
@@ -140,8 +143,16 @@ function Nav({ current, label }: { current: string; label: string }) {
 
 /** This browser's practice wallet: make one, get practice SOL, back it up, restore it,
  *  remove it. Shown on a practice chain only. */
-function PracticeWallet() {
+function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => void }) {
   const d = useData();
+  const [sending, setSending] = useState(false);
+  const [to, setTo] = useState("");
+  const [much, setMuch] = useState("");
+  const canSend = !!d.practice?.actions.includes("send SOL");
+  const held = d.ownWallet ? BigInt(d.ownWallet.sol) : BigInt(0);
+  // The amount typed, in lamports (9 decimal places at most), or null.
+  const lamports = /^\d*\.?\d{0,9}$/.test(much.trim()) && much.trim() !== "" && much.trim() !== "." ? BigInt(Math.round(Number(much) * 1e9)) : null;
+  const sendWhy = !d.own ? null : !to.trim() || lamports === null ? "" : sendSolProblem(new PublicKey(d.own), addressOf(to), lamports, held);
   const [busy, setBusy] = useState(false);
   const [said, say] = useState<{ ok: boolean; text: string } | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -196,6 +207,21 @@ function PracticeWallet() {
       {d.own && <span className="small muted">Restoring replaces the practice wallet in this browser.</span>}
     </form>
   );
+  const sendBox = (
+    <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (sendWhy === null && lamports !== null) onSend(addressOf(to)!.toBase58(), lamports); }}>
+      <span className="sec">Send SOL from this wallet</span>
+      <input className="txt num" placeholder="The address to send to" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Address to send SOL to" autoFocus />
+      <div style={{ display: "flex", gap: 10 }}>
+        <input className="txt num" inputMode="decimal" placeholder="SOL" value={much} onChange={(e) => setMuch(e.target.value)} aria-label="SOL to send" style={{ flex: 1, minWidth: 0 }} />
+        <button type="button" className="btn btn-g sm" onClick={() => setMuch(String(Number(maxSend(held)) / 1e9))}>Everything</button>
+      </div>
+      {sendWhy ? <span className="small down" role="alert">{sendWhy}</span> : <span className="small muted">Check the address against where it came from: a send can't be undone.</span>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button className="btn btn-p sm" disabled={sendWhy !== null || lamports === null}>Review the send</button>
+        <button type="button" className="btn btn-g sm" onClick={() => setSending(false)}>Cancel</button>
+      </div>
+    </form>
+  );
   return (
     <div className="pw">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -217,11 +243,12 @@ function PracticeWallet() {
           <div className="small ink2">
             {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> TAO · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
           </div>
-          {restoring ? restoreBox : (
+          {restoring ? restoreBox : sending ? sendBox : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button className="btn btn-p sm" onClick={getSol} disabled={busy || (sol !== null && sol >= cap)} title={sol !== null && sol >= cap ? `Not while the wallet holds ${cap} SOL or more` : undefined}>
                 {busy ? "Asking the faucet…" : `Get ${amount(per)} practice SOL`}
               </button>
+              {canSend && d.isOwn && <button className="btn btn-g sm" onClick={() => { say(null); setSending(true); }} disabled={held === BigInt(0)}>Send SOL</button>}
               <button className="btn btn-g sm" onClick={backup}>Back up</button>
               <button className="btn btn-g sm" onClick={() => setRestoring(true)}>Restore</button>
               {removing
@@ -250,12 +277,29 @@ export function WalletPicker({ close }: { close: () => void }) {
   const valid = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text.trim());
   const pick = (a: string | null) => { d.watch(a); close(); };
   const practice = !!d.practice?.practice;
+  const [send, setSend] = useState<{ to: string; lamports: bigint } | null>(null);
   useEffect(() => {
-    const on = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    const on = (e: KeyboardEvent) => { if (e.key === "Escape" && !send) close(); };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);
-  }, [close]);
+  }, [close, send]);
   const all = list.data?.wallets ?? [];
+  // The send's own confirmation takes the sheet's place while it is open.
+  if (send && d.own) {
+    const sol = (n: bigint) => `${amount(Number(n) / 1e9)} SOL`;
+    return (
+      <Confirm
+        title="Send SOL"
+        leaves={[["SOL sent", sol(send.lamports)], ["Transaction fee", sol(BigInt(SIGNATURE_FEE))]]}
+        arrivesHead="Arrives at"
+        arrives={[[send.to, sol(send.lamports)]]}
+        note="A send can't be undone. Check every character of the address."
+        done="Sent."
+        run={() => signAndSend((info) => sendSolTransaction(new PublicKey(d.own!), new PublicKey(send.to), send.lamports, info.blockhash))}
+        close={() => setSend(null)}
+      />
+    );
+  }
   const types = [...new Set(all.map((w) => w.type))];
   const shown = all.filter((w) => filter === "all" || w.type === filter);
   return (
@@ -265,7 +309,7 @@ export function WalletPicker({ close }: { close: () => void }) {
           <h2 style={{ fontSize: 20, fontWeight: 500 }}>{practice ? "Wallet" : "Watch a wallet"}</h2>
           <button className="btn btn-g sm" onClick={close} aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
-        {practice && <PracticeWallet />}
+        {practice && <PracticeWallet onSend={(to, lamports) => setSend({ to, lamports })} />}
         {practice && <span className="sec">Watch another wallet</span>}
         <p className="small ink2">
           The pages show a watched wallet's blessing, attempts, rewards and balances. Watching only reads the chain: nothing can be sent or

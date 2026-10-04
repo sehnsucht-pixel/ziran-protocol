@@ -10,7 +10,7 @@
 // one of the actions built so far, signed by exactly one wallet, for that wallet.
 // The list grows as each action of the app is built (RRRRRRRRR): blessing (6b-ii-a),
 // swapping (6b-ii-b), adding and removing liquidity (6b-ii-c), acceleration and voting
-// (6b-ii-d), making a proposal (6b-ii-e). A pool action may bring a
+// (6b-ii-d), making a proposal (6b-ii-e), sending SOL (operator kit, 10Y). A pool action may bring a
 // fixed set of helper steps with it, each only for the signing wallet's own accounts
 // (VVVVVVVVV, ZZZZZZZZZ; see helperProblem).
 //
@@ -85,6 +85,26 @@ export function actionsFrom(idls: { mining: any; amm: any; governance: any }): A
   ];
 }
 
+/** Sending SOL (10Y, 11A): the one action that isn't a TAO program's - a plain transfer of
+ *  the signing wallet's own SOL to any other address, alone in its transaction. At least
+ *  0.001 SOL, so an address that holds nothing can keep what it gets (Solana refuses to
+ *  leave an account with less than its deposit, about 0.00089 SOL). */
+export const SEND_SOL = "send SOL";
+export const MIN_SEND_LAMPORTS = 1_000_000;
+
+/** Every action the route passes on, by name. */
+export const actionNames = (actions: Action[]): string[] => [...actions.map((a) => a.name), SEND_SOL];
+
+/** If `ix` is a plain SOL transfer: null when the route passes it on for `wallet`, otherwise
+ *  what's wrong. Undefined if it isn't a plain transfer at all. */
+export function sendSolProblem(ix: TransactionInstruction, wallet: PublicKey): string | null | undefined {
+  if (!ix.programId.equals(SystemProgram.programId) || ix.data.length !== 12 || ix.data.readUInt32LE(0) !== 2 || ix.keys.length !== 2) return undefined;
+  if (!ix.keys[0].pubkey.equals(wallet) || !ix.keys[0].isSigner) return "it sends SOL from a wallet that didn't sign it";
+  if (ix.keys[1].pubkey.equals(wallet)) return "that is the wallet's own address";
+  if (ix.data.readBigUInt64LE(4) < BigInt(MIN_SEND_LAMPORTS)) return `the least that can be sent is ${MIN_SEND_LAMPORTS / 1e9} SOL`;
+  return null;
+}
+
 export type Checked =
   | { ok: true; wallet: string; action: string; signature: Buffer }
   | { ok: false; why: string };
@@ -137,7 +157,8 @@ export function helperProblem(ix: TransactionInstruction, wallet: PublicKey): st
  *    send in another wallet's name, and no second party is involved);
  *  - exactly one action from the list, acting for that same wallet; the only other
  *    instructions allowed are the fee and computing-allowance settings and, with a swap,
- *    its helper steps (helperProblem).
+ *    its helper steps (helperProblem);
+ *  - or one plain transfer of that wallet's own SOL, alone (sendSolProblem).
  */
 export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
   if (raw.length === 0) return no("nothing was sent");
@@ -168,6 +189,12 @@ export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
 
   const actionOf = (ix: TransactionInstruction) => actions.find((a) => a.program.equals(ix.programId) && ix.data.length >= 8 && ix.data.subarray(0, 8).equals(a.discriminator));
   const others = tx.instructions.filter((ix) => !ix.programId.equals(ComputeBudgetProgram.programId));
+  // Sending SOL: one plain transfer and nothing else.
+  if (others.length === 1 && !actionOf(others[0])) {
+    const problem = sendSolProblem(others[0], payer);
+    if (problem === null) return { ok: true, wallet: payer.toBase58(), action: SEND_SOL, signature: Buffer.from(tx.signatures[0].signature) };
+    if (problem) return no(problem);
+  }
   let found: Action | null = null;
   for (const ix of others) {
     const action = actionOf(ix);

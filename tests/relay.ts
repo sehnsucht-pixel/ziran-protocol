@@ -12,7 +12,7 @@ import { appModule } from "../daemons/src/appcode";
 import { IDL_DIR, connect, pdas } from "../daemons/src/chain";
 import {
   FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_TX_BYTES, PUBLIC_CLUSTERS, actionsFrom, checkTransaction, faucetDecision,
-  isPracticeChain, plainRefusal, sameOrigin,
+  isPracticeChain, plainRefusal, sameOrigin, MIN_SEND_LAMPORTS, SEND_SOL, actionNames,
 } from "../daemons/src/relay";
 
 // The app's own code, as the browser runs it (app/src/tx.ts, app/src/wallet.ts).
@@ -30,6 +30,7 @@ const governance = idl("tao_governance");
 const actions = actionsFrom({ mining, amm, governance });
 const { ACCELERATE, CAST_VOTE, VOTE_RECEIPT_DEPOSIT, accelerateInstruction, castVoteInstruction } = appModule("tx");
 const { CREATE_PROPOSAL, PROPOSAL_DEPOSIT, PROPOSER_MARKER_DEPOSIT, createProposalInstruction } = appModule("tx");
+const send = appModule("tx");
 const BLOCKHASH = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"; // any 32 bytes; nothing is sent
 
 /** A blessing transaction as the app builds it, signed by `kp`. */
@@ -113,8 +114,9 @@ describe("the practice wallet's route: what is passed on and what is refused", (
       return raw(tx);
     };
     const notYet = "it does something this page can't do yet - only the actions built so far are passed on";
-    // A plain SOL transfer, correctly signed: not on the list.
-    assert.equal(why(signed(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5 }))), notYet);
+    // Two plain SOL transfers in one transaction (one alone is "send SOL", below).
+    const pay = () => SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5_000_000 });
+    assert.equal(why(signed(pay(), pay())), notYet);
     // A blessing with a transfer riding along.
     assert.equal(why(signed(blessInstruction(programs, me, 3), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: Keypair.generate().publicKey, lamports: 5 }))), notYet);
     // Another instruction of the same program (a keeper's, not a wallet's).
@@ -419,5 +421,64 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     } finally {
       delete (globalThis as any).localStorage;
     }
+  });
+  it("sending SOL: one plain transfer of the wallet's own SOL, alone, and nothing like it", () => {
+    const kp = Keypair.generate();
+    const me = new PublicKey(kp.publicKey.toBase58());
+    const to = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const signed = (tx: Transaction, by = kp) => { tx.sign(by); return raw(tx); };
+    const built = (lamports: bigint, dest = to) => send.sendSolTransaction(me, dest, lamports, BLOCKHASH) as Transaction;
+    assert.deepEqual(actionNames(actions), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "send SOL"]);
+    assert.equal(send.MIN_SEND_LAMPORTS, MIN_SEND_LAMPORTS, "the app and the route agree on the least");
+    // What the app builds is passed on, as the signing wallet's own send.
+    const c = checkTransaction(signed(built(BigInt(2_500_000_000))), actions);
+    assert.deepEqual(c.ok && [c.action, c.wallet], [SEND_SOL, me.toBase58()]);
+    // With the fee setting a wallet may add: still passed on.
+    const withFee = built(BigInt(MIN_SEND_LAMPORTS));
+    withFee.add(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 1 }));
+    assert.equal(why(signed(withFee)), "PASSED ON");
+    // Refused: under the least, to itself, and anything riding along.
+    assert.equal(why(signed(built(BigInt(MIN_SEND_LAMPORTS - 1)))), "the least that can be sent is 0.001 SOL");
+    assert.equal(why(signed(built(BigInt(5_000_000), me))), "that is the wallet's own address");
+    const two = built(BigInt(5_000_000));
+    two.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: to, lamports: 5_000_000 }));
+    assert.match(why(signed(two)), /can't do yet/);
+    const withBless = built(BigInt(5_000_000));
+    withBless.add(blessInstruction(programs, me, 3));
+    assert.match(why(signed(withBless)), /can't do yet/);
+    // Refused: the system program's other instructions, which aren't sends - handing the
+    // wallet to another program (assign), a transfer "with seed", making an account.
+    const one = (ix: any) => signed(new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH }).add(ix));
+    assert.match(why(one(SystemProgram.assign({ accountPubkey: kp.publicKey, programId: to }))), /can't do yet/);
+    assert.match(why(one(SystemProgram.transfer({ fromPubkey: kp.publicKey, basePubkey: kp.publicKey, toPubkey: to, lamports: 5_000_000, seed: "x", programId: SystemProgram.programId }))), /can't do yet/);
+    // Refused: another wallet's SOL. It would need that wallet's signature (two signers), and
+    // a transfer that merely names the other wallet as the source isn't signed by it.
+    const other = Keypair.generate();
+    const theirs = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH }).add(SystemProgram.transfer({ fromPubkey: other.publicKey, toPubkey: to, lamports: 5_000_000 }));
+    theirs.sign(kp, other);
+    assert.equal(why(raw(theirs)), "only transactions signed by one wallet are passed on");
+    const forged = SystemProgram.transfer({ fromPubkey: other.publicKey, toPubkey: to, lamports: 5_000_000 });
+    forged.keys[0].isSigner = false;
+    assert.equal(why(one(forged)), "it sends SOL from a wallet that didn't sign it");
+
+    // The app's own checks before it asks: the address, the amount, what is left behind.
+    const held = BigInt(3_000_000_000);
+    const problem = (dest: any, lamports: number | bigint, balance = held) => send.sendSolProblem(me, dest, BigInt(lamports), balance) as string | null;
+    assert.isNull(problem(to, 1_000_000_000));
+    assert.match(problem(null, 1_000_000_000)!, /isn't a Solana address/);
+    assert.match(problem(me, 1_000_000_000)!, /own address/);
+    assert.match(problem(to, 999_999)!, /least that can be sent is 0.001 SOL/);
+    assert.match(problem(to, held)!, /doesn't hold that much/);
+    // Everything but the fee empties the wallet: allowed. One lamport less would leave a
+    // balance Solana won't let an address keep: refused, up to the deposit of 890,880.
+    assert.equal(send.maxSend(held), held - BigInt(5000));
+    assert.isNull(problem(to, held - BigInt(5000)));
+    assert.match(problem(to, held - BigInt(5001))!, /less than Solana lets an address keep/);
+    assert.match(problem(to, held - BigInt(5000) - BigInt(890_879))!, /less than Solana lets an address keep/);
+    assert.isNull(problem(to, held - BigInt(5000) - BigInt(890_880)));
+    assert.equal(send.maxSend(BigInt(4000)), BigInt(0));
+    // Addresses: a real one, and things that aren't.
+    assert.equal(send.addressOf(` ${to.toBase58()} `)?.toBase58(), to.toBase58());
+    for (const bad of ["", "hello", "0x1234", to.toBase58().slice(0, 20), to.toBase58() + "1111111111111", "100.64:0:1"]) assert.isNull(send.addressOf(bad), bad);
   });
 });

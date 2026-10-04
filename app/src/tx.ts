@@ -363,3 +363,41 @@ export function createProposalInstruction(programs: Programs, wallet: PublicKey,
     data: Buffer.from(data),
   });
 }
+
+// ---- Sending SOL (operator kit, 10Y, 11A) -----------------------------------------------
+
+/** The least the route passes on (daemons/src/relay.ts), and the deposit Solana requires an
+ *  address to keep: a wallet may be emptied, but not left holding less than this. */
+export const MIN_SEND_LAMPORTS = 1_000_000;
+export const MIN_BALANCE_LAMPORTS = 128 * RENT_PER_BYTE;
+
+/** The address typed, or null if it isn't one. */
+export function addressOf(text: string): PublicKey | null {
+  try {
+    const t = text.trim();
+    return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(t) ? new PublicKey(t) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why `lamports` can't be sent from a wallet holding `balance` to `to`, or null if it can. */
+export function sendSolProblem(wallet: PublicKey, to: PublicKey | null, lamports: bigint, balance: bigint): string | null {
+  if (!to) return "That isn't a Solana address.";
+  if (to.equals(wallet)) return "That is this wallet's own address.";
+  if (lamports < BigInt(MIN_SEND_LAMPORTS)) return `The least that can be sent is ${MIN_SEND_LAMPORTS / 1e9} SOL.`;
+  const left = balance - lamports - BigInt(SIGNATURE_FEE);
+  if (left < BigInt(0)) return "The wallet doesn't hold that much (the transaction itself costs 0.000005 SOL).";
+  if (left > BigInt(0) && left < BigInt(MIN_BALANCE_LAMPORTS)) return `That would leave the wallet less than Solana lets an address keep (${MIN_BALANCE_LAMPORTS / 1e9} SOL). Send a little less, or everything.`;
+  return null;
+}
+
+/** The most a wallet holding `balance` can send: everything but the transaction's fee. */
+export const maxSend = (balance: bigint): bigint => (balance > BigInt(SIGNATURE_FEE) ? balance - BigInt(SIGNATURE_FEE) : BigInt(0));
+
+/** A plain transfer of the wallet's own SOL. */
+export function sendSolTransaction(wallet: PublicKey, to: PublicKey, lamports: bigint, blockhash: string): Transaction {
+  const tx = new Transaction({ feePayer: wallet, recentBlockhash: blockhash });
+  tx.add(SystemProgram.transfer({ fromPubkey: wallet, toPubkey: to, lamports }));
+  return tx;
+}

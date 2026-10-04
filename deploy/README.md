@@ -40,7 +40,7 @@ labeled "Practice" everywhere and exists only on a practice chain.
 
 The server holds no keys. Its views only read. Two routes do more, on a practice chain
 only: one passes on a transaction your browser already signed (only the actions built so
-far - blessing, swapping, liquidity, acceleration, voting, making a proposal - for the
+far - blessing, swapping, liquidity, acceleration, voting, making a proposal, sending SOL - for the
 wallet that signed), the other asks the practice chain's faucet for practice
 SOL (1 a press, none for a wallet holding 5 or more). If the page
 doesn't load from the laptop but `check-tower.sh` says the view is answering, the

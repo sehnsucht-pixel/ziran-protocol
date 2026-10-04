@@ -54,11 +54,13 @@ export function Gate({ what, needs, children }: { what: string; needs?: bigint; 
  * The confirmation step: what leaves the wallet, what arrives, what it costs - then
  * "Sign and send". Stays open to say how it went.
  */
-export function Confirm({ title, leaves, arrives, warn, twice, note, done, run, close }: {
+export function Confirm({ title, leaves, arrives, arrivesHead, warn, twice, note, done, run, close }: {
   title: string;
   /** What leaves the wallet: [what, how much]. */
   leaves: [string, string][];
   arrives: [string, string][];
+  /** The heading over `arrives`, when it isn't this wallet that receives ("You receive"). */
+  arrivesHead?: string;
   /** Something to think twice about (YYYYYYYYY: a swap that moves the price a lot). It warns; it doesn't block. */
   warn?: string;
   /** For something that can't be taken lightly (IIIIIIIIII: a wind-down proposal): "Sign and
@@ -104,7 +106,7 @@ export function Confirm({ title, leaves, arrives, warn, twice, note, done, run, 
         </div>
         <p className="small ink2">From your practice wallet <span className="num">{shortKey(d.own ?? "")}</span>. Nothing is sent until you press Sign and send.</p>
         {list("Leaves your wallet", leaves)}
-        {list("You receive", arrives)}
+        {list(arrivesHead ?? "You receive", arrives)}
         {warn && state.at !== "done" && <div className="note bad" role="alert"><Icon name="alert" size={16} /><span>{warn}</span></div>}
         {note && <p className="small muted">{note}</p>}
         {state.at === "failed" && <div className="note" role="alert"><Icon name="alert" size={16} /><span><b>Not done.</b> {state.text}</span></div>}

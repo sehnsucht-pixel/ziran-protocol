@@ -1538,7 +1538,32 @@ What a keeper can still do is what it could already do: vote on real transaction
   - No dollar figure, and no figure for the machine itself (that comes with the "Become an operator" page).
 - **On the tower:** no program changed. `sudo /opt/tao/tao-protocol/deploy/update.sh` restarts the daemons with their counters; the table fills in after about a minute and steadies over a day.
 
-**Next:** the one-command "join as an operator" (10V), with "Send SOL" (10Y) and the dress rehearsal on the tower (10W). The next new label is **10Z**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-04, before the join kit (dev, all as recommended):**
+- **10Z. Two patches:** "Send SOL" in the app first, then the join kit.
+- **11A. "Send SOL" goes to any address, any amount the wallet holds,** with the usual confirmation showing the address in full. Not limited to operators' addresses: the rehearsal funds a key that isn't registered yet, and it is what a real wallet does.
+- **11B. The join command asks three questions** (keeper or indexer, a name, the node's address), makes the keys, shows the withdrawal key once, shows the signing address and the exact SOL to send, waits for it, registers and starts the service. The same given as options on one line is also accepted.
+- **11C. Leaving is in the same kit:** `leave` and `withdraw`, rehearsed on the tower.
+
+**Implemented (operator kit, piece 2, 2026-10-04): the practice wallet sends SOL.**
+- **In the wallet sheet,** "Send SOL": an address, an amount (or "Everything"), then a review step that shows the address in full, the amount and the fee, and "Sign and send". The page refuses, before asking: something that isn't an address, the wallet's own address, less than 0.001 SOL, more than the wallet holds, and an amount that would leave the wallet less than Solana lets an address keep (0.00089088 SOL) without emptying it.
+- **The route** (`daemons/src/relay.ts`) passes on one more thing, "send SOL": a single plain transfer of the signing wallet's own SOL, alone in its transaction (the fee setting may come with it), to another address, of at least 0.001 SOL. It is the only action that isn't one of the TAO programs' own. Everything else about the route stands: one signer, a signature that checks out, practice chain only, the same limits.
+- **Claude's calls, flagged:**
+  - *A least of 0.001 SOL.* Solana refuses to leave an address holding less than its deposit (about 0.00089 SOL), so a smaller send to an empty address would fail with a confusing message. The route and the page both refuse it up front.
+  - *Sending to the wallet's own address is refused* (it would only pay a fee).
+  - *The route now moves SOL between wallets.* It is still only the signer's own SOL, by the signer's own signature; the server still holds no keys. On devnet and mainnet the route doesn't exist and a real wallet does this itself.
+  - *Only SOL.* Sending TAO isn't built (not needed for an operator).
+- **Tests:**
+  - Unit (`tests/relay.ts`, 1 new, 14 in the file): what the app builds is passed on as the signer's own send; refused are under the least, to itself, two transfers, a transfer with a blessing, the system program's other instructions (assign, transfer with seed), another wallet's SOL; the page's own checks, to the lamport, around "Everything" and the deposit; what counts as an address. An older check changed: a lone plain transfer used to be refused as "not on the list".
+  - **Main end-to-end check**, added: a second practice wallet sends 0.3 SOL to an empty address and then everything it has, through the results server; each arrives whole, the sender pays exactly the amount and the fee and ends at zero; a send to itself and a send of 1,000 lamports are refused.
+  - **In a headless browser** against a live practice chain, at 1440 px and 390 px: the five refusals show on the page with the review button off; 0.4 SOL is sent and arrives; the sheet shows the new balance; "Everything" fills the balance less the fee; no page errors, nothing scrolls sideways.
+  - *Shown to fail:* with the own-address rule removed, and with a transfer allowed to ride along with other steps, the unit tests failed. With the own-address rule removed, the end-to-end check failed. All put back.
+- **Results in the sandbox:** anchor suite **131 passing** (130 + the 1 new unit test). Main end-to-end check PASS, 2 of 2 on the final code. The browser run passed at both widths. *Not rerun for this piece:* the simulator, stress, stall, watcher and Eternal Journey checks (no program, keeper, indexer or simulator code changed).
+- **Honest limits:**
+  - **A send can't be undone,** and the page can't know whether the address is the one intended. It shows it in full and says so.
+  - The faucet's cap (5 SOL held) still applies, so funding an operator may take several presses and sends; the join kit's piece decides whether that needs changing (10L was deferred to it).
+- **On the tower:** no program changed. `sudo /opt/tao/tao-protocol/deploy/update.sh` rebuilds the page and restarts the results server.
+
+**Next:** the one-command "join as an operator" (11B, 11C) and the dress rehearsal on the tower (10W). The next new label is **11D**. 5f-iii (the simulation panel) is still owed.
 
 ---
 

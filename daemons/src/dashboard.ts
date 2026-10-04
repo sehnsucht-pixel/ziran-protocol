@@ -25,7 +25,7 @@
 //                             to build a transaction (program addresses, a recent blockhash)
 //   POST /api/send          - passes on one signed transaction, if it is one of the actions
 //                             built so far (blessing, swapping, adding and removing
-//                             liquidity, acceleration, voting, making a proposal),
+//                             liquidity, acceleration, voting, making a proposal, sending SOL),
 //                             signed by one wallet, for that wallet
 //   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
@@ -44,7 +44,7 @@ import * as http from "http";
 import * as path from "path";
 import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas } from "./chain";
 import {
-  Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionsFrom, checkTransaction, faucetDecision,
+  Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
 } from "./relay";
 import { PYTH_SOL_USD } from "./cranks";
@@ -330,7 +330,7 @@ export class Dashboard {
     if (!this.usdcMint) this.usdcMint = ((await this.p.treasury.account.treasury.fetchNullable(this.a.treasury)) as any)?.usdcMint?.toBase58() ?? null;
     return {
       practice,
-      actions: practice ? this.actions.map((x) => x.name) : [],
+      actions: practice ? actionNames(this.actions) : [],
       programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58(), governance: this.p.governance.programId.toBase58() },
       usdcMint: this.usdcMint,
       // The number the next proposal must take (read fresh for each transaction the browser builds).

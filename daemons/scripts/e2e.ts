@@ -568,7 +568,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose,send SOL") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
@@ -578,16 +578,43 @@ async function main() {
           if (funded !== LAMPORTS_PER_SOL) failures.push(`practice wallet: holds ${funded} lamports after one press, expected exactly 1 SOL`);
           await expect("a second press straight away", await send("/api/practice-sol", { address }), 429);
 
-          // Refused: wrong method, not JSON, too large, and a correctly signed transaction
-          // that isn't a listed action (a plain transfer).
+          // Refused: wrong method, not JSON, too large, and a correctly signed send of less
+          // than the least (0.001 SOL).
           await expect("GET /api/send", await fetch(`${base}/api/send`), 405);
           await expect("a send that isn't JSON", await fetch(`${base}/api/send`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "x" }), 415);
           await expect("an oversized send", await send("/api/send", { tx: "A".repeat(5000) }), 413);
           const transfer = new Transaction({ feePayer: kp.publicKey, recentBlockhash: info.blockhash }).add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: payer.publicKey, lamports: 1000 }));
           transfer.sign(kp);
-          await expect("a signed transfer", await send("/api/send", { tx: b64(transfer) }), 400, /can't do yet/);
+          await expect("a signed transfer of 1,000 lamports", await send("/api/send", { tx: b64(transfer) }), 400, /least that can be sent is 0.001 SOL/);
           await expect("a send from another website", await send("/api/send", { tx: b64(transfer) }, { Origin: "http://somewhere-else.example" }), 403);
           if ((await conn.getBalance(me, "confirmed")) !== funded) failures.push("practice wallet: a refused transaction changed the wallet's balance");
+
+          // Sending SOL (operator kit, 10Y): a second practice wallet sends 0.3 SOL to an address
+          // that holds nothing, then everything it has left; each arrives whole, and the sender
+          // pays exactly the amount and the fee. Sending to itself is refused.
+          {
+            const { maxSend, sendSolProblem, sendSolTransaction } = appModule("tx");
+            const from = Keypair.generate(), dest = new PublicKey(Keypair.generate().publicKey.toBase58());
+            const fromPk = new PublicKey(from.publicKey.toBase58());
+            await expect("practice SOL for the sending wallet", await send("/api/practice-sol", { address: fromPk.toBase58() }), 200);
+            const sendSol = async (to: PublicKey, lamports: bigint) => {
+              const fresh = await api("/api/practice");
+              const tx = sendSolTransaction(fromPk, to, lamports, fresh.blockhash);
+              tx.sign(from);
+              return send("/api/send", { tx: b64(tx) });
+            };
+            const bal = async (k: PublicKey) => BigInt(await conn.getBalance(k, "confirmed"));
+            const start = await bal(fromPk);
+            await expect("sending SOL to its own address", await sendSol(fromPk, BigInt(300_000_000)), 400, /own address/);
+            await expect("sending 0.3 SOL", await sendSol(dest, BigInt(300_000_000)), 200);
+            const mid = await bal(fromPk);
+            if ((await bal(dest)) !== BigInt(300_000_000) || start - mid !== BigInt(300_000_000 + SIGNATURE_FEE)) failures.push(`sending SOL: 0.3 SOL sent, ${await bal(dest)} arrived, the sender paid ${start - mid}`);
+            // One lamport short of everything would leave a balance Solana refuses: the app says so before asking.
+            if (!/less than Solana lets an address keep/.test(String(sendSolProblem(fromPk, dest, maxSend(mid) - BigInt(1), mid)))) failures.push("sending SOL: the app would ask for a send that leaves less than an address may keep");
+            await expect("sending everything", await sendSol(dest, maxSend(mid)), 200);
+            if ((await bal(fromPk)) !== BigInt(0) || (await bal(dest)) !== start - BigInt(2 * SIGNATURE_FEE)) failures.push(`sending SOL: after sending everything the sender holds ${await bal(fromPk)} and the address ${await bal(dest)}`);
+            else log("sending SOL: a practice wallet sent 0.3 SOL and then everything it had through the results server; each arrived whole, the sender paid the amount and the fee; 2 more kinds of request refused");
+          }
 
           // The blessing: wait for an open window with a slot and time left, then send it.
           let open: any = null;
