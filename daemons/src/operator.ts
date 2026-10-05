@@ -22,7 +22,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
-import { connect, errorCode, homeDir, keysDir, listedKeepers, pdas } from "./chain";
+import { connect, errorCode, homeDir, keysDir, pdas } from "./chain";
 import { isPracticeChain } from "./relay";
 import { timingFor } from "./timing";
 
@@ -389,47 +389,29 @@ export async function indexerHealth(port: number): Promise<{ wallets: number; wi
   }
 }
 
-// ---- leaving (the owner's wallet does these on the site; here for the end-to-end check) --------
-
-/** Takes the operator off duty and starts the wait (begin_unstake), signed by the owner's
- *  wallet. Returns when the stake can be withdrawn (chain time). */
-export async function leave(role: OperatorRole, signing: PublicKey, owner: Keypair): Promise<number> {
-  const c = chain(owner);
-  const accounts: any = { withdrawAuthority: owner.publicKey, registry: registryOf(c, role), operator: operatorOf(c, role, signing) };
-  if (role === "keeper") {
-    // The keeper last in the list moves into the leaving keeper's place.
-    const listed = await listedKeepers(c.conn, c.p, c.a.keeperList);
-    const last = listed[listed.length - 1];
-    accounts.keeperList = c.a.keeperList;
-    accounts.movedOperator = last && !last.equals(signing) ? c.a.keeperOperator(last) : null;
-  }
-  await prog(c, role).methods.beginUnstake().accounts(accounts).signers([owner]).rpc();
-  const op: any = await operatorAccount(c, role).fetch(operatorOf(c, role, signing));
-  return n(op.unstakeUnlocksAt);
-}
-
-/** Takes the stake out, once the wait is over: it and the record's deposit go to the
- *  owner's wallet. Returns what arrived there. */
-export async function withdraw(role: OperatorRole, signing: PublicKey, owner: Keypair): Promise<number> {
-  const c = chain(owner);
-  const before = await c.conn.getBalance(owner.publicKey, "confirmed");
-  await prog(c, role).methods.withdraw()
-    .accounts({ withdrawAuthority: owner.publicKey, registry: registryOf(c, role), operator: operatorOf(c, role, signing) })
-    .signers([owner]).rpc();
-  return (await c.conn.getBalance(owner.publicKey, "confirmed")) - before;
-}
-
 // ---- removing the operator from the machine --------------------------------------------------
 
-/** What is still owed back to a signing key: the mining records it paid the deposit for
- *  that haven't closed yet. Each returns its deposit to that key when it closes, so the key
- *  mustn't be destroyed while any are open. (Reads every open mining record: fine on a
- *  practice chain; a busy public network will want this narrowed.) */
-export async function owedBack(c: Chain, signing: PublicKey): Promise<{ records: number; lamports: number }> {
+/** The records whose deposit returns to whoever paid it, when they close - and where in each
+ *  the payer's address sits. A keeper pays for all four in the course of its work:
+ *    - a mining record and a wallet's window record, when the protocol's deposit float is
+ *      short (closed a window or two later);
+ *    - a payout day it opens and the payout entries it adds (closed a day later).
+ *  (A mining record's payer comes after a list of varying length, so those are read whole
+ *  and sorted here: fine on a practice chain; a busy public network will want it narrowed.) */
+export async function recordsPaidBy(c: Chain, signing: PublicKey): Promise<PublicKey[]> {
+  const at = (offset: number) => [{ memcmp: { offset, bytes: signing.toBase58() } }];
   const facts: any[] = (await c.p.mining.account.miningFact.all()).filter((f: any) => f.account.rentPayer.equals(signing));
-  // A participation record keeps its payer 66 bytes in (after the wallet, the window and its counts).
-  const parts: any[] = await c.p.mining.account.participation.all([{ memcmp: { offset: 66, bytes: signing.toBase58() } }]);
-  const keys: PublicKey[] = [...facts, ...parts].map((x) => x.publicKey);
+  const parts: any[] = await c.p.mining.account.participation.all(at(66)); // after the wallet, the window and its counts
+  const days: any[] = await c.p.treasury.account.payoutDay.all(at(77)); // after the role, the day and its totals
+  const entries: any[] = await c.p.treasury.account.payoutEntry.all(at(73)); // after the day, the operator and its weight
+  return [...facts, ...parts, ...days, ...entries].map((x) => x.publicKey);
+}
+
+/** What is still owed back to a signing key: the open records it paid the deposit for
+ *  (recordsPaidBy). Each returns its deposit to that key when it closes, so the key mustn't
+ *  be destroyed while any are open. */
+export async function owedBack(c: Chain, signing: PublicKey): Promise<{ records: number; lamports: number }> {
+  const keys = await recordsPaidBy(c, signing);
   let lamports = 0;
   for (let i = 0; i < keys.length; i += 100) for (const info of await c.conn.getMultipleAccountsInfo(keys.slice(i, i + 100), "confirmed")) lamports += info?.lamports ?? 0;
   return { records: keys.length, lamports };
@@ -457,7 +439,7 @@ export async function removable(c: Chain, record: OperatorRecord): Promise<{ ok:
     return { ok: false, why: `${record.name} is ${s.status} on the chain.` };
   }
   const owed = await owedBack(c, new PublicKey(record.signing));
-  if (owed.records > 0) return { ok: false, why: `${owed.records} mining record${owed.records === 1 ? "" : "s"} that ${record.name} paid the deposit for ${owed.records === 1 ? "is" : "are"} still open: ${sol(owed.lamports)} returns to its signing address as they close (other keepers close them once their windows have settled). Its key stays until then - run this again later.` };
+  if (owed.records > 0) return { ok: false, why: `${owed.records} record${owed.records === 1 ? "" : "s"} that ${record.name} paid the deposit for ${owed.records === 1 ? "is" : "are"} still open: ${sol(owed.lamports)} returns to its signing address as they close (mining records once their windows have settled, payout records a day after). Its key stays until then - run this again later.` };
   return { ok: true };
 }
 

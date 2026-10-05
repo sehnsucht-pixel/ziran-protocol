@@ -12,6 +12,34 @@ export interface Operator {
   balance: string;
   onDuty: boolean;
   watcher: { ok: boolean; problems: string[]; checkedAt: number; windowsCheckedUpTo: number } | null;
+  /** The wallet named as its withdrawal address: the only one that can leave and withdraw. */
+  owner: string;
+  /** Once it has left: when its stake can be withdrawn (chain time); 0 otherwise. */
+  unlocksAt: number;
+}
+
+/** What becoming an operator takes right now (GET /api/operator-plan), in lamports. */
+export interface OperatorPlan {
+  role: "keeper" | "indexer";
+  stake: number;
+  deposits: number;
+  running: number;
+  working: number;
+  measured: boolean;
+  total: number;
+  toRegister: number;
+  windowSecs: number;
+  practice: boolean;
+}
+
+/** The operator download (GET /api/download). */
+export interface Download {
+  ready?: false;
+  file?: string;
+  bytes?: number;
+  sha256?: string;
+  version?: string;
+  builtAt?: string;
 }
 
 export interface Pool {
@@ -344,7 +372,9 @@ export interface PracticeInfo {
   practice: boolean;
   /** The actions the server passes on so far ("bless", ...). */
   actions: string[];
-  programs: { mining: string; treasury: string; amm: string; governance: string };
+  programs: { mining: string; treasury: string; amm: string; governance: string; keeper?: string; indexer?: string };
+  /** The keeper last in the keeper list (it moves into a leaving keeper's place). */
+  lastKeeper?: string | null;
   /** The (stand-in) USDC token's address, or null before the treasury exists. */
   usdcMint: string | null;
   /** The number the next proposal must take. */

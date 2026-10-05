@@ -3,14 +3,17 @@
 
 import { useData } from "../data";
 import { ago, pct, sol, units, words } from "../format";
-import { Icon, Loading, NeedsWallet, Note, Row } from "../ui";
+import { Icon, Loading, Note, Row } from "../ui";
 import type { Operator } from "../api";
+import { Become, Mine, stakeWait } from "./Operate";
 
 export default function Keepers() {
-  const { s, wallet } = useData();
+  const { s, wallet, isOwn } = useData();
   if (!s) return <Loading />;
   const t = s.treasury;
-  const mine = (ops: Operator[]) => !!wallet && ops.some((o) => o.address === wallet.address);
+  // The watched wallet's operators: those that name it as their owner (11Y).
+  const owned = (ops: Operator[]) => (wallet ? ops.filter((o) => o.owner === wallet.address).length : 0);
+  const wait = stakeWait(s.build.windowSecs);
   const card = (name: "Indexer" | "Keeper", role: string, desc: string, floor: string, cap: string, ops: Operator[], required: string | undefined, rate: number | undefined, uptime: number | undefined, share: string) => (
     <section className="card hi col" style={{ gap: 18 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
@@ -18,7 +21,7 @@ export default function Keepers() {
           <span className="chipc"><Icon name={name === "Keeper" ? "server" : "users"} /></span>
           <div><h2 style={{ fontSize: 20, fontWeight: 500 }}>{name} network</h2><div className="small muted">{ops.filter((o) => o.status === "active").length} active</div></div>
         </div>
-        {wallet && <span className={mine(ops) ? "tag c" : "tag"}>{mine(ops) ? `The watched wallet is a${name === "Indexer" ? "n" : ""} ${name.toLowerCase()}` : `Not a${name === "Indexer" ? "n" : ""} ${name.toLowerCase()}`}</span>}
+        {wallet && <span className={owned(ops) ? "tag c" : "tag"}>{owned(ops) ? `Runs ${owned(ops)} ${name.toLowerCase()}${owned(ops) === 1 ? "" : "s"}` : `Not a${name === "Indexer" ? "n" : ""} ${name.toLowerCase()}`}</span>}
       </div>
       <div><div className="sec" style={{ fontSize: 12, marginBottom: 6 }}>Role: {role}</div><p className="small ink2">{desc}</p></div>
       <div><div className="sec" style={{ fontSize: 12, marginBottom: 4 }}>Requirements</div><div className="rows">
@@ -26,14 +29,15 @@ export default function Keepers() {
         <Row k="Range">{floor}–{cap} SOL</Row>
         <Row k="How the stake is set">{rate !== undefined ? `${(rate / 100).toFixed(2)}% of protocol assets, within the range` : "—"}</Row>
         <Row k="Uptime for rewards">{uptime !== undefined ? `${pct(uptime / 10_000, 0)} of the last 56 periods` : "—"}</Row>
-        <Row k="Leaving">7-day cooldown, then stake returned</Row>
+        <Row k="Leaving">{wait} wait, then stake returned</Row>
       </div></div>
       <div><div className="sec" style={{ fontSize: 12, marginBottom: 4 }}>Reward pool</div><div className="rows">
         <Row k="Share of protocol operations fees">{share}</Row>
         <Row k="Paid">Daily, by periods present</Row>
       </div></div>
       <Note>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.</Note>
-      <NeedsWallet>Connect a wallet to stake and become a{name === "Indexer" ? "n" : ""} {name.toLowerCase()}</NeedsWallet>
+      <Mine role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} windowSecs={s.build.windowSecs} />
+      <Become role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} />
     </section>
   );
   const table = (title: string, ops: Operator[]) => (
@@ -44,7 +48,7 @@ export default function Keepers() {
           <thead><tr><th>Name</th><th>Status</th><th className="r">Stake</th><th className="r">Uptime</th><th>Last heartbeat</th>{ops[0].kind === "keeper" && <th>Watcher</th>}</tr></thead>
           <tbody>{ops.map((o) => (
             <tr key={o.address}>
-              <td title={o.address}>{o.name}{o.onDuty && <> <span className="tag c">on duty</span></>}</td>
+              <td title={o.address}>{o.name}{wallet && o.owner === wallet.address && <> <span className="tag c">{isOwn ? "yours" : "this wallet's"}</span></>}{o.onDuty && <> <span className="tag c">on duty</span></>}</td>
               <td>{o.status === "active" ? <span className="tag g"><Icon name="check" size={12} />Active</span> : <span className="tag w">{words(o.status)}</span>}</td>
               <td className="num r">{sol(o.stake)} SOL</td>
               <td className="num r">{o.uptime.toFixed(1)}%</td>

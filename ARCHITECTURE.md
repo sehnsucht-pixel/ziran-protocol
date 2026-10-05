@@ -1656,7 +1656,45 @@ What a keeper can still do is what it could already do: vote on real transaction
   - The 10x wait (16.8 hours) wasn't waited out; the test build's is 5 seconds.
 - **On the tower:** no program changed. `sudo /opt/tao/tao-protocol/deploy/update.sh` builds the download and the site starts serving it. The rehearsal itself is best left until the next patch puts the steps on the Keepers page.
 
-**Next:** the Keepers page (11Q, 11S): the walkthrough with the download and the command, funding from the wallet, your operator's status, Leave and Withdraw. Open: 10S (the fee split; keepers also tie up working money); a second machine (11W). The next new label is **11Y**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-04, the Keepers page (dev, all as recommended):**
+- **11Y. The page finds your operators by itself:** any keeper or indexer on the chain whose withdrawal address is the wallet shown appears on its card. (The signing address is pasted once, in the funding step.)
+- **11Z. A "Send it more SOL" button on your operator's card,** for topping up its signing key.
+
+**Implemented (operator kit, piece 5, 2026-10-04): the Keepers page walks a visitor in, and the owner's wallet leaves and withdraws there.**
+- **"Become a keeper" / "Become an indexer"** on each card opens three steps:
+  1. *Get the operator software onto the machine:* the four lines to paste (download, check against the checksum, unpack, install), with the site's own address, file and checksum filled in; a copy button; a direct download link with the size and version. "Source code: published at launch."
+  2. *Set up your keeper there:* the one command, with the wallet's address filled in. (With no wallet yet, the step offers to create a practice wallet.)
+  3. *Fund it from your wallet:* paste the signing address the machine printed; the page shows what it takes - stake required today, deposits, running money, a keeper's working money, the total - and what that address already holds, and offers one send for the rest, through the usual confirmation with the address in full. It refuses something that isn't an address, the wallet's own address, and an address that is already an operator owned by another wallet. Once the operator has registered itself the step says so.
+- **"Your keepers" / "Your indexers"** on the card (11Y): each of the wallet's operators with its status, stake, its signing key's balance (marked "low" under 0.05 SOL), last heartbeat and uptime, and:
+  - **Send it more SOL** (11Z);
+  - **Leave** - a confirmation that says it can't be undone and asks for a second press;
+  - once it has left, the time until the stake can be withdrawn, then **Withdraw stake**; its confirmation ends by saying how to finish on the machine (`sudo tao-operator remove <its name>`).
+  A watched wallet's operators are shown too, without the buttons. The lists below mark them "yours".
+- **The route** passes on four more actions, each alone and for the signing wallet: leaving and withdrawing, for a keeper and for an indexer (the programs' `begin_unstake` and `withdraw`). The programs themselves let only the withdrawal address do them, so another wallet's attempt is refused by the chain and comes back as "Only the wallet named as this operator's owner can do that."
+- **The site's views** gain each operator's owner and unlock time, the two operator programs' addresses, and (read fresh for each transaction) the keeper last in the keeper list, which moves into a leaving keeper's place.
+- **Claude's calls, flagged:**
+  - *The card's "Leaving" line and the confirmations state the wait for this build* (7 days; 16.8 hours at 10x; 5 seconds on the test build), where the page used to say "7-day" on every build.
+  - *The tag at the top of each card* now counts the operators the wallet owns ("Runs 1 keeper"); it used to ask whether the wallet's own address was an operator's, which with this design it never is.
+  - *The page can't know the machine's name for an operator,* so the last step says `<its name>`; `sudo tao-operator status` on the machine lists them.
+  - *The page can't check that a pasted address is really your machine's.* It shows the address in full and says to check it against what the machine printed.
+  - *Hardware figures aren't on the page yet* (the earlier 11L): nothing has been measured on a second machine.
+  - *Amounts on these buttons and confirmations are exact, to the lamport,* not rounded as elsewhere in the app: they are amounts about to be sent.
+  - *Copying:* browsers allow the easy way only on https or on the machine itself; over a home-network address the page falls back to the older way, and failing that selects the text.
+- **Tests:**
+  - Unit (`tests/relay.ts`, 1 new, 15 in the file): the app builds a keeper's leave (with another keeper last, with nobody known as last, and when it is itself last), an indexer's leave, and both withdrawals exactly as the programs' interface files describe them; each is passed on alone for the signing wallet; refused are a wallet that didn't sign, two at once, a transfer riding along, and the operator programs' other instructions (registering, a heartbeat, naming a new owner, adding stake); the chain's refusals in plain words.
+  - **Operator end-to-end check**, changed: the owner's leaving and withdrawing now go through the site with the transactions the page builds. Another wallet, and the operator's own signing key, are refused in the page's words; so are withdrawing before leaving and before the wait.
+  - **In a headless browser against a live practice chain, as a visitor** (a scratch run), a keeper at 1440 px and an indexer at 390 px: the commands are read off the page and run exactly as shown (stand-ins for systemd's commands only); the page's three refusals in step 3; the send for exactly the site's total; "Registered", "Your keeper", "yours", "Runs 1 keeper"; a top-up; Leave with its second press; the wait; Withdraw - the wallet gains the stake and the record's deposit; the operator leaves the list; `tao-operator remove` on the machine empties its key. No page errors, nothing scrolls sideways.
+  - **Found by the operator end-to-end check, and fixed: more comes back to a keeper's key than mining records' deposits.** In one run, 0.0017 SOL arrived at a keeper's signing key after `remove` had judged nothing was owed and emptied it. It was the deposit of a *payout day* the keeper had opened, returned when the day closed. A keeper also pays for the *payout entries* it adds. Both are now counted with the mining records before a key may be removed (`recordsPaidBy`), and the check now proves, in every run, that the kit finds the payout records a plain reading finds (10 times in the last run). On a real network these close a day after they open and a leaving keeper waits seven, so `remove` would have found them closed; the test build's 5-second wait is what exposed it.
+  - *Shown to fail:* with the route not passing on an indexer's leaving, and with the app leaving out the "nobody moves" account when a keeper is last, the unit tests failed. With the route not passing on a keeper's withdrawal, the operator end-to-end check failed. All put back. And two faults were caught by the checks themselves, not planted: the browser run found the "Withdrawn" confirmation vanishing the instant the operator left the list (fixed: it stays), and an end-to-end run found money arriving at a keeper's key after the key was emptied (next item).
+- **Results in the sandbox:** anchor suite **140 passing** (139 + the 1 new unit test). Operator end-to-end check PASS, 2 of 2 on the final code. Main end-to-end check PASS (run before the last fix, which touches only what the kit counts before removing a key). The visitor's walkthrough in a headless browser passed on the final code, at both widths. *Not rerun for this piece:* the simulator check (no keeper, indexer or simulator code changed in this piece; see piece 4 for its 2 of 3), the other browser runs, and the stress, stall, watcher and Eternal Journey checks.
+- **Honest limits:**
+  - **Practice wallet only.** On devnet and mainnet the same buttons will hand the same transactions to a real wallet instead of the route; that is the wallet work still to come.
+  - **Still one machine** (11W).
+  - The 10x wait (16.8 hours) wasn't waited out in the sandbox; the countdown and the Withdraw button were exercised on the test build's 5 seconds.
+  - The browser run is a scratch check, not in the repo (it needs the stand-ins for systemd).
+- **On the tower - the rehearsal, as a visitor:** `sudo /opt/tao/tao-protocol/deploy/update.sh`, then open the Keepers page and follow "Become a keeper" (the machine in step 1 is the tower itself; its commands run in the tower's terminal). Then the same for an indexer. Leave later from the page; withdraw 16.8 hours after; then `sudo tao-operator remove keeper-1`.
+
+**Next:** the tower rehearsal's findings. Open: 10S (the fee split; keepers also tie up working money); a second machine (11W: the practice chain reachable on the home network, indexers publishing an address - a program change); hardware figures. The next new label is **12A**. 5f-iii (the simulation panel) is still owed.
 
 ---
 

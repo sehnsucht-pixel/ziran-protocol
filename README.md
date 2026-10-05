@@ -178,7 +178,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **Operator kit, piece 2 done: the practice wallet sends SOL.** From the wallet sheet: an address, an amount, a review step showing the address in full, then Sign and send. It is how a new operator's key gets funded in the rehearsal. Next: the one-command "join as an operator".
 
-**Operator kit, piece 4 done: the operator download.** The site serves one file (the keeper and indexer daemons already built, with their own runtime) and its checksum. Installed with one command, `sudo tao-operator join keeper --owner <your wallet's address>` makes the operator's signing key and starts its service; the owner's wallet sends it its SOL on the site, and the operator registers itself, naming that wallet as the only one that can take the stake out. No wallet key and no money question is typed into the machine. This replaces piece 3's terminal flow. See `deploy/README.md`. Next: the site's own "Become an operator" steps, with Leave and Withdraw buttons.
+**Operator kit, piece 5 done: becoming an operator from the Keepers page.** "Become a keeper" (or an indexer) walks a visitor through it: the download and its checksum, the one command for the machine with the wallet's address filled in, then funding the operator from the wallet, with the stake, deposits and running money itemised. The wallet's operators then show on the card with "Send it more SOL", Leave and Withdraw - all signed by the wallet. See `deploy/README.md`.
+
+**Operator kit, piece 4 done: the operator download.** The site serves one file (the keeper and indexer daemons already built, with their own runtime) and its checksum. Installed with one command, `sudo tao-operator join keeper --owner <your wallet's address>` makes the operator's signing key and starts its service; the owner's wallet sends it its SOL on the site, and the operator registers itself, naming that wallet as the only one that can take the stake out. No wallet key and no money question is typed into the machine. This replaces piece 3's terminal flow.
 
 **Operator kit, piece 2 done: the practice wallet sends SOL.** From the wallet sheet: an address, an amount, a review step showing the address in full, then Sign and send. It is how a new operator's key gets funded in the rehearsal. Next: the one-command "join as an operator".
 
@@ -191,4 +193,4 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
-**139 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**140 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

@@ -24,10 +24,15 @@ const { backupText, createPracticeWallet, keyFromText, keyToText, practiceAddres
 
 const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
 const mining = idl("tao_mining");
-const programs = { mining: mining.address as string, treasury: idl("tao_treasury").address as string, amm: idl("tao_amm").address as string, governance: idl("tao_governance").address as string };
+const programs = {
+  mining: mining.address as string, treasury: idl("tao_treasury").address as string, amm: idl("tao_amm").address as string, governance: idl("tao_governance").address as string,
+  keeper: idl("tao_keeper").address as string, indexer: idl("tao_indexer").address as string,
+};
 const amm = idl("tao_amm");
 const governance = idl("tao_governance");
-const actions = actionsFrom({ mining, amm, governance });
+const keeperIdl = idl("tao_keeper");
+const indexerIdl = idl("tao_indexer");
+const actions = actionsFrom({ mining, amm, governance, keeper: keeperIdl, indexer: indexerIdl });
 const { ACCELERATE, CAST_VOTE, VOTE_RECEIPT_DEPOSIT, accelerateInstruction, castVoteInstruction } = appModule("tx");
 const { CREATE_PROPOSAL, PROPOSAL_DEPOSIT, PROPOSER_MARKER_DEPOSIT, createProposalInstruction } = appModule("tx");
 const send = appModule("tx");
@@ -70,7 +75,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const kp = Keypair.generate();
     const c = checkTransaction(raw(blessing(kp)), actions);
     assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "bless"]);
-    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose"]);
+    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "leave as keeper", "withdraw keeper stake", "leave as indexer", "withdraw indexer stake"]);
     // The fee and computing-allowance settings may come along.
     const withBudget = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH })
       .add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), blessInstruction(programs, new PublicKey(kp.publicKey.toBase58()), 3));
@@ -428,7 +433,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const to = new PublicKey(Keypair.generate().publicKey.toBase58());
     const signed = (tx: Transaction, by = kp) => { tx.sign(by); return raw(tx); };
     const built = (lamports: bigint, dest = to) => send.sendSolTransaction(me, dest, lamports, BLOCKHASH) as Transaction;
-    assert.deepEqual(actionNames(actions), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "send SOL"]);
+    assert.deepEqual(actionNames(actions), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "leave as keeper", "withdraw keeper stake", "leave as indexer", "withdraw indexer stake", "send SOL"]);
     assert.equal(send.MIN_SEND_LAMPORTS, MIN_SEND_LAMPORTS, "the app and the route agree on the least");
     // What the app builds is passed on, as the signing wallet's own send.
     const c = checkTransaction(signed(built(BigInt(2_500_000_000))), actions);
@@ -480,5 +485,70 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     // Addresses: a real one, and things that aren't.
     assert.equal(send.addressOf(` ${to.toBase58()} `)?.toBase58(), to.toBase58());
     for (const bad of ["", "hello", "0x1234", to.toBase58().slice(0, 20), to.toBase58() + "1111111111111", "100.64:0:1"]) assert.isNull(send.addressOf(bad), bad);
+  });
+  it("an operator's owner: leaving and withdrawing are built as the interface files describe them, and passed on alone", async () => {
+    const kp = Keypair.generate();
+    const owner = new PublicKey(kp.publicKey.toBase58());
+    const signingKey = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const last = new PublicKey(Keypair.generate().publicKey.toBase58());
+    const { programs: p } = connect(Keypair.generate());
+    const a = pdas(p);
+    const op = appModule("tx");
+    const same = (got: any, want: any, what: string) => {
+      assert.equal(got.programId.toBase58(), want.programId.toBase58(), what);
+      assert.deepEqual([...got.data], [...want.data], what);
+      assert.deepEqual(got.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), want.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), what);
+    };
+    // A keeper leaving: with the last-listed keeper moving into its place, and (when it is
+    // itself last) with nobody moving.
+    for (const [moved, what] of [[last, "another keeper is last"], [null, "nobody known as last"], [signingKey, "the leaving keeper is itself last"]] as [PublicKey | null, string][]) {
+      const none = !moved || moved.equals(signingKey);
+      const want = await p.keeper.methods.beginUnstake().accounts({
+        withdrawAuthority: owner, registry: a.keeperRegistry, keeperList: a.keeperList, operator: a.keeperOperator(signingKey), movedOperator: none ? null : a.keeperOperator(moved!),
+      }).instruction();
+      same(op.leaveInstruction(programs, "keeper", owner, signingKey, moved), want, `a keeper leaving, ${what}`);
+    }
+    same(op.leaveInstruction(programs, "indexer", owner, signingKey, null),
+      await p.indexer.methods.beginUnstake().accounts({ withdrawAuthority: owner, registry: a.indexerRegistry, operator: a.indexerOperator(signingKey) }).instruction(), "an indexer leaving");
+    same(op.withdrawStakeInstruction(programs, "keeper", owner, signingKey),
+      await p.keeper.methods.withdraw().accounts({ withdrawAuthority: owner, registry: a.keeperRegistry, operator: a.keeperOperator(signingKey) }).instruction(), "a keeper's stake withdrawn");
+    same(op.withdrawStakeInstruction(programs, "indexer", owner, signingKey),
+      await p.indexer.methods.withdraw().accounts({ withdrawAuthority: owner, registry: a.indexerRegistry, operator: a.indexerOperator(signingKey) }).instruction(), "an indexer's stake withdrawn");
+    assert.equal(op.operatorRecordOf(programs, "keeper", signingKey).toBase58(), a.keeperOperator(signingKey).toBase58());
+    assert.deepEqual(op.BEGIN_UNSTAKE, keeperIdl.instructions.find((i: any) => i.name === "begin_unstake").discriminator);
+    assert.deepEqual(op.WITHDRAW_STAKE, indexerIdl.instructions.find((i: any) => i.name === "withdraw").discriminator);
+
+    // Passed on: each of the four, alone, signed by the wallet that acts as owner.
+    const signed = (...ixs: any[]) => {
+      const tx = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH }).add(...ixs);
+      tx.sign(kp);
+      return raw(tx);
+    };
+    const named = (b: Buffer) => { const c = checkTransaction(b, actions); return c.ok ? c.action : c.why; };
+    assert.equal(named(signed(op.leaveInstruction(programs, "keeper", owner, signingKey, last))), "leave as keeper");
+    assert.equal(named(signed(op.leaveInstruction(programs, "indexer", owner, signingKey, null))), "leave as indexer");
+    assert.equal(named(signed(op.withdrawStakeInstruction(programs, "keeper", owner, signingKey))), "withdraw keeper stake");
+    assert.equal(named(signed(op.withdrawStakeInstruction(programs, "indexer", owner, signingKey))), "withdraw indexer stake");
+    // Refused: for a wallet that didn't sign; two at once; with a transfer riding along; and
+    // the operator programs' other instructions (registering, a heartbeat, naming a new owner).
+    const stranger = new PublicKey(Keypair.generate().publicKey.toBase58());
+    // (naming another wallet as the owner needs that wallet's signature too: two signers)
+    assert.equal(named(signed(op.leaveInstruction(programs, "keeper", stranger, signingKey, last))), "only transactions signed by one wallet are passed on");
+    const notMine = op.withdrawStakeInstruction(programs, "keeper", stranger, signingKey);
+    notMine.keys[0].isSigner = false;
+    assert.equal(named(signed(notMine)), "the action isn't for the wallet that signed it");
+    assert.equal(named(signed(op.leaveInstruction(programs, "keeper", owner, signingKey, last), op.withdrawStakeInstruction(programs, "keeper", owner, signingKey))), "one action at a time");
+    assert.match(named(signed(op.withdrawStakeInstruction(programs, "keeper", owner, signingKey), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: stranger, lamports: 5_000_000 }))), /can't do yet/);
+    for (const other of ["register", "heartbeat", "set_withdraw_authority", "add_stake"]) {
+      const ix = op.withdrawStakeInstruction(programs, "keeper", owner, signingKey);
+      const found = keeperIdl.instructions.find((i: any) => i.name === other);
+      assert.isOk(found, other);
+      ix.data = Buffer.from(found.discriminator);
+      assert.match(named(signed(ix)), /can't do yet/, other);
+    }
+    // What the chain's refusals read as.
+    assert.match(plainRefusal("ConstraintHasOne"), /Only the wallet named as this operator's owner/);
+    assert.match(plainRefusal("CooldownActive"), /wait before the stake can be withdrawn isn't over/);
+    assert.match(plainRefusal("NotUnstaking"), /hasn't left yet/);
   });
 });

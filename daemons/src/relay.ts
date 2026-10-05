@@ -10,7 +10,8 @@
 // one of the actions built so far, signed by exactly one wallet, for that wallet.
 // The list grows as each action of the app is built (RRRRRRRRR): blessing (6b-ii-a),
 // swapping (6b-ii-b), adding and removing liquidity (6b-ii-c), acceleration and voting
-// (6b-ii-d), making a proposal (6b-ii-e), sending SOL (operator kit, 10Y). A pool action may bring a
+// (6b-ii-d), making a proposal (6b-ii-e), sending SOL (operator kit, 10Y), an operator's
+// owner leaving and withdrawing (11Q). A pool action may bring a
 // fixed set of helper steps with it, each only for the signing wallet's own accounts
 // (VVVVVVVVV, ZZZZZZZZZ; see helperProblem).
 //
@@ -68,7 +69,7 @@ const proposalLimit = (data: Buffer): string | null =>
   data.length >= 17 && data[16] <= LAST_PROPOSABLE_SETTING ? null : "that kind of proposal isn't made from this page";
 
 /** The actions built so far, from the programs' interface files (daemons/idl). */
-export function actionsFrom(idls: { mining: any; amm: any; governance: any }): Action[] {
+export function actionsFrom(idls: { mining: any; amm: any; governance: any; keeper?: any; indexer?: any }): Action[] {
   const ix = (idl: any, name: string) => {
     const found = idl.instructions.find((i: any) => i.name === name);
     if (!found) throw new Error(`the interface file has no instruction "${name}"`);
@@ -82,6 +83,10 @@ export function actionsFrom(idls: { mining: any; amm: any; governance: any }): A
     { name: "accelerate", ...ix(idls.mining, "accelerate"), helpers: false },
     { name: "vote", ...ix(idls.governance, "cast_vote"), helpers: false },
     { name: "propose", ...ix(idls.governance, "create_proposal"), helpers: false, limit: proposalLimit },
+    // An operator's owner (operator kit, 11Q): taking it off duty, and taking its stake out.
+    // The programs let only the wallet named as its withdrawal address do either.
+    ...(idls.keeper ? [{ name: "leave as keeper", ...ix(idls.keeper, "begin_unstake"), helpers: false }, { name: "withdraw keeper stake", ...ix(idls.keeper, "withdraw"), helpers: false }] : []),
+    ...(idls.indexer ? [{ name: "leave as indexer", ...ix(idls.indexer, "begin_unstake"), helpers: false }, { name: "withdraw indexer stake", ...ix(idls.indexer, "withdraw"), helpers: false }] : []),
   ];
 }
 
@@ -287,6 +292,12 @@ export function plainRefusal(code: string): string {
     ParameterBusy: "That setting already has an open proposal.",
     ProposerBusy: "This wallet already has an open proposal.",
     AccountNotInitialized: "An account this needs doesn't exist yet. If this wallet isn't blessed, bless it first.",
+    ConstraintHasOne: "Only the wallet named as this operator's owner can do that.",
+    NotActive: "This operator isn't active (it may have left already).",
+    NotUnstaking: "This operator hasn't left yet. Leave first; the stake can be withdrawn after the wait.",
+    CooldownActive: "The wait before the stake can be withdrawn isn't over yet.",
+    MovedOperatorMismatch: "The list of keepers changed a moment ago. Please try again.",
+    MovedOperatorRequired: "The list of keepers changed a moment ago. Please try again.",
     "Blockhash not found": "That took too long to arrive. Please try again.",
   };
   if (code.includes("already been processed")) return "That transaction was already sent, and it went through.";

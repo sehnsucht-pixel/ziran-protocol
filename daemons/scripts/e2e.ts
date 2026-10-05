@@ -568,7 +568,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose,send SOL") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose,leave as keeper,withdraw keeper stake,leave as indexer,withdraw indexer stake,send SOL") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);

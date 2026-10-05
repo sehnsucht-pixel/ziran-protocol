@@ -118,8 +118,12 @@ returns to it. The *machine* gets one command with your wallet's **address** in 
 makes the operator's own signing key, locks it to the machine, and runs the service. No
 wallet key is ever typed into the machine, and the machine asks nothing about money.
 
-**1. Download and check** (Linux, x86_64; the site's page shows these lines with the real
-address and checksum filled in):
+**On the site:** open the **Keepers** page and press **Become a keeper** (or **Become an
+indexer**). It shows the three steps below with everything filled in - the site's address,
+the checksum, your wallet's address - and does the funding. What follows is the same thing
+in words.
+
+**1. Download and check** (Linux, x86_64):
 
 ```bash
 curl -fsSLO http://<the site>/download/tao-operator-linux-x64.tar.gz
@@ -144,16 +148,18 @@ It makes the signing key, locks it to the machine (no readable copy is kept), st
 service, and prints the operator's **signing address**. The operator is now running and
 waiting.
 
-**3. Fund it from your wallet.** On the site, send the signing address what the site
-shows for that role: the stake required today, the deposits Solana holds for its records,
+**3. Fund it from your wallet.** On the Keepers page, paste the signing address into step
+3 and press the send button. It sends what that role takes: the stake required today, the deposits Solana holds for its records,
 running money for fees, and for a keeper working money (a keeper pays the deposits for
 mining records when the protocol's own float is short, and gets them back as they close).
-On a practice chain that is the wallet sheet's **Send SOL**. The operator registers itself
+The operator registers itself
 within seconds of the SOL arriving, naming your wallet as the withdrawal address, and goes
-to work. `sudo tao-operator status` shows how it stands.
+to work. The page then lists it under "Your keepers", with a **Send it more SOL** button;
+`sudo tao-operator status` on the machine shows the same.
 
-**4. Leaving.** Your wallet leaves and, after the protocol's wait (7 days; 16.8 hours at
-10x; 5 seconds on the test build), withdraws - on the site. The stake and the record's
+**4. Leaving.** On the Keepers page, **Leave** on your operator's card (it asks twice);
+after the protocol's wait (7 days; 16.8 hours at 10x; 5 seconds on the test build),
+**Withdraw stake**. The stake and the record's
 deposit return to your wallet. Then, on the machine:
 
 ```bash

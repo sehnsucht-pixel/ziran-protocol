@@ -27,6 +27,8 @@ export interface Programs {
   treasury: string;
   amm: string;
   governance: string;
+  keeper?: string;
+  indexer?: string;
 }
 
 const seed = (text: string) => new TextEncoder().encode(text);
@@ -400,4 +402,58 @@ export function sendSolTransaction(wallet: PublicKey, to: PublicKey, lamports: b
   const tx = new Transaction({ feePayer: wallet, recentBlockhash: blockhash });
   tx.add(SystemProgram.transfer({ fromPubkey: wallet, toPubkey: to, lamports }));
   return tx;
+}
+
+// ---- An operator's owner: leaving and withdrawing (operator kit, 11Q) --------------------
+
+/** tao-keeper's and tao-indexer's `begin_unstake` and `withdraw` (the same names in both
+ *  programs' interface files). */
+export const BEGIN_UNSTAKE = [156, 67, 177, 83, 28, 111, 174, 132];
+export const WITHDRAW_STAKE = [183, 18, 70, 156, 148, 109, 161, 34];
+
+export type OperatorRole = "keeper" | "indexer";
+
+const operatorProgram = (programs: Programs, role: OperatorRole): PublicKey => {
+  const id = role === "keeper" ? programs.keeper : programs.indexer;
+  if (!id) throw new Error("This site doesn't give the operator programs' addresses yet.");
+  return new PublicKey(id);
+};
+
+/** An operator's record: found from its signing address. */
+export const operatorRecordOf = (programs: Programs, role: OperatorRole, signing: PublicKey): PublicKey =>
+  at(operatorProgram(programs, role), seed("operator"), signing.toBytes());
+
+/**
+ * Leaving: the owner's wallet takes its operator off duty and starts the wait before the
+ * stake can be withdrawn. For a keeper, `lastKeeper` is the keeper last in the keeper list,
+ * which moves into the leaving keeper's place (none if the leaving keeper is itself last).
+ */
+export function leaveInstruction(programs: Programs, role: OperatorRole, owner: PublicKey, signing: PublicKey, lastKeeper: PublicKey | null): TransactionInstruction {
+  const program = operatorProgram(programs, role);
+  const keys = [
+    { pubkey: owner, isSigner: true, isWritable: false },
+    { pubkey: at(program, seed("registry")), isSigner: false, isWritable: true },
+  ];
+  if (role === "keeper") keys.push({ pubkey: at(program, seed("keeper_list")), isSigner: false, isWritable: true });
+  keys.push({ pubkey: operatorRecordOf(programs, role, signing), isSigner: false, isWritable: true });
+  if (role === "keeper") {
+    // An account that isn't needed is passed as the program itself (how Anchor says "none").
+    const moved = lastKeeper && !lastKeeper.equals(signing) ? operatorRecordOf(programs, role, lastKeeper) : null;
+    keys.push(moved ? { pubkey: moved, isSigner: false, isWritable: true } : { pubkey: program, isSigner: false, isWritable: false });
+  }
+  return new TransactionInstruction({ programId: program, keys, data: Buffer.from(BEGIN_UNSTAKE) });
+}
+
+/** Withdrawing, once the wait is over: the stake and the record's deposit go to the owner's wallet. */
+export function withdrawStakeInstruction(programs: Programs, role: OperatorRole, owner: PublicKey, signing: PublicKey): TransactionInstruction {
+  const program = operatorProgram(programs, role);
+  return new TransactionInstruction({
+    programId: program,
+    keys: [
+      { pubkey: owner, isSigner: true, isWritable: true },
+      { pubkey: at(program, seed("registry")), isSigner: false, isWritable: true },
+      { pubkey: operatorRecordOf(programs, role, signing), isSigner: false, isWritable: true },
+    ],
+    data: Buffer.from(WITHDRAW_STAKE),
+  });
 }

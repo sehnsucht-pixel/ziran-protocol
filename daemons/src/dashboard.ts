@@ -31,7 +31,8 @@
 //                             to build a transaction (program addresses, a recent blockhash)
 //   POST /api/send          - passes on one signed transaction, if it is one of the actions
 //                             built so far (blessing, swapping, adding and removing
-//                             liquidity, acceleration, voting, making a proposal, sending SOL),
+//                             liquidity, acceleration, voting, making a proposal, sending SOL, an
+//                             operator's owner leaving and withdrawing),
 //                             signed by one wallet, for that wallet
 //   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
@@ -48,7 +49,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.j
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, listedKeepers, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -229,7 +230,7 @@ export class Dashboard {
     if (process.env.TAO_MY_WALLET && !this.mine) this.log("TAO_MY_WALLET is set but isn't a Solana address - ignored");
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
     const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
-    this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance") });
+    this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance"), keeper: idl("tao_keeper"), indexer: idl("tao_indexer") });
   }
 
   private lastCostSampleAt = 0;
@@ -350,7 +351,13 @@ export class Dashboard {
     return {
       practice,
       actions: practice ? actionNames(this.actions) : [],
-      programs: { mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58(), governance: this.p.governance.programId.toBase58() },
+      programs: {
+        mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58(), governance: this.p.governance.programId.toBase58(),
+        keeper: this.p.keeper.programId.toBase58(), indexer: this.p.indexer.programId.toBase58(),
+      },
+      // The keeper last in the keeper list, which moves into a leaving keeper's place (read
+      // fresh for each transaction the browser builds).
+      lastKeeper: practice ? ((await listedKeepers(this.conn, this.p, this.a.keeperList)).pop()?.toBase58() ?? null) : null,
       usdcMint: this.usdcMint,
       // The number the next proposal must take (read fresh for each transaction the browser builds).
       nextProposalId: practice ? JSON.parse(await this.stateJson()).governance?.nextProposalId ?? null : null,
@@ -655,6 +662,9 @@ export class Dashboard {
         uptime: uptimePercent(BigInt(o.presenceBits.toString()), n(o.lastHeartbeatPeriod), n(o.registeredPeriod), nowPeriod),
         heartbeatAgo: (nowPeriod - n(o.lastHeartbeatPeriod)) * periodSecs,
         balance: s(await this.conn.getBalance(o.authority, "confirmed")),
+        // Its owner: the only wallet that can take it off duty and take the stake out. And,
+        // once it has left, when the stake can be withdrawn.
+        owner: o.withdrawAuthority.toBase58(), unlocksAt: n(o.unstakeUnlocksAt),
         onDuty: onDuty.has(o.authority.toBase58()), watcher,
       };
     };

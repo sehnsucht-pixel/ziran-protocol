@@ -16,7 +16,8 @@
 // what the site said; the keeper heartbeats, comes on duty and votes, finding the indexers
 // through the site; the indexer asks the site to list it, is listed, and reports the same
 // transactions as the chain's own; windows settle with 8 keepers. Then the owner's wallet
-// leaves and withdraws (a stranger's wallet can't; not before the wait): the stake and
+// leaves and withdraws THROUGH THE SITE, with the transactions the Keepers page builds
+// (a stranger's wallet can't; not before the wait): the stake and
 // the record's deposit arrive at the owner's wallet to the lamport; the operators can be
 // removed only then, and only once nothing more is on its way back to their keys; what the
 // keys held goes to the owner; nothing arrives at them afterwards; the site drops the
@@ -33,7 +34,8 @@ import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
 import { connect, homeDir, loadKeypair, pdas, rpcUrl } from "../src/chain";
-import { OperatorRecord, OperatorRole, chain, indexerHealth, indexerUrl, leave, owedBack, plain, plan, removable, standing, sweep, withdraw } from "../src/operator";
+import { appModule } from "../src/appcode";
+import { OperatorRecord, OperatorRole, chain, indexerHealth, indexerUrl, owedBack, plain, plan, recordsPaidBy, removable, standing, sweep } from "../src/operator";
 import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
@@ -89,6 +91,28 @@ async function main() {
     tx.sign(owner);
     const r = await post("/api/send", { tx: tx.serialize().toString("base64") });
     if (r.status !== 200) throw new Error(`Send SOL was refused: ${r.status} ${r.text}`);
+  };
+  // Leaving and withdrawing, as the Keepers page does them: the app's own code builds the
+  // transaction (app/src/tx.ts), the wallet signs it, and the site's route passes it on.
+  const { leaveInstruction, withdrawStakeInstruction, transactionOf } = appModule("tx");
+  const viaSite = async (who: Keypair, build: (info: any, me: PublicKey) => any) => {
+    const info = await get("/api/practice");
+    const me = new PublicKey(who.publicKey.toBase58());
+    const tx = transactionOf(build(info, me), me, info.blockhash);
+    tx.sign(who);
+    const r = await post("/api/send", { tx: tx.serialize().toString("base64") });
+    if (r.status !== 200) throw new Error(JSON.parse(r.text).error ?? r.text);
+  };
+  /** Returns when the stake can be withdrawn (chain time). */
+  const leave = async (role: OperatorRole, signing: PublicKey, who: Keypair): Promise<number> => {
+    await viaSite(who, (info, me) => leaveInstruction(info.programs, role, me, new PublicKey(signing.toBase58()), info.lastKeeper ? new PublicKey(info.lastKeeper) : null));
+    return (await standing(c, role, signing)).unlocksAt!;
+  };
+  /** Returns what arrived at the wallet. */
+  const withdraw = async (role: OperatorRole, signing: PublicKey, who: Keypair): Promise<number> => {
+    const before = await conn.getBalance(who.publicKey, "confirmed");
+    await viaSite(who, (info, me) => withdrawStakeInstruction(info.programs, role, me, new PublicKey(signing.toBase58())));
+    return (await conn.getBalance(who.publicKey, "confirmed")) - before;
   };
   const refusal = async (what: string, run: () => Promise<unknown>, says: RegExp) => {
     try {
@@ -189,18 +213,38 @@ async function main() {
     // checked against a plain reading of every record.
     const keeperKeys: PublicKey[] = [...JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8")).keepers.map((k: any) => new PublicKey(k.signing)), joined[0].signing];
     let owedSeen = 0;
+    const kinds = { days: 0, entries: 0, checked: 0 };
     while ((await settled()) < from + 3) {
       if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out waiting for three windows to settle with 8 keepers");
-      const parts: any[] = await p.mining.account.participation.all();
-      const facts: any[] = await p.mining.account.miningFact.all();
+      // Every record that remembers who paid its deposit, read plainly.
+      const paid: PublicKey[] = [
+        ...(await p.mining.account.participation.all()).map((x: any) => x.account.rentPayer),
+        ...(await p.mining.account.miningFact.all()).map((x: any) => x.account.rentPayer),
+        ...(await p.treasury.account.payoutDay.all()).map((x: any) => x.account.opener),
+        ...(await p.treasury.account.payoutEntry.all()).map((x: any) => x.account.rentPayer),
+      ];
+      kinds.days += (await p.treasury.account.payoutDay.all()).length; kinds.entries += (await p.treasury.account.payoutEntry.all()).length;
       for (const k of keeperKeys) {
         const o = await owedBack(c, k);
-        const mine = parts.filter((x) => x.account.rentPayer.equals(k)).length + facts.filter((x) => x.account.rentPayer.equals(k)).length;
+        const mine = paid.filter((x) => x.equals(k)).length;
         owedSeen = Math.max(owedSeen, o.records);
         // Records open and close between the two readings, so they may differ a little -
         // but a keeper with many open records can't read as owed nothing, nor the reverse.
         if ((mine > 20 && o.records === 0) || (mine === 0 && o.records > 20)) failures.push(`what a keeper is owed back reads ${o.records} records, a plain reading of every record finds ${mine}`);
         if (o.records > 0 && !(o.lamports > 0)) failures.push(`${o.records} records owed back but no lamports`);
+      }
+      // The payout records, which are few and slow to change: the kit's way of finding them
+      // (by where the payer sits in the record) must find exactly the ones a plain reading does.
+      for (const [name, account, field] of [["payout day", p.treasury.account.payoutDay, "opener"], ["payout entry", p.treasury.account.payoutEntry, "rentPayer"]] as [string, any, string][]) {
+        const all: any[] = await account.all();
+        if (!all.length) continue;
+        const payer: PublicKey = all[0].account[field];
+        const plainKeys = all.filter((x) => x.account[field].equals(payer)).map((x) => x.publicKey.toBase58()).sort();
+        const found = (await recordsPaidBy(c, payer)).map((x) => x.toBase58());
+        const missing = plainKeys.filter((x) => !found.includes(x));
+        const again = (await account.all()).map((x: any) => x.publicKey.toBase58());
+        if (missing.some((x) => again.includes(x))) failures.push(`a ${name} paid for by ${payer.toBase58()} isn't found by the kit's reading of what that key is owed`);
+        else kinds.checked++;
       }
       await sleep(4000);
     }
@@ -225,17 +269,18 @@ async function main() {
       const state = await get("/api/state");
       if (state.keepers.length !== 8 || state.indexers.length !== 2 || [...state.keepers, ...state.indexers].some((o: any) => o.status !== "active")) failures.push(`the results page lists ${state.keepers.length} keepers and ${state.indexers.length} indexers`);
       if (state.protocol.paused) failures.push("the protocol is paused with 8 keepers");
-      log(`with 8 keepers and 2 indexers: 3 more windows settled; the stranger's keeper voted ${votes.n} times; both indexers report the same ${one.length} transactions for window ${w}; the site lists both; up to ${owedSeen} open records owed back to one keeper at a time`);
+      log(`with 8 keepers and 2 indexers: 3 more windows settled; the stranger's keeper voted ${votes.n} times; both indexers report the same ${one.length} transactions for window ${w}; the site lists both; up to ${owedSeen} open records owed back to one keeper at a time; payout records found by the kit's reading ${kinds.checked} times`);
+      if (kinds.checked === 0) failures.push("no payout record was open while the kit's reading of them could be checked");
     }
 
-    // The owner leaves and withdraws (what the site's buttons will send); then removal.
+    // The owner leaves and withdraws, through the site as the Keepers page does; then removal.
     const stranger = Keypair.generate();
     await ownerSends(stranger.publicKey, 20_000_000);
     for (const j of joined) {
       const rec = record(j.name);
       const key = loadKeypair(path.join(home, "keys", `${j.name}.json`));
-      await refusal(`${j.name}: another wallet leaving it`, () => leave(j.role, j.signing, stranger), /ConstraintHasOne|has one|2001|A has one constraint/i);
-      await refusal(`${j.name}: its own signing key leaving it`, () => leave(j.role, j.signing, key), /ConstraintHasOne|has one|2001|A has one constraint/i);
+      await refusal(`${j.name}: another wallet leaving it`, () => leave(j.role, j.signing, stranger), /Only the wallet named as this operator's owner/);
+      await refusal(`${j.name}: its own signing key leaving it`, () => leave(j.role, j.signing, key), /Only the wallet named as this operator's owner/);
       await refusal(`${j.name}: withdrawing before leaving`, () => withdraw(j.role, j.signing, owner), /hasn't left yet/);
       let can = await removable(c, rec);
       if (can.ok || !/still active/.test(can.why)) failures.push(`${j.name}: removable while active: ${JSON.stringify(can)}`);
@@ -245,7 +290,7 @@ async function main() {
       await refusal(`${j.name}: withdrawing before the wait is over`, () => withdraw(j.role, j.signing, owner), /wait before the stake can be withdrawn isn't over/);
       can = await removable(c, rec);
       if (can.ok || !/hasn't been withdrawn yet/.test(can.why)) failures.push(`${j.name}: removable before its stake is withdrawn: ${JSON.stringify(can)}`);
-      await refusal(`${j.name}: another wallet withdrawing it`, () => withdraw(j.role, j.signing, stranger), /ConstraintHasOne|has one|2001|A has one constraint/i);
+      await refusal(`${j.name}: another wallet withdrawing it`, () => withdraw(j.role, j.signing, stranger), /Only the wallet named as this operator's owner/);
       while ((await standing(c, j.role, j.signing)).now < unlocks) await sleep(1000);
       const got = await withdraw(j.role, j.signing, owner);
       // The stake and the operator record's deposit, less the one fee. (A keeper's line in
