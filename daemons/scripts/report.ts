@@ -1,0 +1,439 @@
+// A readout of the run so far (deploy/report.sh): what has happened on this machine's
+// chain, how the daemons and the simulation have done, and - first - each kind of alert
+// taken apart, with the evidence behind it. Plain text, written to be read by someone who
+// wasn't watching. It only reads: the chain, the site's own views, and the daemons' and the
+// simulator's databases (opened read-only). No key and no setting's secret goes into it.
+//
+//   daemons/scripts/report.ts [--site http://127.0.0.1:8780] [--windows 40]
+//
+// Every section stands alone: if one can't be made (a table from an older run, a file that
+// isn't there), it says so and the rest still comes out.
+
+import { Keypair, PublicKey } from "@solana/web3.js";
+import Database from "better-sqlite3";
+import { execSync } from "child_process";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { connect, dataDir, homeDir, pdas, rpcUrl } from "../src/chain";
+
+const arg = (name: string) => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+const SITE = (arg("site") ?? "http://127.0.0.1:8780").replace(/\/$/, "");
+const DETAIL_WINDOWS = Number(arg("windows") ?? 40);
+
+const out: string[] = [];
+const say = (line = "") => out.push(line);
+const head = (title: string) => { say(); say("=".repeat(78)); say(title); say("=".repeat(78)); };
+const sub = (title: string) => { say(); say(`--- ${title}`); };
+const n = (x: any) => Number(x?.toString() ?? 0);
+const sol = (lamports: number | bigint) => `${(Number(lamports) / 1e9).toFixed(9).replace(/0+$/, "").replace(/\.$/, "")} SOL`;
+const short = (k: string) => (k.length > 12 ? `${k.slice(0, 4)}..${k.slice(-4)}` : k);
+const when = (unix: number) => (unix > 0 ? new Date(unix * 1000).toISOString().replace("T", " ").slice(0, 19) + "Z" : "-");
+const pct = (a: number, b: number) => (b > 0 ? `${((100 * a) / b).toFixed(1)}%` : "-");
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+
+/** Rows as an aligned table. */
+function table(rows: Record<string, unknown>[], limit = 200) {
+  if (!rows.length) { say("  (none)"); return; }
+  const cols = Object.keys(rows[0]);
+  const text = rows.slice(0, limit).map((r) => cols.map((c) => String(r[c] ?? "")));
+  const width = cols.map((c, i) => Math.max(c.length, ...text.map((t) => t[i].length)));
+  say("  " + cols.map((c, i) => c.padEnd(width[i])).join("  "));
+  for (const t of text) say("  " + t.map((v, i) => v.padEnd(width[i])).join("  "));
+  if (rows.length > limit) say(`  ... and ${rows.length - limit} more`);
+}
+
+function db(file: string): Database.Database | null {
+  try {
+    return fs.existsSync(file) ? new Database(file, { readonly: true, fileMustExist: true }) : null;
+  } catch {
+    return null;
+  }
+}
+const all = (d: Database.Database | null, sql: string, ...args: unknown[]): any[] => {
+  if (!d) return [];
+  try { return d.prepare(sql).all(...args) as any[]; } catch { return []; }
+};
+async function site(view: string): Promise<any | null> {
+  try {
+    const r = await fetch(SITE + view, { signal: AbortSignal.timeout(15_000) });
+    return r.ok ? await r.json() : null;
+  } catch {
+    return null;
+  }
+}
+async function section(title: string, make: () => Promise<void> | void) {
+  head(title);
+  try {
+    await make();
+  } catch (e: any) {
+    say(`  THIS SECTION COULD NOT BE MADE: ${String(e?.message ?? e).slice(0, 300)}`);
+  }
+}
+
+/** What `k` accelerations cost a wallet in all: 0.01 SOL, doubling each time. */
+const accelerationCost = (k: number) => 10_000_000 * (2 ** k - 1);
+const BLESSING_GIFT = 100_000_000;
+
+async function main() {
+  const { conn, programs: p } = connect(Keypair.generate());
+  const a = pdas(p);
+  const home = homeDir();
+  const sim = db(path.join(home, "sim", "sim.sqlite"));
+  const dash = db(path.join(dataDir(), "dashboard.sqlite"));
+  const state = await site("/api/state");
+  const myWallet = (process.env.TAO_MY_WALLET ?? "").trim() || null;
+
+  say("TAO PROTOCOL - READOUT OF THE RUN");
+  say(`made ${new Date().toISOString()} on ${os.hostname()}`);
+
+  // The simulated users, by address.
+  const users: any[] = all(sim, "SELECT * FROM users");
+  const userOf = new Map<string, any>(users.map((u) => [u.pubkey, u]));
+  const who = (wallet: string) => {
+    const u = userOf.get(wallet);
+    return u ? `sim user ${u.id} (${u.type})` : wallet === myWallet ? "NOT simulated: the wallet named in TAO_MY_WALLET" : "NOT simulated";
+  };
+
+  await section("0. WHAT THIS IS A READOUT OF", async () => {
+    let code = "?";
+    try { code = execSync("git log --oneline -1", { cwd: path.join(__dirname, "..", ".."), encoding: "utf8" }).trim(); } catch { /* no git */ }
+    say(`  code            ${code}`);
+    say(`  build           ${process.env.TAO_BUILD_FEATURES || "(production timing)"}`);
+    say(`  node            ${rpcUrl()}`);
+    say(`  site            ${SITE} ${state ? "(answers)" : "(DOES NOT ANSWER - sections that need it are thinner)"}`);
+    say(`  data            ${home}`);
+    say(`  TAO_MY_WALLET   ${myWallet ?? "(not set)"}`);
+    const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+    const slot = await conn.getSlot("confirmed");
+    const now = (await conn.getBlockTime(slot)) ?? 0;
+    say(`  chain time      ${when(now)}  (slot ${slot})`);
+    say(`  phase           ${Object.keys(cfg.phase)[0]}${cfg.paused ? "  PAUSED" : ""}${n(cfg.woundDownAt) ? "  WOUND DOWN" : ""}`);
+    say(`  windows         ${n(cfg.nextWindowIndex)} opened, ${n(cfg.windowsSettled)} settled; window length ${n(cfg.windowDurationSecs)} s; ${cfg.windowOpen ? "one is open now" : "none open now"}`);
+    say(`  revealed        ${n(cfg.charactersRevealed)} characters`);
+    say(`  blessed wallets ${n(cfg.blessedWalletCount)}`);
+    say(`  TAO minted      ${(Number(cfg.taoMinted.toString()) / 1e9).toLocaleString("en-US")}`);
+    const starts = all(sim, "SELECT at, window, code FROM starts ORDER BY at");
+    if (starts.length) {
+      say(`  simulation      ${users.length} users so far; started or restarted ${starts.length} time(s):`);
+      for (const s of starts.slice(-12)) say(`                    ${when(s.at)}  from window ${s.window}  code ${s.code}`);
+    } else say("  simulation      no simulator database here");
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("1. THE ALERTS, TAKEN APART", async () => {
+    const lines = fs.existsSync(path.join(home, "alerts.jsonl")) ? fs.readFileSync(path.join(home, "alerts.jsonl"), "utf8").split("\n").filter(Boolean) : [];
+    const alerts = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean) as any[];
+    const latest = alerts.length ? Math.max(...alerts.map((x) => x.at ?? 0)) : 0;
+    sub(`1a. Every alert ever sent, by kind (${alerts.length} in all; "last day" = the day before the newest one)`);
+    const kinds = new Map<string, { all: number; day: number; last: any }>();
+    for (const al of alerts) {
+      // The same kind of alert for different windows counts as one kind.
+      const kind = `${al.from ?? "?"} | ${String(al.title ?? al.key ?? "?")} | ${String(al.message ?? "").replace(/\d[\d,.]*/g, "#").slice(0, 70)}`;
+      const k = kinds.get(kind) ?? { all: 0, day: 0, last: al };
+      k.all++; if ((al.at ?? 0) > latest - 86_400) k.day++; k.last = al;
+      kinds.set(kind, k);
+    }
+    table([...kinds.entries()].sort((x, y) => y[1].all - x[1].all).map(([kind, k]) => ({ count: k.all, "last day": k.day, "last at": when(k.last.at ?? 0), "from | title | wording (numbers as #)": kind })));
+
+    const violations = all(sim, "SELECT at, rule, detail FROM violations ORDER BY at");
+    sub(`1b. The simulator's own checks: ${violations.length} failures recorded`);
+    say("  rule 1: paid without a transaction; 2: paid twice; 3: more blessings than slots;");
+    say("  rule 4: gift/acceleration totals differ; 5: transactions that count vs facts confirmed.");
+    table([1, 2, 3, 4, 5].map((rule) => { const v = violations.filter((x) => x.rule === rule); return { rule, failures: v.length, first: v.length ? when(v[0].at) : "-", last: v.length ? when(v[v.length - 1].at) : "-" }; }));
+
+    // ---- check 4 ----
+    sub("1c. CHECK 4 - blessing gifts and acceleration payments: the chain against the simulator's books");
+    const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+    const records: any[] = await p.mining.account.blessingRecord.all();
+    const rows = records.map((r) => {
+      const wallet = r.account.wallet.toBase58();
+      const u = userOf.get(wallet);
+      return { wallet, u, chainAccel: n(r.account.accelerations), simAccel: u ? n(u.accelerations) : null, window: n(r.account.blessedInWindow) };
+    }).sort((x, y) => x.window - y.window);
+    const outsiders = rows.filter((r) => !r.u);
+    const simBlessedInBooks = users.filter((u) => u.blessed_window !== null).length;
+    const chainBlessing = n(cfg.blessingLamportsCollected), chainAccel = n(cfg.accelerationLamportsCollected);
+    say(`  Blessing gifts the chain recorded:      ${sol(chainBlessing)}  = ${chainBlessing / BLESSING_GIFT} blessings`);
+    say(`  Blessing records on the chain:          ${rows.length}  (${rows.length - outsiders.length} simulated users, ${outsiders.length} not simulated)`);
+    say(`  Simulated users blessed, by its books:  ${simBlessedInBooks}  = ${sol(simBlessedInBooks * BLESSING_GIFT)}`);
+    say(`  Accelerations the chain recorded:       ${sol(chainAccel)}`);
+    const byRecords = rows.reduce((x, r) => x + accelerationCost(r.chainAccel), 0);
+    const simByChain = rows.filter((r) => r.u).reduce((x, r) => x + accelerationCost(r.chainAccel), 0);
+    const simByBooks = users.reduce((x, u) => x + accelerationCost(n(u.accelerations)), 0);
+    say(`    adding up every wallet's record:      ${sol(byRecords)}${byRecords === chainAccel ? "  (matches)" : "  (DOES NOT MATCH the chain's total)"}`);
+    say(`    of which simulated users (chain):     ${sol(simByChain)}`);
+    say(`    simulated users, by its books:        ${sol(simByBooks)}  (the "accelerations" column of its users table)`);
+    say(`    not simulated:                        ${sol(byRecords - simByChain)}`);
+    say();
+    say("  Every blessed wallet (the simulator's count of a user's accelerations beside the chain's):");
+    table(rows.map((r) => ({ wallet: r.wallet, who: who(r.wallet), "blessed in window": r.window, "accelerations (chain)": r.chainAccel, "(sim's books)": r.simAccel ?? "-", "paid for them": sol(accelerationCost(r.chainAccel)), "": r.u && r.simAccel !== r.chainAccel ? "<-- BOOKS DIFFER" : "" })));
+    say();
+    say("  READING:");
+    const outsideGift = outsiders.length * BLESSING_GIFT;
+    if (chainBlessing - simBlessedInBooks * BLESSING_GIFT === outsideGift) say(`   - Blessing gifts: the whole difference (${sol(outsideGift)}) is the ${outsiders.length} blessing(s) by wallets the simulator doesn't run. Nothing is missing.`);
+    else say(`   - Blessing gifts: the chain has ${sol(chainBlessing)}, the simulator's books ${sol(simBlessedInBooks * BLESSING_GIFT)}, wallets it doesn't run account for ${sol(outsideGift)}: ${sol(chainBlessing - simBlessedInBooks * BLESSING_GIFT - outsideGift)} is NOT explained by them.`);
+    const differ = rows.filter((r) => r.u && r.simAccel !== r.chainAccel);
+    if (byRecords - simByChain > 0) say(`   - Accelerations: ${sol(byRecords - simByChain)} was paid by wallets the simulator doesn't run.`);
+    if (differ.length) say(`   - Accelerations: for ${differ.length} simulated user(s) the simulator's books and the chain disagree (marked above) - ${sol(simByChain - simByBooks)} in all. That is the simulator's bookkeeping, or a payment it made and didn't record.`);
+    if (!differ.length && byRecords === chainAccel) say("   - Accelerations: every simulated user's count agrees with the chain, and the records add up to the chain's total.");
+    const last4 = violations.filter((v) => v.rule === 4).slice(-6);
+    if (last4.length) { say(); say("  The last few check-4 failures, as the simulator worded them:"); for (const v of last4) say(`    ${when(v.at)}  ${v.detail}`); }
+    say("  (The simulator's check compares the chain's totals with a running total it keeps in memory;");
+    say("   if that running total is wrong after a restart, the failure repeats with the same numbers.)");
+
+    // ---- check 5 ----
+    sub("1d. CHECK 5 - \"users made N transactions that count, M facts were confirmed\"");
+    const v5 = violations.filter((v) => v.rule === 5).map((v) => { const m = /window (\d+): users made (\d+) transactions that count, (\d+) facts/.exec(v.detail); return m ? { at: v.at, window: Number(m[1]), users: Number(m[2]), facts: Number(m[3]), detail: v.detail } : null; }).filter(Boolean) as any[];
+    const stats = all(sim, "SELECT window, counted, confirmed FROM window_stats ORDER BY window");
+    say(`  Windows the simulator checked: ${stats.length}; failed: ${v5.length} (${pct(v5.length, stats.length)}).`);
+    say(`  Facts MORE than the users' count: ${v5.filter((v) => v.facts > v.users).length} windows; FEWER: ${v5.filter((v) => v.facts < v.users).length} windows.`);
+    if (!dash) say("  The site's database isn't here, so the facts themselves can't be listed.");
+    const simSig = new Map<string, any>();
+    for (const t of all(sim, "SELECT user, kind, sig, slot FROM txs")) simSig.set(t.sig, t);
+    const tally = { outsider: 0, unknownSig: 0, knownSig: 0, missing: 0 };
+    const outsiderWallets = new Map<string, number>(), kindsExtra = new Map<string, number>();
+    const explain = (window: number, print: boolean) => {
+      const facts = all(dash, "SELECT sig, wallet, slot, confirmed FROM facts WHERE window = ? AND confirmed = 1", window);
+      const counted = new Map<number, number>(all(sim, "SELECT user, counted FROM window_tx WHERE window = ?", window).map((r) => [r.user, r.counted]));
+      const byWallet = new Map<string, any[]>();
+      for (const f of facts) byWallet.set(f.wallet, [...(byWallet.get(f.wallet) ?? []), f]);
+      const lines: string[] = [];
+      for (const [wallet, fs_] of byWallet) {
+        const u = userOf.get(wallet);
+        if (!u) {
+          tally.outsider += fs_.length; outsiderWallets.set(wallet, (outsiderWallets.get(wallet) ?? 0) + fs_.length);
+          lines.push(`      + ${fs_.length} fact(s) from ${wallet} - ${who(wallet)}`);
+          continue;
+        }
+        const c = counted.get(u.id) ?? 0;
+        if (fs_.length === c) continue;
+        const unknown = fs_.filter((f) => !simSig.has(f.sig));
+        const kinds = fs_.filter((f) => simSig.has(f.sig)).map((f) => simSig.get(f.sig).kind);
+        if (fs_.length > c) {
+          tally.unknownSig += unknown.length; tally.knownSig += fs_.length - c - Math.min(unknown.length, fs_.length - c);
+          for (const k of kinds) kindsExtra.set(k, (kindsExtra.get(k) ?? 0) + 1);
+        } else tally.missing += c - fs_.length;
+        lines.push(`      ${fs_.length > c ? "+" : "-"} sim user ${u.id} (${u.type}): ${fs_.length} facts confirmed, the simulator counted ${c}` +
+          `; its confirmed transactions by kind: ${[...new Set(kinds)].map((k) => `${k} x${kinds.filter((x) => x === k).length}`).join(", ") || "none it recorded"}` +
+          (unknown.length ? `; ${unknown.length} it has NO record of sending: ${unknown.slice(0, 3).map((f) => f.sig.slice(0, 16) + "..").join(" ")}` : ""));
+      }
+      for (const [id, c] of counted) {
+        const u = users.find((x) => x.id === id);
+        if (u && c > 0 && !byWallet.has(u.pubkey)) { tally.missing += c; lines.push(`      - sim user ${id} (${u.type}): the simulator counted ${c}, no fact was confirmed`); }
+      }
+      if (print) {
+        if (!facts.length && dash) lines.push("      (the site kept no facts for this window)");
+        for (const l of lines) say(l);
+      }
+    };
+    const detailed = v5.slice(-DETAIL_WINDOWS);
+    for (const v of v5.slice(0, v5.length - detailed.length)) explain(v.window, false);
+    if (detailed.length) { say(); say(`  The last ${detailed.length} failed windows, each taken apart (+ = facts the users' count doesn't have, - = counted but not confirmed):`); }
+    for (const v of detailed) {
+      say(`    window ${v.window}  (${when(v.at)}): users ${v.users}, facts ${v.facts}, difference ${v.facts - v.users > 0 ? "+" : ""}${v.facts - v.users}`);
+      explain(v.window, true);
+    }
+    say();
+    say(`  ADDED UP over all ${v5.length} failed windows:`);
+    say(`    facts from wallets the simulator doesn't run:                         ${tally.outsider}`);
+    for (const [w, c] of outsiderWallets) say(`        ${w}: ${c}   (${who(w)})`);
+    say(`    facts from simulated users' transactions the simulator has no record of: ${tally.unknownSig}`);
+    say(`    facts from transactions it recorded but didn't count for that window:    ${tally.knownSig}`);
+    say(`    transactions it counted that never became facts:                         ${tally.missing}`);
+    if (kindsExtra.size) say(`    kinds of the simulated users' confirmed transactions in those windows: ${[...kindsExtra].map(([k, c]) => `${k} ${c}`).join(", ")}`);
+    const missed = all(sim, "SELECT window, user, sig, slot, indexer, votes, on_chain FROM missed_facts ORDER BY at DESC LIMIT 15");
+    if (missed.length) { say(); say("  The simulator's own evidence for transactions that did NOT become facts (newest 15):"); table(missed.map((m) => ({ ...m, sig: String(m.sig).slice(0, 16) + ".." }))); }
+    say();
+    say("  READING: a '+' from a wallet the simulator doesn't run is that wallet's own activity being mined,");
+    say("  as it should be - the check assumes only simulated users are blessed. A '+' for a simulated user is");
+    say("  the simulator under-counting its own transactions. A '-' is a transaction that should have become");
+    say("  a fact and didn't: that one would be the protocol's fault, and is the line to look at first.");
+
+    sub("1e. Everything else that alerted (the newest of each kind, in full)");
+    const others = [...kinds.entries()].filter(([kind]) => !/simulation check failed/i.test(kind));
+    if (!others.length) say("  (nothing else)");
+    for (const [, k] of others) say(`  ${when(k.last.at ?? 0)}  [${k.last.from ?? "?"}] ${k.last.title ?? ""}: ${k.last.message ?? ""}   (x${k.all})`);
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("2. THE PROTOCOL: DID EVERY WINDOW DO WHAT IT SHOULD", async () => {
+    const windows = all(dash, "SELECT * FROM windows ORDER BY idx");
+    if (!windows.length) { say("  The site's database has no windows."); return; }
+    const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+    const length = n(cfg.windowDurationSecs);
+    say(`  Windows recorded by the site: ${windows.length} (${windows[0].idx} to ${windows[windows.length - 1].idx}).`);
+    const wrongMint = windows.filter((w) => w.minted !== null && w.expected !== null && w.minted !== w.expected);
+    say(`  Minted exactly what the schedule says: ${windows.length - wrongMint.length} of ${windows.length}${wrongMint.length ? `  WRONG: ${wrongMint.slice(0, 10).map((w) => `${w.idx} (${w.minted} vs ${w.expected})`).join(", ")}` : ""}`);
+    const info = all(dash, "SELECT window, complete, detail FROM winfo ORDER BY window");
+    const bad = info.filter((i) => !i.complete);
+    say(`  Books add up (each wallet's records sum to the window's totals): ${info.length - bad.length} of ${info.length} checked${bad.length ? `  NOT: ${bad.slice(0, 10).map((b) => `${b.window}: ${b.detail}`).join(" | ")}` : ""}`);
+    const open = windows.filter((w) => w.opened_at && w.closed_at).map((w) => w.closed_at - w.opened_at);
+    say(`  How long windows stayed open (should be ${length} s): shortest ${Math.min(...open)}, typical ${median(open)}, longest ${Math.max(...open)}; over by more than 10%: ${open.filter((x) => x > length * 1.1).length}`);
+    const gaps: { idx: number; gap: number }[] = [];
+    for (let i = 1; i < windows.length; i++) if (windows[i].opened_at && windows[i - 1].closed_at) gaps.push({ idx: windows[i].idx, gap: windows[i].opened_at - windows[i - 1].closed_at });
+    const usual = median(gaps.map((g) => g.gap));
+    say(`  Between one window closing and the next opening: typical ${usual} s, longest ${Math.max(...gaps.map((g) => g.gap))} s`);
+    const long = gaps.filter((g) => g.gap > Math.max(usual * 3, usual + length)).slice(0, 12);
+    if (long.length) say(`    long waits (a meditation between chapters is one): ${long.map((g) => `before ${g.idx}: ${g.gap} s`).join(", ")}`);
+    say(`  Participants per window: typical ${median(windows.map((w) => w.participants))}, most ${Math.max(...windows.map((w) => w.participants))}; facts per window: typical ${median(windows.map((w) => w.facts))}, most ${Math.max(...windows.map((w) => w.facts))}`);
+    say(`  Windows with a hash winner: ${windows.filter((w) => w.hash_winners > 0).length}; with none: ${windows.filter((w) => w.hash_winners === 0).length}; ceremonial: ${windows.filter((w) => w.ceremonial).length}`);
+    say(`  Blessings taken: ${windows.reduce((x, w) => x + (w.blessings ?? 0), 0)} over the run`);
+    if (state) {
+      const pr = state.protocol;
+      say(`  Now: ${pr.paused ? "PAUSED" : "running"}; pause signals ${pr.pauseSignals}; keepers on duty ${pr.rotationSize}; watchers ${state.keepers.filter((k: any) => k.watcher?.ok).length} clear of ${state.keepers.filter((k: any) => k.watcher).length}`);
+      for (const k of state.keepers.filter((x: any) => x.watcher && !x.watcher.ok)) say(`    ${k.name}'s watcher: ${k.watcher.problems.join("; ")}`);
+    }
+    sub("the last 30 windows");
+    table(windows.slice(-30).map((w) => ({ window: w.idx, ch: w.chapter, char: w.character, participants: w.participants, "hash winners": w.hash_winners, facts: w.facts, blessings: `${w.blessings}/${w.blessing_slots}`, minted: w.minted, "= expected": w.minted === w.expected ? "yes" : "NO", opened: when(w.opened_at), "open s": w.closed_at - w.opened_at })));
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("3. THE OPERATORS", async () => {
+    if (state) {
+      table([...state.keepers, ...state.indexers].map((o: any) => ({ name: o.name, kind: o.kind, status: o.status, "on duty": o.onDuty ? "yes" : "", stake: sol(o.stake), "uptime %": o.uptime.toFixed(1), "heartbeat ago s": o.heartbeatAgo, "signing key holds": sol(o.balance), watcher: o.kind !== "keeper" ? "" : !o.watcher ? "-" : o.watcher.ok ? "clear" : `${o.watcher.problems.length} PROBLEMS`, owner: o.owner ? short(o.owner) : "" })));
+    } else say("  (the site doesn't answer: no live table)");
+    sub("each keeper's own record of its work (its database): chores done and failed, by kind");
+    const files = fs.existsSync(dataDir()) ? fs.readdirSync(dataDir()).filter((f) => /^keeper-.*\.sqlite$/.test(f)).sort((x, y) => x.localeCompare(y, undefined, { numeric: true })) : [];
+    const perKeeper: Record<string, unknown>[] = [];
+    const failures = new Map<string, number>();
+    for (const f of files) {
+      const d = db(path.join(dataDir(), f));
+      const acts = all(d, "SELECT substr(chore, 1, instr(chore || ':', ':') - 1) kind, ok, COUNT(*) c FROM actions GROUP BY 1, 2");
+      const ok = acts.filter((x) => x.ok).reduce((x, y) => x + y.c, 0), failed = acts.filter((x) => !x.ok).reduce((x, y) => x + y.c, 0);
+      const votes = all(d, "SELECT result, COUNT(*) c FROM votes GROUP BY 1");
+      const voted = votes.filter((v) => v.result === "voted").reduce((x, y) => x + y.c, 0);
+      const rejected = votes.filter((v) => String(v.result).startsWith("rejected")).reduce((x, y) => x + y.c, 0);
+      perKeeper.push({ keeper: f.replace(".sqlite", ""), "chores done": ok, failed, "failed %": pct(failed, ok + failed), "facts voted": voted, "claims rejected": rejected, "failed, by kind": acts.filter((x) => !x.ok).sort((x, y) => y.c - x.c).slice(0, 6).map((x) => `${x.kind} ${x.c}`).join(", ") });
+      for (const r of all(d, "SELECT detail, COUNT(*) c FROM actions WHERE ok = 0 GROUP BY 1 ORDER BY 2 DESC LIMIT 12")) {
+        const why = String(r.detail ?? "").replace(/[1-9A-HJ-NP-Za-km-z]{32,}/g, "<address>").replace(/\d+/g, "#").slice(0, 110);
+        failures.set(why, (failures.get(why) ?? 0) + r.c);
+      }
+      for (const v of votes.filter((x) => String(x.result).startsWith("rejected"))) {
+        const why = `vote ${String(v.result).replace(/\d+/g, "#").slice(0, 100)}`;
+        failures.set(why, (failures.get(why) ?? 0) + v.c);
+      }
+      d?.close();
+    }
+    table(perKeeper);
+    sub("why chores failed and claims were rejected, all keepers together (most common first; numbers as #)");
+    table([...failures].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([why, c]) => ({ count: c, why })));
+    say("  (\"lost a race\" and \"already done\" kinds are keepers doing the same chore at once: expected, and each costs one fee.)");
+    sub("the indexer");
+    const ix = db(path.join(dataDir(), "indexer-1.sqlite"));
+    const c = all(ix, "SELECT COUNT(*) c, MIN(window) lo, MAX(window) hi FROM candidates")[0];
+    if (c) say(`  transactions it has reported: ${c.c}, for windows ${c.lo} to ${c.hi}; wallets it follows: ${all(ix, "SELECT COUNT(*) c FROM scanned")[0]?.c ?? "?"}`);
+    const lag = all(sim, "SELECT window, lag_p50, lag_p95, lag_max, margin_secs FROM window_stats WHERE lag_max IS NOT NULL ORDER BY window");
+    if (lag.length) {
+      say(`  how long after a transaction landed the indexer listed it (seconds, as the simulator saw): typical ${median(lag.map((l) => l.lag_p50)).toFixed(1)}, 95th ${median(lag.map((l) => l.lag_p95)).toFixed(1)}, worst ever ${Math.max(...lag.map((l) => l.lag_max)).toFixed(1)}`);
+      const margins = lag.map((l) => l.margin_secs).filter((m) => m !== null);
+      if (margins.length) say(`  how long before the voting deadline the last fact of a window was confirmed (seconds): typical ${median(margins).toFixed(1)}, closest ever ${Math.min(...margins).toFixed(1)}  (negative would be after it)`);
+    }
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("4. THE SIMULATION", async () => {
+    try { const st = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")); say(`  scenario ${st.scenario ?? "?"}; ${st.users} users; day ${st.day ?? "?"}; counts ${JSON.stringify(st.counts)}`); say(`  users by type: ${JSON.stringify(st.byType)}`); } catch { say("  (no status file)"); }
+    const stats = all(sim, "SELECT * FROM window_stats ORDER BY window");
+    if (stats.length) {
+      const sum = (k: string) => stats.reduce((x, s) => x + (s[k] ?? 0), 0);
+      say(`  over ${stats.length} windows: planned ${sum("planned")}, sent ${sum("sent")}, too late for their window ${sum("late")} (${pct(sum("late"), sum("sent"))}), counted ${sum("counted")}, confirmed ${sum("confirmed")}`);
+      say(`  machine while it ran: load typical ${median(stats.map((s) => s.load1 ?? 0)).toFixed(2)}, highest ${Math.max(...stats.map((s) => s.load1 ?? 0)).toFixed(2)} (this machine has ${os.cpus().length} processors); simulator memory up to ${Math.max(...stats.map((s) => s.mem_mb ?? 0))} MB`);
+      say(`  keepers' SOL spent per window, all together: typical ${median(stats.map((s) => s.keeper_sol ?? 0)).toFixed(6)}, most ${Math.max(...stats.map((s) => s.keeper_sol ?? 0)).toFixed(6)}`);
+    }
+    sub("what the simulated users tried, and how it went");
+    table(all(sim, "SELECT kind, SUM(ok) ok, SUM(1 - ok) refused, COUNT(*) total FROM sim_actions GROUP BY 1 ORDER BY 4 DESC"));
+    sub("why actions were refused (most common first)");
+    table(all(sim, "SELECT kind, substr(detail, 1, 90) why, COUNT(*) count FROM sim_actions WHERE ok = 0 GROUP BY 1, 2 ORDER BY 3 DESC LIMIT 20"));
+    sub("the last 20 windows");
+    table(stats.slice(-20).map((s) => ({ window: s.window, users: s.users, planned: s.planned, sent: s.sent, late: s.late, counted: s.counted, confirmed: s.confirmed, "lag p95 s": s.lag_p95?.toFixed?.(1) ?? "", "margin s": s.margin_secs?.toFixed?.(1) ?? "", "keepers SOL": s.keeper_sol?.toFixed?.(6) ?? "", load: s.load1?.toFixed?.(2) ?? "" })));
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("5. MONEY: POOLS, PRICES, TREASURY", async () => {
+    if (state) {
+      for (const pool of state.pools) say(`  ${pool.name}: ${pool.open ? `${(Number(pool.taoReserve) / 1e9).toLocaleString("en-US")} TAO + ${Number(pool.quoteReserve) / 10 ** pool.quoteDecimals} ${pool.name.split("/")[1]}` : "not open"}`);
+      const t = state.treasury;
+      if (t) say(`  treasury: pending SOL ${sol(t.pendingSol ?? 0)}; settlements paired ${t.settlementsPaired ?? "?"}; conversions ${t.conversionsDone ?? "?"}; keeper stake required ${sol(t.keeperRequiredStake ?? 0)}; indexer ${sol(t.indexerRequiredStake ?? 0)}`);
+      if (t?.float) say(`  deposit float: holds ${sol(t.float.balance)}; topped up ${sol(t.float.toppedUp)} in all; paid out for records ${sol(t.float.reimbursed)}; times it couldn't cover a record: ${t.float.shortfalls}`);
+      say(`  the treasury, whole: ${JSON.stringify(t)}`);
+      say(`  supply: ${JSON.stringify(state.supply)}`);
+      say(`  swap fee ${state.feeBps} bps; SOL at $${state.solUsd}; backing ${JSON.stringify(state.backing)}`);
+    }
+    const gaps = all(sim, "SELECT at, window, sol_usd, usdc_usd, gap FROM gaps ORDER BY at");
+    if (gaps.length) {
+      const g = gaps.map((x) => Math.abs(x.gap));
+      say(`  the two pools' dollar prices, how far apart (sampled ${gaps.length} times): typical ${(100 * median(g)).toFixed(1)}%, widest ${(100 * Math.max(...g)).toFixed(1)}%, now ${(100 * g[g.length - 1]).toFixed(1)}%`);
+      sub("the gap through the run (one line per 10 windows: typical and widest in that stretch)");
+      const by = new Map<number, number[]>();
+      for (const x of gaps) by.set(Math.floor(x.window / 10) * 10, [...(by.get(Math.floor(x.window / 10) * 10) ?? []), Math.abs(x.gap)]);
+      table([...by].map(([w, xs]) => ({ "windows from": w, samples: xs.length, "typical %": (100 * median(xs)).toFixed(1), "widest %": (100 * Math.max(...xs)).toFixed(1) })));
+    }
+    sub("the arbitrageur (the simulated user that keeps the two pools' prices together)");
+    const arbUsers = users.filter((u) => u.type === "arbitrageur");
+    for (const u of arbUsers) {
+      const key = new PublicKey(u.pubkey);
+      const lam = await conn.getBalance(key, "confirmed");
+      const tokens = await conn.getParsedTokenAccountsByOwner(key, { programId: new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") });
+      const held = tokens.value.map((t) => `${t.account.data.parsed.info.tokenAmount.uiAmountString} of ${short(t.account.data.parsed.info.mint)}`).join(", ");
+      say(`  user ${u.id} ${u.pubkey}: holds ${sol(lam)}; tokens: ${held || "none"}`);
+    }
+    const arbs = all(sim, "SELECT window, COUNT(*) trips, SUM(usd_out - usd_in) profit, AVG(gap) gap FROM arbs GROUP BY 1 ORDER BY 1");
+    if (arbs.length) {
+      say(`  round trips: ${arbs.reduce((x, r) => x + r.trips, 0)} over ${arbs.length} windows; last in window ${arbs[arbs.length - 1].window}; taken from the pools $${arbs.reduce((x, r) => x + r.profit, 0).toFixed(2)}`);
+      table(arbs.slice(-15).map((r) => ({ window: r.window, "round trips": r.trips, "profit $": r.profit.toFixed(4), "gap traded against %": (100 * r.gap).toFixed(2) })));
+    }
+    const arbRefused = all(sim, "SELECT substr(detail, 1, 100) why, COUNT(*) count, MAX(at) last FROM sim_actions WHERE ok = 0 AND kind LIKE '%arb%' GROUP BY 1 ORDER BY 2 DESC LIMIT 8");
+    if (arbRefused.length) { say("  its refused attempts:"); table(arbRefused.map((r) => ({ ...r, last: when(r.last) }))); }
+    say("  (If the gap is wide and the round trips have stopped, the arbitrageur has usually run out of one of the two things it trades with.)");
+    sub("trades by user type");
+    table(all(sim, "SELECT u.type, COUNT(*) swaps, SUM(1 - t.sell) buys, SUM(t.sell) sells FROM trades t JOIN users u ON u.id = t.user GROUP BY 1 ORDER BY 2 DESC"));
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("6. WHAT AN OPERATOR COSTS (the site's measured figures)", async () => {
+    const costs = await site("/api/costs");
+    if (!costs?.ready) { say(`  ${costs?.why ?? "The site doesn't answer."}`); return; }
+    const s = costs.stretch;
+    say(`  measured over ${(s.realSecs / 3600).toFixed(1)} hours of real time (${((s.chainSecs * s.pace) / 3600).toFixed(1)} hours of protocol time), ${s.wallets} blessed wallets, ${s.facts} attempts`);
+    table([costs.atThisSize, ...costs.projections].filter(Boolean).map((r: any, i: number) => ({ "blessed wallets": `${r.wallets}${i === 0 ? " (this run)" : ""}`, "attempts/day": r.attemptsPerDay, "keeper lookups/day": r.keeper?.lookups ?? "", "keeper fees/day": r.keeper ? sol(Math.round(r.keeper.feesSol * 1e9)) : "", "indexer lookups/day": r.indexer?.lookups ?? "", "indexer fees/day": r.indexer ? sol(Math.round(r.indexer.feesSol * 1e9)) : "" })));
+    sub("each operator's own totals since its counter began");
+    table((costs.operators ?? []).map((o: any) => ({ name: o.name, role: o.role, since: when(o.since), lookups: o.lookups, "transactions sent": o.sent, landed: o.landed })));
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("7. GOVERNANCE", async () => {
+    if (!state) { say("  (the site doesn't answer)"); return; }
+    if (!(state.proposals ?? []).length) say("  no proposals");
+    for (const x of state.proposals ?? []) say(`  ${JSON.stringify(x)}`);
+    say(`  ${JSON.stringify(state.governance ?? {})}`);
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("7b. THE WALLET NAMED IN TAO_MY_WALLET, AS THE APP SEES IT", async () => {
+    if (!myWallet) { say("  (none named)"); return; }
+    const w = await site(`/api/wallet?address=${myWallet}`);
+    if (!w) { say("  (the site doesn't answer)"); return; }
+    const { windows, ...rest } = w;
+    say(`  ${JSON.stringify(rest)}`);
+    if (Array.isArray(windows)) { say(`  its windows (newest 25 of ${windows.length}):`); for (const x of windows.slice(-25)) say(`    ${JSON.stringify(x)}`); }
+  });
+
+  // ------------------------------------------------------------------------------------------
+  await section("8. THE MACHINE (what the daemons' account can see; deploy/report.sh adds the services)", async () => {
+    say(`  ${os.cpus().length} x ${os.cpus()[0]?.model ?? "?"}; memory ${(os.totalmem() / 2 ** 30).toFixed(1)} GB, free ${(os.freemem() / 2 ** 30).toFixed(1)} GB; load ${os.loadavg().map((x) => x.toFixed(2)).join(" ")}; up ${(os.uptime() / 86_400).toFixed(1)} days`);
+    const size = (dir: string) => { try { return execSync(`du -sh ${JSON.stringify(dir)} 2>/dev/null | cut -f1`, { encoding: "utf8" }).trim(); } catch { return "?"; } };
+    for (const d of ["ledger", "data", "sim", "costs", "status"]) if (fs.existsSync(path.join(home, d))) say(`  ${path.join(home, d).padEnd(28)} ${size(path.join(home, d))}`);
+    try { say("  " + execSync(`df -h ${JSON.stringify(home)} | tail -1`, { encoding: "utf8" }).trim()); } catch { /* no df */ }
+    sub("database sizes");
+    if (fs.existsSync(dataDir())) table(fs.readdirSync(dataDir()).filter((f) => f.endsWith(".sqlite")).map((f) => ({ file: f, MB: (fs.statSync(path.join(dataDir(), f)).size / 2 ** 20).toFixed(1) })));
+  });
+
+  sim?.close(); dash?.close();
+  process.stdout.write(out.join("\n") + "\n");
+}
+
+main().then(() => process.exit(0)).catch((e) => { process.stdout.write(out.join("\n") + `\n\nTHE READOUT STOPPED: ${e?.message ?? e}\n`); process.exit(1); });

@@ -36,6 +36,7 @@
 
 import * as anchor from "@coral-xyz/anchor";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as http from "http";
 import { appModule } from "../src/appcode";
@@ -965,6 +966,25 @@ async function main() {
             if (!bad.length) log(`operator costs: ${k.operators} keepers and ${ix.operators} indexer measured over ${costs.stretch.realSecs}s; landed transactions match the chain for ${costs.operators.length} signing keys; at ${full.wallets} wallets a keeper is projected ${full.keeper.lookups} lookups and ${full.keeper.feesSol.toFixed(3)} SOL of fees a day, an indexer ${full.indexer.lookups} lookups`);
           }
           for (const x of bad) failures.push(`operator costs: ${x}`);
+        }
+        // The readout (deploy/report.sh's main part): every section can be made on this chain,
+        // and it reads the windows as they are.
+        {
+          let text = "";
+          try {
+            text = execFileSync(process.execPath, ["-r", "ts-node/register/transpile-only", path.join(__dirname, "report.ts"), "--site", `http://127.0.0.1:${DASHBOARD_PORT}`], { encoding: "utf8", env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, maxBuffer: 32 * 1024 * 1024 });
+          } catch (e: any) {
+            text = String(e?.stdout ?? "") + `\nTHE READOUT STOPPED: ${String(e?.stderr ?? e).slice(0, 300)}`;
+          }
+          const bad = text.split("\n").filter((l) => /COULD NOT BE MADE|READOUT STOPPED/.test(l));
+          if (bad.length) failures.push(`the readout: ${bad.slice(0, 3).join(" | ")}`);
+          for (const title of ["0. WHAT THIS IS A READOUT OF", "1. THE ALERTS, TAKEN APART", "2. THE PROTOCOL", "3. THE OPERATORS", "5. MONEY", "6. WHAT AN OPERATOR COSTS", "8. THE MACHINE"]) if (!text.includes(title)) failures.push(`the readout has no section "${title}"`);
+          const minted = /Minted exactly what the schedule says: (\d+) of (\d+)/.exec(text);
+          if (!minted || minted[1] !== minted[2] || Number(minted[2]) < WINDOWS) failures.push(`the readout says of the windows' minting: ${minted?.[0] ?? "nothing"}`);
+          // The practice wallet's blessing here is by a wallet no simulation runs: the readout must say so, and count it.
+          if (!/Blessing records on the chain:\s+\d+\s+\(0 simulated users, \d+ not simulated\)/.test(text)) failures.push("the readout doesn't count this chain's blessed wallets as not simulated");
+          if (/secret|ntfy\.sh/i.test(text)) failures.push("the readout shows the phone-alert channel");
+          if (!bad.length) log(`the readout: ${text.split("\n").length} lines, every section made; ${minted?.[0] ?? ""}`);
         }
         log(`results view matches the chain: supply, minted, ${st.keepers.length} keepers, windows 0-${WINDOWS - 1}, ${hist.snapshots.length} snapshots`);
         return true;

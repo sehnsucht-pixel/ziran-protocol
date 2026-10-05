@@ -90,6 +90,7 @@ is on your phone.
 | Stop / start / restart everything | `sudo systemctl stop tao.target` (or `start`, `restart`) |
 | Get the latest code from GitHub and rebuild (programs, daemons, the page, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
 | Start over with a fresh practice chain | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
+| Write a readout of the run so far, with the alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/tao/tao-protocol/deploy/report.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
 | Get phone alerts about proposals that wait for *your* vote (6c) | `echo "TAO_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/tao/tao.env`, then `sudo /opt/tao/tao-protocol/deploy/update.sh` |
 

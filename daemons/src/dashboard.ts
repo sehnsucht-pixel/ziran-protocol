@@ -21,6 +21,7 @@
 //   POST /api/indexer-announce
 //                     - an indexer on this machine asks to be listed for keepers (checked
 //                       against the chain; a stopgap until indexers publish an address)
+//   GET /api/report   - the newest readout of the run (deploy/report.sh), plain text
 //   GET /api/costs    - what a keeper and an indexer cost to run: lookups and transactions
 //                       measured from the daemons' own counters, and projected (costs.ts)
 // and the app's views (step 6b-i, appviews.ts): /api/chapters, /api/app, /api/wallet and
@@ -883,6 +884,12 @@ export class Dashboard {
           res.writeHead(200, { "Content-Type": file.endsWith(".sh") ? "text/plain; charset=utf-8" : "application/gzip", "Content-Length": fs.statSync(file).size, "Content-Disposition": `attachment; filename="${path.basename(file)}"`, "X-Content-Type-Options": "nosniff" });
           if (req.method === "HEAD") return res.end();
           return void fs.createReadStream(file).pipe(res);
+        }
+        // The newest readout of the run (deploy/report.sh writes it), as plain text.
+        if (url.pathname === "/api/report") {
+          const file = path.join(homeDir(), "reports", "latest.txt");
+          if (!fs.existsSync(file)) return send(404, "No readout has been made yet. On this machine: sudo /opt/tao/tao-protocol/deploy/report.sh", "text/plain; charset=utf-8");
+          return send(200, fs.readFileSync(file), "text/plain; charset=utf-8");
         }
         if (url.pathname.startsWith("/api/")) return send(404, JSON.stringify({ error: "no such view" }));
         // The page: files from app/dist only (never outside it); anything else gets the page itself.
