@@ -27,7 +27,8 @@
     "whale": 3,
     "voter": 5,
     "holder": 5,
-    "arbitrageur": 0
+    "arbitrageur": 0,
+    "splitter": 4
   },
   "types": {
     "casual": {
@@ -53,8 +54,8 @@
       "blesses": true,
       "activeShare": 1.0,
       "attempts": [
-        10,
-        30
+        8,
+        16
       ],
       "fundSol": 10
     },
@@ -147,6 +148,16 @@
       "minGap": 0.004,
       "fundSol": 50,
       "fundUsdc": 7500
+    },
+    "splitter": {
+      "blesses": true,
+      "activeShare": 1.0,
+      "attempts": [
+        5,
+        8
+      ],
+      "wallets": 4,
+      "fundSol": 2
     }
   },
   "arbitrage": {

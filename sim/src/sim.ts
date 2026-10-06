@@ -51,8 +51,8 @@ import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
   Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationsCost, admit, attemptsInWindow, betterSale,
-  buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, loadFactor, median, pairAmounts, planArb,
-  planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
+  buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, loadFactor, median, pairAmounts,
+  planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
 } from "./plan";
 import { Rng, randomSeed } from "./rng";
 import { Scenario, UserType, loadScenario } from "./scenario";
@@ -159,7 +159,7 @@ export class Simulator {
   private paidByOthers = { blessing: BigInt(0), acceleration: BigInt(0), wallets: 0 };
   private othersReadAt = 0;
   /** A gift mismatch must be seen twice running, with the same numbers, before it alerts. */
-  private giftsSeen: string | null = null;
+  private giftsSeen: { key: string; at: number; times: number } | null = null;
   /** The simulated users' wallet addresses. */
   private readonly pubkeys = new Set<string>();
   /** 12A: the blessing slots of the newest window seen (before the first: chapter 1's,
@@ -248,7 +248,8 @@ export class Simulator {
       "users ADD COLUMN holder_buys INTEGER DEFAULT 0", "users ADD COLUMN to_sell TEXT DEFAULT '0'", "window_stats ADD COLUMN outside INTEGER DEFAULT 0",
       "users ADD COLUMN covers_costs INTEGER DEFAULT 0", "users ADD COLUMN buy_every REAL DEFAULT 0", "users ADD COLUMN pairs INTEGER DEFAULT 0",
       "users ADD COLUMN withdraw_after INTEGER", "users ADD COLUMN sells_out INTEGER DEFAULT 0", "users ADD COLUMN spent TEXT DEFAULT '0'",
-      "users ADD COLUMN recovered TEXT DEFAULT '0'", "users ADD COLUMN lp_window INTEGER", "users ADD COLUMN lp_out INTEGER DEFAULT 0"]) {
+      "users ADD COLUMN recovered TEXT DEFAULT '0'", "users ADD COLUMN lp_window INTEGER", "users ADD COLUMN lp_out INTEGER DEFAULT 0",
+      "users ADD COLUMN grp INTEGER", "users ADD COLUMN grp_index INTEGER DEFAULT 0"]) {
       try { this.store.exec(`ALTER TABLE ${col}`); } catch { /* already there */ }
     }
     // Resume a run (same seed, same users), or start one.
@@ -271,6 +272,7 @@ export class Simulator {
         sellShare: r.sell_share ?? 0, holderBuys: r.holder_buys ?? 0, toSell: BigInt(r.to_sell ?? "0"),
         coversCosts: !!r.covers_costs, buyEveryDays: r.buy_every ?? 0, pairs: !!r.pairs, withdrawAfterWindows: r.withdraw_after ?? null,
         sellsOut: !!r.sells_out, spent: BigInt(r.spent ?? "0"), recovered: BigInt(r.recovered ?? "0"), lpWindow: r.lp_window ?? null, lpOut: !!r.lp_out,
+        group: r.grp ?? null, groupIndex: r.grp_index ?? 0,
       });
       this.pubkeys.add(r.pubkey);
     }
@@ -356,8 +358,10 @@ export class Simulator {
     //    arrivals: one from the start, a second once enough users are around.
     const newcomers: User[] = [];
     const isArb = (u: User) => u.type === "arbitrageur";
+    // People the arrival curve doesn't count: arbitrageurs, and a splitter's wallets beyond its first.
+    const isExtra = (u: User) => isArb(u) || isExtraWallet(u);
     if (this.scenario.arbitrage && this.canMintUsdc) {
-      const ordinary = this.users.filter((u) => !isArb(u)).length;
+      const ordinary = this.users.filter((u) => !isExtra(u)).length;
       const want = 1 + (ordinary >= this.scenario.arbitrage.secondAtUsers ? 1 : 0);
       while (this.users.filter(isArb).length < want) newcomers.push(this.addUser(this.users.length, day, "arbitrageur"));
     }
@@ -367,14 +371,14 @@ export class Simulator {
       opened = await this.p.mining.account.miningWindow.fetch(this.a.window(next - 1));
       this.slots = Number(opened.blessingSlots);
     }
-    const arbs = this.users.filter(isArb).length;
+    const arbs = this.users.filter(isExtra).length;
     const a = this.scenario.arrivals;
     const waiting = this.users.filter((u) => this.scenario.types[u.type].blesses && u.blessedWindow === null && present(u, day)).length;
     // 12C: by the window, not the day. 12A: no limit on users - newcomers come in while
     // the line of those waiting to bless is shorter than `waitingWindows` windows of
     // slots; the rest are still owed and come when it moves. Held: nobody new.
     // (Stress runs keep their own rule: a set number per window, straight in.)
-    const target = (this.scenario.stress ? stressTarget(this.scenario, cfg.windowOpen ? next - 1 : -1) : this.arrivals.targetByWindow(Math.max(0, next - 1))) + arbs;
+    let target = (this.scenario.stress ? stressTarget(this.scenario, cfg.windowOpen ? next - 1 : -1) : this.arrivals.targetByWindow(Math.max(0, next - 1))) + arbs;
     const limited = !this.scenario.stress && a.waitingWindows !== undefined;
     this.arrivalsNow = { target: target - arbs, waiting };
     // Newcomers who bless join the line as they come in; the others (traders, holders) don't.
@@ -383,6 +387,12 @@ export class Simulator {
       const u = this.addUser(this.users.length, day);
       newcomers.push(u);
       if (this.scenario.types[u.type].blesses) line++;
+      // 12T: a splitter is one arrival and several wallets - the others come in with it.
+      for (let k = 1; u.group !== null && k < (this.scenario.types[u.type].wallets ?? 1); k++) {
+        newcomers.push(this.addUser(this.users.length, day, undefined, { lead: u, index: k }));
+        target++;
+        line++;
+      }
     }
     if (newcomers.length) await this.fund(newcomers);
     await this.watchMarket(now, next - 1, windowSecs);
@@ -462,8 +472,8 @@ export class Simulator {
     this.writeStatus(now);
   }
 
-  private addUser(id: number, day: number, forcedType?: UserType): User {
-    const plan = planUser(this.scenario, this.rng, id, day, forcedType);
+  private addUser(id: number, day: number, forcedType?: UserType, follower?: { lead: User; index: number }): User {
+    const plan = follower ? planFollower(follower.lead, id, follower.index) : planUser(this.scenario, this.rng, id, day, forcedType);
     const kp = Keypair.fromSeed(Uint8Array.from(Buffer.concat([u64(this.rng.seed), u64(id), Buffer.alloc(16)]))); // replayable too
     const u: User = {
       ...plan, kp, blessedWindow: null, blessedSlot: null, accelerations: 0, lastAccelAt: 0, tao: BigInt(0), busy: false, lpDone: false, toSell: BigInt(0),
@@ -471,15 +481,19 @@ export class Simulator {
     };
     this.store.run(
       `INSERT OR REPLACE INTO users (id, type, arrival_day, quit_day, fixed_count, pubkey, secret, sell_share, holder_buys, to_sell,
-         covers_costs, buy_every, pairs, withdraw_after, sells_out) VALUES (?,?,?,?,?,?,?,?,?,'0',?,?,?,?,?)`,
+         covers_costs, buy_every, pairs, withdraw_after, sells_out, grp, grp_index) VALUES (?,?,?,?,?,?,?,?,?,'0',?,?,?,?,?,?,?)`,
       id, u.type, u.arrivalDay, u.quitDay, u.fixedCount, kp.publicKey.toBase58(), Buffer.from(kp.secretKey).toString("base64"), u.sellShare, u.holderBuys,
-      u.coversCosts ? 1 : 0, u.buyEveryDays, u.pairs ? 1 : 0, u.withdrawAfterWindows, u.sellsOut ? 1 : 0
+      u.coversCosts ? 1 : 0, u.buyEveryDays, u.pairs ? 1 : 0, u.withdrawAfterWindows, u.sellsOut ? 1 : 0, u.group, u.groupIndex
     );
     this.users.push(u);
     this.pubkeys.add(kp.publicKey.toBase58());
     const habit = u.coversCosts ? ", sells to cover its costs, then holds" : u.sellShare === 1 ? ", sells every reward" : u.sellShare > 0 ? `, sells ${u.sellShare * 100}% of each reward` : "";
     const buys = u.buyEveryDays > 0 ? `, buys about every ${u.buyEveryDays.toFixed(1)} days` : "";
     const lp = u.pairs ? `, pairs TAO with SOL${u.withdrawAfterWindows !== null ? ` (out again after ${u.withdrawAfterWindows} windows)` : ""}` : "";
+    if (follower) {
+      if (follower.index === 1) this.log(`user ${follower.lead.id} is a splitter: wallets ${follower.lead.id}-${follower.lead.id + (this.scenario.types.splitter.wallets ?? 1) - 1} are one person`);
+      return u;
+    }
     this.log(`user ${id} arrived on day ${day}: ${u.type}${u.fixedCount ? ` (keeps ${u.fixedCount} attempts a window)` : ""}${habit}${u.holderBuys ? ` (buys ${u.holderBuys} time(s) on arriving)` : ""}${buys}${lp}${u.quitDay !== null ? `, drifts away on day ${u.quitDay}${u.sellsOut ? ", selling out on its last day" : ""}` : ""}`);
     return u;
   }
@@ -672,10 +686,10 @@ export class Simulator {
       if (t.bigSwapChancePerDay && r.chance(t.bigSwapChancePerDay / WINDOWS_PER_DAY)) this.due.push({ at: when(), user: u.id, kind: "bigswap", window: i });
     }
     void cfg;
-    const around = this.users.filter((u) => present(u, day) && u.type !== "arbitrageur").length; // the scenario's own arrivals
+    const around = this.users.filter((u) => present(u, day) && u.type !== "arbitrageur" && !isExtraWallet(u)).length; // the scenario's own arrivals
     this.store.run("INSERT OR REPLACE INTO window_plan VALUES (?,?,?,?)", i, planned, around, load);
     const line = this.users.filter((u) => this.scenario.types[u.type].blesses && u.blessedWindow === null && present(u, day)).length;
-    const owed = Math.max(0, this.arrivalsNow.target - this.users.filter((u) => u.type !== "arbitrageur").length);
+    const owed = Math.max(0, this.arrivalsNow.target - this.users.filter((u) => u.type !== "arbitrageur" && !isExtraWallet(u)).length);
     this.log(`window ${i} (day ${day}): ${around} users around, ${planned} blessings/attempts planned${load !== 1 ? ` (load x${load.toFixed(2)})` : ""}` +
       (this.scenario.stress ? "" : `; ${line} waiting to bless, ${this.slots} slots${owed > 0 ? `, ${owed} more on their way` : ""}${this.held ? " - NEW USERS ON HOLD" : ""}`));
   }
@@ -977,6 +991,13 @@ export class Simulator {
     } catch (e: any) {
       this.counts.refused++;
       record(false, errorCode(e));
+      // A transaction that was refused, or ran and failed, moved none of the user's TAO: no
+      // need to read its balance again - and reading it again would take in any reward that
+      // landed meanwhile without booking it. (Found in piece 3: a pairing failed while its
+      // window was being paid, and that user's reward was never counted.) A whale's
+      // deposit is two transactions, so its first may have landed: that one is re-read.
+      const msg = String(e?.message ?? e);
+      if (d.kind !== "liquidity" && (e?.name === "SendTransactionError" || !!e?.error?.errorCode || /resulted in an error|imulation failed|custom program error/.test(msg))) d.exact = true;
     }
   }
 
@@ -1003,7 +1024,8 @@ export class Simulator {
    *  restart for the users whose selling depends on it). */
   private spend(u: User, lamports: bigint) {
     u.spent += lamports;
-    if (u.coversCosts) this.store.run("UPDATE users SET spent = ? WHERE id = ?", u.spent.toString(), u.id);
+    // (Kept too for heavy users and splitters: 12V compares what each has spent.)
+    if (u.coversCosts || u.type === "heavy" || u.type === "splitter") this.store.run("UPDATE users SET spent = ? WHERE id = ?", u.spent.toString(), u.id);
   }
 
   /** The TAO a user means to sell and hasn't yet. */
@@ -1280,21 +1302,27 @@ export class Simulator {
    *  paid plus what wallets the simulator doesn't run paid (12L: the dev's own practice
    *  wallets bless and accelerate too, and the protocol is right to take their gifts).
    *  Checked when nothing is in flight. When the totals differ, the others' share is
-   *  counted again from the chain's blessing records (at most once a minute), and a
-   *  difference that's still unexplained alerts once it has been seen twice running. */
+   *  counted again from the chain's blessing records - always with a count taken AFTER
+   *  the difference first showed (at most one count a minute, so the verdict can wait up to
+   *  a minute) - and what's still unexplained then alerts once it has been seen twice
+   *  running. (Found in piece 3's first run: a count from before a practice wallet's
+   *  acceleration, less than a minute old, was trusted, and the acceleration alerted.) */
   private async checkGifts(cfg: any) {
     if (this.inFlight > 0) return;
     const gap = (c: any) => ({
       blessing: giftsUnexplained(BigInt(c.blessingLamportsCollected.toString()), this.paidByUsers.blessing, this.paidByOthers.blessing),
       accel: giftsUnexplained(BigInt(c.accelerationLamportsCollected.toString()), this.paidByUsers.acceleration, this.paidByOthers.acceleration),
     });
+    const keyOf = (c: any) => `${c.blessingLamportsCollected}/${c.accelerationLamportsCollected}/${this.paidByUsers.blessing}/${this.paidByUsers.acceleration}`;
     let g = gap(cfg);
     if (g.blessing === BigInt(0) && g.accel === BigInt(0)) {
       this.giftsSeen = null;
       return;
     }
-    if (Date.now() - this.othersReadAt >= 60_000) {
-      this.othersReadAt = Date.now();
+    // A difference with these totals: when was it first seen?
+    if (this.giftsSeen?.key !== keyOf(cfg)) this.giftsSeen = { key: keyOf(cfg), at: Date.now(), times: 0 };
+    if (this.othersReadAt < this.giftsSeen.at) {
+      if (Date.now() - this.othersReadAt < 60_000) return; // the next count is due within the minute: no verdict before it
       const others = { blessing: BigInt(0), acceleration: BigInt(0), wallets: 0 };
       for (const r of await this.p.mining.account.blessingRecord.all()) {
         const rec: any = r.account;
@@ -1305,6 +1333,7 @@ export class Simulator {
       }
       if (others.wallets !== this.paidByOthers.wallets) this.log(`${others.wallets} blessed wallet(s) the simulator doesn't run: their gifts and accelerations are left out of check 4, their facts out of check 5`);
       this.paidByOthers = others;
+      this.othersReadAt = Date.now();
       // Read the totals again, after the records: one of those wallets may have paid in between.
       cfg = await this.p.mining.account.protocolConfig.fetch(this.a.config);
       if (this.inFlight > 0) return;
@@ -1313,14 +1342,14 @@ export class Simulator {
         this.giftsSeen = null;
         return;
       }
-    }
-    const blessing = BigInt(cfg.blessingLamportsCollected.toString());
-    const accel = BigInt(cfg.accelerationLamportsCollected.toString());
-    const key = `${blessing}/${accel}/${this.paidByUsers.blessing}/${this.paidByUsers.acceleration}/${this.paidByOthers.blessing}/${this.paidByOthers.acceleration}`;
-    if (this.giftsSeen !== key) {
-      this.giftsSeen = key;
+      // Still unexplained, against a count taken just now: it must show once more to alert.
+      this.giftsSeen = { key: keyOf(cfg), at: Date.now(), times: 0 };
+      this.othersReadAt = Date.now();
       return;
     }
+    if (++this.giftsSeen.times < 2) return;
+    const blessing = BigInt(cfg.blessingLamportsCollected.toString());
+    const accel = BigInt(cfg.accelerationLamportsCollected.toString());
     const others = (x: bigint) => (this.paidByOthers.wallets ? `, wallets the simulator doesn't run paid ${x}` : "");
     if (g.blessing !== BigInt(0)) this.violation(4, `blessing gifts: the protocol recorded ${blessing} lamports, the users paid ${this.paidByUsers.blessing}${others(this.paidByOthers.blessing)}`);
     if (g.accel !== BigInt(0)) this.violation(4, `accelerations: the protocol recorded ${accel} lamports, the users paid ${this.paidByUsers.acceleration}${others(this.paidByOthers.acceleration)}`);
@@ -1418,7 +1447,7 @@ export class Simulator {
     if (held === this.held) return;
     this.held = held;
     this.store.set("arrivalsHeld", held ? "1" : "0");
-    const users = this.users.filter((u) => u.type !== "arbitrageur").length;
+    const users = this.users.filter((u) => u.type !== "arbitrageur" && !isExtraWallet(u)).length;
     if (held) {
       const text = `after window ${i}: more than ${h.missShare * 100}% of the users' transactions went unconfirmed in ${h.windows} windows in a row. No new users until ${h.resumeAfter} windows in a row miss nothing. ${users} users so far - about where this machine stops keeping up.`;
       this.log(`NEW USERS ON HOLD ${text}`);
@@ -1594,7 +1623,26 @@ export class Simulator {
       }
     }
     for (const g of [...Object.values(byType), ...Object.values(byHabit)]) g.soldOfMined = g.mined > 0 ? g.sold / g.mined : null;
-    const value = { byType, byHabit };
+    // 12V: does splitting pay? One person with one busy wallet (heavy) beside one person
+    // spreading the same kind of activity over several wallets (splitter): transactions
+    // that counted, TAO in rewards, SOL spent (gifts, accelerations, fees), and the two rates.
+    const counted = new Map<number, number>((this.store.all(
+      "SELECT t.user user, SUM(t.counted) n FROM window_tx t JOIN users u ON u.id = t.user WHERE u.type IN ('heavy', 'splitter') GROUP BY t.user") as any[]).map((r) => [r.user, Number(r.n)]));
+    const side = (type: UserType) => {
+      const wallets = this.users.filter((u) => u.type === type);
+      const b = { people: wallets.filter((u) => !isExtraWallet(u)).length, wallets: wallets.length, blessedWallets: wallets.filter((u) => u.blessedWindow !== null).length,
+        transactions: 0, mined: 0, spentSol: 0, minedPerTransaction: null as number | null, minedPerSolSpent: null as number | null, minedPerPerson: null as number | null };
+      for (const u of wallets) {
+        b.transactions += counted.get(u.id) ?? 0;
+        b.mined += mined.get(u.id) ?? 0;
+        b.spentSol += Number(u.spent) / LAMPORTS_PER_SOL;
+      }
+      b.minedPerTransaction = b.transactions > 0 ? b.mined / b.transactions : null;
+      b.minedPerSolSpent = b.spentSol > 0 ? b.mined / b.spentSol : null;
+      b.minedPerPerson = b.people > 0 ? b.mined / b.people : null;
+      return b;
+    };
+    const value = { byType, byHabit, splitting: { heavy: side("heavy"), splitter: side("splitter") } };
     this.minedCache = { at: Date.now(), value };
     return value;
   }
@@ -1630,7 +1678,7 @@ export class Simulator {
       // 12A: who the arrival curve owes by now, who is waiting for a blessing slot, and
       // whether new users are on hold because the machine stopped keeping up.
       arrivals: {
-        owedByNow: this.arrivalsNow.target, arrived: this.users.filter((u) => u.type !== "arbitrageur").length, waitingToBless: this.arrivalsNow.waiting,
+        owedByNow: this.arrivalsNow.target, arrived: this.users.filter((u) => u.type !== "arbitrageur" && !isExtraWallet(u)).length, waitingToBless: this.arrivalsNow.waiting,
         slotsPerWindow: this.slots, held: this.held, othersBlessed: this.paidByOthers.wallets,
       },
       violationsByRule: Object.fromEntries(this.store.all("SELECT rule, COUNT(*) n FROM violations GROUP BY rule").map((r: any) => [r.rule, r.n])),

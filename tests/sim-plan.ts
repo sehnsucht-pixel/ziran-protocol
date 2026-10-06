@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, pairAmounts, planArb, planUser, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -204,8 +204,9 @@ describe("simulation plan (5f-ii-a)", () => {
       for (let w = 0; w < 40; w++) (seen[u.type] ??= []).push(attemptsInWindow(s, r, u, w, Math.floor(w / 8)));
     }
     const within = (t: string, lo: number, hi: number) => seen[t].forEach((n) => assert.isTrue(n === 0 || (n >= lo && n <= hi), `${t}: ${n}`));
-    within("casual", 1, 2);
-    within("regular", 1, 4);
+    // (12W: in a busy window a rhythm type makes up to half as many again.)
+    within("casual", 1, 3);
+    within("regular", 1, 6);
     within("heavy", 10, 30);
     assert.isTrue(seen.heavy.every((n) => n >= 10), "heavy users act every window");
     assert.deepEqual([...new Set(seen.trader)], [0], "traders never mine");
@@ -217,6 +218,84 @@ describe("simulation plan (5f-ii-a)", () => {
     const hl = users.filter((u) => u.type === "hopingToLose");
     assert.sameMembers([...new Set(hl.map((u) => u.fixedCount))], s.types.hopingToLose.fixedCounts!);
     hl.forEach((u) => assert.equal(attemptsInWindow(s, r, u, 3, 0), u.fixedCount));
+  });
+
+  it("the wallet-splitter (12T, 12U): 2% of arrivals, one person on 10 wallets, a heavy user's 10 to 30 transactions spread evenly over them; it holds and stays", () => {
+    const r = new Rng(61);
+    const users = Array.from({ length: 10_000 }, (_, i) => planUser(s, r, i, 0));
+    const splitters = users.filter((u) => u.type === "splitter");
+    const total = Object.values(s.mix).reduce((x, y) => x + y, 0);
+    assert.approximately(splitters.length / users.length, 2 / total, 0.006);
+    assert.equal(s.types.splitter.wallets, 10);
+    assert.deepEqual(s.types.splitter.attempts, s.types.heavy.attempts, "the same activity as a heavy user");
+    splitters.forEach((u) => {
+      assert.equal(u.group, u.id, "its first wallet names the group");
+      assert.equal(u.groupIndex, 0);
+      assert.isNull(u.quitDay, "a splitter stays");
+      assert.isFalse(u.sellShare > 0 || u.coversCosts || u.pairs || u.sellsOut || u.buyEveryDays > 0, "and only mines and holds");
+      assert.isFalse(isExtraWallet(u), "its first wallet is the person the arrival curve counts");
+    });
+    users.filter((u) => u.type !== "splitter").forEach((u) => assert.isNull(u.group));
+    // One person, ten wallets.
+    const lead = splitters[0];
+    const wallets = [lead, ...Array.from({ length: 9 }, (_, k) => planFollower(lead, 20_000 + k, k + 1))];
+    wallets.slice(1).forEach((w, k) => {
+      assert.equal(w.type, "splitter");
+      assert.equal(w.group, lead.id);
+      assert.equal(w.groupIndex, k + 1);
+      assert.equal(w.arrivalDay, lead.arrivalDay);
+      assert.isTrue(isExtraWallet(w), "not counted as another arrival");
+    });
+    const gotOdd = new Set<number>();
+    const totals: number[] = [];
+    for (let w = 0; w < 400; w++) {
+      const each = wallets.map((x) => attemptsInWindow(s, r, x, w, Math.floor(w / 8)));
+      const sum = each.reduce((x, y) => x + y, 0);
+      totals.push(sum);
+      assert.isAtLeast(sum, 10, `window ${w}`);
+      assert.isAtMost(sum, 30, `window ${w}`);
+      assert.isAtMost(Math.max(...each) - Math.min(...each), 1, `window ${w}: spread evenly`);
+      each.forEach((n, k) => { if (n > Math.min(...each)) gotOdd.add(k); });
+    }
+    assert.equal(gotOdd.size, 10, "the odd transactions move round the wallets");
+    assert.approximately(totals.reduce((x, y) => x + y, 0) / totals.length, 20, 1.5, "20 a window on average, like a heavy user");
+    assert.isAbove(new Set(totals).size, 12, "a different total from window to window");
+    // The arithmetic of a split: 23 over 10 wallets is 2 each and 3 wallets with one more.
+    const split = Array.from({ length: 10 }, (_, k) => splitAttempts(23, 10, k, 0));
+    assert.deepEqual(split, [3, 3, 3, 2, 2, 2, 2, 2, 2, 2]);
+    assert.deepEqual(Array.from({ length: 10 }, (_, k) => splitAttempts(23, 10, k, 4)), [2, 2, 2, 2, 2, 2, 3, 3, 3, 2], "four windows on, other wallets");
+    assert.deepEqual(Array.from({ length: 4 }, (_, k) => splitAttempts(3, 4, k, 0)), [1, 1, 1, 0], "fewer transactions than wallets");
+    // The stress runs have no splitters; the quick check has a small one (4 wallets).
+    for (const name of ["stress", "stress-quick"]) assert.equal(loadScenario(name).mix.splitter, 0, name);
+    assert.equal(loadScenario("quick").types.splitter.wallets, 4);
+  });
+
+  it("the daily rhythm (12W): quiet windows at half, busy ones at one and a half, for casual, regular, accelerator and voter users - the day's total unchanged", () => {
+    assert.deepEqual(s.rhythm, { byWindow: [0.5, 0.5, 1, 1, 1, 1.5, 1.5, 1], types: ["casual", "regular", "accelerator", "voter"] });
+    assert.approximately(s.rhythm!.byWindow.reduce((x, y) => x + y, 0) / 8, 1, 1e-12, "averages 1 over the day");
+    assert.equal(rhythmTimes(s, 0), 0.5);
+    assert.equal(rhythmTimes(s, 13), 1.5, "window 13 is the day's sixth");
+    assert.equal(rhythmTimes(s, 16), 0.5, "the next day starts quiet again");
+    const flat = { ...s, rhythm: undefined };
+    assert.equal(rhythmTimes(flat, 5), 1);
+    const r = new Rng(71);
+    const all = Array.from({ length: 3000 }, (_, i) => planUser(s, r, i, 0)).filter((u) => u.quitDay === null);
+    const perWindow = (sc: typeof s, type: string) => {
+      const users = all.filter((u) => u.type === type).slice(0, 150);
+      const sums = Array(8).fill(0);
+      for (const u of users) for (let w = 0; w < 240; w++) sums[w % 8] += attemptsInWindow(sc, r, u, w, Math.floor(w / 8));
+      return sums;
+    };
+    for (const type of ["casual", "regular", "accelerator", "voter"]) {
+      const [withIt, without] = [perWindow(s, type), perWindow(flat, type)];
+      const normal = (withIt[2] + withIt[3] + withIt[4] + withIt[7]) / 4;
+      assert.approximately((withIt[0] + withIt[1]) / 2 / normal, 0.5, 0.06, `${type}: quiet windows`);
+      assert.approximately((withIt[5] + withIt[6]) / 2 / normal, 1.5, 0.12, `${type}: busy windows`);
+      const [a, b] = [withIt.reduce((x, y) => x + y, 0), without.reduce((x, y) => x + y, 0)];
+      assert.approximately(a / b, 1, 0.03, `${type}: the same over the day`);
+    }
+    // Heavy and "hoping to lose" users, and splitters, keep their own pace.
+    for (const type of ["heavy", "hopingToLose", "splitter"]) assert.deepEqual(perWindow(s, type), perWindow(flat, type), type);
   });
 
   it("users who drift away stop acting, and nobody acts before arriving", () => {

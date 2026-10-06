@@ -17,6 +17,9 @@
 //     who also buy do, and only they; small providers pair TAO with SOL once and some take
 //     it out; a leaving user sells out; and the summary of TAO mined against TAO sold adds
 //     up to the rewards and trades recorded;
+//   - piece 3 (12T-12V): a splitter - one person on several wallets - blesses them all,
+//     spreads its transactions evenly over them, never trades, and is set beside the heavy
+//     users in the summary;
 //   - 12A: newcomers come in only while the line of users waiting to bless is short
 //     enough (the "quick" scenario: a quarter of a window's slots), and all arrive.
 // Writes $TAO_HOME/e2e-sim-report.json. Exit 0 = pass.
@@ -35,7 +38,7 @@ import { daemonLogProblems, floatBooks, keeperSends, launchIndexer, launchKeeper
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
 
-const SEED = 2033; // with this seed the first 30 users include every type in the mix (the arbitrageur comes on top)
+const SEED = 2173; // with this seed the first 30 arrivals include every type in the mix - a splitter among them - and every habit (the arbitrageur comes on top)
 const WINDOWS = 8;
 const TIMEOUT_MS = 25 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -134,7 +137,7 @@ async function main() {
 
     // Every type arrived and acted.
     const types = Object.keys(st.byType);
-    if (types.length !== 10) failures.push(`only ${types.length} user types arrived: ${types.join(", ")}`);
+    if (types.length !== 11) failures.push(`only ${types.length} user types arrived: ${types.join(", ")}`);
     const c = st.counts;
     for (const [k, min] of [["blessings", 20], ["attemptsOk", 100], ["accelerations", 1], ["swaps", 3], ["liquidity", 1], ["proposals", 1], ["votes", 1]] as const) {
       if (c[k] < min) failures.push(`only ${c[k]} ${k} (expected at least ${min})`);
@@ -193,13 +196,17 @@ async function main() {
 
     // The market (piece 2, 12G-12S):
     // - "cover my costs" sellers sold, and never beyond what they had spent (the gift,
-    //   accelerations and fees) - to within a fee's rounding;
+    //   accelerations and fees) by more than the price moving in their favour allows;
     const coverers = miners.filter((u) => u.covers_costs);
     const covering = q("SELECT COUNT(*) n FROM sim_actions WHERE ok = 1 AND detail LIKE '%(covering its costs)%'")[0].n;
     if (!coverers.length) failures.push("no miner covers its costs (expected some)");
     if (covering < 1) failures.push("no cover-my-costs seller sold");
     for (const u of coverers) {
-      if (BigInt(u.recovered) > BigInt(u.spent) + BigInt(100_000)) failures.push(`user ${u.id} covers its costs: it spent ${u.spent} lamports and sold for ${u.recovered}`);
+      // (A sale is sized at the price when it's planned; in these tiny pools the price can move a
+      // good deal in the seller's favour before it lands, so "no more than it spent" is held to
+      // within half again. Selling everything it set aside, the fault this guards against, ran
+      // to 3-4 times what it had spent when tried.)
+      if (BigInt(u.recovered) > (BigInt(u.spent) * BigInt(3)) / BigInt(2)) failures.push(`user ${u.id} covers its costs: it spent ${u.spent} lamports and sold for ${u.recovered}`);
       if (BigInt(u.spent) < BigInt(100_000_000) && sold.has(u.id) && !u.sells_out) failures.push(`user ${u.id} sold to cover costs before it had blessed`);
     }
     // - miners who also buy bought, and no other miner did;
@@ -262,12 +269,48 @@ async function main() {
     const lineLimit = Math.floor(Number(w0.blessingSlots) * scenario.arrivals.waitingWindows);
     const blessedBy = q("SELECT blessed_window w, COUNT(*) n FROM users WHERE blessed_window IS NOT NULL GROUP BY blessed_window ORDER BY blessed_window");
     const most = Math.max(0, ...blessedBy.map((r) => r.n));
-    if (most > lineLimit) failures.push(`a window saw ${most} simulated users bless; the line of newcomers holds ${lineLimit}`);
+    // (A splitter comes in whole: its last wallets can stand past the end of the line.)
+    const lineMost = lineLimit + scenario.types.splitter.wallets - 1;
+    if (most > lineMost) failures.push(`a window saw ${most} simulated users bless; the line of newcomers holds ${lineLimit} (${lineMost} with a splitter's wallets)`);
     if (blessedBy.length < 2) failures.push(`every blessing came in ${blessedBy.length} window(s): the line never held anyone back (expected ${scenario.arrivals.startUsers} users through a line of ${lineLimit})`);
-    const arrived = q("SELECT COUNT(*) n FROM users WHERE type != 'arbitrageur'")[0].n;
+    const arrived = q("SELECT COUNT(*) n FROM users WHERE type != 'arbitrageur' AND (grp IS NULL OR grp = id)")[0].n; // people: a splitter is one
     if (arrived < scenario.arrivals.startUsers) failures.push(`only ${arrived} of the ${scenario.arrivals.startUsers} day-one users arrived`);
     if (st.arrivals?.held !== false) failures.push(`new users are on hold (or the summary doesn't say): ${JSON.stringify(st.arrivals)}`);
     log(`arrivals: ${arrived} users came in through a line of at most ${lineLimit}; blessings by window: ${blessedBy.map((r) => `${r.w}: ${r.n}`).join(", ")}; summary ${JSON.stringify(st.arrivals)}`);
+
+    // 12T-12V: the splitter is one person on several wallets, all blessed; each window its
+    // transactions are spread evenly over them; it never trades; and the summary sets it
+    // beside the heavy users.
+    const sw = q("SELECT id, grp, grp_index, blessed_window FROM users WHERE type = 'splitter' ORDER BY id");
+    const nWallets = scenario.types.splitter.wallets;
+    if (sw.length !== nWallets || new Set(sw.map((u) => u.grp)).size !== 1 || sw[0]?.grp !== sw[0]?.id) failures.push(`the splitter: ${sw.length} wallet(s) in ${new Set(sw.map((u) => u.grp)).size} group(s) (expected one person with ${nWallets})`);
+    else {
+      if (sw.some((u) => u.blessed_window === null)) failures.push("a splitter's wallet never blessed");
+      if (st.arrivals?.arrived !== arrived) failures.push(`the summary counts ${st.arrivals?.arrived} arrivals; ${arrived} people arrived (a splitter is one)`);
+      const ids = sw.map((u) => u.id);
+      const from = Math.max(...sw.map((u) => u.blessed_window ?? 0)) + 1;
+      let fullWindows = 0;
+      for (let i = from; i < WINDOWS; i++) {
+        const sent = ids.map((id) => q("SELECT sent FROM attempts WHERE user = ? AND window = ?", id, i)[0]?.sent ?? 0);
+        const sum = sent.reduce((x: number, y: number) => x + y, 0);
+        const [lo, hi] = scenario.types.splitter.attempts;
+        if (sum > hi) failures.push(`window ${i}: the splitter's wallets sent ${sum} transactions (at most ${hi})`);
+        // (A transaction too late for its window is skipped, so a wallet can be one short.)
+        if (Math.max(...sent) - Math.min(...sent) > 2) failures.push(`window ${i}: the splitter's transactions weren't spread evenly: ${sent.join(", ")}`);
+        if (sum >= lo) fullWindows++;
+      }
+      if (fullWindows < 2) failures.push(`the splitter made its full number of transactions in only ${fullWindows} window(s)`);
+      if (trades.some((t) => ids.includes(t.user))) failures.push("the splitter traded (it only mines and holds)");
+      const sp = st.mined?.splitting;
+      if (!sp || sp.splitter.people !== 1 || sp.splitter.wallets !== nWallets || !(sp.splitter.transactions > 0) || !(sp.splitter.mined > 0) || !(sp.splitter.spentSol >= 0.1 * nWallets)) failures.push(`the summary's splitter: ${JSON.stringify(sp?.splitter)}`);
+      else if (!(sp.heavy.people >= 2) || sp.heavy.wallets !== sp.heavy.people || !(sp.heavy.mined > 0)) failures.push(`the summary's heavy users: ${JSON.stringify(sp.heavy)}`);
+      else {
+        const minedBy = q(`SELECT COALESCE(SUM(CAST(tao AS REAL)), 0) n FROM income WHERE user IN (${ids.join(",")})`)[0].n / 1e9;
+        if (!near(sp.splitter.mined, minedBy)) failures.push(`the summary gives the splitter ${sp.splitter.mined} TAO; its wallets' rewards add up to ${minedBy}`);
+        const line = (b: any) => `${b.people} person(s) on ${b.wallets} wallet(s): ${b.transactions} transactions, ${Math.round(b.mined)} TAO, ${b.spentSol.toFixed(3)} SOL spent = ${b.minedPerTransaction.toFixed(1)} TAO a transaction, ${Math.round(b.minedPerSolSpent)} TAO per SOL spent`;
+        log(`splitting - heavy: ${line(sp.heavy)}; splitter: ${line(sp.splitter)}`);
+      }
+    }
 
     // 12L: the outside wallet was mined like anyone - and none of it set off a check.
     if (out.blessedSlot === null || !out.accelerated) failures.push("the outside wallet didn't get to bless and accelerate");

@@ -406,6 +406,21 @@ async function main() {
         say("   \"sold\" includes what leaving users sold on their way out; \"into liquidity\" is the small providers' pairings (a whale's deposit isn't in it);\n   \"holding now\" leaves out what sits in liquidity.)");
         sub("the same by user type");
         table(rows(mined.byType, "type"));
+        // 12V: does splitting pay?
+        const sp = mined.splitting;
+        if (sp && (sp.heavy.people > 0 || sp.splitter.people > 0)) {
+          sub("does splitting pay? one busy wallet (heavy) beside one person spreading the same activity over several (splitter)");
+          const num = (x: number | null, digits = 0) => (x === null ? "-" : x.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }));
+          table([["heavy", sp.heavy], ["splitter", sp.splitter]].map(([k, b]: any) => ({
+            who: k, people: b.people, wallets: b.wallets, "blessed": b.blessedWallets, "transactions that counted": b.transactions, "mined TAO": tao(b.mined),
+            "SOL spent": num(b.spentSol, 3), "TAO per transaction": num(b.minedPerTransaction, 1), "TAO per SOL spent": num(b.minedPerSolSpent), "TAO per person": num(b.minedPerPerson),
+          })));
+          const [h, x] = [sp.heavy.minedPerTransaction, sp.splitter.minedPerTransaction];
+          if (h && x) say(`  READING: a splitter's transaction has earned ${(x / h).toFixed(2)} times a heavy user's` +
+            (sp.heavy.minedPerSolSpent && sp.splitter.minedPerSolSpent ? `; per SOL spent, ${(sp.splitter.minedPerSolSpent / sp.heavy.minedPerSolSpent).toFixed(2)} times.` : "."));
+          say("  (SOL spent = blessing gifts, accelerations and fees - a splitter pays one gift per wallet, so its \"per SOL\" figure improves the longer it runs.");
+          say("   Users arrive at different times and rewards depend on how crowded each window was, so read it over a long stretch, not a day.)");
+        }
       }
     } catch { say("  (no summary of TAO mined against sold: the simulator's status file isn't there or is from before this was added)"); }
   });

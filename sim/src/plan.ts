@@ -26,6 +26,10 @@ export interface PlannedUser {
   withdrawAfterWindows: number | null;
   /** 12S: sells what it holds over its last day before drifting away. */
   sellsOut: boolean;
+  /** 12T: a splitter's wallets share a group (the id of its first wallet) and are numbered
+   *  0, 1, 2... within it. Null and 0 for everyone else: one person, one wallet. */
+  group: number | null;
+  groupIndex: number;
 }
 
 /** The types whose rewards follow a selling habit (SSSSSSSS). "Hoping to lose" users
@@ -170,7 +174,8 @@ export function planUser(s: Scenario, seed: Rng, id: number, arrivalDay: number,
     ? r.fork("sell").weighted({ hold: s.selling.hold, half: s.selling.half, all: s.selling.all, cover: s.selling.cover ?? 0 })
     : "hold";
   const hb = s.types[type].holderBuys;
-  const quitDay = quits ? arrivalDay + 1 + Math.floor(r.next() * s.churn.withinDays) : null;
+  // (12U: a splitter stays, and holds everything, so its comparison with a heavy user is clean.)
+  const quitDay = quits && type !== "splitter" ? arrivalDay + 1 + Math.floor(r.next() * s.churn.withinDays) : null;
   const between = (g: Rng, [lo, hi]: [number, number]) => lo + g.next() * (hi - lo);
   // 12O: a share of the miners also buy; 12Q: a type with `buyEveryDays` (holders) keeps buying.
   const rb = r.fork("buys");
@@ -194,7 +199,27 @@ export function planUser(s: Scenario, seed: Rng, id: number, arrivalDay: number,
     quitDay,
     // Spread evenly over the counts (by id), so every group in the BBBBB study fills up.
     fixedCount: type === "hopingToLose" ? counts[id % counts.length] : null,
+    group: type === "splitter" ? id : null,
+    groupIndex: 0,
   };
+}
+
+/** 12T: a splitter's further wallets (`index` 1, 2, ...): the same person as `lead`, so
+ *  the same arrival, no habits of their own, and they stay as long as it does. */
+export function planFollower(lead: PlannedUser, id: number, index: number): PlannedUser {
+  return { ...lead, id, group: lead.group ?? lead.id, groupIndex: index, fixedCount: null, holderBuys: 0 };
+}
+
+/** One person can be several wallets (a splitter): the wallets beyond its first. */
+export const isExtraWallet = (u: { id: number; group: number | null }) => u.group !== null && u.group !== u.id;
+
+/** 12T: a splitter's transactions in a window, wallet by wallet: the person decides on a
+ *  number as a heavy user would, and spreads it as evenly as it goes over its wallets -
+ *  which wallets get the odd ones moves round from window to window. */
+export function splitAttempts(total: number, wallets: number, index: number, window: number): number {
+  const w = Math.max(1, wallets);
+  const pos = (((index + window) % w) + w) % w;
+  return Math.floor(total / w) + (pos < total % w ? 1 : 0);
 }
 
 /** A user's selling habit, by name (12M: the readout groups by it). */
@@ -306,14 +331,24 @@ export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window:
   const t: TypeSettings = s.types[u.type];
   if (!t.blesses) return 0;
   if (u.quitDay !== null && day >= u.quitDay) return 0;
+  const [lo, hi] = t.attempts ?? [1, 1];
+  // 12T: a splitter's wallets share one decision a window (from the group, not the wallet).
+  if (u.group !== null) return splitAttempts(seed.fork(`g${u.group}-w${window}`).int(lo, hi), t.wallets ?? 1, u.groupIndex, window);
   const r = seed.fork(`u${u.id}-w${window}`);
   if (t.dayOffChance && seed.fork(`u${u.id}-d${day}`).chance(t.dayOffChance)) return 0;
   if (u.fixedCount !== null) return u.fixedCount;
   if (!r.chance(t.activeShare ?? 1)) return 0;
-  const [lo, hi] = t.attempts ?? [1, 1];
-  const n = r.int(lo, hi);
+  let n = r.int(lo, hi);
+  // 12W: the daily rhythm - busy windows and quiet ones, the day's total unchanged on average.
+  if (s.rhythm && s.rhythm.types.includes(u.type)) {
+    const x = n * rhythmTimes(s, window);
+    n = Math.floor(x) + (seed.fork(`rh${u.id}-w${window}`).chance(x - Math.floor(x)) ? 1 : 0);
+  }
   return load === 1 ? n : Math.max(lo, Math.round(n * load));
 }
+
+/** 12W: how many times its usual activity a rhythm type has in `window` (1 without a rhythm). */
+export const rhythmTimes = (s: Scenario, window: number) => s.rhythm?.byWindow[((window % WINDOWS_PER_DAY) + WINDOWS_PER_DAY) % WINDOWS_PER_DAY] ?? 1;
 
 /** Whether a user is still around on `day`. */
 export const present = (u: PlannedUser, day: number) => day >= u.arrivalDay && (u.quitDay === null || day < u.quitDay);

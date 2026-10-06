@@ -51,6 +51,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | whale | blesses, adds liquidity once, makes occasional large swaps (5–15% of the pool) |
 | voter | like regular; votes on every proposal; now and then proposes a small AMM fee change |
 | holder | never blesses; buys a little TAO once or twice on arriving, then again every 2–5 days, double the size after a 15% dip (12Q) |
+| splitter | 12T: one person running 10 blessed wallets, spreading a heavy user's 10–30 transactions a window evenly over them; holds everything and stays |
 | arbitrageur | not part of the mix: one from day one, a second once 100 users have arrived; trades the two pools against each other |
 
 ## Arrivals (12A–12C)
@@ -72,6 +73,20 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
   the curve owes; `status.json` has the same under `arrivals`, and the readout prints it.
 - A scenario can still set a `cap` (the quick check does). Stress runs keep their own
   rule: a set number of users per window, straight in.
+
+## The splitter and the daily rhythm (12T–12W)
+
+- **The splitter** tests whether spreading activity over many wallets pays (rewards by
+  participation go by transactions^0.7, so ten wallets with 2 each weigh more than one
+  with 20 - at a cost of 0.1 SOL a wallet). 2% of arrivals. Each is one arrival on the
+  curve and 10 wallets; it takes 10 blessing slots. `status.json` has `mined.splitting`:
+  heavy users beside splitters - people, wallets, transactions that counted, TAO mined,
+  SOL spent, TAO per transaction, per SOL spent and per person - and the readout prints
+  it as "does splitting pay?".
+- **The rhythm** (`rhythm.byWindow`): casual, regular, accelerator and voter users make
+  half their usual transactions in a day's first two windows and half as many again in
+  its sixth and seventh; a day's total is unchanged on average. Heavy and "hoping to
+  lose" users and splitters keep their own pace.
 
 ## Realistic users (piece 3)
 

@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur"] as const;
+export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur", "splitter"] as const;
 export type UserType = (typeof USER_TYPES)[number];
 
 export interface TypeSettings {
@@ -44,6 +44,9 @@ export interface TypeSettings {
    *  two swap fees) it needs before trading. */
   checksPerWindow?: number;
   minGap?: number;
+  /** 12T: a "splitter" is one person running this many blessed wallets, spreading its
+   *  `attempts` a window across them as evenly as they go. (Each wallet is funded `fundSol`.) */
+  wallets?: number;
   /** SOL given on arrival (and topped up when low). */
   fundSol: number;
   /** Stand-in USDC given on arrival (and topped up when low): lets the type trade TAO/USDC. */
@@ -117,6 +120,10 @@ export interface Scenario {
   minerBuys?: MinerBuysSettings;
   /** Left out: no miner provides liquidity. */
   minerPairs?: MinerPairsSettings;
+  /** 12W: a daily rhythm. A user of one of `types` makes `byWindow[k]` times its usual
+   *  transactions in the k-th window of a day (8 numbers; they should average 1, so a
+   *  day's total stays the same). Left out: every window alike. */
+  rhythm?: { byWindow: number[]; types: UserType[] };
   /** 12E/12S: this share of the users who drift away sell what they hold over their last
    *  day ("hoping to lose" users never do: their transactions per window are fixed). Left out: none. */
   leaving?: { sellOutShare: number };
@@ -136,6 +143,8 @@ export function loadScenario(name: string): Scenario {
     if (!(t in s.mix) || !(t in s.types)) throw new Error(`scenario "${name}" is missing user type "${t}"`);
   }
   if (s.mix.arbitrageur !== 0) throw new Error(`scenario "${name}": arbitrageurs arrive by the "arbitrage" setting, not the mix (set mix.arbitrageur to 0)`);
+  if (s.rhythm && s.rhythm.byWindow.length !== 8) throw new Error(`scenario "${name}": rhythm.byWindow needs 8 numbers, one per window of a day`);
+  if (s.mix.splitter > 0 && !((s.types.splitter.wallets ?? 0) >= 2)) throw new Error(`scenario "${name}": a splitter needs "wallets" (2 or more)`);
   if (s.arrivals.cap !== undefined && s.arrivals.cap < s.arrivals.startUsers) throw new Error(`scenario "${name}": cap below startUsers`);
   return s;
 }
