@@ -9,18 +9,24 @@
 //     participants; and the confirmed facts are exactly the users' transactions in it
 //     (only simulated users bless on this chain) - nothing missed, nothing extra;
 //   - the simulator's own user-level checks found nothing, no keeper's watcher raised
-//     an alarm, and the protocol isn't paused.
+//     an alarm, and the protocol isn't paused;
+//   - 12L: a wallet the simulator doesn't run blesses, accelerates and keeps transacting
+//     through the run (as the dev's practice wallets do on the tower). The protocol mines
+//     it like anyone, and the simulator's checks 4 and 5 leave it out: no failed check;
+//   - 12A: newcomers come in only while the line of users waiting to bless is short
+//     enough (the "quick" scenario: a quarter of a window's slots), and all arrive.
 // Writes $TAO_HOME/e2e-sim-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-sim.sh
 
 import * as anchor from "@coral-xyz/anchor";
+import { Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
-import { NATIVE_MINT, chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
+import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { daemonLogProblems, floatBooks, keeperSends, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
@@ -57,10 +63,55 @@ async function main() {
     { env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, stdio: ["ignore", simLog, simLog] }
   );
   log(`simulator started (scenario "quick", seed ${SEED}); waiting for ${WINDOWS} settled windows`);
+
+  // 12L: a wallet the simulator doesn't run. It blesses in the first window it sees open,
+  // accelerates once, and sends a small transfer about every ten seconds while a window is open
+  // (clear of the window's last 25 seconds, so a late one can't be a missed fact).
+  const outsider = Keypair.generate();
+  const out = { funded: false, blessedSlot: null as number | null, accelerated: false, txs: [] as number[], lastAt: 0 };
+  const landedSlot = async (sig: string) => (await conn.getSignatureStatuses([sig])).value[0]?.slot ?? -1;
+  const outsiderStep = async () => {
+    try {
+      const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+      if (!cfg.windowOpen) return;
+      const i = cfg.nextWindowIndex.toNumber() - 1;
+      const w: any = await p.mining.account.miningWindow.fetch(a.window(i));
+      if ((await chainClock(conn)).now > w.closesAt.toNumber() - 25) return;
+      if (!out.funded) {
+        await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: outsider.publicKey, lamports: 2 * LAMPORTS_PER_SOL })), [payer], { commitment: "confirmed" });
+        out.funded = true;
+      }
+      const send = async (ix: any) => landedSlot(await sendAndConfirmTransaction(conn, new Transaction().add(ix), [outsider], { commitment: "confirmed" }));
+      if (out.blessedSlot === null) {
+        out.blessedSlot = await send(await p.mining.methods.blessWallet().accounts({
+          wallet: outsider.publicKey, config: a.config, window: a.window(i), blessingRecord: a.blessing(outsider.publicKey),
+          pendingSol: a.pendingSol, taoMint: a.taoMint, walletTao: a.taoAccountOf(outsider.publicKey),
+          tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID, systemProgram: SystemProgram.programId,
+        }).instruction());
+        log(`a wallet the simulator doesn't run (${outsider.publicKey.toBase58()}) blessed in window ${i}`);
+        return;
+      }
+      if (!out.accelerated) {
+        out.txs.push(await send(await p.mining.methods.accelerate().accounts({
+          wallet: outsider.publicKey, config: a.config, blessingRecord: a.blessing(outsider.publicKey), pendingSol: a.pendingSol, systemProgram: SystemProgram.programId,
+        }).instruction()));
+        out.accelerated = true;
+        return;
+      }
+      // One every ten seconds or so: enough to be mined in every window without adding much load.
+      if (Date.now() - out.lastAt < 10_000) return;
+      out.lastAt = Date.now();
+      out.txs.push(await send(SystemProgram.transfer({ fromPubkey: outsider.publicKey, toPubkey: payer.publicKey, lamports: 1000 })));
+    } catch (e: any) {
+      log(`the outside wallet's step failed (it tries again): ${e?.message ?? e}`);
+    }
+  };
+
   try {
     for (;;) {
       const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
       if (Number(cfg.windowsSettled) >= WINDOWS) break;
+      await outsiderStep();
       if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out");
       if (sim.exitCode !== null) throw new Error(`the simulator exited (code ${sim.exitCode}) - see ${path.join(homeDir(), "sim.log")}`);
       await sleep(5000);
@@ -148,6 +199,26 @@ async function main() {
     else if (!(mk.gapMedian <= GAP_LIMIT)) failures.push(`the pools' prices were typically ${(mk.gapMedian * 100).toFixed(1)}% apart over the run (limit ${GAP_LIMIT * 100}%)`);
     log(`market: ${arbs.length} arbitrage round trip(s) took $${(mk?.arbitrage?.profitUsd ?? 0).toFixed(2)} from the pools; prices typically ${((mk?.gapMedian ?? 0) * 100).toFixed(1)}% apart over the run, ${((mk?.gapRecent ?? 0) * 100).toFixed(1)}% at the end, ${((mk?.gapNow ?? 0) * 100).toFixed(1)}% now`);
 
+    // 12A: newcomers came in only while the line of users waiting to bless was short
+    // enough, so no window saw more simulated users bless than the line holds; and
+    // everyone the curve owed did arrive.
+    const scenario = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "sim", "scenarios", "quick.json"), "utf8"));
+    const w0: any = await p.mining.account.miningWindow.fetch(a.window(0));
+    const lineLimit = Math.floor(Number(w0.blessingSlots) * scenario.arrivals.waitingWindows);
+    const blessedBy = q("SELECT blessed_window w, COUNT(*) n FROM users WHERE blessed_window IS NOT NULL GROUP BY blessed_window ORDER BY blessed_window");
+    const most = Math.max(0, ...blessedBy.map((r) => r.n));
+    if (most > lineLimit) failures.push(`a window saw ${most} simulated users bless; the line of newcomers holds ${lineLimit}`);
+    if (blessedBy.length < 2) failures.push(`every blessing came in ${blessedBy.length} window(s): the line never held anyone back (expected ${scenario.arrivals.startUsers} users through a line of ${lineLimit})`);
+    const arrived = q("SELECT COUNT(*) n FROM users WHERE type != 'arbitrageur'")[0].n;
+    if (arrived < scenario.arrivals.startUsers) failures.push(`only ${arrived} of the ${scenario.arrivals.startUsers} day-one users arrived`);
+    if (st.arrivals?.held !== false) failures.push(`new users are on hold (or the summary doesn't say): ${JSON.stringify(st.arrivals)}`);
+    log(`arrivals: ${arrived} users came in through a line of at most ${lineLimit}; blessings by window: ${blessedBy.map((r) => `${r.w}: ${r.n}`).join(", ")}; summary ${JSON.stringify(st.arrivals)}`);
+
+    // 12L: the outside wallet was mined like anyone - and none of it set off a check.
+    if (out.blessedSlot === null || !out.accelerated) failures.push("the outside wallet didn't get to bless and accelerate");
+    if (st.arrivals?.othersBlessed !== 1) failures.push(`the simulator counts ${st.arrivals?.othersBlessed} blessed wallet(s) it doesn't run (expected 1)`);
+    let outsideFacts = 0;
+
     // Window by window: the users paid are exactly the participants; facts cover the attempts.
     const rows: any[] = [];
     for (let i = 0; i < WINDOWS; i++) {
@@ -155,12 +226,23 @@ async function main() {
       const paid = q("SELECT COUNT(DISTINCT user) n FROM income WHERE window = ?", i)[0].n;
       // By the protocol's own rule, counted from each transaction's landing slot.
       const counted = q("SELECT COALESCE(SUM(counted), 0) n, COUNT(*) users FROM window_tx WHERE window = ?", i)[0];
-      rows.push({ window: i, participants: w.participants, activeUsers: counted.users, paidUsers: paid, facts: w.factsConfirmed, usersTxs: counted.n, hashWinners: w.hashWinners });
-      if (paid !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, the simulator saw ${paid} users paid`);
-      if (counted.users !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, ${counted.users} users transacted in it`);
-      // Only simulated users bless on this chain, so every fact is one of theirs - and every one of theirs a fact.
-      if (w.factsConfirmed !== counted.n) failures.push(`window ${i}: ${counted.n} user transactions landed in it, ${w.factsConfirmed} facts confirmed`);
+      // The outside wallet's transactions in it, by the same rule: after its blessing, strictly inside the window.
+      const [lo, hi] = [w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber()];
+      const outside = out.blessedSlot === null ? 0 : out.txs.filter((slot) => slot > out.blessedSlot! && slot > lo && slot < hi).length;
+      const outsideUser = outside > 0 ? 1 : 0;
+      outsideFacts += outside;
+      rows.push({ window: i, participants: w.participants, activeUsers: counted.users, paidUsers: paid, facts: w.factsConfirmed, usersTxs: counted.n, outsideTxs: outside, hashWinners: w.hashWinners });
+      if (paid + outsideUser !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, the simulator saw ${paid} users paid (and the outside wallet ${outsideUser ? "took part" : "didn't"})`);
+      if (counted.users + outsideUser !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, ${counted.users} users transacted in it (and the outside wallet ${outsideUser ? "did" : "didn't"})`);
+      // Every fact is a simulated user's transaction or the outside wallet's - and every one of those a fact.
+      if (w.factsConfirmed !== counted.n + outside) failures.push(`window ${i}: ${counted.n} user transactions and ${outside} of the outside wallet's landed in it, ${w.factsConfirmed} facts confirmed`);
+      // The simulator left exactly the outside wallet's facts out of its own count.
+      const stat = q("SELECT COALESCE(outside, 0) outside FROM window_stats WHERE window = ?", i)[0];
+      if (!stat) failures.push(`window ${i}: the simulator never checked it`);
+      else if (stat.outside !== outside) failures.push(`window ${i}: the simulator left out ${stat.outside} fact(s) as an outside wallet's; that wallet made ${outside}`);
     }
+    if (outsideFacts < 5) failures.push(`the outside wallet had only ${outsideFacts} transaction(s) mined in the ${WINDOWS} windows (expected several)`);
+    else log(`the outside wallet: blessed, accelerated, ${outsideFacts} of its transactions mined in windows 0-${WINDOWS - 1}; the simulator's checks left them out and found nothing wrong`);
     console.table(rows);
     if (!rows.some((r) => r.participants > 0)) failures.push("no window had participants");
 

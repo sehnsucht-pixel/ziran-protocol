@@ -10,7 +10,8 @@
       0.2,
       0.5
     ],
-    "cap": 40
+    "cap": 40,
+    "waitingWindows": 0.25
   },
   "churn": {
     "share": 0.2,

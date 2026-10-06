@@ -24,7 +24,8 @@ and bless as soon as it opens.
 
 - **grassroots** — the default: about 5 users on day one, growing roughly 2.3% a day
   (about doubling each month), with occasional "word got out" jumps and about 20%
-  drifting away within a month; capped at 300.
+  drifting away within a month. **No limit on users (12A): the blessing slots are the
+  limit** — see "Arrivals" below.
 - **stress** — the stress test (5f-ii-b): 90 new users every window up to 720, filling
   every blessing slot, each window's transactions per user 1.25x the previous window's, until
   more than 1% of transactions go unconfirmed in 2 windows in a row (the ceiling) or 18
@@ -51,6 +52,26 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | voter | like regular; votes on every proposal; now and then proposes a small AMM fee change |
 | holder | never blesses; buys a little TAO once or twice soon after arriving, then holds |
 | arbitrageur | not part of the mix: one from day one, a second once 100 users have arrived; trades the two pools against each other |
+
+## Arrivals (12A–12C)
+
+- **By the window.** A day's ordinary newcomers are spread over its 8 windows. A "word
+  got out" jump's newcomers land together, inside one or two windows (`spikeWindows`) -
+  so a jump bigger than a window's blessing slots fills them, and the rest are turned
+  away ("no blessing slots left") and try again next window.
+- **The line.** Newcomers who mean to bless and haven't yet are waiting. New users come
+  in only while that line is shorter than `waitingWindows` windows' worth of slots (2 in
+  grassroots: 162 in chapter 1, 2 in chapter 81). The rest are still owed by the curve
+  and come as soon as the line moves. So once the curve outgrows the slots, every
+  window's slots fill and arrivals run at the slots' pace - up to the protocol's 215,859.
+- **The safety** (`hold`). If more than 1% of the users' transactions go unconfirmed in
+  2 windows in a row, new users stop arriving and your phone gets an alert; they start
+  again after 8 windows in a row with nothing missed. That number of users is about
+  where the machine stops keeping up. The users already there carry on.
+- Each window's log line says how many are waiting to bless, the slots, and how many more
+  the curve owes; `status.json` has the same under `arrivals`, and the readout prints it.
+- A scenario can still set a `cap` (the quick check does). Stress runs keep their own
+  rule: a set number of users per window, straight in.
 
 ## Realistic users (piece 3)
 
@@ -101,8 +122,15 @@ machine's highest load and memory. `status.json` shows the latest row.
 1. a reward only goes to a user who made a successful transaction in that window;
 2. nobody is paid twice for one window;
 3. no window takes more blessings than it has slots;
-4. the protocol's blessing and acceleration totals equal what the users paid.
+4. the protocol's blessing and acceleration totals equal what the users paid, plus what
+   wallets the simulator doesn't run paid.
 5. every user transaction that counts by the protocol's rule became a confirmed fact. A miss records, per transaction, whether the indexer reported it, how many keeper votes it got, and whether the chain still has it (`missed_facts`).
+
+**Wallets the simulator doesn't run (12L).** Your own practice wallets bless, accelerate
+and get mined like anyone's. Checks 4 and 5 leave them out: their gifts and
+accelerations are counted from the chain's blessing records, and their facts from the
+indexer's list (each looked up on the chain). `window_stats.outside` is how many of a
+window's facts were theirs. A check fails only for what they don't explain.
 
 A failed check is logged, recorded, shown in the results view's alerts, and sent to
 your phone.

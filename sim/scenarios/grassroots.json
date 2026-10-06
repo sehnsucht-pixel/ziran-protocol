@@ -2,7 +2,7 @@
   "name": "grassroots",
   "label": "Grassroots: a slow, realistic start",
   "forecastNote": "One possible early life of the protocol under these assumptions - not a prediction.",
-  "arrivals": {"startUsers": 5, "dailyGrowth": 0.023, "spikeChance": 0.03, "spikeExtra": [0.2, 0.5], "cap": 300},
+  "arrivals": {"startUsers": 5, "dailyGrowth": 0.023, "spikeChance": 0.03, "spikeExtra": [0.2, 0.5], "spikeWindows": [1, 2], "waitingWindows": 2, "hold": {"missShare": 0.01, "windows": 2, "resumeAfter": 8}},
   "churn": {"share": 0.2, "withinDays": 30},
   "mix": {"casual": 30, "regular": 25, "heavy": 8, "hopingToLose": 10, "accelerator": 7, "trader": 7, "whale": 3, "voter": 5, "holder": 5, "arbitrageur": 0},
   "arbitrage": {"secondAtUsers": 100},

@@ -336,7 +336,7 @@ async function main() {
 
   // ------------------------------------------------------------------------------------------
   await section("4. THE SIMULATION", async () => {
-    try { const st = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")); say(`  scenario ${st.scenario ?? "?"}; ${st.users} users; day ${st.day ?? "?"}; counts ${JSON.stringify(st.counts)}`); say(`  users by type: ${JSON.stringify(st.byType)}`); } catch { say("  (no status file)"); }
+    try { const st = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")); say(`  scenario ${st.scenario ?? "?"}; ${st.users} users; day ${st.day ?? "?"}; counts ${JSON.stringify(st.counts)}`); say(`  users by type: ${JSON.stringify(st.byType)}`); if (st.arrivals) say(`  arrivals: the curve owes ${st.arrivals.owedByNow} by now, ${st.arrivals.arrived} have arrived, ${st.arrivals.waitingToBless} are waiting to bless (${st.arrivals.slotsPerWindow ?? "?"} slots a window)${st.arrivals.held ? "; NEW USERS ARE ON HOLD (transactions were going unconfirmed)" : ""}; blessed wallets the simulator doesn't run: ${st.arrivals.othersBlessed}`); } catch { say("  (no status file)"); }
     const stats = all(sim, "SELECT * FROM window_stats ORDER BY window");
     if (stats.length) {
       const sum = (k: string) => stats.reduce((x, s) => x + (s[k] ?? 0), 0);

@@ -71,7 +71,19 @@ export interface Scenario {
   name: string;
   label: string;
   forecastNote: string;
-  arrivals: { startUsers: number; dailyGrowth: number; spikeChance: number; spikeExtra: [number, number]; cap: number };
+  arrivals: {
+    startUsers: number; dailyGrowth: number; spikeChance: number; spikeExtra: [number, number];
+    /** The most users ever. Left out (12A, grassroots): no limit - the blessing slots are. */
+    cap?: number;
+    /** 12C: a "word got out" jump's newcomers land inside this many windows: [least, most]. Left out: 1 or 2. */
+    spikeWindows?: [number, number];
+    /** 12A: newcomers are let in while those waiting to bless number less than this many
+     *  windows' worth of blessing slots. Left out: everyone the curve owes comes at once. */
+    waitingWindows?: number;
+    /** 12A: hold arrivals when more than `missShare` of the users' transactions go
+     *  unconfirmed in `windows` windows in a row; let go after `resumeAfter` clean ones. */
+    hold?: { missShare: number; windows: number; resumeAfter: number };
+  };
   churn: { share: number; withinDays: number };
   mix: Record<UserType, number>;
   types: Record<UserType, TypeSettings>;
@@ -93,6 +105,6 @@ export function loadScenario(name: string): Scenario {
     if (!(t in s.mix) || !(t in s.types)) throw new Error(`scenario "${name}" is missing user type "${t}"`);
   }
   if (s.mix.arbitrageur !== 0) throw new Error(`scenario "${name}": arbitrageurs arrive by the "arbitrage" setting, not the mix (set mix.arbitrageur to 0)`);
-  if (s.arrivals.cap < s.arrivals.startUsers) throw new Error(`scenario "${name}": cap below startUsers`);
+  if (s.arrivals.cap !== undefined && s.arrivals.cap < s.arrivals.startUsers) throw new Error(`scenario "${name}": cap below startUsers`);
   return s;
 }

@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, attemptsInWindow, betterSale, buyChance, planArb, planUser, poolPriceUsd, present, priceGap, swapOutExact } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, factsVerdict, giftsUnexplained, holdArrivals, planArb, planUser, poolPriceUsd, present, priceGap, swapOutExact } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -21,7 +21,7 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.notEqual(run(42), run(43));
   });
 
-  it("grassroots arrivals: 5 on day one, roughly doubling each month, never past the cap", () => {
+  it("grassroots arrivals: 5 on day one, roughly doubling each month, and no limit on users (12A)", () => {
     // Without "word got out" days (no spikes) the curve is exact.
     const calm = { ...s, arrivals: { ...s.arrivals, spikeChance: 0 } };
     const a = new Arrivals(calm, new Rng(1));
@@ -29,17 +29,155 @@ describe("simulation plan (5f-ii-a)", () => {
     const month = a.targetBy(30);
     assert.isAtLeast(month, 9, "about double after 30 days");
     assert.isAtMost(month, 10);
-    assert.equal(a.targetBy(400), 300, "capped");
-    // With spikes: never below the calm curve, never over the cap, and never shrinking.
+    assert.isUndefined(s.arrivals.cap, "grassroots has no user limit");
+    assert.equal(a.targetBy(400), Math.floor(5 * Math.pow(1.023, 400)), "still on the curve at day 400 (the old limit was 300)");
+    assert.isAbove(a.targetBy(400), 40_000);
+    // With spikes: never below the calm curve, and never shrinking.
     const b = new Arrivals(s, new Rng(7));
     let last = 0;
     for (let d = 0; d <= 400; d++) {
       const t = b.targetBy(d);
       assert.isAtLeast(t, last);
-      assert.isAtMost(t, 300);
+      assert.isAtLeast(t, a.targetBy(d));
       last = t;
     }
     assert.isTrue(b.history.some((h) => h.spike), "some 'word got out' days in 400");
+    // A scenario that sets a limit still has one (the quick check: 40).
+    const q = loadScenario("quick");
+    const c = new Arrivals(q, new Rng(7));
+    for (let d = 0; d <= 60; d++) assert.isAtMost(c.targetBy(d), q.arrivals.cap!);
+    assert.equal(c.targetBy(60), 40);
+  });
+
+  it("arrivals by the window (12C): a day's ordinary newcomers are spread over its windows; a jump lands inside one or two", () => {
+    const a = new Arrivals(s, new Rng(7));
+    const days = 330;
+    let last = 0;
+    const firstWindowShare: number[] = [];
+    let jumps = 0;
+    for (let d = 0; d <= days; d++) {
+      const end = a.targetBy(d);
+      const byWindow = Array.from({ length: WINDOWS_PER_DAY }, (_, k) => a.targetByWindow(d * WINDOWS_PER_DAY + k));
+      byWindow.forEach((t) => {
+        assert.isAtLeast(t, last, `day ${d}: never shrinking`);
+        last = t;
+      });
+      assert.equal(byWindow[WINDOWS_PER_DAY - 1], end, `day ${d} ends on the day's total`);
+      if (d === 0) {
+        assert.deepEqual(byWindow, Array(WINDOWS_PER_DAY).fill(5), "day one's users are all there from the start");
+        continue;
+      }
+      const prev = a.targetBy(d - 1);
+      const came = byWindow.map((t, k) => t - (k === 0 ? prev : byWindow[k - 1]));
+      const h = a.history[d];
+      if (h.spike) {
+        // What the jump brought (beyond an ordinary day's newcomers) came inside its 1 or 2 windows.
+        jumps++;
+        const [start, len] = h.spikeAt!;
+        assert.isAtMost(len, 2);
+        assert.isAtLeast(len, 1);
+        const jump = end - Math.max(prev, h.calm);
+        const ordinary = Math.max(prev, h.calm) - prev;
+        const inside = came.slice(start, start + len).reduce((x, y) => x + y, 0);
+        assert.isAtLeast(inside, jump, `day ${d}: the jump's ${jump} newcomers within windows ${start}..${start + len - 1}`);
+        assert.isAtMost(inside, jump + ordinary);
+        const outside = came.reduce((x, y) => x + y, 0) - inside;
+        assert.isAtMost(outside, ordinary, `day ${d}: only ordinary newcomers outside the jump's windows`);
+      } else if (end - prev >= 16) {
+        // An ordinary day: nobody's whole day arrives in its first window.
+        firstWindowShare.push(came[0] / (end - prev));
+        assert.isAtMost(Math.max(...came), Math.ceil((end - prev) / WINDOWS_PER_DAY) + 1, `day ${d}: spread evenly`);
+      }
+    }
+    assert.isAbove(jumps, 3);
+    assert.isAbove(firstWindowShare.length, 50);
+    firstWindowShare.forEach((x) => assert.isBelow(x, 0.25));
+    // A day with one newcomer: which window they come in varies from day to day.
+    const lone = new Arrivals({ ...s, arrivals: { ...s.arrivals, spikeChance: 0 } }, new Rng(3));
+    const seen = new Set<number>();
+    for (let d = 1; d <= 60; d++) {
+      if (lone.targetBy(d) - lone.targetBy(d - 1) !== 1) continue;
+      seen.add(Array.from({ length: WINDOWS_PER_DAY }, (_, k) => lone.targetByWindow(d * WINDOWS_PER_DAY + k)).findIndex((t) => t === lone.targetBy(d)));
+    }
+    assert.isAbove(seen.size, 3, "not always the same window");
+    // The same seed gives the same windows.
+    const again = new Arrivals(s, new Rng(7));
+    for (const w of [9, 100, 801, 2000]) assert.equal(again.targetByWindow(w), new Arrivals(s, new Rng(7)).targetByWindow(w));
+  });
+
+  it("the blessing slots are the limit (12A): newcomers come in until the line is two windows of slots long, the rest wait outside", () => {
+    assert.equal(s.arrivals.waitingWindows, 2);
+    assert.equal(admit(10, 5, 0, 81, 2), 5, "room for everyone owed");
+    assert.equal(admit(1000, 5, 0, 81, 2), 162, "a line of two windows' slots");
+    assert.equal(admit(1000, 500, 150, 81, 2), 12);
+    assert.equal(admit(1000, 500, 162, 81, 2), 0, "the line is full");
+    assert.equal(admit(1000, 500, 400, 81, 2), 0);
+    assert.equal(admit(5, 5, 0, 81, 2), 0, "nobody owed");
+    assert.equal(admit(1000, 5, 0, 1, 2), 2, "chapter 81: one slot a window");
+    // A jump of 300 into chapter 1 (81 slots a window): every window's slots fill, nobody
+    // is blessed beyond them, and everyone gets in over the next windows.
+    let have = 100, waiting = 0, blessedTotal = 0;
+    const target = 400;
+    const perWindow: number[] = [];
+    for (let w = 0; w < 6; w++) {
+      const n = admit(target, have, waiting, 81, 2);
+      have += n;
+      waiting += n;
+      const blessed = Math.min(81, waiting); // the protocol takes no more than the window's slots
+      waiting -= blessed;
+      blessedTotal += blessed;
+      perWindow.push(blessed);
+    }
+    assert.deepEqual(perWindow, [81, 81, 81, 57, 0, 0]);
+    assert.equal(blessedTotal, 300);
+    assert.equal(have, target);
+  });
+
+  it("the safety (12A): new users are held when transactions stop being confirmed, and let go after a clean day", () => {
+    const h = s.arrivals.hold!;
+    assert.deepEqual(h, { missShare: 0.01, windows: 2, resumeAfter: 8 });
+    const ok = { counted: 1000, missed: 0 };
+    const bad = { counted: 1000, missed: 30 };
+    const slight = { counted: 1000, missed: 5 };
+    assert.isFalse(holdArrivals([ok, ok, ok], h, false));
+    assert.isFalse(holdArrivals([ok, bad, ok], h, false), "one bad window isn't enough");
+    assert.isFalse(holdArrivals([ok, bad], h, false));
+    assert.isTrue(holdArrivals([ok, bad, bad], h, false), "two in a row");
+    assert.isFalse(holdArrivals([slight, slight, slight], h, false), "under 1% missed: not held");
+    assert.isFalse(holdArrivals([bad, { counted: 0, missed: 0 }, ok], h, false));
+    assert.isTrue(holdArrivals([bad, { counted: 0, missed: 0 }, bad], h, false), "windows nobody mined in are passed over");
+    // Once held: stays held until 8 windows in a row miss nothing.
+    assert.isTrue(holdArrivals([bad, bad, ...Array(7).fill(ok)], h, true));
+    assert.isFalse(holdArrivals([bad, bad, ...Array(8).fill(ok)], h, true));
+    assert.isTrue(holdArrivals([...Array(7).fill(ok), slight], h, true), "any miss keeps the hold");
+    assert.isTrue(holdArrivals([ok, ok], h, true), "not enough windows yet");
+  });
+
+  it("checks 4 and 5 leave out wallets the simulator doesn't run (12L)", () => {
+    // Check 5. The tower's window 101: the users made 75 transactions, 78 facts were
+    // confirmed, 3 of them a practice wallet's.
+    assert.deepEqual(factsVerdict(75, 78, 3), { ok: true, missed: 0, extra: 0, unsure: false });
+    assert.deepEqual(factsVerdict(75, 75, 0), { ok: true, missed: 0, extra: 0, unsure: false });
+    // A real miss still shows, also behind someone else's facts: 75 made, 73 of them confirmed.
+    assert.deepEqual(factsVerdict(75, 76, 3), { ok: false, missed: 2, extra: 0, unsure: false });
+    assert.deepEqual(factsVerdict(75, 73, 0), { ok: false, missed: 2, extra: 0, unsure: false });
+    // More facts for the simulated users than they made: the simulator under-counted.
+    assert.deepEqual(factsVerdict(75, 78, 1), { ok: false, missed: 0, extra: 2, unsure: false });
+    // The others' facts couldn't be counted: a shortfall is still certain, extras aren't.
+    assert.deepEqual(factsVerdict(75, 73, null), { ok: false, missed: 2, extra: 0, unsure: false });
+    assert.deepEqual(factsVerdict(75, 78, null), { ok: true, missed: 0, extra: 0, unsure: true });
+    // Check 4. The tower: 1.3 SOL of gifts recorded, 1.1 from simulated users, 0.2 from two practice wallets.
+    const sol = (x: number) => BigInt(Math.round(x * 1e9));
+    assert.equal(giftsUnexplained(sol(1.3), sol(1.1), sol(0.2)), BigInt(0));
+    assert.equal(giftsUnexplained(sol(1.3), sol(1.1), BigInt(0)), sol(0.2), "unexplained without them");
+    assert.equal(giftsUnexplained(sol(1.2), sol(1.1), sol(0.2)), -sol(0.1), "a gift that never arrived still shows");
+    // Their accelerations: 0.01 SOL doubling - the tower's two wallets, 3 and 4 accelerations, 0.22 SOL.
+    const base = BigInt(10_000_000);
+    assert.equal(accelerationsCost(0, base), BigInt(0));
+    assert.equal(accelerationsCost(3, base), sol(0.07));
+    assert.equal(accelerationsCost(4, base), sol(0.15));
+    assert.equal(accelerationsCost(3, base) + accelerationsCost(4, base), sol(0.22));
+    assert.equal(accelerationsCost(8, base), sol(2.55), "all 8");
   });
 
   it("the mix follows the settings, and about 20% drift away within a month", () => {

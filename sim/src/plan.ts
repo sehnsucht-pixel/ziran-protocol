@@ -23,33 +23,128 @@ export interface PlannedUser {
  *  BBBBB study). Whales hold too (they trade and provide liquidity as whales). */
 export const SELLING_TYPES: readonly UserType[] = ["casual", "regular", "heavy", "accelerator", "voter"];
 
+/** One protocol day: 8 windows. */
+export const WINDOWS_PER_DAY = 8;
+
 /** How many users have arrived by each day (QQQQQQQ): grows by `dailyGrowth` a day
- *  from `startUsers`; on some days "word gets out" and the total jumps. Capped. */
+ *  from `startUsers`; on some days "word gets out" and the total jumps. Capped only if
+ *  the scenario sets a cap (12A: grassroots has none - the blessing slots are the limit,
+ *  see `admit`).
+ *
+ *  12C: within a day, the ordinary newcomers are spread over its 8 windows, and a
+ *  jump's newcomers land together, inside one or two windows - so a big enough jump
+ *  asks for more blessings than a window has slots. */
 export class Arrivals {
   private day = -1;
   private factor = 1;
   private readonly rng: Rng;
-  readonly history: { day: number; target: number; spike: boolean }[] = [];
+  private readonly base: Rng;
+  readonly history: { day: number; target: number; spike: boolean; calm: number; spikeAt: [number, number] | null; phase: number }[] = [];
 
   constructor(private readonly s: Scenario, seed: Rng) {
     this.rng = seed.fork("arrivals");
+    this.base = seed;
   }
 
-  /** Total users that should have arrived by `day` (days are advanced in order). */
+  /** Total users that should have arrived by the end of `day` (days are advanced in order). */
   targetBy(day: number): number {
     while (this.day < day) {
       this.day++;
       const a = this.s.arrivals;
+      const cap = a.cap ?? Infinity;
+      const at = (factor: number) => Math.min(cap, Math.floor(a.startUsers * Math.pow(1 + a.dailyGrowth, this.day) * factor));
+      const before = this.factor;
       let spike = false;
       if (this.day > 0 && this.rng.chance(a.spikeChance)) {
         spike = true;
         this.factor *= 1 + a.spikeExtra[0] + this.rng.next() * (a.spikeExtra[1] - a.spikeExtra[0]);
       }
-      const target = Math.min(a.cap, Math.floor(a.startUsers * Math.pow(1 + a.dailyGrowth, this.day) * this.factor));
-      this.history.push({ day: this.day, target, spike });
+      // Their own generator, so where in the day people arrive never changes who arrives.
+      const r = this.base.fork(`arrivals-day-${this.day}`);
+      const phase = r.next();
+      const [lo, hi] = a.spikeWindows ?? [1, 2];
+      const len = Math.max(1, Math.min(WINDOWS_PER_DAY, r.int(lo, hi)));
+      const start = r.int(0, WINDOWS_PER_DAY - len);
+      this.history.push({ day: this.day, target: at(this.factor), spike, calm: at(before), spikeAt: spike ? [start, len] : null, phase });
     }
     return this.history[day].target;
   }
+
+  /** Total users that should have arrived once window `window` is open (12C). Day one's
+   *  users are all there from the start; a day ends on that day's total. */
+  targetByWindow(window: number): number {
+    const day = Math.floor(Math.max(0, window) / WINDOWS_PER_DAY);
+    const k = Math.max(0, window) % WINDOWS_PER_DAY;
+    const end = this.targetBy(day);
+    if (day === 0) return end;
+    const prev = this.history[day - 1].target;
+    const h = this.history[day];
+    const calmEnd = Math.max(prev, Math.min(end, h.calm));
+    const ordinary = calmEnd - prev;
+    const jump = end - calmEnd;
+    const last = k === WINDOWS_PER_DAY - 1;
+    const ordinaryByNow = last ? ordinary : Math.min(ordinary, Math.floor((ordinary * (k + 1)) / WINDOWS_PER_DAY + h.phase));
+    let jumpByNow = 0;
+    if (jump > 0 && h.spikeAt) {
+      const [start, len] = h.spikeAt;
+      const done = Math.min(len, k - start + 1); // windows of the jump opened so far
+      jumpByNow = done <= 0 ? 0 : done >= len ? jump : Math.ceil((jump * done) / len);
+    } else if (jump > 0) {
+      jumpByNow = jump; // (a capped curve can leave a remainder: it arrives with the day)
+    }
+    return prev + ordinaryByNow + jumpByNow;
+  }
+}
+
+/** 12A: how many newcomers to let in now. No limit on users: the limit is the blessing
+ *  slots. Newcomers who mean to bless and haven't yet are "waiting"; once the line is
+ *  `waitingWindows` windows' worth of slots long, the rest stay outside until it moves
+ *  (they are still owed by the arrival curve, so they come as soon as there's room). */
+export function admit(target: number, have: number, waiting: number, slots: number, waitingWindows: number): number {
+  const owed = Math.max(0, target - have);
+  const room = Math.max(0, Math.floor(slots * waitingWindows) - waiting);
+  return Math.min(owed, room);
+}
+
+export interface HoldSettings { missShare: number; windows: number; resumeAfter: number }
+
+/** 12A (the safety): hold arrivals when the machine stops keeping up. `rows` are the
+ *  checked windows, oldest first: the simulated users' transactions that count, and how
+ *  many of them were NOT confirmed as facts. Arrivals are held once more than `missShare`
+ *  went unconfirmed in `windows` windows in a row, and let go again after `resumeAfter`
+ *  windows in a row with nothing missed. */
+export function holdArrivals(rows: { counted: number; missed: number }[], s: HoldSettings, held: boolean): boolean {
+  const mined = rows.filter((r) => r.counted > 0);
+  if (!held) {
+    const tail = mined.slice(-s.windows);
+    return tail.length === s.windows && tail.every((r) => r.missed / r.counted > s.missShare);
+  }
+  const tail = mined.slice(-s.resumeAfter);
+  return !(tail.length === s.resumeAfter && tail.every((r) => r.missed === 0));
+}
+
+/** 12L, check 5: the simulated users' transactions that count against a window's
+ *  confirmed facts, leaving out the facts of wallets the simulator doesn't run (the dev's
+ *  own practice wallets are mined like anyone's). `outside` is null when those facts
+ *  couldn't be counted (the indexer didn't answer): then only a shortfall is certain. */
+export function factsVerdict(users: number, facts: number, outside: number | null): { ok: boolean; missed: number; extra: number; unsure: boolean } {
+  if (outside === null) return { ok: facts >= users, missed: Math.max(0, users - facts), extra: 0, unsure: facts > users };
+  const theirs = facts - outside;
+  return { ok: theirs === users, missed: Math.max(0, users - theirs), extra: Math.max(0, theirs - users), unsure: false };
+}
+
+/** 12L, check 4: what the chain collected should be what the simulated users paid plus
+ *  what wallets the simulator doesn't run paid. Returns the amount nobody accounts for
+ *  (0 = fine; negative = the chain has less than was paid). */
+export function giftsUnexplained(chain: bigint, simUsers: bigint, outside: bigint): bigint {
+  return chain - simUsers - outside;
+}
+
+/** What `n` accelerations cost in all: 0.01 SOL, doubling each time. */
+export function accelerationsCost(n: number, base: bigint): bigint {
+  let total = BigInt(0);
+  for (let k = 0; k < n; k++) total += base * (BigInt(1) << BigInt(k));
+  return total;
 }
 
 /** A new user (PPPPPPP): type by the scenario's mix, whether and when they drift away. */
