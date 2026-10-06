@@ -31,8 +31,15 @@ export interface TypeSettings {
   /** A whale's liquidity deposit, in SOL worth - its buy leg is capped at the top of
    *  `swapPoolShare` of the pool's SOL (TTTTTTTT). */
   liquiditySol?: number;
-  /** VVVVVVVV: a holder buys TAO this many times ([least, most]) soon after arriving, then holds. */
+  /** VVVVVVVV: a holder buys TAO this many times ([least, most]) soon after arriving, then holds
+   *  - or, with `buyEveryDays`, keeps buying on its own schedule (12Q). */
   holderBuys?: [number, number];
+  /** 12Q: after its first purchases the user buys again about every this many days:
+   *  [least, most], each user keeping its own interval. Left out: it doesn't. */
+  buyEveryDays?: [number, number];
+  /** 12Q: a purchase is `times` as big when the price is `drop` or more below its average
+   *  over about the last day. */
+  dipBuy?: { drop: number; times: number };
   /** RRRRRRRR: how often an arbitrageur compares the two pools, and the gap (beyond the
    *  two swap fees) it needs before trading. */
   checksPerWindow?: number;
@@ -45,7 +52,22 @@ export interface TypeSettings {
 
 /** SSSSSSSS: what mining users do with their rewards - each gets one habit on arrival,
  *  by these weights: hold everything, sell about half of each reward, or sell all of it. */
-export interface SellingSettings { hold: number; half: number; all: number }
+export interface SellingSettings {
+  hold: number; half: number; all: number;
+  /** 12G: "cover my costs" - sells only enough to earn back the blessing gift, any
+   *  accelerations and fees, then holds. Left out: nobody. */
+  cover?: number;
+}
+
+/** 12O: some miners also buy. `share` of the mining users buy a little about every
+ *  `everyDays` days ([least, most], each keeping its own interval), on top of whatever
+ *  they do with rewards; each purchase is `poolShare` of the pool's SOL. */
+export interface MinerBuysSettings { share: number; everyDays: [number, number]; poolShare: [number, number] }
+
+/** 12R: small liquidity providers. `share` of the mining users pair half of the TAO they
+ *  hold with SOL in TAO/SOL, once the SOL side is worth `minSol`; `withdrawShare` of those
+ *  take it all out again `withdrawAfterDays` days later ([least, most]). */
+export interface MinerPairsSettings { share: number; minSol: number; withdrawShare: number; withdrawAfterDays: [number, number] }
 
 /** A stress run (RRRRRRR; 5f-ii-b decisions A-E): users arrive by the window, filling
  *  every blessing slot, and the load steps up each window until misses show where the
@@ -89,6 +111,15 @@ export interface Scenario {
   types: Record<UserType, TypeSettings>;
   /** Left out: every miner holds. */
   selling?: SellingSettings;
+  /** 12G: a "cover my costs" seller waits until this much SOL is owed before selling (no dust sales). Left out: 0.01. */
+  coverMinSol?: number;
+  /** Left out: no miner buys. */
+  minerBuys?: MinerBuysSettings;
+  /** Left out: no miner provides liquidity. */
+  minerPairs?: MinerPairsSettings;
+  /** 12E/12S: this share of the users who drift away sell what they hold over their last
+   *  day ("hoping to lose" users never do: their transactions per window are fixed). Left out: none. */
+  leaving?: { sellOutShare: number };
   /** RRRRRRRR: arbitrageurs aren't part of the mix - one is there from day one, and a
    *  second joins once this many users have arrived. Left out: no arbitrage. */
   arbitrage?: { secondAtUsers: number };

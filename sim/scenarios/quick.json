@@ -131,7 +131,15 @@
         0.005,
         0.03
       ],
-      "fundSol": 10
+      "fundSol": 10,
+      "buyEveryDays": [
+        0.2,
+        0.4
+      ],
+      "dipBuy": {
+        "drop": 0.15,
+        "times": 2
+      }
     },
     "arbitrageur": {
       "blesses": false,
@@ -145,8 +153,33 @@
     "secondAtUsers": 100
   },
   "selling": {
-    "hold": 40,
-    "half": 40,
-    "all": 20
+    "hold": 25,
+    "half": 25,
+    "all": 20,
+    "cover": 30
+  },
+  "coverMinSol": 0.001,
+  "minerBuys": {
+    "share": 0.5,
+    "everyDays": [
+      0.2,
+      0.4
+    ],
+    "poolShare": [
+      0.002,
+      0.01
+    ]
+  },
+  "minerPairs": {
+    "share": 0.5,
+    "minSol": 0.001,
+    "withdrawShare": 0.75,
+    "withdrawAfterDays": [
+      0.125,
+      0.25
+    ]
+  },
+  "leaving": {
+    "sellOutShare": 0.5
   }
 }

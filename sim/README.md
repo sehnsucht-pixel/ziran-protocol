@@ -50,7 +50,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | trader | never blesses; swaps a few times a day in either pool, buying and selling, 0.5–3% of the pool a swap |
 | whale | blesses, adds liquidity once, makes occasional large swaps (5–15% of the pool) |
 | voter | like regular; votes on every proposal; now and then proposes a small AMM fee change |
-| holder | never blesses; buys a little TAO once or twice soon after arriving, then holds |
+| holder | never blesses; buys a little TAO once or twice on arriving, then again every 2–5 days, double the size after a 15% dip (12Q) |
 | arbitrageur | not part of the mix: one from day one, a second once 100 users have arrived; trades the two pools against each other |
 
 ## Arrivals (12A–12C)
@@ -76,11 +76,27 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 ## Realistic users (piece 3)
 
 - **Miners sell.** Each mining user gets one habit on arrival (`selling` in the scenario):
-  40% hold everything, 40% sell half of each reward, 20% sell all of it. A reward's share
-  is sold some time in the next window, in whichever pool pays more dollars for it. The
-  sale is a transaction the miner pays for, so it counts as a mining transaction in its
-  window. "Hoping to lose" users and whales always hold. Stress runs: everyone holds (the
-  load there is the mining transactions).
+  30% hold everything, 30% sell half of each reward, 20% sell all of it, 20% **cover their
+  costs** (12G, 12P) - they sell only enough to earn back their blessing gift, any
+  accelerations and their fees, and hold the rest; as fees add up they sell a little more,
+  never for less than 0.01 SOL at a time (`coverMinSol`). A reward's share is sold some time
+  in the next window, in whichever pool pays more dollars for it. The sale is a transaction
+  the miner pays for, so it counts as a mining transaction in its window. "Hoping to lose"
+  users and whales always hold. Stress runs: everyone holds (the load there is the mining
+  transactions).
+- **Some miners also buy (12O).** 20% of the mining users (`minerBuys`), whatever their
+  selling habit, buy a little TAO with SOL about every 2–5 days (each keeps its own
+  interval): 0.2–1% of the pool's SOL a time. What their sales brought in is spent first.
+- **Holders keep buying (12Q).** 10% of arrivals. After their first purchases they buy
+  again every 2–5 days, and twice the size when the price is 15% or more under its average
+  over about the last day.
+- **Small liquidity providers (12R).** 10% of the mining users (`minerPairs`) pair half of
+  the TAO they hold free with the SOL that matches it in TAO/SOL, once the SOL side is
+  worth 0.2 SOL - once each. A quarter of them take it all out again 10–40 days later.
+- **Leaving (12E, 12S).** Half of the users who drift away (`leaving`) sell out over their
+  last day: any liquidity comes out, and an eighth of what they hold is sold each window,
+  all of it by the last. "Hoping to lose" users never do (their transactions per window are
+  fixed).
 - **Sizes follow the pool** (`swapPoolShare`): a buy is that share of the pool's quote side,
   a sell that share of its TAO side. A whale's liquidity deposit is capped so its buy is
   at most 15% of the pool's SOL.
@@ -104,7 +120,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 (with the slot it landed in), each closed window's transactions per user counted by
 the protocol's own rule (after the user's blessing, strictly inside the window's open
 slots), every reward a user received, every action, and any failed check.
-Every swap is also recorded in `trades` (user, window, buy or sell, the SOL and TAO that moved, read from the swap transaction's own token balance changes), and `status.json` sums them by user type (`trades`: swaps, buys, sells, SOL spent, TAO bought, TAO sold, SOL received), which the results view shows (decision HHHHHHHH). Each trade records its pool (`pool`: `sol` or `usdc`; the `sol` column holds the quote token that moved - lamports or USDC units). An arbitrage round trip is one transaction and two trades, with its dollars in and out in `arbs`; `gaps` samples how far apart the two pools' dollar prices are; `status.json`'s `market` sums them up (the gap now, typical over the run and lately; round trips and what they took).
+Liquidity a small provider adds, and any that is taken out, is recorded in `lp_moves`. Every swap is also recorded in `trades` (user, window, buy or sell, the SOL and TAO that moved, read from the swap transaction's own token balance changes), and `status.json` has **TAO mined against TAO sold** (`mined`, 12M: by user type and by the mining users' selling habit - users, mined, sold, bought, put into liquidity, holding now; the readout prints both tables), and sums them by user type (`trades`: swaps, buys, sells, SOL spent, TAO bought, TAO sold, SOL received), which the results view shows (decision HHHHHHHH). Each trade records its pool (`pool`: `sol` or `usdc`; the `sol` column holds the quote token that moved - lamports or USDC units). An arbitrage round trip is one transaction and two trades, with its dollars in and out in `arbs`; `gaps` samples how far apart the two pools' dollar prices are; `status.json`'s `market` sums them up (the gap now, typical over the run and lately; round trips and what they took).
 
 `$TAO_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
 

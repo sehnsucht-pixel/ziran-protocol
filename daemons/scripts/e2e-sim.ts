@@ -13,6 +13,10 @@
 //   - 12L: a wallet the simulator doesn't run blesses, accelerates and keeps transacting
 //     through the run (as the dev's practice wallets do on the tower). The protocol mines
 //     it like anyone, and the simulator's checks 4 and 5 leave it out: no failed check;
+//   - piece 2 (12G-12S): cover-my-costs sellers sell no more than they've spent; miners
+//     who also buy do, and only they; small providers pair TAO with SOL once and some take
+//     it out; a leaving user sells out; and the summary of TAO mined against TAO sold adds
+//     up to the rewards and trades recorded;
 //   - 12A: newcomers come in only while the line of users waiting to bless is short
 //     enough (the "quick" scenario: a quarter of a window's slots), and all arrive.
 // Writes $TAO_HOME/e2e-sim-report.json. Exit 0 = pass.
@@ -179,16 +183,67 @@ async function main() {
     }
     // - miners sell rewards by their habit: the sellers sold, and nobody who holds did;
     const sold = new Set(trades.filter((t) => t.sell).map((t) => t.user));
-    const miners = q("SELECT id, type, sell_share FROM users WHERE type IN ('casual','regular','heavy','accelerator','voter','hopingToLose')");
+    const miners = q("SELECT id, type, sell_share, covers_costs, buy_every, pairs, withdraw_after, sells_out, quit_day, spent, recovered, lp_window, lp_out FROM users WHERE type IN ('casual','regular','heavy','accelerator','voter','hopingToLose')");
     const sellers = miners.filter((u) => u.sell_share > 0);
     if (sellers.length === 0 || sellers.length === miners.length) failures.push(`${sellers.length} of ${miners.length} miners have a selling habit (expected a mix)`);
     if (!sellers.some((u) => sold.has(u.id))) failures.push("no miner with a selling habit sold a reward");
-    const wrong = miners.filter((u) => !(u.sell_share > 0) && sold.has(u.id));
+    // (A miner who holds still sells if it covers its costs, or sells out on leaving.)
+    const wrong = miners.filter((u) => !(u.sell_share > 0) && !u.covers_costs && !u.sells_out && sold.has(u.id));
     if (wrong.length) failures.push(`${wrong.length} miner(s) who hold sold TAO (user ${wrong[0].id}, ${wrong[0].type})`);
+
+    // The market (piece 2, 12G-12S):
+    // - "cover my costs" sellers sold, and never beyond what they had spent (the gift,
+    //   accelerations and fees) - to within a fee's rounding;
+    const coverers = miners.filter((u) => u.covers_costs);
+    const covering = q("SELECT COUNT(*) n FROM sim_actions WHERE ok = 1 AND detail LIKE '%(covering its costs)%'")[0].n;
+    if (!coverers.length) failures.push("no miner covers its costs (expected some)");
+    if (covering < 1) failures.push("no cover-my-costs seller sold");
+    for (const u of coverers) {
+      if (BigInt(u.recovered) > BigInt(u.spent) + BigInt(100_000)) failures.push(`user ${u.id} covers its costs: it spent ${u.spent} lamports and sold for ${u.recovered}`);
+      if (BigInt(u.spent) < BigInt(100_000_000) && sold.has(u.id) && !u.sells_out) failures.push(`user ${u.id} sold to cover costs before it had blessed`);
+    }
+    // - miners who also buy bought, and no other miner did;
+    const bought = new Set(trades.filter((t) => !t.sell).map((t) => t.user));
+    const minerBuyers = miners.filter((u) => u.buy_every > 0);
+    if (!minerBuyers.some((u) => bought.has(u.id))) failures.push(`none of the ${minerBuyers.length} miners who also buy bought`);
+    const wrongBuy = miners.filter((u) => !(u.buy_every > 0) && bought.has(u.id));
+    if (wrongBuy.length) failures.push(`${wrongBuy.length} miner(s) who don't buy bought TAO (user ${wrongBuy[0].id}, ${wrongBuy[0].type})`);
+    // - small providers paired TAO with SOL, only those meant to, once each; and some took it out again;
+    const lpMoves = q("SELECT m.*, u.type type, u.pairs pairs, u.withdraw_after withdraw_after, u.sells_out sells_out FROM lp_moves m JOIN users u ON u.id = m.user");
+    const added = lpMoves.filter((m) => !m.out);
+    const taken = lpMoves.filter((m) => m.out);
+    if (added.length < 1) failures.push("no miner paired TAO with SOL");
+    if (added.some((m) => !m.pairs)) failures.push("a user who doesn't pair added liquidity as a small provider");
+    if (new Set(added.map((m) => m.user)).size !== added.length) failures.push("a small provider added its liquidity twice");
+    if (added.some((m) => m.tao === null || !(BigInt(m.tao) > BigInt(0)))) failures.push("a pairing was recorded with no TAO going in");
+    if (taken.length < 1) failures.push("nobody took liquidity out");
+    if (taken.some((m) => m.withdraw_after === null && !m.sells_out)) failures.push("a user took its liquidity out who wasn't due to (not a withdrawer, not leaving)");
+    // - a user leaving sold out;
+    const sellOuts = q("SELECT COUNT(*) n, COUNT(DISTINCT user) users FROM sim_actions WHERE ok = 1 AND detail LIKE '%(selling out before leaving)%'")[0];
+    if (sellOuts.n < 1) failures.push("no leaving user sold out");
+    const notLeaving = q("SELECT COUNT(*) n FROM sim_actions a JOIN users u ON u.id = a.user WHERE a.detail LIKE '%(selling out before leaving)%' AND (u.sells_out = 0 OR u.quit_day IS NULL)")[0].n;
+    if (notLeaving) failures.push(`${notLeaving} sell-out sale(s) by users who aren't leaving`);
+    // - 12M: the summary of TAO mined against sold adds up to the rewards and trades recorded.
+    const mined = st.mined;
+    const total = (group: any, k: string) => Object.values(group ?? {}).reduce((x: number, b: any) => x + b[k], 0);
+    const incomeTao = q("SELECT COALESCE(SUM(CAST(tao AS REAL)), 0) n FROM income")[0].n / 1e9;
+    const soldTao = q("SELECT COALESCE(SUM(CAST(t.tao AS REAL)), 0) n FROM trades t JOIN users u ON u.id = t.user WHERE t.sell = 1 AND u.type != 'arbitrageur'")[0].n / 1e9;
+    const near = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
+    if (!mined?.byType || !mined?.byHabit) failures.push("the summary has no 'mined against sold'");
+    else {
+      if (!near(total(mined.byType, "mined"), incomeTao)) failures.push(`mined by type adds up to ${total(mined.byType, "mined")} TAO; the rewards recorded, ${incomeTao}`);
+      if (!near(total(mined.byType, "sold"), soldTao)) failures.push(`sold by type adds up to ${total(mined.byType, "sold")} TAO; the sales recorded, ${soldTao}`);
+      if (total(mined.byHabit, "users") !== miners.filter((u) => u.type !== "hopingToLose").length) failures.push(`the habits cover ${total(mined.byHabit, "users")} users; ${miners.filter((u) => u.type !== "hopingToLose").length} mining users have one`);
+      if (!(mined.byHabit.hold?.users > 0) || !(mined.byHabit.cover?.users > 0)) failures.push(`the habits in the summary: ${Object.keys(mined.byHabit).join(", ")} (expected hold and cover among them)`);
+      log(`mined against sold, by habit: ${Object.entries(mined.byHabit).map(([h, b]: any) => `${h}: ${b.users} users mined ${Math.round(b.mined)} sold ${Math.round(b.sold)} bought ${Math.round(b.bought)} paired ${Math.round(b.paired)}`).join("; ")}`);
+    }
+    log(`the market: ${covering} cover-my-costs sale(s) by ${coverers.length} such users; ${minerBuyers.filter((u) => bought.has(u.id)).length} of ${minerBuyers.length} buying miners bought; ${added.length} pairing(s), ${taken.length} withdrawal(s); ${sellOuts.n} sell-out sale(s) by ${sellOuts.users} leaving user(s)`);
     if (!["casual", "regular", "heavy", "accelerator", "voter"].some((t) => (st.trades?.[t]?.sells ?? 0) > 0)) failures.push("the trades report by type shows no miner's sale");
     // - a holder bought, and never sold;
     if (!((st.trades?.holder?.buys ?? 0) > 0)) failures.push("no holder bought");
-    if ((st.trades?.holder?.sells ?? 0) > 0) failures.push("a holder sold");
+    // (A holder sells only if it sells out on leaving.)
+    const holderSold = q("SELECT COUNT(*) n FROM trades t JOIN users u ON u.id = t.user WHERE u.type = 'holder' AND t.sell = 1 AND u.sells_out = 0")[0].n;
+    if (holderSold > 0) failures.push("a holder who isn't leaving sold");
     // - the arbitrageur traded, never at a loss, and with it the two pools' dollar
     //   prices stay close: typically within a few percent.
     const arbs = q("SELECT * FROM arbs");

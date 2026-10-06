@@ -16,6 +16,16 @@ export interface PlannedUser {
   sellShare: number;
   /** VVVVVVVV: how many times a holder buys before holding (0 for other types). */
   holderBuys: number;
+  /** 12G: sells only to earn back what it has spent (gift, accelerations, fees), then holds. */
+  coversCosts: boolean;
+  /** 12O, 12Q: buys about every this many days (0 = doesn't). */
+  buyEveryDays: number;
+  /** 12R: pairs half of the TAO it holds with SOL once that's worth doing. */
+  pairs: boolean;
+  /** 12R: takes its liquidity out this many windows after adding it (null = leaves it in). */
+  withdrawAfterWindows: number | null;
+  /** 12S: sells what it holds over its last day before drifting away. */
+  sellsOut: boolean;
 }
 
 /** The types whose rewards follow a selling habit (SSSSSSSS). "Hoping to lose" users
@@ -155,18 +165,82 @@ export function planUser(s: Scenario, seed: Rng, id: number, arrivalDay: number,
   const quits = !forcedType && r.chance(s.churn.share); // an arbitrageur stays
   const counts = s.types.hopingToLose.fixedCounts ?? [1];
   // Their own generators, so adding these habits didn't change who arrives or when they quit.
-  const habit = s.selling && SELLING_TYPES.includes(type) ? r.fork("sell").weighted(s.selling as unknown as Record<string, number>) : "hold";
+  const miner = SELLING_TYPES.includes(type);
+  const habit = s.selling && miner
+    ? r.fork("sell").weighted({ hold: s.selling.hold, half: s.selling.half, all: s.selling.all, cover: s.selling.cover ?? 0 })
+    : "hold";
   const hb = s.types[type].holderBuys;
+  const quitDay = quits ? arrivalDay + 1 + Math.floor(r.next() * s.churn.withinDays) : null;
+  const between = (g: Rng, [lo, hi]: [number, number]) => lo + g.next() * (hi - lo);
+  // 12O: a share of the miners also buy; 12Q: a type with `buyEveryDays` (holders) keeps buying.
+  const rb = r.fork("buys");
+  const every = s.types[type].buyEveryDays ?? (miner && s.minerBuys && rb.chance(s.minerBuys.share) ? s.minerBuys.everyDays : null);
+  // 12R: a share of the miners pair TAO with SOL; some of those take it out again later.
+  const rp = r.fork("pairs");
+  const pairs = !!(miner && s.minerPairs && rp.chance(s.minerPairs.share));
+  const withdraws = pairs && rp.chance(s.minerPairs!.withdrawShare);
   return {
     sellShare: habit === "all" ? 1 : habit === "half" ? 0.5 : 0,
+    coversCosts: habit === "cover",
     holderBuys: hb ? r.fork("holder").int(hb[0], hb[1]) : 0,
+    buyEveryDays: every ? between(rb, every) : 0,
+    pairs,
+    withdrawAfterWindows: withdraws ? Math.max(1, Math.round(between(rp, s.minerPairs!.withdrawAfterDays) * WINDOWS_PER_DAY)) : null,
+    // 12S: "hoping to lose" users keep a fixed number of transactions a window, so they don't.
+    sellsOut: !!(quitDay !== null && type !== "hopingToLose" && s.leaving && r.fork("leaving").chance(s.leaving.sellOutShare)),
     id,
     type,
     arrivalDay,
-    quitDay: quits ? arrivalDay + 1 + Math.floor(r.next() * s.churn.withinDays) : null,
+    quitDay,
     // Spread evenly over the counts (by id), so every group in the BBBBB study fills up.
     fixedCount: type === "hopingToLose" ? counts[id % counts.length] : null,
   };
+}
+
+/** A user's selling habit, by name (12M: the readout groups by it). */
+export function habitOf(u: { type: UserType; sellShare: number; coversCosts: boolean }): "hold" | "half" | "all" | "cover" | "-" {
+  if (!SELLING_TYPES.includes(u.type)) return "-";
+  return u.coversCosts ? "cover" : u.sellShare === 1 ? "all" : u.sellShare > 0 ? "half" : "hold";
+}
+
+/** 12O, 12Q: whether a user who buys on a schedule buys in `window`: on average once
+ *  every `buyEveryDays` days, decided from the seed. */
+export function buysInWindow(seed: Rng, u: { id: number; buyEveryDays: number }, window: number): boolean {
+  if (!(u.buyEveryDays > 0)) return false;
+  return seed.fork(`buy-u${u.id}-w${window}`).chance(Math.min(1, 1 / (u.buyEveryDays * WINDOWS_PER_DAY)));
+}
+
+/** 12Q: how many times its usual size a purchase is: `times` when the price is `drop` or
+ *  more below its average over about the last day, otherwise 1. */
+export function dipTimes(price: number, dayAverage: number | null, dip?: { drop: number; times: number }): number {
+  if (!dip || !(price > 0) || !dayAverage || !(dayAverage > 0)) return 1;
+  return price <= dayAverage * (1 - dip.drop) ? dip.times : 1;
+}
+
+/** 12G: how much TAO to sell into a pool to receive `quoteOut` of its quote token, after
+ *  the fee (the swap, turned around). Infinity if the pool doesn't hold that much. */
+export function taoToRaise(quoteOut: number, p: PoolView, feeBps: number): number {
+  if (!(quoteOut > 0)) return 0;
+  if (!(p.tao > 0 && p.quote > 0) || quoteOut >= p.quote) return Infinity;
+  return (quoteOut * p.tao) / (p.quote - quoteOut) / (1 - feeBps / 10_000);
+}
+
+/** 12S: the share of what it holds a leaving user sells in window `k` (0-7) of its last
+ *  day: an eighth of the day-start holdings each window, everything by the last. */
+export const sellOutFraction = (k: number) => 1 / Math.max(1, WINDOWS_PER_DAY - (((k % WINDOWS_PER_DAY) + WINDOWS_PER_DAY) % WINDOWS_PER_DAY));
+
+/** 12R: what a small provider adds to TAO/SOL: half of the TAO it holds free (not set
+ *  aside to sell) and the SOL that matches it at the pool's price - less of both if it
+ *  hasn't that much SOL. Whole tokens. */
+export function pairAmounts(taoFree: number, solSpendable: number, pool: PoolView): { tao: number; sol: number } {
+  if (!(taoFree > 0 && solSpendable > 0 && pool.tao > 0 && pool.quote > 0)) return { tao: 0, sol: 0 };
+  let tao = taoFree / 2;
+  let sol = (tao * pool.quote) / pool.tao;
+  if (sol > solSpendable) {
+    tao *= solSpendable / sol;
+    sol = solSpendable;
+  }
+  return { tao, sol };
 }
 
 /** Stress runs: how many users should have arrived once window `window` is open

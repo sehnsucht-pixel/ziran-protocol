@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, factsVerdict, giftsUnexplained, holdArrivals, planArb, planUser, poolPriceUsd, present, priceGap, swapOutExact } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, pairAmounts, planArb, planUser, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -231,27 +231,152 @@ describe("simulation plan (5f-ii-a)", () => {
 
   // ---- piece 3: realistic users (RRRRRRRR-WWWWWWWW) ----------------------------------
 
-  it("selling habits: miners split about 40/40/20 between holding, selling half and selling all; the rest hold", () => {
+  it("selling habits (12P): miners split about 30/30/20/20 between holding, selling half, selling all and covering their costs; the rest hold", () => {
     const r = new Rng(21);
-    const users = Array.from({ length: 6000 }, (_, i) => planUser(s, r, i, 0));
+    const users = Array.from({ length: 8000 }, (_, i) => planUser(s, r, i, 0));
     const miners = users.filter((u) => SELLING_TYPES.includes(u.type));
-    const share = (x: number) => miners.filter((u) => u.sellShare === x).length / miners.length;
-    assert.approximately(share(0), 0.4, 0.03);
-    assert.approximately(share(0.5), 0.4, 0.03);
-    assert.approximately(share(1), 0.2, 0.03);
+    const share = (h: string) => miners.filter((u) => habitOf(u) === h).length / miners.length;
+    assert.approximately(share("hold"), 0.3, 0.03);
+    assert.approximately(share("half"), 0.3, 0.03);
+    assert.approximately(share("all"), 0.2, 0.03);
+    assert.approximately(share("cover"), 0.2, 0.03);
+    // One habit each: a "cover my costs" seller has no fixed share of its rewards to sell.
+    miners.forEach((u) => assert.isFalse(u.coversCosts && u.sellShare > 0));
     // "Hoping to lose" users keep a fixed number of transactions a window, so they never
     // sell; traders, whales and holders aren't miners selling rewards.
-    users.filter((u) => !SELLING_TYPES.includes(u.type)).forEach((u) => assert.equal(u.sellShare, 0, u.type));
-    // Without the setting (stress runs), every miner holds.
+    users.filter((u) => !SELLING_TYPES.includes(u.type)).forEach((u) => {
+      assert.equal(u.sellShare, 0, u.type);
+      assert.isFalse(u.coversCosts, u.type);
+      assert.equal(habitOf(u), "-");
+    });
+    // Without the settings (stress runs), every miner holds, nobody buys, pairs or sells out.
     const st = loadScenario("stress");
-    Array.from({ length: 300 }, (_, i) => planUser(st, r, i, 0)).forEach((u) => assert.equal(u.sellShare, 0));
+    Array.from({ length: 300 }, (_, i) => planUser(st, r, i, 0)).forEach((u) => {
+      assert.equal(u.sellShare, 0);
+      assert.isFalse(u.coversCosts || u.pairs || u.sellsOut);
+      assert.equal(u.buyEveryDays, 0);
+    });
   });
 
-  it("holders buy once or twice, never mine; arbitrageurs come by their own setting, not the mix, and stay", () => {
+  it("covering costs (12G): the TAO to sell is just what brings the costs back, after the fee", () => {
+    // A pool of 1,414,358 TAO and 5.2466 SOL (the tower's, at window 210), fee 0.40%. A
+    // user who has spent 0.13 SOL sells this much - and gets its 0.13 SOL, hardly more.
+    const pool: PoolView = { tao: 1_414_358, quote: 5.2466, quoteUsd: 150 };
+    const tao = taoToRaise(0.13, pool, 40);
+    const net = tao * (1 - 40 / 10_000);
+    const got = (pool.quote * net) / (pool.tao + net);
+    assert.approximately(got, 0.13, 1e-9);
+    assert.isAbove(tao, 35_000);
+    assert.isBelow(tao, 37_000);
+    // Checked against the AMM's own arithmetic, in base units: never short by more than rounding.
+    const [out] = swapOutExact(BigInt(Math.ceil(tao * 1e9)), BigInt(Math.round(pool.tao * 1e9)), BigInt(Math.round(pool.quote * 1e9)), 40);
+    assert.isAtLeast(Number(out), 0.13e9 - 2);
+    assert.isBelow(Number(out), 0.13e9 + 1000);
+    assert.equal(taoToRaise(0, pool, 40), 0, "nothing owed, nothing sold");
+    assert.equal(taoToRaise(6, pool, 40), Infinity, "more than the pool holds: everything it set aside goes");
+    assert.equal(taoToRaise(1, { tao: 0, quote: 0, quoteUsd: 1 }, 40), Infinity);
+  });
+
+  it("miners who also buy (12O) and holders who keep buying (12Q): about 20% of miners, every 2 to 5 days; a holder buys double after a 15% dip", () => {
+    const r = new Rng(31);
+    const users = Array.from({ length: 8000 }, (_, i) => planUser(s, r, i, 0));
+    const miners = users.filter((u) => SELLING_TYPES.includes(u.type));
+    const buyers = miners.filter((u) => u.buyEveryDays > 0);
+    assert.approximately(buyers.length / miners.length, 0.2, 0.03);
+    buyers.forEach((u) => {
+      assert.isAtLeast(u.buyEveryDays, 2);
+      assert.isAtMost(u.buyEveryDays, 5);
+    });
+    // Buying is on top of the selling habit, whatever it is.
+    for (const h of ["hold", "half", "all", "cover"]) assert.isAbove(buyers.filter((u) => habitOf(u) === h).length, 50, h);
+    // Every holder keeps buying; traders, whales and "hoping to lose" users don't buy on a schedule.
+    const holders = users.filter((u) => u.type === "holder");
+    assert.approximately(holders.length / users.length, 0.1, 0.02, "holders are 10% of arrivals");
+    holders.forEach((u) => {
+      assert.isAtLeast(u.buyEveryDays, 2);
+      assert.isAtMost(u.buyEveryDays, 5);
+    });
+    users.filter((u) => ["trader", "whale", "hopingToLose"].includes(u.type)).forEach((u) => assert.equal(u.buyEveryDays, 0, u.type));
+    // How often: a user who buys every 3 days buys in about 1 window in 24.
+    const u3 = { id: 7, buyEveryDays: 3 };
+    let n = 0;
+    for (let w = 0; w < 24_000; w++) if (buysInWindow(r, u3, w)) n++;
+    assert.approximately(n / 24_000, 1 / 24, 0.006);
+    assert.equal(buysInWindow(r, u3, 50), buysInWindow(r, u3, 50), "decided by the seed");
+    assert.isFalse(buysInWindow(r, { id: 7, buyEveryDays: 0 }, 50));
+    // The dip: double at 15% or more below the day's average, otherwise the usual size.
+    const dip = s.types.holder.dipBuy;
+    assert.deepEqual(dip, { drop: 0.15, times: 2 });
+    assert.equal(dipTimes(1, 1, dip), 1);
+    assert.equal(dipTimes(0.86, 1, dip), 1);
+    assert.equal(dipTimes(0.85, 1, dip), 2);
+    assert.equal(dipTimes(0.5, 1, dip), 2);
+    assert.equal(dipTimes(1.4, 1, dip), 1, "a rise isn't a dip");
+    assert.equal(dipTimes(0.5, null, dip), 1, "no average yet");
+    assert.equal(dipTimes(0.5, 1, undefined), 1, "a type without the setting");
+  });
+
+  it("small liquidity providers (12R): about 10% of miners pair half of their free TAO with SOL; a quarter take it out 10 to 40 days later", () => {
+    const r = new Rng(41);
+    const users = Array.from({ length: 12_000 }, (_, i) => planUser(s, r, i, 0));
+    const miners = users.filter((u) => SELLING_TYPES.includes(u.type));
+    const pairs = miners.filter((u) => u.pairs);
+    assert.approximately(pairs.length / miners.length, 0.1, 0.02);
+    const out = pairs.filter((u) => u.withdrawAfterWindows !== null);
+    assert.approximately(out.length / pairs.length, 0.25, 0.06);
+    out.forEach((u) => {
+      assert.isAtLeast(u.withdrawAfterWindows!, 80);
+      assert.isAtMost(u.withdrawAfterWindows!, 320);
+    });
+    users.filter((u) => !u.pairs).forEach((u) => assert.isNull(u.withdrawAfterWindows));
+    users.filter((u) => !SELLING_TYPES.includes(u.type)).forEach((u) => assert.isFalse(u.pairs, u.type));
+    // The amounts: half the free TAO, and the SOL that matches it at the pool's price.
+    const pool: PoolView = { tao: 1_000_000, quote: 5, quoteUsd: 150 };
+    assert.deepEqual(pairAmounts(100_000, 3, pool), { tao: 50_000, sol: 0.25 });
+    // Short of SOL: less of both, still at the pool's price.
+    const short = pairAmounts(100_000, 0.1, pool);
+    assert.approximately(short.sol, 0.1, 1e-12);
+    assert.approximately(short.tao, 20_000, 1e-6);
+    assert.deepEqual(pairAmounts(0, 3, pool), { tao: 0, sol: 0 });
+    assert.deepEqual(pairAmounts(100_000, 0, pool), { tao: 0, sol: 0 });
+    assert.equal(s.minerPairs!.minSol, 0.2, "worth pairing from 0.2 SOL a side");
+  });
+
+  it("leaving (12S): half of those who drift away sell out over their last day - an eighth a window, all of it by the last", () => {
+    const r = new Rng(51);
+    const users = Array.from({ length: 12_000 }, (_, i) => planUser(s, r, i, 0));
+    const leavers = users.filter((u) => u.quitDay !== null && u.type !== "hopingToLose");
+    assert.approximately(leavers.filter((u) => u.sellsOut).length / leavers.length, 0.5, 0.04);
+    users.filter((u) => u.quitDay === null).forEach((u) => assert.isFalse(u.sellsOut, "someone staying doesn't sell out"));
+    users.filter((u) => u.type === "hopingToLose").forEach((u) => assert.isFalse(u.sellsOut, "their transactions per window are fixed"));
+    for (const t of ["casual", "regular", "heavy", "accelerator", "voter", "whale", "trader", "holder"]) {
+      assert.isTrue(users.some((u) => u.type === t && u.sellsOut), `${t}s can sell out`);
+    }
+    // 1,000 TAO at the start of the last day: 125 a window, nothing left after the eighth.
+    let held = 1000;
+    const sold: number[] = [];
+    for (let w = 40; w < 48; w++) { // a day's windows, whichever day it is
+      const x = held * sellOutFraction(w);
+      sold.push(x);
+      held -= x;
+    }
+    sold.forEach((x) => assert.approximately(x, 125, 1e-9));
+    assert.approximately(held, 0, 1e-9);
+    assert.equal(sellOutFraction(7), 1);
+    // Adding these habits left who arrives, their type and when they leave as they were:
+    // each is decided by its own generator.
+    const bare = { ...s, selling: undefined, minerBuys: undefined, minerPairs: undefined, leaving: undefined };
+    for (let i = 0; i < 300; i++) {
+      const [x, y] = [planUser(s, r, i, 3), planUser(bare, r, i, 3)];
+      assert.deepEqual([x.type, x.quitDay, x.fixedCount, x.holderBuys], [y.type, y.quitDay, y.fixedCount, y.holderBuys]);
+    }
+  });
+
+  it("holders buy once or twice on arriving, never mine; arbitrageurs come by their own setting, not the mix, and stay", () => {
     const r = new Rng(4);
     const users = Array.from({ length: 3000 }, (_, i) => planUser(s, r, i, 0));
     const holders = users.filter((u) => u.type === "holder");
-    assert.approximately(holders.length / users.length, 0.05, 0.015);
+    assert.approximately(holders.length / users.length, 0.1, 0.02);
     assert.sameMembers([...new Set(holders.map((u) => u.holderBuys))], [1, 2]);
     holders.forEach((u) => assert.equal(attemptsInWindow(s, r, u, 3, 0), 0));
     users.filter((u) => u.type !== "holder").forEach((u) => assert.equal(u.holderBuys, 0));

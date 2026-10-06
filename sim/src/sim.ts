@@ -51,8 +51,8 @@ import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
   Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationsCost, admit, attemptsInWindow, betterSale,
-  buyChance, factsVerdict, giftsUnexplained, holdArrivals, loadFactor, median, planArb, planUser, poolPriceUsd, present, priceGap,
-  stalledFor, stressTarget, stressVerdict, swapOutExact,
+  buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, loadFactor, median, pairAmounts, planArb,
+  planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
 } from "./plan";
 import { Rng, randomSeed } from "./rng";
 import { Scenario, UserType, loadScenario } from "./scenario";
@@ -60,6 +60,8 @@ import { Scenario, UserType, loadScenario } from "./scenario";
 const BLESSING_LAMPORTS = BigInt(100_000_000); // 0.1 SOL - tao-mining's BLESSING_COST_LAMPORTS
 const ACCEL_BASE = BigInt(10_000_000); // 0.01 SOL, doubling - ACCELERATION_BASE_COST_LAMPORTS
 const MAX_ACCELERATIONS = 8;
+const TX_FEE = BigInt(5000); // lamports a user pays per transaction
+const ATTEMPT_LAMPORTS = BigInt(1000); // what a mining attempt's transfer sends away
 const FIRST_WINDOW_SLOTS = 81; // chapter 1: 82 - chapter blessing slots a window
 const AMM_FEE_BOUNDS = [10, 50] as const; // tao-governance bounds(PARAM_AMM_FEE_BPS)
 const MAX_IN_FLIGHT = 12; // stress runs set their own (maxInFlight)
@@ -86,6 +88,13 @@ interface User extends PlannedUser {
   lpDone: boolean;
   /** SSSSSSSS: TAO (base units) from rewards this user means to sell and hasn't yet. */
   toSell: bigint;
+  /** 12G: lamports this user has spent (blessing gift, accelerations, fees) and has earned
+   *  back by selling - a "cover my costs" seller sells until the second reaches the first. */
+  spent: bigint;
+  recovered: bigint;
+  /** 12R: the window this user added its liquidity in (null = hasn't), and whether it has taken it out. */
+  lpWindow: number | null;
+  lpOut: boolean;
 }
 
 interface Due {
@@ -93,8 +102,10 @@ interface Due {
   user: number;
   /** "swap"/"bigswap": a trader's or whale's swap; "buy": a holder's purchase; "sell": a
    *  miner selling rewards; "arb": an arbitrageur comparing the two pools. */
-  kind: "bless" | "attempt" | "accelerate" | "swap" | "bigswap" | "buy" | "sell" | "arb" | "liquidity" | "vote" | "propose";
+  kind: "bless" | "attempt" | "accelerate" | "swap" | "bigswap" | "buy" | "sell" | "arb" | "liquidity" | "pair" | "withdraw" | "vote" | "propose";
   window: number;
+  /** 12S, a "sell": a leaving user sells this share of everything it holds. */
+  fraction?: number;
   /** Set when the action updated the user's TAO from its own transaction (no re-read needed). */
   exact?: boolean;
 }
@@ -161,13 +172,15 @@ export class Simulator {
   /** KKKKKKKK: how many windows had closed when last seen, and when that last changed. */
   private closedSeen = -1;
   private progressAt: number | null = null;
-  private counts = { attemptsSent: 0, attemptsOk: 0, late: 0, blessings: 0, accelerations: 0, swaps: 0, liquidity: 0, votes: 0, proposals: 0, refused: 0, arbChecks: 0, arbs: 0 };
+  private counts = { attemptsSent: 0, attemptsOk: 0, late: 0, blessings: 0, accelerations: 0, swaps: 0, liquidity: 0, pairs: 0, withdrawals: 0, votes: 0, proposals: 0, refused: 0, arbChecks: 0, arbs: 0 };
   /** The treasury's (stand-in) USDC mint, and whether this simulator's wallet can mint it
    *  (on a practice chain it's the mint's authority) - how users get USDC to trade with. */
   private usdcMint: PublicKey | null = null;
   private canMintUsdc = false;
   /** Each pool's price (quote per TAO), averaged over about the last window (UUUUUUUU). */
   private readonly avg: Record<Q, number | null> = { sol: null, usdc: null };
+  /** 12Q: the same, averaged over about the last day (a "dip" is measured against it). */
+  private readonly dayAvg: Record<Q, number | null> = { sol: null, usdc: null };
   private avgAt = 0;
   private gapAt = 0;
   /** When each arbitrageur next looks at the pools (chain time). */
@@ -226,11 +239,16 @@ export class Simulator {
       -- Every arbitrage round trip (RRRRRRRR): TAO bought in the cheaper pool and sold in the
       -- dearer one in one transaction; dollars in and out, and the gap it traded against.
       CREATE TABLE IF NOT EXISTS arbs (at INTEGER, user INTEGER, window INTEGER, buy_pool TEXT, usd_in REAL, usd_out REAL, gap REAL, sig TEXT);
+      -- 12R: liquidity a small provider added (out = 0) or anyone took out (out = 1), with the TAO that moved.
+      CREATE TABLE IF NOT EXISTS lp_moves (at INTEGER, user INTEGER, window INTEGER, out INTEGER, tao TEXT, sig TEXT);
       -- How far apart the two pools' dollar prices were, sampled through the run.
       CREATE TABLE IF NOT EXISTS gaps (at INTEGER, window INTEGER, sol_usd REAL, usdc_usd REAL, gap REAL);`);
     // Columns added after a run started (the store keeps its tables across updates).
     for (const col of ["txs ADD COLUMN at REAL", "trades ADD COLUMN pool TEXT DEFAULT 'sol'", "users ADD COLUMN sell_share REAL DEFAULT 0",
-      "users ADD COLUMN holder_buys INTEGER DEFAULT 0", "users ADD COLUMN to_sell TEXT DEFAULT '0'", "window_stats ADD COLUMN outside INTEGER DEFAULT 0"]) {
+      "users ADD COLUMN holder_buys INTEGER DEFAULT 0", "users ADD COLUMN to_sell TEXT DEFAULT '0'", "window_stats ADD COLUMN outside INTEGER DEFAULT 0",
+      "users ADD COLUMN covers_costs INTEGER DEFAULT 0", "users ADD COLUMN buy_every REAL DEFAULT 0", "users ADD COLUMN pairs INTEGER DEFAULT 0",
+      "users ADD COLUMN withdraw_after INTEGER", "users ADD COLUMN sells_out INTEGER DEFAULT 0", "users ADD COLUMN spent TEXT DEFAULT '0'",
+      "users ADD COLUMN recovered TEXT DEFAULT '0'", "users ADD COLUMN lp_window INTEGER", "users ADD COLUMN lp_out INTEGER DEFAULT 0"]) {
       try { this.store.exec(`ALTER TABLE ${col}`); } catch { /* already there */ }
     }
     // Resume a run (same seed, same users), or start one.
@@ -251,6 +269,8 @@ export class Simulator {
         kp: Keypair.fromSecretKey(Buffer.from(r.secret, "base64")), blessedWindow: r.blessed_window, blessedSlot: r.blessed_slot,
         accelerations: r.accelerations ?? 0, lastAccelAt: 0, tao: BigInt(0), busy: false, lpDone: false,
         sellShare: r.sell_share ?? 0, holderBuys: r.holder_buys ?? 0, toSell: BigInt(r.to_sell ?? "0"),
+        coversCosts: !!r.covers_costs, buyEveryDays: r.buy_every ?? 0, pairs: !!r.pairs, withdrawAfterWindows: r.withdraw_after ?? null,
+        sellsOut: !!r.sells_out, spent: BigInt(r.spent ?? "0"), recovered: BigInt(r.recovered ?? "0"), lpWindow: r.lp_window ?? null, lpOut: !!r.lp_out,
       });
       this.pubkeys.add(r.pubkey);
     }
@@ -430,7 +450,7 @@ export class Simulator {
         // deposit fail) - so the reward tracker never takes the user's own TAO for a reward.
         // (When the action read its own transaction's TAO change, `u.tao` moved by exactly
         // that - so a reward landing meanwhile still shows up as a rise; no re-read then.)
-        if (u.blessedWindow !== null && !d.exact && (d.kind === "swap" || d.kind === "bigswap" || d.kind === "sell" || d.kind === "liquidity")) {
+        if (u.blessedWindow !== null && !d.exact && ["swap", "bigswap", "buy", "sell", "liquidity", "pair", "withdraw"].includes(d.kind)) {
           try { u.tao = await this.taoOf(u); } catch { /* the next action re-reads it */ }
         }
         u.busy = false;
@@ -445,15 +465,22 @@ export class Simulator {
   private addUser(id: number, day: number, forcedType?: UserType): User {
     const plan = planUser(this.scenario, this.rng, id, day, forcedType);
     const kp = Keypair.fromSeed(Uint8Array.from(Buffer.concat([u64(this.rng.seed), u64(id), Buffer.alloc(16)]))); // replayable too
-    const u: User = { ...plan, kp, blessedWindow: null, blessedSlot: null, accelerations: 0, lastAccelAt: 0, tao: BigInt(0), busy: false, lpDone: false, toSell: BigInt(0) };
+    const u: User = {
+      ...plan, kp, blessedWindow: null, blessedSlot: null, accelerations: 0, lastAccelAt: 0, tao: BigInt(0), busy: false, lpDone: false, toSell: BigInt(0),
+      spent: BigInt(0), recovered: BigInt(0), lpWindow: null, lpOut: false,
+    };
     this.store.run(
-      "INSERT OR REPLACE INTO users (id, type, arrival_day, quit_day, fixed_count, pubkey, secret, sell_share, holder_buys, to_sell) VALUES (?,?,?,?,?,?,?,?,?,'0')",
-      id, u.type, u.arrivalDay, u.quitDay, u.fixedCount, kp.publicKey.toBase58(), Buffer.from(kp.secretKey).toString("base64"), u.sellShare, u.holderBuys
+      `INSERT OR REPLACE INTO users (id, type, arrival_day, quit_day, fixed_count, pubkey, secret, sell_share, holder_buys, to_sell,
+         covers_costs, buy_every, pairs, withdraw_after, sells_out) VALUES (?,?,?,?,?,?,?,?,?,'0',?,?,?,?,?)`,
+      id, u.type, u.arrivalDay, u.quitDay, u.fixedCount, kp.publicKey.toBase58(), Buffer.from(kp.secretKey).toString("base64"), u.sellShare, u.holderBuys,
+      u.coversCosts ? 1 : 0, u.buyEveryDays, u.pairs ? 1 : 0, u.withdrawAfterWindows, u.sellsOut ? 1 : 0
     );
     this.users.push(u);
     this.pubkeys.add(kp.publicKey.toBase58());
-    const habit = u.sellShare === 1 ? ", sells every reward" : u.sellShare > 0 ? `, sells ${u.sellShare * 100}% of each reward` : "";
-    this.log(`user ${id} arrived on day ${day}: ${u.type}${u.fixedCount ? ` (keeps ${u.fixedCount} attempts a window)` : ""}${habit}${u.holderBuys ? ` (buys ${u.holderBuys} time(s), then holds)` : ""}${u.quitDay !== null ? `, drifts away on day ${u.quitDay}` : ""}`);
+    const habit = u.coversCosts ? ", sells to cover its costs, then holds" : u.sellShare === 1 ? ", sells every reward" : u.sellShare > 0 ? `, sells ${u.sellShare * 100}% of each reward` : "";
+    const buys = u.buyEveryDays > 0 ? `, buys about every ${u.buyEveryDays.toFixed(1)} days` : "";
+    const lp = u.pairs ? `, pairs TAO with SOL${u.withdrawAfterWindows !== null ? ` (out again after ${u.withdrawAfterWindows} windows)` : ""}` : "";
+    this.log(`user ${id} arrived on day ${day}: ${u.type}${u.fixedCount ? ` (keeps ${u.fixedCount} attempts a window)` : ""}${habit}${u.holderBuys ? ` (buys ${u.holderBuys} time(s) on arriving)` : ""}${buys}${lp}${u.quitDay !== null ? `, drifts away on day ${u.quitDay}${u.sellsOut ? ", selling out on its last day" : ""}` : ""}`);
     return u;
   }
 
@@ -498,7 +525,7 @@ export class Simulator {
   private async topUp(u: User) {
     const t = this.scenario.types[u.type];
     // SOL counts wrapped or not (a sale's SOL stays wrapped, and buys spend that first).
-    const wrapped = t.swapPoolShare || u.sellShare > 0 ? Number(await this.tokenBal(this.quoteAcct(u, "sol"))) : 0;
+    const wrapped = t.swapPoolShare || u.sellShare > 0 || u.coversCosts || u.buyEveryDays > 0 || u.pairs || u.sellsOut ? Number(await this.tokenBal(this.quoteAcct(u, "sol"))) : 0;
     const bal = (await this.conn.getBalance(u.kp.publicKey, "confirmed")) + wrapped;
     // Low, or (for buyers) below a tenth of their starting SOL: top up to keep them playing.
     if (bal < Math.max(0.5, t.fundSol / 10) * LAMPORTS_PER_SOL) {
@@ -567,6 +594,8 @@ export class Simulator {
       const price = ps.view.quote / ps.view.tao;
       const avg = this.avg[ps.q];
       this.avg[ps.q] = avg === null ? price : avg + (price - avg) * step;
+      const slow = this.dayAvg[ps.q];
+      this.dayAvg[ps.q] = slow === null ? price : slow + (price - slow) * (step / WINDOWS_PER_DAY);
     }
     if (m.sol && m.usdc && m.solUsd !== null && now - this.gapAt >= Math.max(1, Math.floor(windowSecs / 60))) {
       this.gapAt = now;
@@ -607,18 +636,39 @@ export class Simulator {
           if (firstOfDay && r.chance(t.proposeChancePerDay ?? 0)) this.due.push({ at: when(), user: u.id, kind: "propose", window: i });
         }
       }
-      // A holder's purchases, one a window until it has made them all (VVVVVVVV).
+      // A holder's first purchases, one a window until it has made them all (VVVVVVVV);
+      // after that, and for miners who also buy, purchases on the user's own schedule (12O, 12Q).
+      const mining = t.blesses && u.blessedWindow !== null && u.blessedWindow < i;
       if (u.holderBuys > 0 && Number(this.store.all("SELECT COUNT(*) n FROM trades WHERE user = ?", u.id)[0].n) < u.holderBuys) {
         this.due.push({ at: when(), user: u.id, kind: "buy", window: i });
+      } else if ((mining || !t.blesses) && buysInWindow(this.rng, u, i)) {
+        this.due.push({ at: when(), user: u.id, kind: "buy", window: i });
       }
-      // A miner with rewards it means to sell sells them some time this window (SSSSSSSS).
-      if (u.toSell > BigInt(0)) this.due.push({ at: when(), user: u.id, kind: "sell", window: i });
+      const lastDay = u.sellsOut && u.quitDay !== null && day === u.quitDay - 1;
+      if (lastDay) {
+        // 12S: on its last day a leaving user takes any liquidity out, and sells an eighth
+        // of what it holds each window - everything by the last.
+        if (u.lpWindow !== null && !u.lpOut) this.due.push({ at: when(), user: u.id, kind: "withdraw", window: i });
+        this.due.push({ at: when(), user: u.id, kind: "sell", window: i, fraction: sellOutFraction(i) });
+      } else {
+        // A miner with rewards it means to sell sells them some time this window (SSSSSSSS).
+        if (u.toSell > BigInt(0)) this.due.push({ at: when(), user: u.id, kind: "sell", window: i });
+        // 12R: a small provider adds its liquidity once the SOL side is worth it; some take it out later.
+        const pool = this.lastMarket?.sol?.view;
+        if (mining && u.pairs && u.lpWindow === null && pool && this.scenario.minerPairs) {
+          const free = Number(u.tao > u.toSell ? u.tao - u.toSell : BigInt(0)) / 1e9;
+          if (((free / 2) * pool.quote) / pool.tao >= this.scenario.minerPairs.minSol) this.due.push({ at: when(), user: u.id, kind: "pair", window: i });
+        }
+        if (u.lpWindow !== null && !u.lpOut && u.withdrawAfterWindows !== null && i >= u.lpWindow + u.withdrawAfterWindows) {
+          this.due.push({ at: when(), user: u.id, kind: "withdraw", window: i });
+        }
+      }
       if (t.swapsPerDay) {
         const perWindow = (t.swapsPerDay[0] + r.next() * (t.swapsPerDay[1] - t.swapsPerDay[0])) / WINDOWS_PER_DAY;
         const n = Math.floor(perWindow) + (r.chance(perWindow % 1) ? 1 : 0);
         for (let k = 0; k < n; k++) this.due.push({ at: when(), user: u.id, kind: "swap", window: i });
       }
-      if (t.liquiditySol && !u.lpDone) this.due.push({ at: when(), user: u.id, kind: "liquidity", window: i });
+      if (t.liquiditySol && !u.lpDone && u.lpWindow === null && !lastDay) this.due.push({ at: when(), user: u.id, kind: "liquidity", window: i });
       if (t.bigSwapChancePerDay && r.chance(t.bigSwapChancePerDay / WINDOWS_PER_DAY)) this.due.push({ at: when(), user: u.id, kind: "bigswap", window: i });
     }
     void cfg;
@@ -651,6 +701,7 @@ export class Simulator {
           u.blessedWindow = d.window;
           u.blessedSlot = await this.landed(u, "bless", blessSig);
           this.paidByUsers.blessing += BLESSING_LAMPORTS;
+          this.spend(u, BLESSING_LAMPORTS);
           // Accelerators start right away, while maturation still has room to speed up.
           if (this.scenario.types[u.type].accelerates) this.due.push({ at: now + 1, user: u.id, kind: "accelerate", window: d.window });
           this.store.run("UPDATE users SET blessed_window = ?, blessed_slot = ? WHERE id = ?", d.window, u.blessedSlot, u.id);
@@ -681,6 +732,7 @@ export class Simulator {
           await this.landed(u, "accelerate", accelSig);
           u.accelerations = count + 1;
           this.paidByUsers.acceleration += cost;
+          this.spend(u, cost);
           this.store.run("UPDATE users SET accelerations = ? WHERE id = ?", u.accelerations, u.id);
           this.counts.accelerations++;
           record(true, `acceleration ${u.accelerations} (${Number(cost) / LAMPORTS_PER_SOL} SOL)`);
@@ -697,12 +749,15 @@ export class Simulator {
           let ps: PoolState | null;
           let sell: boolean;
           let amount: bigint;
+          let dip = 1;
           if (d.kind === "sell") {
             // A miner sells what it set aside from its rewards, in whichever pool pays more
             // dollars for it (SSSSSSSS; without a SOL price they can't be compared: TAO/SOL).
-            amount = u.toSell < tao ? u.toSell : tao;
+            // 12S: a leaving user sells a share of everything it holds instead.
+            if (d.fraction !== undefined) amount = d.fraction >= 1 ? tao : (tao * BigInt(Math.round(d.fraction * 1e6))) / BigInt(1e6);
+            else amount = u.toSell < tao ? u.toSell : tao;
             if (amount <= BigInt(0)) {
-              record(false, "nothing to sell");
+              if (d.fraction === undefined) record(false, "nothing to sell");
               return;
             }
             const best = m.solUsd === null ? null : betterSale(Number(amount) / 1e9, m.sol?.view ?? null, m.usdc?.view ?? null, m.feeBps);
@@ -712,6 +767,18 @@ export class Simulator {
               record(false, "no pool open yet - sells later");
               return;
             }
+            // 12G: a "cover my costs" seller sells only what brings back what it has spent
+            // and not yet earned back - and nothing once that's under the least worth a sale.
+            if (u.coversCosts && d.fraction === undefined) {
+              const need = u.spent - u.recovered;
+              if (need < this.coverMin || (ps.q === "usdc" && m.solUsd === null)) {
+                if (need < this.coverMin) this.setAside(u, BigInt(0));
+                return;
+              }
+              const needQuote = (Number(need) / LAMPORTS_PER_SOL) * (ps.q === "sol" ? 1 : m.solUsd!);
+              const enough = taoToRaise(needQuote, ps.view, m.feeBps);
+              if (Number.isFinite(enough) && BigInt(Math.ceil(enough * 1e9)) < amount) amount = BigInt(Math.ceil(enough * 1e9));
+            }
           } else {
             // Holders buy with SOL; traders and whales use any open pool they hold the quote token for.
             const usable = [m.sol, t.fundUsdc && d.kind !== "buy" ? m.usdc : null].filter((x): x is PoolState => x !== null);
@@ -720,9 +787,12 @@ export class Simulator {
               return;
             }
             ps = r.pick(usable);
-            // TTTTTTTT: sized as a share of the pool, not a fixed amount.
-            const [lo, hi] = t.swapPoolShare ?? [0.005, 0.03];
-            const share = lo + r.next() * (hi - lo);
+            // TTTTTTTT: sized as a share of the pool, not a fixed amount. 12O: a miner's own
+            // purchase is small; 12Q: a holder's is bigger after a dip.
+            const minerBuy = d.kind === "buy" && SELLING_TYPES.includes(u.type) ? this.scenario.minerBuys : undefined;
+            const [lo, hi] = minerBuy ? minerBuy.poolShare : t.swapPoolShare ?? [0.005, 0.03];
+            dip = d.kind === "buy" ? dipTimes(ps.view.quote / ps.view.tao, this.dayAvg[ps.q], t.dipBuy) : 1;
+            const share = (lo + r.next() * (hi - lo)) * dip;
             const have = await this.quoteSpendable(u, ps.q);
             // UUUUUUUU: leaning to buy after a dip, to sell after a rise.
             sell = d.kind !== "buy" && !r.chance(buyChance(ps.view.quote / ps.view.tao, this.avg[ps.q] ?? 0));
@@ -742,10 +812,18 @@ export class Simulator {
               return;
             }
           }
-          const delta = await this.tradedSwap(u, ps, amount, sell, d.window, now);
-          if (d.kind === "sell") {
-            u.toSell -= amount;
-            this.store.run("UPDATE users SET to_sell = ? WHERE id = ?", u.toSell.toString(), u.id);
+          const moved = await this.tradedSwap(u, ps, amount, sell, d.window, now);
+          const delta = moved ? moved.taoDelta : null;
+          if (d.kind === "sell" && d.fraction === undefined) {
+            if (u.coversCosts) {
+              // What the sale brought back, in lamports (a TAO/USDC sale at SOL's price now).
+              const got = moved ? moved.quote : swapOutExact(amount, ps.tao, ps.quote, m.feeBps)[0];
+              u.recovered += ps.q === "sol" ? got : BigInt(Math.floor((Number(got) / UNIT.usdc / m.solUsd!) * LAMPORTS_PER_SOL));
+              this.store.run("UPDATE users SET recovered = ? WHERE id = ?", u.recovered.toString(), u.id);
+              this.setAside(u, u.recovered >= u.spent || u.toSell <= amount ? BigInt(0) : u.toSell - amount);
+            } else {
+              this.setAside(u, u.toSell - amount);
+            }
           }
           if (u.blessedWindow !== null && delta !== null) {
             u.tao += delta;
@@ -753,7 +831,9 @@ export class Simulator {
           }
           this.counts.swaps++;
           const name = `TAO/${ps.q.toUpperCase()}`;
-          record(true, sell ? `sold ${Number(amount) / 1e9} TAO in ${name}` : `bought with ${Number(amount) / UNIT[ps.q]} ${ps.q.toUpperCase()} in ${name}`);
+          record(true, sell
+            ? `sold ${Number(amount) / 1e9} TAO in ${name}${d.fraction !== undefined ? " (selling out before leaving)" : u.coversCosts ? " (covering its costs)" : ""}`
+            : `bought with ${Number(amount) / UNIT[ps.q]} ${ps.q.toUpperCase()} in ${name}${dip > 1 ? ` (the dip: ${dip}x its usual size)` : ""}`);
           return;
         }
         case "arb": {
@@ -800,12 +880,91 @@ export class Simulator {
           }
           const { delta, sol } = await this.addLiquidity(u, ps, d.window, now);
           u.lpDone = true;
+          u.lpWindow = d.window; // (kept, so a restart doesn't add it again and a leaving whale can take it out)
+          this.store.run("UPDATE users SET lp_window = ? WHERE id = ?", d.window, u.id);
           if (u.blessedWindow !== null && delta !== null) {
             u.tao += delta;
             d.exact = true;
           }
           this.counts.liquidity++;
           record(true, `added liquidity (${sol.toFixed(3)} SOL worth)`);
+          return;
+        }
+        case "pair": {
+          // 12R: a small provider pairs half of the TAO it holds free with SOL in TAO/SOL.
+          const cfgP = this.scenario.minerPairs;
+          const ps = (await this.market()).sol;
+          if (!ps || !cfgP) return;
+          const tao = await this.taoOf(u);
+          const free = tao > u.toSell ? tao - u.toSell : BigInt(0);
+          const spendable = await this.quoteSpendable(u, "sol");
+          const want = pairAmounts(Number(free) / 1e9, Number(spendable) / LAMPORTS_PER_SOL, ps.view);
+          if (want.sol < cfgP.minSol) return; // not worth it yet (or too little SOL): tries again another window
+          const pl: any = await this.p.amm.account.pool.fetch(ps.pool);
+          const [taoR, solR, lpSupply] = [BigInt(pl.taoReserve.toString()), BigInt(pl.quoteReserve.toString()), BigInt(pl.lpSupply.toString())];
+          const maxTao = BigInt(Math.floor(want.tao * 1e9));
+          const maxSol = BigInt(Math.floor(want.sol * LAMPORTS_PER_SOL));
+          const byTao = (maxTao * lpSupply) / taoR;
+          const bySol = (maxSol * lpSupply) / solR;
+          const lp = ((byTao < bySol ? byTao : bySol) * BigInt(98)) / BigInt(100); // less 2% for rounding and a moving pool
+          if (lp <= BigInt(0)) return;
+          const wsol = this.quoteAcct(u, "sol");
+          const lpMint = this.a.poolAcct("lp_mint", ps.pool);
+          const tx = new Transaction().add(ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT), ataIx(u.kp.publicKey, u.kp.publicKey, lpMint));
+          const held = await this.tokenBal(wsol);
+          if (held < maxSol) tx.add(SystemProgram.transfer({ fromPubkey: u.kp.publicKey, toPubkey: wsol, lamports: Number(maxSol - held) }), syncNative(wsol));
+          tx.add(await this.p.amm.methods.addLiquidity(new anchor.BN(lp.toString()), new anchor.BN(maxTao.toString()), new anchor.BN(maxSol.toString())).accounts({
+            user: u.kp.publicKey, config: this.a.ammConfig, pool: ps.pool, taoVault: this.a.poolAcct("tao_vault", ps.pool),
+            quoteVault: this.a.poolAcct("quote_vault", ps.pool), lpMint, userTao: this.a.taoAccountOf(u.kp.publicKey),
+            userQuote: wsol, userLp: anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey }), tokenProgram: TOKEN_PROGRAM_ID,
+          }).instruction());
+          const sig = await sendAndConfirmTransaction(this.conn, tx, [u.kp], { commitment: "confirmed" });
+          await this.landed(u, "pair", sig);
+          const deposited = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), wsol]);
+          if (deposited) {
+            u.tao += deposited[0];
+            d.exact = true;
+          }
+          u.lpWindow = d.window;
+          this.store.run("UPDATE users SET lp_window = ? WHERE id = ?", d.window, u.id);
+          this.store.run("INSERT INTO lp_moves VALUES (?,?,?,?,?,?)", now, u.id, d.window, 0, deposited ? (-deposited[0]).toString() : null, sig);
+          this.counts.pairs++;
+          record(true, `paired ${deposited ? Number(-deposited[0]) / 1e9 : want.tao} TAO with about ${want.sol.toFixed(4)} SOL in TAO/SOL`);
+          return;
+        }
+        case "withdraw": {
+          // 12R, 12S: takes all of its liquidity out of TAO/SOL (the SOL stays wrapped).
+          const ps = (await this.market()).sol;
+          if (!ps) return;
+          const lpMint = this.a.poolAcct("lp_mint", ps.pool);
+          const userLp = anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey });
+          const lp = await this.tokenBal(userLp);
+          const out = () => {
+            u.lpOut = true;
+            this.store.run("UPDATE users SET lp_out = 1 WHERE id = ?", u.id);
+          };
+          if (lp <= BigInt(0)) {
+            out();
+            return;
+          }
+          const wsol = this.quoteAcct(u, "sol");
+          const sig = await sendAndConfirmTransaction(this.conn, new Transaction().add(
+            ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT), ataIx(u.kp.publicKey, u.kp.publicKey, this.a.taoMint),
+            await this.p.amm.methods.removeLiquidity(new anchor.BN(lp.toString()), new anchor.BN(0), new anchor.BN(0)).accounts({
+              user: u.kp.publicKey, pool: ps.pool, taoVault: this.a.poolAcct("tao_vault", ps.pool), quoteVault: this.a.poolAcct("quote_vault", ps.pool),
+              lpMint, userLp, userTao: this.a.taoAccountOf(u.kp.publicKey), userQuote: wsol, tokenProgram: TOKEN_PROGRAM_ID,
+            }).instruction(),
+          ), [u.kp], { commitment: "confirmed" });
+          await this.landed(u, "withdraw", sig);
+          const back = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), wsol]);
+          if (u.blessedWindow !== null && back) {
+            u.tao += back[0];
+            d.exact = true;
+          }
+          out();
+          this.store.run("INSERT INTO lp_moves VALUES (?,?,?,?,?,?)", now, u.id, d.window, 1, back ? back[0].toString() : null, sig);
+          this.counts.withdrawals++;
+          record(true, `took its liquidity out of TAO/SOL${back ? `: ${Number(back[0]) / 1e9} TAO and ${Number(back[1]) / LAMPORTS_PER_SOL} SOL back` : ""}`);
           return;
         }
         case "vote":
@@ -836,7 +995,26 @@ export class Simulator {
       if (slot === null) await sleep(250);
     }
     this.store.run("INSERT INTO txs (user, kind, sig, slot, at) VALUES (?,?,?,?,?)", u.id, kind, sig, slot ?? -1, Date.now() / 1000);
+    this.spend(u, TX_FEE + (kind === "attempt" ? ATTEMPT_LAMPORTS : BigInt(0)));
     return slot ?? -1;
+  }
+
+  /** 12G: what a user has spent so far - its gift, accelerations and fees (kept across a
+   *  restart for the users whose selling depends on it). */
+  private spend(u: User, lamports: bigint) {
+    u.spent += lamports;
+    if (u.coversCosts) this.store.run("UPDATE users SET spent = ? WHERE id = ?", u.spent.toString(), u.id);
+  }
+
+  /** The TAO a user means to sell and hasn't yet. */
+  private setAside(u: User, tao: bigint) {
+    u.toSell = tao > BigInt(0) ? tao : BigInt(0);
+    this.store.run("UPDATE users SET to_sell = ? WHERE id = ?", u.toSell.toString(), u.id);
+  }
+
+  /** 12G: the least a "cover my costs" seller bothers to sell for, in lamports. */
+  private get coverMin(): bigint {
+    return BigInt(Math.round((this.scenario.coverMinSol ?? 0.01) * LAMPORTS_PER_SOL));
   }
 
   /** Once window `k` has closed: each user's transactions in it, by the protocol's rule. */
@@ -859,7 +1037,7 @@ export class Simulator {
    *  account). Read from the swap transaction's own token balance changes, so nothing else
    *  landing at the same time (a reward payout, another action) can blur it. Returns the
    *  change in the user's TAO, or null if the transaction's record couldn't be read. */
-  private async tradedSwap(u: User, ps: PoolState, amount: bigint, sell: boolean, window: number, now: number): Promise<bigint | null> {
+  private async tradedSwap(u: User, ps: PoolState, amount: bigint, sell: boolean, window: number, now: number): Promise<{ taoDelta: bigint; quote: bigint } | null> {
     const sig = await sendAndConfirmTransaction(this.conn, new Transaction().add(...(await this.swapIxs(u, ps, amount, sell))), [u.kp], { commitment: "confirmed" });
     await this.landed(u, "swap", sig);
     const moved = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), this.quoteAcct(u, ps.q)]);
@@ -874,7 +1052,7 @@ export class Simulator {
     const taoMoved = sell ? -taoDelta : taoDelta;
     const quoteMoved = sell ? quoteDelta : amount;
     this.store.run(ins, now, u.id, window, sell ? 1 : 0, quoteMoved.toString(), taoMoved.toString(), sig, ps.q);
-    return taoDelta;
+    return { taoDelta, quote: quoteMoved };
   }
 
   /** How much each token account's balance changed in one transaction (post - pre), or
@@ -957,7 +1135,7 @@ export class Simulator {
     const sig = await sendAndConfirmTransaction(this.conn, tx, [u.kp], { commitment: "confirmed" });
     await this.landed(u, "liquidity", sig);
     const deposited = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey)]);
-    return { delta: bought !== null && deposited ? bought + deposited[0] : null, sol: (Number(half) * 2) / LAMPORTS_PER_SOL };
+    return { delta: bought !== null && deposited ? bought.taoDelta + deposited[0] : null, sol: (Number(half) * 2) / LAMPORTS_PER_SOL };
   }
 
   private gov(...seeds: Buffer[]) {
@@ -1069,6 +1247,9 @@ export class Simulator {
           if (u.sellShare > 0) {
             u.toSell += u.sellShare === 1 ? gained : (gained * BigInt(Math.round(u.sellShare * 1000))) / BigInt(1000);
             this.store.run("UPDATE users SET to_sell = ? WHERE id = ?", u.toSell.toString(), u.id);
+          } else if (u.coversCosts && u.spent - u.recovered >= this.coverMin) {
+            // 12G: still owed its costs - the reward is there to sell from; the sale takes only what's needed.
+            this.setAside(u, u.toSell + gained);
           }
         }
         u.tao = bal;
@@ -1379,6 +1560,45 @@ export class Simulator {
     return out;
   }
 
+  /** 12M: TAO mined against TAO sold - by user type, and for the mining users by selling
+   *  habit: how many users, what they were paid in rewards, what they sold and bought, what
+   *  they put into liquidity and took out, and what they hold now (whole TAO). Worked out
+   *  at most once a minute (and at the end): it reads every reward and trade. */
+  private minedCache: { at: number; value: any } | null = null;
+  private minedSummary(fresh: boolean) {
+    if (!fresh && this.minedCache && Date.now() - this.minedCache.at < 60_000) return this.minedCache.value;
+    const sum = (sql: string) => new Map<number, number>((this.store.all(sql) as any[]).map((r) => [r.user, Number(r.tao) / 1e9]));
+    const mined = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM income GROUP BY user");
+    const sold = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM trades WHERE sell = 1 AND tao IS NOT NULL GROUP BY user");
+    const bought = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM trades WHERE sell = 0 AND tao IS NOT NULL GROUP BY user");
+    const paired = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM lp_moves WHERE out = 0 AND tao IS NOT NULL GROUP BY user");
+    const row = () => ({ users: 0, alsoBuy: 0, pair: 0, leftSellingOut: 0, mined: 0, sold: 0, bought: 0, paired: 0, holding: 0, soldOfMined: null as number | null });
+    const byType: Record<string, ReturnType<typeof row>> = {};
+    const byHabit: Record<string, ReturnType<typeof row>> = {};
+    for (const u of this.users) {
+      if (u.type === "arbitrageur") continue; // its round trips aren't mining or selling
+      const groups = [(byType[u.type] ??= row())];
+      const habit = habitOf(u);
+      if (habit !== "-") groups.push((byHabit[habit] ??= row()));
+      for (const g of groups) {
+        g.users++;
+        if (u.buyEveryDays > 0) g.alsoBuy++;
+        if (u.pairs) g.pair++;
+        if (u.sellsOut) g.leftSellingOut++;
+        g.mined += mined.get(u.id) ?? 0;
+        g.sold += sold.get(u.id) ?? 0;
+        g.bought += bought.get(u.id) ?? 0;
+        g.paired += paired.get(u.id) ?? 0;
+        // (A blessed user's TAO is followed for its rewards; for the others it's what they bought less what they sold.)
+        g.holding += u.blessedWindow !== null ? Number(u.tao) / 1e9 : Math.max(0, (bought.get(u.id) ?? 0) - (sold.get(u.id) ?? 0));
+      }
+    }
+    for (const g of [...Object.values(byType), ...Object.values(byHabit)]) g.soldOfMined = g.mined > 0 ? g.sold / g.mined : null;
+    const value = { byType, byHabit };
+    this.minedCache = { at: Date.now(), value };
+    return value;
+  }
+
   /** The two pools' dollar prices and how far apart they've been, and what arbitrage took:
    *  its dollars out minus dollars in, which comes out of the pools' liquidity (RRRRRRRR). */
   private marketSummary() {
@@ -1416,6 +1636,7 @@ export class Simulator {
       violationsByRule: Object.fromEntries(this.store.all("SELECT rule, COUNT(*) n FROM violations GROUP BY rule").map((r: any) => [r.rule, r.n])),
       lastWindow: this.store.all("SELECT * FROM window_stats ORDER BY window DESC LIMIT 1")[0] ?? null,
       trades: this.tradesByType(),
+      mined: this.minedSummary(now === 0),
       market: this.marketSummary(),
       ...(this.scenario.stress ? { stress: { finished: this.store.get("finished") ?? null, ceilingSoFar: this.stressCeiling() } } : {}),
     };

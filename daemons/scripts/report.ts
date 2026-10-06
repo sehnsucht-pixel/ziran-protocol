@@ -391,6 +391,23 @@ async function main() {
     say("  (If the gap is wide and the round trips have stopped, the arbitrageur has usually run out of one of the two things it trades with.)");
     sub("trades by user type");
     table(all(sim, "SELECT u.type, COUNT(*) swaps, SUM(1 - t.sell) buys, SUM(t.sell) sells FROM trades t JOIN users u ON u.id = t.user GROUP BY 1 ORDER BY 2 DESC"));
+    // 12M: TAO mined against TAO sold (the simulator's own summary, at most a minute old).
+    try {
+      const mined = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")).mined;
+      if (mined) {
+        const tao = (x: number) => Math.round(x).toLocaleString("en-US");
+        const rows = (group: Record<string, any>, name: string) => Object.entries(group).sort((x: any, y: any) => y[1].mined - x[1].mined).map(([k, b]: any) => ({
+          [name]: k, users: b.users, "mined TAO": tao(b.mined), "sold TAO": tao(b.sold), "sold of mined": b.soldOfMined === null ? "-" : pct(b.sold, b.mined),
+          "bought TAO": tao(b.bought), "into liquidity": tao(b.paired), "holding now": tao(b.holding), "also buy": b.alsoBuy, pair: b.pair, "sell out on leaving": b.leftSellingOut,
+        }));
+        sub("TAO mined against TAO sold, by the mining users' selling habit");
+        table(rows(mined.byHabit, "habit"));
+        say("  (hold = keeps every reward; half = sells half of each; all = sells every reward; cover = sells only to earn back its gift, accelerations and fees.");
+        say("   \"sold\" includes what leaving users sold on their way out; \"into liquidity\" is the small providers' pairings (a whale's deposit isn't in it);\n   \"holding now\" leaves out what sits in liquidity.)");
+        sub("the same by user type");
+        table(rows(mined.byType, "type"));
+      }
+    } catch { say("  (no summary of TAO mined against sold: the simulator's status file isn't there or is from before this was added)"); }
   });
 
   // ------------------------------------------------------------------------------------------
