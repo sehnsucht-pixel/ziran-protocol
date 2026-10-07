@@ -39,7 +39,6 @@ import {
   connect,
   dataDir,
   errorCode,
-  fetchJson,
   IndexerAddress,
   indexerAddresses,
   listedKeepers,
@@ -51,6 +50,8 @@ import {
 import { Alerter } from "./alerts";
 import { MOST, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
+import { Conduct } from "./conduct";
+import { SignedReport, readIndexer } from "./reports";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
 import { stalls } from "./stall";
@@ -60,9 +61,15 @@ import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 /** tao-mining's MIN_ACTIVE_KEEPERS (13G): below this no window opens. */
 const MIN_ACTIVE_KEEPERS = 3;
 
+/** One claim read from the indexers, and who signed it. */
+interface Candidate { wallet: string; signature: string; slot: number; from: { indexer: string; report: SignedReport }[] }
+
 /** The most one indexer's list for one window may weigh (a guard, not a limit anyone
  *  should meet: about 400,000 facts). */
 const MOST_FACT_BYTES = 64 * 1024 * 1024;
+
+/** What `verify` says when a report names something that may not be on the chain at all. */
+const INVENTION_LIKE = ["no such transaction", "landed at slot", "wallet didn't pay the fee"];
 
 /** Answers that only mean "nothing to do right now": not worth a log line each try (13D). */
 const QUIET = ["NothingToCollect", "NothingToConvert", "NothingToPair", "NoNewSettlement", "NothingToRoute", "NoChapterToBurn", "AlreadyRefreshed"];
@@ -105,7 +112,17 @@ export class KeeperDaemon {
       fact TEXT PRIMARY KEY, window INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL)`);
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
+    this.conduct = new Conduct({
+      conn, p: programs, a: this.a, hot, log: (t) => this.log(t),
+      alert: (key, title, message) => void this.alerts.send(key, title, message, "high"),
+      recheckSecs: () => this.timing.recheckSecs,
+      // A good answer counts toward a mark for half a minute - or one heartbeat period, if shorter.
+      freshMs: () => Math.min(30_000, this.timing.heartbeatPeriodSecs * 1000),
+      stepSecs: () => Math.min(this.timing.stepInSecs, 10),
+    });
   }
+  /** Marking indexers as reached, and judging their reports (13K-13M; conduct.ts). */
+  private readonly conduct: Conduct;
   /** The indexers to read candidate facts from (13A, 14A): every active indexer's own
    *  recorded address, read from the chain about every 30 seconds. No site and no file
    *  holds a list. If the chain can't be read just now, the last list read is kept. */
@@ -113,7 +130,9 @@ export class KeeperDaemon {
   private indexersReadAt = 0;
   private indexersSaid = "";
   private async indexers(): Promise<IndexerAddress[]> {
-    if (Date.now() - this.indexersReadAt < 30_000) return this.lastIndexers;
+    // (Every 30 seconds - or a quarter of a heartbeat period, if that is shorter: a new
+    // indexer should be found, read and marked well inside the period it joins in.)
+    if (Date.now() - this.indexersReadAt < Math.min(30_000, 250 * (this.timing?.heartbeatPeriodSecs ?? 120))) return this.lastIndexers;
     this.indexersReadAt = Date.now();
     try {
       this.lastIndexers = await indexerAddresses(this.p);
@@ -187,16 +206,68 @@ export class KeeperDaemon {
         const { now } = await chainClock(this.conn);
         const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
         const period = periodOf(now, this.timing);
-        if (op && "active" in op.status && !heartbeatDone(op, period)) {
-          await this.act(`heartbeat:${period}`, now, () =>
-            this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) }).rpc()
-          );
+        if (op && "active" in op.status) {
+          // Reached (13M): the indexers that answered properly, marked once a period -
+          // with the heartbeat when it is due, alone otherwise (an indexer that joins or
+          // comes back in the middle of a period isn't kept waiting for the next).
+          // Whether there is anything to mark is worked out from what the main loop last
+          // read (nothing asked of the node). Only then - about once a period - is the
+          // newest window read afresh: a stale one would mark nothing.
+          const cached = this.newestWindow;
+          const list = await this.indexers();
+          if (cached !== undefined) await this.conduct.ping(list, cached ?? 0);
+          let mark: string[] = [];
+          let newest: number | null = null;
+          const want = cached !== undefined && this.mayMark() ? this.conduct.toMark(list, period) : [];
+          if (want.length) {
+            newest = await this.newestNow();
+            let onDuty = true;
+            if (newest !== null) {
+              const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(newest));
+              const duty = w ? this.onDuty(w) : [];
+              onDuty = !!w && (duty.length === 0 || duty.some((k) => k.equals(this.hot.publicKey)));
+            }
+            if (onDuty) mark = want;
+          }
+          const marks = mark.length ? [await this.conduct.markInstruction(mark, newest)] : [];
+          // The marks took only if that window was still the newest when they landed
+          // (otherwise the program marks nothing, and they are sent again).
+          const took = async () => { if ((await this.newestNow()) === newest) this.conduct.marked(mark, period); };
+          const beat = () => this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) });
+          if (!heartbeatDone(op, period)) {
+            // One transaction for both. If that can't go through for any reason, the
+            // heartbeat goes alone: marking must never cost the keeper its own presence.
+            let both = false;
+            if (marks.length) {
+              both = await this.act(`heartbeat:${period}+${mark.length} marks`, now, () => beat().postInstructions(marks).rpc());
+              if (both) await took();
+            }
+            if (!both) await this.act(`heartbeat:${period}`, now, () => beat().rpc());
+          } else if (marks.length) {
+            if (await this.act(`marks:${period}:${mark.length}`, now, () => this.p.mining.provider.sendAndConfirm(new anchor.web3.Transaction().add(...marks)))) await took();
+          }
         }
       } catch (e: any) {
         this.log(`heartbeat check failed: ${errorCode(e)}`);
       }
       await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
     }
+  }
+
+  /** The newest window and its keepers on duty, as the main loop last read them
+   *  (undefined until it has; null = no window exists yet). */
+  private newestWindow: number | null | undefined = undefined;
+  private newestDuty: PublicKey[] = [];
+  /** The newest window's number, read from the chain now (null: none exists yet). */
+  private async newestNow(): Promise<number | null> {
+    const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    return cfg.nextWindowIndex.toNumber() > 0 ? cfg.nextWindowIndex.toNumber() - 1 : null;
+  }
+
+  /** Whether this keeper may mark indexers now: on duty in the newest window - or, before
+   *  any window's keepers are drawn, simply an active keeper (tao-mining `mark_indexers`). */
+  private mayMark(): boolean {
+    return this.newestWindow === null || this.newestDuty.length === 0 || this.newestDuty.some((k) => k.equals(this.hot.publicKey));
   }
 
   private async voteLoop() {
@@ -319,6 +390,18 @@ export class KeeperDaemon {
     const running = ("genesis" in cfg.phase || "eternalJourney" in cfg.phase) && cfg.woundDownAt.toNumber() === 0;
     const next = cfg.nextWindowIndex.toNumber();
     const listed = await listedKeepers(this.conn, this.p, a.keeperList);
+
+    // --- indexers' false reports: accuse, judge, close (13K; conduct.ts) ---------
+    if (next > 0) {
+      try {
+        const newest: any = await this.p.mining.account.miningWindow.fetch(a.window(next - 1));
+        this.newestDuty = this.onDuty(newest);
+        this.newestWindow = next - 1;
+        await this.conduct.tick(next - 1, this.newestDuty);
+      } catch (e: any) {
+        this.log(`looking into indexers' reports failed: ${errorCode(e)}`);
+      }
+    } else this.newestWindow = null;
 
     // --- the open window: rotation draw and close -------------------------------
     if (cfg.windowOpen) {
@@ -574,32 +657,38 @@ export class KeeperDaemon {
   // Merged by the whole claim (signature, wallet, slot), not by signature alone: a
   // lying indexer that reports a real transaction with a wrong slot must not be able
   // to crowd out the true version from an honest indexer.
-  private async candidates(i: number): Promise<{ wallet: string; signature: string; slot: number }[]> {
-    const merged = new Map<string, { wallet: string; signature: string; slot: number }>();
+  //
+  // Only properly signed answers are read (15A): one that isn't signed by the indexer's
+  // own key is no answer. Each claim remembers which indexers signed it, so a false one
+  // can be held against them (13K).
+  private async candidates(i: number, openedAtSlot: number): Promise<Candidate[]> {
+    const merged = new Map<string, Candidate>();
     const list = await this.indexers();
     // All at once, so one that hangs costs its own 3 seconds and nobody else's.
     const answers = await Promise.all(list.map(async ({ url, signing }) => {
       const who = `indexer ${signing.slice(0, 4)}..${signing.slice(-4)} at ${url}`;
       try {
-        const facts = await fetchJson(`${url}/facts?window=${i}`, 3000, MOST_FACT_BYTES);
-        if (!Array.isArray(facts)) throw new Error("its answer isn't a list of facts");
+        const answer = await readIndexer(url, signing, i, 3000, MOST_FACT_BYTES);
+        this.conduct.reached(signing);
         if (this.indexerDown.delete(url)) this.log(`${who} answers again`);
-        return facts as any[];
+        return { signing, ...answer };
       } catch (e: any) {
         // Said when it stops answering or the reason changes - not on every try (13D).
         const why = String(e?.cause?.code ?? e?.cause?.message ?? e?.message ?? e);
         if (this.indexerDown.get(url) !== why) this.log(`${who} doesn't answer (${why}) - still trying; nothing more is said until it answers or the reason changes`);
         this.indexerDown.set(url, why);
-        return [];
+        return { signing, openedAtSlot: 0, facts: [] as SignedReport[] };
       }
     }));
     // Merged in the list's own order (not whoever answered first), so every keeper
     // builds the same list from the same answers.
-    for (const facts of answers) {
-      for (const c of facts) {
-        if (typeof c?.signature === "string" && typeof c?.wallet === "string" && Number.isInteger(c?.slot)) {
-          merged.set(`${c.signature}:${c.wallet}:${c.slot}`, { wallet: c.wallet, signature: c.signature, slot: c.slot });
-        }
+    for (const answer of answers) {
+      for (const c of answer.facts) {
+        const key = `${c.signature}:${c.wallet}:${c.slot}`;
+        const have = merged.get(key) ?? { wallet: c.wallet, signature: c.signature, slot: c.slot, from: [] };
+        // Evidence only if the indexer signed it for the window as the chain has it.
+        if (answer.openedAtSlot === openedAtSlot) have.from.push({ indexer: answer.signing, report: c });
+        merged.set(key, have);
       }
     }
     for (const url of [...this.indexerDown.keys()]) if (!list.some((x) => x.url === url)) this.indexerDown.delete(url);
@@ -660,7 +749,8 @@ export class KeeperDaemon {
     const a = this.a;
     interface Ballot { claim: string; label: string; wallet: PublicKey; fact: PublicKey; report: { txSignature: number[]; landingSlot: anchor.BN } | null }
     const ballots: Ballot[] = [];
-    for (const c of await this.candidates(i)) {
+    const openedAtSlot = w.openedAtSlot.toNumber();
+    for (const c of await this.candidates(i, openedAtSlot)) {
       const claim = `${c.signature}:${c.wallet}:${c.slot}`;
       if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
       let sig: Buffer;
@@ -694,6 +784,9 @@ export class KeeperDaemon {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, `rejected: ${why}`, now);
         this.store.record(now, `reject:${i}:${c.signature.slice(0, 8)}`, true, why);
         this.log(`rejected fact ${c.signature.slice(0, 8)} for window ${i}: ${why}`);
+        // Something that isn't on the chain at all, signed by an indexer: looked into
+        // properly, and held against it if it holds up (13K, 15B, 15D; conduct.ts).
+        if (INVENTION_LIKE.some((x) => why.startsWith(x))) for (const f of c.from) this.conduct.suspect(f.indexer, i, openedAtSlot, f.report);
         continue;
       }
       ballots.push({

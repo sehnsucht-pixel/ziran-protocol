@@ -48,7 +48,8 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.j
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, readableAt, listedKeepers, pdas, rpcUrl } from "./chain";
+import { readableAt } from "./reports";
+import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, listedKeepers, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -61,7 +62,7 @@ import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { MeterFile, costsDir } from "./meter";
 import { measuredFrom, plan } from "./operator";
-import { SIM_WINDOW_SECS, timingFor } from "./timing";
+import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -620,9 +621,13 @@ export class Dashboard {
           watcher = { ok: st.ok, problems: st.problems, checkedAt: st.checkedAt, windowsCheckedUpTo: st.windowsCheckedUpTo };
         }
       }
+      // An indexer's uptime for pay (13M): periods with its heartbeat AND reached by a
+      // majority of the keepers on duty. Its heartbeats alone are given beside it.
+      const beats = BigInt(o.presenceBits.toString());
+      const paid = kind === "indexer" ? payPresence(beats, n(o.lastHeartbeatPeriod), BigInt(o.reachedBits.toString()), n(o.lastReachedPeriod)) : { bits: beats, last: n(o.lastHeartbeatPeriod) };
       return {
         name, kind, address: o.authority.toBase58(), status: variant(o.status), stake: s(o.stakeLamports),
-        uptime: uptimePercent(BigInt(o.presenceBits.toString()), n(o.lastHeartbeatPeriod), n(o.registeredPeriod), nowPeriod),
+        uptime: uptimePercent(paid.bits, paid.last, n(o.registeredPeriod), nowPeriod),
         heartbeatAgo: (nowPeriod - n(o.lastHeartbeatPeriod)) * periodSecs,
         balance: s(await this.conn.getBalance(o.authority, "confirmed")),
         // Its owner: the only wallet that can take it off duty and take the stake out. And,
@@ -631,7 +636,16 @@ export class Dashboard {
         onDuty: onDuty.has(o.authority.toBase58()), watcher,
         // An indexer: where keepers read it (its own record on the chain), and whether it
         // answers there when this site asks (13C). Null until first asked.
-        ...(kind === "indexer" ? { endpoint: String(o.endpoint ?? ""), readable: this.readable.get(o.authority.toBase58()) ?? null } : {}),
+        ...(kind === "indexer" ? {
+          endpoint: String(o.endpoint ?? ""), readable: this.readable.get(o.authority.toBase58()) ?? null,
+          heartbeatUptime: uptimePercent(beats, n(o.lastHeartbeatPeriod), n(o.registeredPeriod), nowPeriod),
+          // Whether a majority of the keepers on duty reached it in the period under way
+          // and in the one before, how many have marked it so far this period, and its strikes (13K-13M).
+          reachedNow: presentIn(BigInt(o.reachedBits.toString()), n(o.lastReachedPeriod), nowPeriod),
+          reachedBefore: presentIn(BigInt(o.reachedBits.toString()), n(o.lastReachedPeriod), nowPeriod - 1),
+          marksNow: n(o.marksPeriod) === nowPeriod ? (o.marks as any[]).length : 0,
+          strikes: n(o.strikeCount),
+        } : {}),
       };
     };
     const keepers = await Promise.all((await p.keeper.account.keeperOperator.all()).map((x: any) => operator(x, "keeper")));

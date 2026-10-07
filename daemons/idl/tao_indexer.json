@@ -336,6 +336,101 @@
       "args": []
     },
     {
+      "name": "mark_reached",
+      "docs": [
+        "A keeper on duty reached this indexer this period (decision 13M) - callable only",
+        "by tao-mining, which has checked that `keeper` is an active keeper on duty and",
+        "tells how many are (`on_duty`). Once more than half of them have marked it, the",
+        "period counts as reached. An indexer that isn't active is left alone."
+      ],
+      "discriminator": [
+        250,
+        229,
+        116,
+        161,
+        167,
+        140,
+        71,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "slasher",
+          "docs": [
+            "tao-mining's PDA: proves the call comes from tao-mining's check of who is on duty."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "keeper",
+          "type": "pubkey"
+        },
+        {
+          "name": "on_duty",
+          "type": "u8"
+        }
+      ]
+    },
+    {
       "name": "register",
       "docs": [
         "Registers the signer as an indexer, staking `stake_lamports` (>= 1.0 SOL).",
@@ -649,6 +744,180 @@
       ]
     },
     {
+      "name": "strike",
+      "docs": [
+        "A strike for a bad fact in `window_index` (decisions 13K, 13L, 15C, 15F) -",
+        "callable only by tao-mining, after 2/3 of the keepers on duty voted a report",
+        "this indexer signed false. At most one strike per window; the third strike",
+        "standing within 56 periods takes the whole stake to tao-treasury's pending SOL",
+        "and bars the indexer for good (it can never be read, paid or withdrawn)."
+      ],
+      "discriminator": [
+        59,
+        206,
+        138,
+        206,
+        74,
+        112,
+        3,
+        8
+      ],
+      "accounts": [
+        {
+          "name": "slasher",
+          "docs": [
+            "tao-mining's PDA: proves the call comes from tao-mining's count of the keepers' votes."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true
+        },
+        {
+          "name": "pending_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "withdraw",
       "docs": [
         "After the cooldown: closes the IndexerOperator account, returning the stake (and its",
@@ -873,6 +1142,54 @@
             "type": "u8"
           },
           {
+            "name": "reached_bits",
+            "docs": [
+              "Reached by keepers (13M): the periods in which more than half of the keepers on",
+              "duty marked that they reached this indexer (bit 0 = `last_reached_period`), and",
+              "the marks of the period under way."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_reached_period",
+            "type": "i64"
+          },
+          {
+            "name": "marks_period",
+            "type": "i64"
+          },
+          {
+            "name": "marks",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "strike_count",
+            "docs": [
+              "Strikes for bad facts (13K, 13L): how many stand, and each one's period and window."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "strike_periods",
+            "type": {
+              "array": [
+                "i64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "strike_windows",
+            "type": {
+              "array": [
+                "u64",
+                3
+              ]
+            }
+          },
+          {
             "name": "endpoint",
             "docs": [
               "Where keepers read this indexer's reports (decision 14A): a web address, or",
@@ -927,6 +1244,9 @@
           },
           {
             "name": "Unstaking"
+          },
+          {
+            "name": "Slashed"
           }
         ]
       }

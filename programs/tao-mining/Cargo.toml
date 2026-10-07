@@ -45,6 +45,9 @@ solana-sysvar = { version = "2.3", features = ["bytemuck"] }
 
 # anchor-lang 0.32 no longer re-exports solana_program::hash - it's a separate crate now.
 solana-sha256-hasher = "2.3"
+# Reading the transaction's other instructions: an accusation against an indexer must
+# carry Solana's built-in check of the indexer's signature (decision 13K).
+solana-instructions-sysvar = "2.2"
 # Pin explicitly: solana-pubkey -> curve25519-dalek pulls in zeroize transitively, and
 # zeroize 1.9.0 requires the edition2024 Cargo feature, which Anchor's bundled
 # platform-tools cargo (1.84.0) doesn't support yet. 1.8.2 satisfies

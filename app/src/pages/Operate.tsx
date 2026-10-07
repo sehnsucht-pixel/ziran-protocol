@@ -204,12 +204,14 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
           <div className="omine" key={o.address}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <span className="num" title={o.address}>{shortKey(o.address)}{o.onDuty && o.status === "active" && <> <span className="tag c">on duty</span></>}</span>
-              {o.status === "active" ? <span className="tag g"><Icon name="check" size={12} />Active</span> : o.status === "unstaking" ? <span className="tag w">Left · stake waiting</span> : <span className="tag r">{o.status}</span>}
+              {o.status === "active" ? <span className="tag g"><Icon name="check" size={12} />Active</span> : o.status === "unstaking" ? <span className="tag w">Left · stake waiting</span> : <span className="tag r">{o.status === "slashed" ? "Slashed · stake lost" : o.status}</span>}
             </div>
             <div className="rows">
               <div className="row"><span className="k">Staked</span><span className="num">{solOf(BigInt(o.stake))}</span></div>
               <div className="row"><span className="k">Its signing key holds</span><span className="num">{solOf(BigInt(o.balance))}{low && <> <span className="tag w">low</span></>}</span></div>
-              {o.status === "active" && <div className="row"><span className="k">Last heartbeat · uptime</span><span className="num">{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)} · {o.uptime.toFixed(1)}%</span></div>}
+              {o.status === "active" && <div className="row"><span className="k">Last heartbeat · {o.kind === "indexer" ? "uptime for pay" : "uptime"}</span><span className="num">{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)} · {o.uptime.toFixed(1)}%</span></div>}
+              {o.kind === "indexer" && o.status === "active" && <div className="row"><span className="k">Reached by keepers · counts for pay</span><span className="num">{o.reachedNow ? "this period" : `${o.marksNow ?? 0} marked so far`}{!o.reachedNow && !o.reachedBefore && <> <span className="tag w">not last period</span></>}</span></div>}
+              {o.kind === "indexer" && !!o.strikes && <div className="row"><span className="k">Strikes for false reports</span><span className="num"><span className="tag r">{o.strikes} of 3</span></span></div>}
               {o.kind === "indexer" && o.status === "active" && <div className="row"><span className="k">Read by keepers</span><span className="num">{!o.readable ? "checking…" : o.readable.ok ? <>at {o.endpoint}</> : <span className="tag r"><Icon name="alert" size={12} />Not being read</span>}</span></div>}
               {o.status === "unstaking" && <div className="row"><span className="k">Stake can be withdrawn</span><span className="num">{left > 0 ? `in ${countdown(left)}` : "now"}</span></div>}
             </div>

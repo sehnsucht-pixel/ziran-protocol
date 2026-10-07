@@ -20,6 +20,15 @@ export interface Operator {
    *  ("" if none yet), and whether it answers there when the site asks (null: not asked yet). */
   endpoint?: string;
   readable?: { ok: boolean; why: string; at: number } | null;
+  /** An indexer (13K-13M). `uptime` is its uptime FOR PAY: periods with its heartbeat sent
+   *  and reached by a majority of the keepers on duty; this is by heartbeats alone. */
+  heartbeatUptime?: number;
+  /** Reached by a majority of the keepers on duty in the period under way / the one before;
+   *  how many have marked it so far this period; strikes standing for false reports (3 take the stake). */
+  reachedNow?: boolean;
+  reachedBefore?: boolean;
+  marksNow?: number;
+  strikes?: number;
 }
 
 /** What becoming an operator takes right now (GET /api/operator-plan), in lamports. */

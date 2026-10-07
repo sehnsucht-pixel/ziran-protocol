@@ -24,7 +24,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { connect, errorCode, homeDir, keysDir, pdas } from "./chain";
 import { isPracticeChain } from "./relay";
-import { timingFor } from "./timing";
+import { presentIn, timingFor } from "./timing";
 
 export type OperatorRole = "keeper" | "indexer";
 
@@ -136,7 +136,7 @@ export const REGISTER_MARGIN_LAMPORTS = 10_000_000;
 /** The size of an indexer's record on the chain, address included. tao-indexer's own unit
  *  test (`record_size`) holds the program to this figure, and the operator end-to-end check
  *  compares it with a real record. */
-export const INDEXER_RECORD_BYTES = 262;
+export const INDEXER_RECORD_BYTES = 691;
 
 /** A key as a Solana key file holds it (64 numbers), or null if the text isn't one. */
 export function keyFromText(text: string): Keypair | null {
@@ -358,6 +358,13 @@ export interface Standing {
   /** An indexer: the address it has recorded on the chain for keepers to read it at
    *  ("" if none yet; null for a keeper or an unregistered indexer). */
   endpoint: string | null;
+  /** An indexer (13K-13M): whether a majority of the keepers on duty reached it in the
+   *  period under way and in the one before; how many have marked it so far this period;
+   *  and how many strikes for false reports stand against it (3 take the stake). */
+  reachedNow: boolean;
+  reachedBefore: boolean;
+  marksNow: number;
+  strikes: number;
 }
 
 export async function standing(c: Chain, role: OperatorRole, signing: PublicKey): Promise<Standing> {
@@ -387,6 +394,14 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
     landed: (await c.conn.getSignaturesForAddress(signing, { limit: 1000 }, "confirmed")).length,
     unlocksAt: op && n(op.unstakeUnlocksAt) > 0 ? n(op.unstakeUnlocksAt) : null, now,
     endpoint: op && role === "indexer" ? String(op.endpoint ?? "") : null,
+    ...(op && role === "indexer" ? (() => {
+      const nowPeriod = Math.floor(now / period);
+      const bits = BigInt(op.reachedBits.toString());
+      return {
+        reachedNow: presentIn(bits, n(op.lastReachedPeriod), nowPeriod), reachedBefore: presentIn(bits, n(op.lastReachedPeriod), nowPeriod - 1),
+        marksNow: n(op.marksPeriod) === nowPeriod ? (op.marks as any[]).length : 0, strikes: n(op.strikeCount),
+      };
+    })() : { reachedNow: false, reachedBefore: false, marksNow: 0, strikes: 0 }),
   };
 }
 
@@ -417,7 +432,8 @@ export async function indexerHealth(port: number): Promise<{ wallets: number; wi
  *  the payer's address sits. A keeper pays for all four in the course of its work:
  *    - a mining record and a wallet's window record, when the protocol's deposit float is
  *      short (closed a window or two later);
- *    - a payout day it opens and the payout entries it adds (closed a day later).
+ *    - a payout day it opens and the payout entries it adds (closed a day later);
+ *    - an accusation it opens against an indexer (closed once decided, or two windows on).
  *  (A mining record's payer comes after a list of varying length, so those are read whole
  *  and sorted here: fine on a practice chain; a busy public network will want it narrowed.) */
 export async function recordsPaidBy(c: Chain, signing: PublicKey): Promise<PublicKey[]> {
@@ -426,7 +442,8 @@ export async function recordsPaidBy(c: Chain, signing: PublicKey): Promise<Publi
   const parts: any[] = await c.p.mining.account.participation.all(at(66)); // after the wallet, the window and its counts
   const days: any[] = await c.p.treasury.account.payoutDay.all(at(77)); // after the role, the day and its totals
   const entries: any[] = await c.p.treasury.account.payoutEntry.all(at(73)); // after the day, the operator and its weight
-  return [...facts, ...parts, ...days, ...entries].map((x) => x.publicKey);
+  const accusations: any[] = await c.p.mining.account.accusation.all(at(40)); // after the accused indexer: the keeper who opened it
+  return [...facts, ...parts, ...days, ...entries, ...accusations].map((x) => x.publicKey);
 }
 
 /** What is still owed back to a signing key: the open records it paid the deposit for
@@ -458,7 +475,9 @@ export async function removable(c: Chain, record: OperatorRecord): Promise<{ ok:
   if (s.registered) {
     if (s.status === "active") return { ok: false, why: `${record.name} is still active. Its owner leaves and withdraws on the site first; then it can be removed here.` };
     if (s.status === "unstaking") return { ok: false, why: `${record.name} has left, but its stake hasn't been withdrawn yet${s.unlocksAt && s.unlocksAt > s.now ? ` (possible in ${span(s.unlocksAt - s.now)})` : " (possible now)"}. Withdraw on the site first.` };
-    return { ok: false, why: `${record.name} is ${s.status} on the chain.` };
+    // Slashed: its stake is gone and its record stays for good. Nothing more comes of
+    // it, so what its signing key still holds can go back to its owner.
+    if (s.status !== "slashed") return { ok: false, why: `${record.name} is ${s.status} on the chain.` };
   }
   const owed = await owedBack(c, new PublicKey(record.signing));
   if (owed.records > 0) return { ok: false, why: `${owed.records} record${owed.records === 1 ? "" : "s"} that ${record.name} paid the deposit for ${owed.records === 1 ? "is" : "are"} still open: ${sol(owed.lamports)} returns to its signing address as they close (mining records once their windows have settled, payout records a day after). Its key stays until then - run this again later.` };

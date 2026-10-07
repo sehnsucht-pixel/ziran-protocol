@@ -35,7 +35,10 @@ export default function Keepers() {
         <Row k="Share of protocol operations fees">{share}</Row>
         <Row k="Paid">Daily, by periods present</Row>
       </div></div>
-      <Note>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.</Note>
+      <Note>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.
+        {name === "Indexer"
+          ? " A period counts for pay only if more than half of the keepers on duty reached the indexer in it. An indexer signs what it reports: three reports that 2/3 of the keepers on duty find false, within 56 periods, cost its whole stake."
+          : " Vouching for two versions of the same transaction costs a keeper its whole stake."}</Note>
       <Mine role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} windowSecs={s.build.windowSecs} />
       <Become role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} />
     </section>
@@ -49,13 +52,14 @@ export default function Keepers() {
           <tbody>{ops.map((o) => (
             <tr key={o.address}>
               <td title={o.address}>{o.name}{wallet && o.owner === wallet.address && <> <span className="tag c">{isOwn ? "yours" : "this wallet's"}</span></>}{o.onDuty && <> <span className="tag c">on duty</span></>}</td>
-              <td>{o.status === "active" ? <span className="tag g"><Icon name="check" size={12} />Active</span> : <span className="tag w">{words(o.status)}</span>}</td>
+              <td>{o.status === "active" ? <span className="tag g"><Icon name="check" size={12} />Active</span> : o.status === "slashed" ? <span className="tag r"><Icon name="alert" size={12} />Slashed</span> : <span className="tag w">{words(o.status)}</span>}
+                {o.kind === "indexer" && !!o.strikes && o.status !== "slashed" && <> <span className="tag r" title="Reports it signed that 2/3 of the keepers on duty found false. A third within 56 periods takes its whole stake.">{o.strikes} of 3 strikes</span></>}</td>
               <td className="num r">{sol(o.stake)} SOL</td>
-              <td className="num r">{o.uptime.toFixed(1)}%</td>
+              <td className="num r" title={o.kind === "indexer" && o.heartbeatUptime !== undefined ? `For pay: periods with its heartbeat sent AND reached by more than half of the keepers on duty. By heartbeats alone: ${o.heartbeatUptime.toFixed(1)}%` : undefined}>{o.uptime.toFixed(1)}%</td>
               <td className="small ink2">{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)}</td>
               {o.kind === "keeper" && <td>{!o.watcher ? <span className="muted">—</span> : o.watcher.ok ? <span className="tag g"><Icon name="check" size={12} />Clear</span>
                 : <span className="tag r" title={o.watcher.problems.join("\n")}><Icon name="alert" size={12} />{o.watcher.problems.length} problem{o.watcher.problems.length === 1 ? "" : "s"}</span>}</td>}
-              {o.kind === "indexer" && <td>{o.status !== "active" || !o.readable ? <span className="muted">—</span> : o.readable.ok ? <span className="tag g" title={`It answers at ${o.endpoint} when this site asks`}><Icon name="check" size={12} />Answers</span>
+              {o.kind === "indexer" && <td>{o.status !== "active" || !o.readable ? <span className="muted">—</span> : o.readable.ok ? <span className="tag g" title={`It answers at ${o.endpoint} when this site asks. Keepers on duty: ${o.reachedNow ? "reached it this period" : `${o.marksNow ?? 0} marked it so far this period`}`}><Icon name="check" size={12} />Answers</span>
                 : <span className="tag r" title={o.readable.why}><Icon name="alert" size={12} />Not being read</span>}</td>}
             </tr>
           ))}</tbody>
@@ -83,7 +87,7 @@ export default function Keepers() {
           <div className="fbox"><b>Indexers</b><span className="small ink2">find and report each attempt</span></div><span className="farr"><Icon name="arrowr" size={20} /></span>
           <div className="fbox" style={{ borderColor: "rgba(127,227,255,.3)" }}><b>Keepers</b><span className="small ink2">{needed} of {s.protocol.rotationSize} confirm · rewards paid</span></div>
         </div>
-        <p className="small ink2" style={{ marginTop: 18 }}>Separating data collection from validation means no single operator can invent or hide an attempt. Vouching for two versions of the same transaction costs the keeper its whole stake.</p>
+        <p className="small ink2" style={{ marginTop: 18 }}>Every keeper checks each reported attempt against the chain itself, so an indexer can't get an invented one counted - and one that signs inventions loses its stake at the third. An indexer that leaves attempts out is covered by the others reporting them. Vouching for two versions of the same transaction costs a keeper its whole stake.</p>
       </section>
     </div>
   );

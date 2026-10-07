@@ -17,6 +17,7 @@ import BN from "bn.js";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
+import { shared } from "./shared";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -91,6 +92,13 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
 
   const A = Keypair.generate(), B = Keypair.generate(), C = Keypair.generate(), D = Keypair.generate();
   const I = Keypair.generate();
+  /** A second indexer: heartbeats like I, but no keeper ever marks it reached (13M). */
+  const J = Keypair.generate();
+  /** Has the keepers on duty mark an indexer reached this period (tests/shared.ts). */
+  const reached = (kp: Keypair) => {
+    if (!shared.markReached) throw new Error("tests/tao-mining.ts must run first: it has the keepers on duty who mark an indexer reached");
+    return shared.markReached(kp.publicKey);
+  };
 
   const registerKeeper = (kp: Keypair) =>
     keeperProg.methods.register(new BN(0.5 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
@@ -147,7 +155,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     usdcMint = (await treasury.account.treasury.fetch(treasuryState, "processed")).usdcMint;
     const t0 = await treasury.account.treasury.fetch(treasuryState, "processed");
     assert.deepEqual(t0.keeperCommitted.map(String), ["0", "0", "0"]);
-    await fund([A, B, C, D, I], 3);
+    await fund([A, B, C, D, I, J], 3);
 
     // Start in the last period of a day, so the next day is observed whole.
     let now = await chainTime();
@@ -157,13 +165,15 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       await waitForTime(target * PERIOD);
       p = target;
     }
-    await Promise.all([registerKeeper(A), registerKeeper(C), registerKeeper(D), registerIndexer(I)]);
-    await Promise.all([heartbeat(keeperProg, A), heartbeat(keeperProg, C), heartbeat(indexerProg, I)]);
+    await Promise.all([registerKeeper(A), registerKeeper(C), registerKeeper(D), registerIndexer(I), registerIndexer(J)]);
+    // I is reached by the keepers on duty in every period; J heartbeats just as often,
+    // but no keeper ever marks it - an indexer nobody can read (13M).
+    await Promise.all([heartbeat(keeperProg, A), heartbeat(keeperProg, C), heartbeat(indexerProg, I), heartbeat(indexerProg, J), reached(I)]);
     day = BigInt(Math.floor(p / DAY_PERIODS) + 1);
 
     for (let k = 0; k < DAY_PERIODS; k++) {
       await waitForTime((Number(day) * DAY_PERIODS + k) * PERIOD);
-      const beats = [heartbeat(keeperProg, A), heartbeat(keeperProg, C), heartbeat(indexerProg, I)];
+      const beats = [heartbeat(keeperProg, A), heartbeat(keeperProg, C), heartbeat(indexerProg, I), heartbeat(indexerProg, J), reached(I)];
       if (k === 3) await registerKeeper(B);
       if (k >= 3) beats.push(heartbeat(keeperProg, B));
       await Promise.all(beats);
@@ -193,6 +203,13 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await rollCall(0, day, C);
     await expectAnchorError(() => rollCall(0, day, D), "NotEligible");
     await rollCall(1, day, I);
+    // J sent every heartbeat I did - 100% by heartbeats alone - but was never reached by
+    // the keepers on duty: it is not present for pay (13M).
+    const [iRec, jRec] = await Promise.all([I, J].map((k) => indexerProg.account.indexerOperator.fetch(opPda(indexerProg, k), "processed")));
+    assert.equal(big(jRec.lastHeartbeatPeriod), big(iRec.lastHeartbeatPeriod));
+    assert.equal(jRec.presenceBits.toString(), iRec.presenceBits.toString(), "the same heartbeats");
+    assert.isTrue(jRec.reachedBits.isZero() && !iRec.reachedBits.isZero());
+    await expectAnchorError(() => rollCall(1, day, J), "NotEligible");
     const weights = await Promise.all([A, B, C].map(async (k) => (await treasury.account.payoutEntry.fetch(entryOf(payoutDay(0, day), k), "processed")).weight));
     assert.deepEqual(weights, [8, 5, 8]);
     assert.equal((await treasury.account.payoutDay.fetch(payoutDay(0, day), "processed")).totalWeight, 21);

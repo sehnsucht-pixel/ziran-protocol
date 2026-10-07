@@ -1062,12 +1062,15 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
         })
     } else {
         let o = tao_indexer::IndexerOperator::try_deserialize(&mut &data[..]).ok()?;
+        // An indexer is present for pay only in periods where it both sent its heartbeat
+        // and was reached by a majority of the keepers on duty (decision 13M).
+        let (bits, last_period) = o.pay_presence();
         Some(OperatorState {
             active: o.is_active(),
             withdraw_authority: o.withdraw_authority,
             grace_expired_at_day_end: o.grace_expired(day_end),
-            bits: o.presence_bits,
-            last_period: o.last_heartbeat_period,
+            bits,
+            last_period,
             registered_period: o.registered_period,
         })
     }

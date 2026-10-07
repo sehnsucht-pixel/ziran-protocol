@@ -45,7 +45,8 @@ import * as os from "os";
 import * as path from "path";
 import { Alerter } from "../../daemons/src/alerts";
 import { holdVote, myWallet, standing } from "../../daemons/src/proposalwatch";
-import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, fetchJson, homeDir, indexerAddresses, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
+import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, indexerAddresses, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
+import { readIndexer } from "../../daemons/src/reports";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
@@ -1406,15 +1407,15 @@ export class Simulator {
    *  it doesn't answer (three tries: it may be restarting). */
   private async indexerList(i: number): Promise<Map<string, { found: number | null; wallet: string }> | null> {
     // The indexers' own addresses, from the chain (13A); the first that answers is used.
-    let urls: string[] = [];
-    try { urls = (await indexerAddresses(this.p)).map((x) => x.url); } catch { /* none readable */ }
+    let urls: { url: string; signing: string }[] = [];
+    try { urls = await indexerAddresses(this.p); } catch { /* none readable */ }
     if (!urls.length) return null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         for (const url of urls) {
           try {
-            const facts = await fetchJson(`${url}/facts?window=${i}`, 3000, 64 * 1024 * 1024);
-            return new Map((facts as any[]).map((c) => [c.signature, { found: c.found_at ?? null, wallet: c.wallet }]));
+            const { facts } = await readIndexer(url.url, url.signing, i);
+            return new Map(facts.map((c) => [c.signature, { found: c.found_at ?? null, wallet: c.wallet }]));
           } catch { /* try the next one */ }
         }
         throw new Error("none answered");

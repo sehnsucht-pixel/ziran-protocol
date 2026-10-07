@@ -103,6 +103,34 @@ pub mod tao_mining {
         instructions::slash_double_report_handler(ctx)
     }
 
+    /// A keeper on duty marks the indexers it reached this period (decision 13M); the
+    /// indexers' records are the remaining accounts.
+    pub fn mark_indexers<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndexers<'info>>) -> Result<()> {
+        instructions::mark_indexers_handler(ctx)
+    }
+
+    /// A keeper on duty puts a report an indexer signed on the chain as false (13K);
+    /// the transaction must carry the indexer's signature over it.
+    pub fn accuse_indexer(
+        ctx: Context<AccuseIndexer>,
+        wallet: Pubkey,
+        tx_signature: [u8; 64],
+        landing_slot: u64,
+        report_hash: [u8; 32],
+    ) -> Result<()> {
+        instructions::accuse_indexer_handler(ctx, wallet, tx_signature, landing_slot, report_hash)
+    }
+
+    /// Another keeper judging an accusation agrees; at 2/3 the indexer takes a strike.
+    pub fn vote_accusation(ctx: Context<VoteAccusation>) -> Result<()> {
+        instructions::vote_accusation_handler(ctx)
+    }
+
+    /// Permissionless: closes a decided or lapsed accusation, returning its deposit.
+    pub fn close_accusation(ctx: Context<CloseAccusation>) -> Result<()> {
+        instructions::close_accusation_handler(ctx)
+    }
+
     /// Permissionless: once a window is settled, closes its facts - many in one
     /// transaction - and refunds each one's rent to whoever paid it.
     pub fn close_facts<'info>(ctx: Context<'_, '_, 'info, 'info, CloseFacts<'info>>, window_index: u64) -> Result<()> {

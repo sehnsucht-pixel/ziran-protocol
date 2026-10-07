@@ -35,6 +35,22 @@ pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60 / 10;
 /// stake requirement (step 4c-ii-b). A constant, since tao-treasury depends on this crate.
 pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
 pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
+/// Where a slashed indexer's stake goes: tao-treasury's pending SOL (protocol-owned
+/// liquidity), as a slashed keeper's does (decision 15F).
+pub const PENDING_SOL_SEED: &[u8] = b"pending_sol";
+
+/// tao-mining's program ID and the PDA it signs with. Only tao-mining - which knows who
+/// is on duty and holds the keepers' votes - may mark an indexer as reached or give it
+/// a strike (decisions 13K-13M). A constant, since tao-mining depends on this crate.
+pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
+pub const SLASHER_SEED: &[u8] = b"slasher";
+
+/// The most keepers whose marks are kept for one period: the largest rotation (11).
+pub const MAX_MARKS: usize = 11;
+/// Bad facts that cost an indexer its whole stake, and the stretch they are counted
+/// over (decision 13L, dev 2026-10-06: three within 56 periods).
+pub const STRIKES_TO_SLASH: u8 = 3;
+pub const STRIKE_PERIODS: i64 = 56;
 
 /// Unstake cooldown: 7 days (56 windows).
 #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
@@ -80,6 +96,53 @@ pub fn endpoint_is_valid(endpoint: &str) -> bool {
     endpoint.len() <= MAX_ENDPOINT_LEN
         && endpoint.bytes().all(|b| b.is_ascii_graphic())
         && rest.is_some_and(|r| !r.is_empty() && !r.starts_with('/'))
+}
+
+/// An indexer is present for a period - for pay - only if it sent its heartbeat AND
+/// a majority of the keepers on duty marked that they reached it (decision 13M).
+/// Lines the two bitmaps up on the later of their newest periods and keeps the
+/// periods that are in both.
+pub fn combine_presence(heartbeat_bits: u64, last_heartbeat: i64, reached_bits: u64, last_reached: i64) -> (u64, i64) {
+    let last = last_heartbeat.max(last_reached);
+    let lined_up = |bits: u64, at: i64| {
+        let age = last - at;
+        if (0..64).contains(&age) { bits << age } else { 0 }
+    };
+    (lined_up(heartbeat_bits, last_heartbeat) & lined_up(reached_bits, last_reached), last)
+}
+
+/// What a strike did (decisions 13L, 15C).
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum StrikeOutcome {
+    /// This window already cost the indexer a strike: at most one per window.
+    AlreadyForWindow,
+    /// Recorded; the count of strikes still standing, this one included.
+    Recorded(u8),
+}
+
+/// Adds a strike for a bad fact in `window`, at `period`. Strikes older than
+/// STRIKE_PERIODS no longer stand. `periods`/`windows` hold the standing strikes in
+/// their first `count` places.
+pub fn add_strike(periods: &mut [i64; 3], windows: &mut [u64; 3], count: &mut u8, period: i64, window: u64) -> StrikeOutcome {
+    let mut kept = 0usize;
+    for i in 0..(*count as usize).min(3) {
+        if period - periods[i] < STRIKE_PERIODS {
+            periods[kept] = periods[i];
+            windows[kept] = windows[i];
+            kept += 1;
+        }
+    }
+    *count = kept as u8;
+    if windows[..kept].contains(&window) {
+        return StrikeOutcome::AlreadyForWindow;
+    }
+    if kept == 3 {
+        return StrikeOutcome::Recorded(3); // already at the limit (it is slashed there)
+    }
+    periods[kept] = period;
+    windows[kept] = window;
+    *count = (kept + 1) as u8;
+    StrikeOutcome::Recorded(*count)
 }
 
 pub fn period_of(unix_timestamp: i64) -> i64 {
@@ -168,6 +231,13 @@ pub mod tao_indexer {
         operator.last_heartbeat_period = period_of(now);
         operator.bump = ctx.bumps.operator;
         operator.endpoint = String::new();
+        operator.reached_bits = 0;
+        operator.last_reached_period = period_of(now);
+        operator.marks_period = period_of(now);
+        operator.marks = Vec::new();
+        operator.strike_count = 0;
+        operator.strike_periods = [0; 3];
+        operator.strike_windows = [0; 3];
 
         let registry = &mut ctx.accounts.registry;
         registry.active_count = registry.active_count.checked_add(1).ok_or(IndexerError::Overflow)?;
@@ -262,6 +332,73 @@ pub mod tao_indexer {
         Ok(())
     }
 
+    /// A keeper on duty reached this indexer this period (decision 13M) - callable only
+    /// by tao-mining, which has checked that `keeper` is an active keeper on duty and
+    /// tells how many are (`on_duty`). Once more than half of them have marked it, the
+    /// period counts as reached. An indexer that isn't active is left alone.
+    pub fn mark_reached(ctx: Context<MarkReached>, keeper: Pubkey, on_duty: u8) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        if operator.status != IndexerStatus::Active {
+            return Ok(());
+        }
+        let period = period_of(Clock::get()?.unix_timestamp);
+        if operator.marks_period != period {
+            operator.marks_period = period;
+            operator.marks.clear();
+        }
+        if !operator.marks.contains(&keeper) && operator.marks.len() < MAX_MARKS {
+            operator.marks.push(keeper);
+        }
+        if operator.marks.len() * 2 > usize::from(on_duty) {
+            let (bits, last) = record_presence(operator.reached_bits, operator.last_reached_period, period);
+            operator.reached_bits = bits;
+            operator.last_reached_period = last;
+        }
+        Ok(())
+    }
+
+    /// A strike for a bad fact in `window_index` (decisions 13K, 13L, 15C, 15F) -
+    /// callable only by tao-mining, after 2/3 of the keepers on duty voted a report
+    /// this indexer signed false. At most one strike per window; the third strike
+    /// standing within 56 periods takes the whole stake to tao-treasury's pending SOL
+    /// and bars the indexer for good (it can never be read, paid or withdrawn).
+    pub fn strike(ctx: Context<Strike>, window_index: u64) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        if operator.status == IndexerStatus::Slashed {
+            return Ok(());
+        }
+        let period = period_of(Clock::get()?.unix_timestamp);
+        let (mut periods, mut windows, mut count) = (operator.strike_periods, operator.strike_windows, operator.strike_count);
+        let outcome = add_strike(&mut periods, &mut windows, &mut count, period, window_index);
+        operator.strike_periods = periods;
+        operator.strike_windows = windows;
+        operator.strike_count = count;
+        match outcome {
+            StrikeOutcome::AlreadyForWindow => {
+                msg!("Indexer {}: window {} already cost it a strike", operator.authority, window_index);
+                return Ok(());
+            }
+            StrikeOutcome::Recorded(n) => msg!("Indexer {}: strike {} of {} (window {})", operator.authority, n, STRIKES_TO_SLASH, window_index),
+        }
+        if count < STRIKES_TO_SLASH {
+            return Ok(());
+        }
+
+        let registry = &mut ctx.accounts.registry;
+        if operator.status == IndexerStatus::Active {
+            registry.active_count = registry.active_count.checked_sub(1).ok_or(IndexerError::Overflow)?;
+        }
+        let stake = operator.stake_lamports;
+        operator.sub_lamports(stake)?;
+        ctx.accounts.pending_sol.add_lamports(stake)?;
+        registry.total_staked_lamports = registry.total_staked_lamports.checked_sub(stake).ok_or(IndexerError::Overflow)?;
+        operator.stake_lamports = 0;
+        operator.status = IndexerStatus::Slashed;
+        operator.endpoint = String::new();
+        msg!("Indexer {} slashed: {} lamports to the treasury's pending SOL", operator.authority, stake);
+        Ok(())
+    }
+
     /// Names a new cold key (decision JJJJJ, J1). Only the current cold key can do
     /// this; the new one must differ from the signing key.
     pub fn set_withdraw_authority(ctx: Context<SetWithdrawAuthority>, new_withdraw_authority: Pubkey) -> Result<()> {
@@ -327,6 +464,8 @@ pub struct IndexerRegistry {
 pub enum IndexerStatus {
     Active,
     Unstaking,
+    /// Three bad facts (13L): stake gone, barred for good.
+    Slashed,
 }
 
 /// One indexer. PDA at seeds = [b"operator", authority]. Holds the indexer's stake as
@@ -352,6 +491,18 @@ pub struct IndexerOperator {
     /// STAKE_GRACE_SECS, no fee pay until topped up (step 4c-ii-b).
     pub underfunded_since: i64,
     pub bump: u8,
+    /// Reached by keepers (13M): the periods in which more than half of the keepers on
+    /// duty marked that they reached this indexer (bit 0 = `last_reached_period`), and
+    /// the marks of the period under way.
+    pub reached_bits: u64,
+    pub last_reached_period: i64,
+    pub marks_period: i64,
+    #[max_len(MAX_MARKS)]
+    pub marks: Vec<Pubkey>,
+    /// Strikes for bad facts (13K, 13L): how many stand, and each one's period and window.
+    pub strike_count: u8,
+    pub strike_periods: [i64; 3],
+    pub strike_windows: [u64; 3],
     /// Where keepers read this indexer's reports (decision 14A): a web address, or
     /// empty if none has been recorded yet. Set by `set_endpoint`.
     #[max_len(MAX_ENDPOINT_LEN)]
@@ -369,14 +520,16 @@ impl IndexerOperator {
         self.status == IndexerStatus::Active && self.stake_lamports >= INDEXER_STAKE_FLOOR_LAMPORTS
     }
 
-    /// Uptime (basis points) over the last 7 days of heartbeat periods.
+    /// The periods this indexer is present in for pay (13M): heartbeat sent and reached
+    /// by a majority of the keepers on duty. Returned as (bitmap, its newest period).
+    pub fn pay_presence(&self) -> (u64, i64) {
+        combine_presence(self.presence_bits, self.last_heartbeat_period, self.reached_bits, self.last_reached_period)
+    }
+
+    /// Uptime for pay (basis points) over the last 7 days of periods.
     pub fn uptime_bps(&self, now: i64) -> u32 {
-        uptime_bps(
-            self.presence_bits,
-            self.last_heartbeat_period,
-            self.registered_period,
-            period_of(now),
-        )
+        let (bits, last) = self.pay_presence();
+        uptime_bps(bits, last, self.registered_period, period_of(now))
     }
 }
 
@@ -458,6 +611,29 @@ pub struct Heartbeat<'info> {
 }
 
 #[derive(Accounts)]
+pub struct MarkReached<'info> {
+    /// tao-mining's PDA: proves the call comes from tao-mining's check of who is on duty.
+    #[account(seeds = [SLASHER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub slasher: Signer<'info>,
+    #[account(mut)]
+    pub operator: Account<'info, IndexerOperator>,
+}
+
+#[derive(Accounts)]
+pub struct Strike<'info> {
+    /// tao-mining's PDA: proves the call comes from tao-mining's count of the keepers' votes.
+    #[account(seeds = [SLASHER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub slasher: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, IndexerRegistry>,
+    #[account(mut)]
+    pub operator: Account<'info, IndexerOperator>,
+    /// CHECK: tao-treasury's pending SOL (a plain system account PDA); receives the stake.
+    #[account(mut, seeds = [PENDING_SOL_SEED], bump, seeds::program = TAO_TREASURY_ID)]
+    pub pending_sol: UncheckedAccount<'info>,
+}
+
+#[derive(Accounts)]
 pub struct Withdraw<'info> {
     /// The indexer's cold key (J3): signs, and receives the stake and rent.
     #[account(mut)]
@@ -519,7 +695,50 @@ mod tests {
     /// (daemons/src/operator.ts INDEXER_RECORD_BYTES): keep the two the same.
     #[test]
     fn record_size() {
-        assert_eq!(8 + IndexerOperator::INIT_SPACE, 262);
+        assert_eq!(8 + IndexerOperator::INIT_SPACE, 691);
+    }
+
+    #[test]
+    fn pay_needs_both_a_heartbeat_and_being_reached() {
+        // Heartbeats in periods 10, 9, 8, 7; reached in 10, 8 and 6 (its newest: 10).
+        assert_eq!(combine_presence(0b1111, 10, 0b10101, 10), (0b0101, 10));
+        // Reached up to period 12, heartbeats only up to 10: periods 12 and 11 don't count.
+        assert_eq!(combine_presence(0b1111, 10, 0b111, 12), (0b0100, 12));
+        // The other way round: heartbeats to 12, reached to 10.
+        assert_eq!(combine_presence(0b111, 12, 0b11, 10), (0b100, 12));
+        // Never reached: never present, however many heartbeats.
+        assert_eq!(combine_presence(u64::MAX, 100, 0, 40).0, 0);
+        assert_eq!(combine_presence(u64::MAX, 100, 0, 100).0, 0);
+        // 54 of 56 periods both ways is 96.4%: paid. Reached in only 53: not.
+        let all = u64::MAX;
+        let missing = |n: u32| all & !((1u64 << n) - 1);
+        for (reached, paid) in [(missing(2), true), (missing(3), false)] {
+            let (bits, last) = combine_presence(all, 1_000, reached, 1_000);
+            assert_eq!(uptime_bps(bits, last, 0, 1_000) >= INDEXER_UPTIME_THRESHOLD_BPS, paid);
+        }
+    }
+
+    #[test]
+    fn strikes() {
+        let (mut p, mut w, mut n) = ([0i64; 3], [0u64; 3], 0u8);
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 100, 7), StrikeOutcome::Recorded(1));
+        // A second bad fact in the same window is the same strike (15C).
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 100, 7), StrikeOutcome::AlreadyForWindow);
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 101, 7), StrikeOutcome::AlreadyForWindow);
+        assert_eq!(n, 1);
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 101, 8), StrikeOutcome::Recorded(2));
+        // The third within 56 periods is the one that slashes (13L).
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 155, 60), StrikeOutcome::Recorded(3));
+        assert_eq!(n, STRIKES_TO_SLASH);
+
+        // Strikes more than 56 periods old no longer stand.
+        let (mut p, mut w, mut n) = ([0i64; 3], [0u64; 3], 0u8);
+        add_strike(&mut p, &mut w, &mut n, 100, 7);
+        add_strike(&mut p, &mut w, &mut n, 101, 8);
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 156, 60), StrikeOutcome::Recorded(2)); // the first has lapsed
+        assert_eq!((p[0], w[0], p[1], w[1]), (101, 8, 156, 60));
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 157, 61), StrikeOutcome::Recorded(2)); // and now the second
+        assert_eq!(add_strike(&mut p, &mut w, &mut n, 158, 62), StrikeOutcome::Recorded(3));
     }
 
     #[test]

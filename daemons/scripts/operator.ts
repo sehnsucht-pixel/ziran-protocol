@@ -11,7 +11,8 @@
 //   operator.ts host    --host <address>      (prints the address cleaned up, or exits 2)
 
 import { PublicKey } from "@solana/web3.js";
-import { isLocalUrl, readableAt } from "../src/chain";
+import { isLocalUrl } from "../src/chain";
+import { readableAt } from "../src/reports";
 import * as fs from "fs";
 import * as net from "net";
 import {
@@ -81,7 +82,7 @@ async function watch() {
   const limit = Number(arg("for") ?? 24 * 3600);
   const signing = new PublicKey(record.signing);
   const start = Date.now();
-  let held = -1, registered = false, beat = false, duty = false, answers = false, landedAtStart = -1;
+  let held = -1, registered = false, beat = false, duty = false, answers = false, recorded = 0, landedAtStart = -1;
   while ((Date.now() - start) / 1000 < limit) {
     const s = await standing(c, record.role, signing);
     if (!s.registered) {
@@ -96,11 +97,17 @@ async function watch() {
         const h = record.port ? await indexerHealth(record.port) : null;
         if (h && !answers) { answers = true; say(`  ${clock()}  its daemon answers, following ${h.wallets} blessed wallets`); }
         // Keepers find it by the address in its own record on the chain (13A).
-        if (answers && s.endpoint) {
-          duty = true;
+        if (answers && s.endpoint && !recorded) {
+          recorded = Date.now();
           const read = await readableAt(s.endpoint, record.signing);
           say(`  ${clock()}  its address is on the chain: keepers read it at ${s.endpoint}`);
           if (!read.ok) say(`  ${clock()}  NOTE: asked from this machine, ${read.why} - until it answers there, keepers can't read it`);
+        }
+        // 13M: it counts for pay once more than half of the keepers on duty have reached it.
+        if (recorded && s.reachedNow) { duty = true; say(`  ${clock()}  the keepers on duty have reached it: this period counts for pay`); }
+        else if (recorded && Date.now() - recorded > 3 * p.heartbeatSecs * 1000) {
+          duty = true;
+          say(`  ${clock()}  NOTE: no majority of the keepers on duty has reached it yet (${s.marksNow} so far this period). It runs and heartbeats, but a period only counts for pay once they do - 'tao-operator status' shows where it stands.`);
         }
       }
       if (beat && duty) { say(`${record.name} is up and working.`); return 0; }
@@ -136,7 +143,11 @@ async function status() {
         const read = await readableAt(s.endpoint ?? "", r.signing);
         if (read.ok) say(`  keepers read it  at ${s.endpoint} - it answers there${isLocalUrl(s.endpoint!) ? " (this machine's own local address: only keepers on this machine can reach it)" : " (asked from this machine; a keeper elsewhere also needs the port open to it)"}`);
         else say(`  NOT BEING READ BY KEEPERS: ${read.why}`);
+        // 13M: pay needs the keepers to have reached it, not only its own heartbeat.
+        say(`  reached          ${s.reachedNow ? "this period: counted for pay" : `${s.marksNow} keeper${s.marksNow === 1 ? " has" : "s have"} marked it so far this period (more than half of those on duty are needed)`}; the period before: ${s.reachedBefore ? "reached" : "NOT reached - not counted for pay"}`);
       }
+      if (s.status === "slashed") say("  SLASHED          three of its reports were found false by 2/3 of the keepers on duty: its stake is gone, and it is no longer read or paid");
+      else if (s.strikes > 0) say(`  STRIKES          ${s.strikes} of 3 - the keepers found ${s.strikes === 1 ? "a report" : "reports"} it signed false; a third within 56 periods takes the whole stake`);
     }
     if (s.unlocksAt) say(`  leaving          the owner can withdraw the stake ${s.unlocksAt <= s.now ? "now" : `in ${span(s.unlocksAt - s.now)}`} (on the site)`);
   }

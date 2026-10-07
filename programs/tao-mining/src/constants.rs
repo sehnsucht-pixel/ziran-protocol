@@ -93,6 +93,11 @@ pub const KEEPER_CONSENSUS_DENOMINATOR: u64 = 3;
 /// say. Also the smallest rotation governance can set.
 pub const MIN_ACTIVE_KEEPERS: u32 = 3;
 
+/// How long an accusation against an indexer stays open (decision 15E): it can be
+/// voted on in the window it was opened in and the two after. Not decided by then, it
+/// lapses and nothing happens to anyone.
+pub const ACCUSATION_OPEN_WINDOWS: u64 = 2;
+
 /// Maximum keeper votes stored on one fact: the largest keeper rotation (governable
 /// 3-11, ARCHITECTURE.md §1.9). With rotation (step 3b) only a window's rotation
 /// keepers vote. Until then consensus is 2/3 of all active keepers, which fits here

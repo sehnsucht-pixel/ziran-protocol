@@ -1,0 +1,291 @@
+// A keeper's part in holding indexers to account (decisions 13K-13M, 15A-15G; dev
+// 2026-10-06; the programs' side is tao-mining's indexer_conduct.rs).
+//
+//   - REACHED (13M): the keeper remembers which indexers gave it a properly signed
+//     answer lately and, while on duty, marks them once a period - in the same
+//     transaction as its own heartbeat when that is due (keeper.ts), alone otherwise.
+//   - BAD FACTS (13K, 15B): a report an indexer signed that the chain shows to be an
+//     invention is put on the chain as an accusation, with the indexer's signature;
+//     the keepers on duty judge it, each from its own node.
+//
+// What counts as an invention (15B): no block was made at the slot named; the block
+// there doesn't hold the transaction; or another wallet paid for it. Nothing else - a
+// failed transaction or a wallet blessed too late is turned away, not accused.
+//
+// Never on one look, and never from a node that is behind (15D): the stretch of the
+// chain must be final on this keeper's own node, the node must actually hold it, and a
+// second look `recheckSecs` later must say the same. "Can't tell" is never "false".
+
+import * as anchor from "@coral-xyz/anchor";
+import { Connection, Ed25519Program, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, TransactionInstruction } from "@solana/web3.js";
+import { createHash } from "crypto";
+import { IndexerAddress, Pdas, errorCode } from "./chain";
+import { Report, SignedReport, readIndexer, reportMessage, reportSignedBy, signatureBytes } from "./reports";
+
+/** What a keeper needs to see of the chain to judge a report. */
+export interface BlockView {
+  /** The newest slot this node holds as final. */
+  finalizedSlot(): Promise<number>;
+  /** The slots in [from, to] at which a final block exists on this node. */
+  blocks(from: number, to: number): Promise<number[]>;
+  /** The signatures of the transactions in the block at `slot`; null if it can't be read. */
+  signaturesIn(slot: number): Promise<string[] | null>;
+  /** Who paid for the transaction (its first signer); null if it can't be read. */
+  feePayer(signature: string): Promise<string | null>;
+}
+
+export type Verdict = { verdict: "invented"; why: string } | { verdict: "true" } | { verdict: "unsure"; why: string };
+
+/** How far either side of the slot the node must hold blocks before "no block there" is believed. */
+export const SPAN_SLOTS = 16;
+
+/** Judges one report against the chain (15B, 15D). */
+export async function judge(v: BlockView, r: Report): Promise<Verdict> {
+  const final = await v.finalizedSlot();
+  if (r.slot > final) return { verdict: "unsure", why: "that slot isn't final on this node yet" };
+  const blocks = await v.blocks(Math.max(0, r.slot - SPAN_SLOTS), r.slot + SPAN_SLOTS);
+  const there = blocks.includes(r.slot);
+  // The node must hold this stretch: the block itself, or blocks on both sides of it.
+  if (!there && !(blocks.some((b) => b < r.slot) && blocks.some((b) => b > r.slot))) {
+    return { verdict: "unsure", why: "this node doesn't hold that stretch of the chain" };
+  }
+  if (!there) return { verdict: "invented", why: `no block was made at slot ${r.slot}` };
+  const signatures = await v.signaturesIn(r.slot);
+  if (!signatures) return { verdict: "unsure", why: "the block at that slot couldn't be read" };
+  if (!signatures.includes(r.signature)) return { verdict: "invented", why: `the block at slot ${r.slot} doesn't hold that transaction` };
+  const payer = await v.feePayer(r.signature);
+  if (!payer) return { verdict: "unsure", why: "the transaction couldn't be read" };
+  if (payer !== r.wallet) return { verdict: "invented", why: "another wallet paid for that transaction" };
+  return { verdict: "true" };
+}
+
+/** `judge`'s view of the chain through a node. */
+export function blockView(conn: Connection): BlockView {
+  return {
+    finalizedSlot: () => conn.getSlot("finalized"),
+    blocks: (from, to) => conn.getBlocks(from, to, "finalized"),
+    signaturesIn: async (slot) => {
+      try {
+        const b = await conn.getBlockSignatures(slot, "finalized");
+        return b?.signatures ?? null;
+      } catch {
+        return null;
+      }
+    },
+    feePayer: async (signature) => {
+      try {
+        const tx = await conn.getTransaction(signature, { commitment: "finalized", maxSupportedTransactionVersion: 0 });
+        return tx ? tx.transaction.message.staticAccountKeys[0].toBase58() : null;
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+/** Two looks, `recheckSecs` apart, that both say "invented" (15D). Keyed by whatever
+ *  names the report; remembers the first look. */
+export class TwoLooks {
+  private readonly first = new Map<string, number>();
+  constructor(private readonly recheckSecs: number) {}
+  /** Tells this look's verdict; true only when an earlier look, long enough ago, agreed. */
+  confirmed(key: string, verdict: Verdict, nowMs: number): boolean {
+    if (verdict.verdict !== "invented") {
+      // "True" clears it for good; "unsure" keeps an earlier look (the node may be catching up).
+      if (verdict.verdict === "true") this.first.delete(key);
+      return false;
+    }
+    const at = this.first.get(key);
+    if (at === undefined) { this.first.set(key, nowMs); return false; }
+    return nowMs - at >= this.recheckSecs * 1000;
+  }
+  forget(key: string) { this.first.delete(key); }
+  get size() { return this.first.size; }
+}
+
+const ACCUSATION_OPEN_WINDOWS = 2; // tao-mining's constant (15E)
+const MAX_MARKS_PER_TX = 12; // with the heartbeat alongside, well inside one transaction
+const short = (k: string) => `${k.slice(0, 4)}..${k.slice(-4)}`;
+
+interface Suspect { indexer: string; window: number; openedAtSlot: number; report: SignedReport; since: number }
+
+export interface ConductDeps {
+  conn: Connection;
+  p: any;
+  a: Pdas;
+  hot: Keypair;
+  log: (text: string) => void;
+  alert: (key: string, title: string, message: string) => void;
+  /** How long between the two looks (15D), and how fresh a good answer must be to mark. */
+  recheckSecs: () => number;
+  freshMs: () => number;
+  /** Staggers keepers so they don't all open the same accusation at once. */
+  stepSecs: () => number;
+}
+
+export class Conduct {
+  /** When each indexer last gave a properly signed answer (ms). */
+  private readonly lastGood = new Map<string, number>();
+  /** The period each indexer was last marked in by this keeper. */
+  private readonly markedIn = new Map<string, number>();
+  /** Reports to look into, by indexer and window: one per pair is enough (15C). */
+  private readonly suspects = new Map<string, Suspect>();
+  private looks: TwoLooks | null = null;
+  private readonly view: BlockView;
+  private readonly slasher: PublicKey;
+  private readonly said = new Set<string>();
+
+  constructor(private readonly d: ConductDeps) {
+    this.view = blockView(d.conn);
+    this.slasher = PublicKey.findProgramAddressSync([Buffer.from("slasher")], d.p.mining.programId)[0];
+  }
+
+  private get twoLooks() { return (this.looks ??= new TwoLooks(this.d.recheckSecs())); }
+
+  /** The indexer `signing` just gave a properly signed answer. */
+  reached(signing: string) { this.lastGood.set(signing, Date.now()); }
+
+  /** A report this keeper's own check of the chain turned away as something that isn't
+   *  there (keeper.ts `verify`): kept to be looked into properly. */
+  suspect(indexer: string, window: number, openedAtSlot: number, report: SignedReport) {
+    const key = `${indexer}:${window}`;
+    if (!this.suspects.has(key)) this.suspects.set(key, { indexer, window, openedAtSlot, report, since: Date.now() });
+  }
+
+  // --- reached -------------------------------------------------------------------------
+
+  /** Asks the indexers that haven't answered lately (nothing else asks them between
+   *  windows, in a chapter's meditation or the Genesis countdown). */
+  async ping(list: IndexerAddress[], window: number) {
+    const stale = list.filter((x) => Date.now() - (this.lastGood.get(x.signing) ?? 0) > this.d.freshMs() / 2);
+    await Promise.all(stale.map(async (x) => {
+      try { await readIndexer(x.url, x.signing, window, 3000, 1024 * 1024); this.reached(x.signing); } catch { /* not reached */ }
+    }));
+  }
+
+  /** The indexers to mark now: answered properly within the last `freshMs`, and not yet
+   *  marked by this keeper in `period`. */
+  toMark(list: IndexerAddress[], period: number): string[] {
+    return list.map((x) => x.signing)
+      .filter((s) => Date.now() - (this.lastGood.get(s) ?? 0) <= this.d.freshMs() && this.markedIn.get(s) !== period)
+      .slice(0, MAX_MARKS_PER_TX);
+  }
+
+  /** The instruction that marks `signings` (13M). `newestWindow`: next_window_index - 1,
+   *  or null before any window exists. It does nothing - and fails nothing - if this
+   *  keeper turns out not to be on duty. */
+  async markInstruction(signings: string[], newestWindow: number | null): Promise<TransactionInstruction> {
+    const { p, a, hot } = this.d;
+    return p.mining.methods.markIndexers().accounts({
+      keeper: hot.publicKey, keeperOperator: a.keeperOperator(hot.publicKey), config: a.config,
+      window: newestWindow === null ? null : a.window(newestWindow), keeperRegistry: a.keeperRegistry,
+      slasher: this.slasher, taoIndexerProgram: p.indexer.programId,
+    }).remainingAccounts(signings.map((s) => ({ pubkey: a.indexerOperator(new PublicKey(s)), isSigner: false, isWritable: true }))).instruction();
+  }
+
+  marked(signings: string[], period: number) { for (const s of signings) this.markedIn.set(s, period); }
+
+  // --- bad facts -----------------------------------------------------------------------
+
+  private once(text: string) {
+    if (this.said.has(text)) return;
+    this.said.add(text);
+    if (this.said.size > 2000) this.said.clear();
+    this.d.log(text);
+  }
+
+  /** One pass: open an accusation for a confirmed invention, vote on the others'
+   *  accusations this keeper judges, close its own once they are settled. */
+  async tick(newestWindow: number, onDuty: PublicKey[]) {
+    const { p, a, hot } = this.d;
+    const me = hot.publicKey;
+    const all: any[] = await p.mining.account.accusation.all();
+    const lapsed = (x: any) => !x.upheld && newestWindow > Number(x.openedInWindow) + ACCUSATION_OPEN_WINDOWS;
+    const strike = (x: any) => ({
+      indexerOperator: a.indexerOperator(x.indexer as PublicKey), indexerRegistry: a.indexerRegistry, pendingSol: a.pendingSol,
+      slasher: this.slasher, taoIndexerProgram: p.indexer.programId,
+    });
+
+    // Close this keeper's own, once decided or lapsed: the deposit comes back.
+    for (const acc of all) {
+      const x = acc.account;
+      if (!(x.accuser as PublicKey).equals(me) || !(x.upheld || lapsed(x))) continue;
+      try {
+        await p.mining.methods.closeAccusation().accounts({ config: a.config, accusation: acc.publicKey, accuser: me }).rpc();
+        this.d.log(`closed the accusation against indexer ${short(x.indexer.toBase58())} (window ${Number(x.windowIndex)}): ${x.upheld ? "upheld" : `lapsed with ${x.votes.length} of ${x.committeeLen} keepers agreeing`}; its deposit is back`);
+      } catch (e: any) {
+        this.once(`closing an accusation: ${errorCode(e)}`);
+      }
+    }
+
+    // Vote on the others' that this keeper judges, from its own look at the chain.
+    for (const acc of all) {
+      const x = acc.account;
+      if (x.upheld || lapsed(x)) continue;
+      const committee: PublicKey[] = x.committee.slice(0, x.committeeLen);
+      if (!committee.some((k) => k.equals(me)) || (x.votes as PublicKey[]).some((k) => k.equals(me))) continue;
+      const report: Report = { wallet: x.wallet.toBase58(), signature: anchor.utils.bytes.bs58.encode(Buffer.from(x.txSignature)), slot: Number(x.landingSlot) };
+      const key = `vote:${acc.publicKey.toBase58()}`;
+      let verdict: Verdict;
+      try { verdict = await judge(this.view, report); } catch (e: any) { verdict = { verdict: "unsure", why: errorCode(e) }; }
+      if (!this.twoLooks.confirmed(key, verdict, Date.now())) {
+        if (verdict.verdict === "true") this.once(`an accusation against indexer ${short(x.indexer.toBase58())} (window ${Number(x.windowIndex)}) names a report this keeper finds true: not voting for it`);
+        continue;
+      }
+      try {
+        await p.mining.methods.voteAccusation().accounts({ keeper: me, keeperOperator: a.keeperOperator(me), config: a.config, accusation: acc.publicKey, ...strike(x) }).rpc();
+        this.twoLooks.forget(key);
+        this.d.log(`agreed that indexer ${short(x.indexer.toBase58())}'s report ${report.signature.slice(0, 8)} for window ${Number(x.windowIndex)} is false: ${(verdict as any).why}`);
+      } catch (e: any) {
+        // Decided, lapsed or already voted in the moment between reading it and voting: nothing to say.
+        const code = errorCode(e);
+        if (!["AccusationSettled", "AccusationLapsed", "DuplicateVote"].includes(code) && !code.startsWith("lost a race")) this.once(`voting on an accusation against ${short(x.indexer.toBase58())}: ${code}`);
+      }
+    }
+
+    // Open one for each confirmed invention - one per indexer and window (15C).
+    const pos = onDuty.findIndex((k) => k.equals(me));
+    for (const [key, s] of [...this.suspects]) {
+      const drop = () => { this.suspects.delete(key); this.twoLooks.forget(`open:${key}`); };
+      // Too old to be worth judging (its window is long settled): let it go.
+      if (newestWindow > s.window + 8) { drop(); continue; }
+      if (all.some((acc) => acc.account.indexer.toBase58() === s.indexer && Number(acc.account.windowIndex) === s.window)) { drop(); continue; }
+      let verdict: Verdict;
+      try { verdict = await judge(this.view, s.report); } catch (e: any) { verdict = { verdict: "unsure", why: errorCode(e) }; }
+      if (verdict.verdict === "true") { drop(); continue; }
+      if (!this.twoLooks.confirmed(`open:${key}`, verdict, Date.now())) continue;
+      // Only a keeper on duty can open one; the others wait their turn, a step apart.
+      if (pos < 0 || Date.now() - s.since < (this.d.recheckSecs() + pos * this.d.stepSecs()) * 1000) continue;
+      const op: any = await p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(new PublicKey(s.indexer)));
+      if (!op || "slashed" in op.status || (op.strikeWindows as any[]).slice(0, op.strikeCount).some((w) => Number(w) === s.window)) { drop(); continue; }
+      // The evidence: the indexer's own signature over exactly this report.
+      if (!reportSignedBy(s.indexer, s.window, s.openedAtSlot, s.report)) {
+        this.once(`indexer ${short(s.indexer)} gave a false report for window ${s.window} whose own signature isn't good: it can't be put on the chain as evidence`);
+        drop();
+        continue;
+      }
+      const message = reportMessage(s.window, s.openedAtSlot, s.report);
+      const hash = createHash("sha256").update(message).digest();
+      const indexer = new PublicKey(s.indexer);
+      const accusation = PublicKey.findProgramAddressSync([Buffer.from("accusation"), indexer.toBuffer(), hash], p.mining.programId)[0];
+      try {
+        await p.mining.methods
+          .accuseIndexer(new PublicKey(s.report.wallet), Array.from(signatureBytes(s.report.signature)!), new anchor.BN(s.report.slot), Array.from(hash))
+          .accounts({
+            keeper: me, keeperOperator: a.keeperOperator(me), config: a.config, reportWindow: a.window(s.window), dutyWindow: a.window(newestWindow),
+            accusation, ...strike({ indexer }), instructions: SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram: SystemProgram.programId,
+          })
+          .preInstructions([Ed25519Program.createInstructionWithPublicKey({ publicKey: indexer.toBytes(), message, signature: Buffer.from(s.report.sig, "base64") })])
+          .rpc();
+        const why = (verdict as any).why;
+        this.d.log(`ACCUSED indexer ${short(s.indexer)}: it signed a report for window ${s.window} (transaction ${s.report.signature.slice(0, 8)}, slot ${s.report.slot}) that is false - ${why}. The keepers on duty judge it.`);
+        this.d.alert(`accused:${s.indexer}:${s.window}`, "an indexer reported something false", `indexer ${s.indexer} signed a false report for window ${s.window}: ${why}`);
+        drop();
+      } catch (e: any) {
+        const code = errorCode(e);
+        if (code.includes("already in use")) drop(); // another keeper opened the same one
+        else this.once(`accusing indexer ${short(s.indexer)} (window ${s.window}): ${code}`);
+      }
+    }
+  }
+}

@@ -157,7 +157,11 @@ with `--address <address>`, change it later with `sudo tao-operator address <add
 The indexer's port (8765 for the first, 8766 for the next) must be open to that address:
 on a home network, forward the port on the router to the machine. An indexer that can't be
 reached still runs and heartbeats, but no keeper reads it - `sudo tao-operator status`
-says `NOT BEING READ BY KEEPERS` with the reason, and so does the Keepers page. When every
+says `NOT BEING READ BY KEEPERS` with the reason, and so does the Keepers page. It isn't
+paid for those periods either: a period counts for pay only once more than half of the
+keepers on duty have reached the indexer in it (`status` shows `reached`). And an indexer
+signs what it reports: three reports that 2/3 of the keepers on duty find false, within 56
+periods, cost its whole stake (`status` shows `STRIKES`). When every
 keeper runs on the same machine or network (a practice chain), the machine's own address
 is enough.
 

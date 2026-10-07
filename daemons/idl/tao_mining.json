@@ -145,6 +145,329 @@
       "args": []
     },
     {
+      "name": "accuse_indexer",
+      "docs": [
+        "A keeper on duty puts a report an indexer signed on the chain as false (13K);",
+        "the transaction must carry the indexer's signature over it."
+      ],
+      "discriminator": [
+        48,
+        249,
+        18,
+        12,
+        242,
+        1,
+        172,
+        11
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "docs": [
+            "Pays the accusation record's deposit, which returns when the record is closed."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "report_window",
+          "docs": [
+            "The window the report is about."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "report_window.window_index",
+                "account": "MiningWindow"
+              }
+            ]
+          }
+        },
+        {
+          "name": "duty_window",
+          "docs": [
+            "The newest window: its keepers on duty judge the accusation."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "config.next_window_index.saturating_sub(1)",
+                "account": "ProtocolConfig"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_operator",
+          "docs": [
+            "The accused indexer's record."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "indexer_operator.authority",
+                "account": "IndexerOperator"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                201,
+                143,
+                160,
+                159,
+                248,
+                7,
+                206,
+                124,
+                191,
+                105,
+                182,
+                36,
+                114,
+                205,
+                132,
+                64,
+                131,
+                188,
+                202,
+                210,
+                84,
+                2,
+                200,
+                85,
+                185,
+                80,
+                71,
+                30,
+                75,
+                7,
+                127,
+                27
+              ]
+            }
+          }
+        },
+        {
+          "name": "accusation",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  99,
+                  99,
+                  117,
+                  115,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "indexer_operator.authority",
+                "account": "IndexerOperator"
+              },
+              {
+                "kind": "arg",
+                "path": "report_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_registry",
+          "writable": true
+        },
+        {
+          "name": "pending_sol",
+          "writable": true
+        },
+        {
+          "name": "slasher",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "tao_indexer_program",
+          "address": "EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "tx_signature",
+          "type": {
+            "array": [
+              "u8",
+              64
+            ]
+          }
+        },
+        {
+          "name": "landing_slot",
+          "type": "u64"
+        },
+        {
+          "name": "report_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "bless_wallet",
       "discriminator": [
         210,
@@ -448,6 +771,54 @@
               }
             ]
           }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_accusation",
+      "docs": [
+        "Permissionless: closes a decided or lapsed accusation, returning its deposit."
+      ],
+      "discriminator": [
+        138,
+        104,
+        132,
+        68,
+        109,
+        89,
+        229,
+        81
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "accusation",
+          "writable": true
+        },
+        {
+          "name": "accuser",
+          "writable": true,
+          "relations": [
+            "accusation"
+          ]
         }
       ],
       "args": []
@@ -1512,6 +1883,203 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "mark_indexers",
+      "docs": [
+        "A keeper on duty marks the indexers it reached this period (decision 13M); the",
+        "indexers' records are the remaining accounts."
+      ],
+      "discriminator": [
+        160,
+        55,
+        147,
+        33,
+        29,
+        197,
+        243,
+        245
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "window",
+          "docs": [
+            "The newest window: its keepers on duty are who may mark. Before any window",
+            "exists (the Genesis countdown), and until window 0's keepers are drawn, nobody",
+            "is on duty yet: then every active keeper may mark, and \"more than half\" is of",
+            "all of them.",
+            "",
+            "Not tied to the newest window's address here: a window can open between a",
+            "keeper building this and it landing, and that must not fail the transaction",
+            "(its heartbeat rides along). A window that is no longer the newest marks nothing."
+          ],
+          "optional": true
+        },
+        {
+          "name": "keeper_registry",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "slasher",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_indexer_program",
+          "address": "EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a"
         }
       ],
       "args": []
@@ -3587,6 +4155,209 @@
       ]
     },
     {
+      "name": "vote_accusation",
+      "docs": [
+        "Another keeper judging an accusation agrees; at 2/3 the indexer takes a strike."
+      ],
+      "discriminator": [
+        202,
+        85,
+        39,
+        65,
+        140,
+        92,
+        201,
+        233
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "accusation",
+          "docs": [
+            "(Only `accuse_indexer` makes these records, so being one is proof enough.)"
+          ],
+          "writable": true
+        },
+        {
+          "name": "indexer_operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "accusation.indexer",
+                "account": "Accusation"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                201,
+                143,
+                160,
+                159,
+                248,
+                7,
+                206,
+                124,
+                191,
+                105,
+                182,
+                36,
+                114,
+                205,
+                132,
+                64,
+                131,
+                188,
+                202,
+                210,
+                84,
+                2,
+                200,
+                85,
+                185,
+                80,
+                71,
+                30,
+                75,
+                7,
+                127,
+                27
+              ]
+            }
+          }
+        },
+        {
+          "name": "indexer_registry",
+          "writable": true
+        },
+        {
+          "name": "pending_sol",
+          "writable": true
+        },
+        {
+          "name": "slasher",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_indexer_program",
+          "address": "EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "wind_down_by_governance",
       "docs": [
         "Only tao-governance: a passed wind-down vote begins the wind-down (step 4d-ii-a)."
@@ -3872,6 +4643,19 @@
   ],
   "accounts": [
     {
+      "name": "Accusation",
+      "discriminator": [
+        5,
+        62,
+        110,
+        65,
+        102,
+        94,
+        196,
+        126
+      ]
+    },
+    {
       "name": "BlessingRecord",
       "discriminator": [
         242,
@@ -3895,6 +4679,19 @@
         126,
         177,
         106
+      ]
+    },
+    {
+      "name": "IndexerOperator",
+      "discriminator": [
+        235,
+        153,
+        137,
+        186,
+        33,
+        55,
+        206,
+        51
       ]
     },
     {
@@ -4343,9 +5140,134 @@
       "code": 6062,
       "name": "TooFewKeepers",
       "msg": "Fewer than 3 keepers are active: Genesis can't start and no new window can open until a third keeper has joined."
+    },
+    {
+      "code": 6063,
+      "name": "ReportNotSigned",
+      "msg": "This transaction doesn't carry the indexer's own signature over exactly this report: an indexer can only be accused of what it signed."
+    },
+    {
+      "code": 6064,
+      "name": "ReportHashMismatch",
+      "msg": "The report's hash doesn't match the report."
+    },
+    {
+      "code": 6065,
+      "name": "AccusationSettled",
+      "msg": "This accusation is already decided."
+    },
+    {
+      "code": 6066,
+      "name": "AccusationLapsed",
+      "msg": "This accusation wasn't decided in time and has lapsed."
+    },
+    {
+      "code": 6067,
+      "name": "AccusationStillOpen",
+      "msg": "This accusation is still open: it can be closed once it is decided or has lapsed."
+    },
+    {
+      "code": 6068,
+      "name": "IndexerAlreadySlashed",
+      "msg": "This indexer has already lost its stake."
     }
   ],
   "types": [
+    {
+      "name": "Accusation",
+      "docs": [
+        "A report an indexer signed, put on the chain as false by a keeper on duty",
+        "(decisions 13K, 15B-15E). PDA at seeds = [b\"accusation\", indexer, sha256(report)].",
+        "The keepers on duty when it was opened judge it; at 2/3 the indexer takes a strike."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "indexer",
+            "docs": [
+              "The accused indexer's signing key."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "accuser",
+            "docs": [
+              "The keeper who opened it and paid its deposit (returned when it is closed)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "window_index",
+            "docs": [
+              "The report: the window it is about, the wallet, the transaction's signature and",
+              "the slot it was said to have landed in."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "tx_signature",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "landing_slot",
+            "type": "u64"
+          },
+          {
+            "name": "opened_in_window",
+            "docs": [
+              "The newest window when it was opened: it lapses ACCUSATION_OPEN_WINDOWS later."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "committee",
+            "docs": [
+              "The keepers who judge it (those on duty when it was opened)."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
+                11
+              ]
+            }
+          },
+          {
+            "name": "committee_len",
+            "type": "u8"
+          },
+          {
+            "name": "votes",
+            "docs": [
+              "The keepers who found the report false, the accuser first."
+            ],
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "upheld",
+            "docs": [
+              "2/3 found it false: the strike has been given."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
     {
       "name": "BlessingRecord",
       "docs": [
@@ -4618,6 +5540,139 @@
       }
     },
     {
+      "name": "IndexerOperator",
+      "docs": [
+        "One indexer. PDA at seeds = [b\"operator\", authority]. Holds the indexer's stake as",
+        "lamports on top of its rent."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "docs": [
+              "The indexer's signing key (the \"hot\" key its daemon holds)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "withdraw_authority",
+            "docs": [
+              "The indexer's cold key (decision JJJJJ): unstakes, withdraws, receives pay."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "stake_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "IndexerStatus"
+              }
+            }
+          },
+          {
+            "name": "registered_at",
+            "type": "i64"
+          },
+          {
+            "name": "unstake_unlocks_at",
+            "docs": [
+              "When the stake can be withdrawn (0 unless unstaking)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "registered_period",
+            "docs": [
+              "Heartbeat period of registration, and presence bitmap (bit 0 = the period",
+              "`last_heartbeat_period`, bit k = k periods earlier)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "presence_bits",
+            "type": "u64"
+          },
+          {
+            "name": "last_heartbeat_period",
+            "type": "i64"
+          },
+          {
+            "name": "underfunded_since",
+            "docs": [
+              "When the stake was first found below the requirement (0 = it isn't). After",
+              "STAKE_GRACE_SECS, no fee pay until topped up (step 4c-ii-b)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "reached_bits",
+            "docs": [
+              "Reached by keepers (13M): the periods in which more than half of the keepers on",
+              "duty marked that they reached this indexer (bit 0 = `last_reached_period`), and",
+              "the marks of the period under way."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_reached_period",
+            "type": "i64"
+          },
+          {
+            "name": "marks_period",
+            "type": "i64"
+          },
+          {
+            "name": "marks",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "strike_count",
+            "docs": [
+              "Strikes for bad facts (13K, 13L): how many stand, and each one's period and window."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "strike_periods",
+            "type": {
+              "array": [
+                "i64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "strike_windows",
+            "type": {
+              "array": [
+                "u64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "endpoint",
+            "docs": [
+              "Where keepers read this indexer's reports (decision 14A): a web address, or",
+              "empty if none has been recorded yet. Set by `set_endpoint`."
+            ],
+            "type": "string"
+          }
+        ]
+      }
+    },
+    {
       "name": "IndexerRegistry",
       "type": {
         "kind": "struct",
@@ -4647,6 +5702,23 @@
           {
             "name": "bump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "IndexerStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Unstaking"
+          },
+          {
+            "name": "Slashed"
           }
         ]
       }

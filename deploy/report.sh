@@ -38,7 +38,7 @@ runuser -u tao -- env HOME=$BASE PATH="$TOOLS/node/bin:/usr/local/bin:/usr/bin:/
   echo "--- lines in each service's log over the last 24 hours that say something went wrong"
   echo "    (counts by wording, numbers and addresses blanked; then the newest three in full)"
   for u in $(systemctl list-units --all --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-dashboard*' 'tao-sim@*' 'tao-localnet*' 'tao-operator-*' 2>/dev/null | awk '{print $1}' | sort -V); do
-    bad=$(journalctl -u "$u" --since "24 hours ago" --no-pager -o cat 2>/dev/null | grep -E "FAILED|ALERT|WARNING|Error|error:|refused|unreachable|doesn.t answer|NOT BEING READ|NOBODY READ|NONE of the|timed out|panicked" | grep -v "skipped (" || true)
+    bad=$(journalctl -u "$u" --since "24 hours ago" --no-pager -o cat 2>/dev/null | grep -E "FAILED|ALERT|WARNING|Error|error:|refused|unreachable|doesn.t answer|NOT BEING READ|NOBODY READ|NONE of the|ACCUSED|STRIKE|SLASHED|NOT COUNTED FOR PAY|timed out|panicked" | grep -v "skipped (" || true)
     total=$(journalctl -u "$u" --since "24 hours ago" --no-pager -o cat 2>/dev/null | wc -l)
     echo; echo "  $u: $(printf '%s' "$bad" | grep -c . ) such lines of $total"
     printf '%s\n' "$bad" | sed -E 's/^[0-9TZ:.-]+ //; s/[1-9A-HJ-NP-Za-km-z]{32,}/<address>/g; s/[0-9]+(\.[0-9]+)?/#/g' | cut -c1-150 | sort | uniq -c | sort -rn | head -12 | sed 's/^/      /'

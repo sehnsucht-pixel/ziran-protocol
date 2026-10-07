@@ -84,7 +84,7 @@ export function daemonLogProblems(names: string[]): string[] {
   for (const n of names) {
     const f = path.join(logsDir(), `${n}.log`);
     if (!fs.existsSync(f)) continue;
-    const bad = fs.readFileSync(f, "utf8").split("\n").filter((l) => /(heartbeat check|fact voting|watcher check|stall check|tick) failed/.test(l));
+    const bad = fs.readFileSync(f, "utf8").split("\n").filter((l) => /(heartbeat check|fact voting|watcher check|stall check|tick|looking into indexers' reports) failed/.test(l));
     if (bad.length) out.push(`${n} logged ${bad.length} failed check(s), first: ${bad[0].slice(0, 160)}`);
   }
   return out;

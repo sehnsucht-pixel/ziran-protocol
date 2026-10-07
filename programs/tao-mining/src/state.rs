@@ -383,6 +383,35 @@ impl MiningWindow {
     }
 }
 
+/// A report an indexer signed, put on the chain as false by a keeper on duty
+/// (decisions 13K, 15B-15E). PDA at seeds = [b"accusation", indexer, sha256(report)].
+/// The keepers on duty when it was opened judge it; at 2/3 the indexer takes a strike.
+#[account]
+#[derive(InitSpace)]
+pub struct Accusation {
+    /// The accused indexer's signing key.
+    pub indexer: Pubkey,
+    /// The keeper who opened it and paid its deposit (returned when it is closed).
+    pub accuser: Pubkey,
+    /// The report: the window it is about, the wallet, the transaction's signature and
+    /// the slot it was said to have landed in.
+    pub window_index: u64,
+    pub wallet: Pubkey,
+    pub tx_signature: [u8; 64],
+    pub landing_slot: u64,
+    /// The newest window when it was opened: it lapses ACCUSATION_OPEN_WINDOWS later.
+    pub opened_in_window: u64,
+    /// The keepers who judge it (those on duty when it was opened).
+    pub committee: [Pubkey; MAX_FACT_VOTES],
+    pub committee_len: u8,
+    /// The keepers who found the report false, the accuser first.
+    #[max_len(MAX_FACT_VOTES)]
+    pub votes: Vec<Pubkey>,
+    /// 2/3 found it false: the strike has been given.
+    pub upheld: bool,
+    pub bump: u8,
+}
+
 /// One keeper's pause/resume signal. PDA at seeds = [b"pause_signal", keeper].
 /// A signal counts only for the epoch it was cast in (see ProtocolConfig).
 #[account]

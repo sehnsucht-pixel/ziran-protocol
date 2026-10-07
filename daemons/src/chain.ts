@@ -261,19 +261,6 @@ export async function fetchJson(url: string, ms: number, maxBytes: number): Prom
 
 export interface IndexerAddress { signing: string; url: string }
 
-/** Whether the indexer with signing address `signing` can be read at `url` from this
- *  machine right now, and if not, why (13C) - in words an operator can act on. */
-export async function readableAt(url: string, signing: string): Promise<{ ok: boolean; why: string }> {
-  if (!url) return { ok: false, why: "it has recorded no address on the chain yet, so keepers can't find it" };
-  try {
-    const health = await fetchJson(`${url.replace(/\/+$/, "")}/health`, 3000, 65_536);
-    if (health?.signing === signing) return { ok: true, why: "" };
-    return { ok: false, why: `something else answers at ${url}` };
-  } catch (e: any) {
-    return { ok: false, why: `it doesn't answer at ${url} (${String(e?.cause?.code ?? e?.cause?.message ?? e?.message ?? e).slice(0, 80)})` };
-  }
-}
-
 /** Every active indexer that has recorded an address, from the chain, in a fixed order. */
 export async function indexerAddresses(programs: any): Promise<IndexerAddress[]> {
   const all: any[] = await programs.indexer.account.indexerOperator.all();

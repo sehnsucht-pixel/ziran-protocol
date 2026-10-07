@@ -10,6 +10,8 @@
 //     (EEEEE), landed while a window was open, and after the wallet's blessing;
 //   - serves them as candidate facts over HTTP (VVVVV): GET /facts?window=N, and
 //     GET /health. Keepers check every one against the chain themselves (WWWWW).
+//     Every answer is signed with its signing key, and so is each report in it
+//     (13K, 15A; reports.ts): a false report is evidence against whoever signed it.
 //   - sends its own heartbeat each period (it earns fees by uptime, §1.9).
 //   - records the address keepers read it at in its own on-chain record (13A, 14A, 14B),
 //     and keeps it current; keepers find every indexer there, not on any site's list.
@@ -27,6 +29,7 @@ import * as path from "path";
 import { Alerter } from "./alerts";
 import { chainClock, connect, dataDir, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
+import { SignedReport, healthMessage, signAnswer, signReport, signWith } from "./reports";
 import { ListedSignature, ScanChain, scanWallet } from "./scan";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
@@ -99,6 +102,8 @@ export class IndexerDaemon {
     // When each candidate was found (5f-ii-b: how quickly the indexer reports), added
     // after the first runs - an existing database gets the column.
     try { this.store.exec("ALTER TABLE candidates ADD COLUMN found_at REAL"); } catch { /* already there */ }
+    // Each report's own signature (13K), made once when it is found.
+    try { this.store.exec("ALTER TABLE candidates ADD COLUMN sig TEXT"); } catch { /* already there */ }
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
   }
@@ -118,6 +123,31 @@ export class IndexerDaemon {
     return this.store.all("SELECT window, wallet, signature, slot, found_at FROM candidates WHERE window = ? ORDER BY slot", window);
   }
 
+  /** The slot window `window` opened at, as this indexer knows it (part of what it signs);
+   *  null if it doesn't know the window. */
+  private openedAt(window: number): number | null {
+    return this.spans.find((s) => s.index === window)?.openedAtSlot ?? null;
+  }
+
+  /** The signed answer for one window (13K, 15A): every report it found there, each with
+   *  its own signature, and the whole signed as this indexer's, now. A window it doesn't
+   *  know yet gets an empty answer - signed all the same, so a keeper knows it was reached. */
+  answer(window: number) {
+    const opened = this.openedAt(window);
+    const at = Math.floor(Date.now() / 1000);
+    if (opened === null) return signAnswer(this.hot, window, 0, at, []);
+    const rows: any[] = this.store.all("SELECT wallet, signature, slot, found_at, sig FROM candidates WHERE window = ? ORDER BY slot", window);
+    const facts: SignedReport[] = rows.map((r) => {
+      // (A report kept before signing began is signed now, once.)
+      if (!r.sig) {
+        r.sig = signReport(this.hot, window, opened, r);
+        this.store.run("UPDATE candidates SET sig = ? WHERE signature = ?", r.sig, r.signature);
+      }
+      return { wallet: r.wallet, signature: r.signature, slot: r.slot, found_at: r.found_at, sig: r.sig };
+    });
+    return signAnswer(this.hot, window, opened, at, facts);
+  }
+
   private serve() {
     this.server = http.createServer((req, res) => {
       const url = new URL(req.url ?? "/", "http://x");
@@ -130,10 +160,12 @@ export class IndexerDaemon {
         }
         this.reads++;
         this.readers.add(req.socket.remoteAddress ?? "?");
-        return res.end(JSON.stringify(this.candidates(w)));
+        return res.end(JSON.stringify(this.answer(w)));
       }
       if (url.pathname === "/health") {
-        return res.end(JSON.stringify({ name: this.name, signing: this.hot.publicKey.toBase58(), wallets: this.wallets.length, windowsKnown: this.spans.length }));
+        const at = Math.floor(Date.now() / 1000);
+        const signing = this.hot.publicKey.toBase58();
+        return res.end(JSON.stringify({ name: this.name, signing, wallets: this.wallets.length, windowsKnown: this.spans.length, at, sig: signWith(this.hot, healthMessage(signing, at)).toString("base64") }));
       }
       res.statusCode = 404;
       res.end(JSON.stringify({ error: "not found" }));
@@ -181,6 +213,40 @@ export class IndexerDaemon {
     }
   }
 
+  /** Says where this indexer stands with the keepers (13K-13M): a new strike, being
+   *  slashed, or a period gone by without a majority of the keepers on duty reaching it
+   *  (which is a period without pay). Each said when it happens, with an alert. */
+  private strikesSeen: number | null = null;
+  private slashedSaid = false;
+  private unreachedSaid = -1;
+  private conduct(op: any, now: number) {
+    if (!op) return;
+    const strikes = Number(op.strikeCount ?? 0);
+    if ("slashed" in op.status) {
+      if (!this.slashedSaid) {
+        this.slashedSaid = true;
+        this.log("SLASHED: 2/3 of the keepers on duty found three of this indexer's reports false. Its stake is gone and it is no longer read or paid. Nothing more can be done with this indexer.");
+        void this.alerts.send("slashed", "indexer slashed", `${this.name} (${this.hot.publicKey.toBase58()}) has been slashed for three false reports: its stake is gone`, "urgent");
+      }
+      return;
+    }
+    if (this.strikesSeen !== null && strikes > this.strikesSeen) {
+      this.log(`STRIKE ${strikes} of 3: 2/3 of the keepers on duty found a report this indexer signed false (window ${Number(op.strikeWindows[strikes - 1])}). A third strike within 56 periods takes the whole stake.`);
+      void this.alerts.send("strike", `strike ${strikes} of 3`, `${this.name}: the keepers found one of its reports false (window ${Number(op.strikeWindows[strikes - 1])}) - a third strike takes its stake`, "urgent");
+    }
+    this.strikesSeen = strikes;
+    // The period just ended: heartbeat sent, but not reached by a majority of the keepers?
+    if (!("active" in op.status) || !this.timing) return;
+    const ended = periodOf(now, this.timing) - 1;
+    const registered = Number(op.registeredPeriod);
+    if (ended <= registered || ended === this.unreachedSaid) return;
+    const bitAt = (bits: any, last: any) => { const age = Number(last) - ended; return age >= 0 && age < 64 && ((BigInt(bits.toString()) >> BigInt(age)) & BigInt(1)) === BigInt(1); };
+    if (this.unreachedSaid >= 0 && bitAt(op.presenceBits, op.lastHeartbeatPeriod) && !bitAt(op.reachedBits, op.lastReachedPeriod)) {
+      this.log(`period ${ended}: NOT COUNTED FOR PAY - its heartbeat was sent, but fewer than half of the keepers on duty marked that they reached it at ${this.url}`);
+    }
+    this.unreachedSaid = ended;
+  }
+
   /** Once a heartbeat period: how much this indexer's reports were read (13D). */
   private readSummary(period: number) {
     if (this.readsPeriod === null) { this.readsPeriod = period; return; }
@@ -221,6 +287,7 @@ export class IndexerDaemon {
       try {
         const { now } = await chainClock(this.conn);
         const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
+        this.conduct(op, now);
         if (op && "active" in op.status) {
           // Low balance (5e): the signing key pays for its own heartbeats.
           const bal = await this.conn.getBalance(this.hot.publicKey);
@@ -321,7 +388,9 @@ export class IndexerDaemon {
         this.handled.set(c.signature, c.slot);
         continue;
       }
-      this.store.run("INSERT OR IGNORE INTO candidates (signature, window, wallet, slot, found_at) VALUES (?, ?, ?, ?, ?)", c.signature, c.window, key, c.slot, Date.now() / 1000);
+      const opened = this.openedAt(c.window);
+      const sig = opened === null ? null : signReport(this.hot, c.window, opened, { wallet: key, signature: c.signature, slot: c.slot });
+      this.store.run("INSERT OR IGNORE INTO candidates (signature, window, wallet, slot, found_at, sig) VALUES (?, ?, ?, ?, ?, ?)", c.signature, c.window, key, c.slot, Date.now() / 1000, sig);
       this.handled.set(c.signature, c.slot);
     }
     for (const x of r.ruledOut) this.handled.set(x.signature, x.slot);

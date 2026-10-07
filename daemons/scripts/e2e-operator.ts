@@ -38,6 +38,7 @@ import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
 import { connect, homeDir, loadKeypair, pdas, rpcUrl } from "../src/chain";
+import { readIndexer } from "../src/reports";
 import { appModule } from "../src/appcode";
 import { OperatorRecord, OperatorRole, chain, indexerHealth, localIndexerUrl as indexerUrl, owedBack, plain, plan, recordsPaidBy, removable, standing, sweep } from "../src/operator";
 import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
@@ -266,8 +267,12 @@ async function main() {
       if (!health || !(health.wallets > 0) || health.signing !== ix.signing.toBase58()) failures.push(`the stranger's indexer answers ${JSON.stringify(health)}`);
       // It reports what the chain's own indexer reports, for a settled window.
       const w = (await settled()) - 1;
-      const facts = async (port: number) => ((await (await fetch(`${indexerUrl(port)}/facts?window=${w}`)).json()) as any[]).map((f) => f.signature).sort();
-      const [one, two] = [await facts(8765), await facts(ix.port!)];
+      // (Each answer is signed by the indexer giving it, and read only if it is - 15A.)
+      const ownSigning: string = JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8")).indexer.signing;
+      const facts = async (port: number, signing: string) => (await readIndexer(indexerUrl(port), signing, w)).facts.map((f) => f.signature).sort();
+      const [one, two] = [await facts(8765, ownSigning), await facts(ix.port!, ix.signing.toBase58())];
+      const bare: any = await (await fetch(`${indexerUrl(ix.port!)}/facts?window=${w}`)).json();
+      if (Array.isArray(bare) || bare.by !== ix.signing.toBase58() || typeof bare.sig !== "string" || bare.facts.some((f: any) => typeof f.sig !== "string")) failures.push("the stranger's indexer gives an answer that isn't signed");
       if (!one.length || one.join() !== two.join()) failures.push(`for window ${w} the chain's indexer reports ${one.length} transactions and the stranger's ${two.length}, not the same ones`);
       // It recorded its own address on the chain - so every keeper reads it (13A).
       const mineUrl = `http://${lan}:${ix.port}`;
@@ -323,6 +328,42 @@ async function main() {
       for (let i = 0; i < 60 && !back; i++) { back = /answers again/.test(fs.readFileSync(k.logFile, "utf8")); if (!back) await sleep(2000); }
       if (!back) failures.push("the stranger's keeper never said the chain's indexer answers again");
       log(`with the chain's own indexer stopped: windows ${firstAlone} and ${firstAlone + 1} confirmed attempts from ${alone.join(" and ")} wallets (before: at least ${usual}); the site showed it unreachable and the stranger's readable; the keeper said so ${said} time(s); it answers again`);
+    }
+
+    // Heartbeating, but where no keeper can reach it - the state the dev's own indexers
+    // were in on 2026-10-06, staked and counted for pay with nobody reading them. Since
+    // 13M that is not counted: pay needs a majority of the keepers on duty to have
+    // reached it. The stranger's indexer is restarted saying it lives at an address
+    // where nothing answers; it goes on heartbeating.
+    {
+      const ix = joined[1];
+      const period = (await plan(c, "indexer")).heartbeatSecs;
+      const stand = () => standing(c, "indexer", ix.signing);
+      let st = await stand();
+      if (!(st.reachedNow || st.reachedBefore)) failures.push(`the stranger's indexer, read by every keeper, isn't marked reached: ${JSON.stringify({ now: st.reachedNow, before: st.reachedBefore, marks: st.marksNow })}`);
+      const start = (extra: Record<string, string>) => spawn(path.join(pkg, "bin", "node"), ["lib/indexer.js", "--name", ix.name], { cwd: pkg, env: { ...strangerEnv, TAO_INDEXER_PORT: String(ix.port), ...extra }, stdio: ["ignore", fs.openSync(ix.logFile, "a"), fs.openSync(ix.logFile, "a")] });
+      const nowhere = "http://127.0.0.1:9";
+      await stopAll([ix.child]);
+      ix.child = start({ TAO_INDEXER_URL: nowhere });
+      for (let i = 0; i < 60 && (await stand()).endpoint !== nowhere; i++) await sleep(1000);
+      if ((await stand()).endpoint !== nowhere) failures.push("the restarted indexer didn't record its new address");
+      await sleep((4 * period + 4) * 1000); // four whole periods of heartbeats nobody can follow up
+      st = await stand();
+      if (!st.heartbeat || st.heartbeatAgoSecs! > 2 * period) failures.push(`the unreachable indexer stopped heartbeating (last ${st.heartbeatAgoSecs} s ago)`);
+      if (st.reachedNow || st.reachedBefore) failures.push(`an indexer no keeper can reach is still marked reached: ${JSON.stringify({ now: st.reachedNow, before: st.reachedBefore, marks: st.marksNow })}`);
+      const shownNow = (await get("/api/state")).indexers.find((o: any) => o.address === ix.signing.toBase58());
+      if (shownNow?.readable?.ok !== false || !(shownNow.uptime < shownNow.heartbeatUptime)) failures.push(`the site shows the unreachable indexer as ${JSON.stringify({ readable: shownNow?.readable, uptimeForPay: shownNow?.uptime, heartbeats: shownNow?.heartbeatUptime })}`);
+      if (!/NOT COUNTED FOR PAY/.test(fs.readFileSync(ix.logFile, "utf8"))) failures.push("the unreachable indexer's own log doesn't say its periods aren't counted for pay");
+      const said = packed("status", "--name", ix.name);
+      if (!/NOT BEING READ BY KEEPERS/.test(said) || !/NOT reached - not counted for pay/.test(said)) failures.push(`the kit's status for the unreachable indexer reads: ${said.replace(/\s+/g, " ").slice(0, 400)}`);
+      const [payBefore, beatsBefore] = [shownNow?.uptime, shownNow?.heartbeatUptime];
+      // Back where keepers can reach it: marked again within a few periods.
+      await stopAll([ix.child]);
+      ix.child = start({});
+      let back = false;
+      for (let i = 0; i < 90 && !back; i++) { back = (await stand()).reachedNow; if (!back) await sleep(1000); }
+      if (!back) failures.push("back at its real address, the stranger's indexer was never marked reached again");
+      log(`an indexer that heartbeats where no keeper can reach it: not marked reached for 4 periods, uptime for pay ${payBefore}% against ${beatsBefore}% by heartbeats alone; its log, the site and the kit's status all say so; reachable again, it is marked again`);
     }
 
     // The owner leaves and withdraws, through the site as the Keepers page does; then removal.

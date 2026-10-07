@@ -25,6 +25,10 @@ export interface Timing {
   pairingWaitSecs: number;
   /** tao-treasury prices::OBS_INTERVAL_SECS: how often a pool's price is read (LLLLLLLL). */
   priceObsSecs: number;
+  /** How long a keeper waits between its two looks at the chain before calling an
+   *  indexer's report false (decision 15D: a minute; seconds on the test build, where an
+   *  accusation is only open for a couple of minutes). */
+  recheckSecs: number;
 }
 
 /** The 10x sim build's window length (5f-i): 3 hours / 10. */
@@ -32,19 +36,19 @@ export const SIM_WINDOW_SECS = 3 * 60 * 60 / 10;
 
 export function timingFor(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6 };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
     // reporting deadline, as the 20-minute pass fits inside 30 minutes in production.
     return {
       heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, indexerPassSecs: 2 * 60,
-      stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10,
+      stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
     };
   }
   return {
     heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, indexerPassSecs: 20 * 60,
-    stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60,
+    stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
   };
 }
 
@@ -58,4 +62,20 @@ export const periodOf = (now: number, t: Timing) => Math.floor(now / t.heartbeat
  */
 export function heartbeatDone(op: { lastHeartbeatPeriod: { toString(): string }; presenceBits: { toString(): string } }, period: number): boolean {
   return Number(op.lastHeartbeatPeriod.toString()) === period && (BigInt(op.presenceBits.toString()) & BigInt(1)) === BigInt(1);
+}
+
+/** tao-indexer's `combine_presence` (decision 13M): the periods an indexer is present in
+ *  for pay - its heartbeat sent AND reached by a majority of the keepers on duty. The two
+ *  64-bit records are lined up on the later of their newest periods. */
+export function payPresence(heartbeatBits: bigint, lastHeartbeat: number, reachedBits: bigint, lastReached: number): { bits: bigint; last: number } {
+  const all = (BigInt(1) << BigInt(64)) - BigInt(1);
+  const last = Math.max(lastHeartbeat, lastReached);
+  const linedUp = (bits: bigint, at: number) => { const age = last - at; return age >= 0 && age < 64 ? (bits << BigInt(age)) & all : BigInt(0); };
+  return { bits: linedUp(heartbeatBits, lastHeartbeat) & linedUp(reachedBits, lastReached), last };
+}
+
+/** Whether the bit for `period` is set in a presence record whose newest period is `last`. */
+export function presentIn(bits: bigint, last: number, period: number): boolean {
+  const age = last - period;
+  return age >= 0 && age < 64 && ((bits >> BigInt(age)) & BigInt(1)) === BigInt(1);
 }

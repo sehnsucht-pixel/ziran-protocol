@@ -42,6 +42,8 @@ import * as http from "http";
 import { appModule } from "../src/appcode";
 import * as os from "os";
 import * as path from "path";
+import { healthMessage, signAnswer, signReport, signWith } from "../src/reports";
+import { payPresence } from "../src/timing";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { ataIx } from "../src/cranks";
 import { Store } from "../src/store";
@@ -72,11 +74,32 @@ async function main() {
   const keepers = keeperNames().map((n) => keyFile(keysDir(), n));
 
   // --- the lying indexer, listed FIRST so its versions arrive before the truth ---
-  const lies = new Map<number, { wallet: string; signature: string; slot: number; kind: string }[]>();
-  const liar = http.createServer((req, res) => {
-    const w = Number(new URL(req.url ?? "/", "http://x").searchParams.get("window"));
+  const lies = new Map<number, { wallet: string; signature: string; slot: number; kind: string; sig?: string }[]>();
+  // It SIGNS what it says, as a real indexer must to be read at all (15A) - so its lies
+  // are evidence against it (13K). `liarKey` is made just below.
+  const openedAt = new Map<number, number>();
+  const liar = http.createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify(lies.get(w) ?? []));
+    try {
+      const url = new URL(req.url ?? "/", "http://x");
+      const at = Math.floor(Date.now() / 1000);
+      if (url.pathname === "/health") {
+        const signing = liarKey.publicKey.toBase58();
+        return res.end(JSON.stringify({ name: "liar", signing, wallets: 0, windowsKnown: 0, at, sig: signWith(liarKey, healthMessage(signing, at)).toString("base64") }));
+      }
+      const w = Number(url.searchParams.get("window"));
+      if (!openedAt.has(w)) {
+        const win: any = await p.mining.account.miningWindow.fetchNullable(a.window(w));
+        if (win) openedAt.set(w, win.openedAtSlot.toNumber());
+      }
+      const opened = openedAt.get(w);
+      if (opened === undefined) return res.end(JSON.stringify(signAnswer(liarKey, w, 0, at, [])));
+      const facts = (lies.get(w) ?? []).map((l) => ({ wallet: l.wallet, signature: l.signature, slot: l.slot, sig: (l.sig ??= signReport(liarKey, w, opened, l)) }));
+      res.end(JSON.stringify(signAnswer(liarKey, w, opened, at, facts)));
+    } catch (e: any) {
+      res.statusCode = 500;
+      res.end(JSON.stringify({ error: String(e?.message ?? e) }));
+    }
   });
   liar.listen(LIAR_PORT, "127.0.0.1");
   // Keepers read every active indexer's address from the chain (13A), in the order of
@@ -471,14 +494,15 @@ async function main() {
         if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
         if (st.keepers.length !== 7 || st.keepers.some((k: any, i: number) => k.name !== `keeper-${i + 1}` || !k.watcher?.ok))
           failures.push(`results view: keepers ${JSON.stringify(st.keepers.map((k: any) => [k.name, k.watcher?.ok]))}`);
-        // Two indexers now: the chain's own, by name, answering where its record says; and
-        // the lying one, whose recorded address is answered by something that isn't it (13C).
+        // Two indexers: the chain's own, by name, answering where its record says, reached
+        // by the keepers and never struck; and the lying one - by now slashed (13K, 13L).
         const own = st.indexers.find((o: any) => o.name === INDEXER_NAME);
         const lying = st.indexers.find((o: any) => o.address === liarKey.publicKey.toBase58());
         if (st.indexers.length !== 2 || !own || !lying) failures.push(`results view: the indexers are listed as ${JSON.stringify(st.indexers.map((o: any) => o.name))}`);
         else {
           if (own.endpoint !== `http://127.0.0.1:${INDEXER_PORT}` || own.readable?.ok !== true) failures.push(`results view: the indexer's address reads ${JSON.stringify([own.endpoint, own.readable])}`);
-          if (lying.endpoint !== `http://127.0.0.1:${LIAR_PORT}` || lying.readable?.ok !== false || !/something else answers at/.test(lying.readable?.why ?? "")) failures.push(`results view: the lying indexer's address reads ${JSON.stringify([lying.endpoint, lying.readable])}`);
+          if (own.strikes !== 0 || own.status !== "active" || !(own.reachedNow || own.reachedBefore)) failures.push(`results view: the honest indexer reads ${JSON.stringify({ strikes: own.strikes, status: own.status, reachedNow: own.reachedNow, reachedBefore: own.reachedBefore, marksNow: own.marksNow })}`);
+          if (lying.status !== "slashed" || lying.strikes !== 3 || lying.stake !== "0" || lying.endpoint !== "") failures.push(`results view: the lying indexer reads ${JSON.stringify({ status: lying.status, strikes: lying.strikes, stake: lying.stake, endpoint: lying.endpoint })}`);
         }
         if (!st.pools.find((x: any) => x.name === "TAO/SOL")?.open) failures.push("results view: TAO/SOL pool not shown open");
         for (let i = 0; i < WINDOWS; i++) {
@@ -567,8 +591,12 @@ async function main() {
         }
         // The only alerts of a healthy run are about proposals (step 6c): one when the run's
         // proposal opened for voting, saying what it proposes; nothing from a watcher or a keeper.
-        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-")) : null;
-        if (!other || other.length !== 0) failures.push(`results view: expected no alerts but proposal ones, got ${JSON.stringify(other ?? al).slice(0, 200)}`);
+        // Since 13K there is one more kind: a keeper that puts an indexer's false report on
+        // the chain says so - and in this run only ever about the lying indexer.
+        const accusedAlerts = Array.isArray(al) ? al.filter((x: any) => String(x.key).startsWith("accused:")) : [];
+        if (accusedAlerts.some((x: any) => !String(x.key).startsWith(`accused:${liarKey.publicKey.toBase58()}:`) || x.priority !== "high")) failures.push(`results view: an accusation alert that isn't about the lying indexer: ${JSON.stringify(accusedAlerts).slice(0, 200)}`);
+        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-") && !String(x.key).startsWith("accused:")) : null;
+        if (!other || other.length !== 0) failures.push(`results view: expected no alerts but proposal and accusation ones, got ${JSON.stringify(other ?? al).slice(0, 200)}`);
         const opened = (al as any[]).filter((x: any) => x.key === `proposal-opened-${proposalId}`);
         if (opened.length !== 1 || opened[0].from !== "results" || !/Swap fee to 0\.35%/.test(opened[0].message) || !/Voting closes in/.test(opened[0].message))
           failures.push(`results view: expected one alert that proposal ${proposalId} opened, got ${JSON.stringify(opened).slice(0, 300)}`);
@@ -1033,6 +1061,46 @@ async function main() {
       st.close();
     }
     const liesTold = [...lies.values()].flat().filter((l) => (windowOf(l.slot) ?? -1) < WINDOWS).length;
+
+    // --- the lying indexer is held to account (13K, 13L, 15B-15F) -------------------
+    // It signed inventions in every window; the keepers put one per window on the chain,
+    // judged it, and at the third strike its whole stake went to the protocol.
+    const liarOp: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(liarKey.publicKey));
+    const struck = (liarOp.strikeWindows as any[]).slice(0, liarOp.strikeCount).map((x) => Number(x));
+    if (!("slashed" in liarOp.status) || liarOp.strikeCount !== 3 || new Set(struck).size !== 3 || Number(liarOp.stakeLamports) !== 0) failures.push(`the lying indexer stands as ${JSON.stringify({ status: Object.keys(liarOp.status)[0], strikes: liarOp.strikeCount, windows: struck, stake: Number(liarOp.stakeLamports) })} - not slashed after three strikes in three windows`);
+    const liarRent = await conn.getMinimumBalanceForRentExemption((await conn.getAccountInfo(a.indexerOperator(liarKey.publicKey)))!.data.length);
+    if ((await conn.getBalance(a.indexerOperator(liarKey.publicKey))) !== liarRent) failures.push("the slashed indexer's record still holds more than its own deposit");
+    const ixReg: any = await p.indexer.account.indexerRegistry.fetch(a.indexerRegistry);
+    if (ixReg.activeCount !== 1 || Number(ixReg.totalStakedLamports) !== LAMPORTS_PER_SOL) failures.push(`after the slashing the indexer registry counts ${ixReg.activeCount} active with ${Number(ixReg.totalStakedLamports)} lamports staked`);
+    // The honest indexer: never struck, still active, reached by the keepers.
+    const honestOp: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(new PublicKey(honest)));
+    if (honestOp.strikeCount !== 0 || !("active" in honestOp.status) || BigInt(honestOp.reachedBits.toString()) === BigInt(0)) failures.push(`the honest indexer stands as ${JSON.stringify({ status: Object.keys(honestOp.status)[0], strikes: honestOp.strikeCount, reached: honestOp.reachedBits.toString() })}`);
+    // Reached by the keepers (13M): of the periods the honest indexer heartbeated in, how
+    // many a majority of the keepers on duty also marked - those are the ones it is paid for.
+    const ones = (v: bigint) => { let c = 0; for (; v > BigInt(0); v >>= BigInt(1)) c += Number(v & BigInt(1)); return c; };
+    const recent = (BigInt(1) << BigInt(48)) - BigInt(1);
+    const beatBits = BigInt(honestOp.presenceBits.toString());
+    const paidFor = payPresence(beatBits, Number(honestOp.lastHeartbeatPeriod), BigInt(honestOp.reachedBits.toString()), Number(honestOp.lastReachedPeriod));
+    const lined = payPresence(beatBits, Number(honestOp.lastHeartbeatPeriod), (BigInt(1) << BigInt(64)) - BigInt(1), paidFor.last);
+    const [beats48, paid48] = [ones(lined.bits & recent), ones(paidFor.bits & recent)];
+    if (paid48 < beats48 - 3) failures.push(`the honest indexer heartbeated in ${beats48} of the last 48 periods but was marked reached in only ${paid48} of them`);
+    // What the keepers accused it of: only inventions (15B) - never the failed transaction -
+    // and never the honest indexer. Read from their own logs.
+    const logs = keeperNames().map((n) => fs.readFileSync(path.join(homeDir(), "logs", `${n}.log`), "utf8")).join("\n");
+    const accusedOf = [...logs.matchAll(/ACCUSED indexer (\S+): it signed a report for window (\d+) \(transaction (\w+), slot (\d+)\)/g)];
+    const kindOf = (prefix: string, slot: number) => [...lies.values()].flat().find((l) => l.signature.startsWith(prefix) && l.slot === slot)?.kind;
+    const kinds = accusedOf.map((m) => kindOf(m[3], Number(m[4])) ?? "NOT ONE OF ITS LIES");
+    const liarShort = `${liarKey.publicKey.toBase58().slice(0, 4)}..${liarKey.publicKey.toBase58().slice(-4)}`;
+    if (accusedOf.length < 3) failures.push(`the keepers opened ${accusedOf.length} accusations against the lying indexer (at least 3 were needed to slash it)`);
+    if (accusedOf.some((m) => m[1] !== liarShort)) failures.push(`an accusation names another indexer than the lying one: ${accusedOf.map((m) => m[1]).join(", ")}`);
+    const allowed = ["real transaction, wrong slot", "real transaction, wrong wallet", "wallet didn't pay", "no such transaction"];
+    if (kinds.some((k) => !allowed.includes(k))) failures.push(`the keepers accused the lying indexer of: ${kinds.join("; ")} - only inventions count (15B)`);
+    const agreed = (logs.match(/agreed that indexer/g) ?? []).length;
+    // Every accusation is closed and its deposit back with the keeper who opened it.
+    for (let i = 0; i < 90 && (await p.mining.account.accusation.all()).length > 0; i++) await sleep(2000);
+    const stillOpen = (await p.mining.account.accusation.all()).length;
+    if (stillOpen) failures.push(`${stillOpen} accusations were never closed`);
+    log(`the lying indexer: ${accusedOf.length} accusations (${[...new Set(kinds)].join("; ")}), ${agreed} agreeing votes, strikes in windows ${struck.join(", ")}, slashed - its 1 SOL stake went to the protocol; the honest indexer: no strikes, reached in ${paid48} of the ${beats48} recent periods it heartbeated in; every accusation closed`);
     if (Object.keys(rejections).length === 0) failures.push("no lie was ever rejected - the lying indexer wasn't exercised");
 
     const report = {

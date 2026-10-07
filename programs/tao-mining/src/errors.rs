@@ -190,4 +190,22 @@ pub enum MiningError {
 
     #[msg("Fewer than 3 keepers are active: Genesis can't start and no new window can open until a third keeper has joined.")]
     TooFewKeepers,
+
+    #[msg("This transaction doesn't carry the indexer's own signature over exactly this report: an indexer can only be accused of what it signed.")]
+    ReportNotSigned,
+
+    #[msg("The report's hash doesn't match the report.")]
+    ReportHashMismatch,
+
+    #[msg("This accusation is already decided.")]
+    AccusationSettled,
+
+    #[msg("This accusation wasn't decided in time and has lapsed.")]
+    AccusationLapsed,
+
+    #[msg("This accusation is still open: it can be closed once it is decided or has lapsed.")]
+    AccusationStillOpen,
+
+    #[msg("This indexer has already lost its stake.")]
+    IndexerAlreadySlashed,
 }
