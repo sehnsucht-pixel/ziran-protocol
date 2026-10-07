@@ -2029,7 +2029,20 @@ The dev became an operator from the site as a stranger would: two indexers, then
   - **The founding documents under `docs/` still give the old split** (the User Guide, the Whitepaper, the Tokenomics and the Technical Architecture, with worked examples in dollars). Not touched in this piece; listed in §7.
 - **On the tower:** four programs changed (`tao-amm`, `tao-mining`, `tao-treasury`, `tao-governance`): a fresh practice chain, at the restart, with pieces 1, 2 and 4.
 
-**Next:** operators piece 4 (the practice exchange, the chain open to the home network, the setup with no simulated operators: 13N, 13P-13R, 14F), then the fresh run on two machines (14G). Open: 16B (an alert when a node provider starts refusing requests, and lookups per day in `status`) and 16C (cut the idle lookups before devnet) - put to the dev, not yet answered; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the old split in the documents under `docs/`; hardware figures; 12K. The next new label is **17F**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-07, after piece 3 (dev; all as recommended).**
+
+- **18A. The documents under `docs/` take the new split** - figures and worked examples, in a small patch of their own. Done (this patch).
+- **16B. A node-plan alert** when a provider starts refusing requests, and lookups per day in `tao-operator status`. Built with 16C.
+- **16C. The idle lookups are cut before devnet** (719,000 of a keeper's 720,000 a day are steady polling). Right after piece 4.
+- **18B. Piece 4 next,** then 16B/16C, then the two-machine run.
+- **19A. Piece 4 comes as three patches:** the setup with no simulated operators and keepers starting Genesis; the chain opened to the home network; the practice exchange.
+- **19B. Any active keeper starts Genesis by itself once it sees 3 active keepers and at least one indexer that answers it with signed reports** - not on staked counts alone (13N), since an indexer that is staked but unreachable would start a Genesis nobody can read.
+- **19C. The simulated users stay** (miners and traders); only the operators are no longer simulated. The dev wants to see the users' changed behavior on the fresh run.
+- **19D. The node listens on the tower's home-network address and the tower's firewall admits only the home subnet.**
+- **19E. On a laptop under WSL the kit prints the two Windows commands** (port forward, firewall rule) for the owner to run once.
+- **19F. The practice faucet's limit is raised** so one wallet can fund a full set of operators. Practice chain only.
+
+**Next:** operators piece 4 (the practice exchange, the chain open to the home network, the setup with no simulated operators: 13N, 13P-13R, 14F), then 16B and 16C, then the fresh run on two machines (14G). Open: the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); hardware figures; 12K. The next new label is **19G**. 5f-iii (the simulation panel) is still owed.
 
 ---
 
@@ -2159,7 +2172,7 @@ Three-tier ladder:
 - [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
 - [x] **Operator fee payouts** (4% / 16%): daily, by periods present (4c-ii-a, 2026-09-25, §1.16).
 - [x] **The split turned around** (keepers 16% / indexers 4%) **and keepers' transaction fees refunded** from counted work (16A, 17A-17E, 2026-10-07).
-- [ ] **The founding documents under `docs/` still give the old split** (indexers 16%, keepers 4%: the User Guide, the Whitepaper, the Tokenomics and the Technical Architecture, with worked examples). To be brought in line - the dev's call how.
+- [x] **The documents under `docs/` brought in line with 16A** (18A, 2026-10-07): the User Guide, the Whitepaper, the Tokenomics and the Technical Architecture give keepers 16% and indexers 4%, worked examples redone, the fee refund named.
 - [x] **4c-ii-b:** variable operator stake (Pyth EMA), 14-day grace, pause covering the AMM (2026-09-26, §1.17).
 - [x] **Variable operator stake** (was waiting on a SOL price since step 3, decision F) — built.
 - [x] **4d-i-a:** governance proposals, weighted votes, quorum, bond (2026-09-26, §1.18).

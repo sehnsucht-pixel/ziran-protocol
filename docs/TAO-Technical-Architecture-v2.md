@@ -331,8 +331,8 @@ external_fee_share = total_fee * (1 - avg_ownership)
 #   - 60% stays as LP (auto-compounds)
 #   - 40% to operations:
 #     - 50% of protocol ops (20% of protocol share) → Treasury reserves
-#     - 40% of protocol ops (16% of protocol share) → Indexer pool
-#     - 10% of protocol ops (4% of protocol share) → Keeper pool
+#     - 40% of protocol ops (16% of protocol share) → Keeper pool
+#     - 10% of protocol ops (4% of protocol share) → Indexer pool
 
 def swap_sol_for_tao(self, sol_amount: float) -> tuple:
     # Apply fee

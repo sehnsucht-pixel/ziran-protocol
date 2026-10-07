@@ -159,8 +159,8 @@ When you swap, the 0.30% fee is distributed:
 |-----------|-------|
 | Liquidity Providers | 60% |
 | Treasury Reserves | 20% |
-| Indexers | 16% |
-| Keepers | 4% |
+| Keepers | 16% |
+| Indexers | 4% |
 
 ### Providing Liquidity
 
@@ -188,7 +188,7 @@ Keepers perform protocol maintenance:
 **Requirements:**
 - Stake: 0.5 - 2.5 SOL (scales with protocol assets)
 - Uptime: 90% minimum
-- Earn: 4% of protocol fees (split among eligible keepers)
+- Earn: 16% of protocol fees (split among eligible keepers). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it).
 
 ### Indexers
 
@@ -201,7 +201,7 @@ Indexers provide data availability:
 **Requirements:**
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets)
 - Uptime: 95% minimum (stricter than keepers)
-- Earn: 16% of protocol fees (split among eligible indexers)
+- Earn: 4% of protocol fees (split among eligible indexers)
 
 ### Stake Calculation
 

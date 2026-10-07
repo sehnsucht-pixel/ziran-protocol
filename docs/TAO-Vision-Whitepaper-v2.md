@@ -340,8 +340,8 @@ Trading Fee (0.30% of swap value, default):
     ├─ 60% → Stays in pool (LP auto-compound)
     └─ 40% → Protocol Operations:
         ├─ 50% → Treasury Reserves
-        ├─ 40% → Indexer Pool  
-        └─ 10% → Keeper Pool
+        ├─ 40% → Keeper Pool
+        └─ 10% → Indexer Pool
 ```
 
 **Key insight:** Protocol operations are funded entirely from the protocol's own LP position fees—external LPs are never subsidizing infrastructure costs.
@@ -388,7 +388,7 @@ Keepers validate mining results and maintain consensus.
 - Grace period: 14 days for underfunded stake
 - Slashing: Only for malicious behavior, not downtime
 
-**Rewards:** 4% of the trading fees earned by protocol-owned liquidity (10% of protocol's 40%)
+**Rewards:** 16% of the trading fees earned by protocol-owned liquidity (40% of protocol's 40%). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it).
 
 ### Indexers (Data Layer)
 
@@ -404,7 +404,7 @@ Indexers provide historical data and API access.
 - Provide queryable historical data
 - Power UI dashboards and analytics
 
-**Rewards:** 16% of the trading fees earned by protocol-owned liquidity (40% of protocol's 40%)
+**Rewards:** 4% of the trading fees earned by protocol-owned liquidity (10% of protocol's 40%)
 
 ### Pre-Genesis Requirements
 

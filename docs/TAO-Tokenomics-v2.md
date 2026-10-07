@@ -513,11 +513,11 @@ Trading Fee (0.30% of swap value, default):
     ├─ 50% of Protocol (20% of Total) → Treasury Reserves
     │   └─ Builds protocol-owned backing
     │
-    ├─ 40% of Protocol (16% of Total) → Indexer Pool
-    │   └─ Distributed daily to eligible indexers
+    ├─ 40% of Protocol (16% of Total) → Keeper Pool
+    │   └─ Distributed daily to eligible keepers
     │
-    └─ 10% of Protocol (4% of Total) → Keeper Pool
-        └─ Distributed daily to eligible keepers
+    └─ 10% of Protocol (4% of Total) → Indexer Pool
+        └─ Distributed daily to eligible indexers
 ```
 
 ### Fee Distribution Example
@@ -529,8 +529,8 @@ Total Fee: $30.00 (0.30%)
 ├─ LP Share: $18.00 (60%)
 └─ Protocol Share: $12.00 (40%)
     ├─ Treasury: $6.00 (50% of protocol)
-    ├─ Indexers: $4.80 (40% of protocol)
-    └─ Keepers: $1.20 (10% of protocol)
+    ├─ Keepers: $4.80 (40% of protocol)
+    └─ Indexers: $1.20 (10% of protocol)
 ```
 
 ### Fair Fee Model
@@ -659,7 +659,7 @@ KEEPER_CONFIG = {
     },
     'uptime_threshold': 90.0,     # % required (governable: 85-99%)
     'rotation_size': 7,           # keepers per window (governable: 3-11)
-    'reward_share': 0.04,         # 4% of protocol-owned liquidity's fees (10% of protocol's 40%)
+    'reward_share': 0.16,         # 16% of protocol-owned liquidity's fees (40% of protocol's 40%)
 }
 ```
 
@@ -675,13 +675,15 @@ Effective Stake = max(floor, min(cap, protocol_assets × variable_rate))
 
 **Keeper Revenue Model:**
 ```
-Daily Keeper Revenue = (Daily_Volume × 0.003 × 0.40 × 0.10) / Eligible_Keepers
+Daily Keeper Revenue = (Daily_Volume × 0.003 × 0.40 × 0.40) / Eligible_Keepers
 
 Example: $100,000 daily volume, 5 keepers
-= ($100,000 × 0.30% × 40% × 10%) / 5
-= $12.00 / 5
-= $2.40 per keeper per day
+= ($100,000 × 0.30% × 40% × 40%) / 5
+= $48.00 / 5
+= $9.60 per keeper per day
 ```
+
+Out of the SOL part of that, each keeper is first given back the transaction fees of its protocol work (5,000 lamports a counted transaction at launch, governable 1,000-50,000; never more than half of the day's SOL). The rest is shared by periods present.
 
 ### Indexer Economics
 
@@ -693,7 +695,7 @@ INDEXER_CONFIG = {
         'cap': 5.0,          # SOL maximum
     },
     'uptime_threshold': 95.0,     # % required (governable: 90-99%)
-    'reward_share': 0.16,         # 16% of protocol-owned liquidity's fees (40% of protocol's 40%)
+    'reward_share': 0.04,         # 4% of protocol-owned liquidity's fees (10% of protocol's 40%)
 }
 ```
 
@@ -705,12 +707,12 @@ Indexers require higher stakes reflecting their critical role in data integrity:
 
 **Indexer Revenue Model:**
 ```
-Daily Indexer Revenue = (Daily_Volume × 0.003 × 0.40 × 0.40) / Eligible_Indexers
+Daily Indexer Revenue = (Daily_Volume × 0.003 × 0.40 × 0.10) / Eligible_Indexers
 
 Example: $100,000 daily volume, 3 indexers
-= ($100,000 × 0.30% × 40% × 40%) / 3
-= $48.00 / 3
-= $16.00 per indexer per day
+= ($100,000 × 0.30% × 40% × 10%) / 3
+= $12.00 / 3
+= $4.00 per indexer per day
 ```
 
 ### Dynamic Stake Requirements
@@ -873,8 +875,8 @@ These cannot be changed by governance or any other mechanism:
 │       │                                                          │
 │       └──→ 40% Protocol                                          │
 │            ├──→ 20% Treasury Reserves                           │
-│            ├──→ 16% Indexer Rewards                             │
-│            └──→ 4% Keeper Rewards                               │
+│            ├──→ 16% Keeper Rewards                              │
+│            └──→ 4% Indexer Rewards                              │
 │                                                                  │
 │  BURNS (Eternal Journey)                                         │
 │       │                                                          │
