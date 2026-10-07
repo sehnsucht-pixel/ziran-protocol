@@ -27,11 +27,13 @@ describe("daemons: batch voting - what fits in a transaction (XXXXXXXX-ZZZZZZZZ)
       })
       .remainingAccounts(Array.from({ length: (reports + agrees) * 3 }, () => writable(key())))
       .instruction();
+  /** As the keeper sends the steps anyone may run: signed as the worker, so they count (17A). */
+  const worker = { worker: me.publicKey, work: a.keeperWork(me.publicKey) };
   const resolveIx = (n: number) =>
-    p.mining.methods.resolveOutcomes(new anchor.BN(W)).accounts({ window: a.window(W) }).remainingAccounts(Array.from({ length: n * 2 }, () => writable(key()))).instruction();
+    p.mining.methods.resolveOutcomes(new anchor.BN(W)).accounts({ ...worker, window: a.window(W) }).remainingAccounts(Array.from({ length: n * 2 }, () => writable(key()))).instruction();
   /** Closings: every fact's rent payer is the float (the usual case), or all different payers. */
   const closeIx = (n: number, samePayer: boolean) =>
-    p.mining.methods.closeFacts(new anchor.BN(W)).accounts({ window: a.window(W) })
+    p.mining.methods.closeFacts(new anchor.BN(W)).accounts({ ...worker, window: a.window(W) })
       .remainingAccounts(Array.from({ length: n }, () => [writable(key()), writable(samePayer ? a.depositFloat : key())]).flat()).instruction();
   /** Votes go out with their computing allowance (as the keeper sends them). */
   const mostVotes = async (build: (n: number) => Promise<TransactionInstruction>) => {
@@ -45,7 +47,7 @@ describe("daemons: batch voting - what fits in a transaction (XXXXXXXX-ZZZZZZZZ)
     return n;
   };
 
-  it("one transaction carries 4 first reports, or 7 agreeing votes; 15 outcomes; 28 closings refunding the float", async () => {
+  it("one transaction carries 4 first reports, or 7 agreeing votes; 14 outcomes; 27 closings refunding the float", async () => {
     const fits = {
       reports: await mostVotes((n) => voteIx(n, 0)),
       agrees: await mostVotes((n) => voteIx(0, n)),
@@ -87,4 +89,6 @@ describe("daemons: batch voting - what fits in a transaction (XXXXXXXX-ZZZZZZZZ)
   });
 });
 
-const EXPECTED = { reports: 4, agrees: 7, outcomes: 15, closingsToFloat: 28, closingsToKeepers: 15 };
+// With the keeper's work record riding along (17A): the votes fit as before; the room
+// for outcomes and closings is one less, and still above what the keeper sends (MOST).
+const EXPECTED = { reports: 4, agrees: 7, outcomes: 14, closingsToFloat: 27, closingsToKeepers: 14 };

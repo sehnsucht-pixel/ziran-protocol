@@ -57,11 +57,11 @@ export default function Treasury() {
       <section className="col"><h2 className="sec">AMM pools</h2><div className="g2">{poolCard("TAO/SOL")}{poolCard("TAO/USDC")}</div></section>
       <div className="g2">
         <section className="card"><div className="ch"><h3>Where the protocol's fees go</h3></div>
-          <p className="small ink2" style={{ marginBottom: 18 }}>Of the fees the protocol's own liquidity earns, 60% stays in the pool and 40% pays for operations:</p>
+          <p className="small ink2" style={{ marginBottom: 18 }}>Of the fees the protocol's own liquidity earns, {100 - s.protocol.opsSharePct}% stays in the pool and {s.protocol.opsSharePct}% pays for operations:</p>
           <div className="col" style={{ gap: 14 }}>
-            <BarRow label="Treasury reserve" share={0.5} right="50%" />
-            <BarRow label="Indexers" share={0.4} right="40%" />
-            <BarRow label="Keepers" share={0.1} right="10%" />
+            <BarRow label="Treasury reserve" share={s.protocol.opsSplit.treasuryPct / 100} right={`${s.protocol.opsSplit.treasuryPct}%`} />
+            <BarRow label="Keepers" share={s.protocol.opsSplit.keeperPct / 100} right={`${s.protocol.opsSplit.keeperPct}%`} />
+            <BarRow label="Indexers" share={s.protocol.opsSplit.indexerPct / 100} right={`${s.protocol.opsSplit.indexerPct}%`} />
           </div>
           <div style={{ marginTop: 18 }}><Note>Anyone else who adds liquidity keeps 100% of the fees their share earns. Operations are paid only from the protocol's own share.</Note></div>
         </section>

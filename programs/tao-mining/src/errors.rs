@@ -208,4 +208,10 @@ pub enum MiningError {
 
     #[msg("This indexer has already lost its stake.")]
     IndexerAlreadySlashed,
+
+    #[msg("To have a step counted as a keeper's work, the keeper signs as the worker and passes its own work record - both, and its own.")]
+    NotYourWorkRecord,
+
+    #[msg("This keeper is still active: its work record is closed once it has left.")]
+    StillAKeeper,
 }

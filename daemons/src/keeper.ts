@@ -207,6 +207,13 @@ export class KeeperDaemon {
         const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
         const period = periodOf(now, this.timing);
         if (op && "active" in op.status) {
+          // Counted work (17A): this keeper's record, opened once. Until it exists its
+          // transactions go out uncounted - nothing waits for it.
+          if (!this.counted) {
+            const at = a.keeperWork(this.hot.publicKey);
+            this.counted = !!(await this.conn.getAccountInfo(at)) || await this.act("open work record", now, () =>
+              this.p.mining.methods.openKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at, systemProgram: SystemProgram.programId }).rpc());
+          }
           // Reached (13M): the indexers that answered properly, marked once a period -
           // with the heartbeat when it is due, alone otherwise (an indexer that joins or
           // comes back in the middle of a period isn't kept waiting for the next).
@@ -246,6 +253,13 @@ export class KeeperDaemon {
           } else if (marks.length) {
             if (await this.act(`marks:${period}:${mark.length}`, now, () => this.p.mining.provider.sendAndConfirm(new anchor.web3.Transaction().add(...marks)))) await took();
           }
+        } else if (this.counted) {
+          // No longer an active keeper (it left, or was slashed): the work record's deposit
+          // comes back to this key. (A key whose daemon was stopped first gets it back
+          // when the operator is removed from the machine.)
+          const at = a.keeperWork(this.hot.publicKey);
+          if (!(await this.conn.getAccountInfo(at)) || await this.act("close work record", now, () =>
+            this.p.mining.methods.closeKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at }).rpc())) this.counted = false;
         }
       } catch (e: any) {
         this.log(`heartbeat check failed: ${errorCode(e)}`);
@@ -353,6 +367,15 @@ export class KeeperDaemon {
     return { keeper: this.hot.publicKey, keeperOperator: this.a.keeperOperator(this.hot.publicKey) };
   }
 
+  /** Whether this keeper's work record exists on the chain (decision 17A). */
+  private counted = false;
+
+  /** Passed with the steps anyone may run (decision 17A): signing as the worker has the
+   *  transaction counted toward this keeper's fee refund. */
+  private worker() {
+    return this.counted ? { worker: this.hot.publicKey, work: this.a.keeperWork(this.hot.publicKey) } : { worker: null, work: null };
+  }
+
   async tick() {
     const { slot, now } = await chainClock(this.conn);
     const a = this.a;
@@ -412,7 +435,7 @@ export class KeeperDaemon {
         const group = duty.length ? duty : listed;
         if (this.myTurn(`rotation:${i}`, now, i, group, now)) {
           await this.act(`rotation:${i}`, now, () =>
-            m.drawRotation().accounts({ window: a.window(i), keeperList: a.keeperList, config: a.config }).rpc()
+            m.drawRotation().accounts({ ...this.worker(), window: a.window(i), keeperList: a.keeperList, config: a.config }).rpc()
           );
         }
       }
@@ -488,14 +511,14 @@ export class KeeperDaemon {
       if (w.factsResolved < w.factsConfirmed) {
         if (!w.rollCaptured) {
           if (slot > w.rollTargetSlot.toNumber() + 32 && this.myTurn(`roll:${i}`, now, i, duty, now)) {
-            await this.act(`roll:${i}`, now, () => m.captureOutcomeRoll().accounts({ window: a.window(i) }).rpc());
+            await this.act(`roll:${i}`, now, () => m.captureOutcomeRoll().accounts({ ...this.worker(), window: a.window(i) }).rpc());
           }
         } else if (this.myTurn(`resolve:${i}`, now, i, duty, now)) {
           // Many outcomes per transaction (ZZZZZZZZ); one already resolved by someone
           // else is skipped by the program.
           const due = (await this.facts(i)).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved);
           const build = (group: any[]) =>
-            m.resolveOutcomes(new anchor.BN(i)).accounts({ window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
+            m.resolveOutcomes(new anchor.BN(i)).accounts({ ...this.worker(), window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
               { pubkey: f.publicKey, isSigner: false, isWritable: true },
               { pubkey: a.participation(i, f.account.wallet), isSigner: false, isWritable: true },
             ]));
@@ -519,7 +542,7 @@ export class KeeperDaemon {
     }
     if (status === "finalized") {
       if (slot > w.lotteryTargetSlot.toNumber() && this.myTurn(`lottery:${i}`, now, i, duty, now)) {
-        await this.act(`lottery:${i}`, now, () => m.drawLottery().accounts({ window: a.window(i) }).rpc());
+        await this.act(`lottery:${i}`, now, () => m.drawLottery().accounts({ ...this.worker(), window: a.window(i) }).rpc());
       }
       return false;
     }
@@ -536,7 +559,7 @@ export class KeeperDaemon {
               payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
               rentPayer: rec.rentPayer, wallet: rec.wallet, walletTao: a.taoAccountOf(rec.wallet), taoMint: a.taoMint,
               treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
-              associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(),
+              associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
             }).rpc()
           );
         }
@@ -549,7 +572,7 @@ export class KeeperDaemon {
     if (this.myTurn(`closefacts:${i}`, now, i, duty, now)) {
       // Many closings per transaction (ZZZZZZZZ); one already closed is skipped by the program.
       const build = (group: any[]) =>
-        m.closeFacts(new anchor.BN(i)).accounts({ window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
+        m.closeFacts(new anchor.BN(i)).accounts({ ...this.worker(), window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
           { pubkey: f.publicKey, isSigner: false, isWritable: true },
           { pubkey: f.account.rentPayer, isSigner: false, isWritable: true },
         ]));

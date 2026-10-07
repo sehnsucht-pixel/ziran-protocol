@@ -292,6 +292,13 @@ async function main() {
       const gone = await post("/api/indexer-announce", { port: ix.port });
       if (gone.status === 200) failures.push("the site still takes an indexer's announcement");
       const state = await get("/api/state");
+      // Counted work (17A): the stranger's keeper opened its work record by itself, its
+      // protocol work is counted on it, and the kit's status says so.
+      const kp = joined.find((x) => x.role === "keeper")!;
+      const work = (await standing(c, "keeper", kp.signing)).counted;
+      if (!work || work.today + work.before === 0) failures.push(`${kp.name}: no protocol work counted for its fee refund (${JSON.stringify(work)})`);
+      const refundLine = packed("status", "--name", kp.name);
+      if (!/fee refund\s+\d+ transactions of protocol work counted so far today/.test(refundLine)) failures.push(`the kit's status for ${kp.name} says nothing of its counted work: ${refundLine.replace(/\s+/g, " ")}`);
       if (state.keepers.length !== 8 || state.indexers.length !== 2 || [...state.keepers, ...state.indexers].some((o: any) => o.status !== "active")) failures.push(`the results page lists ${state.keepers.length} keepers and ${state.indexers.length} indexers`);
       if (state.protocol.paused) failures.push("the protocol is paused with 8 keepers");
       for (const o of state.indexers) if (!o.endpoint || !o.readable?.ok) failures.push(`the site shows indexer ${o.name} as ${JSON.stringify({ endpoint: o.endpoint, readable: o.readable })}`);
@@ -404,8 +411,14 @@ async function main() {
       if (!can.ok) failures.push(`${j.name}: never became removable`);
       const left = await conn.getBalance(j.signing, "confirmed");
       const ownerBefore = await conn.getBalance(owner.publicKey, "confirmed");
+      // A keeper's work record (17A) is closed by now - by its own daemon when it left -
+      // so its deposit is in what the key holds (or `sweep` closes it first, if the
+      // daemon never got to it: either way the owner gets it).
+      const workLeft = j.role === "keeper" ? (await conn.getAccountInfo(a.keeperWork(j.signing), "confirmed"))?.lamports ?? 0 : 0;
+      if (workLeft > 0) log(`${j.name}: its work record was still open at removal; the kit closes it`);
       const swept = await sweep(key, owner.publicKey);
-      if (swept !== left - 5000 || (await conn.getBalance(j.signing, "confirmed")) !== 0 || (await conn.getBalance(owner.publicKey, "confirmed")) - ownerBefore !== swept) failures.push(`${j.name}: its signing key held ${left}; ${swept} was sent to the owner and ${await conn.getBalance(j.signing, "confirmed")} is left`);
+      if (j.role === "keeper" && (await conn.getAccountInfo(a.keeperWork(j.signing), "confirmed"))) failures.push(`${j.name}: its work record is still open after it was removed - its deposit is stranded`);
+      if (swept !== left + workLeft - (workLeft > 0 ? 10000 : 5000) || (await conn.getBalance(j.signing, "confirmed")) !== 0 || (await conn.getBalance(owner.publicKey, "confirmed")) - ownerBefore !== swept) failures.push(`${j.name}: its signing key held ${left}; ${swept} was sent to the owner and ${await conn.getBalance(j.signing, "confirmed")} is left`);
       emptied.push({ name: j.name, key: j.signing });
       log(`${j.name}: the owner left and withdrew ${got} lamports (stake + record deposit - fee); ${owedAtWithdrawal} records were still owed to its key then; once none were, its remaining ${swept} went to the owner; 5 kinds of request refused`);
     }

@@ -231,6 +231,30 @@
           }
         },
         {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
           "name": "config",
           "pda": {
             "seeds": [
@@ -771,6 +795,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": []
@@ -861,6 +900,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": [
@@ -869,6 +923,115 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "close_keeper_work",
+      "docs": [
+        "A keeper that has left closes its work record; the deposit returns to its key."
+      ],
+      "discriminator": [
+        143,
+        195,
+        103,
+        106,
+        210,
+        237,
+        209,
+        13
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "docs": [
+            "longer exist (the stake was withdrawn); if it does, it must not be active."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
     },
     {
       "name": "close_window",
@@ -952,6 +1115,30 @@
                 223
               ]
             }
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
           }
         },
         {
@@ -1324,6 +1511,21 @@
         {
           "name": "treasury_program",
           "address": "C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD"
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": []
@@ -1367,6 +1569,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": []
@@ -1495,6 +1712,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": []
@@ -1582,6 +1814,30 @@
                 223
               ]
             }
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
           }
         },
         {
@@ -2085,6 +2341,117 @@
       "args": []
     },
     {
+      "name": "open_keeper_work",
+      "docs": [
+        "A registered keeper opens its work record, once (decision 17A): from then on its",
+        "transactions of protocol work are counted, for the daily fee refund."
+      ],
+      "discriminator": [
+        138,
+        163,
+        133,
+        154,
+        245,
+        37,
+        201,
+        92
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "open_window",
       "docs": [
         "Keeper-triggered; see ARCHITECTURE.md §1.8."
@@ -2171,6 +2538,30 @@
                 223
               ]
             }
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
           }
         },
         {
@@ -2402,6 +2793,21 @@
               }
             ]
           }
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
         }
       ],
       "args": [
@@ -3831,6 +4237,30 @@
           }
         },
         {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
           "name": "config",
           "pda": {
             "seeds": [
@@ -4233,6 +4663,30 @@
                 223
               ]
             }
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
           }
         },
         {
@@ -4747,6 +5201,19 @@
       ]
     },
     {
+      "name": "KeeperWork",
+      "discriminator": [
+        198,
+        188,
+        1,
+        11,
+        206,
+        183,
+        100,
+        254
+      ]
+    },
+    {
       "name": "MiningFact",
       "discriminator": [
         217,
@@ -5170,6 +5637,16 @@
       "code": 6068,
       "name": "IndexerAlreadySlashed",
       "msg": "This indexer has already lost its stake."
+    },
+    {
+      "code": 6069,
+      "name": "NotYourWorkRecord",
+      "msg": "To have a step counted as a keeper's work, the keeper signs as the worker and passes its own work record - both, and its own."
+    },
+    {
+      "code": 6070,
+      "name": "StillAKeeper",
+      "msg": "This keeper is still active: its work record is closed once it has left."
     }
   ],
   "types": [
@@ -5874,6 +6351,41 @@
           },
           {
             "name": "Slashed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "KeeperWork",
+      "docs": [
+        "PDA at [b\"work\", keeper]. Its layout is fixed by tao-treasury, which reads it",
+        "(`tao_treasury::payouts::read_work`; held together by the test below)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "day",
+            "docs": [
+              "The payout day `now` counts; `prev` is the day before it."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "now",
+            "type": "u32"
+          },
+          {
+            "name": "prev",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }

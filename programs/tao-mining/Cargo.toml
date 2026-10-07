@@ -17,10 +17,11 @@ default = []
 idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "tao-keeper/idl-build", "tao-indexer/idl-build", "tao-treasury/idl-build", "tao-amm/idl-build"]
 # Short window/meditation/countdown durations for local tests only - NEVER deploy a
 # build with this feature. See constants.rs.
-test-timing = []
+# (Passed on to tao-keeper, whose heartbeat period this program counts keepers' work by.)
+test-timing = ["tao-keeper/test-timing"]
 # Every duration 10x faster (production / 10) for long simulation runs on a practice
 # chain (step 5f-i). Like test-timing: NEVER deploy a build with this feature.
-sim-timing = []
+sim-timing = ["tao-keeper/sim-timing"]
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }

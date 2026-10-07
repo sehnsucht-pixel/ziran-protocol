@@ -46,6 +46,7 @@ const SETTINGS: { param: number; key: string; name: string; unit: string; scale:
   { param: 3, key: "keeperUptimeBps", name: "Keeper uptime", unit: "%", scale: 100, decimals: 0 },
   { param: 4, key: "indexerUptimeBps", name: "Indexer uptime", unit: "%", scale: 100, decimals: 0 },
   { param: 5, key: "rotationSize", name: "Keepers on duty", unit: "", scale: 1, decimals: 0 },
+  { param: 10, key: "keeperRefundLamports", name: "Keeper fee refund (lamports a transaction)", unit: "", scale: 1, decimals: 0 },
 ];
 const WIND_DOWN = 6;
 
@@ -141,14 +142,17 @@ export default function Governance() {
     keeperStakeRateBps: t ? `${(t.keeperStakeRateBps / 100).toFixed(2)}%` : undefined, indexerStakeRateBps: t ? `${(t.indexerStakeRateBps / 100).toFixed(2)}%` : undefined,
     keeperUptimeBps: t ? `${(t.keeperUptimeBps / 100).toFixed(0)}%` : undefined, indexerUptimeBps: t ? `${(t.indexerUptimeBps / 100).toFixed(0)}%` : undefined,
     rotationSize: String(s.protocol.rotationSize),
+    keeperRefundLamports: t ? `${t.keeperRefundLamports.toLocaleString("en-US")} lamports` : undefined,
   };
   const nowRaw: Record<string, number | undefined> = {
     ammFeeBps: s.feeBps, keeperStakeRateBps: t?.keeperStakeRateBps, indexerStakeRateBps: t?.indexerStakeRateBps,
     keeperUptimeBps: t?.keeperUptimeBps, indexerUptimeBps: t?.indexerUptimeBps, rotationSize: s.protocol.rotationSize,
+    keeperRefundLamports: t?.keeperRefundLamports,
   };
   const bond = g ? Number(g.bondLamports) / 1e9 : 2;
   const bounds: [string, string, string][] = [["Swap fee", "0.10–0.50%", "ammFeeBps"], ["Keeper stake rate", "0–0.10%", "keeperStakeRateBps"], ["Indexer stake rate", "0–0.20%", "indexerStakeRateBps"],
-    ["Keeper uptime", "85–99%", "keeperUptimeBps"], ["Indexer uptime", "90–99%", "indexerUptimeBps"], ["Keepers on duty", "3–11", "rotationSize"]];
+    ["Keeper uptime", "85–99%", "keeperUptimeBps"], ["Indexer uptime", "90–99%", "indexerUptimeBps"], ["Keepers on duty", "3–11", "rotationSize"],
+    ["Keeper fee refund", "1,000–50,000 lamports a transaction", "keeperRefundLamports"]];
   const shown = s.proposals.filter((p) => filter === "all" || (filter === "passed" ? p.status === "passed" || p.status === "executed" : p.status === filter));
   const voting = g ? span(g.votingSecs) : "7 days", wait = g ? span(g.timelockSecs) : "2 days";
   return (

@@ -1933,5 +1933,22 @@
         ]
       }
     }
+  ],
+  "constants": [
+    {
+      "name": "OPS_INDEXER_PCT",
+      "type": "u64",
+      "value": "10"
+    },
+    {
+      "name": "OPS_KEEPER_PCT",
+      "docs": [
+        "The operators' shares of a collected operations amount, in percent (decision 16A,",
+        "which turned decision WW's 40 / 10 around): keepers carry the costs that grow with",
+        "use - the chain lookups and the transaction fees - so they take the larger share."
+      ],
+      "type": "u64",
+      "value": "40"
+    }
   ]
 }

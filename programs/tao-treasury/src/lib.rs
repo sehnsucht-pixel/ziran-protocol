@@ -137,6 +137,7 @@ pub mod tao_treasury {
         t.indexer_stake_rate_bps = stake::INDEXER_RATE_BPS as u16;
         t.keeper_uptime_bps = tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS;
         t.indexer_uptime_bps = tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS;
+        t.keeper_refund_lamports = payouts::KEEPER_REFUND_LAMPORTS;
         msg!("Treasury initialized: waiting room {}, USDC reserve {}, SOL reserve {}", t.tao_account, t.usdc_reserve, t.sol_reserve);
         Ok(())
     }
@@ -844,6 +845,8 @@ pub mod tao_treasury {
         pd.entries_settled = 0;
         pd.opener = payer;
         pd.bump = ctx.bumps.payout_day;
+        pd.work_total = 0;
+        pd.refund_lamports = if role == KEEPER_ROLE { ctx.accounts.treasury.keeper_refund_lamports } else { 0 };
         msg!("Payout day {} (role {}): set aside {:?} [SOL, USDC, TAO units]", day, role, available);
         Ok(())
     }
@@ -877,7 +880,17 @@ pub mod tao_treasury {
         e.weight = weight;
         e.rent_payer = payer;
         e.bump = ctx.bumps.entry;
+        // Decision 17A: a keeper's counted transactions in the day, for its fee refund -
+        // what tao-mining tallied for it, plus one for each period's heartbeat.
+        e.work = if role == KEEPER_ROLE {
+            let w = &ctx.accounts.work;
+            let tallied = if *w.owner == TAO_MINING_ID { payouts::read_work(&w.try_borrow_data()?, &authority, day) } else { 0 };
+            tallied.saturating_add(u32::from(weight))
+        } else {
+            0
+        };
         let pd = &mut ctx.accounts.payout_day;
+        pd.work_total += u64::from(e.work);
         pd.total_weight += u32::from(weight);
         pd.entries += 1;
         msg!("Roll call day {}: {} present {}/8 periods (uptime {} bps)", day, authority, weight, uptime);
@@ -900,7 +913,10 @@ pub mod tao_treasury {
         }
         let active = op.map(|o| o.active).unwrap_or(false);
         let (w, total) = (a.entry.weight, a.payout_day.total_weight);
-        let shares: Vec<u64> = (0..3).map(|i| payouts::share(a.payout_day.available[i], w, total)).collect();
+        let mut shares: Vec<u64> = (0..3).map(|i| payouts::share(a.payout_day.available[i], w, total)).collect();
+        // Decisions 17C/17D: a keeper's SOL is its fee refund first, then its share of the rest.
+        let pd = &a.payout_day;
+        shares[0] = payouts::keeper_sol_share(pd.available[0], w, total, a.entry.work, pd.work_total, pd.refund_lamports);
 
         if active {
             let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
@@ -964,6 +980,7 @@ pub mod tao_treasury {
             stake::PARAM_KEEPER_STAKE_RATE_BPS => t.keeper_stake_rate_bps = value as u16,
             stake::PARAM_INDEXER_STAKE_RATE_BPS => t.indexer_stake_rate_bps = value as u16,
             stake::PARAM_KEEPER_UPTIME_BPS => t.keeper_uptime_bps = value as u32,
+            stake::PARAM_KEEPER_REFUND_LAMPORTS => t.keeper_refund_lamports = value,
             _ => t.indexer_uptime_bps = value as u32,
         }
         msg!("Governed operator setting {} set to {}", param, value);
@@ -1202,6 +1219,9 @@ pub struct Treasury {
     pub ej_tao_for_pools: u64,
     pub tao_to_burn_vault: u64,
     pub tao_burned_chapters: u64,
+    /// Governed (decision 17C): lamports refunded to a keeper per counted transaction
+    /// of protocol work, out of the keepers' daily SOL (at most half of it - 17D).
+    pub keeper_refund_lamports: u64,
 }
 
 #[event]
@@ -1544,6 +1564,11 @@ pub struct RollCall<'info> {
     pub operator: UncheckedAccount<'info>,
     #[account(init, payer = payer, space = 8 + PayoutEntry::INIT_SPACE, seeds = [PAYOUT_ENTRY_SEED, payout_day.key().as_ref(), operator_authority.key().as_ref()], bump)]
     pub entry: Box<Account<'info, PayoutEntry>>,
+    /// CHECK: the keeper's work tally in tao-mining (decision 17A) - pinned to its
+    /// address, so nobody can swap in another; it may not exist (then nothing was
+    /// tallied), and for an indexer it is not read.
+    #[account(seeds = [payouts::WORK_SEED, operator_authority.key().as_ref()], bump, seeds::program = TAO_MINING_ID)]
+    pub work: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
 }
 

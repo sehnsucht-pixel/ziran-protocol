@@ -36,6 +36,13 @@ pub struct DrawRotation<'info> {
     /// For the governed rotation size (step 4d-i-b).
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, ProtocolConfig>>,
+
+    /// Counted work (decision 17A), both or neither: a keeper that signs as `worker`
+    /// and passes its own work record has this transaction counted toward its fee
+    /// refund. Anyone else leaves both out and the step runs just the same.
+    pub worker: Option<Signer<'info>>,
+    #[account(mut)]
+    pub work: Option<Account<'info, crate::instructions::keeper_work::KeeperWork>>,
 }
 
 pub fn draw_rotation_handler(ctx: Context<DrawRotation>) -> Result<()> {

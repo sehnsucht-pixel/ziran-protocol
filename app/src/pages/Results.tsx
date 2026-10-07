@@ -394,7 +394,7 @@ function OperatorCosts() {
             <p className="muted small" style={{ marginTop: 12 }}>
               At this run's size, a keeper's lookups are {part(now.keeper, "steady")} steady watching, {part(now.keeper, "facts")} reading attempts and {part(now.keeper, "sending")} around its own transactions;
               an indexer's are {part(now.indexer, "wallets")} listing each wallet's transactions, {part(now.indexer, "facts")} reading attempts and {part(now.indexer, "steady")} steady watching.
-              Fees paid to operators today: keepers share {c.split.keeperPct}% of the protocol's pool fees, indexers {c.split.indexerPct}%.
+              What operators are paid from: keepers share {c.split.keeperPct}% of the fees the protocol's own liquidity earns, indexers {c.split.indexerPct}%. A keeper's transaction fees for protocol work come back to it first, out of the keepers' daily SOL (up to half of it).
             </p>
           )}
           <p className="muted small" style={{ marginTop: 8 }}>

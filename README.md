@@ -45,7 +45,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - Blessing gifts, accelerations and slashed stake land in the treasury's pending SOL.
 - When each window settles, a crank pairs **all** of it with **all** the waiting TAO: 60% into the TAO/SOL pool (the first pairing opens it), 40% queued for TAO/USDC.
 - Whatever doesn't match the pool's ratio is swapped in and deposited too.
-- The protocol's fee cut is routed 50% to the treasury (reserves / waiting room), 40% to indexers and 10% to keepers, in SOL/USDC and TAO.
+- The protocol's fee cut is routed 50% to the treasury (reserves / waiting room), 40% to keepers and 10% to indexers, in SOL/USDC and TAO (decision 16A, 2026-10-07; it was 40% indexers / 10% keepers before). Keepers also get the transaction fees of their protocol work back out of their daily SOL, first (decisions 17A-17E).
 
 **4c-i-b done:** the TAO/USDC side (ARCHITECTURE.md §1.15).
 - Anyone can convert the queued SOL to USDC in one all-or-nothing transaction: the protocol lends the SOL, they swap it (through Jupiter), and at least 99% of its value at Pyth's SOL/USD price must come back as USDC, or nothing happens.

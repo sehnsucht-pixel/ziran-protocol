@@ -33,7 +33,8 @@ export default function Keepers() {
       </div></div>
       <div><div className="sec" style={{ fontSize: 12, marginBottom: 4 }}>Reward pool</div><div className="rows">
         <Row k="Share of protocol operations fees">{share}</Row>
-        <Row k="Paid">Daily, by periods present</Row>
+        <Row k="Paid">{name === "Keeper" ? "Daily: transaction fees given back first, the rest by periods present" : "Daily, by periods present"}</Row>
+        {name === "Keeper" && <Row k="Fee refund">{t ? `${t.keeperRefundLamports.toLocaleString("en-US")} lamports for each transaction of protocol work, up to half of the day's SOL` : "—"}</Row>}
       </div></div>
       <Note>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.
         {name === "Indexer"
@@ -75,9 +76,9 @@ export default function Keepers() {
         <p>Choose to be an <span className="cy">indexer</span>, a <span className="cy">keeper</span>, or both. Operators are paid only from the protocol's own trading fees.</p></div></div>
       <div className="g2">
         {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and report them to the keepers, who find each indexer by the address it records on the chain. They stake, send a heartbeat each period, and earn.",
-          "1.0", "5.0", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, "40%")}
+          "1.0", "5.0", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, `${s.protocol.opsSplit.indexerPct}%`)}
         {card("Keeper", "validation and consensus", `Keepers check indexer reports and vote on each one; ${needed} of the ${s.protocol.rotationSize} on duty must agree. They open and close windows and crank payouts.`,
-          "0.5", "2.5", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, "10%")}
+          "0.5", "2.5", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, `${s.protocol.opsSplit.keeperPct}%`)}
       </div>
       {table("Keepers running now", s.keepers)}
       {table("Indexers running now", s.indexers)}

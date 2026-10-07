@@ -15,6 +15,9 @@ pub const PARAM_KEEPER_STAKE_RATE_BPS: u8 = 1;
 pub const PARAM_INDEXER_STAKE_RATE_BPS: u8 = 2;
 pub const PARAM_KEEPER_UPTIME_BPS: u8 = 3;
 pub const PARAM_INDEXER_UPTIME_BPS: u8 = 4;
+/// The fee refund per counted keeper transaction, in lamports (decision 17C): 1,000 to
+/// 50,000. Takes effect with the next payout day opened.
+pub const PARAM_KEEPER_REFUND_LAMPORTS: u8 = 10;
 
 pub fn governed_bounds(param: u8) -> Option<(u64, u64)> {
     match param {
@@ -22,6 +25,7 @@ pub fn governed_bounds(param: u8) -> Option<(u64, u64)> {
         PARAM_INDEXER_STAKE_RATE_BPS => Some((0, 20)),
         PARAM_KEEPER_UPTIME_BPS => Some((8_500, 9_900)),
         PARAM_INDEXER_UPTIME_BPS => Some((9_000, 9_900)),
+        PARAM_KEEPER_REFUND_LAMPORTS => Some((1_000, 50_000)),
         _ => None,
     }
 }
@@ -60,7 +64,8 @@ mod tests {
         assert_eq!(governed_bounds(0), None, "the fee belongs to tao-amm");
         assert_eq!(governed_bounds(5), None, "rotation size belongs to tao-mining");
         let launch = [(1, KEEPER_RATE_BPS as u64), (2, INDEXER_RATE_BPS as u64),
-            (3, u64::from(tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS)), (4, u64::from(tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS))];
+            (3, u64::from(tao_keeper::KEEPER_UPTIME_THRESHOLD_BPS)), (4, u64::from(tao_indexer::INDEXER_UPTIME_THRESHOLD_BPS)),
+            (PARAM_KEEPER_REFUND_LAMPORTS, crate::payouts::KEEPER_REFUND_LAMPORTS)];
         for (p, v) in launch {
             let (lo, hi) = governed_bounds(p).unwrap();
             assert!((lo..=hi).contains(&v), "param {p}");

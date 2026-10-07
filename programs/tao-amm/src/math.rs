@@ -145,11 +145,20 @@ pub fn zap_swap_amount(x: u64, r_in: u64, fee_bps: u16) -> u64 {
     (s.min(x)) as u64
 }
 
-/// Splits a collected operations amount 50 / 40 / 10 (decision WW): (treasury,
-/// indexers, keepers). The operator shares round down; the treasury takes the rest.
+/// The operators' shares of a collected operations amount, in percent (decision 16A,
+/// which turned decision WW's 40 / 10 around): keepers carry the costs that grow with
+/// use - the chain lookups and the transaction fees - so they take the larger share.
+#[anchor_lang::constant]
+pub const OPS_KEEPER_PCT: u64 = 40;
+#[anchor_lang::constant]
+pub const OPS_INDEXER_PCT: u64 = 10;
+
+/// Splits a collected operations amount: half to the treasury, 10% to indexers, 40% to
+/// keepers - returned as (treasury, indexers, keepers). The operator shares round down;
+/// the treasury takes the rest.
 pub fn split_ops(amount: u64) -> (u64, u64, u64) {
-    let indexers = (u128::from(amount) * 40 / 100) as u64;
-    let keepers = (u128::from(amount) * 10 / 100) as u64;
+    let indexers = (u128::from(amount) * u128::from(OPS_INDEXER_PCT) / 100) as u64;
+    let keepers = (u128::from(amount) * u128::from(OPS_KEEPER_PCT) / 100) as u64;
     (amount - indexers - keepers, indexers, keepers)
 }
 
@@ -368,13 +377,13 @@ mod tests {
     }
 
     #[test]
-    fn ops_split_is_50_40_10_with_rounding_to_the_treasury() {
-        assert_eq!(split_ops(1_000), (500, 400, 100));
-        assert_eq!(split_ops(7), (5, 2, 0)); // indexers 2.8 -> 2, keepers 0.7 -> 0; treasury the rest
+    fn ops_split_is_half_treasury_40_keepers_10_indexers_with_rounding_to_the_treasury() {
+        assert_eq!(split_ops(1_000), (500, 100, 400));
+        assert_eq!(split_ops(7), (5, 0, 2)); // indexers 0.7 -> 0, keepers 2.8 -> 2; treasury the rest
         let (t, i, k) = split_ops(123_456_789);
         assert_eq!(t + i + k, 123_456_789);
-        assert_eq!(i, 49_382_715);
-        assert_eq!(k, 12_345_678);
+        assert_eq!(k, 49_382_715);
+        assert_eq!(i, 12_345_678);
     }
 
     #[test]

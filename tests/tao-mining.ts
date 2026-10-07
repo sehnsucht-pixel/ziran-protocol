@@ -55,7 +55,7 @@ import {
 } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
-import { shared } from "./shared";
+import { shared, NO_WORKER } from "./shared";
 import { reportMessage, signWith, signatureBytes } from "../daemons/src/reports";
 import { createHash } from "crypto";
 import * as fs from "fs";
@@ -217,7 +217,7 @@ describe("tao-mining", () => {
   }
   /** Permissionless: draw a window's keeper rotation once its future slot exists. */
   const drawRotation = (index: BN | number) =>
-    program.methods.drawRotation().accounts({ window: windowPdaFor(index), keeperList, config: configPda }).rpc();
+    program.methods.drawRotation().accounts({ ...NO_WORKER, window: windowPdaFor(index), keeperList, config: configPda }).rpc();
 
   const [configPda] = PublicKey.findProgramAddressSync(
     [Buffer.from("config")],
@@ -558,14 +558,28 @@ describe("tao-mining", () => {
 
   /** Permissionless: capture a closed window's outcome roll. */
   const captureRoll = (index: BN | number) =>
-    program.methods.captureOutcomeRoll().accounts({ window: windowPdaFor(index) }).rpc();
+    program.methods.captureOutcomeRoll().accounts({ ...NO_WORKER, window: windowPdaFor(index) }).rpc();
 
-  /** Permissionless: resolve a fact's outcome. */
-  function resolveFact(factPda: PublicKey, w: PublicKey, index: BN | number = windowIndex) {
+  // Counted work (decision 17A): a keeper's record of the transactions of protocol work it signed.
+  const workPda = (k: Keypair) => PublicKey.findProgramAddressSync([Buffer.from("work"), k.publicKey.toBuffer()], program.programId)[0];
+  const openWork = (k: Keypair) =>
+    program.methods.openKeeperWork().accounts({ keeper: k.publicKey, keeperOperator: keeperOperator(k), work: workPda(k), systemProgram: SystemProgram.programId }).signers([k]).rpc();
+  /** Runs `step`; returns how many more transactions the keeper's record then holds for the day it is on. */
+  async function counted(k: Keypair, step: () => Promise<unknown>): Promise<number> {
+    const inDay = (r: any, day: number) => (day === r.day.toNumber() ? r.now : day === r.day.toNumber() - 1 ? r.prev : 0);
+    const before = await program.account.keeperWork.fetch(workPda(k), "processed");
+    await step();
+    const after = await program.account.keeperWork.fetch(workPda(k), "processed");
+    return inDay(after, after.day.toNumber()) - inDay(before, after.day.toNumber());
+  }
+
+  /** Permissionless: resolve a fact's outcome - counted as `by.worker`'s work if it signs as the worker. */
+  function resolveFact(factPda: PublicKey, w: PublicKey, index: BN | number = windowIndex, by?: { worker: Keypair; work: PublicKey | null }) {
     return program.methods
       .resolveOutcomes(new BN(index.toString()))
-      .accounts({ window: windowPdaFor(index) })
+      .accounts({ ...(by ? { worker: by.worker.publicKey, work: by.work } : NO_WORKER), window: windowPdaFor(index) })
       .remainingAccounts([writable(factPda), writable(participationPdaFor(index, w))])
+      .signers(by ? [by.worker] : [])
       .rpc();
   }
 
@@ -817,7 +831,22 @@ describe("tao-mining", () => {
     // The floor of 3 keepers holds after Genesis has started too (13G, 14D): when one of
     // three leaves, no new window opens until a third has joined. (A keeper can always
     // leave - 14E - so the stake is never trapped.)
+    // Its work record (17A) can't be closed while it is a keeper; once it has left, the
+    // record's deposit comes back to its own key, and to nobody else's.
+    await openWork(leavingKeeper);
+    const closeWork = (k: Keypair) =>
+      program.methods.closeKeeperWork().accounts({ keeper: k.publicKey, keeperOperator: keeperOperator(k), work: workPda(k) }).signers([k]).rpc();
+    await expectAnchorError(() => closeWork(leavingKeeper), "StillAKeeper");
     await unstakeKeeper(leavingKeeper);
+    await expectAnchorError(
+      () => program.methods.closeKeeperWork().accounts({ keeper: keepers[0].publicKey, keeperOperator: keeperOperator(keepers[0]), work: workPda(leavingKeeper) }).signers([keepers[0]]).rpc(),
+      "ConstraintSeeds"
+    );
+    const heldBefore = await conn.getBalance(leavingKeeper.publicKey, "processed");
+    const workDeposit = (await conn.getAccountInfo(workPda(leavingKeeper), "processed"))!.lamports;
+    await closeWork(leavingKeeper);
+    assert.isNull(await conn.getAccountInfo(workPda(leavingKeeper), "processed"));
+    assert.equal((await conn.getBalance(leavingKeeper.publicKey, "processed")) - heldBefore, workDeposit, "the record's deposit is back with the keeper's key");
     if (keepersBefore === 0) await expectAnchorError(() => openWindow(keepers[0], 0), "TooFewKeepers");
     await registerOperator(keeperProgram, keeperRegistry, keepers[2], 0.5);
     assert.deepEqual((await listedKeepers()).slice(-3).map((k) => k.toBase58()), keepers.map((k) => k.publicKey.toBase58()));
@@ -1184,17 +1213,17 @@ describe("tao-mining", () => {
   const closeFact = async (factPda: PublicKey, index: BN | number) =>
     program.methods
       .closeFacts(new BN(index.toString()))
-      .accounts({ window: windowPdaFor(index) })
+      .accounts({ ...NO_WORKER, window: windowPdaFor(index) })
       .remainingAccounts([writable(factPda), writable((await program.account.miningFact.fetch(factPda, "processed")).rentPayer)])
       .rpc();
   const drawLottery = (index: BN | number) =>
-    program.methods.drawLottery().accounts({ window: windowPdaFor(index) }).rpc();
+    program.methods.drawLottery().accounts({ ...NO_WORKER, window: windowPdaFor(index) }).rpc();
   async function distribute(index: BN | number, w: PublicKey) {
     const p = participationPdaFor(index, w);
     const rec = await program.account.participation.fetch(p);
     return program.methods
       .distributeReward()
-      .accounts({
+      .accounts({ ...NO_WORKER,
         payer: provider.wallet.publicKey,
         config: configPda,
         window: windowPdaFor(index),
@@ -1271,9 +1300,21 @@ describe("tao-mining", () => {
       { w: pendingFact.wallet, sig: pendingFact.sigBytes, landing: pendingFact.landingSlot },
       { w: ripe.publicKey, sig: ripeTx.sigBytes, landing: ripeTx.landingSlot },
     ];
+    // Counted work (17A): only a registered keeper has a work record, and only its own
+    // signature counts on it. keepers[0] opens one; keepers[1] never does - nothing
+    // it does fails for that, it just isn't counted.
+    await expectAnchorError(() => openWork(wallet), "AccountNotInitialized");
+    await expectAnchorError(() => openWork(retiredKeeper), "NotAKeeper");
+    await openWork(keepers[0]);
+    const mine = { worker: keepers[0], work: workPda(keepers[0]) };
+    const first = factPdaFor(0, sha256(confirmed[0].sig));
+    await expectAnchorError(() => resolveFact(first, confirmed[0].w, 0, { worker: keepers[1], work: workPda(keepers[0]) }), "NotYourWorkRecord");
+    await expectAnchorError(() => resolveFact(first, confirmed[0].w, 0, { worker: keepers[0], work: null }), "NotYourWorkRecord");
     for (const c of confirmed) {
       const pda = factPdaFor(0, sha256(c.sig));
-      await resolveFact(pda, c.w, 0);
+      // The first is resolved by keepers[0] signing as the worker: one transaction counted.
+      // The others by nobody in particular: the step runs the same, and counts for no one.
+      assert.equal(await counted(keepers[0], () => resolveFact(pda, c.w, 0, c === confirmed[0] ? mine : undefined)), c === confirmed[0] ? 1 : 0);
       const f = await program.account.miningFact.fetch(pda);
       assert.isTrue(f.outcomeResolved);
       assert.equal(f.outcomeSlot.toNumber(), win.rollFirstSlot.toNumber());
@@ -1286,13 +1327,15 @@ describe("tao-mining", () => {
           `needs ${expected.toString(16)} -> ${nibble === expected ? "WIN" : "no match"}`
       );
       assert.equal(f.won, nibble === expected, "on-chain outcome disagrees with off-chain re-derivation");
-      await expectAnchorError(() => resolveFact(pda, c.w, 0), "OutcomeAlreadyResolved");
+      // A transaction with nothing to do fails, and a failed transaction counts nothing.
+      assert.equal(await counted(keepers[0], () => expectAnchorError(() => resolveFact(pda, c.w, 0, mine), "OutcomeAlreadyResolved")), 0);
     }
     win = await program.account.miningWindow.fetch(windowPda);
     assert.equal(win.factsResolved, 3);
 
     const treasuryBefore = await taoBalance(treasuryTao);
-    await finalizeWindow(keepers[0], 0);
+    // A step only a keeper can send counts by itself: its record rides along.
+    assert.equal(await counted(keepers[0], () => finalizeWindow(keepers[0], 0)), 1);
     win = await program.account.miningWindow.fetch(windowPda);
     assert.property(win.status, "finalized");
 
@@ -1566,7 +1609,7 @@ describe("tao-mining", () => {
     const floatBeforeClose = await lamports(depositFloat);
     // (3) steering a record's refund elsewhere: only its recorded payer can receive it.
     await expectAnchorError(
-      () => program.methods.closeFacts(new BN(1)).accounts({ window: windowPdaFor(1) })
+      () => program.methods.closeFacts(new BN(1)).accounts({ ...NO_WORKER, window: windowPdaFor(1) })
         .remainingAccounts([writable(lonelyFact), writable(keepers[1].publicKey)]).rpc(),
       "ConstraintAddress"
     );
@@ -1811,12 +1854,12 @@ describe("tao-mining", () => {
     assert.equal(after.participants, 0);
     // Outcomes come in batches too - and only for confirmed facts.
     await expectAnchorError(
-      () => program.methods.resolveOutcomes(new BN(2)).accounts({ window: windowPdaFor(2) })
+      () => program.methods.resolveOutcomes(new BN(2)).accounts({ ...NO_WORKER, window: windowPdaFor(2) })
         .remainingAccounts([0, 1].flatMap((k) => [writable(fact(k)), writable(participationPdaFor(2, C.publicKey))])).rpc(),
       "ConsensusNotReached"
     );
     await expectAnchorError(
-      () => program.methods.resolveOutcomes(new BN(2)).accounts({ window: windowPdaFor(2) }).remainingAccounts([writable(fact(0))]).rpc(),
+      () => program.methods.resolveOutcomes(new BN(2)).accounts({ ...NO_WORKER, window: windowPdaFor(2) }).remainingAccounts([writable(fact(0))]).rpc(),
       "BadBatch"
     );
   });

@@ -23,7 +23,10 @@ pub const PARAM_WIND_DOWN: u8 = 6;
 pub const PARAM_UPGRADE: u8 = 7;
 pub const PARAM_EMERGENCY_UPGRADE: u8 = 8;
 pub const PARAM_FREEZE: u8 = 9;
-pub const PARAM_COUNT: usize = 10;
+/// The fee refund per counted keeper transaction, in lamports (decision 17C); held by
+/// tao-treasury with the other operator settings.
+pub const PARAM_KEEPER_REFUND_LAMPORTS: u8 = 10;
+pub const PARAM_COUNT: usize = 11;
 
 /// Whether a proposal changes code (upgrade, emergency upgrade, freeze).
 pub fn is_code_change(param: u8) -> bool {
@@ -36,6 +39,7 @@ pub fn is_code_change(param: u8) -> bool {
 ///   indexers 0-0.20%. The SOL floor and cap are not governable.
 /// - Uptime thresholds: keepers 85-99%, indexers 90-99% (§1.9).
 /// - Keeper rotation size: 3-11 (§1.9).
+/// - Keeper fee refund per counted transaction: 1,000-50,000 lamports (decision 17C).
 pub fn bounds(param: u8) -> Option<(u64, u64)> {
     match param {
         PARAM_AMM_FEE_BPS => Some((10, 50)),
@@ -47,6 +51,7 @@ pub fn bounds(param: u8) -> Option<(u64, u64)> {
         PARAM_WIND_DOWN => Some((1, 1)),
         PARAM_UPGRADE | PARAM_EMERGENCY_UPGRADE => Some((0, 5)),
         PARAM_FREEZE => Some((1, 1)),
+        PARAM_KEEPER_REFUND_LAMPORTS => Some((1_000, 50_000)),
         _ => None,
     }
 }
@@ -350,7 +355,8 @@ mod tests {
         assert_eq!(bounds(PARAM_INDEXER_UPTIME_BPS), Some((9_000, 9_900)));
         assert_eq!(bounds(PARAM_ROTATION_SIZE), Some((3, 11)));
         assert_eq!(bounds(PARAM_COUNT as u8), None);
-        assert_eq!(PARAM_FREEZE as usize, PARAM_COUNT - 1);
+        assert_eq!(PARAM_KEEPER_REFUND_LAMPORTS as usize, PARAM_COUNT - 1);
+        assert_eq!(bounds(PARAM_KEEPER_REFUND_LAMPORTS), Some((1_000, 50_000)));
         assert_eq!(bounds(PARAM_UPGRADE), Some((0, 5)));
         // Today's values sit inside their bounds.
         let today = [30, 5, 10, 9_000, 9_500, 7];

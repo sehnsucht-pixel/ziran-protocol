@@ -49,7 +49,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { readableAt } from "./reports";
-import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, listedKeepers, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, listedKeepers, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -286,7 +286,9 @@ export class Dashboard {
     const names = (row: any) => new Set((JSON.parse(row.body) as Reading[]).map((r) => r.name));
     const now = latest ? [...names(latest)] : [];
     const first = latest ? this.store.all("SELECT * FROM cost_samples WHERE at_chain >= ? ORDER BY at_real", latest.at_chain - 86_400 / pace).find((row: any) => { const had = names(row); return now.every((x) => had.has(x)); }) : null;
-    const split = { keeperPct: 4, indexerPct: 16 };
+    // Each role's share of all the fees the protocol's own liquidity earns.
+    const ops = opsSplit(this.p.amm);
+    const split = { keeperPct: (OPS_SHARE_PCT * ops.keeperPct) / 100, indexerPct: (OPS_SHARE_PCT * ops.indexerPct) / 100 };
     if (!latest || !first || latest.at_real - first.at_real < 30) return { ready: false, why: "Not measured yet: the figures need the daemons' counters read twice, a little apart.", split };
     const [from, to] = [JSON.parse(first.body) as Reading[], JSON.parse(latest.body) as Reading[]];
     const t = timingFor(state.build.windowSecs);
@@ -587,6 +589,7 @@ export class Dashboard {
           // The settings governance can change (the app's Keepers and Governance pages).
           keeperStakeRateBps: n(tr.keeperStakeRateBps), indexerStakeRateBps: n(tr.indexerStakeRateBps),
           keeperUptimeBps: n(tr.keeperUptimeBps), indexerUptimeBps: n(tr.indexerUptimeBps),
+          keeperRefundLamports: n(tr.keeperRefundLamports),
           // The deposit float (MMMMMMMM): pays the rent of keepers' records, refunded on close.
           float: await (async () => {
             const book: any = await p.treasury.account.floatBook.fetchNullable(a.floatBook);
@@ -680,6 +683,8 @@ export class Dashboard {
         nextWindowEarliestAt: n(cfg.nextWindowEarliestAt), genesisStartsAt: n(cfg.genesisStartsAt),
         windowsSettled: n(cfg.windowsSettled), charactersRevealed: n(cfg.charactersRevealed), totalCharacters: TEXT.length,
         blessedWallets: n(cfg.blessedWalletCount), rotationSize: n(cfg.rotationSize),
+        // How the operations share of the protocol's fees is split (from the exchange program itself).
+        opsSharePct: OPS_SHARE_PCT, opsSplit: opsSplit(p.amm),
         blessingSol: s(cfg.blessingLamportsCollected), accelerationSol: s(cfg.accelerationLamportsCollected),
       },
       current,

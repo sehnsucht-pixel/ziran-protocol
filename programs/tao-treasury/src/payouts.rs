@@ -18,6 +18,12 @@ use anchor_lang::prelude::*;
 
 /// A payout day is 8 heartbeat periods: 24 hours in production.
 pub const PAYOUT_DAY_PERIODS: i64 = 8;
+/// Fee refunds (decision 17D) never take more than this share of a day's SOL set-aside
+/// for keepers; the rest is shared by periods present, as before.
+pub const REFUND_CAP_PCT: u64 = 50;
+/// The refund per counted transaction at launch (decision 17C): Solana's base fee for
+/// a one-signature transaction, in lamports. Governed, within `stake::governed_bounds`.
+pub const KEEPER_REFUND_LAMPORTS: u64 = 5_000;
 /// Share of the pool set aside each day; the rest rolls on as the runway reserve.
 pub const PAYOUT_PCT: u64 = 80;
 /// How long after a day ends the roll call stays open.
@@ -80,6 +86,72 @@ pub fn share(available: u64, weight: u8, total_weight: u32) -> u64 {
     (u128::from(available) * u128::from(weight) / u128::from(total_weight)) as u64
 }
 
+// ---------------------------------------------------------------------------------
+// Counted work (decision 17A). tao-mining keeps one small record per keeper - its
+// `KeeperWork`, at [b"work", keeper] - and adds one to it in every transaction of
+// protocol work the keeper signs. The day and the record's byte layout are defined
+// here, because tao-mining can use this crate and not the other way round; a
+// tao-mining unit test holds its record to this layout.
+// ---------------------------------------------------------------------------------
+pub const WORK_SEED: &[u8] = b"work";
+/// Anchor's 8-byte tag for an account named `KeeperWork`.
+pub const WORK_DISCRIMINATOR: [u8; 8] = [198, 188, 1, 11, 206, 183, 100, 254];
+/// tag 8 | keeper 32 | day i64 | that day's count u32 | the day before's count u32 | bump 1
+pub const WORK_LEN: usize = 8 + 32 + 8 + 4 + 4 + 1;
+
+/// Adds `units` transactions done in heartbeat period `period` to a tally of (day, that
+/// day's count, the day before's count). Two days are kept because a day is paid
+/// during the day after it.
+pub fn work_add(day: i64, now: u32, prev: u32, period: i64, units: u32) -> (i64, u32, u32) {
+    let d = day_of_period(period);
+    let (day, now, prev) = if d > day {
+        (d, 0, if d == day + 1 { now } else { 0 })
+    } else {
+        (day, now, prev) // same day (or a clock oddity): keep counting in the tally's day
+    };
+    (day, now.saturating_add(units), prev)
+}
+
+/// What a tally holds for payout day `day` (0 if it has moved on, or never got there).
+pub fn work_in_day(tally_day: i64, now: u32, prev: u32, day: i64) -> u32 {
+    if day == tally_day {
+        now
+    } else if day == tally_day - 1 {
+        prev
+    } else {
+        0
+    }
+}
+
+/// Reads `keeper`'s counted transactions in `day` from its work record's bytes; 0 if
+/// the bytes aren't that keeper's record.
+pub fn read_work(data: &[u8], keeper: &Pubkey, day: i64) -> u32 {
+    if data.len() < WORK_LEN || data[..8] != WORK_DISCRIMINATOR || data[8..40] != keeper.to_bytes() {
+        return 0;
+    }
+    let tally_day = i64::from_le_bytes(data[40..48].try_into().unwrap());
+    let now = u32::from_le_bytes(data[48..52].try_into().unwrap());
+    let prev = u32::from_le_bytes(data[52..56].try_into().unwrap());
+    work_in_day(tally_day, now, prev, day)
+}
+
+/// SOL a keeper day gives back as fee refunds (decisions 17C, 17D): the refund per
+/// counted transaction times the day's counted transactions, but never more than half
+/// of the day's SOL set-aside.
+pub fn refund_pool(available_sol: u64, work_total: u64, refund_lamports: u64) -> u64 {
+    let owed = u128::from(work_total) * u128::from(refund_lamports);
+    owed.min(u128::from(available_sol) * u128::from(REFUND_CAP_PCT) / 100) as u64
+}
+
+/// One keeper's SOL for the day: its part of the refunds (by its counted transactions -
+/// in full when the day can afford it, the same fraction for everyone when it can't),
+/// plus its share, by periods present, of what is left. Rounded down.
+pub fn keeper_sol_share(available_sol: u64, weight: u8, total_weight: u32, work: u32, work_total: u64, refund_lamports: u64) -> u64 {
+    let pool = refund_pool(available_sol, work_total, refund_lamports);
+    let refund = if work_total == 0 { 0 } else { (u128::from(pool) * u128::from(work) / u128::from(work_total)) as u64 };
+    refund + share(available_sol - pool, weight, total_weight)
+}
+
 /// One role's payout day. PDA [b"payout_day", role, day (i64 LE)].
 #[account]
 #[derive(InitSpace)]
@@ -96,6 +168,10 @@ pub struct PayoutDay {
     /// Whoever paid its rent (refunded when the day is closed).
     pub opener: Pubkey,
     pub bump: u8,
+    /// Keepers only (decision 17A): counted transactions of everyone on the day's roll,
+    /// and the refund per transaction as it stood when the day was opened.
+    pub work_total: u64,
+    pub refund_lamports: u64,
 }
 
 /// One operator's place in a payout day. PDA [b"payout_entry", payout_day, authority].
@@ -108,6 +184,9 @@ pub struct PayoutEntry {
     pub weight: u8,
     pub rent_payer: Pubkey,
     pub bump: u8,
+    /// Keepers only: its counted transactions in the day (tao-mining's tally plus one
+    /// for each period's heartbeat).
+    pub work: u32,
 }
 
 #[cfg(test)]
@@ -159,6 +238,73 @@ mod tests {
             b = (b << 1) | u64::from(p != 10 && p != 30);
         }
         assert_eq!(uptime_bps_as_of(b, 1_055, 0, 1_055, 56), 9_642);
+    }
+
+    #[test]
+    fn fee_refunds_come_first_and_never_take_more_than_half() {
+        assert_eq!(PAYOUT_DAY_PERIODS, 8);
+        // A day with 1 SOL set aside; three keepers, all present 8 periods; 300 counted
+        // transactions (100 / 150 / 50) at 5,000 lamports: 1,500,000 owed, paid in full.
+        let sol = 1_000_000_000u64;
+        assert_eq!(refund_pool(sol, 300, 5_000), 1_500_000);
+        let a = keeper_sol_share(sol, 8, 24, 100, 300, 5_000);
+        let b = keeper_sol_share(sol, 8, 24, 150, 300, 5_000);
+        let c = keeper_sol_share(sol, 8, 24, 50, 300, 5_000);
+        let rest = (sol - 1_500_000) / 3;
+        assert_eq!((a, b, c), (500_000 + rest, 750_000 + rest, 250_000 + rest));
+        assert!(a + b + c <= sol);
+        // A thin day: 1,000,000 lamports set aside, 1,500,000 owed -> refunds stop at
+        // half (500,000), each keeper getting the same third of what it is owed.
+        assert_eq!(refund_pool(1_000_000, 300, 5_000), 500_000);
+        let a = keeper_sol_share(1_000_000, 8, 24, 100, 300, 5_000);
+        let b = keeper_sol_share(1_000_000, 8, 24, 150, 300, 5_000);
+        let c = keeper_sol_share(1_000_000, 8, 24, 50, 300, 5_000);
+        assert_eq!((a, b, c), (166_666 + 166_666, 250_000 + 166_666, 83_333 + 166_666));
+        assert!(a + b + c <= 1_000_000);
+        // No counted work, or a refund of nothing: exactly the old split.
+        assert_eq!(keeper_sol_share(900, 8, 24, 0, 0, 5_000), share(900, 8, 24));
+        assert_eq!(keeper_sol_share(900, 6, 14, 10, 30, 0), share(900, 6, 14));
+        // Nothing set aside: nothing paid, however much work.
+        assert_eq!(keeper_sol_share(0, 8, 8, 1_000, 1_000, 5_000), 0);
+        // Largest numbers don't overflow.
+        assert!(keeper_sol_share(u64::MAX, 8, 8, u32::MAX, u64::from(u32::MAX), 50_000) <= u64::MAX);
+    }
+
+    #[test]
+    fn counted_work_keeps_the_day_and_the_day_before() {
+        // Day 125 is periods 1000..=1007.
+        let (d, n, p) = work_add(0, 0, 0, 1_000, 3);
+        assert_eq!((d, n, p), (125, 3, 0));
+        let (d, n, p) = work_add(d, n, p, 1_007, 2); // same day
+        assert_eq!((d, n, p), (125, 5, 0));
+        let (d, n, p) = work_add(d, n, p, 1_008, 4); // next day: today becomes yesterday
+        assert_eq!((d, n, p), (126, 4, 5));
+        assert_eq!((work_in_day(d, n, p, 126), work_in_day(d, n, p, 125), work_in_day(d, n, p, 124), work_in_day(d, n, p, 127)), (4, 5, 0, 0));
+        let (d, n, p) = work_add(d, n, p, 1_024, 1); // two days on: yesterday had none
+        assert_eq!((d, n, p), (128, 1, 0));
+        // A clock oddity (an earlier period) never rewinds the tally; the count never wraps.
+        assert_eq!(work_add(d, n, p, 1_000, 1), (128, 2, 0));
+        assert_eq!(work_add(1, u32::MAX, 0, 8, 5).1, u32::MAX);
+    }
+
+    #[test]
+    fn a_work_record_is_read_only_if_it_is_that_keepers() {
+        let keeper = Pubkey::new_unique();
+        let mut data = WORK_DISCRIMINATOR.to_vec();
+        data.extend_from_slice(&keeper.to_bytes());
+        data.extend_from_slice(&126i64.to_le_bytes());
+        data.extend_from_slice(&4u32.to_le_bytes());
+        data.extend_from_slice(&5u32.to_le_bytes());
+        data.push(255);
+        assert_eq!(data.len(), WORK_LEN);
+        assert_eq!(read_work(&data, &keeper, 126), 4);
+        assert_eq!(read_work(&data, &keeper, 125), 5);
+        assert_eq!(read_work(&data, &keeper, 124), 0);
+        assert_eq!(read_work(&data, &Pubkey::new_unique(), 126), 0, "another keeper's record");
+        assert_eq!(read_work(&data[..WORK_LEN - 1], &keeper, 126), 0, "too short");
+        data[0] ^= 1;
+        assert_eq!(read_work(&data, &keeper, 126), 0, "some other kind of record");
+        assert_eq!(read_work(&[], &keeper, 126), 0);
     }
 
     #[test]

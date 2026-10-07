@@ -213,6 +213,17 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     const weights = await Promise.all([A, B, C].map(async (k) => (await treasury.account.payoutEntry.fetch(entryOf(payoutDay(0, day), k), "processed")).weight));
     assert.deepEqual(weights, [8, 5, 8]);
     assert.equal((await treasury.account.payoutDay.fetch(payoutDay(0, day), "processed")).totalWeight, 21);
+    // Counted work (17A-17D): these keepers only sent heartbeats (none has a work record
+    // in tao-mining), so each one's counted transactions are its periods' heartbeats; the
+    // day was opened with the refund at its launch value.
+    const works = await Promise.all([A, B, C].map(async (k) => (await treasury.account.payoutEntry.fetch(entryOf(payoutDay(0, day), k), "processed")).work));
+    assert.deepEqual(works, [8, 5, 8]);
+    const rolled = await treasury.account.payoutDay.fetch(payoutDay(0, day), "processed");
+    assert.equal(rolled.workTotal.toString(), "21");
+    assert.equal(rolled.refundLamports.toString(), "5000");
+    assert.equal((await treasury.account.treasury.fetch(treasuryState, "processed")).keeperRefundLamports.toString(), "5000");
+    // An indexer's day has no refunds.
+    assert.equal((await treasury.account.payoutDay.fetch(payoutDay(1, day), "processed")).refundLamports.toString(), "0");
 
     // Payouts only after the roll call closes.
     await expectAnchorError(() => pay(0, day, A), "RollCallNotOver");
@@ -222,7 +233,13 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await waitForTime((Number(day) + 1) * DAY_PERIODS * PERIOD + ROLL_CALL);
     await expectAnchorError(() => rollCall(0, day, D), "NotRollCall");
 
-    const shareOf = (w: number) => want.map((v) => (v * BigInt(w)) / BigInt(21));
+    // SOL: the fees come back first - 5,000 lamports a counted transaction, never more
+    // than half of the day's SOL - and the rest is shared by periods present. USDC and
+    // TAO: by periods present, as before.
+    const owed = BigInt(21 * 5000), half = want[0] / BigInt(2);
+    const refunds = owed < half ? owed : half;
+    const shareOf = (w: number) => want.map((v, i) => i === 0 ? (refunds * BigInt(w)) / BigInt(21) + ((v - refunds) * BigInt(w)) / BigInt(21) : (v * BigInt(w)) / BigInt(21));
+    console.log(`      keepers' SOL set aside ${Number(want[0]) / 1e9}; fee refunds ${Number(refunds) / 1e9} of ${Number(owed) / 1e9} owed`);
     // Pay goes only to the cold key (JJJJJ): not to the signing key, not to anyone else.
     await expectAnchorError(() => pay(0, day, A, A), "WrongPayee");
     await expectAnchorError(() => pay(0, day, A, B), "WrongPayee");

@@ -12,3 +12,7 @@ export const shared: {
    *  signing key, in one transaction (so all four marks fall in one period). */
   markReached?: (indexer: PublicKey) => Promise<void>;
 } = {};
+
+/** For the steps anyone may run (decision 17A): nobody asks for the transaction to be
+ *  counted as a keeper's work. */
+export const NO_WORKER = { worker: null, work: null };

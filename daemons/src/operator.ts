@@ -365,6 +365,10 @@ export interface Standing {
   reachedBefore: boolean;
   marksNow: number;
   strikes: number;
+  /** A keeper (17A): the transactions of protocol work counted for it in the payout day
+   *  under way and in the one before (heartbeats, one a period, come on top at the
+   *  payout); null if it has no work record on the chain yet. */
+  counted: { today: number; before: number } | null;
 }
 
 export async function standing(c: Chain, role: OperatorRole, signing: PublicKey): Promise<Standing> {
@@ -402,6 +406,12 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
         marksNow: n(op.marksPeriod) === nowPeriod ? (op.marks as any[]).length : 0, strikes: n(op.strikeCount),
       };
     })() : { reachedNow: false, reachedBefore: false, marksNow: 0, strikes: 0 }),
+    counted: role === "keeper" ? await (async () => {
+      const rec: any = await c.p.mining.account.keeperWork.fetchNullable(c.a.keeperWork(signing));
+      if (!rec) return null;
+      const day = Math.floor(Math.floor(now / period) / 8), at = (d: number) => (d === n(rec.day) ? n(rec.now) : d === n(rec.day) - 1 ? n(rec.prev) : 0);
+      return { today: at(day), before: at(day - 1) };
+    })() : null,
   };
 }
 
@@ -456,10 +466,26 @@ export async function owedBack(c: Chain, signing: PublicKey): Promise<{ records:
   return { records: keys.length, lamports };
 }
 
+/** Closes a keeper's work record (17A) if one is still open, returning its deposit to the
+ *  signing key. Its daemon does this itself once the keeper has left; this is for a key
+ *  whose daemon was stopped first. Does nothing while the keeper is still active. */
+export async function closeWorkRecord(c: Chain, signing: Keypair): Promise<boolean> {
+  const work = c.a.keeperWork(signing.publicKey);
+  if (!(await c.conn.getAccountInfo(work, "confirmed"))) return false;
+  try {
+    await c.p.mining.methods.closeKeeperWork().accounts({ keeper: signing.publicKey, keeperOperator: c.a.keeperOperator(signing.publicKey), work }).signers([signing]).rpc();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Sends everything `from` holds to `to`, less the one transaction's fee. Returns what was
- *  sent (0 if there was nothing worth sending). */
+ *  sent (0 if there was nothing worth sending). A keeper's work record, if still open, is
+ *  closed first, so its deposit goes along. */
 export async function sweep(from: Keypair, to: PublicKey): Promise<number> {
   const c = chain(from);
+  await closeWorkRecord(c, from);
   const held = await c.conn.getBalance(from.publicKey, "confirmed");
   const lamports = held - 5000;
   if (lamports <= 0) return 0;

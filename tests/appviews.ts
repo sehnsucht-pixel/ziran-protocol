@@ -7,8 +7,29 @@ import { assert } from "chai";
 import * as crypto from "crypto";
 import { chaptersView, governanceRules, maturationAt, outcomeNibble, paceOf, participationScore, rewardOf, slotsLeft, voteWeight } from "../daemons/src/appviews";
 import { backingOf } from "../daemons/src/dashboard";
+import * as fs from "fs";
+import * as path from "path";
+import { Keypair } from "@solana/web3.js";
+import { OPS_SHARE_PCT, connect, opsSplit } from "../daemons/src/chain";
 
 describe("app views: the programs' arithmetic, repeated by the results server", () => {
+  it("the split of the operations share is read from the exchange program itself: treasury 50, keepers 40, indexers 10 (16A)", () => {
+    const { programs: p } = connect(Keypair.generate());
+    const split = opsSplit(p.amm);
+    assert.deepEqual(split, { treasuryPct: 50, keeperPct: 40, indexerPct: 10 });
+    // ...and those are the figures in the program's source, with the 40% of the protocol's
+    // own fees that pays for operations at all.
+    const src = fs.readFileSync(path.join(__dirname, "..", "programs", "tao-amm", "src", "math.rs"), "utf8");
+    const num = (name: string) => Number(src.match(new RegExp(`pub const ${name}: u\\d+ = (\\d+);`))![1]);
+    assert.equal(num("OPS_KEEPER_PCT"), split.keeperPct);
+    assert.equal(num("OPS_INDEXER_PCT"), split.indexerPct);
+    assert.equal((100 * num("OPS_SHARE_NUM")) / num("OPS_SHARE_DEN"), OPS_SHARE_PCT);
+    // Of all the fees the protocol's own liquidity earns: keepers 16%, indexers 4%.
+    assert.deepEqual([(OPS_SHARE_PCT * split.keeperPct) / 100, (OPS_SHARE_PCT * split.indexerPct) / 100], [16, 4]);
+    // A program built without the figures is refused, not guessed at.
+    assert.throws(() => opsSplit({ idl: { constants: [] } }), /no OPS_KEEPER_PCT/);
+  });
+
   it("participation score is attempts^0.7 in Q32, as tao-mining computes it", () => {
     assert.equal(participationScore(0), BigInt(0));
     assert.equal(participationScore(1), BigInt(1) << BigInt(32)); // exactly 1.0

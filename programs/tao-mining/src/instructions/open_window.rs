@@ -38,6 +38,10 @@ pub struct OpenWindow<'info> {
         seeds::program = tao_keeper::ID,
     )]
     pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
+    /// CHECK: this keeper's work record (decision 17A; keeper_work.rs) - pinned to its
+    /// address. It may not exist: then this transaction just isn't counted.
+    #[account(mut, seeds = [tao_treasury::payouts::WORK_SEED, keeper.key().as_ref()], bump)]
+    pub work: UncheckedAccount<'info>,
 
     /// tao-keeper's registry: how many keepers are active (the 3-keeper floor, 13G).
     #[account(

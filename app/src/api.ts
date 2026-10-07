@@ -118,6 +118,9 @@ export interface State {
     totalCharacters: number;
     blessedWallets: number;
     rotationSize: number;
+    /** Percent of the protocol's own fees that pays for operations, and how that is split. */
+    opsSharePct: number;
+    opsSplit: { treasuryPct: number; keeperPct: number; indexerPct: number };
     blessingSol: string;
     accelerationSol: string;
   };
@@ -157,6 +160,8 @@ export interface State {
     indexerStakeRateBps: number;
     keeperUptimeBps: number;
     indexerUptimeBps: number;
+    /** Lamports refunded to a keeper per counted transaction (decision 17C). */
+    keeperRefundLamports: number;
   };
   feeBps: number;
   solUsd: number | null;

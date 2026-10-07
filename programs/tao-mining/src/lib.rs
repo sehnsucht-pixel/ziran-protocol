@@ -44,6 +44,17 @@ pub mod tao_mining {
         instructions::bless_wallet_handler(ctx)
     }
 
+    /// A registered keeper opens its work record, once (decision 17A): from then on its
+    /// transactions of protocol work are counted, for the daily fee refund.
+    pub fn open_keeper_work(ctx: Context<OpenKeeperWork>) -> Result<()> {
+        instructions::open_keeper_work_handler(ctx)
+    }
+
+    /// A keeper that has left closes its work record; the deposit returns to its key.
+    pub fn close_keeper_work(ctx: Context<CloseKeeperWork>) -> Result<()> {
+        instructions::close_keeper_work_handler(ctx)
+    }
+
     /// Pre-Genesis -> Genesis: starts the 24h countdown. Keeper-triggered.
     pub fn start_genesis(ctx: Context<StartGenesis>) -> Result<()> {
         instructions::start_genesis_handler(ctx)
@@ -56,33 +67,48 @@ pub mod tao_mining {
 
     /// Keeper-triggered; see ARCHITECTURE.md §1.8.
     pub fn open_window(ctx: Context<OpenWindow>) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
         instructions::open_window_handler(ctx)
     }
 
     /// Permissionless: draws a window's keeper rotation (7 at launch, governable 3-11)
     /// from a future slot hash; the previous window's keepers hand over to it.
     pub fn draw_rotation(ctx: Context<DrawRotation>) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
         instructions::draw_rotation_handler(ctx)
     }
 
     /// Keeper-triggered once the window's 3 hours are up; reveals its character.
     pub fn close_window(ctx: Context<CloseWindow>) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
         instructions::close_window_handler(ctx)
     }
 
     /// Keeper-triggered after the fact grace period: locks the window's reward split
     /// and mints the treasury's share (ARCHITECTURE.md §1.6).
     pub fn finalize_window(ctx: Context<FinalizeWindow>) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
         instructions::finalize_window_handler(ctx)
     }
 
     /// Permissionless: draws a finalized window's lottery from a future slot hash.
     pub fn draw_lottery(ctx: Context<DrawLottery>) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
         instructions::draw_lottery_handler(ctx)
     }
 
     /// Permissionless (keepers crank it): pays one wallet its reward for one window.
     pub fn distribute_reward(ctx: Context<DistributeReward>) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
         instructions::distribute_reward_handler(ctx)
     }
 
@@ -118,11 +144,13 @@ pub mod tao_mining {
         landing_slot: u64,
         report_hash: [u8; 32],
     ) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
         instructions::accuse_indexer_handler(ctx, wallet, tx_signature, landing_slot, report_hash)
     }
 
     /// Another keeper judging an accusation agrees; at 2/3 the indexer takes a strike.
     pub fn vote_accusation(ctx: Context<VoteAccusation>) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
         instructions::vote_accusation_handler(ctx)
     }
 
@@ -134,6 +162,10 @@ pub mod tao_mining {
     /// Permissionless: once a window is settled, closes its facts - many in one
     /// transaction - and refunds each one's rent to whoever paid it.
     pub fn close_facts<'info>(ctx: Context<'_, '_, 'info, 'info, CloseFacts<'info>>, window_index: u64) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
         instructions::close_facts_handler(ctx, window_index)
     }
 
@@ -145,6 +177,7 @@ pub mod tao_mining {
         window_index: u64,
         reports: Vec<FactReport>,
     ) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
         instructions::submit_facts_handler(ctx, window_index, reports)
     }
 
@@ -183,12 +216,20 @@ pub mod tao_mining {
     }
 
     pub fn capture_outcome_roll(ctx: Context<CaptureOutcomeRoll>) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
         instructions::capture_outcome_roll_handler(ctx)
     }
 
     /// Permissionless: computes confirmed facts' outcomes on-chain from their
     /// signatures and the window's roll, many in one transaction. See ARCHITECTURE.md §1.3.
     pub fn resolve_outcomes<'info>(ctx: Context<'_, '_, 'info, 'info, ResolveOutcomes<'info>>, window_index: u64) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
         instructions::resolve_outcomes_handler(ctx, window_index)
     }
 }

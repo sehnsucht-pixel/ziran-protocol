@@ -73,6 +73,31 @@ async function main() {
   const a = pdas(p);
   const keepers = keeperNames().map((n) => keyFile(keysDir(), n));
 
+  // --- counted work (17A): each keeper's place on a payout day's roll, looked at while
+  // it exists (from the roll call until it is paid), beside its own work record.
+  const rollSeen: { keeper: string; day: number; weight: number; work: number; tallied: number | null; refund: number }[] = [];
+  const rollKeys = new Set<string>();
+  const watchRolls = setInterval(async () => {
+    try {
+      const days = (await p.treasury.account.payoutDay.all()).filter((d: any) => d.account.role === 0);
+      for (const d of days) {
+        for (const k of keepers) {
+          const id = `${d.account.day}:${k.publicKey.toBase58()}`;
+          if (rollKeys.has(id)) continue;
+          const [entry] = PublicKey.findProgramAddressSync([Buffer.from("payout_entry"), d.publicKey.toBuffer(), k.publicKey.toBuffer()], p.treasury.programId);
+          const e: any = await p.treasury.account.payoutEntry.fetchNullable(entry);
+          if (!e) continue;
+          const rec: any = await p.mining.account.keeperWork.fetchNullable(a.keeperWork(k.publicKey));
+          const day = d.account.day.toNumber();
+          // A finished day's count is final: it is the record's own day, or the day before it.
+          const tallied = !rec ? null : rec.day.toNumber() === day ? rec.now : rec.day.toNumber() === day + 1 ? rec.prev : 0;
+          rollKeys.add(id);
+          rollSeen.push({ keeper: k.publicKey.toBase58().slice(0, 8), day, weight: e.weight, work: e.work, tallied, refund: d.account.refundLamports.toNumber() });
+        }
+      }
+    } catch { /* looked at again in a moment */ }
+  }, 1500);
+
   // --- the lying indexer, listed FIRST so its versions arrive before the truth ---
   const lies = new Map<number, { wallet: string; signature: string; slot: number; kind: string; sig?: string }[]>();
   // It SIGNS what it says, as a real indexer must to be read at all (15A) - so its lies
@@ -356,6 +381,21 @@ async function main() {
     // --- checks -------------------------------------------------------------------
     log("checking");
     const failures: string[] = [];
+    // Counted work (17A): every keeper opened its work record; on the payout days seen,
+    // a keeper's counted transactions are what tao-mining tallied for it plus one for
+    // each period's heartbeat - and the keepers that did the protocol's work were counted.
+    clearInterval(watchRolls);
+    for (const k of keepers) {
+      if (!(await p.mining.account.keeperWork.fetchNullable(a.keeperWork(k.publicKey)))) failures.push(`keeper ${k.publicKey.toBase58().slice(0, 8)} never opened its work record`);
+    }
+    const judged = rollSeen.filter((r) => r.tallied !== null);
+    log(`counted work: ${rollSeen.length} places on keepers' payout rolls seen, ${judged.length} beside a final tally; most counted in a day ${Math.max(0, ...rollSeen.map((r) => r.work))}`);
+    if (judged.length === 0) failures.push("no keeper's place on a payout roll was seen beside its final work tally");
+    for (const r of judged) {
+      if (r.work !== r.tallied! + r.weight) failures.push(`keeper ${r.keeper} day ${r.day}: ${r.work} transactions counted for its refund, but it tallied ${r.tallied} + ${r.weight} heartbeats`);
+    }
+    if (rollSeen.some((r) => r.refund !== 5000)) failures.push("a keepers' payout day was opened with a refund other than 5,000 lamports a transaction");
+    if (!rollSeen.some((r) => r.work > r.weight)) failures.push("no keeper's protocol work was ever counted beyond its heartbeats");
     if (cs.settlementsPaired < WINDOWS) failures.push(`only ${cs.settlementsPaired} settlements paired into TAO/SOL`);
     if (cs.conversionsDone < 1) failures.push("no SOL -> USDC conversion happened");
     if (!cs.usdcPoolOpen) failures.push("the TAO/USDC pool never opened");
@@ -492,6 +532,9 @@ async function main() {
         if (BigInt(st.supply.supply) !== chainSupply) failures.push(`results view: supply ${st.supply.supply}, chain ${chainSupply}`);
         if (BigInt(st.supply.minted) !== BigInt(cfgNow.taoMinted.toString())) failures.push("results view: TAO minted differs from the chain");
         if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
+        // 16A, 17C: the split and the refund the pages show are the programs' own.
+        if (JSON.stringify(st.protocol.opsSplit) !== JSON.stringify({ treasuryPct: 50, keeperPct: 40, indexerPct: 10 }) || st.protocol.opsSharePct !== 40) failures.push(`results view: the operations split reads ${JSON.stringify(st.protocol.opsSplit)} of ${st.protocol.opsSharePct}%`);
+        if (st.treasury?.keeperRefundLamports !== 5000) failures.push(`results view: the keepers' fee refund reads ${st.treasury?.keeperRefundLamports}`);
         if (st.keepers.length !== 7 || st.keepers.some((k: any, i: number) => k.name !== `keeper-${i + 1}` || !k.watcher?.ok))
           failures.push(`results view: keepers ${JSON.stringify(st.keepers.map((k: any) => [k.name, k.watcher?.ok]))}`);
         // Two indexers: the chain's own, by name, answering where its record says, reached

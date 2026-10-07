@@ -135,8 +135,11 @@ async function status() {
     if (s.owner !== r.owner) say(`  NOTE             the chain names ${s.owner} as its withdrawal address, not the owner recorded here`);
     say(`  on the chain     ${s.status}, stake ${sol(s.stake)} (required today: ${sol(s.required)})`);
     say(`  heartbeat        ${s.heartbeat ? `last one ${span(s.heartbeatAgoSecs!)} ago` : "none yet"}`);
-    if (r.role === "keeper") say(`  duty             ${s.onDuty ? `on duty for window ${s.window}` : `not on duty for window ${s.window}`}; ${s.landed}${s.landed >= 1000 ? "+" : ""} transactions landed`);
-    else {
+    if (r.role === "keeper") {
+      say(`  duty             ${s.onDuty ? `on duty for window ${s.window}` : `not on duty for window ${s.window}`}; ${s.landed}${s.landed >= 1000 ? "+" : ""} transactions landed`);
+      // 17A: what the daily fee refund is worked out from.
+      say(`  fee refund       ${s.counted ? `${s.counted.today} transactions of protocol work counted so far today, ${s.counted.before} the day before (plus one for each period's heartbeat)` : "no work record on the chain yet - its daemon opens one when it starts; until then nothing is counted"}`);
+    } else {
       say(`  its daemon       ${r.port && (await indexerHealth(r.port)) ? `answers on port ${r.port}` : "doesn't answer"}`);
       // 13C: is it being read? Keepers find it by the address in its own record on the chain.
       if (s.status === "active") {

@@ -4189,6 +4189,67 @@
           }
         },
         {
+          "name": "work",
+          "docs": [
+            "address, so nobody can swap in another; it may not exist (then nothing was",
+            "tallied), and for an indexer it is not read."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator_authority"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -5257,6 +5318,18 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "work_total",
+            "docs": [
+              "Keepers only (decision 17A): counted transactions of everyone on the day's roll,",
+              "and the refund per transaction as it stood when the day was opened."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "refund_lamports",
+            "type": "u64"
           }
         ]
       }
@@ -5291,6 +5364,14 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "work",
+            "docs": [
+              "Keepers only: its counted transactions in the day (tao-mining's tally plus one",
+              "for each period's heartbeat)."
+            ],
+            "type": "u32"
           }
         ]
       }
@@ -5764,6 +5845,14 @@
           },
           {
             "name": "tao_burned_chapters",
+            "type": "u64"
+          },
+          {
+            "name": "keeper_refund_lamports",
+            "docs": [
+              "Governed (decision 17C): lamports refunded to a keeper per counted transaction",
+              "of protocol work, out of the keepers' daily SOL (at most half of it - 17D)."
+            ],
             "type": "u64"
           }
         ]

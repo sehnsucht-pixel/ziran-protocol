@@ -188,7 +188,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     return { out: (rOut * net) / (rIn + net), fee };
   }
   const split = (x: bigint) => {
-    const i = (x * BigInt(40)) / BigInt(100), k = (x * BigInt(10)) / BigInt(100);
+    const i = (x * BigInt(10)) / BigInt(100), k = (x * BigInt(40)) / BigInt(100); // decision 16A: keepers 40%, indexers 10%
     return { treasury: x - i - k, indexers: i, keepers: k };
   };
 
@@ -291,7 +291,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     await expectAnchorError(() => removeLiquidity(solPool, lper, BigInt(1), acct("protocol_lp", solPool), acc.lpTao, acc.lpSol), "ConstraintTokenOwner");
   });
 
-  it("collect_protocol_fees: cashes in only protocol LP and routes it 50/40/10 to the treasury, indexers and keepers", async () => {
+  it("collect_protocol_fees: cashes in only protocol LP and routes it 50/40/10 to the treasury, keepers and indexers", async () => {
     const p = await fetchPool(solPool);
     const pl0 = await balance(acct("protocol_lp", solPool));
     const L = big(p.lpSupply), rq = big(p.quoteReserve), rt = big(p.taoReserve);
@@ -308,7 +308,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     const p1 = await fetchPool(solPool);
     assert.equal(pl0 - (await balance(acct("protocol_lp", solPool))), burn);
     assert.equal(big(p1.lpSupply), L - burn);
-    // Decision WW: both tokens split 50/40/10; the treasury's TAO goes to the waiting room.
+    // Decisions WW and 16A: both tokens split treasury 50 / keepers 40 / indexers 10; the treasury's TAO goes to the waiting room.
     const q = split(qOut), tt = split(tOut);
     const got = async (k: string) => (await balance((dest as any)[k])) - before[k];
     assert.equal(await got("treasuryQuoteReserve"), q.treasury);

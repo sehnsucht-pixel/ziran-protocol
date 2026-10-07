@@ -130,6 +130,8 @@ export function pdas(p: Programs) {
     mintAuthority: m(s("mint_authority")),
     treasuryTao: m(s("treasury_tao")),
     treasuryNotifier: m(s("treasury_notifier")),
+    /** A keeper's work record (decision 17A). */
+    keeperWork: (k: PublicKey) => m(s("work"), k.toBuffer()),
     window: (i: number | bigint) => m(s("window"), u64Le(i)),
     blessing: (w: PublicKey) => m(s("blessing"), w.toBuffer()),
     participation: (i: number | bigint, w: PublicKey) => m(s("participation"), u64Le(i), w.toBuffer()),
@@ -269,3 +271,21 @@ export async function indexerAddresses(programs: any): Promise<IndexerAddress[]>
     .map((x) => ({ signing: (x.account.authority as PublicKey).toBase58(), url: (x.account.endpoint as string).replace(/\/+$/, "") }))
     .sort((x, y) => x.signing.localeCompare(y.signing));
 }
+
+/** How the operations share of the protocol's fees is split, read from the figures the
+ *  exchange program was built with (its interface file carries them): percent of the
+ *  operations share to keepers and to indexers; the treasury keeps the rest. */
+export function opsSplit(amm: { idl: any }): { treasuryPct: number; keeperPct: number; indexerPct: number } {
+  const of = (name: string) => {
+    // (The client library may hand the name back re-spelled: OPS_KEEPER_PCT or opsKeeperPct.)
+    const plain = (x: string) => x.replace(/_/g, "").toLowerCase();
+    const c = (amm.idl.constants ?? []).find((x: any) => plain(String(x.name)) === plain(name));
+    if (!c) throw new Error(`the exchange program's interface has no ${name}`);
+    return Number(c.value);
+  };
+  const keeperPct = of("OPS_KEEPER_PCT"), indexerPct = of("OPS_INDEXER_PCT");
+  return { treasuryPct: 100 - keeperPct - indexerPct, keeperPct, indexerPct };
+}
+/** Of the fees the protocol's own liquidity earns, the percent that pays for operations
+ *  (tao-amm's OPS_SHARE_NUM / OPS_SHARE_DEN). */
+export const OPS_SHARE_PCT = 40;

@@ -722,7 +722,7 @@ mod id_tests {
     fn setting_codes_and_bounds_match_the_owning_programs() {
         use super::rules::*;
         // tao-treasury re-checks the operator settings with the same codes and bounds.
-        for p in [PARAM_KEEPER_STAKE_RATE_BPS, PARAM_INDEXER_STAKE_RATE_BPS, PARAM_KEEPER_UPTIME_BPS, PARAM_INDEXER_UPTIME_BPS] {
+        for p in [PARAM_KEEPER_STAKE_RATE_BPS, PARAM_INDEXER_STAKE_RATE_BPS, PARAM_KEEPER_UPTIME_BPS, PARAM_INDEXER_UPTIME_BPS, PARAM_KEEPER_REFUND_LAMPORTS] {
             assert_eq!(bounds(p), tao_treasury::stake::governed_bounds(p), "param {p}");
         }
         assert_eq!(tao_treasury::stake::PARAM_KEEPER_STAKE_RATE_BPS, PARAM_KEEPER_STAKE_RATE_BPS);

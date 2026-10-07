@@ -37,6 +37,13 @@ pub struct ResolveOutcomes<'info> {
     )]
     pub window: Box<Account<'info, MiningWindow>>,
     // remaining_accounts: [fact, participation] per fact, both writable.
+
+    /// Counted work (decision 17A), both or neither: a keeper that signs as `worker`
+    /// and passes its own work record has this transaction counted toward its fee
+    /// refund. Anyone else leaves both out and the step runs just the same.
+    pub worker: Option<Signer<'info>>,
+    #[account(mut)]
+    pub work: Option<Account<'info, crate::instructions::keeper_work::KeeperWork>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]

@@ -8,8 +8,9 @@ import { ComputeBudgetProgram, PublicKey, Transaction, TransactionInstruction } 
 export const TX_LIMIT = 1232;
 
 /** The most facts tried per transaction, by what the batch does. Measured against the size
- *  limit (tests/daemons-batch.ts): 4 first reports or 7 agreeing votes fit, 15 outcomes, and
- *  28 closings refunding the float (15 when every refund goes to a different keeper). Votes
+ *  limit (tests/daemons-batch.ts): 4 first reports or 7 agreeing votes fit, 14 outcomes, and
+ *  27 closings refunding the float (14 when every refund goes to a different keeper) - each
+ *  with the keeper's work record riding along (decision 17A). Votes
  *  are left to the size limit; outcomes and closings stop short of it, to stay well inside
  *  a transaction's computing allowance. */
 export const MOST = { votes: 8, outcomes: 12, closings: 20 } as const;

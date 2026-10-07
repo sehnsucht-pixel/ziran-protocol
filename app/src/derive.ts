@@ -86,4 +86,5 @@ export const GOV_PARAMS: Record<string, { name: string; fmt: (v: string) => stri
   "7": { name: "Code upgrade", fmt: (v) => `program ${v}` },
   "8": { name: "Emergency code fix", fmt: (v) => `program ${v}` },
   "9": { name: "Freeze the code", fmt: () => "for good" },
+  "10": { name: "Keeper fee refund", fmt: (v) => `${Number(v).toLocaleString("en-US")} lamports a transaction`, key: "keeperRefundLamports" },
 };
