@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Starts a FRESH practice chain and puts the daemons on it (step 5e):
-#   1. stops every TAO service and wipes the old chain and all daemon data
+# Starts a FRESH practice chain with nobody running it (decisions 13N, 13P):
+#   1. stops every TAO service and wipes the old chain and its data
 #   2. starts the practice chain (tao-localnet) and sets it up: all six programs
-#      initialized, 7 keepers and 1 indexer registered, Genesis started
-#   3. locks each daemon's signing key into an encrypted credential tied to this
-#      machine's TPM (PPPPPP), checks it decrypts, then deletes the readable key file
-#   4. starts the keeper and indexer services
+#      initialized - and that is all. No keeper, no indexer, Genesis not started.
+#   3. starts the site (the results view)
+# The operators are people's own, joined from the site's Keepers page with the operator
+# download - on this machine or any other. Once 3 keepers are active and an indexer
+# answers them, the keepers start Genesis themselves (19B).
 #
 #   sudo /opt/tao/tao-protocol/deploy/setup-chain.sh          # asks before wiping
 #   sudo /opt/tao/tao-protocol/deploy/setup-chain.sh --yes    # doesn't ask
 #
-# Practice chain only: the setup also creates the operators' cold keys here, in
-# /var/lib/tao/cold. They're worthless test keys; on devnet and mainnet cold keys
-# are made on the laptop and never come to this machine (QQQQQQ).
+# Operators already installed with the download (tao-operator-* services, here or on
+# another machine) are left as they are: their keys stay theirs. On the new chain they
+# hold nothing and are registered nowhere, so each waits for its owner's SOL again and
+# registers itself; its records of the old chain are set aside by itself.
 set -euo pipefail
 BASE=/opt/tao; TOOLS=$BASE/tools; CODE=$BASE/tao-protocol; DATA=/var/lib/tao; STORE=/etc/credstore.encrypted
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
@@ -26,53 +28,39 @@ if [ "${1:-}" != "--yes" ]; then
   [ "${answer,,}" = "yes" ] || { echo "nothing changed"; exit 0; }
 fi
 
-say "1/4 stopping services, wiping the old chain"
+say "1/3 stopping services, wiping the old chain"
 systemctl stop tao.target 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' tao-localnet 2>/dev/null || true
 for u in $(systemctl list-unit-files --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' | awk '$2=="enabled"{print $1}'); do systemctl disable -q "$u"; done
-# (a simulation belongs to its chain: a fresh chain stops it - sim-start.sh starts a new one)
+# (a simulation belongs to its chain: a fresh chain stops it - sim-start.sh starts a new one;
+#  the chain's own keepers and indexer of earlier setups are gone for good - 13P)
 for u in $(ls /etc/systemd/system/tao.target.wants/ 2>/dev/null | grep -E '^tao-(keeper|indexer|sim)@'); do systemctl disable -q "$u"; done
-rm -rf "${DATA:?}"/* $STORE/tao-*.cred
+rm -rf "${DATA:?}"/* $STORE/tao-keeper-*.cred $STORE/tao-indexer-*.cred
 echo "wiped"
 
-say "2/4 starting the practice chain and setting it up"
+say "2/3 starting the practice chain and setting it up (no operators, Genesis not started)"
 systemctl enable -q --now tao-localnet
 for i in $(seq 1 120); do as_tao "solana slot -u http://127.0.0.1:8899 >/dev/null 2>&1" && break; sleep 1; done
 as_tao "solana slot -u http://127.0.0.1:8899 >/dev/null" || { echo "the practice chain didn't start - see: journalctl -u tao-localnet -n 50"; exit 1; }
-as_tao "node -r ts-node/register/transpile-only daemons/scripts/localnet-setup.ts"
+as_tao "TAO_OPERATORS=none node -r ts-node/register/transpile-only daemons/scripts/localnet-setup.ts"
 
-say "3/4 locking the signing keys to this machine"
-if systemd-creds has-tpm2 >/dev/null 2>&1; then
-  WITH=(--with-key=tpm2 --tpm2-pcrs=)
-  echo "TPM found: each key only opens on this machine's own TPM chip"
-else
-  WITH=(--with-key=host)
-  echo "WARNING: no TPM - keys are encrypted with a key stored on this disk (stops casual copying only)"
-fi
-names=()
-for f in "$DATA"/keys/*.json; do
-  n=$(basename "$f" .json); names+=("$n")
-  systemd-creds encrypt -q "${WITH[@]}" --name="$n" "$f" "$STORE/tao-$n.cred"
-  chmod 600 "$STORE/tao-$n.cred"
-  systemd-creds decrypt -q --name="$n" "$STORE/tao-$n.cred" - | cmp -s - "$f" || { echo "the encrypted key for $n doesn't decrypt correctly - stopping"; exit 1; }
-  shred -u "$f"
-  echo "$n: locked (readable key file deleted)"
-done
-
-say "4/4 starting the daemons"
-for n in "${names[@]}"; do
-  case "$n" in
-    keeper-*) systemctl enable -q --now "tao-keeper@$n" ;;
-    indexer-*) systemctl enable -q --now "tao-indexer@$n" ;;
-  esac
-done
+say "3/3 starting the site"
 systemctl enable -q tao-dashboard.service 2>/dev/null || true
 systemctl start tao.target
 sleep 5
-systemctl list-units --plain --no-legend 'tao-*' | awk '{printf "  %-28s %s\n", $1, $4}'
+systemctl list-units --plain --no-legend 'tao-*' | awk '{printf "  %-34s %s\n", $1, $4}'
+ops=$(systemctl list-units --all --plain --no-legend 'tao-operator-*' 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
+[ -z "$ops" ] || { systemctl restart $ops 2>/dev/null || true; echo; echo "Operators installed on this machine from the download were restarted: $ops"; echo "On this new chain each one waits for its owner's SOL and registers itself again (sudo tao-operator status)."; }
+ip=$(hostname -I 2>/dev/null | awk '{print $1}')
 cat <<DONE
 
-PRACTICE CHAIN RUNNING. The results view: http://<this machine's address>:8780
-Give it a minute, then check everything with:
-    sudo $CODE/deploy/check-tower.sh
-Watch a keeper live:  journalctl -fu tao-keeper@keeper-1
+PRACTICE CHAIN RUNNING, WITH NOBODY RUNNING THE PROTOCOL YET.
+The site: http://${ip:-<this machine's address>}:8780
+
+Genesis starts by itself once 3 keepers are active and an indexer answers them:
+  1. open the site, create or restore your practice wallet, press the faucet
+  2. Keepers page -> Become a keeper (three times) and Become an indexer:
+     it gives the one command to run on the machine each operator will live on
+  3. watch a keeper say what it is waiting for, then "GENESIS STARTED":
+       sudo tao-operator logs keeper-1
+Check the machine any time with:  sudo $CODE/deploy/check-tower.sh
 DONE

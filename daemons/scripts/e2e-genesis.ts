@@ -1,0 +1,273 @@
+// End-to-end check of a chain that starts with nobody running it (decisions 13N, 13P,
+// 19B), on test timing.
+//
+// The setup initializes the six programs and stops there: no keeper, no indexer, Genesis
+// not started. The site and a simulation of users run from the start, as on the tower.
+// Then ONE OWNER'S WALLET joins operators from the operator download, the way a person
+// does it: the packed command makes each signing key, the wallet presses the faucet and
+// sends each key what the site says it takes, each daemon registers itself.
+//
+// Checked, step by step, against the chain and the daemons' own logs:
+//   - with 2 keepers: Genesis is not started, and they say they are waiting for a third;
+//   - with 3 keepers and no indexer: not started, and they say no indexer has joined;
+//   - with an indexer that is staked and heartbeating but answers at an address where
+//     nothing listens: STILL not started (19B) - the program alone would allow it - and
+//     the keepers say no indexer answers them;
+//   - with the indexer back at its real address: Genesis is started, by exactly one
+//     keeper; the others' attempts, if any, cost them nothing;
+//   - then the protocol runs by itself: window 0 opens after the countdown, the simulated
+//     users are blessed and mine, and three windows settle with attempts confirmed;
+//   - a keeper whose records are noted as another chain's sets them aside when it starts
+//     (a practice chain that was replaced), keeps the old ones, and carries on working.
+// Writes $TAO_HOME/e2e-genesis-report.json. Exit 0 = pass.
+//
+//   daemons/scripts/e2e-genesis.sh
+
+import { ChildProcess, execFileSync, spawn } from "child_process";
+import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { connect, homeDir, loadKeypair, pdas, rpcUrl } from "../src/chain";
+import { OperatorRecord, OperatorRole, chain, standing } from "../src/operator";
+import { launchDashboard, stopAll } from "./launch-keepers";
+import { setup } from "./localnet-setup";
+
+const PORT = 8781;
+const site = `http://127.0.0.1:${PORT}`;
+const ROOT = path.join(__dirname, "..", "..");
+const TIMEOUT_MS = 15 * 60 * 1000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-genesis] ${s}`);
+
+async function main() {
+  execFileSync(path.join(ROOT, "deploy", "package.sh"), { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
+
+  const made = await setup((s) => log(`setup: ${s}`), false);
+  const payerFile = process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json");
+  const { conn, programs: p } = connect(loadKeypair(payerFile));
+  const a = pdas(p);
+  const failures: string[] = [];
+  const started = Date.now();
+  const c = chain();
+  // A step's line says what was found only if nothing was found wrong in it; otherwise it
+  // says what was (the run goes on, to find everything, and fails at the end).
+  let judged = 0;
+  const step = (found: string) => {
+    if (failures.length > judged) log(`NOT AS IT SHOULD BE: ${failures.slice(judged).join("; ")}`);
+    else log(found);
+    judged = failures.length;
+  };
+  const config = async (): Promise<any> => p.mining.account.protocolConfig.fetch(a.config);
+  const phase = async () => Object.keys((await config()).phase)[0];
+
+  // The setup left nobody: no keys, no operators, Genesis not started.
+  const kr0: any = await p.keeper.account.keeperRegistry.fetch(a.keeperRegistry);
+  const ir0: any = await p.indexer.account.indexerRegistry.fetch(a.indexerRegistry);
+  if (made.hot.length || Number(kr0.activeCount) !== 0 || Number(ir0.activeCount) !== 0) failures.push(`the setup left ${kr0.activeCount} keepers and ${ir0.activeCount} indexers`);
+  if ((await phase()) !== "preGenesis") failures.push(`the setup left the protocol in ${await phase()}`);
+  if (fs.existsSync(path.join(homeDir(), "keys")) && fs.readdirSync(path.join(homeDir(), "keys")).length) failures.push("the setup made signing keys");
+
+  const children: ChildProcess[] = [launchDashboard(PORT)];
+  const simLog = fs.openSync(path.join(homeDir(), "sim.log"), "w");
+  const sim: ChildProcess = spawn(
+    process.execPath,
+    ["-r", "ts-node/register/transpile-only", path.join(ROOT, "sim", "src", "sim.ts"), "--scenario", "quick", "--seed", "2033"],
+    { env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, stdio: ["ignore", simLog, simLog] }
+  );
+  const get = async (route: string) => (await fetch(site + route)).json() as Promise<any>;
+  const post = async (route: string, body: any) => {
+    const r = await fetch(site + route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return { status: r.status, text: await r.text() };
+  };
+
+  // The owner: one practice wallet for every operator (14G).
+  const owner = Keypair.generate();
+  let presses = 0;
+  const ownerSends = async (to: PublicKey, lamports: number) => {
+    while ((await conn.getBalance(owner.publicKey, "confirmed")) < lamports + 5000) {
+      const r = await post("/api/practice-sol", { address: owner.publicKey.toBase58() });
+      if (r.status === 200) presses++;
+      else if (r.status !== 429) throw new Error(`the faucet answered ${r.status} ${r.text}`);
+      await sleep(5200);
+    }
+    const info = await get("/api/practice");
+    const tx = new Transaction({ feePayer: owner.publicKey, recentBlockhash: info.blockhash }).add(SystemProgram.transfer({ fromPubkey: owner.publicKey, toPubkey: to, lamports }));
+    tx.sign(owner);
+    const r = await post("/api/send", { tx: tx.serialize().toString("base64") });
+    if (r.status !== 200) throw new Error(`Send SOL was refused: ${r.status} ${r.text}`);
+  };
+
+  // The machine the operators run on: the unpacked download and a data folder of its own.
+  const machine = fs.mkdtempSync(path.join(os.tmpdir(), "tao-first-"));
+  const pkg = path.join(machine, "tao-operator");
+  const home = path.join(machine, "data");
+  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
+  const env = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: rpcUrl(), TAO_SITE: site, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
+  const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
+
+  interface Joined { role: OperatorRole; name: string; signing: PublicKey; child: ChildProcess; logFile: string; start: (extra?: Record<string, string>) => ChildProcess }
+  const joined: Joined[] = [];
+  const text = (j: Joined) => fs.readFileSync(j.logFile, "utf8");
+  /** Makes an operator with the owner's address, starts its daemon, funds it as the site says, waits until it is registered. */
+  const join = async (role: OperatorRole, name: string, extra: Record<string, string> = {}): Promise<Joined> => {
+    packed("make", "--role", role, "--owner", owner.publicKey.toBase58(), "--key-out", path.join(home, "keys", `${name}.json`));
+    const rec = record(name);
+    const signing = new PublicKey(rec.signing);
+    const logFile = path.join(machine, `${name}.log`);
+    const start = (more: Record<string, string> = {}) => {
+      const out = fs.openSync(logFile, "a");
+      return spawn(path.join(pkg, "bin", "node"), [`lib/${role}.js`, "--name", name], { cwd: pkg, env: { ...env, ...(rec.port ? { TAO_INDEXER_PORT: String(rec.port) } : {}), ...more }, stdio: ["ignore", out, out] });
+    };
+    const child = start(extra);
+    const quoted = await get(`/api/operator-plan?role=${role}`);
+    await ownerSends(signing, quoted.total);
+    let st = await standing(c, role, signing);
+    for (let i = 0; i < 30 && !st.registered; i++) { await sleep(1500); st = await standing(c, role, signing); }
+    if (!st.registered || st.status !== "active" || st.owner !== owner.publicKey.toBase58()) failures.push(`${name}: after being funded it stands ${JSON.stringify(st)}`);
+    const j = { role, name, signing, child, logFile, start };
+    joined.push(j);
+    return j;
+  };
+  /** Waits `secs`, then: Genesis must not have been started, and every keeper must have said `says`. */
+  const stillWaiting = async (secs: number, what: string, says: RegExp) => {
+    await sleep(secs * 1000);
+    if ((await phase()) !== "preGenesis") failures.push(`${what}: Genesis was started`);
+    for (const k of joined.filter((j) => j.role === "keeper")) {
+      if (!says.test(text(k))) failures.push(`${what}: ${k.name} doesn't say what it is waiting for (${says})`);
+      if (/did start Genesis|GENESIS STARTED/.test(text(k))) failures.push(`${what}: ${k.name} says it started Genesis`);
+    }
+    const shown = await get("/api/state");
+    if (shown.protocol.phase !== "preGenesis") failures.push(`${what}: the site shows the protocol in ${shown.protocol.phase}`);
+  };
+
+  try {
+    for (let i = 0; i < 60; i++) { try { await get("/api/network"); break; } catch { await sleep(1000); } }
+    const manifest = await get("/api/download");
+    fs.writeFileSync(path.join(machine, manifest.file), Buffer.from(await (await fetch(`${site}/download/${manifest.file}`)).arrayBuffer()));
+    execFileSync("tar", ["xzf", manifest.file], { cwd: machine });
+    fs.mkdirSync(home, { recursive: true });
+    // The site, with nobody running the chain yet: it answers, and shows nobody.
+    const empty = await get("/api/state");
+    if (empty.keepers.length || empty.indexers.length || empty.protocol.phase !== "preGenesis") failures.push(`before anyone joined the site shows ${empty.keepers.length} keepers, ${empty.indexers.length} indexers, ${empty.protocol.phase}`);
+    step("the chain is set up with nobody running it; the site answers and shows no operators");
+
+    // --- two keepers: not enough ------------------------------------------------------
+    await join("keeper", "keeper-1");
+    await join("keeper", "keeper-2");
+    await stillWaiting(15, "with 2 keepers", /Genesis not started yet: 2 of the 3 keepers needed are active/);
+    step("2 keepers joined: Genesis not started, and both say they wait for a third");
+
+    // --- three keepers, no indexer ----------------------------------------------------
+    await join("keeper", "keeper-3");
+    await stillWaiting(15, "with 3 keepers and no indexer", /Genesis not started yet: no indexer has joined and recorded its address yet/);
+    step("3 keepers, no indexer: Genesis not started, and they say no indexer has joined");
+
+    // --- an indexer that is staked and heartbeats, but can't be read (19B) --------------
+    const nowhere = "http://127.0.0.1:9";
+    const ix = await join("indexer", "indexer-1", { TAO_INDEXER_URL: nowhere });
+    const stand = () => standing(c, "indexer", ix.signing);
+    for (let i = 0; i < 60 && (await stand()).endpoint !== nowhere; i++) await sleep(1000);
+    if ((await stand()).endpoint !== nowhere) failures.push("the indexer didn't record the address it was given");
+    await stillWaiting(25, "with an indexer nobody can read", /Genesis not started yet: no indexer answers this keeper with signed reports yet/);
+    const st = await stand();
+    if (!st.heartbeat) failures.push("the unreadable indexer never sent a heartbeat (the check needs it staked AND heartbeating)");
+    const ir: any = await p.indexer.account.indexerRegistry.fetch(a.indexerRegistry);
+    const kr: any = await p.keeper.account.keeperRegistry.fetch(a.keeperRegistry);
+    if (Number(kr.activeCount) !== 3 || Number(ir.activeCount) !== 1) failures.push(`the registries count ${kr.activeCount} keepers and ${ir.activeCount} indexers`);
+    step("3 keepers and a staked, heartbeating indexer that answers nowhere: the program would allow Genesis; no keeper started it, and they say no indexer answers them");
+
+    // --- the indexer where keepers can read it: Genesis starts ---------------------------
+    await stopAll([ix.child]);
+    ix.child = ix.start();
+    let began = 0;
+    for (let i = 0; i < 90 && (await phase()) === "preGenesis"; i++) await sleep(1000);
+    if ((await phase()) !== "genesis") throw new Error(`with 3 keepers and an indexer that answers, Genesis wasn't started within 90 seconds (the protocol is in ${await phase()})`);
+    began = Date.now();
+    await sleep(8000);
+    const keepers = joined.filter((j) => j.role === "keeper");
+    const starters = keepers.filter((k) => /GENESIS STARTED by this keeper/.test(text(k)));
+    if (starters.length !== 1) failures.push(`${starters.length} keepers say they started Genesis (${starters.map((k) => k.name).join(", ") || "none"})`);
+    const failed = keepers.filter((k) => /start Genesis: FAILED/.test(text(k)));
+    if (failed.length) failures.push(`${failed.map((k) => k.name).join(", ")} logged a failed attempt to start Genesis`);
+    const cfg0 = await config();
+    if (cfg0.genesisStartsAt.toNumber() <= 0) failures.push("Genesis has no start time");
+    step(`Genesis started by ${starters.map((k) => k.name).join(", ")}, ${Math.round((began - started) / 1000)} s into the run; nobody else's attempt failed`);
+
+    // --- and the protocol runs by itself ------------------------------------------------
+    const settled = async () => Number((await config()).windowsSettled);
+    while ((await settled()) < 3) {
+      if (Date.now() - started > TIMEOUT_MS) throw new Error(`timed out waiting for three windows to settle (${await settled()} settled)`);
+      for (const j of joined) if (j.child.exitCode !== null) throw new Error(`${j.name} exited`);
+      await sleep(3000);
+    }
+    const cfg = await config();
+    const facts = [0, 1, 2].map(async (i) => Number(((await p.mining.account.miningWindow.fetch(a.window(i))) as any).factsConfirmed));
+    const confirmed = await Promise.all(facts);
+    if (Number(cfg.blessedWalletCount) < 5) failures.push(`only ${cfg.blessedWalletCount} wallets were blessed`);
+    if (confirmed.reduce((x, y) => x + y, 0) < 10) failures.push(`only ${confirmed.join(" + ")} attempts were confirmed in windows 0-2`);
+    if (cfg.paused) failures.push("the protocol is paused");
+    for (const k of keepers) {
+      const s = await standing(c, "keeper", k.signing);
+      if (!s.heartbeat || !s.counted || s.counted.today + s.counted.before === 0) failures.push(`${k.name}: ${JSON.stringify({ heartbeat: s.heartbeat, counted: s.counted })}`);
+    }
+    if (!(await stand()).reachedNow && !(await stand()).reachedBefore) failures.push("the indexer isn't marked reached");
+    const shown = await get("/api/state");
+    if (shown.keepers.length !== 3 || shown.indexers.length !== 1 || shown.protocol.phase !== "genesis") failures.push(`the site shows ${shown.keepers.length} keepers, ${shown.indexers.length} indexers, ${shown.protocol.phase}`);
+    step(`three windows settled with 3 keepers and 1 indexer, all one wallet's: ${cfg.blessedWalletCount} wallets blessed, ${confirmed.join(" + ")} attempts confirmed; the faucet was pressed ${presses} times`);
+
+    // --- a practice chain that was replaced: records noted as another chain's -----------
+    const k3 = keepers[2];
+    await stopAll([k3.child]);
+    const data = path.join(home, "data");
+    const note = path.join(data, "keeper-3.chain");
+    const real = fs.readFileSync(note, "utf8").trim();
+    if (real !== (await conn.getGenesisHash())) failures.push(`keeper-3 noted its records as chain ${real}`);
+    const sizeBefore = fs.statSync(path.join(data, "keeper-3.sqlite")).size;
+    fs.writeFileSync(note, "SomeEarlierPracticeChain1111111111111111111\n");
+    k3.child = k3.start();
+    let aside: string | undefined;
+    for (let i = 0; i < 30 && !aside; i++) { await sleep(1000); aside = fs.readdirSync(data).find((f) => f.startsWith("another-chain-SomeEarl")); }
+    if (!aside) failures.push("keeper-3 didn't set its records aside when they were noted as another chain's");
+    else if (!fs.existsSync(path.join(data, aside, "keeper-3.sqlite")) || fs.statSync(path.join(data, aside, "keeper-3.sqlite")).size < sizeBefore) failures.push("the records set aside aren't the old ones, whole");
+    if (!/THIS IS A DIFFERENT CHAIN/.test(text(k3))) failures.push("keeper-3 doesn't say it found itself on a different chain");
+    if (fs.readFileSync(note, "utf8").trim() !== real) failures.push("keeper-3 didn't note the chain it is on now");
+    // Started again on the same chain: nothing is set aside a second time.
+    await sleep(3000);
+    await stopAll([k3.child]);
+    k3.child = k3.start();
+    const target = (await settled()) + 2;
+    while ((await settled()) < target) {
+      if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out waiting for two more windows after keeper-3 started afresh");
+      await sleep(3000);
+    }
+    if (fs.readdirSync(data).filter((f) => f.startsWith("another-chain-")).length !== 1) failures.push("records were set aside again on the same chain");
+    const s3 = await standing(c, "keeper", k3.signing);
+    if (!s3.heartbeat || s3.heartbeatAgoSecs! > 30) failures.push(`keeper-3 with fresh records: last heartbeat ${s3.heartbeatAgoSecs} s ago`);
+    if ((await config()).paused) failures.push("the protocol is paused after keeper-3 started afresh");
+    step(`keeper-3, its records noted as another chain's: set them aside (kept in ${aside}), said so, and two more windows settled`);
+
+    for (const j of joined) {
+      if (j.child.exitCode !== null) failures.push(`${j.name} exited`);
+      const bad = text(j).split("\n").filter((l) => /tick failed|heartbeat check failed|fact voting failed|watcher check failed/.test(l));
+      if (bad.length) failures.push(`${j.name} logged ${bad.length} failed checks of its own, e.g. ${bad[0].slice(0, 160)}`);
+    }
+    if (sim.exitCode !== null) failures.push("the simulator exited");
+
+    const report = { result: failures.length === 0 ? "PASS" : "FAIL", failures, minutes: Math.round((Date.now() - started) / 6000) / 10, windowsSettled: await settled(), startedBy: starters.map((k) => k.name) };
+    fs.writeFileSync(path.join(homeDir(), "e2e-genesis-report.json"), JSON.stringify(report, null, 2));
+    log(`${report.result}${failures.length ? ": " + failures.slice(0, 10).join("; ") : ""}`);
+    return failures.length === 0;
+  } catch (e: any) {
+    log(`FAIL: ${e?.message ?? e}${failures.length ? " (and: " + failures.slice(0, 10).join("; ") + ")" : ""}`);
+    return false;
+  } finally {
+    sim.kill("SIGTERM");
+    await stopAll([...joined.map((j) => j.child), ...children]);
+    if (process.env.TAO_KEEP_E2E !== "1") fs.rmSync(machine, { recursive: true, force: true });
+    else log(`kept: ${machine}`);
+  }
+}
+
+main().then((ok) => process.exit(ok ? 0 : 1));

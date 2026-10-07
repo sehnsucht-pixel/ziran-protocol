@@ -100,8 +100,8 @@ function Overview() {
           </div>
           <div className="col" style={{ gap: 14, width: "100%" }}>
             <div className="timer">
-              <span className="small muted"><Icon name="clock" size={14} /> {!w ? "Genesis begins in" : rest ? (rest.next === null ? "Mining resumes in" : `Chapter ${rest.next} begins in`) : open ? "Revealed in" : "Next window in"}</span>
-              <span className="t num">{open && left <= 0 ? "closing…" : left > 0 ? countdown(left) : "opening…"}</span>
+              <span className="small muted"><Icon name="clock" size={14} /> {!w ? (s!.protocol.phase === "preGenesis" ? "Genesis not started: waiting for operators" : "Genesis begins in") : rest ? (rest.next === null ? "Mining resumes in" : `Chapter ${rest.next} begins in`) : open ? "Revealed in" : "Next window in"}</span>
+              <span className="t num">{open && left <= 0 ? "closing…" : left > 0 ? countdown(left) : s!.protocol.phase === "preGenesis" ? "—" : "opening…"}</span>
             </div>
             {w && <div className="rows">
               <Row k={open ? "Taking part so far" : "Took part"}>{w.participants.toLocaleString()} wallet{w.participants === 1 ? "" : "s"}</Row>

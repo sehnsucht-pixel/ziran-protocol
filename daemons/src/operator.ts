@@ -22,7 +22,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
-import { connect, errorCode, homeDir, keysDir, pdas } from "./chain";
+import { connect, dataDir, errorCode, homeDir, keysDir, pdas, rpcUrl } from "./chain";
 import { isPracticeChain } from "./relay";
 import { presentIn, timingFor } from "./timing";
 
@@ -524,4 +524,39 @@ export function plain(e: any): string {
     "insufficient funds": "the key doesn't hold enough SOL for this",
   };
   return known[code] ?? code;
+}
+
+// --- a practice chain that was replaced ----------------------------------------------
+// An operator's own records (which windows it has settled, which transactions it has
+// read) belong to one chain. A practice chain is wiped and started again now and then,
+// and the operators on other machines aren't: left alone, a keeper would skip the new
+// chain's first windows as "settled long ago". So each daemon remembers which chain its
+// records are from - by the chain's first-block hash, which no two chains share - and
+// starts them afresh when it finds itself on another.
+
+/** What to do with an operator's records: `before` is the chain they were last used on
+ *  (null: never noted), `now` the chain the node is on. Records nobody noted a chain for
+ *  are kept on a public network (they can only be that network's) and set aside on a
+ *  practice chain (they may be from an earlier one, and a practice chain's are cheap). */
+export function recordsVerdict(before: string | null, now: string, hasRecords: boolean): "keep" | "set-aside" {
+  if (!hasRecords || before === now) return "keep";
+  if (before !== null) return "set-aside";
+  return isPracticeChain(now) ? "set-aside" : "keep";
+}
+
+/** Run by a daemon before it opens its records. Sets them aside (never deletes them) if
+ *  they are another chain's, and notes this chain. */
+export async function recordsForThisChain(name: string, log: (text: string) => void): Promise<void> {
+  const now = await new Connection(rpcUrl(), "confirmed").getGenesisHash();
+  fs.mkdirSync(dataDir(), { recursive: true });
+  const note = path.join(dataDir(), `${name}.chain`);
+  const before = fs.existsSync(note) ? fs.readFileSync(note, "utf8").trim() || null : null;
+  const files = [`${name}.sqlite`, `${name}.sqlite-wal`, `${name}.sqlite-shm`].filter((f) => fs.existsSync(path.join(dataDir(), f)));
+  if (recordsVerdict(before, now, files.length > 0) === "set-aside") {
+    const aside = path.join(dataDir(), `another-chain-${(before ?? "unnoted").slice(0, 8)}-${Date.now()}`);
+    fs.mkdirSync(aside, { recursive: true });
+    for (const f of files) fs.renameSync(path.join(dataDir(), f), path.join(aside, f));
+    log(`THIS IS A DIFFERENT CHAIN than this operator's records are from (${before ? `they were chain ${before.slice(0, 8)}...'s` : "no chain was noted for them, and this is a practice chain"}; this one is ${now.slice(0, 8)}...): starting its records afresh. The old ones are kept in ${aside}`);
+  }
+  if (before !== now) fs.writeFileSync(note, now + "\n");
 }

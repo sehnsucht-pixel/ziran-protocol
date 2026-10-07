@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts a simulation run (decision VVVVVVV), in one command:
 #   1. picks the program build for the speed (10x by default) and brings the code up to date
-#   2. starts a FRESH practice chain at window 0 (wipes the old one and its results)
+#   2. starts a FRESH practice chain (wipes the old one and its results) with no operators:
+#      people's own keepers and indexers join it and start Genesis (13N, 13P)
 #   3. starts the simulated users for the scenario
 #
 #   sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots            # 10x speed
@@ -54,7 +55,9 @@ else seed="(see: journalctl -u tao-sim@$SCENARIO -n 20)"; fi
 cat <<DONE
 
 SIMULATION RUNNING: '$SCENARIO', seed $seed, $SPEED speed.
-The first users are here now; they bless when the first window opens$( [ "$SPEED" = 10x ] && echo " (after the 2.4-hour Genesis countdown)").
+The simulated users are here now, and wait. NOBODY RUNS THE PROTOCOL YET (13P):
+join 3 keepers and an indexer from the site's Keepers page. The keepers then start
+Genesis themselves, and the users bless when the first window opens$( [ "$SPEED" = 10x ] && echo " (2.4 hours after Genesis starts)").
 Watch it: the results view (http://<this machine's address>:8780), or
           journalctl -fu tao-sim@$SCENARIO
 Stop the users:  sudo $CODE/deploy/sim-stop.sh

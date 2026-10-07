@@ -163,6 +163,12 @@ export class Conduct {
     }));
   }
 
+  /** How many of these indexers gave this keeper a properly signed answer within the last
+   *  `freshMs` (19B: a keeper starts Genesis only when at least one does). */
+  answering(list: IndexerAddress[]): number {
+    return list.filter((x) => Date.now() - (this.lastGood.get(x.signing) ?? 0) <= this.d.freshMs()).length;
+  }
+
   /** The indexers to mark now: answered properly within the last `freshMs`, and not yet
    *  marked by this keeper in `period`. */
   toMark(list: IndexerAddress[], period: number): string[] {

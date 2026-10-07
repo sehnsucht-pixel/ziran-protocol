@@ -6,6 +6,9 @@
 //     a separate cold key in $TAO_HOME/cold (decision JJJJJ), funds the signing keys
 //     and registers them at the stake floor;
 //   - starts Genesis (the 8-second countdown in test builds);
+//   Or, with TAO_OPERATORS=none (decisions 13N, 13P): no operators at all and Genesis not
+//   started - the programs are set up and the chain waits for people's own keepers and
+//   indexers, who start Genesis themselves (19B). That is how the tower's chain is set up.
 //   (the indexer's address isn't set here: its daemon records it on the chain - 13A).
 //
 // The payer (default ~/.config/solana/id.json, which a local validator funds) only
@@ -30,7 +33,7 @@ export const KEEPERS = 7;
 export const keeperNames = () => Array.from({ length: KEEPERS }, (_, i) => `keeper-${i + 1}`);
 export const INDEXER_NAME = "indexer-1";
 
-export async function setup(log: (s: string) => void = console.log) {
+export async function setup(log: (s: string) => void = console.log, operators: boolean = process.env.TAO_OPERATORS !== "none") {
   const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
@@ -100,6 +103,15 @@ export async function setup(log: (s: string) => void = console.log) {
   await p.indexer.methods.initializeRegistry().accounts({
     payer: me, registry: a.indexerRegistry, systemProgram: SystemProgram.programId,
   }).rpc();
+
+  if (!operators) {
+    // 13N/13P: nobody is registered and Genesis isn't started. The first three keepers and
+    // the first indexer to join are people's own, and the keepers start Genesis (19B).
+    fs.mkdirSync(homeDir(), { recursive: true });
+    fs.writeFileSync(path.join(homeDir(), "setup.json"), JSON.stringify({ rpc: conn.rpcEndpoint, usdcMint: usdc.toBase58(), taoMint: a.taoMint.toBase58(), keepers: [] }, null, 2));
+    log("done - no operators: the chain waits for 3 keepers and an indexer to join (Genesis not started)");
+    return { usdc, hot: [] as Keypair[], cold: [] as Keypair[], names: [] as string[] };
+  }
 
   const names = [...keeperNames(), INDEXER_NAME];
   const hot = names.map((n) => keyFile(keysDir(), n, true));

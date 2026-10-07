@@ -33,7 +33,7 @@
 //                             liquidity, acceleration, voting, making a proposal, sending SOL, an
 //                             operator's owner leaving and withdrawing),
 //                             signed by one wallet, for that wallet
-//   POST /api/practice-sol  - 1 SOL from the practice chain's own faucet, for a wallet
+//   POST /api/practice-sol  - 5 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
 // Every other path refuses anything but GET, and both POST routes answer "not here" on
 // devnet, testnet or mainnet.

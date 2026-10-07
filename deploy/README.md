@@ -11,8 +11,12 @@ on that machine:
 | Encrypted signing keys, locked to the tower's TPM chip | `/etc/credstore.encrypted/tao-*.cred` |
 
 It all runs under a `tao` system account that can't log in. The services: `tao-localnet`
-(the practice chain), `tao-keeper@keeper-1` … `@keeper-7`, `tao-indexer@indexer-1`,
-`tao-dashboard` (the results view), grouped under `tao.target`. The practice chain and
+(the practice chain) and `tao-dashboard` (the results view), grouped under `tao.target`.
+Since 2026-10-07 the chain has **no operators of its own** (decisions 13N, 13P): keepers and
+indexers are people's, joined from the site's Keepers page with the operator download
+(`tao-operator-keeper@…`, `tao-operator-indexer@…` services, in `/var/lib/tao-operator`) -
+on the tower or on any other machine. Once 3 keepers are active and an indexer answers
+them, the keepers start Genesis themselves. The practice chain and
 the indexer listen only on the tower itself (127.0.0.1). The results view is the one
 thing on your home network: the app's page on port 8780.
 
@@ -29,12 +33,12 @@ reading the same live numbers. The results view is the last entry in the menu (t
 **Watch a wallet** (top right) fills the "your wallet" parts of the pages with any wallet's
 numbers; during a simulation it lists the simulated users by type.
 
-**Your practice wallet** (the same button, since step 6b-ii-a): create one, press **Get 1 practice SOL**,
+**Your practice wallet** (the same button, since step 6b-ii-a): create one, press **Get 5 practice SOL**,
 then **Mining → Blessing → Receive your blessing**. On **Swap** it buys and sells TAO (since
 step 6b-ii-b), and on **Liquidity** it adds to a pool and withdraws (6b-ii-c); once blessed,
 each of these is also a mining attempt. A blessed wallet can also **accelerate** (Mining →
 Blessing) and **vote** on proposals made after its blessing (Governance), since 6b-ii-d, and **make a
-proposal** there (6b-ii-e; the 2 SOL bond takes three presses of "Get 1 practice SOL"). Its key stays in that browser; **Back up**
+proposal** there (6b-ii-e; the 2 SOL bond takes one press of "Get 5 practice SOL"). Its key stays in that browser; **Back up**
 saves it as a file, and **Restore** on another device gives both the same wallet. It is
 labeled "Practice" everywhere and exists only on a practice chain.
 
@@ -42,7 +46,8 @@ The server holds no keys. Its views only read. Two routes do more, on a practice
 only: one passes on a transaction your browser already signed (only the actions built so
 far - blessing, swapping, liquidity, acceleration, voting, making a proposal, sending SOL - for the
 wallet that signed), the other asks the practice chain's faucet for practice
-SOL (1 a press, none for a wallet holding 5 or more). If the page
+SOL (5 a press, none for a wallet holding 25 or more - enough for one wallet to fund
+a full set of operators, 19F). If the page
 doesn't load from the laptop but `check-tower.sh` says the view is answering, the
 tower's firewall is blocking it; `check-tower.sh` prints the one command that opens
 port 8780 to the home network only.
@@ -68,7 +73,7 @@ is on your phone.
 3. **Subscribe on your phone:** the install ends by printing your alert channel's name.
    In ntfy tap **+**, enter that name (server: ntfy.sh), subscribe. Treat the name like a
    password.
-4. **Start a practice chain and the daemons:**
+4. **Start a practice chain** (no operators on it yet - the script says how to join yours):
    ```bash
    sudo /opt/tao/tao-protocol/deploy/setup-chain.sh
    ```
@@ -77,19 +82,20 @@ is on your phone.
    ```bash
    sudo /opt/tao/tao-protocol/deploy/check-tower.sh
    ```
-   Every line should say `PASS`, ending in `ALL CHECKS PASSED`, and a test alert should
-   appear on your phone.
+   Every line should say `PASS` or `INFO`, ending in `ALL CHECKS PASSED`, and a test alert should
+   appear on your phone. Before your operators have joined it says so (`INFO  Genesis not
+   started yet: 0 of 3 keepers active …`).
 
 ## Everyday commands
 
 | To… | Run |
 |---|---|
 | See what's running | `systemctl list-units 'tao*'` |
-| Watch a keeper live (Ctrl-C to stop watching) | `journalctl -fu tao-keeper@keeper-1` |
-| Show a keeper's last 50 lines | `journalctl -u tao-keeper@keeper-1 -n 50` |
+| Watch one of your keepers (Ctrl-C to stop watching) | `sudo tao-operator logs keeper-1` |
+| How your operators stand | `sudo tao-operator status` |
 | Stop / start / restart everything | `sudo systemctl stop tao.target` (or `start`, `restart`) |
 | Get the latest code from GitHub and rebuild (programs, daemons, the page, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
-| Start over with a fresh practice chain | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
+| Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again) | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
 | Write a readout of the run so far, with the alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/tao/tao-protocol/deploy/report.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
 | Get phone alerts about proposals that wait for *your* vote (6c) | `echo "TAO_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/tao/tao.env`, then `sudo /opt/tao/tao-protocol/deploy/update.sh` |
@@ -255,7 +261,14 @@ The same alert repeats at most once every 10 minutes.
 
 ## Practice chain only
 
-`setup-chain.sh` also creates each operator's **cold key** on the tower
-(`/var/lib/tao/cold`): worthless test keys for a private chain. On devnet and mainnet,
-cold keys are made on the laptop (or a hardware wallet) and never come to the tower
-(decision QQQQQQ).
+The chain is set up with nobody running it. Each operator's withdrawal address is its
+owner's wallet (the practice wallet in your browser here; on devnet and mainnet a wallet
+whose key never comes to the machine the operator runs on - decision QQQQQQ).
+
+**A practice chain that is replaced:** operators installed from the download are not
+touched by `setup-chain.sh` - not their services, not their keys. On the new chain a key
+holds nothing and is registered nowhere, so its daemon waits for its owner's SOL and
+registers itself again. Its records of the old chain (which windows it settled, which
+transactions it read) would be wrong on the new one, so each daemon notes which chain
+its records are from and sets them aside by itself when it finds itself on another
+(they are kept, in `/var/lib/tao-operator/data/another-chain-…`).

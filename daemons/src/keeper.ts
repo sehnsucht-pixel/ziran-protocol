@@ -25,7 +25,7 @@
 //   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
 
 import { Meter } from "./meter";
-import { ensureRegistered } from "./operator";
+import { ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { createHash } from "crypto";
@@ -75,6 +75,7 @@ const INVENTION_LIKE = ["no such transaction", "landed at slot", "wallet didn't 
 const QUIET = ["NothingToCollect", "NothingToConvert", "NothingToPair", "NoNewSettlement", "NothingToRoute", "NoChapterToBurn", "AlreadyRefreshed"];
 
 const BENIGN = [
+  "GenesisAlreadyStarted",
   "WindowAlreadyOpen", "already in use", "WindowNotOpen", "WindowStillOpen", "NextWindowNotYetDue",
   "RotationAlreadyDrawn", "RotationNotYetDue", "OutcomeRollAlreadyCaptured", "OutcomeRollNotYetDue",
   "OutcomeAlreadyResolved", "WindowNotClosed", "WindowAlreadyFinalized", "FinalizeNotYetDue",
@@ -151,6 +152,8 @@ export class KeeperDaemon {
   private allDownSaid = false;
   private allDownSince = 0;
   private tooFewSaid = false;
+  /** What this keeper last said it is waiting for before Genesis (said once per reason). */
+  private genesisWait = "";
   private oneLeftSaid = false;
   private readonly cranks = new Cranks();
   private watcher?: Watcher;
@@ -338,6 +341,40 @@ export class KeeperDaemon {
   }
 
   /**
+   * Before Genesis (decisions 13N, 19B): nobody starts the protocol for the operators.
+   * Any active keeper starts the Genesis countdown itself, once it sees the 3 active
+   * keepers the program asks for AND at least one indexer that answers IT with properly
+   * signed reports - an indexer that is staked but can't be read would start a Genesis
+   * nobody could mine in. Keepers step in one at a time, in list order, so they don't
+   * all pay for the same transaction.
+   */
+  private async startGenesisWhenReady(now: number, listed: PublicKey[]) {
+    const a = this.a;
+    const list = await this.indexers();
+    const answering = this.conduct.answering(list);
+    const wait = listed.length < MIN_ACTIVE_KEEPERS ? `${listed.length} of the ${MIN_ACTIVE_KEEPERS} keepers needed are active`
+      : list.length === 0 ? "no indexer has joined and recorded its address yet"
+      : answering === 0 ? `no indexer answers this keeper with signed reports yet (${list.map((x) => x.url).join(", ")})` : "";
+    if (wait) {
+      if (wait !== this.genesisWait) {
+        this.genesisWait = wait;
+        this.log(`Genesis not started yet: ${wait}`);
+      }
+      return;
+    }
+    if (!this.myTurn("genesis", now, 0, listed, now)) return;
+    const started = await this.act("start Genesis", now, () =>
+      this.p.mining.methods.startGenesis().accounts({
+        ...this.keeperAccounts(), keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry, config: a.config,
+      }).rpc());
+    if (started) {
+      const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+      this.log(`GENESIS STARTED by this keeper: ${listed.length} keepers active, ${answering} of ${list.length} indexer${list.length === 1 ? "" : "s"} answering; the first window can open in ${Math.max(0, cfg.genesisStartsAt.toNumber() - now)} seconds`);
+      void this.alerts.send("genesis-started", "Genesis has started", `the countdown to the first window is running (${listed.length} keepers, ${answering} indexer${answering === 1 ? "" : "s"} answering)`);
+    }
+  }
+
+  /**
    * Whether this keeper should do `chore` now. `onDuty` is the window's on-duty
    * group (the lead is picked from it by `index`); `offDutyAllowedAt` is when the
    * program lets anyone else do it (null: never).
@@ -425,6 +462,9 @@ export class KeeperDaemon {
         this.log(`looking into indexers' reports failed: ${errorCode(e)}`);
       }
     } else this.newestWindow = null;
+
+    // --- before Genesis: the keepers start it themselves (13N, 19B) ---------------
+    if ("preGenesis" in cfg.phase) await this.startGenesisWhenReady(now, listed);
 
     // --- the open window: rotation draw and close -------------------------------
     if (cfg.windowOpen) {
@@ -875,7 +915,13 @@ if (require.main === module) {
   process.on("SIGINT", end);
   // Set up from the download: wait for the owner's SOL and register first (operator.ts).
   ensureRegistered(name, "keeper", key, (t) => console.log(`${new Date().toISOString()} [${name}] ${t}`), () => ending)
-    .then((ok) => { if (!ok) process.exit(0); d = new KeeperDaemon(name, key); return d.run(); })
+    .then(async (ok) => {
+      if (!ok) process.exit(0);
+      // Its records are one chain's: a practice chain that was replaced starts them afresh.
+      await recordsForThisChain(name, (t) => console.log(`${new Date().toISOString()} [${name}] ${t}`));
+      d = new KeeperDaemon(name, key);
+      return d.run();
+    })
     .then(() => process.exit(0))
     .catch((e) => { console.error(`${name}: ${e?.message ?? e}`); process.exit(1); });
 }

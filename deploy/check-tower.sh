@@ -4,7 +4,7 @@
 #
 #   sudo /opt/tao/tao-protocol/deploy/check-tower.sh
 #
-# It restarts one keeper on purpose (a hard kill, to prove systemd brings it back)
+# It restarts one keeper on purpose, if one lives on this machine (a hard kill, to prove systemd brings it back)
 # and sends one test alert to your phone. Nothing else is changed.
 set -uo pipefail
 BASE=/opt/tao; CODE=$BASE/tao-protocol; DATA=/var/lib/tao
@@ -20,14 +20,16 @@ echo "TAO tower check - $(date -Is) - code $(runuser -u tao -- git -C $CODE log 
 s1=$(slot); sleep 3; s2=$(slot)
 if [ -n "$s1" ] && [ -n "$s2" ] && [ "$s2" -gt "$s1" ]; then pass "practice chain producing blocks (slot $s2)"; else fail "practice chain not producing blocks (slots: '${s1:-none}' -> '${s2:-none}')"; fi
 
-# 2. every daemon service is running
-units=$(ls /etc/systemd/system/tao.target.wants/ 2>/dev/null | grep -E '^tao-(keeper|indexer)@' || true)
+# 2. the operators installed on this machine from the download (13P: the chain has none
+#    of its own - they are people's, here or on other machines)
+OPDATA=/var/lib/tao-operator
+units=$(systemctl list-units --all --plain --no-legend 'tao-operator-keeper@*' 'tao-operator-indexer@*' 2>/dev/null | awk '{print $1}' || true)
 count=0
 for u in $units; do
   count=$((count + 1))
   if systemctl is-active -q "$u"; then pass "$u running"; else fail "$u is $(systemctl is-active "$u")"; fi
 done
-[ "$count" -ge 8 ] && pass "$count daemons installed (7 keepers + 1 indexer expected)" || fail "only $count daemons installed (expected 8)"
+[ "$count" -ge 1 ] && pass "$count operator(s) installed on this machine" || echo "INFO  no operators are installed on this machine (join from the site's Keepers page; they can also live on another machine)"
 
 # 2b. the results view (6a) is running and answering
 if systemctl is-active -q tao-dashboard.service; then
@@ -41,19 +43,28 @@ if systemctl is-active -q tao-dashboard.service; then
   fi
 else fail "tao-dashboard.service is $(systemctl is-active tao-dashboard.service)"; fi
 
-# 3. no readable signing keys on disk; every key is an encrypted credential
-if ls $DATA/keys/*.json >/dev/null 2>&1; then fail "readable key files still in $DATA/keys"; else pass "no readable signing keys on disk"; fi
-ncred=$(ls /etc/credstore.encrypted/tao-*.cred 2>/dev/null | wc -l)
-[ "$ncred" -ge 8 ] && pass "$ncred encrypted signing keys" || fail "only $ncred encrypted signing keys"
+# 2c. where the protocol stands
+phase=$(curl -fsS --max-time 10 http://127.0.0.1:8780/api/state 2>/dev/null | python3 -c "import json,sys; s=json.load(sys.stdin); print(s['protocol']['phase'], len([k for k in s['keepers'] if k['status']=='active']), len([i for i in s['indexers'] if i['status']=='active']))" 2>/dev/null || true)
+if [ -n "$phase" ]; then
+  read -r ph nk ni <<<"$phase"
+  if [ "$ph" = preGenesis ]; then echo "INFO  Genesis not started yet: $nk of 3 keepers active, $ni indexer(s) - the keepers start it themselves once 3 are active and an indexer answers them"
+  else pass "the protocol is in $ph with $nk keeper(s) and $ni indexer(s) active"; fi
+fi
 
-# 4. each keeper: heartbeats in the last 10 minutes, and its watcher reports all clear and is current
+# 3. no readable signing keys on disk; every operator's key is an encrypted credential
+if ls $DATA/keys/*.json $OPDATA/keys/*.json >/dev/null 2>&1; then fail "readable key files in $DATA/keys or $OPDATA/keys"; else pass "no readable signing keys on disk"; fi
+ncred=$(ls /etc/credstore.encrypted/tao-operator-*.cred 2>/dev/null | wc -l)
+[ "$ncred" -ge "$count" ] && pass "$ncred encrypted signing key(s) for $count operator(s)" || fail "only $ncred encrypted signing keys for $count operators"
+
+# 4. each operator here: heartbeats in the last 10 minutes; each keeper's watcher all clear and current
 for u in $units; do
   n=${u#*@}; n=${n%.service}
+  if journalctl -u "$u" --since "-10min" --no-pager -q 2>/dev/null | grep -q "not registered yet"; then echo "INFO  $n is waiting for its owner's SOL (not registered on this chain yet)"; continue; fi
   beats=$(journalctl -u "$u" --since "-10min" --no-pager -q 2>/dev/null | grep -c "did heartbeat" || true)
   [ "$beats" -ge 1 ] && pass "$n sent $beats heartbeat(s) in the last 10 minutes" || fail "$n sent no heartbeat in the last 10 minutes"
   case "$n" in keeper-*)
-    f=$DATA/status/$n.json
-    if [ ! -f "$f" ]; then fail "$n: no watcher status yet"; continue; fi
+    f=$OPDATA/status/$n.json
+    if [ ! -f "$f" ]; then echo "INFO  $n: no watcher status yet"; continue; fi
     age=$(( $(date +%s) - $(stat -c %Y "$f") ))
     ok=$(grep -c '"ok": true' "$f" || true)
     if [ "$ok" = 1 ] && [ "$age" -le 120 ]; then pass "$n watcher: all clear (checked ${age}s ago)"
@@ -62,7 +73,7 @@ for u in $units; do
 done
 
 # 5. windows are moving
-w=$(grep -ho '"windowsCheckedUpTo": [-0-9]*' $DATA/status/*.json 2>/dev/null | awk '{print $2}' | sort -n | tail -1)
+w=$(grep -ho '"windowsCheckedUpTo": [-0-9]*' $DATA/status/*.json $OPDATA/status/*.json 2>/dev/null | awk '{print $2}' | sort -n | tail -1)
 [ -n "$w" ] && [ "$w" -ge 0 ] && pass "windows settled and checked up to window $w" || echo "INFO  no window settled yet (normal in the first few minutes)"
 
 # 5b. a simulation, if one is running (5f-ii)
@@ -80,17 +91,20 @@ print(s['scenario'], s['seed'], s['users'], other, r.get('5', 0) if stress else 
   [ "${v:-0}" = 0 ] && pass "simulation's user-level checks: all clear" || fail "simulation's user-level checks found $v problem(s) - see the results view's alerts"
 fi
 
-# 6. a killed keeper comes back by itself within 30 seconds
-k=tao-keeper@keeper-3.service
-old=$(systemctl show -p MainPID --value $k)
-systemctl kill -s SIGKILL $k
-t=0; new=$old
-while [ $t -lt 30 ]; do
-  sleep 1; t=$((t + 1))
-  new=$(systemctl show -p MainPID --value $k)
-  if [ "$new" != "0" ] && [ "$new" != "$old" ] && systemctl is-active -q $k; then break; fi
-done
-if [ "$new" != "0" ] && [ "$new" != "$old" ] && systemctl is-active -q $k; then pass "keeper-3 killed and back by itself in ${t}s"; else fail "keeper-3 not back within 30s"; fi
+# 6. a killed keeper comes back by itself within 30 seconds (if one lives on this machine)
+k=$(echo "$units" | tr ' ' '\n' | grep -m1 'tao-operator-keeper@' || true)
+if [ -z "$k" ]; then echo "INFO  no keeper lives on this machine: the kill-and-return check is skipped"
+else
+  old=$(systemctl show -p MainPID --value $k)
+  systemctl kill -s SIGKILL $k
+  t=0; new=$old
+  while [ $t -lt 30 ]; do
+    sleep 1; t=$((t + 1))
+    new=$(systemctl show -p MainPID --value $k)
+    if [ "$new" != "0" ] && [ "$new" != "$old" ] && systemctl is-active -q $k; then break; fi
+  done
+  if [ "$new" != "0" ] && [ "$new" != "$old" ] && systemctl is-active -q $k; then pass "$k killed and back by itself in ${t}s"; else fail "$k not back within 30s"; fi
+fi
 
 # 7. a test alert to your phone
 set -a; . /etc/tao/tao.env; set +a

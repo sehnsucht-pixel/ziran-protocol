@@ -43,8 +43,10 @@ export const MAX_TX_BYTES = 1232;
 export const MAX_BODY_BYTES = 4096;
 
 /** Practice SOL (SSSSSSSSS): 1 SOL a press, refused while the wallet holds 5 or more. */
-export const FAUCET_LAMPORTS = 1_000_000_000;
-export const FAUCET_CAP_LAMPORTS = 5_000_000_000;
+// 19F: enough that one wallet can fund a full set of operators (three keepers and an
+// indexer or two come to 10 SOL and more) in a few presses. A practice chain's SOL is free.
+export const FAUCET_LAMPORTS = 5_000_000_000;
+export const FAUCET_CAP_LAMPORTS = 25_000_000_000;
 
 /** One action the route passes on: a program's instruction, named for people. */
 export interface Action {

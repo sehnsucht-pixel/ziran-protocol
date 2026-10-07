@@ -6,6 +6,7 @@ import { ago, pct, sol, units, words } from "../format";
 import { Icon, Loading, Note, Row } from "../ui";
 import type { Operator } from "../api";
 import { Become, Mine, stakeWait } from "./Operate";
+import { waitingForOperators } from "../derive";
 
 export default function Keepers() {
   const { s, wallet, isOwn } = useData();
@@ -74,6 +75,7 @@ export default function Keepers() {
     <div className="page">
       <div className="ph"><div><div className="eyebrow">Operators</div><h1>Network security</h1>
         <p>Choose to be an <span className="cy">indexer</span>, a <span className="cy">keeper</span>, or both. Operators are paid only from the protocol's own trading fees.</p></div></div>
+      {waitingForOperators(s) && <Note icon="alert"><b>Nobody runs the protocol yet.</b> {waitingForOperators(s)} Operators are people's own: join below, on any machine. Genesis then starts by itself.</Note>}
       <div className="g2">
         {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and report them to the keepers, who find each indexer by the address it records on the chain. They stake, send a heartbeat each period, and earn.",
           "1.0", "5.0", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, `${s.protocol.opsSplit.indexerPct}%`)}

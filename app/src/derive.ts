@@ -88,3 +88,14 @@ export const GOV_PARAMS: Record<string, { name: string; fmt: (v: string) => stri
   "9": { name: "Freeze the code", fmt: () => "for good" },
   "10": { name: "Keeper fee refund", fmt: (v) => `${Number(v).toLocaleString("en-US")} lamports a transaction`, key: "keeperRefundLamports" },
 };
+
+/** Before Genesis is started (13N, 19B): what the protocol is waiting for, in one sentence;
+ *  null once it has started. Nobody starts it for the operators - the keepers do, once 3
+ *  are active and an indexer answers them. */
+export function waitingForOperators(s: { protocol: { phase: string }; keepers: { status: string }[]; indexers: { status: string }[] }): string | null {
+  if (s.protocol.phase !== "preGenesis") return null;
+  const k = s.keepers.filter((o) => o.status === "active").length, i = s.indexers.filter((o) => o.status === "active").length;
+  const need = [k < 3 ? `${3 - k} more keeper${3 - k === 1 ? "" : "s"}` : "", i < 1 ? "an indexer" : ""].filter(Boolean).join(" and ");
+  return need ? `Genesis hasn't been started: the protocol is waiting for ${need} (${k} of 3 keepers active, ${i} indexer${i === 1 ? "" : "s"}).`
+    : `Genesis hasn't been started yet: ${k} keepers and ${i} indexer${i === 1 ? " are" : "s are"} active - the keepers start it once an indexer answers them.`;
+}

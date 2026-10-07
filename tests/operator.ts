@@ -10,11 +10,30 @@ import * as os from "os";
 import * as path from "path";
 import {
   REGISTER_MARGIN_LAMPORTS, RUNNING_FLOOR_LAMPORTS, WORKING_CAP_LAMPORTS, WORKING_FLOOR_LAMPORTS, allRecords, keyFromText, keyToText, makeOperator, measuredFrom,
-  cleanHost, nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
+  cleanHost, recordsVerdict, nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
 } from "../daemons/src/operator";
 import { endpointIsValid, errorCode, indexerUrl, isLocalUrl } from "../daemons/src/chain";
 
 describe("the operator kit: names, money, keys and what the machine keeps", () => {
+  it("an operator's records belong to one chain: another chain's are set aside, never mixed in", () => {
+    const practiceA = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", practiceB = "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY";
+    const mainnet = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", devnet = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+    // Nothing kept yet, or the same chain as last time: carry on.
+    assert.equal(recordsVerdict(null, practiceA, false), "keep");
+    assert.equal(recordsVerdict(practiceA, practiceB, false), "keep", "nothing to set aside");
+    assert.equal(recordsVerdict(practiceA, practiceA, true), "keep");
+    assert.equal(recordsVerdict(mainnet, mainnet, true), "keep");
+    // Noted as another chain's: set aside - a replaced practice chain, or a move to devnet.
+    assert.equal(recordsVerdict(practiceA, practiceB, true), "set-aside");
+    assert.equal(recordsVerdict(practiceA, devnet, true), "set-aside");
+    assert.equal(recordsVerdict(devnet, mainnet, true), "set-aside");
+    // Records from before chains were noted: a practice chain's may be an earlier one's
+    // (set aside); on a public network they can only be that network's (kept).
+    assert.equal(recordsVerdict(null, practiceA, true), "set-aside");
+    assert.equal(recordsVerdict(null, mainnet, true), "keep");
+    assert.equal(recordsVerdict(null, devnet, true), "keep");
+  });
+
   it("names: the next free one of the usual kind, and what a name may be", () => {
     assert.equal(nextName("keeper", []), "keeper-1", "a newcomer's machine starts at 1");
     const seven = Array.from({ length: 7 }, (_, i) => `keeper-${i + 1}`);

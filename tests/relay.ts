@@ -378,7 +378,8 @@ describe("the practice wallet's route: what is passed on and what is refused", (
 
   it("practice SOL: 1 a press, none for a wallet holding 5 or more; and the limits on both routes", () => {
     assert.deepEqual(faucetDecision(0), { give: FAUCET_LAMPORTS });
-    assert.deepEqual(faucetDecision(FAUCET_CAP_LAMPORTS - 1), { give: 1_000_000_000 });
+    assert.deepEqual(faucetDecision(FAUCET_CAP_LAMPORTS - 1), { give: 5_000_000_000 });
+    assert.equal(FAUCET_CAP_LAMPORTS, 25_000_000_000);
     assert.property(faucetDecision(FAUCET_CAP_LAMPORTS), "why");
     assert.property(faucetDecision(80_000_000_000), "why");
     const l = new Limiter(3, 1000);

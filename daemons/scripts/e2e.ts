@@ -49,6 +49,7 @@ import { ataIx } from "../src/cranks";
 import { Store } from "../src/store";
 import { daemonLogProblems, floatBooks, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
+import { FAUCET_LAMPORTS } from "../src/relay";
 
 const WINDOWS = 5;
 const TIMEOUT_MS = 25 * 60 * 1000;
@@ -665,12 +666,12 @@ async function main() {
           let info = await api("/api/practice");
           if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose,leave as keeper,withdraw keeper stake,leave as indexer,withdraw indexer stake,send SOL") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
-          // Practice SOL: from the practice chain's faucet, 1 SOL; not from another page; not twice in a row.
+          // Practice SOL: from the practice chain's faucet, 5 SOL a press (19F); not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
           await expect("practice SOL for a bad address", await send("/api/practice-sol", { address: "nope" }), 400);
           await expect("practice SOL", await send("/api/practice-sol", { address }), 200);
           const funded = await conn.getBalance(me, "confirmed");
-          if (funded !== LAMPORTS_PER_SOL) failures.push(`practice wallet: holds ${funded} lamports after one press, expected exactly 1 SOL`);
+          if (funded !== FAUCET_LAMPORTS) failures.push(`practice wallet: holds ${funded} lamports after one press, expected exactly ${FAUCET_LAMPORTS / 1e9} SOL`);
           await expect("a second press straight away", await send("/api/practice-sol", { address }), 429);
 
           // Refused: wrong method, not JSON, too large, and a correctly signed send of less

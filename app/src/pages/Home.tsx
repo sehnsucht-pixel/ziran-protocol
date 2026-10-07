@@ -4,7 +4,7 @@
 // the chapter just completed is shown whole, with its own page to open (10M, 10N).
 
 import { useData } from "../data";
-import { currentChapter, dayChange, taoPerParticipant, taoUsd, windowElapsed } from "../derive";
+import { currentChapter, dayChange, taoPerParticipant, taoUsd, waitingForOperators, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, compact, countdown, pct, units, usd, words } from "../format";
 import { winChance } from "../math";
 import { REST_GLYPH, restElapsed, restOf } from "../rest";
@@ -62,7 +62,7 @@ export default function Home() {
         {!w ? (
           <>
             <div className="where">Genesis hasn't begun</div>
-            <div><div className="small muted">{untilGenesis > 0 ? "The first window opens in" : "The first window opens soon"}</div>
+            <div><div className="small muted">{waitingForOperators(s) ?? (untilGenesis > 0 ? "The first window opens in" : "The first window opens soon")}</div>
               {untilGenesis > 0 && <div className="cdown num">{countdown(untilGenesis)}</div>}</div>
           </>
         ) : rest ? (

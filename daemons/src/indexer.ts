@@ -20,7 +20,7 @@
 // Its address: TAO_INDEXER_URL, or TAO_PUBLIC_HOST with the port (chain.ts indexerUrl).
 
 import { Meter } from "./meter";
-import { ensureRegistered } from "./operator";
+import { ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
@@ -438,7 +438,13 @@ if (require.main === module) {
   process.on("SIGINT", end);
   // Set up from the download: wait for the owner's SOL and register first (operator.ts).
   ensureRegistered(name, "indexer", key, (t) => console.log(`${new Date().toISOString()} [${name}] ${t}`), () => ending)
-    .then((ok) => { if (!ok) process.exit(0); d = new IndexerDaemon(name, key, port); return d.run(); })
+    .then(async (ok) => {
+      if (!ok) process.exit(0);
+      // Its records are one chain's: a practice chain that was replaced starts them afresh.
+      await recordsForThisChain(name, (t) => console.log(`${new Date().toISOString()} [${name}] ${t}`));
+      d = new IndexerDaemon(name, key, port);
+      return d.run();
+    })
     .then(() => process.exit(0))
     .catch((e) => { console.error(`${name}: ${e?.message ?? e}`); process.exit(1); });
 }

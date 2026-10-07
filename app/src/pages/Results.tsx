@@ -7,6 +7,7 @@ import { type Alert, type CostPerDay, type Costs, type History, type Operator, t
 import { BarChart, ChartCard, LineChart, MultiLineChart } from "../components/Charts";
 import { useData, usePoll } from "../data";
 import { ago, amount, clock, compact, dateTime, duration, price, sol, stamp, tao, units, words } from "../format";
+import { waitingForOperators } from "../derive";
 
 type Tone = "good" | "warning" | "critical" | "neutral";
 const ICON: Record<Tone, string> = { good: "✓", warning: "!", critical: "✕", neutral: "•" };
@@ -135,7 +136,7 @@ function CurrentWindow({ s, now }: { s: State; now: number }) {
     return (
       <section className="card window-card">
         <div className="glyph dim">道</div>
-        <div><h2>Genesis</h2><p className="muted">{until > 0 ? `begins in ${duration(until)}` : "the first window opens soon"}</p></div>
+        <div><h2>Genesis</h2><p className="muted">{waitingForOperators(s) ?? (until > 0 ? `begins in ${duration(until)}` : "the first window opens soon")}</p></div>
       </section>
     );
   }
