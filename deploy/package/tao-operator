@@ -4,6 +4,7 @@
 #   sudo tao-operator join keeper  --owner <your wallet's address>     # or: join indexer
 #   sudo tao-operator status
 #   sudo tao-operator logs <name>
+#   sudo tao-operator address [<this machine's address>]   # where keepers read its indexers
 #   sudo tao-operator remove <name>      # after its owner has left and withdrawn on the site
 #   sudo tao-operator update             # the newest software from the site
 #   tao-operator version
@@ -22,7 +23,7 @@ say() { printf '\n== %s\n' "$*"; }
 
 cmd=${1:-}; shift || true
 if [ "$cmd" = version ]; then cat $PREFIX/VERSION; exit 0; fi
-case "$cmd" in join|status|logs|remove|update) ;; *) sed -n '2,10p' "$0"; exit 2 ;; esac
+case "$cmd" in join|status|logs|remove|update|address) ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || die "run it with sudo:  sudo tao-operator $cmd $*"
 [ -f $ETC/operator.env ] || die "the operator software isn't installed (no $ETC/operator.env) - run the download's install.sh"
 set -a; . $ETC/operator.env; set +a
@@ -31,14 +32,76 @@ kit() { (cd $PREFIX && runuser -u tao-operator -- env HOME=$DATA TAO_HOME=$DATA 
 unit_of() { case "$1" in keeper-*) echo "tao-operator-keeper@$1" ;; indexer-*) echo "tao-operator-indexer@$1" ;; *) die "an operator's name starts with keeper- or indexer-" ;; esac; }
 cred_of() { echo "$STORE/tao-operator-$1.cred"; }
 
+# This machine's address, as other machines reach it (14C): keepers read an indexer's
+# reports over the network, at the address the indexer records on the chain. Asked for
+# once, the first time an indexer is set up here, and kept in the settings.
+detected_host() {
+  local h
+  h=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  [ -n "$h" ] || h=$(hostname -I 2>/dev/null | awk '{print $1}')
+  printf '%s' "$h"
+}
+set_host() {   # $1: the address to keep
+  local h
+  h=$(kit host --host "$1") || die "\"$1\" isn't an address: give a name (indexer.example.org) or an IP address (203.0.113.7), with no http:// and no port"
+  sed -i '/^TAO_PUBLIC_HOST=/d;/^# This machine.s address, as other machines reach it/d' $ETC/operator.env
+  printf '%s\n' "# This machine's address, as other machines reach it: keepers read its indexers there." "TAO_PUBLIC_HOST=$h" >> $ETC/operator.env
+  TAO_PUBLIC_HOST=$h
+}
+ask_host() {   # $1: the indexer's port
+  [ -z "${TAO_PUBLIC_HOST:-}" ] || return 0
+  local found given
+  found=$(detected_host)
+  cat <<ASK
+
+== where keepers will read this indexer
+Keepers fetch an indexer's reports over the network, at an address the indexer records
+on the chain. So this machine needs an address the keepers' machines can reach, with
+port $1 open to it:
+  - keepers on other people's machines: this machine's address on the internet (or a
+    name that points to it). On a home network that also means forwarding port $1
+    on your router to this machine.
+  - every keeper on this same machine or network (a practice chain): this machine's own
+    address is enough.
+An indexer that can't be reached keeps running and heartbeating, but no keeper reads it;
+'sudo tao-operator status' says so.
+ASK
+  if [ -t 0 ]; then
+    read -r -p "This machine's address for keepers${found:+ [$found]}: " given
+  else
+    echo "(not asked: no terminal) using ${found:-nothing found}"; given=""
+  fi
+  given=${given:-$found}
+  [ -n "$given" ] || die "no address given and none found - run:  sudo tao-operator address <this machine's address>"
+  set_host "$given"
+  echo "kept: $TAO_PUBLIC_HOST   (to change it later:  sudo tao-operator address <new address>)"
+}
+
 case "$cmd" in
+address)
+  if [ -z "${1:-}" ]; then
+    echo "This machine's address for keepers: ${TAO_PUBLIC_HOST:-none set yet (asked for when its first indexer is set up)}"
+    found=$(detected_host); [ -z "$found" ] || echo "This machine's own address looks like: $found"
+    echo "To set it:  sudo tao-operator address <this machine's address>"
+    exit 0
+  fi
+  set_host "$1"
+  echo "kept: $TAO_PUBLIC_HOST"
+  for f in $DATA/operators/indexer-*.json; do
+    [ -f "$f" ] || continue
+    n=$(basename "$f" .json)
+    systemctl is-active -q "$(unit_of "$n")" && { systemctl restart "$(unit_of "$n")"; echo "$n restarted: it records its new address on the chain itself (it shows in  sudo tao-operator status  within a minute)"; }
+  done
+  ;;
+
 join)
   role=${1:-}; shift || true
   case "$role" in keeper|indexer) ;; *) die "say which kind:  sudo tao-operator join keeper --owner <your wallet's address>   (or: join indexer)" ;; esac
-  owner=""; name=""
+  owner=""; name=""; address=""
   while [ $# -gt 0 ]; do case "$1" in
     --owner) owner=${2:-}; shift 2 ;;
     --name) name=${2:-}; shift 2 ;;
+    --address) address=${2:-}; shift 2 ;;
     *) die "unknown option $1" ;;
   esac; done
   [ -n "$owner" ] || die "say whose operator this is:  --owner <your wallet's address>   (the site shows the whole command with it filled in)"
@@ -64,7 +127,10 @@ join)
   echo "$name: signing key locked (no readable copy is kept)"
 
   : > "$ETC/$name.env"
-  [ "$port" = "-" ] || echo "TAO_INDEXER_PORT=$port" >> "$ETC/$name.env"
+  if [ "$port" != "-" ]; then
+    echo "TAO_INDEXER_PORT=$port" >> "$ETC/$name.env"
+    if [ -n "$address" ]; then set_host "$address"; else ask_host "$port"; fi
+  fi
   chown root:tao-operator "$ETC/$name.env" && chmod 640 "$ETC/$name.env"
 
   say "starting the service ($unit)"

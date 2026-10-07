@@ -10,8 +10,9 @@ import * as os from "os";
 import * as path from "path";
 import {
   REGISTER_MARGIN_LAMPORTS, RUNNING_FLOOR_LAMPORTS, WORKING_CAP_LAMPORTS, WORKING_FLOOR_LAMPORTS, allRecords, keyFromText, keyToText, makeOperator, measuredFrom,
-  nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
+  cleanHost, nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
 } from "../daemons/src/operator";
+import { endpointIsValid, errorCode, indexerUrl, isLocalUrl } from "../daemons/src/chain";
 
 describe("the operator kit: names, money, keys and what the machine keeps", () => {
   it("names: the next free one of the usual kind, and what a name may be", () => {
@@ -33,6 +34,55 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
     assert.equal(nextPort([]), 8765);
     assert.equal(nextPort([8765]), 8766);
     assert.equal(nextPort([8765, 8766, 8768]), 8767);
+  });
+
+  it("an indexer's address for keepers: this machine's address with its port (13A, 14C)", () => {
+    const keep = { url: process.env.TAO_INDEXER_URL, host: process.env.TAO_PUBLIC_HOST };
+    try {
+      delete process.env.TAO_INDEXER_URL; delete process.env.TAO_PUBLIC_HOST;
+      // Nothing given: the machine's own local address - right only when the keepers share the machine.
+      assert.equal(indexerUrl(8765), "http://127.0.0.1:8765");
+      assert.isTrue(isLocalUrl(indexerUrl(8765)));
+      process.env.TAO_PUBLIC_HOST = "192.168.0.60";
+      assert.equal(indexerUrl(8766), "http://192.168.0.60:8766");
+      assert.isFalse(isLocalUrl(indexerUrl(8766)));
+      process.env.TAO_PUBLIC_HOST = "indexer.example.org";
+      assert.equal(indexerUrl(8765), "http://indexer.example.org:8765");
+      process.env.TAO_PUBLIC_HOST = "2001:db8::7";
+      assert.equal(indexerUrl(8765), "http://[2001:db8::7]:8765", "a bare IPv6 address is bracketed");
+      // A whole address, for a machine behind a proxy: used as given.
+      process.env.TAO_INDEXER_URL = "https://tao.example.org/indexer/";
+      assert.equal(indexerUrl(8765), "https://tao.example.org/indexer");
+      for (const local of ["http://127.0.0.1:8765", "http://localhost:8765", "http://[::1]:8765", "http://127.9.9.9:1"]) assert.isTrue(isLocalUrl(local), local);
+      for (const not of ["http://192.168.0.60:8765", "https://indexer.example.org", "http://127.example.org:1", "nonsense"]) assert.isFalse(isLocalUrl(not), not);
+    } finally {
+      for (const [k, v] of [["TAO_INDEXER_URL", keep.url], ["TAO_PUBLIC_HOST", keep.host]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    }
+    // The program's own rule, checked before a fee is spent on a refusal.
+    for (const ok of ["", "http://192.168.0.60:8766", "https://indexer.example.org", `https://${"a".repeat(120)}`]) assert.isTrue(endpointIsValid(ok), ok);
+    for (const bad of [`https://${"a".repeat(121)}`, "ftp://x", "http://", "https:///x", "http://a b", "http://a\nb", "indexer.example.org", "http://\u00e9"]) assert.isFalse(endpointIsValid(bad), bad);
+  });
+
+  it("the machine's address as typed: a name or an IP address, tidied (14C)", () => {
+    assert.equal(cleanHost("192.168.0.60"), "192.168.0.60");
+    assert.equal(cleanHost("  indexer.example.org "), "indexer.example.org");
+    // What people paste: with http://, a port, a path - all dropped.
+    assert.equal(cleanHost("http://192.168.0.60:8780/"), "192.168.0.60");
+    assert.equal(cleanHost("https://indexer.example.org/facts"), "indexer.example.org");
+    assert.equal(cleanHost("indexer.example.org:8765"), "indexer.example.org");
+    assert.equal(cleanHost("2001:db8::7"), "[2001:db8::7]");
+    assert.equal(cleanHost("[2001:db8::7]:8765"), "[2001:db8::7]");
+    assert.equal(cleanHost("a/../b"), "a", "a path is dropped, whatever it holds");
+    // Nothing a settings file or a command line could trip on.
+    for (const bad of ["", "   ", "my machine", "a;rm -rf /", "$(reboot)", "a`b`", "-x", "x-", "é.example", "[nonsense]", "x".repeat(120)]) assert.isNull(cleanHost(bad), bad);
+  });
+
+  it("a failure's reason is shown, not \"[object Object]\" (13D)", () => {
+    assert.equal(errorCode({ InstructionError: [0, { Custom: 6001 }] }), '{"InstructionError":[0,{"Custom":6001}]}');
+    assert.equal(errorCode(new Error("Transaction was not confirmed in 30.00 seconds.")), "Transaction was not confirmed in 30.00 seconds.");
+    assert.equal(errorCode({ error: { errorCode: { code: "TooFewKeepers" } } }), "TooFewKeepers");
+    assert.equal(errorCode({ logs: ["Program log: AnchorError occurred. Error Code: NotOnDuty. Error Number: 6010."] }), "NotOnDuty");
+    assert.notInclude(errorCode({}), "[object Object]");
   });
 
   it("the owner: a wallet address, and nothing else", () => {

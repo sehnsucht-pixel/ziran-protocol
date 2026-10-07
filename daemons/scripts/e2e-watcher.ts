@@ -45,7 +45,7 @@ async function main() {
   await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r));
   process.env.TAO_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`; // inherited by the keepers
   await setup((s) => log(`setup: ${s}`));
-  fs.writeFileSync(path.join(homeDir(), "indexers.json"), "[]");
+  // (No indexer daemon runs in this scenario, so none records an address: keepers read nothing.)
   const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);

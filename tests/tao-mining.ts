@@ -225,6 +225,11 @@ describe("tao-mining", () => {
   const keepers = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
   // A keeper that registered and then began unstaking: off duty.
   const retiredKeeper = Keypair.generate();
+  /** A third keeper that leaves once Genesis has started, so the 3-keeper floor can be
+   *  tested on opening a window (13G, 14D); keepers[2] joins after it. */
+  const leavingKeeper = Keypair.generate();
+  /** How many keepers were already active when this file began (0 on a fresh chain). */
+  let keepersBefore = 0;
   const indexer = Keypair.generate();
   const wallet = Keypair.generate();
   let windowIndex: BN; // window 0, where the mining tests run
@@ -257,6 +262,7 @@ describe("tao-mining", () => {
         payer: provider.wallet.publicKey,
         keeper: keeper.publicKey,
         keeperOperator: keeperOperator(keeper),
+        keeperRegistry,
         config: configPda,
         previousWindow: Number(index.toString()) > 0 ? windowPdaFor(Number(index.toString()) - 1) : null,
         window: windowPdaFor(index),
@@ -746,8 +752,15 @@ describe("tao-mining", () => {
     await ensureRegistry(indexerProgram, indexerRegistry);
     const before = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).activeCount;
 
-    await fundAll([...keepers, retiredKeeper], LAMPORTS_PER_SOL);
-    for (const k of [...keepers, retiredKeeper]) {
+    keepersBefore = before;
+    await fundAll([...keepers, retiredKeeper, leavingKeeper], LAMPORTS_PER_SOL);
+    // keepers[2] joins later, in the next test: until then the third keeper is one that
+    // will leave again, so the floor of 3 can be shown on opening a window too.
+    const first = [keepers[0], keepers[1], retiredKeeper, leavingKeeper];
+    for (const [i, k] of first.entries()) {
+      // Two keepers aren't enough to start Genesis (13G): with one or two, "2/3 of the
+      // keepers" is a single operator's say.
+      if (i === 2 && before === 0) await expectAnchorError(() => startGenesis(keepers[0]), "TooFewKeepers");
       await registerOperator(keeperProgram, keeperRegistry, k, 0.5); // the 0.5 SOL floor
     }
     await unstakeKeeper(retiredKeeper);
@@ -755,7 +768,7 @@ describe("tao-mining", () => {
     assert.equal(reg.activeCount - before, 3);
     // The keeper list holds exactly the active keepers.
     const listed = await listedKeepers();
-    for (const k of keepers) assert.isTrue(listed.some((x) => x.equals(k.publicKey)));
+    for (const k of [keepers[0], keepers[1], leavingKeeper]) assert.isTrue(listed.some((x) => x.equals(k.publicKey)));
     assert.isFalse(listed.some((x) => x.equals(retiredKeeper.publicKey)));
 
     // No window has ever opened, so there is no window slot to take.
@@ -797,6 +810,14 @@ describe("tao-mining", () => {
 
     await expectAnchorError(() => openWindow(Keypair.generate(), 0), "AccountNotInitialized");
     await expectAnchorError(() => openWindow(retiredKeeper, 0), "NotAKeeper");
+
+    // The floor of 3 keepers holds after Genesis has started too (13G, 14D): when one of
+    // three leaves, no new window opens until a third has joined. (A keeper can always
+    // leave - 14E - so the stake is never trapped.)
+    await unstakeKeeper(leavingKeeper);
+    if (keepersBefore === 0) await expectAnchorError(() => openWindow(keepers[0], 0), "TooFewKeepers");
+    await registerOperator(keeperProgram, keeperRegistry, keepers[2], 0.5);
+    assert.deepEqual((await listedKeepers()).slice(-3).map((k) => k.toBase58()), keepers.map((k) => k.publicKey.toBase58()));
     await openWindow(keepers[0], 0);
     windowIndex = new BN(0);
     windowPda = windowPdaFor(0);

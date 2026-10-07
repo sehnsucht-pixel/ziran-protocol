@@ -45,7 +45,7 @@ import * as os from "os";
 import * as path from "path";
 import { Alerter } from "../../daemons/src/alerts";
 import { holdVote, myWallet, standing } from "../../daemons/src/proposalwatch";
-import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
+import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, fetchJson, homeDir, indexerAddresses, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
@@ -1405,13 +1405,19 @@ export class Simulator {
   /** The indexer's list for window `i` (signature and when it found each), or null if
    *  it doesn't answer (three tries: it may be restarting). */
   private async indexerList(i: number): Promise<Map<string, { found: number | null; wallet: string }> | null> {
-    const file = path.join(homeDir(), "indexers.json");
-    const urls: string[] = process.env.TAO_INDEXERS ? process.env.TAO_INDEXERS.split(",") : fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : [];
+    // The indexers' own addresses, from the chain (13A); the first that answers is used.
+    let urls: string[] = [];
+    try { urls = (await indexerAddresses(this.p)).map((x) => x.url); } catch { /* none readable */ }
     if (!urls.length) return null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const res = await fetch(`${urls[0].replace(/\/$/, "")}/facts?window=${i}`, { signal: AbortSignal.timeout(3000) });
-        return new Map(((await res.json()) as any[]).map((c) => [c.signature, { found: c.found_at ?? null, wallet: c.wallet }]));
+        for (const url of urls) {
+          try {
+            const facts = await fetchJson(`${url}/facts?window=${i}`, 3000, 64 * 1024 * 1024);
+            return new Map((facts as any[]).map((c) => [c.signature, { found: c.found_at ?? null, wallet: c.wallet }]));
+          } catch { /* try the next one */ }
+        }
+        throw new Error("none answered");
       } catch {
         await sleep(2000);
       }

@@ -16,11 +16,9 @@
 //                       (FFFFFFFF/GGGGGGGG: from the pools' own fee totals)
 //   GET /api/alerts   - the latest alerts the daemons sent (newest first)
 //   GET /api/network, /api/download, /download/<file>
-//                     - for setting up an operator from the download: the node and the
-//                       indexers there are; the package, its size and checksum
-//   POST /api/indexer-announce
-//                     - an indexer on this machine asks to be listed for keepers (checked
-//                       against the chain; a stopgap until indexers publish an address)
+//                     - for setting up an operator from the download: the node; the
+//                       package, its size and checksum. (Indexers record their own
+//                       address on the chain - 13A; the site keeps no list.)
 //   GET /api/report   - the newest readout of the run (deploy/report.sh), plain text
 //   GET /api/costs    - what a keeper and an indexer cost to run: lookups and transactions
 //                       measured from the daemons' own counters, and projected (costs.ts)
@@ -50,7 +48,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.j
 import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
-import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, listedKeepers, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, readableAt, listedKeepers, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -368,68 +366,32 @@ export class Dashboard {
   }
 
   /** What a newcomer's machine needs to know about this network: the node this site
-   *  itself uses, and the indexers there are for keepers to read. (The indexer list is a
-   *  stopgap: until indexers publish their address on the chain, the site keeps it.) */
+   *  itself uses. (`indexers` is what the chain says - each indexer's own recorded
+   *  address, 13A; the site keeps no list of its own.) */
   private async network() {
     let indexers: string[] = [];
-    try { indexers = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8")); } catch { /* none */ }
+    try { indexers = (await indexerAddresses(this.p)).map((x) => x.url); } catch { /* shown empty */ }
     return { rpc: rpcUrl(), practice: await this.practice(), genesisHash: this.genesisHash, indexers };
   }
 
-  private readonly announceLimit = new Limiter(30, 0);
-  private announcedFile = () => path.join(homeDir(), "announced-indexers.json");
-  private announced(): Record<string, string> {
-    try { return JSON.parse(fs.readFileSync(this.announcedFile(), "utf8")); } catch { return {}; }
-  }
-  private writeIndexers(urls: string[], announced: Record<string, string>) {
-    for (const [file, body] of [[path.join(homeDir(), "indexers.json"), urls], [this.announcedFile(), announced]] as const) {
-      fs.writeFileSync(`${file}.tmp`, JSON.stringify(body, null, 2));
-      fs.renameSync(`${file}.tmp`, file);
-    }
-  }
-
-  /** An indexer set up from the download says it is here (indexer.ts). The site lists it
-   *  for keepers only if the claim holds: the call comes from this same machine, a daemon
-   *  answers on that port, and the signing address it gives is an active indexer on the
-   *  chain. Holds no key and moves nothing: it only adds an address to a list. */
-  private async announceIndexer(body: any, from: string): Promise<[number, object]> {
-    if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(from)) return [403, { error: "only an indexer on the site's own machine can be listed yet" }];
-    if (!this.announceLimit.allow("all", Date.now())) return [429, { error: "Too many at once. Wait a moment and try again." }];
-    const port = Number(body?.port);
-    if (!Number.isInteger(port) || port < 1024 || port > 65535) return [400, { error: "no port given" }];
-    const url = `http://127.0.0.1:${port}`;
-    let health: any = null;
-    try { health = await (await fetch(`${url}/health`, { signal: AbortSignal.timeout(3000) })).json(); } catch { /* nothing there */ }
-    let signing: PublicKey;
-    try { signing = new PublicKey(health?.signing); } catch { return [400, { error: "no indexer answers on that port" }]; }
-    const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(this.a.indexerOperator(signing));
-    if (!op || !("active" in op.status)) return [400, { error: "that indexer isn't registered and active on the chain" }];
-    let urls: string[] = [];
-    try { urls = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8")); } catch { /* none yet */ }
-    if (!urls.includes(url)) {
-      this.writeIndexers([...urls, url], { ...this.announced(), [url]: signing.toBase58() });
-      this.log(`indexer ${short(signing.toBase58())} announced itself on port ${port}: listed for keepers`);
-    }
-    return [200, { ok: true, listed: url }];
-  }
-
-  /** Takes announced indexers off the list once they are no longer active on the chain. */
-  private lastPruneAt = 0;
-  private async pruneIndexers() {
-    if (Date.now() - this.lastPruneAt < 30_000) return;
-    this.lastPruneAt = Date.now();
-    const announced = this.announced();
-    const gone: string[] = [];
-    for (const [url, signing] of Object.entries(announced)) {
-      const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(this.a.indexerOperator(new PublicKey(signing)));
-      if (!op || !("active" in op.status)) gone.push(url);
-    }
-    if (!gone.length) return;
-    let urls: string[] = [];
-    try { urls = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8")); } catch { /* none */ }
-    for (const url of gone) delete announced[url];
-    this.writeIndexers(urls.filter((u) => !gone.includes(u)), announced);
-    this.log(`took ${gone.join(", ")} off the keepers' list of indexers (no longer active on the chain)`);
+  /** Whether each indexer can be read where it says it is (13C): asked from this site's
+   *  own machine about every 30 seconds - its /health must answer with the indexer's own
+   *  signing address. Keepers elsewhere may see differently; this is the site's view. */
+  private readonly readable = new Map<string, { ok: boolean; why: string; at: number }>();
+  private lastProbeAt = 0;
+  private async probeIndexers() {
+    if (Date.now() - this.lastProbeAt < 30_000) return;
+    this.lastProbeAt = Date.now();
+    const all: any[] = await this.p.indexer.account.indexerOperator.all();
+    const seen = new Set<string>();
+    await Promise.all(all.map(async (x) => {
+      const signing = (x.account.authority as PublicKey).toBase58();
+      seen.add(signing);
+      const url = String(x.account.endpoint ?? "").replace(/\/+$/, "");
+      const { ok, why } = "active" in x.account.status ? await readableAt(url, signing) : { ok: false, why: "it has left" };
+      this.readable.set(signing, { ok, why, at: Math.floor(Date.now() / 1000) });
+    }));
+    for (const k of [...this.readable.keys()]) if (!seen.has(k)) this.readable.delete(k);
   }
 
   /** Passes one signed transaction on to the chain and waits for it to land.
@@ -667,6 +629,9 @@ export class Dashboard {
         // once it has left, when the stake can be withdrawn.
         owner: o.withdrawAuthority.toBase58(), unlocksAt: n(o.unstakeUnlocksAt),
         onDuty: onDuty.has(o.authority.toBase58()), watcher,
+        // An indexer: where keepers read it (its own record on the chain), and whether it
+        // answers there when this site asks (13C). Null until first asked.
+        ...(kind === "indexer" ? { endpoint: String(o.endpoint ?? ""), readable: this.readable.get(o.authority.toBase58()) ?? null } : {}),
       };
     };
     const keepers = await Promise.all((await p.keeper.account.keeperOperator.all()).map((x: any) => operator(x, "keeper")));
@@ -826,7 +791,7 @@ export class Dashboard {
       const url = new URL(req.url ?? "/", "http://x");
       // The two routes that take a POST (the practice wallet's; relay.ts). Nothing else does.
       const post = url.pathname === "/api/send" ? (b: any) => this.relay(b) : url.pathname === "/api/practice-sol" ? (b: any) => this.practiceSol(b)
-        : url.pathname === "/api/indexer-announce" ? (b: any) => this.announceIndexer(b, req.socket.remoteAddress ?? "") : null;
+        : null;
       if (post) {
         if (req.method !== "POST") return send(405, JSON.stringify({ error: "this route takes a POST" }));
         if (!sameOrigin(req.headers.origin, req.headers.host)) return send(403, JSON.stringify({ error: "not from this page" }));
@@ -919,7 +884,7 @@ export class Dashboard {
         await this.record(state);
         await this.views.record(state);
         await this.watchProposals(state);
-        await this.pruneIndexers();
+        await this.probeIndexers();
         await this.sampleCosts(state);
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);

@@ -45,7 +45,7 @@ export default function Keepers() {
       <div className="ch"><h3>{title}</h3><span className="small muted">{ops.filter((o) => o.status === "active").length} active</span></div>
       {ops.length === 0 ? <p className="empty">None registered.</p> : (
         <div className="tscroll"><table className="t">
-          <thead><tr><th>Name</th><th>Status</th><th className="r">Stake</th><th className="r">Uptime</th><th>Last heartbeat</th>{ops[0].kind === "keeper" && <th>Watcher</th>}</tr></thead>
+          <thead><tr><th>Name</th><th>Status</th><th className="r">Stake</th><th className="r">Uptime</th><th>Last heartbeat</th>{ops[0].kind === "keeper" ? <th>Watcher</th> : <th>Read by keepers</th>}</tr></thead>
           <tbody>{ops.map((o) => (
             <tr key={o.address}>
               <td title={o.address}>{o.name}{wallet && o.owner === wallet.address && <> <span className="tag c">{isOwn ? "yours" : "this wallet's"}</span></>}{o.onDuty && <> <span className="tag c">on duty</span></>}</td>
@@ -55,6 +55,8 @@ export default function Keepers() {
               <td className="small ink2">{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)}</td>
               {o.kind === "keeper" && <td>{!o.watcher ? <span className="muted">—</span> : o.watcher.ok ? <span className="tag g"><Icon name="check" size={12} />Clear</span>
                 : <span className="tag r" title={o.watcher.problems.join("\n")}><Icon name="alert" size={12} />{o.watcher.problems.length} problem{o.watcher.problems.length === 1 ? "" : "s"}</span>}</td>}
+              {o.kind === "indexer" && <td>{o.status !== "active" || !o.readable ? <span className="muted">—</span> : o.readable.ok ? <span className="tag g" title={`It answers at ${o.endpoint} when this site asks`}><Icon name="check" size={12} />Answers</span>
+                : <span className="tag r" title={o.readable.why}><Icon name="alert" size={12} />Not being read</span>}</td>}
             </tr>
           ))}</tbody>
         </table></div>
@@ -68,7 +70,7 @@ export default function Keepers() {
       <div className="ph"><div><div className="eyebrow">Operators</div><h1>Network security</h1>
         <p>Choose to be an <span className="cy">indexer</span>, a <span className="cy">keeper</span>, or both. Operators are paid only from the protocol's own trading fees.</p></div></div>
       <div className="g2">
-        {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and report them to the keepers. They stake, send a heartbeat each period, and earn.",
+        {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and report them to the keepers, who find each indexer by the address it records on the chain. They stake, send a heartbeat each period, and earn.",
           "1.0", "5.0", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, "40%")}
         {card("Keeper", "validation and consensus", `Keepers check indexer reports and vote on each one; ${needed} of the ${s.protocol.rotationSize} on duty must agree. They open and close windows and crank payouts.`,
           "0.5", "2.5", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, "10%")}

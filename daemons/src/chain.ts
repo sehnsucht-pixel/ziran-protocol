@@ -185,7 +185,14 @@ export async function listedKeepers(conn: Connection, p: Programs, list: PublicK
 /** The Anchor error code of a failed call, if there is one. */
 export function errorCode(e: any): string {
   if (e?.error?.errorCode?.code) return e.error.errorCode.code;
-  const text = [String(e?.message ?? ""), String(e?.transactionMessage ?? ""), ...(e?.logs ?? e?.transactionLogs ?? []), String(e)].join("\n");
+  // A failure that isn't an Error (a plain object from the node, say) prints as
+  // "[object Object]": show what it holds instead, so the log gives the real reason.
+  const shown = (x: unknown): string => {
+    const t = String(x);
+    if (t !== "[object Object]") return t;
+    try { return JSON.stringify(x) ?? t; } catch { return t; }
+  };
+  const text = [String(e?.message ?? ""), String(e?.transactionMessage ?? ""), ...(e?.logs ?? e?.transactionLogs ?? []), shown(e)].join("\n");
   const code = text.match(/Error Code: (\w+)/)?.[1];
   if (code) return code;
   // Passed simulation, then failed when it ran: nearly always another daemon did the
@@ -196,4 +203,82 @@ export function errorCode(e: any): string {
     text.split("\n").find((l) => l.trim().length > 0)?.slice(0, 160) ??
     "unknown error"
   );
+}
+
+// --- where keepers read indexers (decisions 13A, 14A-14C) ---------------------------
+//
+// Each indexer records one web address in its own on-chain record; keepers read every
+// active indexer's address from the chain. No site keeps a list.
+
+/** The longest address the program accepts (tao-indexer's MAX_ENDPOINT_LEN). */
+export const MAX_ENDPOINT_LEN = 128;
+
+/** The program's own rule for an address, so a bad one is caught before it costs a fee. */
+export function endpointIsValid(url: string): boolean {
+  if (url === "") return true;
+  const rest = url.startsWith("https://") ? url.slice(8) : url.startsWith("http://") ? url.slice(7) : null;
+  return url.length <= MAX_ENDPOINT_LEN && /^[\x21-\x7e]+$/.test(url) && rest !== null && rest !== "" && !rest.startsWith("/");
+}
+
+/** The address this machine's indexer on `port` is read at: TAO_INDEXER_URL if given,
+ *  otherwise this machine's address (TAO_PUBLIC_HOST, asked for once when the operator
+ *  software is installed) with the port. With neither, the machine's own local address -
+ *  right only when the keepers run on this same machine (a practice chain). */
+export function indexerUrl(port: number): string {
+  const whole = (process.env.TAO_INDEXER_URL ?? "").trim().replace(/\/+$/, "");
+  if (whole) return whole;
+  let host = (process.env.TAO_PUBLIC_HOST ?? "").trim() || "127.0.0.1";
+  if (host.includes(":") && !host.startsWith("[")) host = `[${host}]`; // a bare IPv6 address
+  return `http://${host}:${port}`;
+}
+
+/** Whether `url` names this machine's own local address (nothing else can reach it). */
+export function isLocalUrl(url: string): boolean {
+  try {
+    const h = new URL(url).hostname;
+    return h === "localhost" || h === "[::1]" || h === "::1" || /^127\.\d+\.\d+\.\d+$/.test(h);
+  } catch {
+    return false;
+  }
+}
+
+/** GETs `url` and parses its answer as JSON - within `ms`, without following a redirect,
+ *  and reading at most `maxBytes`: the address is whatever its operator recorded on the
+ *  chain, so the reader protects itself from an answer that never ends. */
+export async function fetchJson(url: string, ms: number, maxBytes: number): Promise<any> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(ms), redirect: "error" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.body) return JSON.parse(await res.text());
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of res.body as any) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error(`its answer is larger than ${maxBytes} bytes`);
+    chunks.push(Buffer.from(chunk));
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+export interface IndexerAddress { signing: string; url: string }
+
+/** Whether the indexer with signing address `signing` can be read at `url` from this
+ *  machine right now, and if not, why (13C) - in words an operator can act on. */
+export async function readableAt(url: string, signing: string): Promise<{ ok: boolean; why: string }> {
+  if (!url) return { ok: false, why: "it has recorded no address on the chain yet, so keepers can't find it" };
+  try {
+    const health = await fetchJson(`${url.replace(/\/+$/, "")}/health`, 3000, 65_536);
+    if (health?.signing === signing) return { ok: true, why: "" };
+    return { ok: false, why: `something else answers at ${url}` };
+  } catch (e: any) {
+    return { ok: false, why: `it doesn't answer at ${url} (${String(e?.cause?.code ?? e?.cause?.message ?? e?.message ?? e).slice(0, 80)})` };
+  }
+}
+
+/** Every active indexer that has recorded an address, from the chain, in a fixed order. */
+export async function indexerAddresses(programs: any): Promise<IndexerAddress[]> {
+  const all: any[] = await programs.indexer.account.indexerOperator.all();
+  return all
+    .filter((x) => "active" in x.account.status && typeof x.account.endpoint === "string" && endpointIsValid(x.account.endpoint) && x.account.endpoint !== "")
+    .map((x) => ({ signing: (x.account.authority as PublicKey).toBase58(), url: (x.account.endpoint as string).replace(/\/+$/, "") }))
+    .sort((x, y) => x.signing.localeCompare(y.signing));
 }

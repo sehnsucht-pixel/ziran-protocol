@@ -1606,6 +1606,66 @@
           }
         },
         {
+          "name": "keeper_registry",
+          "docs": [
+            "tao-keeper's registry: how many keepers are active (the 3-keeper floor, 13G)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
           "name": "config",
           "writable": true,
           "pda": {
@@ -4052,7 +4112,7 @@
     {
       "code": 6016,
       "name": "NoKeepers",
-      "msg": "At least one staked keeper must be registered before Genesis can start."
+      "msg": "No keepers are active."
     },
     {
       "code": 6017,
@@ -4278,6 +4338,11 @@
       "code": 6061,
       "name": "NothingToClose",
       "msg": "Every fact in this batch is already closed."
+    },
+    {
+      "code": 6062,
+      "name": "TooFewKeepers",
+      "msg": "Fewer than 3 keepers are active: Genesis can't start and no new window can open until a third keeper has joined."
     }
   ],
   "types": [

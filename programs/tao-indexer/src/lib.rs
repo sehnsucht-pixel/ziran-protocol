@@ -66,6 +66,22 @@ pub const OPERATOR_SEED: &[u8] = b"operator";
 
 // Heartbeats & uptime - identical to tao-keeper's (unit-tested there and below).
 /// The 3-hour period `unix_timestamp` falls in.
+/// The longest address an indexer can record (decision 14A).
+pub const MAX_ENDPOINT_LEN: usize = 128;
+
+/// Whether `endpoint` may be recorded: empty (none), or a plain http(s) web address
+/// of at most MAX_ENDPOINT_LEN printable ASCII characters with something after the
+/// scheme. The chain can't check that anything answers there - keepers find that out.
+pub fn endpoint_is_valid(endpoint: &str) -> bool {
+    if endpoint.is_empty() {
+        return true;
+    }
+    let rest = endpoint.strip_prefix("https://").or_else(|| endpoint.strip_prefix("http://"));
+    endpoint.len() <= MAX_ENDPOINT_LEN
+        && endpoint.bytes().all(|b| b.is_ascii_graphic())
+        && rest.is_some_and(|r| !r.is_empty() && !r.starts_with('/'))
+}
+
 pub fn period_of(unix_timestamp: i64) -> i64 {
     unix_timestamp.div_euclid(HEARTBEAT_PERIOD_SECS)
 }
@@ -151,6 +167,7 @@ pub mod tao_indexer {
         operator.underfunded_since = 0;
         operator.last_heartbeat_period = period_of(now);
         operator.bump = ctx.bumps.operator;
+        operator.endpoint = String::new();
 
         let registry = &mut ctx.accounts.registry;
         registry.active_count = registry.active_count.checked_add(1).ok_or(IndexerError::Overflow)?;
@@ -228,6 +245,20 @@ pub mod tao_indexer {
             record_presence(operator.presence_bits, operator.last_heartbeat_period, period);
         operator.presence_bits = bits;
         operator.last_heartbeat_period = last;
+        Ok(())
+    }
+
+    /// Records where keepers can read this indexer's reports (decisions 13A, 14A, 14B):
+    /// one web address, at most MAX_ENDPOINT_LEN characters, kept in the indexer's own
+    /// record so keepers find every indexer on the chain itself - no site keeps a list.
+    /// Signed by the indexer's signing key, so its daemon keeps the address current.
+    /// An empty address takes the indexer off the keepers' reading list.
+    pub fn set_endpoint(ctx: Context<Heartbeat>, endpoint: String) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        require!(operator.status == IndexerStatus::Active, IndexerError::NotActive);
+        require!(endpoint_is_valid(&endpoint), IndexerError::BadEndpoint);
+        operator.endpoint = endpoint;
+        msg!("Indexer {} is read at \"{}\"", operator.authority, operator.endpoint);
         Ok(())
     }
 
@@ -321,6 +352,10 @@ pub struct IndexerOperator {
     /// STAKE_GRACE_SECS, no fee pay until topped up (step 4c-ii-b).
     pub underfunded_since: i64,
     pub bump: u8,
+    /// Where keepers read this indexer's reports (decision 14A): a web address, or
+    /// empty if none has been recorded yet. Set by `set_endpoint`.
+    #[max_len(MAX_ENDPOINT_LEN)]
+    pub endpoint: String,
 }
 
 impl IndexerOperator {
@@ -472,11 +507,32 @@ pub enum IndexerError {
     StakeBelowRequirement,
     #[msg("The cold (withdraw) key must be set and must differ from the signing key.")]
     WithdrawAuthorityMustDiffer,
+    #[msg("An indexer's address must be empty or start with http:// or https://, hold no spaces or control characters, and be at most 128 characters.")]
+    BadEndpoint,
 }
 
 #[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
 mod tests {
     use super::*;
+
+    /// The record's size is what the operator kit quotes a deposit for
+    /// (daemons/src/operator.ts INDEXER_RECORD_BYTES): keep the two the same.
+    #[test]
+    fn record_size() {
+        assert_eq!(8 + IndexerOperator::INIT_SPACE, 262);
+    }
+
+    #[test]
+    fn endpoint_rules() {
+        for ok in ["", "http://192.168.0.60:8766", "https://indexer.example.org", "http://[2001:db8::1]:8766/x"] {
+            assert!(endpoint_is_valid(ok), "{ok}");
+        }
+        let long = format!("http://{}", "a".repeat(MAX_ENDPOINT_LEN));
+        for bad in ["ftp://x", "http://", "https:///x", "http://a b", "http://a\nb", "indexer.example.org", "http://\u{e9}", long.as_str()] {
+            assert!(!endpoint_is_valid(bad), "{bad}");
+        }
+        assert!(endpoint_is_valid(&format!("http://{}", "a".repeat(MAX_ENDPOINT_LEN - 7))));
+    }
 
     #[test]
     fn ninety_five_percent_threshold() {

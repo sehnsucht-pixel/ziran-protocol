@@ -124,6 +124,13 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
           <>
             <p className="small ink2">This command carries your wallet's address (not its key). It makes the {role}'s own signing key, locks it to that machine, starts it, and prints its <b>signing address</b>.</p>
             <Cmd label={`Set up the ${role}`} lines={[`sudo tao-operator join ${role} --owner ${d.own}`]} />
+            {role === "indexer" && (
+              <p className="small ink2">
+                It also asks once for <b>that machine's address</b>. Keepers read an indexer's reports over the network, so the machine needs an address they can reach, with the indexer's port open to it
+                (the command shows the port; the first indexer uses 8765). At home that usually means forwarding the port on your router. The indexer records the address on the chain itself.
+                One that can't be reached still runs, but no keeper reads it - this page says so under "Your indexers".
+              </p>
+            )}
             {!d.isOwn && <p className="small muted">The owner will be your practice wallet <span className="num">{shortKey(d.own)}</span>, not the wallet you are watching.</p>}
           </>
         )}
@@ -203,8 +210,15 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
               <div className="row"><span className="k">Staked</span><span className="num">{solOf(BigInt(o.stake))}</span></div>
               <div className="row"><span className="k">Its signing key holds</span><span className="num">{solOf(BigInt(o.balance))}{low && <> <span className="tag w">low</span></>}</span></div>
               {o.status === "active" && <div className="row"><span className="k">Last heartbeat · uptime</span><span className="num">{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)} · {o.uptime.toFixed(1)}%</span></div>}
+              {o.kind === "indexer" && o.status === "active" && <div className="row"><span className="k">Read by keepers</span><span className="num">{!o.readable ? "checking…" : o.readable.ok ? <>at {o.endpoint}</> : <span className="tag r"><Icon name="alert" size={12} />Not being read</span>}</span></div>}
               {o.status === "unstaking" && <div className="row"><span className="k">Stake can be withdrawn</span><span className="num">{left > 0 ? `in ${countdown(left)}` : "now"}</span></div>}
             </div>
+            {o.kind === "indexer" && o.status === "active" && o.readable && !o.readable.ok && (
+              <p className="small" style={{ color: "#E5534B" }}>
+                Keepers can't read this indexer: {o.readable.why}. It still heartbeats, but its reports aren't used until this is fixed.
+                On its machine, <span className="num">sudo tao-operator status</span> shows the same, and <span className="num">sudo tao-operator address &lt;its address&gt;</span> changes the address it records.
+              </p>
+            )}
             {can && own && (
               topUp?.address === o.address ? (
                 <form style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }} onSubmit={(e) => { e.preventDefault(); if (sendWhy === null && amountTyped !== null) { setAct({ kind: "send", op: o, lamports: amountTyped }); setTopUp(null); } }}>

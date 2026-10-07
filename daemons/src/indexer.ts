@@ -11,8 +11,11 @@
 //   - serves them as candidate facts over HTTP (VVVVV): GET /facts?window=N, and
 //     GET /health. Keepers check every one against the chain themselves (WWWWW).
 //   - sends its own heartbeat each period (it earns fees by uptime, §1.9).
+//   - records the address keepers read it at in its own on-chain record (13A, 14A, 14B),
+//     and keeps it current; keepers find every indexer there, not on any site's list.
 //
 // Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]   (or TAO_INDEXER_PORT)
+// Its address: TAO_INDEXER_URL, or TAO_PUBLIC_HOST with the port (chain.ts indexerUrl).
 
 import { Meter } from "./meter";
 import { ensureRegistered } from "./operator";
@@ -22,7 +25,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { Alerter } from "./alerts";
-import { chainClock, connect, dataDir, errorCode, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
+import { chainClock, connect, dataDir, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
 import { ListedSignature, ScanChain, scanWallet } from "./scan";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
@@ -75,8 +78,14 @@ export class IndexerDaemon {
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
   /** Counts this indexer's lookups and transactions, for the cost figures (meter.ts). */
   private readonly meter: Meter;
+  /** How often its reports were read in the current heartbeat period, and from where
+   *  (13D: an operator can see whether the work is being used). */
+  private reads = 0;
+  private readonly readers = new Set<string>();
+  private readsPeriod: number | null = null;
 
-  constructor(readonly name: string, readonly hot: Keypair, readonly port: number) {
+  /** `url`: the address keepers read this indexer at, recorded on the chain (14A). */
+  constructor(readonly name: string, readonly hot: Keypair, readonly port: number, readonly url: string = indexerUrl(port)) {
     const { conn, programs } = connect(hot);
     this.meter = new Meter(name, "indexer").watch(conn).start();
     this.conn = conn;
@@ -119,6 +128,8 @@ export class IndexerDaemon {
           res.statusCode = 400;
           return res.end(JSON.stringify({ error: "window must be a window number" }));
         }
+        this.reads++;
+        this.readers.add(req.socket.remoteAddress ?? "?");
         return res.end(JSON.stringify(this.candidates(w)));
       }
       if (url.pathname === "/health") {
@@ -127,29 +138,59 @@ export class IndexerDaemon {
       res.statusCode = 404;
       res.end(JSON.stringify({ error: "not found" }));
     });
-    this.server.listen(this.port, "127.0.0.1");
-    this.log(`serving candidate facts on http://127.0.0.1:${this.port}/facts?window=N`);
+    // Only this machine can reach its own local address, so an indexer whose recorded
+    // address is local listens there only; any other address means other machines read
+    // it, so it listens on all of this machine's addresses.
+    const host = isLocalUrl(this.url) ? "127.0.0.1" : "0.0.0.0";
+    this.server.listen(this.port, host);
+    this.log(`serving candidate facts on port ${this.port} (${host === "127.0.0.1" ? "this machine only" : "all of this machine's addresses"}): /facts?window=N`);
   }
 
-  /** Set up from the download (TAO_SITE): tells the site this indexer is here, now and every
-   *  ten minutes, so the site can list it for keepers. (A stopgap until indexers publish
-   *  their address on the chain; the site checks the claim against the chain.) */
-  private async announceLoop() {
-    const site = process.env.TAO_SITE;
-    if (!site) return;
+  /** Keeps this indexer's address on the chain (13A, 14A, 14B): keepers read every
+   *  active indexer's address from its own record. Signed by the signing key; sent only
+   *  when the record differs. Says so, and keeps saying so, while it can't be read (13C). */
+  private async addressLoop() {
     let said = "";
+    let saidAt = 0;
     while (!this.stopped) {
-      let now: string;
+      let now = "";
       try {
-        const r = await fetch(`${site.replace(/\/$/, "")}/api/indexer-announce`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ port: this.port }), signal: AbortSignal.timeout(8000) });
-        now = r.ok ? "listed by the site for keepers to read" : `the site didn't list this indexer: ${((await r.json().catch(() => ({}))) as any).error ?? `HTTP ${r.status}`}`;
+        const mine = this.a.indexerOperator(this.hot.publicKey);
+        const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(mine);
+        if (op && "active" in op.status) {
+          if (!endpointIsValid(this.url)) {
+            now = `NOT BEING READ BY KEEPERS: this indexer's address "${this.url}" can't be recorded (it must start with http:// or https://, hold no spaces, and be at most 128 characters) - set TAO_PUBLIC_HOST or TAO_INDEXER_URL`;
+          } else {
+            if (op.endpoint !== this.url) {
+              await this.p.indexer.methods.setEndpoint(this.url).accounts({ authority: this.hot.publicKey, operator: mine }).rpc();
+            }
+            now = `recorded on the chain: keepers read this indexer at ${this.url}` +
+              (isLocalUrl(this.url) ? " (this machine's own local address: only keepers on this machine can reach it)" : "");
+          }
+        }
       } catch (e: any) {
-        now = `the site ${site} didn't answer: ${String(e?.message ?? e)}`;
+        now = `NOT BEING READ BY KEEPERS: couldn't record this indexer's address ${this.url} on the chain: ${errorCode(e)}`;
       }
-      if (now !== said) this.log(now);
-      said = now;
-      for (let i = 0; i < (said.startsWith("listed") ? 600 : 20) && !this.stopped; i++) await new Promise((r) => setTimeout(r, 1000));
+      // Said once when it changes; a problem is repeated every ten minutes.
+      if (now && (now !== said || (now.startsWith("NOT") && Date.now() - saidAt > 600_000))) {
+        this.log(now);
+        said = now;
+        saidAt = Date.now();
+      }
+      for (let i = 0; i < 30 && !this.stopped; i++) await new Promise((r) => setTimeout(r, 1000));
     }
+  }
+
+  /** Once a heartbeat period: how much this indexer's reports were read (13D). */
+  private readSummary(period: number) {
+    if (this.readsPeriod === null) { this.readsPeriod = period; return; }
+    if (period === this.readsPeriod) return;
+    this.log(this.reads
+      ? `period ${this.readsPeriod}: its reports were read ${this.reads} times from ${this.readers.size} address${this.readers.size === 1 ? "" : "es"}`
+      : `period ${this.readsPeriod}: NOBODY READ ITS REPORTS - no keeper reached this indexer at ${this.url}`);
+    this.reads = 0;
+    this.readers.clear();
+    this.readsPeriod = period;
   }
 
   async run() {
@@ -159,7 +200,7 @@ export class IndexerDaemon {
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
     // Heartbeats on their own loop, so a long scan never costs a period.
     const beats = this.heartbeatLoop();
-    void this.announceLoop();
+    void this.addressLoop();
     while (!this.stopped) {
       try {
         await this.tick();
@@ -189,6 +230,7 @@ export class IndexerDaemon {
             void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
           }
           const period = periodOf(now, this.timing);
+          this.readSummary(period);
           if (!heartbeatDone(op, period)) {
             try {
               await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();

@@ -8,12 +8,14 @@
 //   operator.ts removable --name N            (exit 0: yes; 4: not yet, and why)
 //   operator.ts sweep   --name N --signing-key <file>
 //   operator.ts site    --site <address>      (the site's network settings and its download)
+//   operator.ts host    --host <address>      (prints the address cleaned up, or exits 2)
 
 import { PublicKey } from "@solana/web3.js";
+import { isLocalUrl, readableAt } from "../src/chain";
 import * as fs from "fs";
 import * as net from "net";
 import {
-  OperatorRecord, OperatorRole, allRecords, chain, indexerHealth, keyFromText, makeOperator, nameProblem, namesTaken, nextName, nextPort, ownerProblem,
+  OperatorRecord, OperatorRole, allRecords, chain, cleanHost, indexerHealth, keyFromText, makeOperator, nameProblem, namesTaken, nextName, nextPort, ownerProblem,
   plan, portsInUse, readRecord, removable, removeRecord, sol, span, standing, sweep,
 } from "../src/operator";
 
@@ -79,7 +81,7 @@ async function watch() {
   const limit = Number(arg("for") ?? 24 * 3600);
   const signing = new PublicKey(record.signing);
   const start = Date.now();
-  let held = -1, registered = false, beat = false, duty = false, landedAtStart = -1;
+  let held = -1, registered = false, beat = false, duty = false, answers = false, landedAtStart = -1;
   while ((Date.now() - start) / 1000 < limit) {
     const s = await standing(c, record.role, signing);
     if (!s.registered) {
@@ -92,7 +94,14 @@ async function watch() {
         if (!duty && s.onDuty && s.landed >= landedAtStart + 2) { duty = true; say(`  ${clock()}  on duty for window ${s.window}`); }
       } else if (!duty) {
         const h = record.port ? await indexerHealth(record.port) : null;
-        if (h) { duty = true; say(`  ${clock()}  its daemon answers, following ${h.wallets} blessed wallets`); }
+        if (h && !answers) { answers = true; say(`  ${clock()}  its daemon answers, following ${h.wallets} blessed wallets`); }
+        // Keepers find it by the address in its own record on the chain (13A).
+        if (answers && s.endpoint) {
+          duty = true;
+          const read = await readableAt(s.endpoint, record.signing);
+          say(`  ${clock()}  its address is on the chain: keepers read it at ${s.endpoint}`);
+          if (!read.ok) say(`  ${clock()}  NOTE: asked from this machine, ${read.why} - until it answers there, keepers can't read it`);
+        }
       }
       if (beat && duty) { say(`${record.name} is up and working.`); return 0; }
     }
@@ -120,7 +129,15 @@ async function status() {
     say(`  on the chain     ${s.status}, stake ${sol(s.stake)} (required today: ${sol(s.required)})`);
     say(`  heartbeat        ${s.heartbeat ? `last one ${span(s.heartbeatAgoSecs!)} ago` : "none yet"}`);
     if (r.role === "keeper") say(`  duty             ${s.onDuty ? `on duty for window ${s.window}` : `not on duty for window ${s.window}`}; ${s.landed}${s.landed >= 1000 ? "+" : ""} transactions landed`);
-    else say(`  its daemon       ${r.port && (await indexerHealth(r.port)) ? `answers on port ${r.port}` : "doesn't answer"}`);
+    else {
+      say(`  its daemon       ${r.port && (await indexerHealth(r.port)) ? `answers on port ${r.port}` : "doesn't answer"}`);
+      // 13C: is it being read? Keepers find it by the address in its own record on the chain.
+      if (s.status === "active") {
+        const read = await readableAt(s.endpoint ?? "", r.signing);
+        if (read.ok) say(`  keepers read it  at ${s.endpoint} - it answers there${isLocalUrl(s.endpoint!) ? " (this machine's own local address: only keepers on this machine can reach it)" : " (asked from this machine; a keeper elsewhere also needs the port open to it)"}`);
+        else say(`  NOT BEING READ BY KEEPERS: ${read.why}`);
+      }
+    }
     if (s.unlocksAt) say(`  leaving          the owner can withdraw the stake ${s.unlocksAt <= s.now ? "now" : `in ${span(s.unlocksAt - s.now)}`} (on the site)`);
   }
   return 0;
@@ -173,12 +190,20 @@ async function site() {
   return 0;
 }
 
-const commands: Record<string, () => Promise<number>> = { make, watch, status, removable: canRemove, sweep: sweepOut, site };
+/** This machine's address as given, cleaned up for the settings file (14C). */
+async function host() {
+  const h = cleanHost(arg("host") ?? "");
+  if (!h) { console.error("that isn't an address: give a name (indexer.example.org) or an IP address (203.0.113.7), with no http:// and no port"); return 2; }
+  say(h);
+  return 0;
+}
+
+const commands: Record<string, () => Promise<number>> = { make, watch, status, removable: canRemove, sweep: sweepOut, site, host };
 
 if (require.main === module) {
   const run = commands[process.argv[2] ?? ""];
   if (!run) {
-    console.error("usage: operator.ts make | watch | status | removable | sweep | site   (run through the tao-operator command)");
+    console.error("usage: operator.ts make | watch | status | removable | sweep | site | host   (run through the tao-operator command)");
     process.exit(2);
   }
   run().then((code) => process.exit(code)).catch((e) => { console.error(`\nSTOPPED: ${e?.message ?? e}`); process.exit(1); });

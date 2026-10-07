@@ -14,14 +14,18 @@
 // Checked against the chain: not registered while short of the stake; registered within
 // seconds of being funded, with the stake required and the owner named; registering took
 // what the site said; the keeper heartbeats, comes on duty and votes, finding the indexers
-// through the site; the indexer asks the site to list it, is listed, and reports the same
-// transactions as the chain's own; windows settle with 8 keepers. Then the owner's wallet
+// by the addresses they record on the chain (13A); the indexer records its own address -
+// this machine's network address, not the local one - and reports the same transactions
+// as the chain's own; windows settle with 8 keepers. Then THE CHAIN'S OWN INDEXER IS
+// STOPPED for two whole windows: facts must still be confirmed, read from the stranger's
+// indexer alone (on 2026-10-06 they were not: no keeper was reading it); the site and
+// the keepers' logs say which indexer doesn't answer, once. Then the owner's wallet
 // leaves and withdraws THROUGH THE SITE, with the transactions the Keepers page builds
 // (a stranger's wallet can't; not before the wait): the stake and
 // the record's deposit arrive at the owner's wallet to the lamport; the operators can be
 // removed only then, and only once nothing more is on its way back to their keys; what the
-// keys held goes to the owner; nothing arrives at them afterwards; the site drops the
-// indexer from its list; 7 keepers and 1 indexer carry on.
+// keys held goes to the owner; nothing arrives at them afterwards; the indexer that left
+// is no longer read; 7 keepers and 1 indexer carry on.
 // Writes $TAO_HOME/e2e-operator-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-operator.sh
@@ -35,7 +39,7 @@ import * as path from "path";
 import Database from "better-sqlite3";
 import { connect, homeDir, loadKeypair, pdas, rpcUrl } from "../src/chain";
 import { appModule } from "../src/appcode";
-import { OperatorRecord, OperatorRole, chain, indexerHealth, indexerUrl, owedBack, plain, plan, recordsPaidBy, removable, standing, sweep } from "../src/operator";
+import { OperatorRecord, OperatorRole, chain, indexerHealth, localIndexerUrl as indexerUrl, owedBack, plain, plan, recordsPaidBy, removable, standing, sweep } from "../src/operator";
 import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
@@ -128,7 +132,10 @@ async function main() {
   const machine = fs.mkdtempSync(path.join(os.tmpdir(), "tao-stranger-"));
   const pkg = path.join(machine, "tao-operator");
   const home = path.join(machine, "data");
-  const strangerEnv = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: rpcUrl(), TAO_SITE: site, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
+  // Its address for keepers (14C): this machine's network address when it has one, as a
+  // stranger's would be - so its indexer listens beyond the local address and is read there.
+  const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
+  const strangerEnv = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: rpcUrl(), TAO_SITE: site, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
   const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env: strangerEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
 
@@ -225,7 +232,10 @@ async function main() {
       ];
       kinds.days += (await p.treasury.account.payoutDay.all()).length; kinds.entries += (await p.treasury.account.payoutEntry.all()).length;
       for (const k of keeperKeys) {
-        const o = await owedBack(c, k);
+        let o = await owedBack(c, k);
+        // (The records are found, then their SOL read: one that closes between the two reads
+        // counts as a record with nothing in it. Read again before calling that a fault.)
+        if (o.records > 0 && !(o.lamports > 0)) o = await owedBack(c, k);
         const mine = paid.filter((x) => x.equals(k)).length;
         owedSeen = Math.max(owedSeen, o.records);
         // Records open and close between the two readings, so they may differ a little -
@@ -251,7 +261,7 @@ async function main() {
     {
       const [k, ix] = joined;
       const votes = new Database(path.join(home, "data", `${k.name}.sqlite`), { readonly: true }).prepare("SELECT COUNT(*) n FROM votes WHERE result = 'voted'").get() as any;
-      if (!(votes.n > 0)) failures.push("the stranger's keeper never voted (it finds the indexers through the site)");
+      if (!(votes.n > 0)) failures.push("the stranger's keeper never voted (it finds the indexers on the chain)");
       const health = await indexerHealth(ix.port!);
       if (!health || !(health.wallets > 0) || health.signing !== ix.signing.toBase58()) failures.push(`the stranger's indexer answers ${JSON.stringify(health)}`);
       // It reports what the chain's own indexer reports, for a settled window.
@@ -259,18 +269,60 @@ async function main() {
       const facts = async (port: number) => ((await (await fetch(`${indexerUrl(port)}/facts?window=${w}`)).json()) as any[]).map((f) => f.signature).sort();
       const [one, two] = [await facts(8765), await facts(ix.port!)];
       if (!one.length || one.join() !== two.join()) failures.push(`for window ${w} the chain's indexer reports ${one.length} transactions and the stranger's ${two.length}, not the same ones`);
-      // It asked the site to list it, and the site did - so every keeper reads it.
+      // It recorded its own address on the chain - so every keeper reads it (13A).
+      const mineUrl = `http://${lan}:${ix.port}`;
+      // What the site quotes for an indexer's record is what the chain holds for it (the
+      // record is larger since it carries the address).
+      const recordInfo = await conn.getAccountInfo(a.indexerOperator(ix.signing), "confirmed");
+      const recordRent = await conn.getMinimumBalanceForRentExemption(recordInfo!.data.length);
+      if (ix.deposits !== recordRent || recordInfo!.lamports !== recordRent + ix.stake) failures.push(`the indexer's record holds ${recordInfo!.lamports} lamports in ${recordInfo!.data.length} bytes (rent ${recordRent}); the site quoted deposits of ${ix.deposits} and a stake of ${ix.stake}`);
+      const onChain = (await standing(c, "indexer", ix.signing)).endpoint;
+      if (onChain !== mineUrl) failures.push(`the stranger's indexer recorded "${onChain}" on the chain, not ${mineUrl}`);
+      if (!fs.readFileSync(ix.logFile, "utf8").includes(`recorded on the chain: keepers read this indexer at ${mineUrl}`)) failures.push("the stranger's indexer doesn't say its address is recorded");
+      if (!/its reports were read \d+ times from/.test(fs.readFileSync(ix.logFile, "utf8"))) failures.push("the stranger's indexer doesn't say its reports were read");
       const net = await get("/api/network");
-      if (net.indexers.join() !== [indexerUrl(8765), indexerUrl(ix.port!)].join()) failures.push(`the site lists the indexers ${JSON.stringify(net.indexers)}`);
-      if (!/listed by the site/.test(fs.readFileSync(ix.logFile, "utf8"))) failures.push("the stranger's indexer doesn't say the site listed it");
-      // Nobody can be listed who isn't an active indexer on the chain.
-      const fake = await post("/api/indexer-announce", { port: 8765 + 200 });
-      if (fake.status !== 400) failures.push(`announcing a port with no indexer on it: HTTP ${fake.status} ${fake.text}`);
+      if ([...net.indexers].sort().join() !== [indexerUrl(8765), mineUrl].sort().join()) failures.push(`the chain's indexer addresses read ${JSON.stringify(net.indexers)}`);
+      if (!/reading 2 indexers: /.test(fs.readFileSync(k.logFile, "utf8"))) failures.push("the stranger's keeper doesn't say it reads 2 indexers");
+      // The site's announce route is gone: nobody is listed by asking.
+      const gone = await post("/api/indexer-announce", { port: ix.port });
+      if (gone.status === 200) failures.push("the site still takes an indexer's announcement");
       const state = await get("/api/state");
       if (state.keepers.length !== 8 || state.indexers.length !== 2 || [...state.keepers, ...state.indexers].some((o: any) => o.status !== "active")) failures.push(`the results page lists ${state.keepers.length} keepers and ${state.indexers.length} indexers`);
       if (state.protocol.paused) failures.push("the protocol is paused with 8 keepers");
+      for (const o of state.indexers) if (!o.endpoint || !o.readable?.ok) failures.push(`the site shows indexer ${o.name} as ${JSON.stringify({ endpoint: o.endpoint, readable: o.readable })}`);
       log(`with 8 keepers and 2 indexers: 3 more windows settled; the stranger's keeper voted ${votes.n} times; both indexers report the same ${one.length} transactions for window ${w}; the site lists both; up to ${owedSeen} open records owed back to one keeper at a time; payout records found by the kit's reading ${kinds.checked} times`);
       if (kinds.checked === 0) failures.push("no payout record was open while the kit's reading of them could be checked");
+    }
+
+    // The chain's own indexer is stopped for two whole windows (the 2026-10-06 finding:
+    // the stranger's indexers were heartbeating and being paid while no keeper read them,
+    // so stopping the one that was read stopped every vote). The stranger's indexer must
+    // carry the network alone.
+    {
+      const [k, ix] = joined;
+      const participantsOf = async (w: number) => Number(((await p.mining.account.miningWindow.fetch(a.window(w))) as any).participants);
+      const before = await settled();
+      const usual = Math.min(await participantsOf(before - 1), await participantsOf(before - 2));
+      await stopAll([children[0]]);
+      const firstAlone = Number(((await p.mining.account.protocolConfig.fetch(a.config)) as any).nextWindowIndex);
+      log(`the chain's own indexer is stopped; windows ${firstAlone} and ${firstAlone + 1} open and settle with the stranger's indexer alone`);
+      await settledTo(firstAlone + 2, "two windows to settle with the chain's own indexer stopped");
+      const alone = [await participantsOf(firstAlone), await participantsOf(firstAlone + 1)];
+      if (usual > 0 && alone.some((n) => n === 0)) failures.push(`with only the stranger's indexer running, windows ${firstAlone} and ${firstAlone + 1} confirmed attempts from ${alone.join(" and ")} wallets (the two windows before: at least ${usual})`);
+      const state = await get("/api/state");
+      const shown = (signing: string) => state.indexers.find((o: any) => o.address === signing)?.readable;
+      const ownSigning = JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8")).indexer.signing;
+      if (shown(ownSigning)?.ok !== false || !/doesn't answer at/.test(shown(ownSigning)?.why ?? "")) failures.push(`with the chain's indexer stopped the site shows it as ${JSON.stringify(shown(ownSigning))}`);
+      if (shown(ix.signing.toBase58())?.ok !== true) failures.push(`with the chain's indexer stopped the site shows the stranger's as ${JSON.stringify(shown(ix.signing.toBase58()))}`);
+      // 13D: the keeper says which indexer stopped answering - once, not every second.
+      const said = (fs.readFileSync(k.logFile, "utf8").match(/doesn't answer \(/g) ?? []).length;
+      if (said < 1 || said > 3) failures.push(`the stranger's keeper said an indexer doesn't answer ${said} times while one was stopped for two windows`);
+      if (/only 1 of the 2 indexers answers/.test(fs.readFileSync(k.logFile, "utf8")) === false) failures.push("the stranger's keeper doesn't say it is down to one indexer");
+      children[0] = launchIndexer(INDEXER_NAME, 8765, true);
+      let back = false;
+      for (let i = 0; i < 60 && !back; i++) { back = /answers again/.test(fs.readFileSync(k.logFile, "utf8")); if (!back) await sleep(2000); }
+      if (!back) failures.push("the stranger's keeper never said the chain's indexer answers again");
+      log(`with the chain's own indexer stopped: windows ${firstAlone} and ${firstAlone + 1} confirmed attempts from ${alone.join(" and ")} wallets (before: at least ${usual}); the site showed it unreachable and the stranger's readable; the keeper said so ${said} time(s); it answers again`);
     }
 
     // The owner leaves and withdraws, through the site as the Keepers page does; then removal.

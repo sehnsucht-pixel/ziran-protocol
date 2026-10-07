@@ -88,6 +88,11 @@ pub const OUTCOME_ROLL_SLOTS: usize = 32;
 pub const KEEPER_CONSENSUS_NUMERATOR: u64 = 2;
 pub const KEEPER_CONSENSUS_DENOMINATOR: u64 = 3;
 
+/// The fewest active keepers with which Genesis can start or a new window can open
+/// (decision 13G, dev 2026-10-06). Below this, 2/3 of the keepers is one operator's
+/// say. Also the smallest rotation governance can set.
+pub const MIN_ACTIVE_KEEPERS: u32 = 3;
+
 /// Maximum keeper votes stored on one fact: the largest keeper rotation (governable
 /// 3-11, ARCHITECTURE.md §1.9). With rotation (step 3b) only a window's rotation
 /// keepers vote. Until then consensus is 2/3 of all active keepers, which fits here

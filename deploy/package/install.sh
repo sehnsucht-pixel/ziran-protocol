@@ -54,7 +54,7 @@ if [ ! -f $ETC/operator.env ]; then
 # TAO operator settings (read by every operator service on this machine).
 # After editing:  sudo systemctl restart 'tao-operator-*'
 TAO_HOME=$DATA
-# The site this operator belongs to: its network settings, its list of indexers, its updates.
+# The site this operator belongs to: its network settings and its updates.
 TAO_SITE=${SITE%/}
 # The Solana node the daemons use.
 TAO_RPC=$RPC

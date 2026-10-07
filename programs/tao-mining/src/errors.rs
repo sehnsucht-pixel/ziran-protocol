@@ -50,7 +50,7 @@ pub enum MiningError {
     #[msg("Genesis has already been started.")]
     GenesisAlreadyStarted,
 
-    #[msg("At least one staked keeper must be registered before Genesis can start.")]
+    #[msg("No keepers are active.")]
     NoKeepers,
 
     #[msg("At least one staked indexer must be registered before Genesis can start.")]
@@ -187,4 +187,7 @@ pub enum MiningError {
 
     #[msg("Every fact in this batch is already closed.")]
     NothingToClose,
+
+    #[msg("Fewer than 3 keepers are active: Genesis can't start and no new window can open until a third keeper has joined.")]
+    TooFewKeepers,
 }

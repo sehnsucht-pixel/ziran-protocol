@@ -26,7 +26,6 @@ Everything a chain needs lives in `$TAO_HOME` (default `~/.tao/localnet`), never
 - `cold/<name>.json` — cold keys. **Local chains only.** On a real network, cold keys never live on the machine that runs the daemons.
 - `data/<name>.sqlite` — each daemon's database
 - `logs/<name>.log` — each daemon's log
-- `indexers.json` — the indexers keepers read facts from
 - `setup.json`, `e2e-report.json`
 - `sim/sim.sqlite`, `sim/status.json` — a simulation run (users, their transactions and rewards, failed checks)
 
@@ -53,7 +52,7 @@ Every few seconds (2 locally, 10 in production), it reads the chain and does wha
 - opening the next window, drawing its rotation, closing it;
 - after the reporting deadline: capturing the window's outcome roll, resolving every confirmed fact, finalizing;
 - drawing the lottery, paying out every participant, closing facts for their rent;
-- voting on facts: it reads candidates from every indexer in `indexers.json`, checks each one on the chain itself (succeeded, the wallet paid, right slot, while the window was open, after the blessing), and votes only for those that hold up, only while it's on the fact's committee.
+- voting on facts: it reads candidates from every active indexer, at the address each has recorded in its own record on the chain (13A; no file or site keeps a list), checks each one on the chain itself (succeeded, the wallet paid, right slot, while the window was open, after the blessing), and votes only for those that hold up, only while it's on the fact's committee.
 
 ## Batch voting (piece 4, `src/batch.ts`)
 
@@ -108,7 +107,7 @@ On the tower the daemons run as systemd services under their own `tao` account. 
 
 Read-only: no keys, GET only. Serves the page in `app/dist` and `/api/state`, `/api/history`, `/api/alerts`, `/api/costs` on port 8780 (`--port`, `--host`; default 0.0.0.0). Keeps its history in `$TAO_HOME/data/dashboard.sqlite`. The main end-to-end check runs it and compares what it serves with the chain.
 
-**The operator kit (`src/operator.ts`, `scripts/operator.ts`, `deploy/package/`):** how someone runs a keeper or an indexer on a machine of their own. `deploy/package.sh` builds the download (the daemons bundled, their runtime, the installer, the `tao-operator` command); the results server serves it (`/download/…`, `/api/download` for its checksum) with what a newcomer's machine needs to know (`/api/network`, `/api/operator-plan`). A daemon set up this way has a record naming its owner's wallet: at start, if its signing key isn't registered, it waits until the key holds what registering takes and registers itself (`ensureRegistered`). Such a keeper asks the site for the list of indexers (`TAO_SITE`); such an indexer asks the site to list it (`POST /api/indexer-announce`, checked against the chain) - both stopgaps until indexers publish an address on the chain. A keeper with no USDC of its own leaves the treasury's conversions to the others. `tests/operator.ts` checks the rules; `scripts/e2e-operator.sh` runs a stranger's keeper and indexer from the download on a live chain (about 10 minutes; needs `npm ci --prefix app` for the bundler).
+**The operator kit (`src/operator.ts`, `scripts/operator.ts`, `deploy/package/`):** how someone runs a keeper or an indexer on a machine of their own. `deploy/package.sh` builds the download (the daemons bundled, their runtime, the installer, the `tao-operator` command); the results server serves it (`/download/…`, `/api/download` for its checksum) with what a newcomer's machine needs to know (`/api/network`, `/api/operator-plan`). A daemon set up this way has a record naming its owner's wallet: at start, if its signing key isn't registered, it waits until the key holds what registering takes and registers itself (`ensureRegistered`). Every keeper finds the indexers on the chain: each indexer records its own address there (`set_endpoint`, signed by its signing key; `TAO_PUBLIC_HOST` with its port, or `TAO_INDEXER_URL`) and keeps it current, so an indexer on any machine is read by every keeper (13A, 14A-14C; the site's list and announce route of 2026-10-05 are gone). A keeper with no USDC of its own leaves the treasury's conversions to the others. `tests/operator.ts` checks the rules; `scripts/e2e-operator.sh` runs a stranger's keeper and indexer from the download on a live chain (about 10 minutes; needs `npm ci --prefix app` for the bundler).
 
 **The readout (`scripts/report.ts`, run by `deploy/report.sh`):** one text file on the run so far - each kind of alert taken apart (the simulator's checks 4 and 5 against the chain, wallet by wallet and window by window), every window against its schedule, the operators' own records of their work, the simulation, the pools and the price gap, costs, the machine. Read-only; each section stands alone. The results server serves the newest at `/api/report`.
 

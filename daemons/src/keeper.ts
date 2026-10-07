@@ -17,8 +17,8 @@
 // that hold up - and only while it's on the fact's committee and the window's
 // reporting deadline hasn't passed. Votes run on their own loop (like heartbeats), so
 // a busy stretch of other work can't make the keeper miss that deadline.
-// Indexers: TAO_INDEXERS (comma-separated URLs), or the site's list (TAO_SITE, for a
-// keeper set up from the operator download), or $TAO_HOME/indexers.json (a JSON list).
+// Indexers: every active indexer's own address, read from the chain (13A, 14A) - no
+// site and no file keeps a list. One indexer answering is enough to run (13E).
 //
 // Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
 //   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
@@ -39,7 +39,9 @@ import {
   connect,
   dataDir,
   errorCode,
-  homeDir,
+  fetchJson,
+  IndexerAddress,
+  indexerAddresses,
   listedKeepers,
   logFilesEnabled,
   logsDir,
@@ -55,6 +57,16 @@ import { stalls } from "./stall";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
+/** tao-mining's MIN_ACTIVE_KEEPERS (13G): below this no window opens. */
+const MIN_ACTIVE_KEEPERS = 3;
+
+/** The most one indexer's list for one window may weigh (a guard, not a limit anyone
+ *  should meet: about 400,000 facts). */
+const MOST_FACT_BYTES = 64 * 1024 * 1024;
+
+/** Answers that only mean "nothing to do right now": not worth a log line each try (13D). */
+const QUIET = ["NothingToCollect", "NothingToConvert", "NothingToPair", "NoNewSettlement", "NothingToRoute", "NoChapterToBurn", "AlreadyRefreshed"];
+
 const BENIGN = [
   "WindowAlreadyOpen", "already in use", "WindowNotOpen", "WindowStillOpen", "NextWindowNotYetDue",
   "RotationAlreadyDrawn", "RotationNotYetDue", "OutcomeRollAlreadyCaptured", "OutcomeRollNotYetDue",
@@ -94,32 +106,33 @@ export class KeeperDaemon {
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
   }
-  /** The indexers to read candidate facts from: TAO_INDEXERS if set; otherwise the list file,
-   *  read afresh each time. A keeper set up from the download (TAO_SITE) has no list of its
-   *  own: it asks the site which indexers there are, about once a minute. (A stopgap until
-   *  indexers publish their address on the chain.) */
-  private lastIndexers: string[] = [];
-  private siteAskedAt = 0;
-  private get indexers(): string[] {
-    const env = process.env.TAO_INDEXERS;
-    if (env) return env.split(",").map((u) => u.trim()).filter(Boolean);
-    const site = process.env.TAO_SITE;
-    if (site) {
-      if (Date.now() - this.siteAskedAt > 60_000) {
-        this.siteAskedAt = Date.now();
-        void fetch(`${site.replace(/\/$/, "")}/api/network`, { signal: AbortSignal.timeout(5000) })
-          .then((r) => r.json())
-          .then((net: any) => { if (Array.isArray(net?.indexers)) this.lastIndexers = net.indexers.filter((u: unknown) => typeof u === "string"); })
-          .catch((e) => this.log(`the site ${site} didn't answer with its list of indexers: ${String(e?.message ?? e)}`));
-      }
-      return this.lastIndexers;
-    }
+  /** The indexers to read candidate facts from (13A, 14A): every active indexer's own
+   *  recorded address, read from the chain about every 30 seconds. No site and no file
+   *  holds a list. If the chain can't be read just now, the last list read is kept. */
+  private lastIndexers: IndexerAddress[] = [];
+  private indexersReadAt = 0;
+  private indexersSaid = "";
+  private async indexers(): Promise<IndexerAddress[]> {
+    if (Date.now() - this.indexersReadAt < 30_000) return this.lastIndexers;
+    this.indexersReadAt = Date.now();
     try {
-      const list = JSON.parse(fs.readFileSync(path.join(homeDir(), "indexers.json"), "utf8"));
-      if (Array.isArray(list)) this.lastIndexers = list.filter((u) => typeof u === "string");
-    } catch { /* missing, or caught mid-write: keep the last list read */ }
+      this.lastIndexers = await indexerAddresses(this.p);
+      const now = this.lastIndexers.length
+        ? `reading ${this.lastIndexers.length} indexer${this.lastIndexers.length === 1 ? "" : "s"}: ${this.lastIndexers.map((x) => `${x.signing.slice(0, 4)}..${x.signing.slice(-4)} at ${x.url}`).join(", ")}`
+        : "no active indexer has recorded an address on the chain: nothing to read, so nothing to vote on";
+      if (now !== this.indexersSaid) this.log(now);
+      this.indexersSaid = now;
+    } catch (e: any) {
+      this.log(`couldn't read the indexers' addresses from the chain: ${errorCode(e)}`);
+    }
     return this.lastIndexers;
   }
+  /** Which indexers didn't answer when last asked, and why (13D: said once, not every second). */
+  private readonly indexerDown = new Map<string, string>();
+  private allDownSaid = false;
+  private allDownSince = 0;
+  private tooFewSaid = false;
+  private oneLeftSaid = false;
   private readonly cranks = new Cranks();
   private watcher?: Watcher;
   /** The rules broken on the previous check (5d: two in a row before acting). */
@@ -189,9 +202,8 @@ export class KeeperDaemon {
   private async voteLoop() {
     const a = this.a;
     while (!this.stopped) {
-      // No indexers known (yet): nothing to read. A keeper from the download learns its
-      // list from the site a moment after starting, so this is looked at again each time.
-      if (this.indexers.length === 0) {
+      // No indexer has recorded an address (yet): nothing to read. Looked at again each time.
+      if ((await this.indexers()).length === 0) {
         await new Promise((r) => setTimeout(r, 2000));
         continue;
       }
@@ -233,7 +245,9 @@ export class KeeperDaemon {
       const code = errorCode(e);
       const benign = [...BENIGN, ...CRANK_BENIGN].some((b) => code.includes(b) || String(e).includes(b));
       this.store.record(now, chore, false, code);
-      this.log(`${chore}: ${benign ? "skipped" : "FAILED"} (${code})`);
+      // "Nothing to do right now" is the program's ordinary answer to a chore that is
+      // tried every few seconds: left out of the log (13D), still kept in the record.
+      if (!QUIET.includes(code)) this.log(`${chore}: ${benign ? "skipped" : "FAILED"} (${code})`);
       return benign ? "benign" : false;
     }
   }
@@ -330,10 +344,19 @@ export class KeeperDaemon {
       const due = cfg.nextWindowEarliestAt.toNumber();
       let duty: PublicKey[] = listed; // window 0: any active keeper
       if (next > 0) duty = this.onDuty(await this.p.mining.account.miningWindow.fetch(a.window(next - 1)));
-      if (this.myTurn(`open:${next}`, now, next, duty, next === 0 ? now : due + this.timing.livenessFallbackSecs)) {
+      // The floor of 3 keepers (13G, 14D): the program opens no window below it. Said
+      // once, with an alert - not tried and refused every few seconds.
+      if (listed.length < MIN_ACTIVE_KEEPERS) {
+        if (!this.tooFewSaid) {
+          this.tooFewSaid = true;
+          this.log(`only ${listed.length} keeper${listed.length === 1 ? " is" : "s are"} active: no new window can open until there are ${MIN_ACTIVE_KEEPERS} (windows already open still settle and pay)`);
+          void this.alerts.send("too-few-keepers", "mining is waiting for a keeper", `only ${listed.length} of the ${MIN_ACTIVE_KEEPERS} keepers needed are active - no new window opens until another joins`, "urgent");
+        }
+      } else if (this.myTurn(`open:${next}`, now, next, duty, next === 0 ? now : due + this.timing.livenessFallbackSecs)) {
+        this.tooFewSaid = false;
         await this.act(`open:${next}`, now, () =>
           m.openWindow().accounts({
-            payer: this.hot.publicKey, ...this.keeperAccounts(), config: a.config,
+            payer: this.hot.publicKey, ...this.keeperAccounts(), keeperRegistry: a.keeperRegistry, config: a.config,
             previousWindow: next > 0 ? a.window(next - 1) : null, window: a.window(next),
             systemProgram: SystemProgram.programId,
           }).rpc()
@@ -553,18 +576,50 @@ export class KeeperDaemon {
   // to crowd out the true version from an honest indexer.
   private async candidates(i: number): Promise<{ wallet: string; signature: string; slot: number }[]> {
     const merged = new Map<string, { wallet: string; signature: string; slot: number }>();
-    for (const url of this.indexers) {
+    const list = await this.indexers();
+    // All at once, so one that hangs costs its own 3 seconds and nobody else's.
+    const answers = await Promise.all(list.map(async ({ url, signing }) => {
+      const who = `indexer ${signing.slice(0, 4)}..${signing.slice(-4)} at ${url}`;
       try {
-        const res = await fetch(`${url.replace(/\/$/, "")}/facts?window=${i}`, { signal: AbortSignal.timeout(3000) });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        for (const c of (await res.json()) as any[]) {
-          if (typeof c?.signature === "string" && typeof c?.wallet === "string" && Number.isInteger(c?.slot)) {
-            merged.set(`${c.signature}:${c.wallet}:${c.slot}`, { wallet: c.wallet, signature: c.signature, slot: c.slot });
-          }
-        }
+        const facts = await fetchJson(`${url}/facts?window=${i}`, 3000, MOST_FACT_BYTES);
+        if (!Array.isArray(facts)) throw new Error("its answer isn't a list of facts");
+        if (this.indexerDown.delete(url)) this.log(`${who} answers again`);
+        return facts as any[];
       } catch (e: any) {
-        this.log(`indexer ${url} unreachable: ${String(e?.message ?? e)}`);
+        // Said when it stops answering or the reason changes - not on every try (13D).
+        const why = String(e?.cause?.code ?? e?.cause?.message ?? e?.message ?? e);
+        if (this.indexerDown.get(url) !== why) this.log(`${who} doesn't answer (${why}) - still trying; nothing more is said until it answers or the reason changes`);
+        this.indexerDown.set(url, why);
+        return [];
       }
+    }));
+    // Merged in the list's own order (not whoever answered first), so every keeper
+    // builds the same list from the same answers.
+    for (const facts of answers) {
+      for (const c of facts) {
+        if (typeof c?.signature === "string" && typeof c?.wallet === "string" && Number.isInteger(c?.slot)) {
+          merged.set(`${c.signature}:${c.wallet}:${c.slot}`, { wallet: c.wallet, signature: c.signature, slot: c.slot });
+        }
+      }
+    }
+    for (const url of [...this.indexerDown.keys()]) if (!list.some((x) => x.url === url)) this.indexerDown.delete(url);
+    if (list.length && this.indexerDown.size === list.length) {
+      this.allDownSince ||= Date.now();
+    } else this.allDownSince = 0;
+    // A minute's grace: an indexer restarting isn't worth a phone alert.
+    if (this.allDownSince && Date.now() - this.allDownSince > 60_000 && !this.allDownSaid) {
+      this.allDownSaid = true;
+      this.log(`NONE of the ${list.length} indexer(s) on the chain answers: nothing to vote on until one does`);
+      void this.alerts.send("no-indexers", "no indexer answers", `${this.name} can't reach any of the ${list.length} indexer(s) recorded on the chain - no facts can be confirmed until one answers`);
+    } else if (this.indexerDown.size < list.length) {
+      // 13E (revised): one indexer is enough to run; say so once when it's down to one.
+      const up = list.length - this.indexerDown.size;
+      if (this.allDownSaid) this.allDownSaid = false;
+      if (up === 1 && list.length > 1 && !this.oneLeftSaid) {
+        this.oneLeftSaid = true;
+        this.log(`only 1 of the ${list.length} indexers answers: the keepers are reading a single indexer`);
+        void this.alerts.send("one-indexer", "down to one indexer", `${this.name} can reach only 1 of the ${list.length} indexers recorded on the chain`);
+      } else if (up > 1) this.oneLeftSaid = false;
     }
     return [...merged.values()];
   }

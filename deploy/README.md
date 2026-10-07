@@ -149,6 +149,18 @@ It makes the signing key, locks it to the machine (no readable copy is kept), st
 service, and prints the operator's **signing address**. The operator is now running and
 waiting.
 
+**An indexer also needs an address the keepers can reach.** Keepers read an indexer's
+reports over the network, at the address the indexer records in its own record on the
+chain. The first time an indexer is set up on a machine, the command asks once for that
+machine's address (a name or an IP address) and offers the one it finds; give it up front
+with `--address <address>`, change it later with `sudo tao-operator address <address>`.
+The indexer's port (8765 for the first, 8766 for the next) must be open to that address:
+on a home network, forward the port on the router to the machine. An indexer that can't be
+reached still runs and heartbeats, but no keeper reads it - `sudo tao-operator status`
+says `NOT BEING READ BY KEEPERS` with the reason, and so does the Keepers page. When every
+keeper runs on the same machine or network (a practice chain), the machine's own address
+is enough.
+
 **3. Fund it from your wallet.** On the Keepers page, paste the signing address into step
 3 and press the send button. It sends what that role takes: the stake required today, the deposits Solana holds for its records,
 running money for fees, and for a keeper working money (a keeper pays the deposits for
@@ -176,6 +188,7 @@ again later.
 |---|---|
 | See how your operators stand | `sudo tao-operator status` |
 | Read an operator's log | `sudo tao-operator logs keeper-1` |
+| See or change the address keepers read this machine's indexers at | `sudo tao-operator address [<address>]` |
 | Get the newest software from the site | `sudo tao-operator update` |
 | See the installed version | `tao-operator version` |
 

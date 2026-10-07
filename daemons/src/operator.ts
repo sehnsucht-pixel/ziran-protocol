@@ -133,6 +133,10 @@ export function workingMoney(attemptsPerWindow: number | null, recordDeposit: nu
 /** What the signing key must hold beyond the stake and deposits before it registers itself:
  *  enough for the registration's own fee and its first transactions. */
 export const REGISTER_MARGIN_LAMPORTS = 10_000_000;
+/** The size of an indexer's record on the chain, address included. tao-indexer's own unit
+ *  test (`record_size`) holds the program to this figure, and the operator end-to-end check
+ *  compares it with a real record. */
+export const INDEXER_RECORD_BYTES = 262;
 
 /** A key as a Solana key file holds it (64 numbers), or null if the text isn't one. */
 export function keyFromText(text: string): Keypair | null {
@@ -161,7 +165,8 @@ export function span(secs: number): string {
   return [part(d, "day"), part(h, "hour"), d ? "" : part(m, "minute")].filter(Boolean).join(" ");
 }
 
-export const indexerUrl = (port: number) => `http://127.0.0.1:${port}`;
+/** An indexer's daemon as this machine itself reaches it (not the address keepers use). */
+export const localIndexerUrl = (port: number) => `http://127.0.0.1:${port}`;
 
 /** The ports of this machine's own indexers. */
 export function portsInUse(): number[] {
@@ -234,7 +239,9 @@ export async function plan(c: Chain, role: OperatorRole, costs: MeasuredCosts | 
   if (!cfg) throw new Error("this node doesn't have the TAO protocol on it (no protocol record found) - check the node's address");
   const registry: any = await registryAccount(c, role).fetch(registryOf(c, role));
   const stake = n(registry.requiredStakeLamports);
-  const recordBytes: number = operatorAccount(c, role).size;
+  // An indexer's record carries its address (14A), a piece of text the client library
+  // can't size, so its size is given here as the program makes it (INDEXER_RECORD_BYTES).
+  const recordBytes: number = role === "indexer" ? INDEXER_RECORD_BYTES : operatorAccount(c, role).size;
   const deposits = (await c.conn.getMinimumBalanceForRentExemption(recordBytes)) + (role === "keeper" ? (await c.conn.getMinimumBalanceForRentExemption(32)) - (await c.conn.getMinimumBalanceForRentExemption(0)) : 0);
   const windowSecs = n(cfg.windowDurationSecs);
   const running = runningMoney(costs?.feesSolPerDay ?? null, costs?.pace ?? 1);
@@ -348,6 +355,9 @@ export interface Standing {
   /** When its stake can be withdrawn (unstaking only), and the chain's time now. */
   unlocksAt: number | null;
   now: number;
+  /** An indexer: the address it has recorded on the chain for keepers to read it at
+   *  ("" if none yet; null for a keeper or an unregistered indexer). */
+  endpoint: string | null;
 }
 
 export async function standing(c: Chain, role: OperatorRole, signing: PublicKey): Promise<Standing> {
@@ -376,13 +386,25 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
     onDuty, window,
     landed: (await c.conn.getSignaturesForAddress(signing, { limit: 1000 }, "confirmed")).length,
     unlocksAt: op && n(op.unstakeUnlocksAt) > 0 ? n(op.unstakeUnlocksAt) : null, now,
+    endpoint: op && role === "indexer" ? String(op.endpoint ?? "") : null,
   };
+}
+
+/** What to give as this machine's address (14C): a name or an IP address, nothing else -
+ *  no "http://", no port, no path. Returns the cleaned address, or null if it isn't one. */
+export function cleanHost(text: string): string | null {
+  let h = text.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+  const v6 = h.match(/^\[([0-9a-fA-F:]+)\](?::\d+)?$/); // [IPv6] or [IPv6]:port
+  if (v6) return v6[1].includes(":") ? `[${v6[1]}]` : null;
+  if ((h.match(/:/g) ?? []).length >= 2) return /^[0-9a-fA-F:]+$/.test(h) ? `[${h}]` : null; // a bare IPv6 address
+  h = h.replace(/:\d+$/, ""); // name:port or IPv4:port
+  return /^[A-Za-z0-9]([A-Za-z0-9.-]{0,98}[A-Za-z0-9])?$/.test(h) ? h : null;
 }
 
 /** Whether an indexer's own daemon answers on this machine, and how many wallets it follows. */
 export async function indexerHealth(port: number): Promise<{ wallets: number; windowsKnown: number; signing?: string } | null> {
   try {
-    const r = await fetch(`${indexerUrl(port)}/health`, { signal: AbortSignal.timeout(3000) });
+    const r = await fetch(`${localIndexerUrl(port)}/health`, { signal: AbortSignal.timeout(3000) });
     return r.ok ? ((await r.json()) as any) : null;
   } catch {
     return null;

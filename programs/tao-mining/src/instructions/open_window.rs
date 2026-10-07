@@ -1,6 +1,8 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{LIVENESS_FALLBACK_SECS, MAX_FACT_VOTES, ROTATION_DELAY_SLOTS, TOTAL_CHARACTERS};
+use crate::constants::{
+    LIVENESS_FALLBACK_SECS, MAX_FACT_VOTES, MIN_ACTIVE_KEEPERS, ROTATION_DELAY_SLOTS, TOTAL_CHARACTERS,
+};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{MiningWindow, ProtocolConfig, ProtocolPhase, WindowStatus};
@@ -14,6 +16,10 @@ use crate::timing::{blessing_slots_for_chapter, chapter_position, window_target}
 ///   open the next window and stay on duty in it until its own rotation is drawn,
 ///   then pass the mantle;
 /// - liveness fallback: once the window is 30 minutes overdue, any active keeper.
+///
+/// Not while fewer than MIN_ACTIVE_KEEPERS (3) keepers are active (decisions 13G, 14D):
+/// with one or two, "2/3 of the keepers" is a single operator's say. Windows already
+/// open still close, settle and pay - only opening a new one waits for a third keeper.
 ///
 /// Allowed only during Genesis, when no window is open, and once
 /// `next_window_earliest_at` has passed (end of the Genesis countdown, the previous
@@ -32,6 +38,14 @@ pub struct OpenWindow<'info> {
         seeds::program = tao_keeper::ID,
     )]
     pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
+
+    /// tao-keeper's registry: how many keepers are active (the 3-keeper floor, 13G).
+    #[account(
+        seeds = [tao_keeper::REGISTRY_SEED],
+        bump = keeper_registry.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_registry: Box<Account<'info, tao_keeper::KeeperRegistry>>,
 
     #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, ProtocolConfig>>,
@@ -58,6 +72,10 @@ pub struct OpenWindow<'info> {
 
 pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     require_active_keeper(&ctx.accounts.keeper_operator)?;
+    require!(
+        ctx.accounts.keeper_registry.active_count >= MIN_ACTIVE_KEEPERS,
+        MiningError::TooFewKeepers
+    );
     let config = &mut ctx.accounts.config;
     require!(!config.paused, MiningError::ProtocolPaused);
     require!(config.wound_down_at == 0, MiningError::WoundDown);

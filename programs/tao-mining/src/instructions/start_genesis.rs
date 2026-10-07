@@ -1,13 +1,14 @@
 use anchor_lang::prelude::*;
 
+use crate::constants::MIN_ACTIVE_KEEPERS;
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::state::{ProtocolConfig, ProtocolPhase};
 
 /// Pre-Genesis -> Genesis (ARCHITECTURE.md §1.8): starts the 24h countdown, after
-/// which the first mining window may open. Requires at least one active, staked
-/// keeper and one active, staked indexer (the docs' Pre-Genesis requirements), and
-/// must be triggered by a keeper.
+/// which the first mining window may open. Requires at least MIN_ACTIVE_KEEPERS (3)
+/// active, staked keepers (decision 13G: with fewer, a 2/3 vote is one operator's say)
+/// and one active, staked indexer, and must be triggered by a keeper.
 #[derive(Accounts)]
 pub struct StartGenesis<'info> {
     pub keeper: Signer<'info>,
@@ -41,7 +42,10 @@ pub struct StartGenesis<'info> {
 pub fn start_genesis_handler(ctx: Context<StartGenesis>) -> Result<()> {
     let config = &mut ctx.accounts.config;
     require!(config.phase == ProtocolPhase::PreGenesis, MiningError::GenesisAlreadyStarted);
-    require!(ctx.accounts.keeper_registry.active_count >= 1, MiningError::NoKeepers);
+    require!(
+        ctx.accounts.keeper_registry.active_count >= MIN_ACTIVE_KEEPERS,
+        MiningError::TooFewKeepers
+    );
     require!(ctx.accounts.indexer_registry.active_count >= 1, MiningError::NoIndexers);
     require_active_keeper(&ctx.accounts.keeper_operator)?;
 

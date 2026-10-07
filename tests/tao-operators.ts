@@ -197,6 +197,33 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         const staked = (floorSol + 0.25) * LAMPORTS_PER_SOL + 1000;
         assert.equal(rec.stakeLamports.toNumber(), staked);
 
+        // An indexer's address for keepers (13A, 14A, 14B): kept in its own record, set by
+        // its own signing key and nobody else's, a web address of at most 128 characters.
+        if (kind === "indexer") {
+          const setEndpoint = (url: string, signer: Keypair = op, of: Keypair = op) =>
+            prog.methods.setEndpoint(url).accounts({ authority: signer.publicKey, operator: operatorOf(of) }).signers([signer]).rpc();
+          assert.equal(rec.endpoint, "", "none recorded at registering");
+          await setEndpoint("http://192.168.0.60:8766");
+          assert.equal((await operatorAccount.fetch(operatorOf(op))).endpoint, "http://192.168.0.60:8766");
+          const longest = `https://${"a".repeat(120)}`; // 128 characters
+          await setEndpoint(longest);
+          assert.equal((await operatorAccount.fetch(operatorOf(op))).endpoint, longest);
+          for (const bad of [`https://${"a".repeat(121)}`, "ftp://indexer.example.org", "indexer.example.org:8766", "http://", "http:///facts", "http://a b", "http://a\nb"]) {
+            await expectAnchorError(() => setEndpoint(bad), "BadEndpoint");
+          }
+          // Not the cold key, not a stranger (the record is found by the signer's own key).
+          await expectAnchorError(() => setEndpoint("http://127.0.0.1:1", coldOf(op)), "ConstraintSeeds");
+          await expectAnchorError(() => setEndpoint("http://127.0.0.1:1", stranger), "ConstraintSeeds");
+          assert.equal((await operatorAccount.fetch(operatorOf(op))).endpoint, longest, "refused requests changed nothing");
+          // The stake and everything else in the record are untouched; an empty address clears it.
+          await setEndpoint("");
+          rec = await operatorAccount.fetch(operatorOf(op));
+          assert.equal(rec.endpoint, "");
+          assert.equal(rec.stakeLamports.toNumber(), staked);
+          await setEndpoint("https://indexer.example.org");
+          assert.equal(await conn.getBalance(operatorOf(op), "processed"), rent + staked, "the record's own SOL is its rent and its stake");
+        }
+
         // Only the cold key unstakes or names a new cold key: not the signing key
         // (what a daemon holds, so what a thief would steal), not a stranger (J2, J1).
         await expectAnchorError(() => unstake(op, undefined, op), "ConstraintHasOne");
@@ -238,6 +265,10 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         assert.equal(await activeCount(), count0);
         await expectAnchorError(() => unstake(op, null), "NotActive");
         await expectAnchorError(() => heartbeat(op), "NotActive");
+        if (kind === "indexer") {
+          // An indexer that has left can't change its address (and is no longer read: only active ones are).
+          await expectAnchorError(() => prog.methods.setEndpoint("http://127.0.0.1:1").accounts({ authority: op.publicKey, operator: operatorOf(op) }).signers([op]).rpc(), "NotActive");
+        }
         await expectAnchorError(() => addStake(op, new BN(1000)), "NotActive");
         await expectAnchorError(() => withdraw(op), "CooldownActive");
 

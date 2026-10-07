@@ -39,7 +39,7 @@ const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-eternal
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
-  fs.writeFileSync(path.join(homeDir(), "indexers.json"), "[]"); // no fact reporting in this scenario
+  // (No indexer daemon runs in this scenario, so none records an address: keepers read nothing.)
   const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);

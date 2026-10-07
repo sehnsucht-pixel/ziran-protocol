@@ -79,10 +79,25 @@ async function main() {
     res.end(JSON.stringify(lies.get(w) ?? []));
   });
   liar.listen(LIAR_PORT, "127.0.0.1");
-  fs.writeFileSync(
-    path.join(homeDir(), "indexers.json"),
-    JSON.stringify([`http://127.0.0.1:${LIAR_PORT}`, `http://127.0.0.1:${INDEXER_PORT}`])
-  );
+  // Keepers read every active indexer's address from the chain (13A), in the order of
+  // their signing addresses - so the liar is a real, staked indexer whose address
+  // sorts before the honest one's, and whose record points at the lying server.
+  const honest = keyFile(keysDir(), INDEXER_NAME).publicKey.toBase58();
+  let liarKey = Keypair.generate();
+  while (liarKey.publicKey.toBase58().localeCompare(honest) >= 0) liarKey = Keypair.generate();
+  await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: liarKey.publicKey, lamports: 1.1 * LAMPORTS_PER_SOL })), [payer], { commitment: "confirmed" });
+  await p.indexer.methods.register(new anchor.BN(LAMPORTS_PER_SOL), Keypair.generate().publicKey).accounts({
+    authority: liarKey.publicKey, registry: a.indexerRegistry, operator: a.indexerOperator(liarKey.publicKey), systemProgram: SystemProgram.programId,
+  }).signers([liarKey]).rpc();
+  await p.indexer.methods.setEndpoint(`http://127.0.0.1:${LIAR_PORT}`).accounts({ authority: liarKey.publicKey, operator: a.indexerOperator(liarKey.publicKey) }).signers([liarKey]).rpc();
+  // The rules for an address: only its own signing key can set it, and only a web address.
+  const refused = async (what: string, fn: () => Promise<unknown>, want: string) => {
+    try { await fn(); throw new Error(`${what}: accepted`); } catch (e: any) { if (!String(e?.message ?? e).includes(want) && e?.error?.errorCode?.code !== want) throw new Error(`${what}: ${e?.error?.errorCode?.code ?? e?.message ?? e} (wanted ${want})`); }
+  };
+  await refused("an address that isn't a web address", () => p.indexer.methods.setEndpoint("ftp://example").accounts({ authority: liarKey.publicKey, operator: a.indexerOperator(liarKey.publicKey) }).signers([liarKey]).rpc(), "BadEndpoint");
+  await refused("an address longer than 128 characters", () => p.indexer.methods.setEndpoint(`http://${"a".repeat(125)}`).accounts({ authority: liarKey.publicKey, operator: a.indexerOperator(liarKey.publicKey) }).signers([liarKey]).rpc(), "BadEndpoint");
+  await refused("another key setting an indexer's address", () => p.indexer.methods.setEndpoint("http://127.0.0.1:1").accounts({ authority: payer.publicKey, operator: a.indexerOperator(liarKey.publicKey) }).signers([payer]).rpc(), "ConstraintSeeds");
+  log(`the lying indexer is registered and recorded at http://127.0.0.1:${LIAR_PORT}; bad addresses and a stranger's key are refused`);
   const lie = (window: number, kind: string, wallet: string, signature: string, slot: number) => {
     if (!lies.has(window)) lies.set(window, []);
     lies.get(window)!.push({ wallet, signature, slot, kind });
@@ -456,7 +471,15 @@ async function main() {
         if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
         if (st.keepers.length !== 7 || st.keepers.some((k: any, i: number) => k.name !== `keeper-${i + 1}` || !k.watcher?.ok))
           failures.push(`results view: keepers ${JSON.stringify(st.keepers.map((k: any) => [k.name, k.watcher?.ok]))}`);
-        if (st.indexers.length !== 1 || st.indexers[0].name !== INDEXER_NAME) failures.push("results view: the indexer isn't listed by name");
+        // Two indexers now: the chain's own, by name, answering where its record says; and
+        // the lying one, whose recorded address is answered by something that isn't it (13C).
+        const own = st.indexers.find((o: any) => o.name === INDEXER_NAME);
+        const lying = st.indexers.find((o: any) => o.address === liarKey.publicKey.toBase58());
+        if (st.indexers.length !== 2 || !own || !lying) failures.push(`results view: the indexers are listed as ${JSON.stringify(st.indexers.map((o: any) => o.name))}`);
+        else {
+          if (own.endpoint !== `http://127.0.0.1:${INDEXER_PORT}` || own.readable?.ok !== true) failures.push(`results view: the indexer's address reads ${JSON.stringify([own.endpoint, own.readable])}`);
+          if (lying.endpoint !== `http://127.0.0.1:${LIAR_PORT}` || lying.readable?.ok !== false || !/something else answers at/.test(lying.readable?.why ?? "")) failures.push(`results view: the lying indexer's address reads ${JSON.stringify([lying.endpoint, lying.readable])}`);
+        }
         if (!st.pools.find((x: any) => x.name === "TAO/SOL")?.open) failures.push("results view: TAO/SOL pool not shown open");
         for (let i = 0; i < WINDOWS; i++) {
           const w: any = await p.mining.account.miningWindow.fetch(a.window(i));

@@ -422,6 +422,66 @@
       ]
     },
     {
+      "name": "set_endpoint",
+      "docs": [
+        "Records where keepers can read this indexer's reports (decisions 13A, 14A, 14B):",
+        "one web address, at most MAX_ENDPOINT_LEN characters, kept in the indexer's own",
+        "record so keepers find every indexer on the chain itself - no site keeps a list.",
+        "Signed by the indexer's signing key, so its daemon keeps the address current.",
+        "An empty address takes the indexer off the keepers' reading list."
+      ],
+      "discriminator": [
+        252,
+        205,
+        107,
+        118,
+        45,
+        124,
+        107,
+        62
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "operator"
+          ]
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "authority"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "endpoint",
+          "type": "string"
+        }
+      ]
+    },
+    {
       "name": "set_required_stake",
       "docs": [
         "Step 4c-ii-b: sets the stake requirement, between the floor and the cap. Only",
@@ -730,6 +790,11 @@
       "code": 6006,
       "name": "WithdrawAuthorityMustDiffer",
       "msg": "The cold (withdraw) key must be set and must differ from the signing key."
+    },
+    {
+      "code": 6007,
+      "name": "BadEndpoint",
+      "msg": "An indexer's address must be empty or start with http:// or https://, hold no spaces or control characters, and be at most 128 characters."
     }
   ],
   "types": [
@@ -806,6 +871,14 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "endpoint",
+            "docs": [
+              "Where keepers read this indexer's reports (decision 14A): a web address, or",
+              "empty if none has been recorded yet. Set by `set_endpoint`."
+            ],
+            "type": "string"
           }
         ]
       }

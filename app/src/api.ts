@@ -16,6 +16,10 @@ export interface Operator {
   owner: string;
   /** Once it has left: when its stake can be withdrawn (chain time); 0 otherwise. */
   unlocksAt: number;
+  /** An indexer: the address it has recorded on the chain for keepers to read it at
+   *  ("" if none yet), and whether it answers there when the site asks (null: not asked yet). */
+  endpoint?: string;
+  readable?: { ok: boolean; why: string; at: number } | null;
 }
 
 /** What becoming an operator takes right now (GET /api/operator-plan), in lamports. */
