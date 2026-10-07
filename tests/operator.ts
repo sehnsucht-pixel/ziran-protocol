@@ -10,9 +10,9 @@ import * as os from "os";
 import * as path from "path";
 import {
   REGISTER_MARGIN_LAMPORTS, RUNNING_FLOOR_LAMPORTS, WORKING_CAP_LAMPORTS, WORKING_FLOOR_LAMPORTS, allRecords, keyFromText, keyToText, makeOperator, measuredFrom,
-  cleanHost, recordsVerdict, nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
+  cleanHost, recordsVerdict, windowsSteps, nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
 } from "../daemons/src/operator";
-import { endpointIsValid, errorCode, indexerUrl, isLocalUrl } from "../daemons/src/chain";
+import { endpointIsValid, errorCode, indexerUrl, isLocalUrl, nodeAddressFor, nodeAnswers } from "../daemons/src/chain";
 
 describe("the operator kit: names, money, keys and what the machine keeps", () => {
   it("an operator's records belong to one chain: another chain's are set aside, never mixed in", () => {
@@ -32,6 +32,53 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
     assert.equal(recordsVerdict(null, practiceA, true), "set-aside");
     assert.equal(recordsVerdict(null, mainnet, true), "keep");
     assert.equal(recordsVerdict(null, devnet, true), "keep");
+  });
+
+  it("the node's address, as the machine asking reaches it (14F)", async () => {
+    const local = "http://127.0.0.1:8899";
+    // The site and its node on one machine; a laptop asks the site at the tower's address.
+    assert.equal(nodeAddressFor(local, "192.168.0.60:8780"), "http://192.168.0.60:8899");
+    assert.equal(nodeAddressFor("http://localhost:8899", "tower.lan:8780"), "http://tower.lan:8899");
+    // Asked on the machine itself: its own local address is right.
+    assert.equal(nodeAddressFor(local, "127.0.0.1:8780"), local);
+    assert.equal(nodeAddressFor(local, "localhost:8780"), local);
+    assert.equal(nodeAddressFor(local, undefined), local);
+    // A node that already has an address others reach (a provider's) is given as it is.
+    assert.equal(nodeAddressFor("https://node.example.org/key123", "192.168.0.60:8780"), "https://node.example.org/key123");
+    // A setting that names the node's address wins.
+    assert.equal(nodeAddressFor(local, "192.168.0.60:8780", "http://10.0.0.5:8899"), "http://10.0.0.5:8899");
+    // Nonsense where the asker's address should be changes nothing.
+    assert.equal(nodeAddressFor(local, "not a host/../x"), local);
+    // Nothing listening: said so, quickly, not waited on.
+    const t = Date.now();
+    assert.isFalse(await nodeAnswers("http://127.0.0.1:9", 2000));
+    assert.isBelow(Date.now() - t, 3000);
+  });
+
+  it("an indexer inside WSL: the Windows commands that let keepers reach it (19E)", () => {
+    // The usual case: this Linux has a private address of its own behind Windows.
+    const nat = windowsSteps(8765, "172.28.112.5", "192.168.0.42").join("\n");
+    assert.include(nat, "netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8765 connectaddress=172.28.112.5 connectport=8765");
+    assert.include(nat, 'New-NetFirewallRule -DisplayName "TAO indexer 8765" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet');
+    assert.include(nat, "The address to give keepers is the Windows machine's: 192.168.0.42");
+    assert.include(nat, "AS ADMINISTRATOR");
+    assert.include(nat, "sudo tao-operator windows", "what to do after a restart changes this Linux's address");
+    assert.include(nat, "curl http://192.168.0.42:8765/health");
+    assert.notInclude(nat, "HyperV");
+    // Let in from the home network only - never from anywhere.
+    assert.notInclude(nat, "RemoteAddress Any");
+    // WSL sharing Windows' own address: nothing to pass on, only to let in.
+    const mirrored = windowsSteps(8766, "192.168.0.42", "192.168.0.42").join("\n");
+    assert.notInclude(mirrored, "portproxy");
+    assert.include(mirrored, "-LocalPort 8766 -RemoteAddress LocalSubnet");
+    assert.include(mirrored, "New-NetFirewallHyperVRule");
+    assert.include(mirrored, "-LocalPorts 8766");
+    // Windows' address couldn't be asked from here: the commands still come, and it says
+    // which address to find and give.
+    const unknown = windowsSteps(8765, "172.28.112.5", null).join("\n");
+    assert.include(unknown, "connectaddress=172.28.112.5");
+    assert.include(unknown, "ipconfig");
+    assert.include(unknown, "not this Linux's");
   });
 
   it("names: the next free one of the usual kind, and what a name may be", () => {

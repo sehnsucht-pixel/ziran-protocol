@@ -49,7 +49,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { readableAt } from "./reports";
-import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, listedKeepers, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -371,10 +371,13 @@ export class Dashboard {
   /** What a newcomer's machine needs to know about this network: the node this site
    *  itself uses. (`indexers` is what the chain says - each indexer's own recorded
    *  address, 13A; the site keeps no list of its own.) */
-  private async network() {
+  private async network(askedHost?: string) {
     let indexers: string[] = [];
     try { indexers = (await indexerAddresses(this.p)).map((x) => x.url); } catch { /* shown empty */ }
-    return { rpc: rpcUrl(), practice: await this.practice(), genesisHash: this.genesisHash, indexers };
+    // The node as the asker's machine reaches it (14F): this site's own node address is
+    // local when both live on one machine, which would point a newcomer at itself.
+    const rpc = nodeAddressFor(rpcUrl(), askedHost, process.env.TAO_PUBLIC_RPC || undefined);
+    return { rpc, practice: await this.practice(), genesisHash: this.genesisHash, indexers };
   }
 
   /** Whether each indexer can be read where it says it is (13C): asked from this site's
@@ -851,7 +854,7 @@ export class Dashboard {
           return w ? send(200, JSON.stringify(w)) : send(400, JSON.stringify({ error: "that isn't a Solana address" }));
         }
         // For someone setting up an operator from the download (operator kit).
-        if (url.pathname === "/api/network") return send(200, JSON.stringify(await this.network()));
+        if (url.pathname === "/api/network") return send(200, JSON.stringify(await this.network(req.headers.host)));
         if (url.pathname === "/api/operator-plan") {
           const role = url.searchParams.get("role");
           if (role !== "keeper" && role !== "indexer") return send(400, JSON.stringify({ error: "role is keeper or indexer" }));

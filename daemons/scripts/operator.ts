@@ -11,11 +11,11 @@
 //   operator.ts host    --host <address>      (prints the address cleaned up, or exits 2)
 
 import { PublicKey } from "@solana/web3.js";
-import { isLocalUrl } from "../src/chain";
+import { isLocalUrl, nodeAnswers } from "../src/chain";
 import { readableAt } from "../src/reports";
 import * as fs from "fs";
 import * as net from "net";
-import {
+import { windowsSteps,
   OperatorRecord, OperatorRole, allRecords, chain, cleanHost, indexerHealth, keyFromText, makeOperator, nameProblem, namesTaken, nextName, nextPort, ownerProblem,
   plan, portsInUse, readRecord, removable, removeRecord, sol, span, standing, sweep,
 } from "../src/operator";
@@ -197,6 +197,10 @@ async function site() {
   }
   const clean = (x: unknown) => String(x ?? "").replace(/[^\w.:/@%+=,-]/g, "");
   say(`rpc=${clean(net.rpc)}`);
+  // Whether THIS machine reaches that node (14F): asked here, where it matters. A node
+  // named with --rpc is checked instead.
+  const node = arg("rpc") ?? String(net.rpc ?? "");
+  say(`reach=${(await nodeAnswers(node)) ? 1 : 0}`);
   say(`practice=${net.practice ? 1 : 0}`);
   say(`file=${clean(dl.file)}`);
   say(`sha256=${clean(dl.sha256)}`);
@@ -212,12 +216,21 @@ async function host() {
   return 0;
 }
 
-const commands: Record<string, () => Promise<number>> = { make, watch, status, removable: canRemove, sweep: sweepOut, site, host };
+/** The two commands Windows needs so keepers on other machines reach an indexer inside
+ *  WSL (19E), for the tao-operator command to print. */
+async function windows() {
+  const port = Number(arg("port")), wsl = arg("wsl-ip") ?? "", win = arg("win-ip") ?? "";
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^\d+\.\d+\.\d+\.\d+$/.test(wsl)) { console.error("usage: windows --port <port> --wsl-ip <this Linux's address> [--win-ip <the Windows machine's address>]"); return 2; }
+  say(windowsSteps(port, wsl, win || null).join("\n"));
+  return 0;
+}
+
+const commands: Record<string, () => Promise<number>> = { make, watch, status, removable: canRemove, sweep: sweepOut, site, host, windows };
 
 if (require.main === module) {
   const run = commands[process.argv[2] ?? ""];
   if (!run) {
-    console.error("usage: operator.ts make | watch | status | removable | sweep | site | host   (run through the tao-operator command)");
+    console.error("usage: operator.ts make | watch | status | removable | sweep | site | host | windows   (run through the tao-operator command)");
     process.exit(2);
   }
   run().then((code) => process.exit(code)).catch((e) => { console.error(`\nSTOPPED: ${e?.message ?? e}`); process.exit(1); });

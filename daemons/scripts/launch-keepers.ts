@@ -22,8 +22,8 @@ export function launchIndexer(name: string, port: number, quiet = false): ChildP
 }
 
 /** Starts the results view's server (6a; since 6b-ii-a also the practice wallet's routes) on 127.0.0.1:`port`. */
-export function launchDashboard(port: number, quiet = true): ChildProcess {
-  return spawnDaemon(DASHBOARD_SCRIPT, ["--port", String(port), "--host", "127.0.0.1"], "dashboard", quiet);
+export function launchDashboard(port: number, quiet = true, host = "127.0.0.1"): ChildProcess {
+  return spawnDaemon(DASHBOARD_SCRIPT, ["--port", String(port), "--host", host], "dashboard", quiet);
 }
 
 export function launchKeepers(names: string[], quiet = false, extraEnv: Record<string, string> = {}): ChildProcess[] {

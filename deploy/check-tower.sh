@@ -51,6 +51,14 @@ if [ -n "$phase" ]; then
   else pass "the protocol is in $ph with $nk keeper(s) and $ni indexer(s) active"; fi
 fi
 
+# 2d. who can reach the node (14F). The practice node listens on every address of this
+#     machine whatever it is told: the firewall is what decides.
+if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+  if ufw status | grep -E '^8899:8900/tcp' | grep -q Anywhere; then fail "the firewall lets ANYONE reach the node (ports 8899:8900) - it should be the home network only: sudo $CODE/deploy/open-chain.sh --status"
+  elif ufw status | grep -qE '^8899:8900/tcp'; then pass "the node is open to the home network only (firewall rule in place)"
+  else echo "INFO  the firewall keeps the node to this machine (operators on other machines can't use it): sudo $CODE/deploy/open-chain.sh lets the home network in"; fi
+else echo "INFO  the firewall (ufw) is OFF: every machine on the home network reaches the node, and only the router keeps the internet out (sudo $CODE/deploy/open-chain.sh --status)"; fi
+
 # 3. no readable signing keys on disk; every operator's key is an encrypted credential
 if ls $DATA/keys/*.json $OPDATA/keys/*.json >/dev/null 2>&1; then fail "readable key files in $DATA/keys or $OPDATA/keys"; else pass "no readable signing keys on disk"; fi
 ncred=$(ls /etc/credstore.encrypted/tao-operator-*.cred 2>/dev/null | wc -l)

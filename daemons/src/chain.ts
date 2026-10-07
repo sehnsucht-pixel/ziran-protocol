@@ -289,3 +289,33 @@ export function opsSplit(amm: { idl: any }): { treasuryPct: number; keeperPct: n
 /** Of the fees the protocol's own liquidity earns, the percent that pays for operations
  *  (tao-amm's OPS_SHARE_NUM / OPS_SHARE_DEN). */
 export const OPS_SHARE_PCT = 40;
+
+/** The Solana node's address as the machine ASKING reaches it (14F). The site uses a node
+ *  at a local address (127.0.0.1) when both live on one machine; handed to another
+ *  machine, that address would point the newcomer at itself. So when the node's address
+ *  is local and the asker reached the site at some other address, the node is at that
+ *  same address (its own port). `given` - a setting naming the node's public address
+ *  outright - wins over both. */
+export function nodeAddressFor(rpc: string, askedHost: string | undefined, given?: string): string {
+  if (given) return given;
+  if (!isLocalUrl(rpc) || !askedHost) return rpc;
+  try {
+    const asked = new URL(`http://${askedHost}`);
+    if (isLocalUrl(asked.href)) return rpc;
+    const node = new URL(rpc);
+    node.hostname = asked.hostname;
+    return node.href.replace(/\/$/, "");
+  } catch {
+    return rpc;
+  }
+}
+
+/** Whether a Solana node answers at `rpc` from this machine, within a few seconds. */
+export async function nodeAnswers(rpc: string, timeoutMs = 4000): Promise<boolean> {
+  try {
+    const r = await fetch(rpc, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getGenesisHash" }), signal: AbortSignal.timeout(timeoutMs) });
+    return typeof ((await r.json()) as any)?.result === "string";
+  } catch {
+    return false;
+  }
+}

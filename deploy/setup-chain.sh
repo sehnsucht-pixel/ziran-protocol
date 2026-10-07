@@ -60,6 +60,8 @@ Genesis starts by itself once 3 keepers are active and an indexer answers them:
   1. open the site, create or restore your practice wallet, press the faucet
   2. Keepers page -> Become a keeper (three times) and Become an indexer:
      it gives the one command to run on the machine each operator will live on
+  (for operators on ANOTHER machine, first:  sudo $CODE/deploy/open-chain.sh
+   - it lets the home network, and only it, reach the node, or says how things stand)
   3. watch a keeper say what it is waiting for, then "GENESIS STARTED":
        sudo tao-operator logs keeper-1
 Check the machine any time with:  sudo $CODE/deploy/check-tower.sh

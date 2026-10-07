@@ -16,8 +16,8 @@ Since 2026-10-07 the chain has **no operators of its own** (decisions 13N, 13P):
 indexers are people's, joined from the site's Keepers page with the operator download
 (`tao-operator-keeper@…`, `tao-operator-indexer@…` services, in `/var/lib/tao-operator`) -
 on the tower or on any other machine. Once 3 keepers are active and an indexer answers
-them, the keepers start Genesis themselves. The practice chain and
-the indexer listen only on the tower itself (127.0.0.1). The results view is the one
+them, the keepers start Genesis themselves. The practice chain's node listens on every address the tower has (see "Operators on
+another machine" below); the firewall decides who reaches it. The results view is the one
 thing on your home network: the app's page on port 8780.
 
 ## The results view
@@ -258,6 +258,42 @@ It stops itself (an alert tells you) once the keepers or the indexer fall behind
 - **default**: a stress run finished; its summary is ready.
 
 The same alert repeats at most once every 10 minutes.
+
+## Operators on another machine (a laptop)
+
+```bash
+sudo /opt/tao/tao-protocol/deploy/open-chain.sh            # --close undoes it, --status shows it
+```
+
+**How it really stands** (measured 2026-10-07; this file said otherwise before): Solana's
+practice node listens on *every* address the tower has - ports 8899, 8900 and its
+faucet's 9900 - whatever it is told. It has no setting for that. So who reaches it is
+decided by the tower's firewall (`ufw`), and behind that by the router:
+
+- **Firewall on:** nobody outside the tower reaches the node until a rule lets them.
+  `open-chain.sh` makes the rules - the home network (for example `192.168.0.0/24`) and
+  nothing else may reach the node (8899, 8900), the site (8780) and indexers living on
+  the tower (8765-8799). Never the faucet's port. `--close` takes them away again.
+- **Firewall off:** the whole home network reaches the node already, with the faucet and
+  everything else the tower serves; only the router keeps the internet out. The script
+  can't narrow that. It says so, and says how to turn the firewall on without locking
+  yourself out (allow your SSH port first). It does not turn a firewall on by itself.
+
+It refuses on a machine whose network isn't a private range, restarts nothing, and never
+touches the router: the practice chain doesn't leave the house.
+
+On the other machine, the site's Keepers page gives the install command as before. The
+site now hands the installer the node's address as *that* machine reaches it (the
+tower's, not `127.0.0.1`), and the installer checks the node answers before it sets
+anything up.
+
+**A laptop running Linux inside Windows (WSL):** keepers there only call out and need
+nothing more. An **indexer** there has to be reachable by the tower's keepers, and Windows
+stands in between: when an indexer is set up, `tao-operator` prints the two commands to
+paste into PowerShell *as administrator* (pass the port on to the Linux inside; let the
+home network in), and gives the Windows machine's address as the one for keepers.
+The Linux side's address changes when Windows restarts: `sudo tao-operator windows`
+prints the commands again with the new one.
 
 ## Practice chain only
 

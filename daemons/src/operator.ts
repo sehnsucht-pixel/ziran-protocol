@@ -560,3 +560,37 @@ export async function recordsForThisChain(name: string, log: (text: string) => v
   }
   if (before !== now) fs.writeFileSync(note, now + "\n");
 }
+
+// --- an indexer inside WSL (19E) --------------------------------------------------------
+// Linux under Windows (WSL) usually sits behind Windows on a private address of its own:
+// a keeper on another machine can reach the Windows machine, not the Linux inside it.
+// Windows has to pass the indexer's port through, and let it in. Both need Windows'
+// administrator rights, which nothing inside WSL has - so the kit prints the commands.
+
+/** What to tell the owner of an indexer inside WSL. `wslIp`: the Linux side's own address;
+ *  `winIp`: the Windows machine's address on the home network (null if it couldn't be
+ *  found). When the two are the same, WSL shares Windows' address ("mirrored" networking)
+ *  and nothing needs passing through - only letting in. */
+export function windowsSteps(port: number, wslIp: string, winIp: string | null): string[] {
+  const mirrored = winIp !== null && winIp === wslIp;
+  const rule = `New-NetFirewallRule -DisplayName "TAO indexer ${port}" -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet`;
+  const hyperv = `New-NetFirewallHyperVRule -Name "TAO-indexer-${port}" -DisplayName "TAO indexer ${port}" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}`;
+  const forward = `netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=${port} connectaddress=${wslIp} connectport=${port}`;
+  const lines = [
+    "This Linux runs inside Windows (WSL). Keepers on other machines reach the WINDOWS machine,",
+    `so Windows has to let port ${port} in${mirrored ? "" : " and pass it on to this Linux"}. Nothing here can do that:`,
+    "open PowerShell on Windows AS ADMINISTRATOR (right-click, Run as administrator) and paste:",
+    "",
+  ];
+  if (mirrored) lines.push(`  ${rule}`, `  ${hyperv}`, "", "(This WSL shares Windows' own address, so nothing needs passing on.)");
+  else lines.push(`  ${forward}`, `  ${rule}`, "",
+    `The first line passes port ${port} on to this Linux at ${wslIp}; the second lets the home network in.`,
+    "NOTE: this Linux's address changes when Windows or WSL restarts. After a restart, run",
+    "  sudo tao-operator windows",
+    "again and paste what it prints (it replaces the first line's old address).");
+  lines.push("", winIp
+    ? `The address to give keepers is the Windows machine's: ${winIp}`
+    : "The address to give keepers is the WINDOWS machine's address on your network (in PowerShell: ipconfig - the IPv4 Address of your Wi-Fi or Ethernet), not this Linux's.");
+  lines.push(`To check from another machine on the network:  curl http://${winIp ?? "<the Windows machine's address>"}:${port}/health`);
+  return lines;
+}

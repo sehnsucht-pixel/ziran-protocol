@@ -50,6 +50,13 @@ if [ ! -f $ETC/operator.env ]; then
   info=$(cd $PREFIX && NODE_OPTIONS=--no-deprecation bin/node lib/operator.js site --site "$SITE") || die "couldn't read the network's settings from $SITE"
   [ -n "$RPC" ] || RPC=$(printf '%s\n' "$info" | sed -n 's/^rpc=//p')
   [ -n "$RPC" ] || die "the site named no Solana node; give one with --rpc"
+  # The node must answer from THIS machine (14F) - asked now, not found out later by a
+  # service that can't start.
+  reach=$(cd $PREFIX && NODE_OPTIONS=--no-deprecation bin/node lib/operator.js site --site "$SITE" --rpc "$RPC" | sed -n 's/^reach=//p') || reach=0
+  if [ "$reach" != 1 ]; then
+    practice=$(printf '%s\n' "$info" | sed -n 's/^practice=//p')
+    die "the Solana node at $RPC doesn't answer from this machine.$( [ "$practice" = 1 ] && printf '\n  On a practice chain this is usually the firewall of the machine the chain runs on, keeping\n  other machines out. On that machine:   sudo /opt/tao/tao-protocol/deploy/open-chain.sh\n  (it lets the home network in, or says how things stand). Then run this install again.' || printf '\n  Give a node this machine can reach with  --rpc <address>.')"
+  fi
   cat > $ETC/operator.env <<ENV
 # TAO operator settings (read by every operator service on this machine).
 # After editing:  sudo systemctl restart 'tao-operator-*'

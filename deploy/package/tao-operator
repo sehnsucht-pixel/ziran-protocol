@@ -5,6 +5,7 @@
 #   sudo tao-operator status
 #   sudo tao-operator logs <name>
 #   sudo tao-operator address [<this machine's address>]   # where keepers read its indexers
+#   sudo tao-operator windows            # inside WSL: the Windows commands that let keepers reach its indexers
 #   sudo tao-operator remove <name>      # after its owner has left and withdrawn on the site
 #   sudo tao-operator update             # the newest software from the site
 #   tao-operator version
@@ -35,8 +36,29 @@ cred_of() { echo "$STORE/tao-operator-$1.cred"; }
 # This machine's address, as other machines reach it (14C): keepers read an indexer's
 # reports over the network, at the address the indexer records on the chain. Asked for
 # once, the first time an indexer is set up here, and kept in the settings.
+# Linux inside Windows (WSL, 19E): other machines reach the Windows machine, not this
+# Linux. The Windows machine's own address on the network is asked of Windows itself;
+# if that can't be done from here (it sometimes can't under sudo), it comes back empty.
+in_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+linux_ip() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1; }
+windows_ip() {
+  local ps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe out
+  [ -x "$ps" ] || return 0
+  out=$(timeout 15 "$ps" -NoProfile -NonInteractive -Command '(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } | Select-Object -First 1).IPv4Address.IPAddress' 2>/dev/null | tr -d '\r' | grep -Eo '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1) || true
+  printf '%s' "$out"
+}
+# The Windows commands for one indexer's port (printed; nothing here can run them).
+windows_note() {   # $1: the port
+  in_wsl || return 0
+  local l w
+  l=$(linux_ip); w=$(windows_ip)
+  [ -n "$l" ] || { echo "(inside WSL, but this Linux's own address couldn't be found - the Windows commands can't be worked out)"; return 0; }
+  printf '\n== Windows: let keepers reach port %s\n' "$1"
+  kit windows --port "$1" --wsl-ip "$l" ${w:+--win-ip "$w"} || true
+}
 detected_host() {
   local h
+  if in_wsl; then h=$(windows_ip); [ -z "$h" ] || { printf '%s' "$h"; return 0; }; fi
   h=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   [ -n "$h" ] || h=$(hostname -I 2>/dev/null | awk '{print $1}')
   printf '%s' "$h"
@@ -74,10 +96,22 @@ ASK
   given=${given:-$found}
   [ -n "$given" ] || die "no address given and none found - run:  sudo tao-operator address <this machine's address>"
   set_host "$given"
+  windows_note "$1"
   echo "kept: $TAO_PUBLIC_HOST   (to change it later:  sudo tao-operator address <new address>)"
 }
 
 case "$cmd" in
+windows)
+  in_wsl || { echo "This machine isn't Linux inside Windows (WSL): nothing is needed on a Windows side."; exit 0; }
+  any=0
+  for f in $ETC/indexer-*.env; do
+    [ -f "$f" ] || continue
+    p=$(sed -n 's/^TAO_INDEXER_PORT=//p' "$f"); [ -n "$p" ] || continue
+    any=1; windows_note "$p"
+  done
+  [ "$any" = 1 ] || echo "No indexer is set up on this machine: keepers need nothing let in (they only call out)."
+  ;;
+
 address)
   if [ -z "${1:-}" ]; then
     echo "This machine's address for keepers: ${TAO_PUBLIC_HOST:-none set yet (asked for when its first indexer is set up)}"
@@ -129,7 +163,7 @@ join)
   : > "$ETC/$name.env"
   if [ "$port" != "-" ]; then
     echo "TAO_INDEXER_PORT=$port" >> "$ETC/$name.env"
-    if [ -n "$address" ]; then set_host "$address"; else ask_host "$port"; fi
+    if [ -n "$address" ]; then set_host "$address"; windows_note "$port"; elif [ -n "${TAO_PUBLIC_HOST:-}" ]; then windows_note "$port"; else ask_host "$port"; fi
   fi
   chown root:tao-operator "$ETC/$name.env" && chmod 640 "$ETC/$name.env"
 

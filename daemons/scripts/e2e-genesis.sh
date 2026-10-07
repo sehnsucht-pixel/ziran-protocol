@@ -6,6 +6,8 @@
 # settle -> checks. Needs `npm ci --prefix app` (the bundler). About 8 minutes; exit 0 = PASS.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
+# (14F) The operators below reach the node, and the site, at this machine's network
+# address - as a laptop reaches the tower's once its firewall lets the home network in.
 daemons/scripts/start-localnet.sh || exit 1
 NODE_OPTIONS=--no-deprecation npx ts-node daemons/scripts/e2e-genesis.ts
 code=$?

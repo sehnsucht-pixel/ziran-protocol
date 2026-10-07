@@ -68,7 +68,7 @@ async function main() {
   if ((await phase()) !== "preGenesis") failures.push(`the setup left the protocol in ${await phase()}`);
   if (fs.existsSync(path.join(homeDir(), "keys")) && fs.readdirSync(path.join(homeDir(), "keys")).length) failures.push("the setup made signing keys");
 
-  const children: ChildProcess[] = [launchDashboard(PORT)];
+  const children: ChildProcess[] = [launchDashboard(PORT, true, "0.0.0.0")];
   const simLog = fs.openSync(path.join(homeDir(), "sim.log"), "w");
   const sim: ChildProcess = spawn(
     process.execPath,
@@ -103,7 +103,10 @@ async function main() {
   const pkg = path.join(machine, "tao-operator");
   const home = path.join(machine, "data");
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
-  const env = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: rpcUrl(), TAO_SITE: site, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
+  // 14F: the operators' machine knows the site by its network address, and uses the node
+  // the site names for a machine asking from there - never this machine's local address.
+  const lanSite = `http://${lan}:${PORT}`, lanNode = `http://${lan}:8899`;
+  const env = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: lanNode, TAO_SITE: lanSite, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
   const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
 
@@ -148,6 +151,18 @@ async function main() {
     fs.writeFileSync(path.join(machine, manifest.file), Buffer.from(await (await fetch(`${site}/download/${manifest.file}`)).arrayBuffer()));
     execFileSync("tar", ["xzf", manifest.file], { cwd: machine });
     fs.mkdirSync(home, { recursive: true });
+    // 14F: asked at its network address, the site names the node at that address (not
+    // the local one it uses itself); asked locally, the local one. And the node answers
+    // there (a practice node listens on all its machine's addresses) - checked from the
+    // operators' side, as the installer does.
+    if (lan === "127.0.0.1") failures.push("this machine has no network address: the open-chain part of the check can't run");
+    const [asLan, asLocal] = [await (await fetch(`${lanSite}/api/network`)).json() as any, await get("/api/network")];
+    if (asLan.rpc !== lanNode || asLocal.rpc !== rpcUrl()) failures.push(`the site names the node as ${asLan.rpc} to a machine asking at ${lanSite}, and ${asLocal.rpc} to this one`);
+    const told = packed("site", "--site", lanSite);
+    if (!told.includes(`rpc=${lanNode}`) || !/^reach=1$/m.test(told)) failures.push(`the packed command, asking the site at its network address, read: ${told.replace(/\s+/g, " ")}`);
+    const dead = packed("site", "--site", lanSite, "--rpc", `http://${lan}:9`);
+    if (!/^reach=0$/m.test(dead)) failures.push("the packed command says a node that isn't there answers");
+    step(`the node answers at this machine's network address: the site names it as ${asLan.rpc} to the operators' machine, and it answers there`);
     // The site, with nobody running the chain yet: it answers, and shows nobody.
     const empty = await get("/api/state");
     if (empty.keepers.length || empty.indexers.length || empty.protocol.phase !== "preGenesis") failures.push(`before anyone joined the site shows ${empty.keepers.length} keepers, ${empty.indexers.length} indexers, ${empty.protocol.phase}`);
