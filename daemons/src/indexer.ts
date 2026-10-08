@@ -264,6 +264,8 @@ export class IndexerDaemon {
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
     this.serve();
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
+    // 21A: its cost counters go to its site, signed, wherever this machine is.
+    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000);
     // Heartbeats on their own loop, so a long scan never costs a period.
     const beats = this.heartbeatLoop();
     void this.addressLoop();
@@ -272,6 +274,12 @@ export class IndexerDaemon {
         await this.tick();
       } catch (e: any) {
         this.log(`tick failed: ${errorCode(e)}`);
+      }
+      // 21C: said at most once an hour.
+      const refusals = this.meter.refusalAlertDue();
+      if (refusals !== null) {
+        this.log(`THE NODE IS REFUSING REQUESTS: ${refusals} refusals in the last 10 minutes for being over its limit. This indexer needs a larger node plan (or its own node); wallets go unread while refused. sudo tao-operator status shows its lookups a day.`);
+        void this.alerts.send("node-limit", "the node is refusing requests", `${refusals} requests refused in 10 minutes for being over the node plan's limit - this indexer needs a larger plan`, "high");
       }
       await new Promise((r) => setTimeout(r, this.timing.pollMs));
     }

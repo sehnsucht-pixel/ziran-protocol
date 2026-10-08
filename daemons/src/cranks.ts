@@ -92,9 +92,13 @@ export class Cranks {
   private allowed(name: string, now: number) {
     return (this.backoff.get(name)?.until ?? 0) <= now;
   }
-  private result(name: string, ok: boolean | "benign", now: number, log: (s: string) => void) {
+  private result(name: string, ok: boolean | "benign", now: number, log: (s: string) => void, restSecs = 0) {
     if (ok !== false) {
       this.backoff.delete(name);
+      // (21B) Nothing to do (or not this keeper's turn): with no deadline of minutes on
+      // any of these chores, it isn't asked again for a few quiet intervals - each asking
+      // costs several lookups and a trial transaction. Not on the test build.
+      if (ok === "benign" && restSecs > 0) this.backoff.set(name, { failures: 0, until: now + restSecs });
       return;
     }
     const b = this.backoff.get(name) ?? { failures: 0, until: 0 };
@@ -120,8 +124,10 @@ export class Cranks {
     ];
     for (const [name, offset, fn] of cranks) {
       if (!this.allowed(name, c.now)) continue;
+      // The price log keeps its own cadence (LLLLLLLL): never rested.
+      const rest = name === "observe" || c.timing.quietMs <= c.timing.pollMs ? 0 : (5 * c.timing.quietMs) / 1000;
       try {
-        this.result(name, await fn(), c.now, c.log);
+        this.result(name, await fn(), c.now, c.log, rest);
       } catch (e) {
         c.log(`crank ${name}: ${errorCode(e)}`);
         this.result(name, false, c.now, c.log);

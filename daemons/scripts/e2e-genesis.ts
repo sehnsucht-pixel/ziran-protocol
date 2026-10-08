@@ -106,7 +106,7 @@ async function main() {
   // 14F: the operators' machine knows the site by its network address, and uses the node
   // the site names for a machine asking from there - never this machine's local address.
   const lanSite = `http://${lan}:${PORT}`, lanNode = `http://${lan}:8899`;
-  const env = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: lanNode, TAO_SITE: lanSite, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
+  const env = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: lanNode, TAO_SITE: lanSite, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation", ...(process.env.TAO_QUIET_MS ? { TAO_QUIET_MS: process.env.TAO_QUIET_MS } : {}) };
   const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
 
@@ -264,6 +264,24 @@ async function main() {
       if (BigInt(ex.solTaken.toString()) < solIn) failures.push("the exchange took in less SOL than the treasury converted");
       step(`a keeper converted ${Number(solIn) / 1e9} SOL through the practice exchange (${done.map((k) => k.name).join(", ")}): the treasury got ${Number(usdcGot) / 1e6} USDC, the keepers kept ${Number(kept) / 1e6} (${(Number(kept) * 100 / Number(value)).toFixed(2)}% of its value), and the TAO/USDC pool opened`);
     }
+
+    // --- the operators' cost counters reach the site, signed (21A) ------------------------
+    // These operators share no folder with the site: it knows their lookups only because
+    // each sends them, signed with its operator key. (Before: an empty cost panel.)
+    let costs: any = null;
+    for (let i = 0; i < 40; i++) { costs = await get("/api/costs"); if (costs.ready && costs.measured?.keeper?.operators === 3 && costs.measured?.indexer?.operators === 1) break; await sleep(3000); }
+    if (!costs?.ready || costs.measured?.keeper?.operators !== 3 || costs.measured?.indexer?.operators !== 1) failures.push(`the site's cost figures cover ${JSON.stringify(costs?.measured ?? costs?.why)} - not the 3 keepers and 1 indexer that report to it`);
+    else if (!(costs.operators ?? []).every((o: any) => o.lookups > 0)) failures.push(`an operator's lookups read 0 on the site: ${JSON.stringify(costs.operators)}`);
+    // The site takes nothing unsigned, and nothing from a key that isn't an operator's.
+    const { signReading } = await import("../src/meter");
+    const fake = { name: "keeper-9", role: "keeper" as const, since: 1, at: Math.floor(Date.now() / 1000), lookups: { getSlot: 1 }, sent: 0 };
+    const bare = await post("/api/cost-reading", { by: keepers[0].signing.toBase58(), reading: JSON.stringify(fake), sig: "" });
+    if (bare.status !== 400) failures.push(`an unsigned cost reading in a keeper's name was answered ${bare.status}`);
+    const outsider = await post("/api/cost-reading", JSON.parse(signReading(Keypair.generate(), fake)));
+    if (outsider.status !== 403) failures.push(`a cost reading signed by a key that isn't an operator's was answered ${outsider.status}`);
+    const saidUse = packed("status", "--name", keepers[0].name);
+    if (!/node lookups\s+/.test(saidUse)) failures.push(`the kit's status says nothing of node lookups: ${saidUse.replace(/\s+/g, " ").slice(0, 300)}`);
+    step(`the site's cost figures cover the 3 keepers and the indexer, from the counters each sends signed; an unsigned reading and an outsider's are refused; status has a "node lookups" line`);
 
     // --- a practice chain that was replaced: records noted as another chain's -----------
     const k3 = keepers[2];

@@ -60,7 +60,7 @@ import { Mine, alertsDue, myWallet, standing } from "./proposalwatch";
 import { Store } from "./store";
 import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
-import { MeterFile, costsDir } from "./meter";
+import { MeterFile, checkReading, costsDir } from "./meter";
 import { measuredFrom, plan } from "./operator";
 import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor } from "./timing";
 import { rewardFor } from "./watcher";
@@ -234,6 +234,24 @@ export class Dashboard {
   }
 
   private lastCostSampleAt = 0;
+  /** 21A: the latest counters each operator sent, by signing address. */
+  private readonly postedReadings = new Map<string, { reading: MeterFile; receivedAt: number }>();
+  private readonly readingLimit = new Limiter(12, 4000);
+
+  /** An operator's own counters, signed with its operator key (meter.ts). Taken only from
+   *  a key registered as a keeper or an indexer on the chain; the newest one is kept. */
+  private async costReading(body: any): Promise<[number, object]> {
+    const now = Math.floor(Date.now() / 1000);
+    const checked = checkReading(body, now);
+    if ("why" in checked) return [400, { error: `Not taken: ${checked.why}.` }];
+    if (!this.readingLimit.allow(checked.by, Date.now())) return [429, { error: "Too many at once." }];
+    const state = JSON.parse(await this.stateJson());
+    const known = [...state.keepers, ...state.indexers].find((o: any) => o.address === checked.by);
+    if (!known) return [403, { error: "Not taken: that key isn't a registered keeper or indexer on this chain." }];
+    if (known.kind !== checked.reading.role) return [400, { error: `Not taken: that key is registered as ${known.kind === "indexer" ? "an indexer" : "a keeper"}.` }];
+    this.postedReadings.set(checked.by, { reading: checked.reading, receivedAt: now });
+    return [200, { ok: true }];
+  }
 
   /** The transactions that have landed from a signing key so far: counted from the chain
    *  itself, a page at a time, from where the last count stopped. */
@@ -263,13 +281,21 @@ export class Dashboard {
     this.lastCostSampleAt = real;
     const readings: Reading[] = [];
     for (const o of [...state.keepers, ...state.indexers] as any[]) {
-      let file: MeterFile;
-      try {
-        file = JSON.parse(fs.readFileSync(path.join(costsDir(), `${o.name}.json`), "utf8"));
-      } catch {
-        continue; // a daemon that isn't on this machine, or hasn't written yet
+      // Its counters: sent to this site by the operator itself, signed (21A) - wherever it
+      // runs - or read from this machine's own folder (the daemons a test starts beside
+      // the site). Under the name the site knows it by, so readings line up over time.
+      let file: MeterFile | undefined;
+      const sent = this.postedReadings.get(o.address);
+      if (sent && real - sent.receivedAt <= 300) file = sent.reading;
+      else {
+        try {
+          file = JSON.parse(fs.readFileSync(path.join(costsDir(), `${o.name}.json`), "utf8"));
+        } catch {
+          continue; // an operator that doesn't report here, or hasn't yet
+        }
       }
-      readings.push({ ...file, landed: await this.landedFrom(o.name, o.address) });
+      const { hours: _hours, ...totals } = file!;
+      readings.push({ ...totals, name: o.name, landed: await this.landedFrom(o.name, o.address) });
     }
     if (!readings.length) return;
     this.store.run("INSERT OR REPLACE INTO cost_samples VALUES (?, ?, ?)", real, state.now, JSON.stringify(readings));
@@ -811,9 +837,10 @@ export class Dashboard {
         res.end(body);
       };
       const url = new URL(req.url ?? "/", "http://x");
-      // The two routes that take a POST (the practice wallet's; relay.ts). Nothing else does.
+      // The routes that take a POST: the practice wallet's two (relay.ts), and an operator's
+      // signed cost counters (21A). Nothing else does.
       const post = url.pathname === "/api/send" ? (b: any) => this.relay(b) : url.pathname === "/api/practice-sol" ? (b: any) => this.practiceSol(b)
-        : null;
+        : url.pathname === "/api/cost-reading" ? (b: any) => this.costReading(b) : null;
       if (post) {
         if (req.method !== "POST") return send(405, JSON.stringify({ error: "this route takes a POST" }));
         if (!sameOrigin(req.headers.origin, req.headers.host)) return send(403, JSON.stringify({ error: "not from this page" }));

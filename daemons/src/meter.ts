@@ -10,13 +10,25 @@
 //
 // The totals carry on across restarts (the file is read back at start), so a rate is
 // always "the change between two readings", never "since the daemon last started".
+//
+// Since 2026-10-08 (decisions 21A, 21C, 21D):
+//   - the file also keeps the last two days hour by hour, so the operator's own `status`
+//     can say "lookups in the last 24 hours" without anyone else's help;
+//   - it counts the times the node refused a request for being over its plan's limit;
+//   - an operator that knows its site sends it the totals once a minute, signed with its
+//     operator key - the site can't read another machine's files (or another account's).
 
-import { Connection } from "@solana/web3.js";
+import { Connection, Keypair } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
-import { homeDir } from "./chain";
+import { homeDir, nodeStats } from "./chain";
+import { signWith, signedBy, signatureBytes } from "./reports";
+import * as anchor from "@coral-xyz/anchor";
 
 export type Role = "keeper" | "indexer";
+
+/** One hour's counts (`hour`: hours since 1970, this machine's clock). */
+export interface HourCount { hour: number; lookups: number; sent: number; refused: number }
 
 export interface MeterFile {
   name: string;
@@ -28,15 +40,87 @@ export interface MeterFile {
   lookups: Record<string, number>;
   /** Transactions handed to the node so far (landed or not). */
   sent: number;
+  /** Times the node refused a request for being over its limit, so far (21C). */
+  refused?: number;
+  /** The last 48 hours, hour by hour (21D). */
+  hours?: HourCount[];
 }
 
 export const costsDir = () => path.join(homeDir(), "costs");
+export const HOURS_KEPT = 48;
+/** 21C: this many refusals within ten minutes means the node plan is too small. */
+export const REFUSALS_THAT_MATTER = 5;
+export const REFUSAL_WINDOW_SECS = 600;
+/** One alert an hour about it, at most. */
+export const REFUSAL_ALERT_EVERY_SECS = 3600;
+
+/** What an operator's own counters say about the last 24 hours (21D): lookups, what that
+ *  comes to in a 30-day month, transactions sent, and refusals. Counted over the hours
+ *  the file holds: `hoursCounted` < 24 means the figures are scaled up from less (null if
+ *  there is under an hour to go on). */
+export function lastDay(file: Pick<MeterFile, "hours">, nowSecs: number): { hoursCounted: number; lookups: number; perMonth: number; sent: number; refused: number } | null {
+  const nowHour = Math.floor(nowSecs / 3600);
+  // Whole hours only: the hour under way would read low.
+  const hours = (file.hours ?? []).filter((h) => h.hour < nowHour && h.hour >= nowHour - 24);
+  if (!hours.length) return null;
+  const sum = (k: "lookups" | "sent" | "refused") => hours.reduce((n, h) => n + h[k], 0);
+  const scale = 24 / hours.length;
+  const lookups = Math.round(sum("lookups") * scale);
+  return { hoursCounted: hours.length, lookups, perMonth: lookups * 30, sent: Math.round(sum("sent") * scale), refused: sum("refused") };
+}
+
+// --- a reading sent to the site (21A) -------------------------------------------------
+
+export const READING_DOMAIN = Buffer.from("TAO cost reading v1\n");
+export const READING_MAX_AGE_SECS = 300;
+export const READING_MAX_BYTES = 16 * 1024;
+
+export interface SignedReading { by: string; reading: MeterFile; sig: string }
+
+/** The exact bytes signed: the domain, who, and the reading as the JSON text sent. */
+const readingMessage = (by: string, text: string) => Buffer.concat([READING_DOMAIN, Buffer.from(by + "\n"), Buffer.from(text)]);
+
+/** A reading (without its hourly history - the site keeps its own) signed with the
+ *  operator's key, as the text to POST. */
+export function signReading(key: Keypair, reading: MeterFile): string {
+  const { hours: _hours, ...totals } = reading;
+  const text = JSON.stringify(totals);
+  const by = key.publicKey.toBase58();
+  return JSON.stringify({ by, reading: text, sig: anchor.utils.bytes.bs58.encode(signWith(key, readingMessage(by, text))) });
+}
+
+/** What the site makes of a posted reading: the reading and who signed it, or why not.
+ *  It still has to check that `by` is a registered operator - that needs the chain. */
+export function checkReading(body: any, nowSecs: number): { by: string; reading: MeterFile } | { why: string } {
+  if (!body || typeof body.by !== "string" || typeof body.reading !== "string" || typeof body.sig !== "string") return { why: "not a signed reading" };
+  if (body.reading.length > READING_MAX_BYTES) return { why: "too large" };
+  const sig = signatureBytes(body.sig);
+  let ok = false;
+  try { ok = !!sig && signedBy(body.by, readingMessage(body.by, body.reading), sig); } catch { ok = false; }
+  if (!ok) return { why: "the signature isn't that operator's" };
+  let r: any;
+  try { r = JSON.parse(body.reading); } catch { return { why: "not a reading" }; }
+  const whole = (x: unknown) => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+  if (!r || (r.role !== "keeper" && r.role !== "indexer") || typeof r.name !== "string" || !whole(r.since) || !whole(r.at) || !whole(r.sent)
+    || typeof r.lookups !== "object" || r.lookups === null || Object.keys(r.lookups).length > 64 || !Object.entries(r.lookups).every(([k, v]) => /^[A-Za-z]{1,40}$/.test(k) && whole(v))
+    || (r.refused !== undefined && !whole(r.refused))) return { why: "not a reading" };
+  if (Math.abs(nowSecs - r.at) > READING_MAX_AGE_SECS) return { why: "too old (or this machine's clock and the operator's disagree)" };
+  return { by: body.by, reading: { name: r.name.slice(0, 64), role: r.role, since: r.since, at: r.at, lookups: r.lookups, sent: r.sent, refused: r.refused ?? 0 } };
+}
 
 export class Meter {
   readonly lookups: Record<string, number> = {};
   sent = 0;
+  refused = 0;
+  private hours: HourCount[] = [];
   private since: number;
   private timer?: NodeJS.Timeout;
+  private poster?: NodeJS.Timeout;
+  /** The node's refusal count (this process) when last folded in. */
+  private refusedSeen = nodeStats.refused;
+  /** When the node refused lately (seconds), for the alert rule. */
+  private refusals: number[] = [];
+  private alertedAt = -Infinity;
 
   constructor(readonly name: string, readonly role: Role, private readonly now: () => number = () => Math.floor(Date.now() / 1000), private readonly dir: string | null = costsDir()) {
     this.since = this.now();
@@ -48,6 +132,8 @@ export class Meter {
           Object.assign(this.lookups, old.lookups);
           this.sent = old.sent;
           this.since = old.since;
+          this.refused = old.refused ?? 0;
+          this.hours = Array.isArray(old.hours) ? old.hours.filter((h) => h && Number.isFinite(h.hour)) : [];
         }
       }
     } catch {
@@ -55,10 +141,48 @@ export class Meter {
     }
   }
 
+  private thisHour(): HourCount {
+    const hour = Math.floor(this.now() / 3600);
+    let h = this.hours[this.hours.length - 1];
+    if (!h || h.hour !== hour) {
+      h = { hour, lookups: 0, sent: 0, refused: 0 };
+      this.hours.push(h);
+      this.hours = this.hours.filter((x) => x.hour > hour - HOURS_KEPT);
+    }
+    return h;
+  }
+
   /** One request to the node. Sending a transaction is counted apart from looking something up. */
   count(method: string) {
-    if (method === "sendTransaction") this.sent++;
-    else this.lookups[method] = (this.lookups[method] ?? 0) + 1;
+    const h = this.thisHour();
+    if (method === "sendTransaction") { this.sent++; h.sent++; }
+    else { this.lookups[method] = (this.lookups[method] ?? 0) + 1; h.lookups++; }
+  }
+
+  /** The node said "over your limit" `n` more times. */
+  countRefused(n: number) {
+    if (n <= 0) return;
+    this.refused += n;
+    this.thisHour().refused += n;
+    const t = this.now();
+    for (let i = 0; i < Math.min(n, REFUSALS_THAT_MATTER); i++) this.refusals.push(t);
+  }
+
+  /** 21C: whether to say, now, that the node plan is refusing requests - several refusals
+   *  within ten minutes, and not said within the last hour. Returns how many, or null. */
+  refusalAlertDue(): number | null {
+    this.foldRefusals();
+    const t = this.now();
+    this.refusals = this.refusals.filter((x) => t - x <= REFUSAL_WINDOW_SECS);
+    if (this.refusals.length < REFUSALS_THAT_MATTER || t - this.alertedAt < REFUSAL_ALERT_EVERY_SECS) return null;
+    this.alertedAt = t;
+    return this.refusals.length;
+  }
+
+  private foldRefusals() {
+    const n = nodeStats.refused - this.refusedSeen;
+    this.refusedSeen = nodeStats.refused;
+    this.countRefused(n);
   }
 
   /** Counts every request this connection makes, single or batched. */
@@ -71,7 +195,8 @@ export class Meter {
   }
 
   snapshot(): MeterFile {
-    return { name: this.name, role: this.role, since: this.since, at: this.now(), lookups: { ...this.lookups }, sent: this.sent };
+    this.foldRefusals();
+    return { name: this.name, role: this.role, since: this.since, at: this.now(), lookups: { ...this.lookups }, sent: this.sent, refused: this.refused, hours: this.hours.map((h) => ({ ...h })) };
   }
 
   /** Writes the totals now (whole file at once, so a reader never sees half of one). */
@@ -95,8 +220,26 @@ export class Meter {
     return this;
   }
 
+  /** 21A: sends the totals to the operator's site once a minute (every 10 seconds when
+   *  `fast`, for the test build), signed with its key. Nothing if no site is set. A site
+   *  that doesn't answer costs nothing: the next reading carries the same totals. */
+  reportTo(site: string | undefined, key: Keypair, fast = false): this {
+    if (!site || !/^https?:\/\//.test(site)) return this;
+    const url = `${site.replace(/\/$/, "")}/api/cost-reading`;
+    const post = async () => {
+      try {
+        await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: signReading(key, this.snapshot()), signal: AbortSignal.timeout(8000) });
+      } catch { /* tried again in a minute */ }
+    };
+    void post();
+    this.poster = setInterval(() => void post(), fast ? 10_000 : 60_000);
+    this.poster.unref();
+    return this;
+  }
+
   stop() {
     if (this.timer) clearInterval(this.timer);
+    if (this.poster) clearInterval(this.poster);
     this.write();
   }
 }

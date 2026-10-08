@@ -15,7 +15,7 @@ import { isLocalUrl, nodeAnswers } from "../src/chain";
 import { readableAt } from "../src/reports";
 import * as fs from "fs";
 import * as net from "net";
-import { windowsSteps,
+import { nodeUse, windowsSteps,
   OperatorRecord, OperatorRole, allRecords, chain, cleanHost, indexerHealth, keyFromText, makeOperator, nameProblem, namesTaken, nextName, nextPort, ownerProblem,
   plan, portsInUse, readRecord, removable, removeRecord, sol, span, standing, sweep,
 } from "../src/operator";
@@ -152,6 +152,13 @@ async function status() {
       if (s.status === "slashed") say("  SLASHED          three of its reports were found false by 2/3 of the keepers on duty: its stake is gone, and it is no longer read or paid");
       else if (s.strikes > 0) say(`  STRIKES          ${s.strikes} of 3 - the keepers found ${s.strikes === 1 ? "a report" : "reports"} it signed false; a third within 56 periods takes the whole stake`);
     }
+    // 21D: its lookups of the node, from its own counters on this machine.
+    const use = nodeUse(r.name);
+    if (use) {
+      const n = (x: number) => x.toLocaleString("en-US");
+      say(`  node lookups     ${n(use.lookups)} in the last 24 hours${use.hoursCounted < 24 ? ` (scaled up from ${use.hoursCounted} hour${use.hoursCounted === 1 ? "" : "s"})` : ""} - about ${n(use.perMonth)} a month; ${n(use.sent)} transactions sent`);
+      if (use.refused > 0) say(`  NODE REFUSALS    the node refused ${n(use.refused)} request${use.refused === 1 ? "" : "s"} in the last 24 hours for being over its limit - this operator needs a larger node plan`);
+    } else say("  node lookups     not known yet (counted hour by hour; the first whole hour isn't over)");
     if (s.unlocksAt) say(`  leaving          the owner can withdraw the stake ${s.unlocksAt <= s.now ? "now" : `in ${span(s.unlocksAt - s.now)}`} (on the site)`);
   }
   return 0;

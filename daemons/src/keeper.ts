@@ -55,7 +55,7 @@ import { SignedReport, readIndexer } from "./reports";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
 import { stalls } from "./stall";
-import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
+import { Timing, heartbeatDone, nextLookMs, periodOf, timingFor } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
 /** tao-mining's MIN_ACTIVE_KEEPERS (13G): below this no window opens. */
@@ -152,6 +152,7 @@ export class KeeperDaemon {
   private allDownSaid = false;
   private allDownSince = 0;
   private tooFewSaid = false;
+  private idleSaid = false;
   /** What this keeper last said it is waiting for before Genesis (said once per reason). */
   private genesisWait = "";
   private oneLeftSaid = false;
@@ -179,7 +180,9 @@ export class KeeperDaemon {
   async run() {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
-    this.log(`started: signing key ${this.hot.publicKey.toBase58()}, polling every ${this.timing.pollMs} ms`);
+    this.log(`started: signing key ${this.hot.publicKey.toBase58()}, looking at the chain every ${this.timing.pollMs / 1000} s when something is due${this.timing.quietMs > this.timing.pollMs ? `, every ${this.timing.quietMs / 1000} s when nothing is` : ""}`);
+    // 21A: its cost counters go to its site, signed, wherever this machine is.
+    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000);
     // Heartbeats run on their own loop: a busy tick (many facts to vote, many payouts)
     // must never make the keeper miss a period and fall below the uptime threshold.
     const beats = this.heartbeatLoop();
@@ -188,12 +191,16 @@ export class KeeperDaemon {
     // never make the keeper miss it.
     const votes = this.voteLoop();
     while (!this.stopped) {
+      this.acted = false;
+      this.wakeIn = Infinity;
       try {
         await this.tick();
       } catch (e: any) {
         this.log(`tick failed: ${errorCode(e)}`);
+        this.acted = true; // something went wrong: look again soon
       }
-      await new Promise((r) => setTimeout(r, this.timing.pollMs));
+      this.nodePlanCheck();
+      await new Promise((r) => setTimeout(r, nextLookMs(this.timing, this.acted, this.wakeIn)));
     }
     await beats;
     await votes;
@@ -206,8 +213,8 @@ export class KeeperDaemon {
     const a = this.a;
     while (!this.stopped) {
       try {
-        const { now } = await chainClock(this.conn);
-        const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
+        const { now } = await this.clock();
+        const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
         const period = periodOf(now, this.timing);
         if (op && "active" in op.status) {
           // Counted work (17A): this keeper's record, opened once. Until it exists its
@@ -296,14 +303,18 @@ export class KeeperDaemon {
         continue;
       }
       try {
-        const { slot, now } = await chainClock(this.conn);
-        const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
+        // (21B: the registration, the settings and the windows are read at most once per
+        // quiet interval; what costs nothing - asking the indexers - is asked every time.)
+        const { slot, now } = await this.clock();
+        const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
         if (op && "active" in op.status) {
-          const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+          const cfg: any = await this.slow("cfg", () => this.p.mining.account.protocolConfig.fetch(a.config));
           const next = cfg.nextWindowIndex.toNumber();
           const grace = cfg.reportingGraceSlots.toNumber();
           for (let i = Math.max(0, next - 3); i < next; i++) {
-            const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
+            const w: any = await this.slow(`window:${i}`, () => this.p.mining.account.miningWindow.fetchNullable(a.window(i)));
+            // Until its keepers are drawn, who judges its facts is about to change: read it each time.
+            if (w && !w.rotationDrawn) this.held.delete(`window:${i}`);
             if (!w) continue;
             const open = "open" in w.status;
             if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
@@ -328,6 +339,8 @@ export class KeeperDaemon {
       await fn();
       this.store.record(now, chore, true);
       this.log(`did ${chore}`);
+      this.acted = true;
+      this.readAfresh();
       return true;
     } catch (e: any) {
       const code = errorCode(e);
@@ -400,6 +413,62 @@ export class KeeperDaemon {
   private notice() {
     return { treasury: this.a.treasury, treasuryNotifier: this.a.treasuryNotifier, treasuryProgram: this.p.treasury.programId };
   }
+  // --- looking at the chain only as often as there is reason to (decision 21B) -----------
+  // A keeper used to read the same few records every second or so, all day, whether or
+  // not anything was due: 719,000 of its 720,000 daily lookups. Now:
+  //   - the slow-changing records (its own registration, the protocol's settings, a
+  //     window) are read at most once per `quietMs` and shared by its three loops, and
+  //     read afresh the moment this keeper has acted;
+  //   - the chain's clock is read as seldom and carried forward by this machine's clock
+  //     in between;
+  //   - the main round runs `quietMs` apart when nothing is due, waking early for what it
+  //     knows is coming (a window closing, the next one opening, a deadline passing).
+  // On the test build `quietMs` equals `pollMs`, and nothing here changes anything.
+  private readonly held = new Map<string, { at: number; value: any }>();
+  /** Whether the main round acted this time, and how soon it knows something is due (ms). */
+  private acted = false;
+  private wakeIn = Infinity;
+
+  private get holdMs() { return this.timing.quietMs > this.timing.pollMs ? this.timing.quietMs : 0; }
+  /** A slow-changing record: as last read, if that was within `quietMs`; else read now. */
+  private async slow<T>(key: string, read: () => Promise<T>): Promise<T> {
+    const h = this.held.get(key);
+    if (h && Date.now() - h.at < this.holdMs) return h.value as T;
+    return this.hold(key, await read());
+  }
+  private hold<T>(key: string, value: T): T {
+    if (this.holdMs) this.held.set(key, { at: Date.now(), value });
+    return value;
+  }
+  /** This keeper changed something: what it holds may be stale. */
+  private readAfresh() { this.held.clear(); this.clockRead = null; }
+  /** Something is due in `ms` (the main round wakes for it). */
+  private due(ms: number) { if (Number.isFinite(ms)) this.wakeIn = Math.min(this.wakeIn, ms); }
+
+  private clockRead: { at: number; slot: number; now: number } | null = null;
+  /** The chain's slot and time: read from the node at most once per `quietMs`, and carried
+   *  forward by this machine's clock in between (a slot is about 0.4 seconds). Good for
+   *  deciding what to look at; anything that matters is checked by the programs themselves. */
+  private async clock(): Promise<{ slot: number; now: number }> {
+    const c = this.clockRead;
+    if (c && Date.now() - c.at < this.holdMs) {
+      const gone = Date.now() - c.at;
+      return { slot: c.slot + Math.floor(gone / 400), now: c.now + Math.floor(gone / 1000) };
+    }
+    const read = await chainClock(this.conn);
+    if (this.holdMs) this.clockRead = { at: Date.now(), ...read };
+    return read;
+  }
+
+  /** 21C: says, at most once an hour, that the node is refusing requests for being over
+   *  its plan's limit. */
+  private nodePlanCheck() {
+    const n = this.meter.refusalAlertDue();
+    if (n === null) return;
+    this.log(`THE NODE IS REFUSING REQUESTS: ${n} refusals in the last 10 minutes for being over its limit. This operator needs a larger node plan (or its own node); it falls behind while refused. sudo tao-operator status shows its lookups a day.`);
+    void this.alerts.send("node-limit", "the node is refusing requests", `${n} requests refused in 10 minutes for being over the node plan's limit - this operator needs a larger plan`, "high");
+  }
+
   private keeperAccounts() {
     return { keeper: this.hot.publicKey, keeperOperator: this.a.keeperOperator(this.hot.publicKey) };
   }
@@ -418,11 +487,12 @@ export class KeeperDaemon {
     const a = this.a;
     const m = this.p.mining.methods;
 
-    const op: any = await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey));
+    const op: any = this.hold("op", await this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
     if (!op || !("active" in op.status)) {
-      this.log("not an active keeper - nothing to do");
+      if (!this.idleSaid) { this.idleSaid = true; this.log("not an active keeper - nothing to do"); }
       return;
     }
+    this.idleSaid = false;
 
     // Low balance warning (RRRRR): the signing key pays its own transaction fees.
     const bal = await this.conn.getBalance(this.hot.publicKey);
@@ -446,10 +516,12 @@ export class KeeperDaemon {
       this.log(`stall check failed: ${errorCode(e)}`);
     }
 
-    const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
+    const cfg: any = this.hold("cfg", await this.p.mining.account.protocolConfig.fetch(a.config));
     const running = ("genesis" in cfg.phase || "eternalJourney" in cfg.phase) && cfg.woundDownAt.toNumber() === 0;
     const next = cfg.nextWindowIndex.toNumber();
     const listed = await listedKeepers(this.conn, this.p, a.keeperList);
+    // (21B) What this round knows is coming: the next window may open then.
+    if (running && !cfg.paused && !cfg.windowOpen) this.due((cfg.nextWindowEarliestAt.toNumber() - now) * 1000);
 
     // --- indexers' false reports: accuse, judge, close (13K; conduct.ts) ---------
     if (next > 0) {
@@ -480,6 +552,7 @@ export class KeeperDaemon {
         }
       }
       const closesAt = w.closesAt.toNumber();
+      this.due((closesAt - now) * 1000); // (21B) the open window closes then
       if (now >= closesAt && this.myTurn(`close:${i}`, now, i, duty, closesAt + this.timing.livenessFallbackSecs)) {
         await this.act(`close:${i}`, now, () =>
           m.closeWindow().accounts({ ...this.keeperAccounts(), config: a.config, window: a.window(i), ...this.notice() }).rpc()
@@ -548,8 +621,12 @@ export class KeeperDaemon {
     const status = Object.keys(w.status)[0];
 
     if (status === "closed") {
+      // (21B) Slot-timed steps: the round wakes when their slot comes (about 0.4 s a slot).
+      const inSlots = (target: number) => this.due((target + 1 - slot) * 400);
+      inSlots(w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber());
       if (w.factsResolved < w.factsConfirmed) {
         if (!w.rollCaptured) {
+          inSlots(w.rollTargetSlot.toNumber() + 32);
           if (slot > w.rollTargetSlot.toNumber() + 32 && this.myTurn(`roll:${i}`, now, i, duty, now)) {
             await this.act(`roll:${i}`, now, () => m.captureOutcomeRoll().accounts({ ...this.worker(), window: a.window(i) }).rpc());
           }
@@ -581,6 +658,7 @@ export class KeeperDaemon {
       return false;
     }
     if (status === "finalized") {
+      this.due((w.lotteryTargetSlot.toNumber() + 1 - slot) * 400);
       if (slot > w.lotteryTargetSlot.toNumber() && this.myTurn(`lottery:${i}`, now, i, duty, now)) {
         await this.act(`lottery:${i}`, now, () => m.drawLottery().accounts({ ...this.worker(), window: a.window(i) }).rpc());
       }
@@ -807,6 +885,14 @@ export class KeeperDaemon {
    * slot); one that has a record gets an agreeing vote - after checking the record says
    * what this keeper itself saw on the chain (YYYYYYYY).
    */
+  /** Claims this keeper can do nothing about for now, and until when it leaves them be. */
+  private readonly notMine = new Map<string, number>();
+  private leave(claim: string) {
+    if (!this.holdMs) return;
+    if (this.notMine.size > 50_000) this.notMine.clear();
+    this.notMine.set(claim, Date.now() + this.holdMs);
+  }
+
   private async voteOnFacts(i: number, w: any, now: number) {
     const me = this.hot.publicKey;
     const a = this.a;
@@ -816,6 +902,9 @@ export class KeeperDaemon {
     for (const c of await this.candidates(i, openedAtSlot)) {
       const claim = `${c.signature}:${c.wallet}:${c.slot}`;
       if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
+      // (21B) A claim this keeper could do nothing about a moment ago - it already voted,
+      // or isn't one of its judges - isn't looked up again every second.
+      if ((this.notMine.get(claim) ?? 0) > Date.now()) continue;
       let sig: Buffer;
       try {
         sig = Buffer.from(anchor.utils.bytes.bs58.decode(c.signature));
@@ -831,13 +920,13 @@ export class KeeperDaemon {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "confirmed without me", now);
         continue;
       }
-      if (fact?.votes.some((k: PublicKey) => k.equals(me))) continue;
+      if (fact?.votes.some((k: PublicKey) => k.equals(me))) { this.leave(claim); continue; }
       // The fact's committee is fixed at its first vote; a new fact goes to whoever
       // is on duty now. Off the committee: nothing to do (for now).
       const committee: PublicKey[] = fact
         ? "drawn" in fact.committee ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen)
         : this.onDuty(w);
-      if (!committee.some((k) => k.equals(me))) continue;
+      if (!committee.some((k) => k.equals(me))) { this.leave(claim); continue; }
 
       // The chain itself is the judge (WWWWW) - and an agreeing vote signs the record as
       // written, so the record must say exactly what the chain says.

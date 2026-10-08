@@ -22,7 +22,7 @@ describe("operator costs: what is counted, and how it is projected", () => {
     await conn._rpcRequest("sendTransaction", []);
     await conn._rpcBatchRequest([{ methodName: "getTransaction" }, { methodName: "getTransaction" }, { methodName: "getSlot" }]);
     t = 160;
-    assert.deepEqual(m.snapshot(), { name: "keeper-9", role: "keeper", since: 100, at: 160, lookups: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, sent: 1 });
+    assert.deepEqual(m.snapshot(), { name: "keeper-9", role: "keeper", since: 100, at: 160, lookups: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, sent: 1, refused: 0, hours: [{ hour: 0, lookups: 5, sent: 1, refused: 0 }] });
     assert.equal(calls.length, 6, "every request still reaches the node");
   });
 

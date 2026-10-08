@@ -22,6 +22,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
+import { costsDir, lastDay } from "./meter";
 import { connect, dataDir, errorCode, homeDir, keysDir, pdas, rpcUrl } from "./chain";
 import { isPracticeChain } from "./relay";
 import { presentIn, timingFor } from "./timing";
@@ -369,6 +370,16 @@ export interface Standing {
    *  under way and in the one before (heartbeats, one a period, come on top at the
    *  payout); null if it has no work record on the chain yet. */
   counted: { today: number; before: number } | null;
+}
+
+/** 21D: what this operator's own counters (its file on this machine) say about the last
+ *  24 hours; null if it hasn't run for a whole hour yet. */
+export function nodeUse(name: string, nowSecs: number = Math.floor(Date.now() / 1000)) {
+  try {
+    return lastDay(JSON.parse(fs.readFileSync(path.join(costsDir(), `${name}.json`), "utf8")), nowSecs);
+  } catch {
+    return null;
+  }
 }
 
 export async function standing(c: Chain, role: OperatorRole, signing: PublicKey): Promise<Standing> {

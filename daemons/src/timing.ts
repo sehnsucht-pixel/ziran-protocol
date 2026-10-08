@@ -14,6 +14,12 @@ export interface Timing {
   stepInSecs: number;
   /** How often the daemon checks the chain (decision QQQQQ). */
   pollMs: number;
+  /** How long a keeper with nothing due goes between looks at the chain (decision 21B):
+   *  it reads the slow-changing records at most this often, and its main round runs this
+   *  far apart, until something is due or it has just acted. Always shorter than
+   *  `stepInSecs`, so a lead that is this late is still ahead of its back-ups. On the test
+   *  build it equals `pollMs`: nothing is slowed there. */
+  quietMs: number;
   /** How long the indexer takes for one full pass over the blessed wallets (UUUUU). */
   indexerPassSecs: number;
   /** Stall alarm (JJJJJJJJ): a window this far past its closing (or opening) time. */
@@ -35,19 +41,32 @@ export interface Timing {
 export const SIM_WINDOW_SECS = 3 * 60 * 60 / 10;
 
 export function timingFor(windowDurationSecs: number): Timing {
+  return withQuiet(timingFrom(windowDurationSecs));
+}
+
+/** TAO_QUIET_MS (checks only): runs a build's daemons with a longer quiet interval than its
+ *  own - so the end-to-end checks, which run on the 60-second test build where nothing is
+ *  slowed, can run the slowed-down keeper too (21B). Taken only between `pollMs` and the
+ *  step-in time. */
+function withQuiet(t: Timing): Timing {
+  const q = Number(process.env.TAO_QUIET_MS ?? "");
+  return Number.isFinite(q) && q > t.pollMs && q < t.stepInSecs * 1000 ? { ...t, quietMs: q } : t;
+}
+
+function timingFrom(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6 };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
     // reporting deadline, as the 20-minute pass fits inside 30 minutes in production.
     return {
-      heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, indexerPassSecs: 2 * 60,
+      heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 2 * 60,
       stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
     };
   }
   return {
-    heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, indexerPassSecs: 20 * 60,
+    heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, quietMs: 60_000, indexerPassSecs: 20 * 60,
     stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
   };
 }
@@ -78,4 +97,15 @@ export function payPresence(heartbeatBits: bigint, lastHeartbeat: number, reache
 export function presentIn(bits: bigint, last: number, period: number): boolean {
   const age = last - period;
   return age >= 0 && age < 64 && ((bits >> BigInt(age)) & BigInt(1)) === BigInt(1);
+}
+
+/** How long a keeper's main round waits before looking at the chain again (decision 21B).
+ *  Just acted: soon (`pollMs`) - something usually follows. Otherwise `quietMs`, but no
+ *  later than the next thing it knows is due (`dueInMs`); and if that is already past and
+ *  still undone (a back-up waiting its turn), soon again. */
+export function nextLookMs(t: Timing, acted: boolean, dueInMs: number): number {
+  if (acted || t.quietMs <= t.pollMs) return t.pollMs;
+  if (!Number.isFinite(dueInMs)) return t.quietMs;
+  if (dueInMs <= 0) return t.pollMs;
+  return Math.max(Math.min(t.quietMs, dueInMs), 1000);
 }

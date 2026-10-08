@@ -92,8 +92,19 @@ export interface Programs {
   exchange: any;
 }
 
+/** How often this process's node has refused a request for being over its plan's limit
+ *  (HTTP 429), since it started (decision 21C). Counted where every request passes. */
+export const nodeStats = { refused: 0 };
+
+/** `fetch`, counting the node's over-the-limit refusals on the way through. */
+export const countingFetch = (inner: typeof fetch = fetch): typeof fetch => (async (input: any, init?: any) => {
+  const res = await inner(input, init);
+  if (res.status === 429) nodeStats.refused++;
+  return res;
+}) as typeof fetch;
+
 export function connect(signer: Keypair): { conn: Connection; provider: anchor.AnchorProvider; programs: Programs } {
-  const conn = new Connection(rpcUrl(), "confirmed");
+  const conn = new Connection(rpcUrl(), { commitment: "confirmed", fetch: countingFetch() as any });
   const provider = new anchor.AnchorProvider(conn, new anchor.Wallet(signer), {
     commitment: "confirmed",
     preflightCommitment: "confirmed",
