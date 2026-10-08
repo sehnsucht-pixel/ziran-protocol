@@ -206,11 +206,9 @@ again later.
 results server. Rehearsing it there means installing from the site onto the tower itself:
 it lives beside the tower's own daemons and shares nothing with them.
 
-**Not yet possible: an operator on a different machine from the site.** The practice
-chain only listens on the tower; and keepers learn where indexers are from the site,
-which for now lists only indexers on its own machine (an indexer asks the site to list it,
-and the site checks it against the chain). Indexers publishing their own address on the
-chain is the planned fix; it changes a program.
+**An operator on a different machine from the site** works on a practice chain once the
+tower lets the home network reach it ("Operators on another machine", below). Each
+indexer publishes its own address in its record on the chain, and keepers read it there.
 
 **The checksum** the site shows guards against a damaged download. It is the site vouching
 for its own file: when the code is public the same file will also be published on GitHub,

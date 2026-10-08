@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Starts a FRESH practice chain with nobody running it (decisions 13N, 13P):
 #   1. stops every TAO service and wipes the old chain and its data
-#   2. starts the practice chain (tao-localnet) and sets it up: all six programs
+#   2. starts the practice chain (tao-localnet) and sets it up: all seven programs
 #      initialized - and that is all. No keeper, no indexer, Genesis not started.
 #   3. starts the site (the results view)
 # The operators are people's own, joined from the site's Keepers page with the operator
@@ -50,11 +50,14 @@ sleep 5
 systemctl list-units --plain --no-legend 'tao-*' | awk '{printf "  %-34s %s\n", $1, $4}'
 ops=$(systemctl list-units --all --plain --no-legend 'tao-operator-*' 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
 [ -z "$ops" ] || { systemctl restart $ops 2>/dev/null || true; echo; echo "Operators installed on this machine from the download were restarted: $ops"; echo "On this new chain each one waits for its owner's SOL and registers itself again (sudo tao-operator status)."; }
+# The address is worked out before the message: a quote inside ${...} in the message
+# below stops the script there (it did, 2026-10-08: sim-start.sh then never started the users).
 ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+site="http://${ip:-<this machine>}:8780"
 cat <<DONE
 
 PRACTICE CHAIN RUNNING, WITH NOBODY RUNNING THE PROTOCOL YET.
-The site: http://${ip:-<this machine's address>}:8780
+The site: $site
 
 Genesis starts by itself once 3 keepers are active and an indexer answers them:
   1. open the site, create or restore your practice wallet, press the faucet

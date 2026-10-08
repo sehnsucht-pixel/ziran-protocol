@@ -2150,7 +2150,7 @@ The dev became an operator from the site as a stranger would: two indexers, then
 **Decisions of 2026-10-08, 16B and 16C (dev; all as recommended).**
 
 - **21A. Each operator sends its cost counters to its site once a minute, signed with its operator key;** the site takes them only from registered operators.
-- **21B. A keeper reads the chain about once a minute when nothing is due,** working out from the chain's clock when the next thing is (a window closing, the next opening, a deadline), and back to quick looks around those moments and right after acting. Not live subscriptions: the dev chose checking over them.
+- **21B. A keeper reads the chain about once a minute when nothing is due,** working out from the chain's clock when the next thing is (a window closing, the next opening, a deadline), and back to quick looks around those moments and right after acting. Not live subscriptions (QQQQQ: checking, not subscriptions, stands).
 - **21C. When the node refuses requests for being over its plan's limit several times within ten minutes,** the operator logs it, sends one alert an hour, and `status` shows it.
 - **21D. `status` shows the lookups of the last 24 hours and what that comes to in a month,** as plain numbers, no provider's plan named.
 - **21E. The indexer's lookups are measured and shown the same way;** how it reads is not changed.
@@ -2184,7 +2184,21 @@ The dev became an operator from the site as a stranger would: two indexers, then
 - **Housekeeping, 2026-10-07:** the repo's `.gitignore` now leaves out `/tao-operator/` and `/tao-operator-linux-x64.tar.gz`. The dev had the operator download unpacked inside the repo folder, and a commit picked up its 119 MB `node`, which GitHub refused; the commit was redone without it (86f2b6b).
 - **On the tower:** lands with the fresh practice chain. After a few hours, `tao-operator status` on each machine shows its own `node lookups` line, and the site's cost figures cover the laptop's operators too.
 
-**Next:** the fresh practice chain on the tower and the run on two machines (14G), the laptop's operators carried over and its indexer reached through WSL. Open: 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **21F**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-08, the fresh run (dev).**
+
+- **22A. The fresh chain is started with `sim-start.sh grassroots`** (10x, the simulated users waiting for the first window).
+- **22B. The run is on the tower alone;** the laptop is shut down. Its operators were already seen working against the tower (keepers on the laptop reading an indexer on the tower) and are not funded on the new chain. The tower's own operators from earlier rehearsals (keepers 1-7, indexers 1-3, installed from the download) are funded there instead.
+- **22C. The README's passage saying an operator can't run on another machine is replaced** (it was overtaken by 13C and 4b).
+
+**Fixed (2026-10-08): `setup-chain.sh` stopped at its closing message, so `sim-start.sh` never started the users.**
+
+- **What happened on the tower:** `sim-start.sh grassroots` built, wiped and set up the chain, then stopped with `bad substitution: no closing '}'`. The last line of `setup-chain.sh` printed the site's address as `${ip:-<this machine's address>}`, and the apostrophe inside `${...}` is a quote to bash: it can't find the closing brace, and with `set -e` the script ends there with an error. `sim-start.sh` stops when `setup-chain.sh` fails, so the simulated users were never started. The chain itself, the site and the operators were up. This line came in with 4a (894449e), so the restart before this one started no users either: the dev noticed there were none.
+- **Why the checks missed it:** nothing in the sandbox runs `setup-chain.sh` (it needs systemd and the tower's folders), and the messages were never run on their own.
+- **The fix** (`setup-chain.sh`): the address is worked out before the message, which no longer has a quote inside `${...}`. The header now says seven programs.
+- **`deploy/messages.test.sh`** (new): cuts the closing messages out of `setup-chain.sh` and `sim-start.sh` and runs each the way its script does, with and without an address, at both speeds. 8 of 8 on the fixed script; on the old one, 6 of 8 fail, including "runs to the end".
+- **A correction of Claude's:** in the run's plan Claude said a decision label in the README (QQQQQQ, about owners' keys) had never been filled in. It is a real decision (cold keys made away from the tower), so it stays. The same mistake had crept into the 16B/16C record, where QQQQQ (checking rather than subscriptions) was replaced with words; it is put back.
+
+**Next:** the fresh run on the tower (22A, 22B), started again with the fix above. The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **22D**. 5f-iii (the simulation panel) is still owed.
 
 ---
 
