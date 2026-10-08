@@ -2829,6 +2829,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "tao-practice-exchange"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "tao-treasury",
+]
+
+[[package]]
 name = "tao-treasury"
 version = "0.1.0"
 dependencies = [

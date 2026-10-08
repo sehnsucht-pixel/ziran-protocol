@@ -12,6 +12,8 @@ tao_indexer = "EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a"
 tao_treasury = "C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD"
 tao_amm = "BhiNjDQaazzFftdtB7rRHWSPSSVPocLPEPWJ6EDoSd1h"
 tao_governance = "FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF"
+# Practice chains and devnet only - never mainnet (decision 13Q).
+tao_practice_exchange = "5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq"
 
 [registry]
 url = "https://api.apr.dev"

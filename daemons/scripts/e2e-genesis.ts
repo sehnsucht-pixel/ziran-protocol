@@ -232,6 +232,39 @@ async function main() {
     if (shown.keepers.length !== 3 || shown.indexers.length !== 1 || shown.protocol.phase !== "genesis") failures.push(`the site shows ${shown.keepers.length} keepers, ${shown.indexers.length} indexers, ${shown.protocol.phase}`);
     step(`three windows settled with 3 keepers and 1 indexer, all one wallet's: ${cfg.blessedWalletCount} wallets blessed, ${confirmed.join(" + ")} attempts confirmed; the faucet was pressed ${presses} times`);
 
+    // --- the treasury's SOL becomes USDC through the practice exchange (13Q, 20E) ---------
+    // These keepers were handed nothing: no stand-in USDC exists that wasn't bought at the
+    // exchange. One of them borrows the queued SOL, sells it there mid-transaction, and
+    // hands the treasury its USDC; the TAO/USDC pool then opens.
+    const treasury = async (): Promise<any> => p.treasury.account.treasury.fetch(a.treasury);
+    const usdcMint: PublicKey = (await treasury()).usdcMint;
+    if (!usdcMint.equals(a.exchangeUsdc)) failures.push("the treasury's USDC isn't the practice exchange's stand-in");
+    const convertBy = Date.now() + 6 * 60 * 1000;
+    const usdcPoolOpen = async () => !!((await p.amm.account.pool.fetchNullable(a.pool(usdcMint))) as any)?.open;
+    while ((Number((await treasury()).conversionsDone) < 1 || !(await usdcPoolOpen())) && Date.now() < convertBy) await sleep(3000);
+    const tr = await treasury();
+    const ex: any = await p.exchange.account.exchange.fetch(a.exchange);
+    if (Number(tr.conversionsDone) < 1) failures.push("no keeper converted the treasury's SOL to USDC");
+    else {
+      if (!(await usdcPoolOpen())) failures.push("the TAO/USDC pool never opened");
+      const done = keepers.filter((k) => /did convert:/.test(text(k)));
+      if (!done.length) failures.push("no keeper's log says it did a conversion");
+      // What the treasury got is at least 99% of the SOL's value at $150, and the exchange
+      // paid 99.7%: the difference is with the keepers who converted, as stand-in USDC.
+      const [solIn, usdcGot] = [BigInt(tr.solConverted.toString()), BigInt(tr.usdcReceived.toString())];
+      const value = (solIn * BigInt(150_000_000)) / BigInt(1_000_000_000);
+      if (usdcGot < (value * BigInt(99)) / BigInt(100) || usdcGot > value) failures.push(`the treasury got ${usdcGot} USDC units for ${solIn} lamports (worth ${value})`);
+      let kept = BigInt(0);
+      for (const k of keepers) {
+        const acct = await conn.getTokenAccountsByOwner(k.signing, { mint: usdcMint }, "confirmed");
+        for (const x of acct.value) kept += BigInt((await conn.getTokenAccountBalance(x.pubkey, "confirmed")).value.amount);
+      }
+      const paid = (value * BigInt(997)) / BigInt(1000);
+      if (kept <= BigInt(0) || kept > paid - usdcGot + BigInt(Number(tr.conversionsDone))) failures.push(`the keepers hold ${kept} stand-in USDC units after converting; the exchange paid about ${paid} and the treasury took ${usdcGot}`);
+      if (BigInt(ex.solTaken.toString()) < solIn) failures.push("the exchange took in less SOL than the treasury converted");
+      step(`a keeper converted ${Number(solIn) / 1e9} SOL through the practice exchange (${done.map((k) => k.name).join(", ")}): the treasury got ${Number(usdcGot) / 1e6} USDC, the keepers kept ${Number(kept) / 1e6} (${(Number(kept) * 100 / Number(value)).toFixed(2)}% of its value), and the TAO/USDC pool opened`);
+    }
+
     // --- a practice chain that was replaced: records noted as another chain's -----------
     const k3 = keepers[2];
     await stopAll([k3.child]);

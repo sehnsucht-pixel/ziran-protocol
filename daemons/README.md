@@ -11,7 +11,7 @@ Off-chain software that keeps the protocol running: keepers, indexers (5b) and t
 | `src/store.ts` | Each daemon's own SQLite file (what it has seen and done). |
 | `src/timing.ts` | Timing that isn't stored on-chain (heartbeat period, step-in delays). |
 | `idl/` | Copies of the program interface files (`daemons/scripts/sync-idl.sh` refreshes them; `tests/daemons-idl.ts` fails if they drift). |
-| `scripts/start-localnet.sh` / `stop-localnet.sh` | A fresh local validator with the six programs. |
+| `scripts/start-localnet.sh` / `stop-localnet.sh` | A fresh local validator with the six programs and the practice exchange. |
 | `scripts/localnet-setup.ts` | Sets up a fresh local chain: all programs, 7 keepers and 1 indexer (each with a cold key), Genesis started. |
 | `scripts/launch-keepers.ts` | Starts one keeper process per key. Ctrl-C stops them. |
 | `src/indexer.ts` | The indexer daemon: watches blessed wallets, serves candidate facts on `http://127.0.0.1:8765/facts?window=N`. |

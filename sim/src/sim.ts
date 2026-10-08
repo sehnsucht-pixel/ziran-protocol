@@ -304,11 +304,14 @@ export class Simulator {
     const windowSecs = cfg0.windowDurationSecs.toNumber();
     const pollMs = Math.min(timingFor(windowSecs).pollMs, 3000);
     await this.restoreAccelerationTotals();
-    // Stand-in USDC: this wallet created the mint on a practice chain, so it can hand it out.
+    // Stand-in USDC (13Q, 20D): nobody can hand it out any more. It is bought, with SOL, at
+    // the practice exchange - by this wallet, for its users (the outside world's money, as
+    // far as the protocol can tell).
     this.usdcMint = ((await this.p.treasury.account.treasury.fetch(this.a.treasury)) as any).usdcMint;
-    const mint = await this.conn.getAccountInfo(this.usdcMint!, "confirmed");
-    this.canMintUsdc = !!mint && mint.data.readUInt32LE(0) === 1 && new PublicKey(mint.data.subarray(4, 36)).equals(this.payer.publicKey);
-    if (!this.canMintUsdc) this.log("this wallet can't mint the chain's USDC: users get none, so nobody trades TAO/USDC and there is no arbitrage");
+    let exchange: any = null;
+    try { exchange = await this.p.exchange.account.exchange.fetchNullable(this.a.exchange); } catch { /* none on this chain */ }
+    this.canMintUsdc = !!exchange && exchange.usdcMint.equals(this.usdcMint!);
+    if (!this.canMintUsdc) this.log("this chain has no practice exchange selling its USDC: users get none, so nobody trades TAO/USDC and there is no arbitrage");
     // Decision D (5f-ii-a follow-up): note each start with the code it runs, so a long
     // run's report can show when a fix went in.
     this.store.run("INSERT INTO starts VALUES (?,?,?)", Math.floor(Date.now() / 1000), Number(cfg0.nextWindowIndex) - 1, this.code);
@@ -520,21 +523,15 @@ export class Simulator {
     }
   }
 
-  /** Stand-in USDC for a user, minted by the practice chain's wallet (the outside world,
-   *  as far as the protocol can tell). Nothing on a chain whose USDC this wallet can't mint. */
+  /** Stand-in USDC for a user, bought at the practice exchange with this wallet's SOL
+   *  (the outside world, as far as the protocol can tell). Nothing on a chain without one. */
   private async giveUsdc(u: User, usdc: number) {
     if (!this.canMintUsdc || !this.usdcMint) return;
-    const data = Buffer.alloc(9);
-    data[0] = 7; // MintTo
-    data.writeBigUInt64LE(BigInt(Math.floor(usdc * UNIT.usdc)), 1);
-    await sendAndConfirmTransaction(this.conn, new Transaction().add(
-      ataIx(this.payer.publicKey, u.kp.publicKey, this.usdcMint),
-      new TransactionInstruction({
-        programId: TOKEN_PROGRAM_ID,
-        keys: [{ pubkey: this.usdcMint, isSigner: false, isWritable: true }, { pubkey: this.quoteAcct(u, "usdc"), isSigner: false, isWritable: true }, { pubkey: this.payer.publicKey, isSigner: true, isWritable: false }],
-        data,
-      }),
-    ), [this.payer], { commitment: "confirmed" });
+    const buy = await this.p.exchange.methods.buy(new anchor.BN(Math.floor(usdc * UNIT.usdc))).accounts({
+      payer: this.payer.publicKey, exchange: this.a.exchange, usdcMint: this.usdcMint, solVault: this.a.exchangeSolVault,
+      toUsdc: this.quoteAcct(u, "usdc"), pythSolUsd: PYTH_SOL_USD, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+    }).instruction();
+    await sendAndConfirmTransaction(this.conn, new Transaction().add(ataIx(this.payer.publicKey, u.kp.publicKey, this.usdcMint), buy), [this.payer], { commitment: "confirmed" });
   }
 
   private async topUp(u: User) {

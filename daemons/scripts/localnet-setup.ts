@@ -1,7 +1,7 @@
 // Brings a fresh local chain to the start of Genesis (decision NNNNN):
 //   - initializes tao-mining (and writes the genesis record), tao-treasury, tao-amm,
-//     tao-governance and the operator registries, with a stand-in USDC mint (a local chain has no
-//     real USDC);
+//     tao-governance and the operator registries, and the practice exchange, whose
+//     stand-in USDC is the chain's USDC (a local chain has no real USDC - 13Q);
 //   - creates 7 keepers and 1 indexer, each with a signing key in $TAO_HOME/keys and
 //     a separate cold key in $TAO_HOME/cold (decision JJJJJ), funds the signing keys
 //     and registers them at the stake floor;
@@ -53,8 +53,14 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   }).rpc();
   await p.mining.methods.recordGenesis().accounts({ payer: me, genesis: a.genesis, systemProgram: SystemProgram.programId }).rpc();
 
-  log("stand-in USDC mint (local chains only)");
-  const usdc = await createMint(conn, payer, 6);
+  // 13Q, 20B: the chain's stand-in USDC is the practice exchange's - the exchange is its
+  // only mint authority, so stand-in USDC exists only because someone paid SOL for it.
+  log("the practice exchange and its stand-in USDC (practice chains only)");
+  await p.exchange.methods.initialize().accounts({
+    payer: me, exchange: a.exchange, usdcMint: a.exchangeUsdc, nativeMint: NATIVE_MINT, solVault: a.exchangeSolVault,
+    tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+  }).rpc();
+  const usdc = a.exchangeUsdc;
 
   log("tao-treasury: reserves, operator pools, pairing accounts, the deposit float");
   await p.treasury.methods.initialize().accounts({
@@ -120,24 +126,8 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   for (const k of hot) fund.add(SystemProgram.transfer({ fromPubkey: me, toPubkey: k.publicKey, lamports: 3 * LAMPORTS_PER_SOL }));
   await sendAndConfirmTransaction(conn, fund, [payer], { commitment: "confirmed" });
 
-  // Local chains only: stand-in USDC for each keeper, so it can fill the treasury's
-  // SOL -> USDC conversions (on mainnet a keeper routes the swap through Jupiter).
-  log("stand-in USDC for the keepers (local only)");
-  for (let i = 0; i < KEEPERS; i++) {
-    const ata = anchor.utils.token.associatedAddress({ mint: usdc, owner: hot[i].publicKey });
-    const data = Buffer.alloc(9);
-    data.writeUInt8(7, 0); // MintTo
-    data.writeBigUInt64LE(BigInt(1_000_000) * BigInt(1_000_000), 1); // 1,000,000 USDC
-    await sendAndConfirmTransaction(conn, new Transaction().add(
-      ataIx(me, hot[i].publicKey, usdc),
-      new TransactionInstruction({
-        programId: TOKEN_PROGRAM_ID,
-        keys: [{ pubkey: usdc, isSigner: false, isWritable: true }, { pubkey: ata, isSigner: false, isWritable: true }, { pubkey: me, isSigner: true, isWritable: false }],
-        data,
-      })
-    ), [payer], { commitment: "confirmed" });
-  }
-
+  // (No stand-in USDC is handed to the keepers any more - 20E: a keeper converts the
+  // treasury's SOL through the practice exchange, mid-transaction, and holds none.)
   for (let i = 0; i < KEEPERS; i++) {
     log(`register ${names[i]} (0.5 SOL stake)`);
     await p.keeper.methods.register(new anchor.BN(0.5 * LAMPORTS_PER_SOL), cold[i].publicKey).accounts({
@@ -167,25 +157,6 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   // daemon starts - 13A. Nothing is written here for them.)
   log(`done - summary in ${path.join(homeDir(), "setup.json")}`);
   return { usdc, hot, cold, names };
-}
-
-/** A classic SPL mint from raw instructions (no extra npm dependency). */
-async function createMint(conn: anchor.web3.Connection, payer: Keypair, decimals: number): Promise<PublicKey> {
-  const mint = Keypair.generate();
-  const data = Buffer.alloc(35);
-  data.writeUInt8(20, 0); // InitializeMint2
-  data.writeUInt8(decimals, 1);
-  payer.publicKey.toBuffer().copy(data, 2);
-  data.writeUInt8(0, 34); // no freeze authority
-  const tx = new Transaction().add(
-    SystemProgram.createAccount({
-      fromPubkey: payer.publicKey, newAccountPubkey: mint.publicKey,
-      lamports: await conn.getMinimumBalanceForRentExemption(82), space: 82, programId: TOKEN_PROGRAM_ID,
-    }),
-    new TransactionInstruction({ programId: TOKEN_PROGRAM_ID, keys: [{ pubkey: mint.publicKey, isSigner: false, isWritable: true }], data })
-  );
-  await sendAndConfirmTransaction(conn, tx, [payer, mint], { commitment: "confirmed" });
-  return mint.publicKey;
 }
 
 if (require.main === module) {

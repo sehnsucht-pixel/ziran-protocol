@@ -8,7 +8,7 @@ A Solana protocol that reveals the Tao Te Ching one character at a time through 
 
 ## Layout
 
-See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In short: `programs/` holds six Anchor programs, `tao-mining` is first and is the security-critical core (blessing + passive mining + the delayed-blockhash anti-grinding fix), everything else is scaffolded but intentionally not yet implemented.
+See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In short: `programs/` holds six Anchor programs (and a seventh, `tao-practice-exchange`, that exists only on practice chains and devnet and is never deployed on mainnet), `tao-mining` is first and is the security-critical core (blessing + passive mining + the delayed-blockhash anti-grinding fix), everything else is scaffolded but intentionally not yet implemented.
 
 ## Status
 

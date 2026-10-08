@@ -37,7 +37,8 @@ import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram
 import { Timing } from "./timing";
 
 /** Pyth's SOL/USD price account (pinned by the treasury; a stand-in locally). */
-export const PYTH_SOL_USD = new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
+export { PYTH_SOL_USD } from "./route";
+import { PYTH_SOL_USD, routeOn } from "./route";
 const KEEPER_ROLE = 0;
 const INDEXER_ROLE = 1;
 const PAYOUT_DAY_PERIODS = 8;
@@ -204,6 +205,9 @@ export class Cranks {
     return result;
   }
 
+  private genesisHash: string | null = null;
+  private noRouteSaid = false;
+
   private async convert(c: Ctx) {
     const a = c.a;
     const queued = await tokenBalance(c.conn, a.usdcQueueSol);
@@ -213,13 +217,21 @@ export class Cranks {
     const me = c.me.publicKey;
     const mySol = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: me });
     const myUsdc = anchor.utils.token.associatedAddress({ mint: usdc, owner: me });
-    // A keeper fills the conversion from USDC of its own. One that holds none leaves the
-    // chore to the others (on a practice chain only the setup's keepers were given the
-    // stand-in USDC; on mainnet a keeper will route through Jupiter instead).
-    if ((await tokenBalance(c.conn, myUsdc)) === BigInt(0)) return "benign";
+    // The keeper holds no USDC for this (13Q): the borrowed SOL is swapped in the middle of
+    // the transaction - through the practice exchange here, through Jupiter on mainnet
+    // (route.ts). A chain with no route: said once, and the conversion left alone.
+    this.genesisHash ??= await c.conn.getGenesisHash();
+    const route = await routeOn(c.p, this.genesisHash, usdc);
+    if ("none" in route) {
+      if (!this.noRouteSaid) { this.noRouteSaid = true; c.log(`SOL waits to be converted to USDC, but ${route.none}`); }
+      return "benign";
+    }
+    this.noRouteSaid = false;
     return this.chore(c, `convert:${t.conversionsDone}`, 3, async () => {
-      // One transaction: make sure both token accounts exist, borrow the queued SOL,
-      // hand back at least 99% of its Pyth value in USDC.
+      // One transaction: make sure both token accounts exist, borrow the queued SOL, swap
+      // it, hand back at least 99% of its Pyth value in USDC. What the swap paid above
+      // that stays with the keeper.
+      const swap = await route.swap(me, queued, mySol, myUsdc);
       const begin = await c.p.treasury.methods.beginUsdcConversion(new anchor.BN(queued.toString())).accounts({
         converter: me, treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueSol: a.usdcQueueSol,
         converterSol: mySol, pythSolUsd: PYTH_SOL_USD, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, ammConfig: a.ammConfig,
@@ -228,7 +240,7 @@ export class Cranks {
       const finish = await c.p.treasury.methods.finishUsdcConversion().accounts({
         converter: me, treasury: a.treasury, converterUsdc: myUsdc, usdcQueueUsdc: a.usdcQueueUsdc, tokenProgram: TOKEN_PROGRAM_ID,
       }).instruction();
-      const tx = new Transaction().add(ataIx(me, me, NATIVE_MINT), ataIx(me, me, usdc), begin, finish);
+      const tx = new Transaction().add(ataIx(me, me, NATIVE_MINT), ataIx(me, me, usdc), begin, ...swap, finish);
       return anchor.web3.sendAndConfirmTransaction(c.conn, tx, [c.me], { commitment: "confirmed" });
     });
   }

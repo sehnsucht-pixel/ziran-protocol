@@ -8,10 +8,10 @@ import * as fs from "fs";
 import * as path from "path";
 
 describe("daemons: program interface copies (TTTTT)", () => {
-  it("daemons/idl matches target/idl for all six programs", () => {
+  it("daemons/idl matches target/idl for all seven programs (the six, and the practice exchange)", () => {
     const built = path.join(process.cwd(), "target", "idl");
     const copied = path.join(process.cwd(), "daemons", "idl");
-    const names = ["tao_amm", "tao_governance", "tao_indexer", "tao_keeper", "tao_mining", "tao_treasury"];
+    const names = ["tao_amm", "tao_governance", "tao_indexer", "tao_keeper", "tao_mining", "tao_practice_exchange", "tao_treasury"];
     for (const n of names) {
       const a = JSON.parse(fs.readFileSync(path.join(built, `${n}.json`), "utf8"));
       const b = JSON.parse(fs.readFileSync(path.join(copied, `${n}.json`), "utf8"));

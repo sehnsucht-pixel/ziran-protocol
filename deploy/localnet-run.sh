@@ -10,7 +10,7 @@ LEDGER="${TAO_HOME:-/var/lib/tao}/ledger"
 ARGS=()
 if [ ! -f "$LEDGER/genesis.bin" ]; then
   AUTH=$(solana-keygen pubkey "$HOME/.config/solana/id.json")
-  for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance; do
+  for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance tao_practice_exchange; do
     [ -f "target/deploy/$p.so" ] || { echo "missing target/deploy/$p.so - run deploy/update.sh"; exit 1; }
     id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2)
     ARGS+=(--upgradeable-program "$id" "target/deploy/$p.so" "$AUTH")

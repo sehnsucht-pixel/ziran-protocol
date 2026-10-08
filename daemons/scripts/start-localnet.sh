@@ -14,7 +14,7 @@ if pgrep -x solana-test-val >/dev/null || pgrep -f "solana-test-validator" >/dev
   echo "a solana-test-validator is already running - stop it first (daemons/scripts/stop-localnet.sh)"
   exit 1
 fi
-for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance; do
+for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance tao_practice_exchange; do
   [ -f "target/deploy/$p.so" ] || { echo "missing target/deploy/$p.so - run: anchor build -- --features test-timing"; exit 1; }
 done
 
@@ -22,7 +22,7 @@ rm -rf "$TAO_HOME"
 mkdir -p "$TAO_HOME"
 AUTH=$(solana-keygen pubkey ~/.config/solana/id.json)
 ARGS=()
-for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance; do
+for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance tao_practice_exchange; do
   id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2)
   ARGS+=(--upgradeable-program "$id" "target/deploy/$p.so" "$AUTH")
 done

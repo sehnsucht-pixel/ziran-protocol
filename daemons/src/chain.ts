@@ -87,6 +87,9 @@ export interface Programs {
   treasury: any;
   amm: any;
   governance: any;
+  /** The practice exchange (tao-practice-exchange): on practice chains and devnet only.
+   *  The program object always exists; whether it is set up is the chain's to say. */
+  exchange: any;
 }
 
 export function connect(signer: Keypair): { conn: Connection; provider: anchor.AnchorProvider; programs: Programs } {
@@ -104,6 +107,7 @@ export function connect(signer: Keypair): { conn: Connection; provider: anchor.A
     treasury: load("tao_treasury"),
     amm: load("tao_amm"),
     governance: load("tao_governance"),
+    exchange: load("tao_practice_exchange"),
   };
   return { conn, provider, programs };
 }
@@ -130,6 +134,10 @@ export function pdas(p: Programs) {
     mintAuthority: m(s("mint_authority")),
     treasuryTao: m(s("treasury_tao")),
     treasuryNotifier: m(s("treasury_notifier")),
+    /** The practice exchange, its stand-in USDC and the vault its SOL goes into (13Q). */
+    exchange: at(p.exchange, s("exchange")),
+    exchangeUsdc: at(p.exchange, s("usdc")),
+    exchangeSolVault: at(p.exchange, s("sol_vault")),
     /** A keeper's work record (decision 17A). */
     keeperWork: (k: PublicKey) => m(s("work"), k.toBuffer()),
     window: (i: number | bigint) => m(s("window"), u64Le(i)),

@@ -26,3 +26,7 @@ dist/
 target/deploy/*.json
 
 /download/
+
+# The operator download, if unpacked here: never part of the repo.
+/tao-operator/
+/tao-operator-linux-x64.tar.gz

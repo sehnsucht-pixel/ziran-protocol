@@ -2107,7 +2107,47 @@ The dev became an operator from the site as a stranger would: two indexers, then
   - **The faucet's own port (9900) is open to the home network whenever the firewall is off.** Practice SOL is worthless, so nothing is at risk; it is said because the old text said otherwise.
 - **On the tower:** nothing yet; `sudo deploy/open-chain.sh --status` after the next update shows how it stands today.
 
-**Next:** piece 4c (the practice exchange: 13Q, 13R), then 16B and 16C (with the cost counters reaching the site), then the fresh run on two machines (14G). Open: whether the tower's firewall is on (the dev's `--status` will say); the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); hardware figures; 12K. The next new label is **19G**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-07, piece 4c and the restart (dev; all as recommended).**
+
+- **19G. Whether to turn the tower's firewall on - deferred by the dev** (he believes it is off). To be settled before devnet, when real keys live on that machine.
+- **20A. The practice exchange is a seventh program of its own,** on practice chains and devnet only. None of the six real programs changes for it.
+- **20B. It is the stand-in USDC's only mint authority** and mints what it pays out: it can't run dry, and nobody else can make stand-in USDC.
+- **20C. Its price is Pyth's less 0.30%,** about a real route's cost: a keeper keeps roughly 0.7% of a conversion, not the whole 1% the treasury's check leaves room for.
+- **20D. Anyone may use it;** the simulated users get their stand-in USDC there.
+- **20E. The setup hands no stand-in USDC to anyone,** tests included.
+- **20F. The keeper has one "route" step with two ways behind it:** the practice exchange (built) and Jupiter (not built - 13R; it says so). With no route, the conversion is left alone and the keeper says why, once.
+- **20G. The SOL the exchange takes in never comes back.**
+- **20H. The fresh chain waits for 4c and for 16B/16C,** so the run has usable cost figures from its first window. (The dev: keep working through all the pieces.)
+
+**Implemented (operators piece 4c, 2026-10-07): the practice exchange.**
+
+- **`programs/tao-practice-exchange`** (new). Three instructions and nothing else: `initialize` (once, by anyone: creates the stand-in USDC with this program's address as its only mint authority, and a wrapped-SOL vault), `swap` (wrapped SOL for stand-in USDC - the step for the middle of a conversion), `buy` (plain SOL for an exact amount of stand-in USDC, into any stand-in USDC account). The price is Pyth's SOL/USD read with the treasury's own reader (`tao_treasury::pyth`), so the exchange and the treasury's check can't disagree about it; less 0.30%; rounded against whoever is trading. No owner, no settings, no way to take the SOL out.
+- **The setup** (`localnet-setup.ts`) sets the exchange up first and gives its stand-in USDC to the treasury as the chain's USDC. The 1,000,000 stand-in USDC each built-in keeper used to be handed is gone, and so is the setup's own mint.
+- **The keeper** (`daemons/src/route.ts`, `cranks.ts`): a conversion is one transaction - borrow the queued SOL, swap it, hand back the USDC due. The swap comes from the route for the chain: the practice exchange where one is set up and sells the treasury's USDC; on mainnet none yet (Jupiter isn't built), and never the practice exchange, whatever is deployed there. What the swap pays above the treasury's 99% stays with the keeper, as USDC at its signing key.
+- **The simulator** buys its users' stand-in USDC at the exchange with its own wallet's SOL; it could mint it before.
+- **The chain's start scripts** load seven programs.
+- **Claude's calls, flagged:**
+  - *Two ways in:* `swap` takes wrapped SOL because that is how the treasury's loan arrives; `buy` takes plain SOL and an exact USDC amount because that is what a wallet funding itself wants. Same price, same rounding rule.
+  - *A keeper's old fallback - paying from USDC of its own - is removed,* not kept beside the route. One path, tested, on every practice chain.
+  - *The exchange's address was made for this piece* and is written in the program and `Anchor.toml`; its key is not kept. A practice chain loads the program at that address without it; a devnet deploy would need a key (and so a new address) - as the six programs do.
+  - *The keeper's kept share arrives as stand-in USDC at its signing key,* and stays there. On a practice chain it has no further use; on mainnet it would be real USDC at the hot key, to be swept to the owner. Not built: noted for the Jupiter piece.
+- **Tests:**
+  - `tao-practice-exchange` unit checks (4): the price is Pyth's less 0.30%, rounded down, dust buying nothing; buying an exact amount never costs less than selling would pay, and one lamport fewer would not be enough; a conversion through it always clears the treasury's 99% and leaves the keeper between 0.6% and 0.8%, at four prices and four sizes; it is its own program.
+  - `tests/tao-practice-exchange.ts` (new, 3 on a chain): set up once (a second time refused); the stand-in USDC's only mint authority is the exchange's address, nobody can freeze; the vault is the exchange's; the program has exactly three instructions; the wallet that set it up cannot mint. `buy`: 149.55 USDC costs exactly 1 SOL at $150, one unit costs 7 lamports not 6, nothing buys nothing, only against the real price account and only into this exchange's USDC. `swap`: 0.4 SOL pays 59.82 USDC; no selling more than you hold, or someone else's SOL; every unit of stand-in USDC in existence was paid for, and the vault holds every lamport taken.
+  - `tests/route.ts` (new, 3, no chain): the practice exchange on a practice chain and on devnet; never on mainnet, whatever is deployed there, and it says Jupiter isn't built; no exchange, or one selling another USDC: no route, and it says which.
+  - **`e2e-genesis.sh` now follows a conversion through:** the three keepers joined from the download were handed nothing. One borrows the treasury's queued SOL, sells it at the exchange mid-transaction and hands back the USDC; the treasury must have received between 99% and 100% of the SOL's value, the keepers must hold the difference and no more, the exchange must have taken in the SOL, and the TAO/USDC pool must open.
+  - **The same check with the exchange made to pay too little** (a fee of 1.5%, below what the treasury accepts): FAIL, as it should - "no keeper converted the treasury's SOL to USDC". The treasury refused every attempt, nothing was lent and nothing lost: its 99% check holds whatever the market in the middle pays.
+  - The main check, the simulator check and the others run on the new setup: every conversion in them goes through the exchange, and the simulator's users buy their USDC there.
+- **Results in the sandbox:** anchor suite **170 passing** (164 + 3 + 3) on the final code; one pass before it at 169, where one of the new test's refusal cases named an account that only existed when the file ran alone. `e2e-genesis`: PASS once (and FAIL once on the bad price, above), with keeper-2 converting 0.936 SOL: the treasury got 138.97 USDC, the keepers kept 0.98 (0.70% of its value), the TAO/USDC pool opened. Main, simulator, operator, watcher, stall, Eternal Journey and stress checks: PASS, once each.
+- **Honest limits:**
+  - **This proves the keeper's side of a conversion, not Jupiter.** The borrow, the place the swap goes and the hand-back are the real ones; the swap itself is one instruction against a program that always has USDC and always gives Pyth's price. A real route has several instructions, moving prices, and can fail. That stays for the mainnet-copy run (13R).
+  - **Devnet needs one more switch.** The treasury accepts a stand-in USDC only in the practice builds (test and 10x timing); a production-timing build takes real USDC alone, which devnet doesn't have. 13Q names devnet, so a devnet build will need to accept the exchange's stand-in. Not built; to be decided at the move.
+  - **The price here never moves** (the local chain's Pyth account is a fixed $150), so the exchange was never seen following a changing price, and the treasury's refusal of a stale or uncertain price was not exercised through it.
+  - **The SOL the exchange takes in is gone from the practice economy.** Over a long run that is a slow drain of the treasury's converted SOL into a vault nobody can open - as intended (20G), and as on a real market, but it means "SOL in existence" in a run's readout counts SOL nobody can spend.
+  - **The simulator pays the exchange's 0.30% when it funds a user's USDC,** which it didn't before: a simulated user's starting USDC costs the outside world slightly more SOL. No user's balance changes.
+- **On the tower:** a program was added: this lands with the fresh practice chain, after 16B and 16C.
+
+**Next:** 16B and 16C (a node-plan alert, lookups per day in `status`, the cost counters reaching the site, the idle lookups cut), then the fresh run on two machines (14G). Open: 19G (the tower's firewall); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); hardware figures; 12K. The next new label is **21A**. 5f-iii (the simulation panel) is still owed.
 
 ---
 
