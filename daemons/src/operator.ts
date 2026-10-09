@@ -113,6 +113,9 @@ export function ownerProblem(owner: string | undefined): string | null {
  *  since a fast practice chain spends a production day's fees in a fraction of a real day. */
 export const RUNNING_DAYS = 30;
 export const RUNNING_FLOOR_LAMPORTS = 50_000_000;
+/** 22F: a signing key warns "top it up" below this - well under the running money the site sends
+ *  (RUNNING_FLOOR_LAMPORTS), so a newly funded operator doesn't warn from its first fee on. */
+export const LOW_BALANCE_WARN_LAMPORTS = 20_000_000;
 export function runningMoney(feesSolPerDay: number | null, pace: number): number {
   const measured = feesSolPerDay && feesSolPerDay > 0 ? Math.ceil(feesSolPerDay * Math.max(1, pace) * RUNNING_DAYS * 100) * 10_000_000 : 0;
   return Math.max(RUNNING_FLOOR_LAMPORTS, measured);

@@ -320,7 +320,7 @@ export class Dashboard {
     const t = timingFor(state.build.windowSecs);
     const facts = this.store.all("SELECT COALESCE(SUM(facts), 0) n FROM windows WHERE closed_at > ? AND closed_at <= ?", first.at_chain, latest.at_chain)[0].n as number;
     const stretch: Stretch = {
-      realSecs: latest.at_real - first.at_real, chainSecs: latest.at_chain - first.at_chain, pollMs: t.pollMs, indexerPassSecs: t.indexerPassSecs,
+      realSecs: latest.at_real - first.at_real, chainSecs: latest.at_chain - first.at_chain, pollMs: t.pollMs, quietMs: t.quietMs, indexerPassSecs: t.indexerPassSecs,
       windowSecs: state.build.windowSecs, pace, wallets: state.protocol.blessedWallets, facts, rotation: state.protocol.rotationSize,
     };
     const keeper = measure("keeper", from, to), indexer = measure("indexer", from, to);

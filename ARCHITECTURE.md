@@ -2198,7 +2198,42 @@ The dev became an operator from the site as a stranger would: two indexers, then
 - **`deploy/messages.test.sh`** (new): cuts the closing messages out of `setup-chain.sh` and `sim-start.sh` and runs each the way its script does, with and without an address, at both speeds. 8 of 8 on the fixed script; on the old one, 6 of 8 fail, including "runs to the end".
 - **A correction of Claude's:** in the run's plan Claude said a decision label in the README (QQQQQQ, about owners' keys) had never been filled in. It is a real decision (cold keys made away from the tower), so it stays. The same mistake had crept into the 16B/16C record, where QQQQQ (checking rather than subscriptions) was replaced with words; it is put back.
 
-**Next:** the fresh run on the tower (22A, 22B), started again with the fix above. The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **22D**. 5f-iii (the simulation panel) is still owed.
+**The fresh run's first 13 hours (2026-10-08, tower, 10x, grassroots; read from `tao-operator status`, `check-tower.sh` and the readout).**
+
+- Genesis was started by keeper-1 at 11:57Z with 7 keepers and 1 indexer, all installed from the download on the tower and funded from the dev's practice wallet; the first window opened 2.4 hours later. 33 windows opened and 32 settled: each minted exactly the schedule, every window's books add up, each stayed open 1,080-1,083 seconds with 4-6 seconds between windows. No alert was sent; the simulator's five checks: no failure; 169 attempts sent, all landed, none late.
+- **Node lookups, first figures on the dev's machine** (10x, busy, scaled up from 13 hours by `status`): each keeper about 252,000 a day (about 10,500 an hour, the seven within 2% of each other), the indexer about 181,000. An idle keeper measured in the sandbox before 16B/16C: 45,800 an hour; after: 7,300. Working costs more than idle, as 16B/16C expected.
+- Two wallets the simulator doesn't run blessed (window 0 and window 17): both the dev's own.
+- Small findings, no action: about a dozen keeper votes failed with `FactAlreadyFinalized` (6005) - a vote landing after enough others had settled the fact, one fee each; the two pools' prices were once 601% apart (window ~18) - the TAO/USDC pool held $42 of USDC and an accelerator sells half its rewards, and the arbitrageur closed it; the practice node's "ForwardingStage is backed up" warnings came while every transaction landed.
+
+**Decisions of 2026-10-09, after the first readout (dev; all as recommended).**
+
+- **22D. `check-tower.sh` asks the chain which operators wait for their owner's SOL** (through `tao-operator status`) and shows them as INFO; it used to look for the operator saying so in its last 10 minutes of log, which it says only once, and called two unfunded indexers missing heartbeats.
+- **22E. The grassroots run keeps going** at least another day (a full day of lookups, the first newcomers), then the quick scenario for every user type.
+- **22F. The low-balance warning fires below 0.02 SOL,** under the 0.05 SOL of running money the site sends. An indexer funded as the site says warned "top it up" every 10 minutes from its first fee (73 times in 13 hours) with decades of heartbeats in hand.
+- **22G. The simulated accelerator waits out the cooldown** as the app shows it, instead of being refused (30 of its 32 tries were).
+- **22H. The site's operator-cost projection scales a keeper's watching by the quiet interval,** not the poll: since 21B a keeper looks once a minute in production when nothing is due. The projection said about 148,600 lookups a day for a keeper at production speed; that figure assumed a look every 10 seconds.
+
+**Implemented (22D-22H, and a fix, 2026-10-09).**
+
+- **`deploy/check-tower.sh`** (22D): reads `sudo tao-operator status` once; an operator it lists as "not registered" is INFO, whatever its log says.
+- **`daemons/src/operator.ts` `LOW_BALANCE_WARN_LAMPORTS`** (22F): 0.02 SOL, used by keeper and indexer alike.
+- **`sim/src/plan.ts` `accelerationAllowed`, `sim.ts`** (22G): the simulator reads the cooldown from the chain's genesis record (so each build's own: 3 days, 7.2 hours at 10x, 4 seconds on the test build) and a user on cooldown simply doesn't send.
+- **`daemons/src/costs.ts`, `dashboard.ts`** (22H): the measured stretch carries the quiet interval; a keeper's steady lookups are read back per quiet round (1,440 a production day) instead of per poll (8,640). An indexer's are unchanged (21E: its reading wasn't changed). The quick looks a keeper takes around a deadline are counted as steady too, so the projection still overstates a little.
+- **Fixed: `sudo tao-operator windows` never ran.** The command's first check let through join, status, logs, remove, update and address only, so `windows` printed the help and stopped; the part that prints the Windows commands (19E) was never reached. Found by the docs review; nothing had run it through the real command.
+- **Tests:**
+  - `deploy/messages.test.sh` now also checks `check-tower.sh`'s reading of `tao-operator status` on the tower's real output (indexer-2 and indexer-3 waiting, nobody else; nobody from nothing), and that the operator command lets through every command it handles. 17 of 17; with the old gate, `windows` fails; with the reading broken, the waiting operators aren't found.
+  - `tests/operator.ts`: the warning sits at most half the running money, under what a year of an indexer's heartbeats leaves, and above 0.005 SOL.
+  - `tests/sim-plan.ts`: the first acceleration has no cooldown; one second short is refused, on the second it is allowed.
+  - `tests/costs.ts`: a 10x keeper's 864 rounds of 10 lookups read back as 14,400 a production day, not the 43,200 the poll would give; the test build's 2-second rounds read back at a minute; the worked production day is unchanged.
+- **Results in the sandbox:** anchor suite **180 passing** (177 + 3). Simulator, Genesis and operator checks: PASS on the final code. `deploy/messages.test.sh`: 17 of 17.
+- **Honest limits:**
+  - **The projection is still a projection.** It is better founded than before, not measured: the figure that settles it is a day of a production-speed build, idle through its Genesis countdown.
+  - **The warning threshold is one number for both roles.** A busy keeper at mainnet volume could spend 0.02 SOL in hours; its running money is sized from measured fees and is far above the floor there, but the warning gives less notice than for an indexer.
+  - **22G was not seen in a run here.** The test build's cooldown is 4 seconds, so its users were seldom refused for it anyway; the rule is checked by the unit test, and the tower's next readout should show the accelerator's "AccelerationCooldown" refusals gone.
+  - **Nothing here was run on the tower.** `update.sh` brings it there without wiping the chain.
+- **On the tower:** `update.sh`, then `sudo tao-operator update` (the operators came from the download, and `update.sh` doesn't update them yet - 23K).
+
+**Next:** the docs brought up to date (decisions 23A-23L, asked 2026-10-09), then 23K/23L (the tower's operators updated by `update.sh`; operators' alerts) as code. The grassroots run continues (22E). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); a day of a production-speed build to measure an idle keeper's lookups; hardware figures; 12K. The next new label is **23M**. 5f-iii (the simulation panel) is still owed.
 
 ---
 

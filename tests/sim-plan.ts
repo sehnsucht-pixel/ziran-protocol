@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -545,5 +545,13 @@ describe("simulation plan (5f-ii-a)", () => {
     const deep: PoolView = { tao: 7_489_000, quote: 23_760 * 0.9, quoteUsd: 1 }; // 10% cheaper, 1000x deeper
     assert.equal(betterSale(100, sol, deep, 30), "a");
     assert.equal(betterSale(50_000, sol, deep, 30), "b");
+  });
+
+  it("an accelerator waits out the chain's cooldown instead of being refused (22G)", () => {
+    const day3 = 3 * 86_400;
+    assert.isTrue(accelerationAllowed(0, 0, 100, day3), "the first: no cooldown");
+    assert.isFalse(accelerationAllowed(1, 1_000, 1_000 + day3 - 1, day3), "one second short");
+    assert.isTrue(accelerationAllowed(1, 1_000, 1_000 + day3, day3), "on the second, as the chain counts it");
+    assert.isFalse(accelerationAllowed(2, 5_000, 5_000 + 25_919, 25_920), "10x: 7.2 hours");
   });
 });

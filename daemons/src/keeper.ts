@@ -25,7 +25,7 @@
 //   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
 
 import { Meter } from "./meter";
-import { ensureRegistered, recordsForThisChain } from "./operator";
+import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
 import { createHash } from "crypto";
@@ -496,7 +496,7 @@ export class KeeperDaemon {
 
     // Low balance warning (RRRRR): the signing key pays its own transaction fees.
     const bal = await this.conn.getBalance(this.hot.publicKey);
-    if (bal < 0.05 * LAMPORTS_PER_SOL && now - this.lastBalanceWarn > 600) {
+    if (bal < LOW_BALANCE_WARN_LAMPORTS && now - this.lastBalanceWarn > 600) {
       this.lastBalanceWarn = now;
       this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
       void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);

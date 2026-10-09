@@ -51,7 +51,7 @@ import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
-  Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationsCost, admit, attemptsInWindow, betterSale,
+  Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationsCost, admit, attemptsInWindow, betterSale,
   buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, loadFactor, median, pairAmounts,
   planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
 } from "./plan";
@@ -178,6 +178,8 @@ export class Simulator {
    *  (on a practice chain it's the mint's authority) - how users get USDC to trade with. */
   private usdcMint: PublicKey | null = null;
   private canMintUsdc = false;
+  /** 22G: the chain's cooldown between accelerations (its genesis record), so a user waits it out as the app shows it. */
+  private accelCooldownSecs = 3 * 86_400;
   /** Each pool's price (quote per TAO), averaged over about the last window (UUUUUUUU). */
   private readonly avg: Record<Q, number | null> = { sol: null, usdc: null };
   /** 12Q: the same, averaged over about the last day (a "dip" is measured against it). */
@@ -311,6 +313,8 @@ export class Simulator {
     let exchange: any = null;
     try { exchange = await this.p.exchange.account.exchange.fetchNullable(this.a.exchange); } catch { /* none on this chain */ }
     this.canMintUsdc = !!exchange && exchange.usdcMint.equals(this.usdcMint!);
+    const genesis: any = await this.p.mining.account.genesisRecord.fetchNullable(this.a.genesis);
+    if (genesis) this.accelCooldownSecs = Number(genesis.accelerationCooldownSecs);
     if (!this.canMintUsdc) this.log("this chain has no practice exchange selling its USDC: users get none, so nobody trades TAO/USDC and there is no arbitrage");
     // Decision D (5f-ii-a follow-up): note each start with the code it runs, so a long
     // run's report can show when a fix went in.
@@ -736,6 +740,8 @@ export class Simulator {
         case "accelerate": {
           const rec: any = await this.p.mining.account.blessingRecord.fetch(this.a.blessing(u.kp.publicKey));
           const count = Number(rec.accelerations);
+          // 22G: on cooldown, a user waits (the app shows the button as "On cooldown"), rather than send what the chain will refuse.
+          if (!accelerationAllowed(count, Number(rec.lastAccelerationAt), now, this.accelCooldownSecs)) return;
           const cost = ACCEL_BASE * (BigInt(1) << BigInt(count));
           const accelSig = await this.userSends(u, await this.p.mining.methods.accelerate().accounts({
             wallet: u.kp.publicKey, config: this.a.config, blessingRecord: this.a.blessing(u.kp.publicKey),

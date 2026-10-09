@@ -9,7 +9,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import {
-  REGISTER_MARGIN_LAMPORTS, RUNNING_FLOOR_LAMPORTS, WORKING_CAP_LAMPORTS, WORKING_FLOOR_LAMPORTS, allRecords, keyFromText, keyToText, makeOperator, measuredFrom,
+  LOW_BALANCE_WARN_LAMPORTS, REGISTER_MARGIN_LAMPORTS, RUNNING_FLOOR_LAMPORTS, WORKING_CAP_LAMPORTS, WORKING_FLOOR_LAMPORTS, allRecords, keyFromText, keyToText, makeOperator, measuredFrom,
   cleanHost, recordsVerdict, windowsSteps, nameProblem, namesTaken, nextName, nextPort, ownerProblem, portsInUse, readRecord, removeRecord, runningMoney, sol, span, workingMoney,
 } from "../daemons/src/operator";
 import { endpointIsValid, errorCode, indexerUrl, isLocalUrl, nodeAddressFor, nodeAnswers } from "../daemons/src/chain";
@@ -170,6 +170,14 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
     assert.equal(runningMoney(0.003, 10), 900_000_000);
     // Rounded up to a hundredth of a SOL: 0.0041 x 30 = 0.123 -> 0.13.
     assert.equal(runningMoney(0.0041, 1), 130_000_000);
+  });
+
+  it("the low-balance warning sits well under the running money the site sends (22F)", () => {
+    // An indexer funded as the site says keeps the floor after registering; a year of its
+    // heartbeats (about 0.015 SOL) must not bring it to the warning.
+    assert.isAtMost(LOW_BALANCE_WARN_LAMPORTS, RUNNING_FLOOR_LAMPORTS / 2);
+    assert.isBelow(LOW_BALANCE_WARN_LAMPORTS, RUNNING_FLOOR_LAMPORTS - 0.00004 * 365 * 1e9);
+    assert.isAbove(LOW_BALANCE_WARN_LAMPORTS, 0.005 * 1e9, "still well ahead of running dry");
   });
 
   it("a keeper's working money: two windows of record deposits, between 1 and 3 SOL", () => {

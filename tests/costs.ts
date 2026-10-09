@@ -49,7 +49,7 @@ describe("operator costs: what is counted, and how it is projected", () => {
   it("the projection, on figures worked by hand", () => {
     // One production day measured at production's own pace: 8,640 polls, 72 passes, 8 windows.
     // 50 blessed wallets made 400 attempts (8 each).
-    const s: Stretch = { realSecs: 86_400, chainSecs: 86_400, pollMs: 10_000, indexerPassSecs: 1_200, windowSecs: 10_800, pace: 1, wallets: 50, facts: 400, rotation: 7 };
+    const s: Stretch = { realSecs: 86_400, chainSecs: 86_400, pollMs: 10_000, quietMs: 60_000, indexerPassSecs: 1_200, windowSecs: 10_800, pace: 1, wallets: 50, facts: 400, rotation: 7 };
     const keeper = { operators: 7, lookups: { wallets: 0, facts: 400, sending: 240, steady: 86_400 }, sent: 120, landed: 80 };
     const indexer = { operators: 1, lookups: { wallets: 3_600, facts: 400, sending: 16, steady: 8_640 }, sent: 8, landed: 8 };
     // At the run's own size the projection gives back what was measured, but for the keeper's
@@ -76,12 +76,24 @@ describe("operator costs: what is counted, and how it is projected", () => {
   it("a fast build is read back at production's pace", () => {
     // The same day's work done by the 10x build in 2.4 hours of real time, polling every 5 seconds
     // (1,728 polls) with a pass every 2 minutes: steady lookups per poll are what carry over.
-    const s: Stretch = { realSecs: 8_640, chainSecs: 8_640, pollMs: 5_000, indexerPassSecs: 120, windowSecs: 1_080, pace: 10, wallets: 50, facts: 400, rotation: 7 };
+    const s: Stretch = { realSecs: 8_640, chainSecs: 8_640, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 120, windowSecs: 1_080, pace: 10, wallets: 50, facts: 400, rotation: 7 };
     const indexer = { operators: 1, lookups: { wallets: 3_600, facts: 400, sending: 16, steady: 1_728 }, sent: 8, landed: 8 };
     const p = project(null, indexer, s, 50)!;
     assert.isNull(p.keeper);
     assert.equal(p.attemptsPerDay, 400, "8 attempts a wallet per protocol day");
     assert.deepEqual(p.indexer!.by, { wallets: 3_600, facts: 400, sending: 16, steady: 8_640 });
     assert.isNull(project(null, indexer, { ...s, realSecs: 0 }, 50));
+  });
+
+  it("a keeper's watching is read back at production's quiet interval, not its poll (22H)", () => {
+    // The 10x build's keeper: a round every 10 seconds when nothing is due, 864 rounds in 2.4
+    // hours, 10 lookups each. Production's round is a minute apart: 1,440 a day, so 14,400 -
+    // not the 43,200 that scaling by the poll (5 seconds against 10) would give.
+    const s: Stretch = { realSecs: 8_640, chainSecs: 8_640, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 120, windowSecs: 1_080, pace: 10, wallets: 50, facts: 400, rotation: 7 };
+    const keeper = { operators: 7, lookups: { wallets: 0, facts: 400, sending: 0, steady: 8_640 }, sent: 0, landed: 80 };
+    const p = project(keeper, null, s, 50)!;
+    assert.equal(p.keeper!.by.steady, 14_400);
+    // On the test build the quiet interval is the poll (2 seconds): read back at a minute.
+    assert.equal(project(keeper, null, { ...s, pollMs: 2_000, quietMs: 2_000 }, 50)!.keeper!.by.steady, 2_880);
   });
 });

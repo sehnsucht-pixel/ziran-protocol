@@ -455,3 +455,8 @@ export const median = (xs: number[]) => {
   const s = [...xs].sort((x, y) => x - y);
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
+
+/** 22G: whether the chain would take another acceleration now (no cooldown before the first). */
+export function accelerationAllowed(count: number, lastAt: number, now: number, cooldownSecs: number): boolean {
+  return count === 0 || now >= lastAt + cooldownSecs;
+}

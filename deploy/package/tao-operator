@@ -24,7 +24,7 @@ say() { printf '\n== %s\n' "$*"; }
 
 cmd=${1:-}; shift || true
 if [ "$cmd" = version ]; then cat $PREFIX/VERSION; exit 0; fi
-case "$cmd" in join|status|logs|remove|update|address) ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
+case "$cmd" in join|status|logs|remove|update|address|windows) ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || die "run it with sudo:  sudo tao-operator $cmd $*"
 [ -f $ETC/operator.env ] || die "the operator software isn't installed (no $ETC/operator.env) - run the download's install.sh"
 set -a; . $ETC/operator.env; set +a

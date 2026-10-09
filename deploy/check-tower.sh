@@ -64,10 +64,16 @@ if ls $DATA/keys/*.json $OPDATA/keys/*.json >/dev/null 2>&1; then fail "readable
 ncred=$(ls /etc/credstore.encrypted/tao-operator-*.cred 2>/dev/null | wc -l)
 [ "$ncred" -ge "$count" ] && pass "$ncred encrypted signing key(s) for $count operator(s)" || fail "only $ncred encrypted signing keys for $count operators"
 
-# 4. each operator here: heartbeats in the last 10 minutes; each keeper's watcher all clear and current
+# 4. each operator here: heartbeats in the last 10 minutes; each keeper's watcher all clear and current.
+#    One waiting for its owner's SOL is asked of the chain (tao-operator status), not looked
+#    for in its log: it says so only once (22D).
+# --- waiting_operators: reads `tao-operator status` on stdin, prints the names not registered
+waiting_operators() { awk '/^[^ ]+ \((keeper|indexer)\)$/ { n = $1 } /^  on the chain +not registered/ { print n }'; }
+# --- end waiting_operators
+waiting=$(command -v tao-operator >/dev/null && tao-operator status 2>/dev/null | waiting_operators || true)
 for u in $units; do
   n=${u#*@}; n=${n%.service}
-  if journalctl -u "$u" --since "-10min" --no-pager -q 2>/dev/null | grep -q "not registered yet"; then echo "INFO  $n is waiting for its owner's SOL (not registered on this chain yet)"; continue; fi
+  if grep -qx "$n" <<<"$waiting" || journalctl -u "$u" --since "-10min" --no-pager -q 2>/dev/null | grep -q "not registered yet"; then echo "INFO  $n is waiting for its owner's SOL (not registered on this chain yet)"; continue; fi
   beats=$(journalctl -u "$u" --since "-10min" --no-pager -q 2>/dev/null | grep -c "did heartbeat" || true)
   [ "$beats" -ge 1 ] && pass "$n sent $beats heartbeat(s) in the last 10 minutes" || fail "$n sent no heartbeat in the last 10 minutes"
   case "$n" in keeper-*)

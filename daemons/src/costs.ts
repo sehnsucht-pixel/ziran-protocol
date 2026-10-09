@@ -13,8 +13,12 @@
 //
 // PROJECTED to W blessed wallets, per operator, per production day. This is a model, and
 // every assumption in it is here:
-//   - steady lookups don't grow: a daemon checks the chain once per poll, and production
-//     polls every 10 seconds (8,640 polls a day);
+//   - steady lookups don't grow. An indexer checks the chain once per poll, and production
+//     polls every 10 seconds (8,640 polls a day). A keeper, since 21B, checks once per quiet
+//     interval when nothing is due - 60 seconds in production (1,440 rounds a day) - and its
+//     steady lookups are scaled by that, not by the poll (22H). The quieter rounds of a fast
+//     build carry over one for one; the quick looks around a deadline are counted as steady
+//     too, which overstates a little;
 //   - wallet lookups grow with W: so many per wallet per pass, 72 passes a day in production;
 //   - attempts per wallet per window stay what they were in the measured run (8 windows a
 //     production day), so attempts grow with W;
@@ -45,7 +49,7 @@ export const bucketOf = (role: Role, method: string): Bucket => DRIVEN[role][met
 
 export const LAMPORTS_PER_TX = 5_000;
 /** Production's rhythm (daemons/src/timing.ts and the programs). */
-export const PRODUCTION = { pollsPerDay: 8_640, passesPerDay: 72, windowsPerDay: 8, heartbeatsPerDay: 8 };
+export const PRODUCTION = { pollsPerDay: 8_640, quietRoundsPerDay: 1_440, passesPerDay: 72, windowsPerDay: 8, heartbeatsPerDay: 8 };
 /** Transactions per fact, at volume, between all the keepers on duty (see the top of this file). */
 export const KEEPER_TX_PER_FACT_ALL = 1 / 4 + 6 / 7 + 1 / 15 + 1 / 20;
 
@@ -84,6 +88,8 @@ export interface Stretch {
   chainSecs: number;
   /** This build's rhythm. */
   pollMs: number;
+  /** A keeper's round when nothing is due (21B; timing.ts quietMs). */
+  quietMs: number;
   indexerPassSecs: number;
   windowSecs: number;
   /** How many times faster than production the build's clock runs (10 for the 10x build). */
@@ -124,6 +130,7 @@ const day = (by: Record<Bucket, number>, transactions: number): PerDay => ({
 export function project(keeper: Measured | null, indexer: Measured | null, s: Stretch, wallets: number): Projection | null {
   if (s.realSecs <= 0 || s.chainSecs <= 0) return null;
   const polls = s.realSecs / (s.pollMs / 1000);
+  const quietRounds = s.realSecs / (s.quietMs / 1000);
   const windows = s.chainSecs / s.windowSecs;
   const passes = s.chainSecs / s.indexerPassSecs;
   // Attempts per wallet per production day: what each wallet made per window in the measured run.
@@ -134,7 +141,7 @@ export function project(keeper: Measured | null, indexer: Measured | null, s: St
   let k: PerDay | null = null, i: PerDay | null = null;
   if (keeper) {
     const transactions = (keeper.landed / Math.max(windows, 1e-9)) * PRODUCTION.windowsPerDay + (attempts * KEEPER_TX_PER_FACT_ALL) / Math.max(1, s.rotation);
-    k = day({ wallets: 0, facts: perFact(keeper) * attempts, sending: perSend(keeper) * transactions, steady: (keeper.lookups.steady / polls) * PRODUCTION.pollsPerDay }, transactions);
+    k = day({ wallets: 0, facts: perFact(keeper) * attempts, sending: perSend(keeper) * transactions, steady: (keeper.lookups.steady / quietRounds) * PRODUCTION.quietRoundsPerDay }, transactions);
   }
   if (indexer) {
     const perWalletPerPass = s.wallets > 0 && passes > 0 ? indexer.lookups.wallets / s.wallets / passes : 0;
