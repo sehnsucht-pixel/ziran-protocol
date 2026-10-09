@@ -7,6 +7,8 @@ Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=600
 StartLimitBurst=5
+# 23L: a phone alert when systemd gives up restarting it.
+OnFailure=tao-operator-alert@%n.service
 
 [Service]
 User=tao-operator

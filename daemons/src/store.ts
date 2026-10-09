@@ -54,8 +54,9 @@ export class Store {
   all(sql: string, ...params: unknown[]): any[] {
     return this.db.prepare(sql).all(...params);
   }
-  run(sql: string, ...params: unknown[]): void {
-    this.db.prepare(sql).run(...params);
+  /** Runs a statement; returns how many rows it changed. */
+  run(sql: string, ...params: unknown[]): number {
+    return Number((this.db.prepare(sql).run(...(params as any[])) as any).changes ?? 0);
   }
 
   close(): void {

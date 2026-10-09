@@ -55,7 +55,7 @@ import {
   isPracticeChain, plainRefusal, sameOrigin,
 } from "./relay";
 import { PYTH_SOL_USD } from "./cranks";
-import { Alerter } from "./alerts";
+import { Alerter, type AlertRecord } from "./alerts";
 import { Mine, alertsDue, myWallet, standing } from "./proposalwatch";
 import { Store } from "./store";
 import { AppViews, chaptersView, paceOf } from "./appviews";
@@ -223,6 +223,8 @@ export class Dashboard {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
     this.store.exec("CREATE TABLE IF NOT EXISTS sent_alerts (key TEXT PRIMARY KEY, at INTEGER)");
+    // 23L: operators' alerts, taken with their signed readings - each one once.
+    this.store.exec("CREATE TABLE IF NOT EXISTS operator_alerts (by TEXT, at INTEGER, key TEXT, PRIMARY KEY (by, at, key))");
     // What each operator costs to run (costs.ts): readings of every daemon's own counter,
     // taken about once a minute, and the transactions that landed from each signing key.
     this.store.exec(`CREATE TABLE IF NOT EXISTS cost_samples (at_real INTEGER PRIMARY KEY, at_chain INTEGER, body TEXT);
@@ -250,7 +252,21 @@ export class Dashboard {
     if (!known) return [403, { error: "Not taken: that key isn't a registered keeper or indexer on this chain." }];
     if (known.kind !== checked.reading.role) return [400, { error: `Not taken: that key is registered as ${known.kind === "indexer" ? "an indexer" : "a keeper"}.` }];
     this.postedReadings.set(checked.by, { reading: checked.reading, receivedAt: now });
+    this.takeOperatorAlerts(checked.by, known.name ?? checked.reading.name, checked.alerts);
     return [200, { ok: true }];
+  }
+
+  /** 23L: an operator's alerts, from its signed reading, go into this site's own alert
+   *  history (what /api/alerts and the readout show), named by operator, each one once. */
+  takeOperatorAlerts(by: string, name: string, alerts: AlertRecord[]) {
+    const file = path.join(homeDir(), "alerts.jsonl");
+    for (const a of alerts) {
+      const fresh = this.store.run("INSERT OR IGNORE INTO operator_alerts VALUES (?, ?, ?)", by, a.at, a.key) > 0;
+      if (!fresh) continue;
+      try {
+        fs.appendFileSync(file, JSON.stringify({ at: a.at, from: String(name).slice(0, 64), key: a.key, title: a.title, priority: a.priority, message: a.message, operator: by }) + "\n");
+      } catch { /* the history is best-effort, as the daemons' own */ }
+    }
   }
 
   /** The transactions that have landed from a signing key so far: counted from the chain

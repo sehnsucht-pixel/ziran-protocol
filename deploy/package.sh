@@ -32,9 +32,9 @@ done
 mkdir -p $P/node_modules/better-sqlite3/build/Release
 cp node_modules/better-sqlite3/build/Release/better_sqlite3.node $P/node_modules/better-sqlite3/build/Release/
 cp "$(readlink -f "$NODE")" $P/bin/node
-cp deploy/package/install.sh deploy/package/tao-operator $P/
+cp deploy/package/install.sh deploy/package/tao-operator deploy/package/alert.sh $P/
 cp -r deploy/package/systemd $P/
-chmod +x $P/bin/node $P/install.sh $P/tao-operator
+chmod +x $P/bin/node $P/install.sh $P/tao-operator $P/alert.sh
 echo "$VERSION" > $P/VERSION
 
 # It must run as packed: the daemons load, with the packed runtime and nothing else.

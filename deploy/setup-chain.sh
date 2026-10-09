@@ -48,8 +48,14 @@ systemctl enable -q tao-dashboard.service 2>/dev/null || true
 systemctl start tao.target
 sleep 5
 systemctl list-units --plain --no-legend 'tao-*' | awk '{printf "  %-34s %s\n", $1, $4}'
-ops=$(systemctl list-units --all --plain --no-legend 'tao-operator-*' 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
-[ -z "$ops" ] || { systemctl restart $ops 2>/dev/null || true; echo; echo "Operators installed on this machine from the download were restarted: $ops"; echo "On this new chain each one waits for its owner's SOL and registers itself again (sudo tao-operator status)."; }
+# Operators installed here from the download: the newest download first (23K), then a
+# restart onto the new chain. (Only their services - never their alert units, 23L.)
+ops=$(systemctl list-units --all --plain --no-legend 'tao-operator-keeper@*' 'tao-operator-indexer@*' 2>/dev/null | awk '{print $1}' | tr '\n' ' ')
+if [ -n "$ops" ]; then
+  command -v tao-operator >/dev/null && { tao-operator update >/dev/null 2>&1 && echo "Operators on this machine: $(tao-operator version)" || echo "Operators on this machine weren't updated - run:  sudo tao-operator update"; }
+  systemctl restart $ops 2>/dev/null || true
+  echo; echo "Operators installed on this machine from the download were restarted: $ops"; echo "On this new chain each one waits for its owner's SOL and registers itself again (sudo tao-operator status)."
+fi
 # The address is worked out before the message: a quote inside ${...} in the message
 # below stops the script there (it did, 2026-10-08: sim-start.sh then never started the users).
 ip=$(hostname -I 2>/dev/null | awk '{print $1}')

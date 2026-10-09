@@ -32,9 +32,12 @@ Open **`http://<tower-address>:8780`** in a browser on the home network
 window and its countdown, TAO supply, pools, treasury, every keeper's uptime and
 watcher, settled windows, governance, and alerts, with charts over the whole run.
 
-How it stands today: the watcher column and the alerts list come from the site's own
-folder, so they show a dash and nothing for operators installed from the download (all
-of them, now). Each operator's own alerts are in its log (`sudo tao-operator logs …`).
+The alerts list holds the site's own alerts and, since 23L, every operator's: each
+operator sends its alerts to the site inside the signed reading it sends once a minute,
+wherever it runs, and the site lists each one once, named by operator. (A crash of an
+operator's service goes to its owner's phone only: the operator isn't running to send it.)
+The watcher column still comes from the site's own folder, so it shows a dash for
+operators installed from the download.
 The cost figures do cover them: each operator sends its counters to the site once a
 minute, signed with its key.
 
@@ -119,7 +122,6 @@ is on your phone.
 | Stop / start / restart the chain, the site and a simulation | `sudo systemctl stop tao.target` (or `start`, `restart`) |
 | Stop / start / restart the operators installed here (not part of `tao.target`) | `sudo systemctl stop 'tao-operator-*'` (or `start`, `restart`) |
 | Get the latest code from GitHub and rebuild (programs, the site, the operator download, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
-| Then bring this machine's operators up to the new download (`update.sh` doesn't do it yet) | `sudo tao-operator update` |
 | Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again) | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
 | Write a readout of the run so far, with the site's alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/tao/tao-protocol/deploy/report.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
@@ -131,10 +133,10 @@ simulation runs), or empty for production timing. After changing it, run `update
 and then `setup-chain.sh` (a new speed needs a fresh practice chain).
 
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
-old ones — start a fresh chain with `setup-chain.sh`. Either way, the operators installed
-from the download keep running their old software until you run `sudo tao-operator update`
-on each machine that has them: `update.sh` rebuilds the download but doesn't update them
-yet.
+old ones — start a fresh chain with `setup-chain.sh`. The operators installed on this
+machine from the download are brought up to the new download by `update.sh` and
+`setup-chain.sh` themselves (23K); on any other machine, run `sudo tao-operator update`
+there.
 If the practice chain's own settings changed (how much history it keeps, for example),
 `update.sh` restarts the chain once; it resumes where it was and nothing is wiped.
 
@@ -229,6 +231,7 @@ again later.
 | See or change the address keepers read this machine's indexers at | `sudo tao-operator address [<address>]` |
 | Inside WSL: print the Windows commands for this machine's indexers again | `sudo tao-operator windows` |
 | Get the newest software from the site (and restart the operators on it) | `sudo tao-operator update` |
+| Phone alerts: show the channel, set one (a test alert is sent), or turn them off | `sudo tao-operator alerts [https://ntfy.sh/<a name only you know> \| off]` |
 | See the installed version | `tao-operator version` |
 
 **What `status` shows**, per operator: whether it is registered and active, its stake
@@ -243,11 +246,14 @@ five refusals in ten minutes also log `THE NODE IS REFUSING REQUESTS` and send a
 at most once an hour. Each operator also sends these counters to its site once a minute,
 signed with its key, for the site's cost figures.
 
-**Phone alerts for operators** (how it stands today): they are off unless you set
-`TAO_ALERT_URL=https://ntfy.sh/<your channel>` in `/etc/tao-operator/operator.env` and run
-`sudo systemctl restart 'tao-operator-*'`. Their alerts don't reach the site's alert list,
-and an operator service that keeps crashing sends no alert of its own; `status` and
-`logs` are where to look.
+**Phone alerts for operators** (23L): `sudo tao-operator alerts https://ntfy.sh/<a name
+only you know>` sets the channel for every operator on the machine, restarts them on it
+and sends a test alert; `sudo tao-operator alerts` shows it, `... alerts off` turns them
+off. Skipping it is allowed - the installer says how to turn them on. On a machine that
+already has a TAO alert channel (the tower, `/etc/tao/tao.env`), operators use that one
+unless they have their own. An operator's service that keeps crashing (5 times in 10
+minutes) sends an urgent alert through the same channel. Whatever the phone gets, the
+site's alert list gets too (not the crash alerts: the operator isn't running to send them).
 
 **On the tower** the download is rebuilt by `update.sh` on every update and served by the
 site. The tower's operators are installed from the site like anyone's, in their own
@@ -300,8 +306,12 @@ measures.
 - a proposal opened for voting, and a reminder near its end, unless your wallet
   (`TAO_MY_WALLET`) has voted.
 
-**From operators** - only where `TAO_ALERT_URL` is set in that machine's
-`/etc/tao-operator/operator.env` (off by default; see above):
+**From operators** - on the phone where the operator's machine has an alert channel
+(`sudo tao-operator alerts`; on the tower, the tower's own), and on the site's alert list
+always:
+
+- **urgent**: an operator's service crashed 5 times in 10 minutes and systemd stopped
+  restarting it (phone only).
 
 - **urgent**: a keeper signalled a **pause** (a person must investigate, then signal
   resume — nothing resumes on its own).

@@ -8,6 +8,7 @@
 #   sudo tao-operator windows            # inside WSL: the Windows commands that let keepers reach its indexers
 #   sudo tao-operator remove <name>      # after its owner has left and withdrawn on the site
 #   sudo tao-operator update             # the newest software from the site
+#   sudo tao-operator alerts [<address>|off]   # phone alerts: show, set (and test), or turn off
 #   tao-operator version
 #
 # join:   makes the operator's signing key, locks it to this machine, and starts its
@@ -24,7 +25,7 @@ say() { printf '\n== %s\n' "$*"; }
 
 cmd=${1:-}; shift || true
 if [ "$cmd" = version ]; then cat $PREFIX/VERSION; exit 0; fi
-case "$cmd" in join|status|logs|remove|update|address|windows) ;; *) sed -n '2,11p' "$0"; exit 2 ;; esac
+case "$cmd" in join|status|logs|remove|update|address|windows|alerts) ;; *) sed -n '2,12p' "$0"; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || die "run it with sudo:  sudo tao-operator $cmd $*"
 [ -f $ETC/operator.env ] || die "the operator software isn't installed (no $ETC/operator.env) - run the download's install.sh"
 set -a; . $ETC/operator.env; set +a
@@ -40,6 +41,10 @@ cred_of() { echo "$STORE/tao-operator-$1.cred"; }
 # Linux. The Windows machine's own address on the network is asked of Windows itself;
 # if that can't be done from here (it sometimes can't under sudo), it comes back empty.
 in_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+# --- alert_url_ok: an alert channel's address - https, a host and a path, nothing else (23L)
+alert_url_ok() { [[ "$1" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9_.~/-]+$ ]]; }
+# --- end alert_url_ok
+operator_units() { systemctl list-units --plain --no-legend 'tao-operator-keeper@*' 'tao-operator-indexer@*' | awk '{print $1}'; }
 linux_ip() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1; }
 windows_ip() {
   local ps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe out
@@ -237,8 +242,29 @@ update)
   tar xzf "$work/$file" -C "$work"
   [ -x "$work/tao-operator/install.sh" ] || die "the download isn't an operator package - nothing was changed"
   "$work/tao-operator/install.sh" >/dev/null
-  units=$(systemctl list-units --plain --no-legend 'tao-operator-*' | awk '{print $1}')
+  units=$(operator_units)
   [ -z "$units" ] || { systemctl restart $units; echo "restarted: $(echo $units)"; }
   echo "Updated to $version."
+  ;;
+
+alerts)
+  cur=$(sed -n 's/^TAO_ALERT_URL=//p' $ETC/operator.env | tail -1)
+  arg=${1:-}
+  if [ -z "$arg" ]; then
+    if [ -n "$cur" ]; then echo "Phone alerts go to: $cur"; echo "(to test it:  sudo tao-operator alerts $cur   - to turn them off:  sudo tao-operator alerts off)"
+    else echo "Phone alerts are off. To turn them on:  sudo tao-operator alerts https://ntfy.sh/<a name only you know>"; fi
+    exit 0
+  fi
+  if [ "$arg" = off ]; then
+    sed -i '/^TAO_ALERT_URL=/d' $ETC/operator.env
+    units=$(operator_units); [ -z "$units" ] || systemctl restart $units
+    echo "Phone alerts are off."; exit 0
+  fi
+  alert_url_ok "$arg" || die "that isn't an alert channel's address - it looks like https://ntfy.sh/<a name only you know>"
+  sed -i '/^#\{0,1\}TAO_ALERT_URL=/d' $ETC/operator.env
+  echo "TAO_ALERT_URL=$arg" >> $ETC/operator.env
+  units=$(operator_units); [ -z "$units" ] || { systemctl restart $units; echo "restarted, to use it: $(echo $units)"; }
+  TAO_ALERT_URL=$arg $PREFIX/alert.sh test
+  echo "Phone alerts go to: $arg  - a test alert was just sent; check your phone."
   ;;
 esac

@@ -7,7 +7,8 @@
 import { Keypair } from "@solana/web3.js";
 import { assert } from "chai";
 import { countingFetch, nodeStats } from "../daemons/src/chain";
-import { Meter, REFUSALS_THAT_MATTER, checkReading, lastDay, signReading } from "../daemons/src/meter";
+import { Meter, READING_MAX_ALERTS, REFUSALS_THAT_MATTER, checkReading, lastDay, signReading } from "../daemons/src/meter";
+import { Alerter, OUTBOX_MAX } from "../daemons/src/alerts";
 import { nextLookMs, timingFor } from "../daemons/src/timing";
 
 describe("node use: looking at the chain only when there is reason to (21B)", () => {
@@ -136,5 +137,58 @@ describe("node use: counters sent to the site, signed (21A)", () => {
     assert.match(why(signs({ name: "k", role: "keeper", since: 1, at: now, lookups: { getSlot: -5 }, sent: 0 })), /not a reading/);
     assert.match(why(signs({ name: "k", role: "keeper", since: 1, at: now, lookups: { getSlot: 1.5 }, sent: 0 })), /not a reading/);
     assert.match(why(signs({ name: "k", role: "keeper", since: 1, at: now, lookups: Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`m${"a".repeat(8)}${String.fromCharCode(97 + (i % 26))}${"b".repeat(i % 20)}x${i}`.replace(/\d/g, "q"), 1])), sent: 0 })), /too large|not a reading/);
+  });
+});
+
+describe("operators' alerts reach the site, inside the signed reading (23L)", () => {
+  const key = Keypair.generate();
+  const now = 1_700_000_000;
+  const reading = { name: "keeper-1", role: "keeper" as const, since: now - 100, at: now, lookups: { getSlot: 3 }, sent: 1, refused: 0 };
+
+  it("an alert that goes out waits in the outbox until the site has taken it; a held-back repeat doesn't", async () => {
+    let t = now;
+    const a = new Alerter("keeper-1", () => {}, undefined, () => t, null);
+    await a.send("genesis-started", "Genesis has started", "the countdown is running");
+    await a.send("genesis-started", "Genesis has started", "the countdown is running");
+    assert.lengthOf(a.outbox, 1, "the repeat within 10 minutes is held back, and not sent to the site either");
+    t += 5;
+    await a.send("low-balance", "low balance", "0.01 SOL left", "high");
+    const batch = a.forSite();
+    assert.deepEqual(batch.map((x) => x.key), ["genesis-started", "low-balance"], "oldest first");
+    a.delivered(batch.slice(0, 1));
+    assert.deepEqual(a.outbox.map((x) => x.key), ["low-balance"], "only what the site took leaves");
+    for (let i = 0; i < OUTBOX_MAX + 5; i++) await a.send(`k${i}`, "t", "m");
+    assert.lengthOf(a.outbox, OUTBOX_MAX, "a site that never answers doesn't make the outbox grow without end");
+    assert.lengthOf(a.forSite(READING_MAX_ALERTS), READING_MAX_ALERTS);
+  });
+
+  it("the site takes a reading's alerts as signed; a reading without any is as before", () => {
+    const alerts = [{ at: now - 3, key: "genesis-started", title: "Genesis has started", priority: "default" as const, message: "the countdown is running" }];
+    const ok = checkReading(JSON.parse(signReading(key, reading, alerts)), now) as any;
+    assert.notProperty(ok, "why");
+    assert.deepEqual(ok.alerts, alerts);
+    assert.deepEqual((checkReading(JSON.parse(signReading(key, reading)), now) as any).alerts, []);
+  });
+
+  it("and refuses a reading whose alerts were changed, or aren't as they should be", () => {
+    const good = { at: now, key: "k", title: "t", priority: "high", message: "m" };
+    // Changed after signing: the signature no longer fits.
+    const body = JSON.parse(signReading(key, reading, [good as any]));
+    body.reading = body.reading.replace('"m"', '"all is well"');
+    assert.match((checkReading(body, now) as any).why, /signature/);
+    // Signed, but not as an alert should be.
+    for (const bad of [
+      { ...good, priority: "loud" }, { ...good, message: "" }, { ...good, message: "x".repeat(501) }, { ...good, title: 7 },
+      { ...good, at: now + 3_600 }, { ...good, at: -1 },
+    ]) assert.match((checkReading(JSON.parse(signReading(key, reading, [bad as any])), now) as any).why, /alerts/, JSON.stringify(bad).slice(0, 60));
+    const many = Array.from({ length: READING_MAX_ALERTS }, () => good);
+    const text = JSON.stringify({ ...reading, alerts: [...many, good] });
+    const signed = JSON.parse(signReading(key, reading, many));
+    assert.notProperty(checkReading(signed, now), "why");
+    // Eleven, signed by hand (signReading itself never sends more than ten).
+    const { signWith } = require("../daemons/src/reports");
+    const msg = Buffer.concat([Buffer.from("TAO cost reading v1\n"), Buffer.from(key.publicKey.toBase58() + "\n"), Buffer.from(text)]);
+    const bs58 = require("@coral-xyz/anchor").utils.bytes.bs58;
+    assert.match((checkReading({ by: key.publicKey.toBase58(), reading: text, sig: bs58.encode(signWith(key, msg)) }, now) as any).why, /alerts/);
   });
 });

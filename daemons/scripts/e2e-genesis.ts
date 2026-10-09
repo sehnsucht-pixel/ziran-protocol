@@ -283,6 +283,19 @@ async function main() {
     if (!/node lookups\s+/.test(saidUse)) failures.push(`the kit's status says nothing of node lookups: ${saidUse.replace(/\s+/g, " ").slice(0, 300)}`);
     step(`the site's cost figures cover the 3 keepers and the indexer, from the counters each sends signed; an unsigned reading and an outsider's are refused; status has a "node lookups" line`);
 
+    // --- the operators' alerts reach the site with their readings (23L) ------------------
+    // The keeper that started Genesis alerted it on its own machine; the site has it only
+    // because the alert travelled in that keeper's signed reading - once, however many
+    // readings went since.
+    const isOurs = (x: any) => x.key === "genesis-started" && keepers.some((k) => k.signing.toBase58() === x.operator);
+    let seen: any[] = [];
+    for (let i = 0; i < 30; i++) { seen = ((await get("/api/alerts")) as any[]).filter(isOurs); if (seen.length) break; await sleep(2000); }
+    await sleep(12_000); // more readings go: the alert must not come again
+    seen = ((await get("/api/alerts")) as any[]).filter(isOurs);
+    if (seen.length !== 1) failures.push(`the site's alerts hold the keepers' "Genesis has started" ${seen.length} times (should be once): ${JSON.stringify(seen).slice(0, 300)}`);
+    else if (!keepers.some((k) => seen[0].from === k.name) && !/…/.test(String(seen[0].from))) failures.push(`the operator's alert on the site isn't named by operator: ${JSON.stringify(seen[0])}`);
+    step(`the keeper's "Genesis has started" alert reached the site in its signed reading, once, named as ${seen[0]?.from}`);
+
     // --- a practice chain that was replaced: records noted as another chain's -----------
     const k3 = keepers[2];
     await stopAll([k3.child]);

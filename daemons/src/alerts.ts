@@ -15,6 +15,9 @@
 //
 // Every alert that isn't held back is also appended to $TAO_HOME/alerts.jsonl (one JSON
 // line each), even with phone alerts off - the results view (6a) shows that history.
+// And it waits in `outbox` until the site has taken it: an operator's alerts reach its
+// site inside the signed reading it sends once a minute (23L, meter.ts), wherever the
+// operator runs.
 
 import * as fs from "fs";
 import * as path from "path";
@@ -23,9 +26,18 @@ import { homeDir } from "./chain";
 export const ALERT_REPEAT_SECS = 600;
 
 export type Priority = "default" | "high" | "urgent";
+export const PRIORITIES: readonly Priority[] = ["default", "high", "urgent"];
+
+/** One alert as it went out: what the history file holds and what the site is sent. */
+export interface AlertRecord { at: number; key: string; title: string; priority: Priority; message: string }
+
+/** At most this many alerts wait for the site; the oldest go first when more come. */
+export const OUTBOX_MAX = 50;
 
 export class Alerter {
   private readonly lastSent = new Map<string, number>();
+  /** Alerts the site hasn't taken yet, oldest first (23L). */
+  readonly outbox: AlertRecord[] = [];
 
   constructor(
     private readonly from: string,
@@ -50,6 +62,8 @@ export class Alerter {
     if (last !== undefined && t - last < ALERT_REPEAT_SECS) return false;
     this.lastSent.set(key, t);
     this.remember(t, key, title, message, priority);
+    this.outbox.push({ at: Math.floor(t), key, title, priority, message });
+    if (this.outbox.length > OUTBOX_MAX) this.outbox.splice(0, this.outbox.length - OUTBOX_MAX);
     if (!this.url) return false;
     try {
       const res = await fetch(this.url, {
@@ -76,6 +90,19 @@ export class Alerter {
       fs.appendFileSync(this.historyFile, JSON.stringify({ at: Math.floor(at), from: this.from, key, title, priority, message }) + "\n");
     } catch (e: any) {
       this.log(`alert history not written: ${e?.message ?? e}`);
+    }
+  }
+
+  /** The oldest alerts the site hasn't taken yet (at most `max`), to send with a reading. */
+  forSite(max = 10): AlertRecord[] {
+    return this.outbox.slice(0, max);
+  }
+
+  /** The site took these: they leave the outbox. */
+  delivered(list: AlertRecord[]) {
+    for (const a of list) {
+      const i = this.outbox.indexOf(a);
+      if (i >= 0) this.outbox.splice(i, 1);
     }
   }
 }

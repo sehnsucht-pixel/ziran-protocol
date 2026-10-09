@@ -19,6 +19,7 @@
 //     operator key - the site can't read another machine's files (or another account's).
 
 import { Connection, Keypair } from "@solana/web3.js";
+import { PRIORITIES, type AlertRecord } from "./alerts";
 import * as fs from "fs";
 import * as path from "path";
 import { homeDir, nodeStats } from "./chain";
@@ -76,22 +77,28 @@ export const READING_MAX_AGE_SECS = 300;
 export const READING_MAX_BYTES = 16 * 1024;
 
 export interface SignedReading { by: string; reading: MeterFile; sig: string }
+/** How many alerts one reading may carry, and how long their texts may be (23L). */
+export const READING_MAX_ALERTS = 10;
+const ALERT_TEXT_MAX = { key: 80, title: 120, message: 500 };
+
+/** Where an operator's alerts wait for the site (alerts.ts Alerter). */
+export interface AlertOutbox { forSite(max?: number): AlertRecord[]; delivered(list: AlertRecord[]): void }
 
 /** The exact bytes signed: the domain, who, and the reading as the JSON text sent. */
 const readingMessage = (by: string, text: string) => Buffer.concat([READING_DOMAIN, Buffer.from(by + "\n"), Buffer.from(text)]);
 
 /** A reading (without its hourly history - the site keeps its own) signed with the
  *  operator's key, as the text to POST. */
-export function signReading(key: Keypair, reading: MeterFile): string {
+export function signReading(key: Keypair, reading: MeterFile, alerts: AlertRecord[] = []): string {
   const { hours: _hours, ...totals } = reading;
-  const text = JSON.stringify(totals);
+  const text = JSON.stringify(alerts.length ? { ...totals, alerts: alerts.slice(0, READING_MAX_ALERTS) } : totals);
   const by = key.publicKey.toBase58();
   return JSON.stringify({ by, reading: text, sig: anchor.utils.bytes.bs58.encode(signWith(key, readingMessage(by, text))) });
 }
 
 /** What the site makes of a posted reading: the reading and who signed it, or why not.
  *  It still has to check that `by` is a registered operator - that needs the chain. */
-export function checkReading(body: any, nowSecs: number): { by: string; reading: MeterFile } | { why: string } {
+export function checkReading(body: any, nowSecs: number): { by: string; reading: MeterFile; alerts: AlertRecord[] } | { why: string } {
   if (!body || typeof body.by !== "string" || typeof body.reading !== "string" || typeof body.sig !== "string") return { why: "not a signed reading" };
   if (body.reading.length > READING_MAX_BYTES) return { why: "too large" };
   const sig = signatureBytes(body.sig);
@@ -105,7 +112,17 @@ export function checkReading(body: any, nowSecs: number): { by: string; reading:
     || typeof r.lookups !== "object" || r.lookups === null || Object.keys(r.lookups).length > 64 || !Object.entries(r.lookups).every(([k, v]) => /^[A-Za-z]{1,40}$/.test(k) && whole(v))
     || (r.refused !== undefined && !whole(r.refused))) return { why: "not a reading" };
   if (Math.abs(nowSecs - r.at) > READING_MAX_AGE_SECS) return { why: "too old (or this machine's clock and the operator's disagree)" };
-  return { by: body.by, reading: { name: r.name.slice(0, 64), role: r.role, since: r.since, at: r.at, lookups: r.lookups, sent: r.sent, refused: r.refused ?? 0 } };
+  // 23L: the operator's alerts, if it sent any - each one checked whole, or the reading isn't taken.
+  const text = (x: unknown, max: number) => typeof x === "string" && x.length > 0 && x.length <= max;
+  const alerts = r.alerts ?? [];
+  if (!Array.isArray(alerts) || alerts.length > READING_MAX_ALERTS
+    || !alerts.every((a: any) => a && whole(a.at) && a.at <= nowSecs + READING_MAX_AGE_SECS && text(a.key, ALERT_TEXT_MAX.key) && text(a.title, ALERT_TEXT_MAX.title)
+      && text(a.message, ALERT_TEXT_MAX.message) && PRIORITIES.includes(a.priority))) return { why: "its alerts aren't as they should be" };
+  return {
+    by: body.by,
+    reading: { name: r.name.slice(0, 64), role: r.role, since: r.since, at: r.at, lookups: r.lookups, sent: r.sent, refused: r.refused ?? 0 },
+    alerts: alerts.map((a: any) => ({ at: a.at, key: a.key, title: a.title, priority: a.priority, message: a.message })),
+  };
 }
 
 export class Meter {
@@ -223,12 +240,15 @@ export class Meter {
   /** 21A: sends the totals to the operator's site once a minute (every 10 seconds when
    *  `fast`, for the test build), signed with its key. Nothing if no site is set. A site
    *  that doesn't answer costs nothing: the next reading carries the same totals. */
-  reportTo(site: string | undefined, key: Keypair, fast = false): this {
+  reportTo(site: string | undefined, key: Keypair, fast = false, outbox?: AlertOutbox): this {
     if (!site || !/^https?:\/\//.test(site)) return this;
     const url = `${site.replace(/\/$/, "")}/api/cost-reading`;
     const post = async () => {
+      const alerts = outbox?.forSite(READING_MAX_ALERTS) ?? [];
       try {
-        await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: signReading(key, this.snapshot()), signal: AbortSignal.timeout(8000) });
+        const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: signReading(key, this.snapshot(), alerts), signal: AbortSignal.timeout(8000) });
+        // 23L: alerts leave the outbox only once the site has taken them; otherwise they go again.
+        if (res.ok && alerts.length) outbox!.delivered(alerts);
       } catch { /* tried again in a minute */ }
     };
     void post();

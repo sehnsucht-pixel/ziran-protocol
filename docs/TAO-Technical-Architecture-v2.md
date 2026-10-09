@@ -561,7 +561,7 @@ Daemons send alerts through ntfy to the owner's phone. The same alert goes out a
 
 On the machine running the site, every alert is also written to an alert log that the site shows.
 
-*How it stands today for operators installed from the download:* their phone alerts are off unless `TAO_ALERT_URL` is set in `/etc/tao-operator/operator.env`, and their alerts do not reach the site.
+*Operators installed from the download:* an operator sets its phone channel with `sudo tao-operator alerts <address>` (on the tower it uses the tower's own unless it has one). Each operator also sends its alerts to its site inside the signed reading it posts once a minute; the site lists each once, named by operator. A service that keeps crashing sends an urgent alert to the phone (not to the site: the daemon isn't running).
 
 ---
 
@@ -665,7 +665,7 @@ Other commands: `status`, `logs <name>`, `address [<address>]`, `windows` (insid
 - The site gives each newcomer the node's address as that machine reaches it.
 - Inside WSL, the kit offers the Windows machine's address and prints the two PowerShell commands to run once as administrator.
 
-**Where the practice chain runs,** the daemons, chain and site are systemd services under an account that can't log in. Signing keys are encrypted systemd credentials bound to the machine's TPM, and only code pushed to GitHub is installed (`deploy/install.sh`, `deploy/update.sh`, `deploy/setup-chain.sh`, `deploy/check-tower.sh`). *How it stands today:* `update.sh` does not update operators installed from the download; run `sudo tao-operator update` for those.
+**Where the practice chain runs,** the daemons, chain and site are systemd services under an account that can't log in. Signing keys are encrypted systemd credentials bound to the machine's TPM, and only code pushed to GitHub is installed (`deploy/install.sh`, `deploy/update.sh`, `deploy/setup-chain.sh`, `deploy/check-tower.sh`). `update.sh` and `setup-chain.sh` also bring operators installed on the same machine up to the new download; operators on other machines run `sudo tao-operator update`.
 
 Hardware requirements for operators are **to be measured on devnet**.
 

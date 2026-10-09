@@ -182,7 +182,7 @@ export class KeeperDaemon {
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, looking at the chain every ${this.timing.pollMs / 1000} s when something is due${this.timing.quietMs > this.timing.pollMs ? `, every ${this.timing.quietMs / 1000} s when nothing is` : ""}`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
-    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000);
+    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
     // Heartbeats run on their own loop: a busy tick (many facts to vote, many payouts)
     // must never make the keeper miss a period and fall below the uptime threshold.
     const beats = this.heartbeatLoop();

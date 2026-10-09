@@ -265,7 +265,7 @@ export class IndexerDaemon {
     this.serve();
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
-    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000);
+    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
     // Heartbeats on their own loop, so a long scan never costs a period.
     const beats = this.heartbeatLoop();
     void this.addressLoop();

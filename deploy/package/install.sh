@@ -73,6 +73,19 @@ ENV
 elif [ -n "$RPC" ]; then
   sed -i "s|^TAO_RPC=.*|TAO_RPC=$RPC|" $ETC/operator.env
 fi
+# --- adopt_machine_alerts: an operator on a machine that already has a TAO alert channel
+#     (the tower's, /etc/tao/tao.env) uses it, unless it has its own (23L). $1: the
+#     operator's settings file, $2: the machine's. Prints what it did.
+adopt_machine_alerts() {
+  grep -qE '^TAO_ALERT_URL=.+' "$1" && return 0
+  local url; url=$(sed -n 's/^TAO_ALERT_URL=//p' "$2" 2>/dev/null | tail -1)
+  [ -n "$url" ] || return 0
+  sed -i '/^#\{0,1\}TAO_ALERT_URL=/d' "$1"
+  echo "TAO_ALERT_URL=$url" >> "$1"
+  echo "adopted"
+}
+# --- end adopt_machine_alerts
+adopted=$(adopt_machine_alerts $ETC/operator.env /etc/tao/tao.env)
 chown root:tao-operator $ETC/operator.env && chmod 640 $ETC/operator.env
 
 install -m 644 $PREFIX/systemd/*.service /etc/systemd/system/
@@ -88,3 +101,8 @@ Next, set up an operator. The site shows this command with your wallet's address
     sudo tao-operator join keeper --owner <your wallet's address>
     sudo tao-operator join indexer --owner <your wallet's address>
 DONE
+if [ -n "$adopted" ]; then echo "Phone alerts: this machine's TAO alert channel is used (sudo tao-operator alerts shows it)."
+elif ! grep -qE '^TAO_ALERT_URL=.+' $ETC/operator.env; then
+  echo "Phone alerts are off. To get one when an operator here needs you (optional):"
+  echo "    sudo tao-operator alerts https://ntfy.sh/<a name only you know>"
+fi

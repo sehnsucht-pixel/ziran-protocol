@@ -6,6 +6,8 @@
 #    started the users - fails.
 #  - check-tower.sh's reading of `tao-operator status` (22D), on the tower's real output.
 #  - the operator command lets through every command it handles (`windows` didn't, 2026-10-09).
+#  - the operator kit's alert pieces (23L): which channel addresses `tao-operator alerts`
+#    takes, and an operator on the tower using the tower's channel unless it has its own.
 # Run from anywhere:   deploy/messages.test.sh      (exit 0 = all as it should be)
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -72,6 +74,28 @@ gate=$(grep -m1 '^case "\$cmd" in ' "$HERE/package/tao-operator")
 for c in $(sed -n '/^case "\$cmd" in$/,$p' "$HERE/package/tao-operator" | grep -oE '^[a-z]+\)$' | tr -d ')'); do
   check "tao-operator lets '$c' through" 'grep -qE "[ |]$c[|)]" <<<"$gate"'
 done
+
+# The operator kit's alert channel (23L): what `tao-operator alerts` takes as an address.
+sed -n '/^# --- alert_url_ok/,/^# --- end alert_url_ok/p' "$HERE/package/tao-operator" > $T/url.sh
+for u in https://ntfy.sh/my-secret-channel-123 https://ntfy.example.org:8443/a/b_c.d~e; do
+  check "the alert command takes $u" "bash -c '. $T/url.sh; alert_url_ok \"$u\"'"
+done
+for u in "http://ntfy.sh/plain" "https://ntfy.sh/" "ntfy.sh/abc" "https://ntfy.sh/a b" 'https://ntfy.sh/a;reboot' 'https://ntfy.sh/$(id)' ""; do
+  check "  and refuses '$u'" "! bash -c '. $T/url.sh; alert_url_ok \"\$1\"' _ '$u'"
+done
+
+# An operator on a machine that already has a TAO alert channel (the tower) uses it, unless it has its own.
+sed -n '/^# --- adopt_machine_alerts/,/^# --- end adopt_machine_alerts/p' "$HERE/package/install.sh" > $T/adopt.sh
+printf 'TAO_HOME=/var/lib/tao-operator\n# Phone alerts (optional)\n#TAO_ALERT_URL=\n' > $T/op.env
+printf 'TAO_HOME=/var/lib/tao\nTAO_ALERT_URL=https://ntfy.sh/tower-channel\n' > $T/tower.env
+said=$(bash -c ". $T/adopt.sh; adopt_machine_alerts $T/op.env $T/tower.env")
+check "an operator with no channel takes the tower's" '[ "$said" = adopted ] && grep -qx "TAO_ALERT_URL=https://ntfy.sh/tower-channel" $T/op.env && [ $(grep -c "TAO_ALERT_URL" $T/op.env) = 1 ]'
+printf 'TAO_ALERT_URL=https://ntfy.sh/its-own\n' > $T/op2.env
+said=$(bash -c ". $T/adopt.sh; adopt_machine_alerts $T/op2.env $T/tower.env")
+check "  one with its own keeps it" '[ -z "$said" ] && [ "$(cat $T/op2.env)" = "TAO_ALERT_URL=https://ntfy.sh/its-own" ]'
+printf '#TAO_ALERT_URL=\n' > $T/op3.env
+said=$(bash -c ". $T/adopt.sh; adopt_machine_alerts $T/op3.env $T/nowhere.env")
+check "  and on a machine with no TAO channel nothing changes" '[ -z "$said" ] && [ "$(cat $T/op3.env)" = "#TAO_ALERT_URL=" ]'
 
 echo; [ $fails = 0 ] && echo "$n of $n as they should be" || echo "$fails of $n NOT as they should be"
 [ $fails = 0 ]

@@ -1,0 +1,12 @@
+# Sends a phone alert when an operator's service stops restarting (OnFailure= of
+# tao-operator-keeper@ and tao-operator-indexer@; decision 23L). Uses the operator's own
+# alert channel (TAO_ALERT_URL in /etc/tao-operator/operator.env).
+[Unit]
+Description=TAO operator phone alert for %i
+
+[Service]
+Type=oneshot
+User=tao-operator
+Group=tao-operator
+EnvironmentFile=/etc/tao-operator/operator.env
+ExecStart=/opt/tao-operator/alert.sh %i
