@@ -33,15 +33,16 @@ After changing `build-mockup.py`: `python3 design/ui/build-mockup.py && python3 
 - Operators: stakes, uptime and the 7-day cooldown as built; a short stake pauses pay, it doesn't remove the operator.
 - The character being mined shows as "?" until its window closes (as in the results view).
 
-## Built for real (6b-i, 2026-10-02)
+## Built for real (6b-i, 2026-10-02; updated 2026-10-09)
 
-The twelve pages are now in `app/src/pages/`, reading live from the results server (read-only;
-decisions EEEEEEEEE–MMMMMMMMM in ARCHITECTURE.md §1.23). This folder stays as the look's
-reference with sample data. What changed on the way from sample to live:
+The twelve pages are now in `app/src/pages/`, reading live from the site, with the results
+view as a thirteenth page and the Keepers page's "Become a keeper / an indexer" steps
+(`Operate.tsx`). This folder stays as the look's reference with sample data. What changed
+on the way from sample to live:
 
 - Chapter titles come from the chapter pages' own descriptions; the sample's "The Five Colors" was made up.
 - Left out, because the chain has no source for them: achievements, holder archetypes, streaks, peak and off-peak hours, fees earned per liquidity position.
-- "Connect wallet" became "Watch a wallet" until the wallet side (6b-ii) is built; buttons that need a signature are switched off.
+- "Connect wallet" became a **Wallet** button. On a practice chain it opens a practice wallet kept in the browser, which can bless, swap, add and withdraw liquidity, accelerate, vote, propose and send SOL (6b-ii); without one it reads "Watch a wallet", and buttons that need a signature are switched off. Connecting an outside wallet (such as Phantom) isn't built yet.
 
 ## Still open
 

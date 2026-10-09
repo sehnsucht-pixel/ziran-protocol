@@ -1,10 +1,14 @@
 # TAO Protocol User Guide
 
+*Last updated 2026-10-09.*
+
 ## What is TAO?
 
 TAO is a Solana protocol that progressively reveals the Tao Te Ching—an ancient Chinese philosophical text—through passive mining. As participants transact on Solana, the text appears character by character, distributing 100 million TAO tokens over approximately two years.
 
 No team allocation. No VC funding. No presale. Just the text, the code, and the community.
+
+> **Trying it on a practice chain?** Before launch, the site runs on a practice chain with worthless practice SOL. There you don't connect an outside wallet: press **Wallet** (top right) to create a practice wallet whose key stays in your browser (back it up from the same sheet), then press **Get 5 practice SOL** for SOL from the faucet. Everything else in this guide works the same way, at the practice chain's speed.
 
 ---
 
@@ -12,36 +16,37 @@ No team allocation. No VC funding. No presale. Just the text, the code, and the 
 
 ### What You Need
 
-- A Solana wallet (Phantom or Solflare recommended)
+- A Solana wallet (such as Phantom or Solflare)
 - 0.1 SOL for the one-time blessing gift
-- A small amount of additional SOL for transactions
+- A small amount of additional SOL for transaction fees
 
 ### Step 1: Connect Your Wallet
 
-Visit the TAO Protocol website and click "Connect Wallet" in the top right. Select your wallet and approve the connection.
+Visit the TAO Protocol website, press the wallet button in the top right, and connect your wallet.
 
 ### Step 2: Bless Your Wallet
 
 Before you can mine, your wallet needs a one-time "blessing":
 
-1. Go to the **Mining** page
-2. Click "Bless Wallet"
+1. Go to the **Mining** page and open the **Blessing** tab
+2. Press **Receive your blessing**
 3. Confirm the transaction (0.1 SOL)
 
-This registers your wallet with the protocol permanently. The blessing gift goes 100% to AMM liquidity—not to any team.
+This registers your wallet with the protocol permanently. The blessing gift goes to the protocol's own liquidity—not to any team (see "What's the blessing gift used for?" below).
 
-There are a maximum of 215,859 blessing slots available across the entire protocol lifetime.
+Blessings can only be received **while a mining window is open**, and each window has a limited number of blessing slots (82 minus the chapter number: 81 per window in chapter 1, 1 per window in chapter 81). There are 215,859 blessing slots across the whole protocol, and blessing ends for good when the last chapter is revealed.
 
 ### Step 3: Mine Passively
 
-Once blessed, **every transaction you make on Solana is a mining attempt**. There's no special "mine" button to click. Just use Solana normally:
+Once blessed, **every successful transaction your wallet pays the fee for, while a mining window is open, is a mining attempt**. There's no special "mine" button. Just use Solana normally:
 
 - Send SOL or tokens
 - Swap on any DEX
 - Interact with any dApp
-- Every transaction signature becomes your mining "guess"
 
-Each transaction has a 1/16 (6.25%) chance of matching the expected hash for the current character.
+What doesn't count: failed transactions, transactions someone else pays the fee for (even if your wallet co-signs), and anything sent before your blessing or between windows (the Genesis countdown and the meditations between chapters).
+
+Each attempt has a 1/16 (6.25%) chance of matching the expected hex digit for the current character.
 
 ---
 
@@ -49,15 +54,18 @@ Each transaction has a 1/16 (6.25%) chance of matching the expected hash for the
 
 ### How Mining Works
 
-TAO determines mining outcomes using a value that doesn't exist yet at the moment you send your transaction — so there's no way to predict or pre-compute a winning transaction in advance:
+TAO decides outcomes with a value that doesn't exist yet when you send your transaction, so there's no way to predict or pre-compute a winning transaction:
 
 ```
-Your transaction + a slightly later Solana block → SHA256 → Last hex digit (0-f)
-Current character → SHA256 → Expected hex digit (0-f)
+During the window:   indexers report your transactions; keepers check each one on the chain and confirm it
+After the window:    reporting closes 30 minutes after the window ends
+The roll:            32 Solana block hashes produced after that deadline, mixed into one value
+Your result:         SHA-256(your transaction's signature + the roll) → last hex digit (0-f)
+Expected digit:      the current character's fixed hex digit (a published table covering all 5,288 characters)
 Match? → You're a hash winner!
 ```
 
-Results confirm about 15 seconds after your transaction lands, not instantly — that's how long it takes for the "slightly later block" used in the match to exist. Since hex values range 0-f (16 values), each transaction has exactly 1/16 probability of matching—regardless of hardware, wealth, or sophistication.
+Every attempt in a window is decided against the same roll, so results arrive together once the window's reporting deadline has passed and the roll is taken—not right after your transaction. Since hex values range 0-f (16 values), each attempt has exactly a 1/16 chance of matching, regardless of hardware, wealth, or sophistication.
 
 ### Reward Distribution
 
@@ -66,17 +74,19 @@ Each character revealed distributes rewards:
 | Pool | Share | Who Gets It |
 |------|-------|-------------|
 | Treasury | 10% | Protocol liquidity (automatic) |
-| Hash Winners | 54% | All wallets that matched the hash (split equally) |
-| Participation | 31.5% | Non-winning participants (weighted by activity) |
+| Hash Winners | 54% | All wallets that matched the hash (split equally per wallet) |
+| Participation | 31.5% | Non-winning participants (weighted by attempts^0.7) |
 | Lottery | 4.5% | One random participant wins all |
 
 **If no one matches the hash:** The hash winner pool (54%) gets added to the participation pool, making it 85.5% for that character.
 
+Rewards are paid automatically to your wallet once the window settles. Nobody has to claim them.
+
 ### Wallet Maturation
 
-New wallets start at **50% maturation**. Over 70 days of holding TAO, your maturation increases to 100%. This affects how much of your rewards you keep:
+Newly blessed wallets start at **50% maturation**. Over the 70 days after your blessing, your maturation rises to 100%. This affects how much of your rewards you keep:
 
-| Day | Maturation |
+| Days since blessing | Maturation |
 |-----|------------|
 | 0 | 50% |
 | 7 | 55% |
@@ -90,12 +100,13 @@ New wallets start at **50% maturation**. Over 70 days of holding TAO, your matur
 
 ### Accelerating Maturation
 
-Don't want to wait 70 days? You can accelerate:
+Don't want to wait 70 days? You can accelerate (Mining → Blessing):
 
 - Up to 8 accelerations available
 - Each adds +5% maturation instantly
-- 3-day cooldown between accelerations
+- 3-day cooldown between accelerations (none before the first)
 - Cost doubles each time: 0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL
+- Not available once you are at 100%
 
 ### Reward Rate
 
@@ -110,6 +121,10 @@ Every character pays the same flat reward — there's no early-chapter bonus:
 
 Scarcity comes from shrinking blessing-slot availability, not from bigger early rewards. Blessing early secures your *place* in the mining pool while slots remain — it doesn't earn you a larger *share* of rewards.
 
+### Does Splitting Across Many Wallets Pay?
+
+Some rules work against one person spreading activity over many wallets: participation weight grows more slowly than attempts (attempts^0.7), each wallet has one lottery entry, and the hash pool is split per winning wallet. On the other hand, ten wallets making 2 attempts each weigh more in the participation pool than one wallet making 20, at a cost of 0.1 SOL per blessing. Whether splitting pays overall is being measured in long simulations; no claim is made either way until it has been.
+
 ---
 
 ## The Tao Te Ching
@@ -120,8 +135,10 @@ The Tao Te Ching (Wang Bi edition) has 81 chapters containing 5,288 characters t
 
 - Characters reveal one at a time
 - Each character takes one 3-hour mining window
-- 12-hour meditation period between chapters
+- A 12-hour meditation between chapters (no mining, no blessing)
 - Progress is permanent and visible to everyone
+
+Genesis begins with a 24-hour countdown before the first window opens.
 
 ### Reading the Text
 
@@ -134,9 +151,9 @@ After all 81 chapters are revealed, mining enters the "Eternal Journey" phase:
 - No new TAO is minted
 - Mining becomes ceremonial (characters cycle from the beginning; matches are still recorded, but nothing is paid)
 - Blessing and acceleration end: the blessed wallets from Genesis stay blessed, and keep their votes, forever
-- Automatic burns occur per chapter transition
-- Up to 90M TAO can be burned (floor at 10M)
-- Protocol operates indefinitely on AMM fees
+- Chapter burns: at the end of each chapter, half of the TAO the treasury has received from its share of trading fees is burned and half goes back into the pools. Burns never take the supply below 10M TAO
+- How much burns depends on trading volume against the protocol's own liquidity, so it is likely to be far less than the 90M the floor would allow. Whether burns should be larger is an open design question, to be settled before devnet
+- The protocol operates indefinitely on AMM fees
 
 ---
 
@@ -151,71 +168,82 @@ The **Swap** page lets you trade:
 
 The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.10% - 0.50%).
 
-### Fee Distribution
+### Where the Fees Go
 
-When you swap, the 0.30% fee is distributed:
+Liquidity providers keep **all** the fees their liquidity earns. The protocol is itself a liquidity provider (its pools are funded by blessing gifts and the treasury's TAO), and only the fees earned by the protocol's own liquidity are shared out:
 
-| Recipient | Share |
+| Fees earned by the protocol's own liquidity | Share |
 |-----------|-------|
-| Liquidity Providers | 60% |
-| Treasury Reserves | 20% |
+| Stays in the pool | 60% |
+| Treasury reserves | 20% |
 | Keepers | 16% |
 | Indexers | 4% |
+
+The protocol takes its share only of fees paid in SOL or USDC, and settles it half in that token and half in TAO. TAO paid as fees by sellers stays in the pools for all liquidity providers. The keeper/indexer split (40/10 of the operations share today) is planned to move with the number of blessed wallets, within limits still to be set.
 
 ### Providing Liquidity
 
 On the **Liquidity** page, you can:
 
-1. Add liquidity to TAO/SOL or TAO/USDC pools
-2. Earn 60% of swap fees proportional to your share
-3. Remove liquidity at any time
+1. Add liquidity to TAO/SOL or TAO/USDC pools (at the pool's current ratio)
+2. Earn all the swap fees your share of the pool earns
+3. Withdraw liquidity at any time (even during a pause or a wind-down)
 
 ---
 
 ## Becoming an Operator
 
-The protocol runs autonomously but needs operators to maintain infrastructure.
+The protocol runs autonomously, but it needs operators: **keepers** and **indexers**, programs that run around the clock on someone's machine. Anyone can run one.
+
+To start, open the site's **Keepers** page and press **Become a keeper** (or **Become an indexer**). It walks you through three steps: download the operator software (Linux, x86_64) and check its checksum; run one command on the machine with your wallet's address in it; and fund the operator from your wallet. Your wallet is the only key that can take the stake back out, and no wallet key is ever typed into the machine. Leaving and withdrawing are done from the same page. Full details: `deploy/README.md` in the repository.
 
 ### Keepers
 
-Keepers perform protocol maintenance:
+Keepers run the protocol:
 
-- Advance mining windows
-- Process reward distributions
-- Monitor protocol health
-- 7 keepers selected randomly per window
+- Check every reported transaction against the chain and vote to confirm it
+- Open and close mining windows, settle them and pay out rewards
+- Run the treasury and pool chores, and watch the protocol's books (signaling a pause if a rule is broken)
+- 7 keepers are drawn at random to be on duty for each window
+- At least 3 active keepers are needed: Genesis can't start, and no new window opens, with fewer. Once 3 keepers are active and an indexer answers them, the keepers start Genesis themselves
 
 **Requirements:**
 - Stake: 0.5 - 2.5 SOL (scales with protocol assets)
-- Uptime: 90% minimum
-- Earn: 16% of protocol fees (split among eligible keepers). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it).
+- Uptime: 90% of the last 7 days
+- Earn: 16% of the fees earned by the protocol's own liquidity (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it)
+- A keeper caught vouching for the same transaction twice loses its whole stake
 
 ### Indexers
 
-Indexers provide data availability:
+Indexers watch blessed wallets and report their transactions to the keepers:
 
-- Serve protocol state to users
-- Maintain query infrastructure
+- Each report is signed, so a false one is evidence against the indexer that made it
+- Each indexer records its own web address on the chain, and keepers read its reports there. Its machine must be reachable by the keepers (on a home network that usually means opening a port on the router)
 - Continuous operation (not rotated)
 
 **Requirements:**
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets)
-- Uptime: 95% minimum (stricter than keepers)
-- Earn: 4% of protocol fees (split among eligible indexers)
+- Uptime: 95% of the last 7 days. A period counts only if the indexer sent its heartbeat **and** more than half of the keepers on duty reached it
+- Earn: 4% of the fees earned by the protocol's own liquidity (split among eligible indexers)
+- Three reports that the keepers on duty find false (an invented transaction, the wrong wallet or the wrong slot) within 7 days cost the whole stake
+
+### Pay
+
+Operators are paid daily and automatically, in SOL, USDC and TAO, to the owner's wallet. Each day 80% of each operator pool is paid out and 20% is kept as a reserve.
 
 ### Stake Calculation
 
 Stake requirements use a hybrid model:
 
 ```
-Minimum Stake = max(floor, min(cap, protocol_assets × variable_rate))
+Minimum Stake = max(floor, min(cap, protocol_assets_usd × variable_rate ÷ SOL price))
 ```
 
 As the protocol grows, stake requirements increase—but caps prevent excessive requirements.
 
 ### Grace Periods
 
-- 14-day grace period if your stake becomes underfunded due to protocol growth
+- 14-day grace period if your stake becomes underfunded due to protocol growth (after that, no pay until you top up; you are never slashed for it)
 - 7-day unstaking cooldown when exiting
 
 ---
@@ -240,6 +268,9 @@ Governance can adjust certain parameters within strict bounds:
 - Keeper / indexer stake rate (0-0.10% / 0-0.20% of protocol assets; the SOL floors and caps are fixed)
 - Keeper / indexer uptime requirement (85-99% / 90-99%)
 - Keeper rotation size (3-11 keepers per window)
+- Keepers' fee refund per counted transaction (1,000-50,000 lamports; 5,000 at launch)
+
+Program upgrades and the freeze are also proposals (see "How do I know this is safe?").
 
 How a proposal works:
 
@@ -250,7 +281,7 @@ How a proposal works:
 
 ### What Governance Cannot Change
 
-These are immutable:
+These are fixed in the protocol's genesis record:
 
 - Total supply (100M TAO)
 - Blessing cost (0.1 SOL)
@@ -272,13 +303,13 @@ If the community decides to end the protocol:
 **Emergency Wind-Down:**
 - Requires 2/3 (67%) of active keepers signaling, during an emergency pause
 - For critical failures only (exploits, unrecoverable bugs)
-- A pause still in force after 14 days also starts it: the protocol never sits paused forever
+- A pause still in force after 14 days lets anyone start it: the protocol never sits paused forever
 
 ### Terminal State
 
 When wind-down is finalized:
 
-1. Mining stops: no new blessings or windows (the window already open still settles and pays), no trading or new liquidity, no new proposals; TAO minting then ends for good
+1. Mining stops: no new blessings or windows (the window already open still settles and pays), no trading or new liquidity, no new proposals except code changes (upgrades, the emergency lane, a freeze); TAO minting then ends for good
 2. LP withdrawal period (7 days)
 3. All protocol assets consolidated
 4. Protocol TAO burned (increases per-TAO claim value)
@@ -298,7 +329,7 @@ Approximately 2 years (5,288 characters × 3-hour windows + meditation periods).
 
 ### Do I need to actively click something to mine?
 
-No. Every Solana transaction from your blessed wallet is automatically a mining attempt. Just use Solana normally.
+No. Every successful transaction your blessed wallet pays for during a window is automatically a mining attempt. Just use Solana normally.
 
 ### What if I miss a mining window?
 
@@ -314,14 +345,15 @@ Yes, tokens transfer normally. Your maturation stays with your wallet (not the t
 
 ### What's the blessing gift used for?
 
-100% goes to AMM liquidity. It's not profit for anyone—it bootstraps the trading pools.
+It goes to the protocol's own liquidity, not to anyone. After each window settles, the treasury pairs the SOL it has received with the TAO waiting in the treasury and adds both to the pools (60% to TAO/SOL; 40% is converted to USDC for TAO/USDC). Part of it may first go to a deposit float, which pays the small refundable deposits Solana charges for mining records and gets them back as the records close. What happens to the float at wind-down, and whether it counts as backing, is still to be decided.
 
 ### How do I know this is safe?
 
 - All code is open source
 - No admin keys: no person can move protocol funds, mint TAO or change the rules
-- The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed at deployment; no vote or key can change them
-- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, a 7-day vote and a 2-day timelock. For the first 12 months, while the keepers have paused the protocol for an emergency, a fix can land in about 3 days (2-day vote, 1-day timelock) with the same bar. Governance holds every upgrade key; no person does. A freeze vote can remove the upgrade keys forever (see ARCHITECTURE.md §1.21)
+- The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed in the genesis record at deployment; no vote or key can change them
+- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, at least 100 wallets voting, a 7-day vote and a 2-day timelock. For the first 12 months only, while the keepers have paused the protocol or it is winding down, an emergency fix can land in about 3 days (2-day vote, 1-day timelock) with the same 2/3 and 10% bar. Governance holds every upgrade key; no person does. A freeze vote removes the upgrade keys for good
+- Every keeper checks the protocol's books each cycle; a broken rule seen by 2/3 of the keepers pauses the protocol, and it never resumes on its own
 - Protocol runs autonomously
 
 ---
@@ -342,6 +374,7 @@ Yes, tokens transfer normally. Your maturation stays with your wallet (not the t
 | Full Maturation | 70 days |
 | AMM Fee | 0.30% (governable 0.10%-0.50%) |
 | Burn Floor | 10,000,000 TAO |
+| Minimum Active Keepers | 3 |
 | Wind-Down Threshold | 60% of blessed wallets |
 | Emergency Threshold | 67% of keepers |
 
@@ -364,7 +397,7 @@ TAO Protocol embodies Taoist principles:
 
 - **Wu Wei (effortless action):** Mining happens passively with normal usage
 - **Simplicity:** Fair distribution through mathematics, nothing more
-- **Natural flow:** Rewards decrease naturally as the text progresses
+- **Natural flow:** The same reward for every character, from the first to the last
 - **Impermanence:** Even the protocol can end gracefully through community choice
 
 The code reveals the text. The text teaches the way. The way needs no teacher.

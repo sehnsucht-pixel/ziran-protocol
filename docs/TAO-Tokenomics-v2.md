@@ -1,6 +1,8 @@
 # TAO Protocol
 ## Tokenomics v2.0: Complete Economic Specification
 
+*Last updated 2026-10-09.*
+
 > "Know contentment, and you will not be disgraced.  
 > Know when to stop, and you will not be in danger."  
 > *— Lao Tzu, Tao Te Ching, Chapter 44*
@@ -9,15 +11,14 @@
 
 ## Executive Summary
 
-TAO Protocol implements a deflationary token economy with mathematically-enforced fair distribution. This document details every economic parameter as implemented in the production codebase.
+TAO Protocol is a token economy with a fixed supply and a fair launch: no team allocation, no pre-sale, no admin keys. This document describes every economic rule as the on-chain programs build it. The formulas are plain arithmetic. Figures marked **estimate** are worked examples; their assumptions are stated next to them.
 
 **Key Metrics:**
-- Total Supply: 100,000,000 TAO (fixed)
-- Maximum Burn: 90,000,000 TAO (90%)
-- Burn Floor: 10,000,000 TAO (minimum circulating)
-- Blessing Cost: 0.1 SOL (one-time, permanent)
+- Total Supply: 100,000,000 TAO (fixed; minted only by mining, during Genesis)
+- Burn Floor: 10,000,000 TAO (chapter burns in the Eternal Journey stop there)
+- Blessing Gift: 0.1 SOL (one-time, permanent)
 - Max Blessed Wallets: 215,859
-- Mining Probability: 1/16 (6.25%) per transaction
+- Mining Odds: 1/16 (6.25%) per counted transaction
 
 ---
 
@@ -27,12 +28,13 @@ TAO Protocol implements a deflationary token economy with mathematically-enforce
 2. [Emission Schedule](#emission-schedule)
 3. [Reward Distribution](#reward-distribution)
 4. [Maturation System](#maturation-system)
-5. [Burn Mechanics](#burn-mechanics)
-6. [Blessing Economics](#blessing-economics)
-7. [AMM Fee Structure](#amm-fee-structure)
+5. [Blessing Economics](#blessing-economics)
+6. [AMM Fee Structure](#amm-fee-structure)
+7. [Burn Mechanics](#burn-mechanics)
 8. [Treasury Economics](#treasury-economics)
 9. [Operator Economics](#operator-economics)
-10. [Economic Scenarios](#economic-scenarios)
+10. [Governance, Upgrades and Sunset](#governance-upgrades-and-sunset)
+11. [Economic Scenarios](#economic-scenarios)
 
 ---
 
@@ -41,27 +43,25 @@ TAO Protocol implements a deflationary token economy with mathematically-enforce
 ### Fixed Supply
 
 ```
-TOTAL_SUPPLY = 100,000,000 TAO
+TOTAL_SUPPLY = 100,000,000 TAO   (9 decimals, classic SPL token)
 ```
 
-This is immutable. No additional TAO can ever be minted beyond the 100M allocated through the emission schedule. The supply can only decrease through burns.
+TAO is minted only by mining, one character's reward at a time, and only by the mining program. The program enforces the 100M cap on every mint. Once every Genesis window has settled, the mint authority is removed for good. If a wind-down begins during Genesis, minting also ends for good once the open windows settle, so the supply then stays below 100M forever.
 
 ### Supply States
 
-| State | Supply Range | Condition |
-|-------|-------------|-----------|
-| Genesis Active | 0 → 100M | During character revelation |
-| Eternal Journey | 100M → 10M | Post-revelation burn phase |
-| Burn Floor | 10M | Minimum achievable supply |
+| State | Supply | What happens |
+|-------|--------|--------------|
+| Genesis | 0 → 100M | One character revealed per 3-hour window; each pays its reward |
+| Eternal Journey | 100M → down toward 10M | No minting; chapter burns of the protocol's fee TAO |
+| At the burn floor | 10M | Chapter burns stop; the protocol's fee TAO all goes back to the pools |
 
-### Circulating Supply Formula
+The 10M floor limits **chapter burns only**. Holders may burn their own TAO at any time. At sunset (see Governance), all protocol-owned TAO is burned and holders burn TAO to claim the protocol's assets; those exit burns ignore the floor.
+
+### Circulating Supply
 
 ```
-Circulating_Supply = Total_Minted - Total_Burned
-
-Where:
-- Total_Minted increases during Genesis (capped at 100M)
-- Total_Burned increases during Eternal Journey (capped at 90M)
+Supply = Total minted − Total burned (by chapter burns, holders, and at sunset)
 ```
 
 ---
@@ -70,21 +70,17 @@ Where:
 
 ### Base Parameters
 
-```python
-CONFIG = {
-    'reward_per_char': 18_910.741301,  # Flat TAO per character (100M / 5,288), identical every chapter
-    'total_characters': 5_288,               # Wang Bi edition
-    'total_chapters': 81,
-}
 ```
+Reward per character  = 100,000,000 / 5,288 = 12,500,000 / 661 = 18,910.741301059 TAO
+Total characters      = 5,288 (Wang Bi edition)
+Total chapters        = 81
+```
+
+The program works with the exact fraction. The last character also receives the 8-base-unit remainder, so exactly 100,000,000 TAO is minted in all.
 
 ### Chapter-by-Chapter Emission
 
-Every character pays an identical, flat reward — chapter position no longer changes emission size. Scarcity comes solely from the shrinking blessing-slot cap (see Blessing Economics below), not from front-loaded rewards.
-
-```
-Reward(character) = Total_Supply / Total_Characters = 100,000,000 / 5,288 = 18,910.74 TAO
-```
+Every character pays the same flat reward. Chapter position doesn't change it. Scarcity comes from the shrinking number of blessing slots (see Blessing Economics), not from front-loaded rewards.
 
 | Chapter | Characters | Reward/Char | Chapter Total | Cumulative |
 |---------|------------|-------------|---------------|------------|
@@ -98,6 +94,13 @@ Reward(character) = Total_Supply / Total_Characters = 100,000,000 / 5,288 = 18,9
 | 60 | 48 | 18,910.74 | 907,716 | 73,978,820 |
 | 80 | 75 | 18,910.74 | 1,418,306 | 98,922,088 |
 | 81 | 57 | 18,910.74 | 1,077,912 | 100,000,000 |
+
+### Timing
+
+- One window per character: 3 hours.
+- A 12-hour meditation after each chapter: no mining, no blessing.
+- Genesis lasts about 701.5 days (5,288 windows × 3 hours = 661 days, plus 81 meditations of 12 hours = 40.5 days, the last after chapter 81), a little under two years.
+- Genesis can start only once at least 3 keepers are active and at least one indexer has joined; then a 24-hour countdown runs.
 
 ### Character Length by Chapter (Wang Bi Edition)
 
@@ -137,89 +140,72 @@ TOTAL: 5,288 characters
 
 ## Reward Distribution
 
+### What counts as a mining attempt
+
+Any successful transaction that a blessed wallet pays the fee for, landing while a window is open, after the wallet was blessed. Failed transactions and transactions the wallet only co-signed don't count. Indexers report these; the keepers on duty check each one against the chain and confirm it by a 2/3 vote. Once the window's reporting deadline (about 30 minutes after it closes) has passed, the program takes one outcome roll from the next 32 blocks. Each attempt matches when the last hex digit of SHA-256(transaction signature ‖ roll) equals the character's digit: 1 chance in 16.
+
 ### Per-Character Allocation
 
-Every time a character is revealed, the full character reward is distributed:
+Each window's full character reward is minted and shared like this:
 
 ```
-CHARACTER_REWARD = Chapter_Reward (varies by chapter)
-
-Distribution:
-├─ Treasury: 10% 
-│   └─ Becomes protocol-owned AMM liquidity
-│
+Character reward: 18,910.74 TAO
+├─ Treasury: 10%                       → paired into the protocol's own pools
 └─ Community: 90%
-    ├─ Hash Winner Pool: 60% of 90% = 54%
-    ├─ Participation Pool: 35% of 90% = 31.5%
-    └─ Lottery Pool: 5% of 90% = 4.5%
+    ├─ Hash winner pool: 54%           → split equally among wallets that matched
+    ├─ Participation pool: 31.5%       → non-winners, weighted by attempts^0.7
+    └─ Lottery pool: 4.5%              → one wallet, drawn at random
 ```
 
-### Hash Winner Pool (54% of total)
+Every payout is then multiplied by the receiving wallet's **maturation** (see below). The matured part goes to the wallet; the rest goes to the treasury and is paired into the pools. Payouts are automatic: keepers send them, nobody claims.
 
-Distributed equally among all wallets that matched the expected hex:
-
-```python
-# Equal split among winners
-per_winner = hash_pool / len(hash_winners)
-
-# Maturation applied individually
-matured_reward = per_winner * wallet.maturation
-unmatured = per_winner - matured_reward
-
-# Matured goes to wallet, unmatured to treasury
-wallet.tao_earned += matured_reward
-treasury.tao_balance += unmatured
-```
-
-**If no hash winners:** The entire hash pool (54%) is added to the participation pool (31.5%), making participation pool = 85.5% for that character.
-
-### Participation Pool (31.5% of total)
-
-Distributed to non-winning participants weighted by transaction count:
-
-```python
-# Score = attempts^0.7 (diminishing returns on spam)
-def calculate_participation_score(attempts):
-    return attempts ** 0.7
-
-# Weighted distribution
-total_score = sum(score for wallet, _, score in participation_data)
-for wallet, attempts, score in participation_data:
-    base_reward = (score / total_score) * participation_pool
-    matured_reward = base_reward * wallet.maturation
-    wallet.tao_earned += matured_reward
-```
-
-### Lottery Pool (4.5% of total)
-
-One random participant wins the entire pool:
-
-```python
-winner = random.choice(all_participants)  # Pure random selection
-matured_reward = lottery_pool * winner.maturation
-winner.tao_earned += matured_reward
-winner.lottery_wins += 1
-winner.lottery_rewards += matured_reward
-```
-
-### Example Distribution (Any Character — reward is now identical regardless of chapter)
+### Hash Winner Pool (54%)
 
 ```
-Character Reward: 18,910.74 TAO
+Per winner        = Hash pool / number of winning wallets
+Paid to wallet    = Per winner × wallet maturation
+To treasury       = Per winner − paid to wallet
+```
 
-Treasury (10%): 1,891.07 TAO
+A wallet counts once as a winner however many of its attempts matched. If nobody matched, the whole 54% joins the participation pool (85.5% in all for that character).
+
+### Participation Pool (31.5%)
+
+```
+Score(wallet)     = attempts ^ 0.7         (attempts = its confirmed attempts in the window)
+Share(wallet)     = Score / sum of all non-winners' scores × Participation pool
+Paid to wallet    = Share × wallet maturation
+```
+
+The 0.7 power gives diminishing returns per wallet: twice the attempts earns about 1.6 times the score.
+
+### Lottery Pool (4.5%)
+
+One wallet takes the whole pool. Every participant has one entry, hash winners included. The draw uses the hash of a block produced at least 32 slots after the window is finalized, so nobody can pick the moment. The payout is multiplied by the winner's maturation.
+
+### When a pool has nobody to pay
+
+If a window has no non-winning participants, the participation pool goes to the treasury. If it has no participants at all, the whole reward goes to the treasury. Every character's full reward is therefore always minted.
+
+### What holds against one large player
+
+- Per wallet: attempts^0.7 shrinks each extra attempt's weight; a wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction.
+- A person can bless many wallets (0.1 SOL each, within the window's slots) and spread attempts across them. Whether that pays overall is not yet known. On paper splitting helps: the hash pool is shared per winning wallet and the lottery gives one entry per wallet, so more wallets mean more chances on both, while the participation share's curve (attempts^0.7) also favours spreading. Against that, each wallet costs a 0.1 SOL blessing and takes one of the window's slots. It is being measured on the practice chain before any claim is made.
+
+### Example Distribution (any character)
+
+```
+Character reward: 18,910.74 TAO
+
+Treasury (10%):   1,891.07 TAO
 Community (90%): 17,019.67 TAO
 
-If 5 hash winners (avg 75% maturation):
-├─ Hash Pool: 10,211.80 TAO
-│   └─ Per winner (matured): 2,042.36 × 0.75 = 1,531.77 TAO
-│   └─ Per winner (unmatured): 2,042.36 × 0.25 = 510.59 TAO → Treasury
-│
-├─ Participation Pool: 5,956.88 TAO
-│   └─ Distributed by score to non-winners
-│
-└─ Lottery: 850.98 TAO
-    └─ One random winner receives (× maturation)
+With 5 hash winners, each at 75% maturation:
+├─ Hash pool: 10,211.80 TAO
+│   ├─ Per winner, paid:      2,042.36 × 0.75 = 1,531.77 TAO
+│   └─ Per winner, unmatured: 2,042.36 × 0.25 =   510.59 TAO → treasury
+├─ Participation pool: 5,956.88 TAO (by score, to non-winners, × maturation)
+└─ Lottery: 850.98 TAO (one wallet, × maturation)
 ```
 
 ---
@@ -228,19 +214,12 @@ If 5 hash winners (avg 75% maturation):
 
 ### Base Maturation Curve
 
-```python
-MATURATION_CONFIG = {
-    'base_maturation': 0.50,           # 50% starting
-    'maturation_daily_increase': 0.00714,  # +0.714%/day
-    'days_to_full': 70,                # 70 days to 100%
-}
+```
+Natural maturation = 50% + 50% × (time since blessing / 70 days)     (about 0.714% a day)
+Total maturation   = min(100%, natural maturation + 5% × accelerations bought)
 ```
 
-**Formula:**
-```
-Natural_Maturation = 50% + (Days_Since_Blessing × 0.714%)
-Total_Maturation = min(100%, Natural_Maturation + Acceleration_Bonus)
-```
+Time is measured from on-chain timestamps, to the second. The rate is exactly 50% over 70 days, so a wallet reaches exactly 100% on day 70. For a payout, the wallet's maturation is read when keepers confirm its latest attempt in that window - up to 30 minutes after the window closes - so a boost bought in that half hour still counts for that window; one bought after can't. Maturation belongs to the wallet, not to the tokens.
 
 ### Maturation Timeline (Natural)
 
@@ -253,24 +232,17 @@ Total_Maturation = min(100%, Natural_Maturation + Acceleration_Bonus)
 | 28 | 70.0% | 70+ | 100.0% |
 | 35 | 75.0% | | |
 
-### Acceleration System
+### Acceleration
 
-Up to 8 accelerations available per wallet, each adding +5% maturation:
+- Up to 8 accelerations per wallet, each adding +5% at once.
+- The first costs 0.01 SOL; each one after costs double the last.
+- At least 3 days between accelerations; no wait before the first.
+- A boost that would pass 100% is capped at 100%. A wallet already at 100% can't buy one.
+- Acceleration SOL goes to the treasury's pending SOL and from there into the protocol's pools, like blessing gifts.
+- No accelerations in the Eternal Journey.
 
-```python
-ACCELERATION_CONFIG = {
-    'bonus_per_acceleration': 0.05,    # +5%
-    'max_accelerations': 8,            # 8 × 5% = 40% max bonus
-    'cooldown_windows': 24,            # 3 days (24 × 3 hours)
-}
-
-# Cost doubles each time (exponential)
-def get_acceleration_cost(accelerations_used):
-    return 0.01 * (2 ** accelerations_used)
-```
-
-| Acceleration | Cost (SOL) | Cumulative Cost | New Bonus |
-|--------------|------------|-----------------|-----------|
+| Acceleration | Cost (SOL) | Cumulative Cost | Total Bonus |
+|--------------|------------|-----------------|-------------|
 | 1 | 0.01 | 0.01 | +5% |
 | 2 | 0.02 | 0.03 | +10% |
 | 3 | 0.04 | 0.07 | +15% |
@@ -280,301 +252,204 @@ def get_acceleration_cost(accelerations_used):
 | 7 | 0.64 | 1.27 | +35% |
 | 8 | 1.28 | 2.55 | +40% |
 
-**Acceleration Cooldown:**
+**Fastest path, starting at blessing (day 0):**
 
-Each acceleration requires a **24-window (3-day) cooldown** before the next can be purchased. This means:
-- Minimum time to fully accelerate: **21 days** (7 cooldowns × 3 days each)
-- Accelerations cannot be purchased all at once
-
-**Example Timeline (starting Day 0):**
-
-| Day | Acceleration # | Maturation (base + bonus) |
+| Day | Acceleration # | Maturation (natural + bonus) |
 |-----|---------------|---------------------------|
-| 0 | 1st | 50% + 5% = 55% |
+| 0 | 1st | 50.0% + 5% = 55.0% |
 | 3 | 2nd | 52.1% + 10% = 62.1% |
 | 6 | 3rd | 54.3% + 15% = 69.3% |
 | 9 | 4th | 56.4% + 20% = 76.4% |
 | 12 | 5th | 58.6% + 25% = 83.6% |
 | 15 | 6th | 60.7% + 30% = 90.7% |
 | 18 | 7th | 62.9% + 35% = 97.9% |
-| 21 | 8th | 65.0% + 40% = 100% (capped) |
+| 21 | — | 65.0% + 35% = 100% (an 8th is refused: already 100%) |
 
-*Base maturation increases 0.714%/day; acceleration bonus is cumulative.*
+Full maturation takes about 21 days at the fastest, for 1.27 SOL. The 8th acceleration only helps a wallet that started accelerating later.
 
-### Economic Impact of Unmatured Rewards
+### Unmatured Rewards
 
-Unmatured portions flow to treasury, creating protocol-owned liquidity:
-
-```
-Example: 1,000,000 TAO distributed in early days
-
-If average maturation = 55%:
-├─ To Wallets: 550,000 TAO (circulating)
-└─ To Treasury: 450,000 TAO (protocol-owned, becomes LP)
-```
-
----
-
-## Burn Mechanics
-
-### How Burns Work
-
-During trading, TAO fees accumulate from sell transactions (when users sell TAO for SOL/USDC). The protocol's share of these TAO fees is handled differently based on phase:
-
-- **Genesis:** 100% of TAO fees reinvested to AMM pools (builds liquidity depth)
-- **Eternal Journey:** 50% to burn vault, 50% to AMM pools
-
-At each chapter completion during Eternal Journey, the burn vault is emptied and all accumulated TAO is permanently burned.
-
-**Also into the burn vault (dev, 2026-09-24):** in the Eternal Journey, the TAO half of the treasury's share of collected protocol fees goes to the burn vault. With no blessing SOL left to pair it with, burning it is the Eternal Journey design. (Settled 2026-09-27, decision VVVV: 50% burns, 50% returns to the pools, as above. As built, the split applies to the TAO the protocol receives from its fee share; trading fees paid in TAO that stay in the pools belong to all LPs. See ARCHITECTURE.md §1.22.)
+Unmatured parts go to the treasury and are paired into the pools at the next settlement.
 
 ```
-TAO Sell → Fee collected in TAO → 50% burn vault / 50% pools → Chapter end → Burn
+Estimate: 1,000,000 TAO paid out to wallets averaging 55% maturation
+├─ To wallets:  550,000 TAO
+└─ To treasury: 450,000 TAO → paired into the pools
 ```
 
-**Key insight:** Burn rate depends on trading volume and the TAO side of trades. More selling = more TAO fees = more burns. But as supply decreases and price rises, there's less TAO to sell, naturally decelerating burns.
-
-### Burn Configuration
-
-```python
-BURN_CONFIG = {
-    'burn_floor': 10_000_000,          # 10M TAO minimum supply
-    'burn_allocation': 0.50,           # 50% of TAO fees to burn vault (EJ only)
-    'trigger': 'chapter_completion',   # Burns execute at chapter transitions
-}
-```
-
-### Burn Calculation
-
-```python
-def process_chapter_burn():
-    # Burn vault accumulates TAO fees during the chapter
-    to_burn = state.chapter_burn_vault
-    
-    # Respect floor
-    current_supply = get_circulating_supply()
-    if current_supply - to_burn < BURN_FLOOR:
-        to_burn = current_supply - BURN_FLOOR
-        # Excess redirected to pools
-    
-    state.total_tao_burned += to_burn
-    state.chapter_burn_vault = 0
-```
-
-### Burn Rate Dynamics
-
-The burn rate is **volume-dependent**, not fixed:
-
-| Scenario | Daily Volume | TAO Fees/Day | Burn/Chapter (~8.6 days) |
-|----------|--------------|--------------|--------------------------|
-| Low activity | 10 SOL | ~500 TAO | ~2,150 TAO |
-| Medium | 50 SOL | ~2,500 TAO | ~10,750 TAO |
-| High | 200 SOL | ~10,000 TAO | ~43,000 TAO |
-| Very high | 1000 SOL | ~50,000 TAO | ~215,000 TAO |
-
-**Note:** These are rough estimates assuming ~$0.01/TAO and typical fee rates.
-
-### The Deflationary Feedback Loop
-
-Burns create a self-reinforcing cycle:
-
-```
-Burns → Supply ↓ → Scarcity ↑ → Price ↑ → Less TAO sold → Fewer TAO fees → Burns slow
-```
-
-This is **intentional design**:
-
-1. **Early burns are aggressive** - high volume, lots of selling, large burns
-2. **Burns decelerate naturally** - as holders accumulate and sell less
-3. **Floor approached asymptotically** - never quickly reached
-
-### Supply Trajectory Visualization
-
-```
-Circulating Supply Over Time (Eternal Journey)
-
-100M ┤━━━━━┓
-     │     ┃
- 75M ┤     ┗━━━━┓          ← Early burns (high volume/selling)
-     │          ┃
- 50M ┤          ┗━━━━━━┓   ← Burns slow as holders accumulate
-     │                 ┃
- 25M ┤                 ┗━━━━━━━━━━┓
-     │                            ┃← Asymptotic approach
- 10M ┤ · · · · · · · · · · · · · ·┻━━━━━━━━━━ FLOOR
-     │
-     └────────────────────────────────────────→ Time
-       Year 1    Year 5    Year 10    Year 20+
-```
-
-### Floor Behavior
-
-When circulating supply reaches 10M TAO:
-
-1. **Burns stop** - TAO fees redirected 100% to AMM pools
-2. **Fee revenue continues** - treasury keeps accumulating SOL/USDC
-3. **Backing accelerates** - same fees backing fewer tokens
-4. **TAO becomes yield-bearing** - protocol assets grow indefinitely against fixed supply
-
-At floor, each TAO represents a claim on an ever-growing pool of protocol assets.
-
-### Timeline Uncertainty
-
-The time to reach burn floor is **not predictable** because:
-
-1. **Volume dependency:** More trading = faster burns
-2. **Holder behavior:** Diamond hands reduce sell pressure
-3. **Market cycles:** Bull markets increase volume
-4. **Adoption curves:** More users = more activity
-
-**Conservative estimate:** 10-20+ years to approach floor
-**With sustained high volume:** 5-10 years possible
-
-The key insight: TAO's value proposition doesn't require reaching the floor. The **journey toward scarcity** compounds value at every step.
+Early in Genesis, the 10% allocation plus unmatured parts can be close to half of each character's reward.
 
 ---
 
 ## Blessing Economics
 
-### Blessing Cost
+### Blessing Gift
 
-```python
-BLESSING_COST = 0.1  # SOL per wallet (fixed, immutable)
 ```
+Blessing gift = 0.1 SOL per wallet, one time, permanent. Immutable.
+```
+
+It's a gift to the protocol, not a fee. The wallet being blessed signs and pays for itself. Blessing happens only while a window is open. There's none during meditations, and none in the Eternal Journey: the blessed set is fixed when Genesis ends.
 
 ### Slot Availability
 
-Slots are opened **per mining window** (one window per character), and the number per window decreases as chapters progress. Unused slots in a window are gone forever; no blessings during meditation:
+Slots open per window (one window per character) and shrink by chapter. Slots a window doesn't use are gone for good.
 
-```python
-def get_slots_available():
-    if not state.blessing_enabled:
-        return 0
-    chapter = state.get_current_chapter_number()
-    return max(1, 82 - chapter)
+```
+Slots in a window = max(1, 82 − chapter)
 
-# Each window in Chapter 1: 81 slots available
-# Each window in Chapter 10: 72 slots available
-# Each window in Chapter 40: 42 slots available
-# Each window in Chapter 81: 1 slot available
+Each window in Chapter 1:  81 slots
+Each window in Chapter 10: 72 slots
+Each window in Chapter 40: 42 slots
+Each window in Chapter 81:  1 slot
 ```
 
-**This is now the protocol's sole scarcity/urgency mechanism.** With rewards flat across all characters, shrinking blessing-slot availability is what makes earlier participation more valuable — not a bigger payout. New wallets should understand that blessing early secures a *place* in the mining pool while slots remain plentiful, not a larger *share* of rewards.
+With rewards flat, the shrinking slots are the protocol's only scarcity mechanism. Blessing early secures a *place* in mining while slots are plentiful, not a larger *share*.
 
 ### Total Blessed Wallet Capacity
 
-```python
-MAX_BLESSED_SLOTS = 215_859
-
-# Calculation:
-# Sum over chapters of (characters in chapter × slots per window in that chapter)
-# = Σ chapter_length[c] × (82 − c), c = 1..81  = 215,859 exactly
+```
+MAX_BLESSED_WALLETS = Σ over chapters (characters in chapter × (82 − chapter)) = 215,859
 ```
 
-### Blessing Fund Flow
+This is a ceiling, reached only if every window's slots fill.
+
+### Where Blessing SOL Goes
 
 ```
-100% of Blessing SOL → AMM Liquidity
+0.1 SOL blessing gift → treasury's pending SOL → paired at the next window settlement:
 
-0.1 SOL blessing:
-├─ 0.06 SOL (60%) → TAO/SOL Pool
-└─ 0.04 SOL (40%) → TAO/USDC Pool (converted)
+1. The deposit float is topped up first (at most half of the SOL being paired; see Treasury).
+2. The rest splits 60 / 40:
+   ├─ 60% → TAO/SOL pool, paired with the treasury's waiting TAO
+   └─ 40% → converted to USDC → TAO/USDC pool
 ```
+
+None of it goes to any team or to operations. The float's SOL isn't spent: it comes back as the records it paid for close. The USDC conversion only has to return 99% of the SOL's value at the Pyth oracle price, and whatever the swap returns above that is the converting keeper's pay (about 0.7% through the practice exchange; see Treasury).
 
 ---
 
 ## AMM Fee Structure
 
+### Pools
+
+Two independent constant-product pools, **TAO/SOL** and **TAO/USDC**. Each swap uses the pool the trader picks. Their prices are not synced by the program; arbitrage between them keeps them close. Anyone can add or remove liquidity at the pool's ratio and receives standard LP tokens. Every swap and withdrawal carries a minimum-out, and there's no cap on trade size.
+
+The 60/40 split is how the **protocol's own pairings** are divided between the two pools. It's not a rule for all liquidity.
+
 ### Trading Fee
 
-```python
-AMM_CONFIG = {
-    'fee_rate': 0.0030,  # 0.30% default (governable: 0.10% - 0.50%)
-}
+```
+Swap fee = 0.30% by default, governable between 0.10% and 0.50%. One fee for both pools.
 ```
 
-### Fee Distribution Waterfall
+The fee is paid in the token the trader puts in and stays in the pool's reserves (so it compounds for every LP).
 
-This waterfall applies to the fees earned by **protocol-owned liquidity**. Anyone else who adds liquidity keeps 100% of the fees their liquidity earns (see Fair Fee Model below). While the protocol owns all of the liquidity, as at launch, "Total" below means all fees.
+### The Protocol's Share (as built)
 
-**As built (ARCHITECTURE.md §1.14, dev 2026-09-24):** the protocol's 40% is cashed out of its own LP position proportionally, so it arrives half in SOL/USDC and half in TAO. Every part of it splits 50/40/10 in both tokens.
-- **Keepers and indexers** are paid in SOL/USDC and TAO. No TAO is ever minted for them; it's TAO traders paid in as fees.
-- **The treasury's share:** its SOL/USDC goes to the reserves. Its TAO is paired back into the pools during Genesis, or goes to the chapter burn vault in the Eternal Journey.
+The protocol takes a share of fees only in one case: **fees paid in SOL or USDC** (trades that buy TAO), and only on the part earned by **protocol-owned liquidity**.
 
 ```
-Trading Fee (0.30% of swap value, default):
-│
-├─ 60% → Liquidity Providers
-│   └─ Auto-compounds in pool reserves
-│   └─ No claiming required
-│
-└─ 40% → Protocol
-    │
-    ├─ 50% of Protocol (20% of Total) → Treasury Reserves
-    │   └─ Builds protocol-owned backing
-    │
-    ├─ 40% of Protocol (16% of Total) → Keeper Pool
-    │   └─ Distributed daily to eligible keepers
-    │
-    └─ 10% of Protocol (4% of Total) → Indexer Pool
-        └─ Distributed daily to eligible indexers
+On each SOL/USDC-in swap:
+  Protocol owed += 40% × fee × (protocol LP ÷ all LP)
+  The other 60% of the protocol's part stays in the pool.
+
+Fees paid in TAO (trades that sell TAO): 100% stay in the pool, for all LPs.
+Outside LPs: keep 100% of the fees their liquidity earns, on both sides.
 ```
 
-### Fee Distribution Example
+A permissionless crank pays what is owed by cashing in just enough of the **protocol's own** LP tokens. That's a proportional withdrawal, so no other LP's share changes. The payout therefore arrives **half in SOL/USDC and half in TAO** (by value). Each half splits:
 
 ```
-$10,000 swap volume (at default 0.30% fee):
-
-Total Fee: $30.00 (0.30%)
-├─ LP Share: $18.00 (60%)
-└─ Protocol Share: $12.00 (40%)
-    ├─ Treasury: $6.00 (50% of protocol)
-    ├─ Keepers: $4.80 (40% of protocol)
-    └─ Indexers: $1.20 (10% of protocol)
+Operations share (40% of protocol-owned liquidity's fees on SOL/USDC-in swaps):
+├─ 50% → Treasury
+│    ├─ SOL/USDC half → SOL or USDC reserve (the backing)
+│    └─ TAO half      → TAO waiting room (Genesis: paired back into the pools;
+│                        Eternal Journey: half burns at chapter end, half back to the pools)
+├─ 40% → Keeper pool  (paid daily, in SOL/USDC and TAO)
+└─ 10% → Indexer pool (paid daily, in SOL/USDC and TAO)
 ```
 
-### Fair Fee Model
+So of the fees that protocol-owned liquidity earns on buys: keepers 16%, indexers 4%, treasury 20%, and 60% stays in the pool. The keeper/indexer split is 40/10 of the operations share today. It is planned to move with the number of blessed wallets, within limits set on devnet.
 
-TAO implements a **fair fee model** that ensures external liquidity providers receive 100% of their proportional share of fees. The 60/40 LP/protocol split only applies to the protocol's own LP positions.
+No TAO is ever minted for operators. Their TAO is TAO that traders already paid in as fees.
 
-```python
-# Fair fee calculation
-protocol_ownership = treasury.get_protocol_lp_ownership_percentage(amm)
-avg_ownership = protocol_ownership['average']  # Protocol's % of total LP
+### Fee Example (estimate)
 
-# Fee allocation
-protocol_fee_share = total_fee * avg_ownership      # Protocol's proportional fees
-external_fee_share = total_fee * (1 - avg_ownership) # External LPs' fees
+```
+Assumptions: $10,000 of swaps, half of it buys (SOL/USDC in), fee 0.30%,
+             the protocol owns all the liquidity (as at launch).
 
-# External LPs get 100% of their share (no protocol cut)
-# Protocol's share is then split 60/40:
-protocol_to_lp = protocol_fee_share * 0.60          # Stays in pool
-protocol_to_operations = protocol_fee_share * 0.40  # Treasury/keepers/indexers
+Fees on sells: $5,000 × 0.30% = $15.00 → all stay in the pool
+Fees on buys:  $5,000 × 0.30% = $15.00
+├─ Stays in pool (60%):  $9.00
+└─ Operations (40%):     $6.00
+    ├─ Treasury (50%):   $3.00   ($1.50 to reserves, $1.50 as TAO)
+    ├─ Keepers  (40%):   $2.40
+    └─ Indexers (10%):   $0.60
 ```
 
-**Why this matters:**
-- External LPs are never subsidizing protocol operations
-- Protocol operations funded entirely from protocol-owned liquidity
-- Creates fair incentive for external LP participation
-- As protocol LP ownership decreases, more fees flow to external LPs
+As outside LPs join, the protocol's share of the LP falls, and so does the operations share, in proportion.
 
-### Pool Structure
+---
 
-```python
-# Two pools with unified pricing
-TAO_SOL_POOL = {
-    'allocation': 0.60,  # 60% of liquidity
-    'base_token': 'SOL',
-}
+## Burn Mechanics
 
-TAO_USDC_POOL = {
-    'allocation': 0.40,  # 40% of liquidity
-    'base_token': 'USDC',
-}
+### What burns (as built)
 
-# Price from combined reserves
-price_in_sol = total_base_sol_equivalent / total_tao
+Burns happen only in the **Eternal Journey**, at the end of each chapter. What burns is the treasury's TAO from the protocol's fee share, described above:
+
 ```
+Each time new TAO reaches the treasury's waiting room in the Eternal Journey:
+  50% → chapter burn vault
+  50% → set aside for the pools (paired by the usual pairing crank)
+
+At each chapter's end (a permissionless crank):
+  burn the whole vault, but never below 10,000,000 TAO supply;
+  anything that can't be burned goes back, set aside for the pools.
+
+Once supply is at the floor: all of it goes back to the pools.
+```
+
+During Genesis nothing burns. The treasury's fee TAO is paired back into the pools. TAO paid as fees by sellers stays in the pools in both phases; it belongs to all LPs and is never burned.
+
+### How big burns are
+
+Putting the fee rules together, the TAO burned is a small slice of buy-side fee value:
+
+```
+Burned (in dollars of TAO) = Buy volume × fee × protocol LP share
+                             × 40% (operations) × 50% (TAO half)
+                             × 50% (treasury)   × 50% (burn half)
+                           = Buy volume × fee × protocol LP share × 5%
+
+Burned (in TAO) = that ÷ TAO price
+```
+
+**Estimates.** Assumptions: fee 0.30%; half of volume is buys; the protocol owns all the liquidity; TAO at $0.01; a chapter (65.3 characters on average × 3 hours, plus a 12-hour meditation) lasts about 8.7 days.
+
+| Daily volume | Burned per day | Per chapter (~8.7 days) | Per year |
+|--------------|----------------|-------------------------|----------|
+| $10,000 | $0.75 = 75 TAO | ~650 TAO | ~27,000 TAO |
+| $100,000 | $7.50 = 750 TAO | ~6,500 TAO | ~274,000 TAO |
+| $1,000,000 | $75 = 7,500 TAO | ~65,000 TAO | ~2.7M TAO |
+| $10,000,000 | $750 = 75,000 TAO | ~650,000 TAO | ~27M TAO |
+
+How to adjust: halve the figures if the protocol owns half the liquidity. Divide the TAO figures by 10 if TAO is at $0.10 instead of $0.01. Burns in dollars grow with buying volume; burns in TAO shrink as the price rises.
+
+### What this means
+
+At these rates, burning toward the 10M floor would take decades or centuries unless volume is very large. For example, 90M TAO at the $100,000-a-day row is over 300 years. The burn is real, but it's small next to the supply.
+
+**Open question:** whether burns should be larger is a design question still to be settled before devnet. This document describes only what is built.
+
+### At the Floor
+
+Once supply reaches 10M, chapter burns stop and all of the treasury's fee TAO goes back to the pools. Fee income continues: the SOL/USDC half keeps adding to the reserves.
+
+### Supply Over Time
+
+Supply falls only while the Eternal Journey runs, by the amounts above, plus whatever holders burn themselves. How fast depends on buying volume, the protocol's share of the liquidity, and the TAO price. None of these can be predicted, so no timeline is given here.
 
 ---
 
@@ -582,268 +457,261 @@ price_in_sol = total_base_sol_equivalent / total_tao
 
 ### Treasury Income Sources
 
-| Source | Flow | Destination |
-|--------|------|-------------|
-| Blessing Gifts | 100% | AMM Liquidity |
-| Reward Allocation | 10% of emissions | Treasury TAO |
-| Unmatured Rewards | Variable | Treasury TAO |
-| Protocol Fees | 20% of swap fees | Reserve Vaults |
+| Source | Where it goes |
+|--------|---------------|
+| Blessing gifts (0.1 SOL each) | Pending SOL → deposit float top-up, then pools (60% TAO/SOL, 40% via USDC to TAO/USDC) |
+| Accelerations | Pending SOL → pools, as blessing gifts |
+| Slashed operator stakes | Pending SOL → pools |
+| Forfeited proposal bonds (2 SOL) | Pending SOL → pools |
+| 10% of each character's reward | TAO waiting room → paired into the pools |
+| Unmatured parts of payouts | TAO waiting room → paired into the pools |
+| Pools with nobody to pay, rounding dust | TAO waiting room → paired into the pools |
+| Treasury's share of protocol fees (20% of protocol-owned liquidity's fees on buys) | Half to the SOL/USDC reserves (about 10% of those fees), half as TAO to the waiting room |
 
-### Treasury Asset Composition
+### Pairing
 
-```python
-class TreasuryState:
-    # Liquid reserves (from fee collection)
-    reserve_vault_sol: float
-    reserve_vault_usdc: float
-    
-    # Protocol-owned LP positions
-    protocol_lp_sol: float      # SOL side of TAO/SOL
-    protocol_lp_usdc: float     # USDC side of TAO/USDC
-    protocol_lp_tao_sol: float  # TAO side of TAO/SOL
-    protocol_lp_tao_usdc: float # TAO side of TAO/USDC
-    
-    # TAO holdings (from allocations + unmatured)
-    tao_balance: float
+A keeper cranks pairing once a window has fully settled. All pending SOL (after the float's top-up) and all waiting TAO split 60/40. 60% goes into TAO/SOL now. 40% of the SOL is queued for conversion to USDC, and 40% of the TAO is queued for TAO/USDC. Whatever doesn't match the pool's ratio is partly swapped in and then deposited too. The protocol never holds TAO back to steer the price.
+
+- **Consequence:** early in Genesis the treasury gets far more TAO than there is blessing SOL to pair it with. So early pairings push the TAO price down, sometimes hard. In one test, a window with no participants sent its whole reward to the treasury, and pairing 60% of it into a small pool dropped the price about 76%. Prices are expected to be volatile early and to steady as the pools grow.
+- **Price guard:** pairing is refused while a pool's spot price is more than 5% away from its average over about the last 30 minutes (readings every 5 minutes). A sudden push just before pairing is refused; a steady trend passes.
+- **First deposits:** the first pairing opens TAO/SOL at whatever ratio came in. TAO/USDC opens at TAO/SOL's recent average price × the Pyth SOL/USD price.
+- **In the Eternal Journey** pairing uses only the TAO set aside for the pools, never the burn vault.
+
+### The USDC Conversion
+
+A keeper runs it in one transaction:
+1. The treasury lends the queued SOL.
+2. The keeper swaps it.
+3. The treasury must receive at least 99% of the SOL's value at the Pyth SOL/USD price, or the whole transaction is undone.
+
+The price must be no older than 60 seconds, with a confidence band within 1%. The treasury always takes exactly 99% of the SOL's Pyth value; anything the swap pays above that is the keeper's.
+
+- **Mainnet:** the swap is meant to go through Jupiter. That route is not built yet.
+- **Practice chains:** a practice-only exchange program sells stand-in USDC at Pyth's price less 0.30%, so a keeper keeps about 0.7%. Whether devnet uses the same exchange, and how a devnet build accepts its stand-in USDC, is still undecided.
+
+### The Deposit Float
+
+Keepers create two kinds of records as a window runs: one per confirmed transaction, and one payout record per wallet per window. Each needs a small rent deposit. The treasury's **deposit float** fronts that rent, and gets it back when each record closes after its window settles.
+
+- **Target:** three times the busiest window's record rent so far, at least 1 SOL.
+- **Topped up at pairing,** from pending SOL, before the 60/40 split, taking at most half of what is about to be paired. The other half (at least) is paired at once, so the pools open at the first pairing; early on they simply get less SOL until the float has filled.
+- **When the float can't cover a record,** the keeper pays, and that record's refund goes to the keeper.
+- No keeper can keep float SOL: refunds return only to whoever paid. The float's balance, top-ups, payouts and shortfalls are public.
+- **Open question:** what happens to the float's SOL at wind-down, and whether it counts as backing, is not yet decided. Today it is neither swept into the claim vaults nor counted.
+
+### What the Treasury Holds
+
+- **Reserves (the backing):** the SOL reserve (held as wrapped SOL) and the USDC reserve.
+- **The protocol's LP tokens** in both pools. No instruction can withdraw them except at sunset.
+- **Working accounts:** pending SOL, the USDC conversion queues (SOL, TAO, USDC), the TAO waiting room, the Eternal Journey burn vault, the deposit float.
+- **Operator pools:** a keeper pool and an indexer pool, each in SOL, USDC and TAO.
+
+TAO held by the protocol is never counted as backing.
+
+### Backing
+
+```
+Backing per TAO = (SOL reserve + USDC reserve
+                   + SOL/USDC side of the protocol's LP positions) ÷ TAO supply
 ```
 
-### Asset Backing Formula
+The figure the protocol quotes prices SOL through its own two pools. Backing is **not** a price floor while the protocol runs, and TAO earns no yield from it. The reserves can leave the treasury only one way: at sunset, through burn-to-claim, paid in kind (see Governance). Backing tells you what each TAO would claim then.
 
-```python
-def calculate_backing():
-    # Protocol assets (USD)
-    reserve_value = (reserve_vault_sol * sol_price) + reserve_vault_usdc
-    lp_value = (protocol_lp_sol * sol_price) + protocol_lp_usdc
-    total_assets = reserve_value + lp_value
-    
-    # Circulating supply
-    circulating = total_tao_minted - total_tao_burned
-    
-    # Backing per TAO
-    backing_per_tao = total_assets / circulating
-    
-    return backing_per_tao
-```
+### No Discretionary Spending
 
-### Treasury Spending Constraints
-
-```python
-ALLOWED_SPENDING = {
-    'operator_rewards': {'source': 'collected_fees_only'},  # Automatic distribution
-}
-
-FORBIDDEN_SPENDING = [
-    'marketing',
-    'grants',
-    'partnerships',
-    'sponsorships',
-    'airdrops',
-    'discretionary',  # No manual spending authority
-]
-```
-
-**Note:** The protocol has no discretionary spending. All fee distribution is automatic through the coded allocation percentages.
+No admin key exists. No instruction pays out the reserves for marketing, grants, partnerships, sponsorships, airdrops or anything else. The only outflows are coded rules:
+- operator pay from the operator pools;
+- pairing into the pools;
+- chapter burns;
+- at sunset, burn-to-claim.
 
 ---
 
 ## Operator Economics
 
-### Keeper Economics
+### Who operates
 
-```python
-KEEPER_CONFIG = {
-    'stake_requirement': {
-        'floor': 0.5,        # SOL minimum
-        'variable': 0.05,    # % of protocol assets
-        'cap': 2.5,          # SOL maximum
-    },
-    'uptime_threshold': 90.0,     # % required (governable: 85-99%)
-    'rotation_size': 7,           # keepers per window (governable: 3-11)
-    'reward_share': 0.16,         # 16% of protocol-owned liquidity's fees (40% of protocol's 40%)
-}
-```
+- **Keepers** take turns on duty. They check every reported transaction against the chain, vote, open and close windows, settle and pay rewards, and run the treasury and governance chores. 7 are on duty per window (governable 3-11). At least 3 must be active for Genesis to start or a window to open.
+- **Indexers** watch the blessed wallets, report candidate transactions (signed), and serve them to keepers. One indexer is enough to run, since keepers verify everything; more is better.
 
-**Hybrid Stake Model:**
-The keeper stake uses a hybrid approach that balances accessibility with skin-in-the-game:
-- **Floor (0.5 SOL):** Minimum stake regardless of protocol size - keeps barrier low for early participation
-- **Variable (0.05%):** Scales with protocol assets as treasury grows
-- **Cap (2.5 SOL):** Maximum stake prevents excessive capital lockup
+### Stake
 
 ```
-Effective Stake = max(floor, min(cap, protocol_assets × variable_rate))
+Required stake = max(floor, min(cap, protocol assets × rate ÷ SOL price))
+
+Protocol assets = SOL/USDC reserves + SOL/USDC side of the protocol's LP,
+                  valued at Pyth's averaged (EMA) SOL/USD price, refreshed at most once a day
 ```
 
-**Keeper Revenue Model:**
-```
-Daily Keeper Revenue = (Daily_Volume × 0.003 × 0.40 × 0.40) / Eligible_Keepers
+| | Keeper | Indexer |
+|---|---|---|
+| Floor (fixed) | 0.5 SOL | 1.0 SOL |
+| Rate (launch; governable) | 0.05% (0–0.10%) | 0.10% (0–0.20%) |
+| Cap (fixed) | 2.5 SOL | 5.0 SOL |
+| Uptime threshold for pay (governable) | 90% (85–99%) | 95% (90–99%) |
+| Unstake cooldown | 7 days | 7 days |
+| Grace when the requirement rises above the stake | 14 days, then no pay until topped up | same |
 
-Example: $100,000 daily volume, 5 keepers
-= ($100,000 × 0.30% × 40% × 40%) / 5
-= $48.00 / 5
-= $9.60 per keeper per day
-```
+Examples, with SOL at $200:
+- At $100,000 of protocol assets, the keeper requirement is 0.25 SOL, so the floor applies: 0.5 SOL (about $100). The indexer requirement is 0.5 SOL, so its floor applies: 1.0 SOL (about $200).
+- At $10,000,000 of assets, the requirements are 25 SOL and 50 SOL, so the caps apply: 2.5 SOL and 5.0 SOL.
 
-Out of the SOL part of that, each keeper is first given back the transaction fees of its protocol work (5,000 lamports a counted transaction at launch, governable 1,000-50,000; never more than half of the day's SOL). The rest is shared by periods present.
+Stake is never slashed for downtime; low uptime only costs pay. Each operator has a separate withdrawal (cold) key: only it can unstake and withdraw, and pay goes to it.
 
-### Indexer Economics
+### Slashing
 
-```python
-INDEXER_CONFIG = {
-    'stake_requirement': {
-        'floor': 1.0,        # SOL minimum
-        'variable': 0.10,    # % of protocol assets
-        'cap': 5.0,          # SOL maximum
-    },
-    'uptime_threshold': 95.0,     # % required (governable: 90-99%)
-    'reward_share': 0.04,         # 4% of protocol-owned liquidity's fees (10% of protocol's 40%)
-}
-```
+- **Keeper:** the whole stake, for provable double-reporting (vouching for two versions of one transaction).
+- **Indexer:** the whole stake, after 3 upheld "bad facts" within 56 three-hour periods, at most one per window. A bad fact is a signed report that 2/3 of the keepers on duty vote is invented: no such transaction, the wrong wallet, or the wrong slot.
 
-**Hybrid Stake Model:**
-Indexers require higher stakes reflecting their critical role in data integrity:
-- **Floor (1.0 SOL):** Higher minimum than keepers
-- **Variable (0.10%):** Scales with protocol assets
-- **Cap (5.0 SOL):** Reasonable maximum for sustained operation
+Slashed stake goes to the treasury's pending SOL and is paired into the pools. Nobody is paid for catching it.
 
-**Indexer Revenue Model:**
-```
-Daily Indexer Revenue = (Daily_Volume × 0.003 × 0.40 × 0.10) / Eligible_Indexers
+### Daily Pay
 
-Example: $100,000 daily volume, 3 indexers
-= ($100,000 × 0.30% × 40% × 10%) / 3
-= $12.00 / 3
-= $4.00 per indexer per day
-```
+A payout day is 8 periods of 3 hours. After each day, keepers crank a roll call and then the payouts:
 
-### Dynamic Stake Requirements
+- Each role's day pays **80%** of its pool's free balance (in SOL, USDC and TAO); 20% rolls on as a reserve.
+- To be paid for a day, an operator must be active, meet its uptime threshold over the last 56 periods, be present in at least one of the day's periods, and not be past its stake grace.
+- Pay is shared by **periods present** (1–8 of the day's 8).
+- An indexer counts as present in a period only if it heartbeated *and* more than half of the keepers on duty marked that they reached it.
+- **Keeper fee refund:** out of the keepers' SOL for the day, each keeper is first paid back 5,000 lamports for each counted transaction of protocol work (governable 1,000–50,000), never more than half of the day's SOL. If the day can't cover all refunds, every keeper gets the same fraction. The rest of the SOL, and all USDC and TAO, is shared by periods present.
 
-Stake requirements use a **hybrid model** with floor, variable, and cap:
-
-```python
-def get_minimum_stake(operator_type: str) -> float:
-    """Calculate minimum stake in SOL using hybrid model"""
-    total_assets = treasury.get_total_protocol_assets_usd(sol_price)
-    
-    if operator_type == 'keeper':
-        floor = 0.5      # SOL
-        variable = 0.0005  # 0.05% of assets
-        cap = 2.5        # SOL
-    else:  # indexer
-        floor = 1.0      # SOL
-        variable = 0.001   # 0.10% of assets
-        cap = 5.0        # SOL
-    
-    # Calculate variable component (in SOL)
-    variable_stake = (total_assets * variable) / sol_price
-    
-    # Apply floor and cap
-    return max(floor, min(cap, variable_stake))
-
-# Example: $100,000 protocol assets, SOL @ $200
-# Keeper: max(0.5, min(2.5, ($100,000 × 0.05%) / $200)) 
-#       = max(0.5, min(2.5, 0.25)) = 0.5 SOL (floor applies)
-# Indexer: max(1.0, min(5.0, ($100,000 × 0.10%) / $200))
-#        = max(1.0, min(5.0, 0.5)) = 1.0 SOL (floor applies)
-
-# Example: $10,000,000 protocol assets, SOL @ $200
-# Keeper: max(0.5, min(2.5, ($10M × 0.05%) / $200))
-#       = max(0.5, min(2.5, 25)) = 2.5 SOL (cap applies)
-# Indexer: max(1.0, min(5.0, ($10M × 0.10%) / $200))
-#        = max(1.0, min(5.0, 50)) = 5.0 SOL (cap applies)
-```
-
-**Design Rationale:**
-- **Floors** ensure meaningful stake even when protocol is small
-- **Variable rates** scale stakes as protocol grows
-- **Caps** prevent excessive capital requirements as protocol matures
-
-### Operator Profitability Model
+### Revenue Estimates
 
 ```
-Net_Profit = Fee_Revenue - Operating_Costs - Stake_Opportunity_Cost
+Keepers' daily pool inflow  = Buy volume × fee × protocol LP share × 16%
+Indexers' daily pool inflow = Buy volume × fee × protocol LP share × 4%
 
-Keeper Break-Even (approx):
-- Stake: ~$500 (at $100K protocol assets)
-- Monthly revenue needed: ~$20-50 (to cover RPC costs)
-- Required volume: ~$200,000/month per keeper
-
-Indexer Break-Even (approx):
-- Stake: ~$1,000 (at $100K protocol assets)
-- Monthly revenue needed: ~$100-200 (storage + bandwidth)
-- Required volume: ~$225,000/month per indexer
+Estimate: $100,000 daily volume, half of it buys, fee 0.30%, protocol owns all the liquidity:
+  Buy-side fees      = $50,000 × 0.30% = $150 a day
+  Keepers (16%)      = $24 a day → 5 keepers present all day: about $4.80 each
+  Indexers (4%)      = $6 a day  → 3 indexers present all day: about $2.00 each
 ```
+
+These are inflows. Each day pays 80% of the pool, so the pay settles at about the inflow once running. Part of each payment is in TAO, so its value moves with TAO's price.
+
+### Costs
+
+An operator's costs are its node provider's plan (the chain lookups it needs) and transaction fees; keepers carry most of both. The fee refund covers counted transaction fees, within its cap. It doesn't cover lookups. Real break-even figures will be measured on devnet; none are claimed here.
+
+---
+
+## Governance, Upgrades and Sunset
+
+### Voting
+
+- Any blessed wallet votes.
+- **Vote weight:** 1–4 votes by time since blessing (under 6 months: 1; 6–12 months: 2; 1–2 years: 3; over 2 years: 4), plus 1 if the wallet mined in the last 30 days. Maximum 5.
+- Only wallets blessed before a proposal opened may vote on it. One vote per wallet, final.
+
+### Setting Changes
+
+- **Governable:** swap fee (0.10–0.50%), keeper stake rate (0–0.10%), indexer stake rate (0–0.20%), keeper uptime (85–99%), indexer uptime (90–99%), keepers on duty (3–11), keeper fee refund (1,000–50,000 lamports).
+- **Proposing:** any blessed wallet, one open proposal per wallet and per setting, with a 2 SOL bond.
+- **Voting:** 7 days. Passes with a simple majority of weighted votes and a quorum of 5% of blessed wallets voting.
+- **Timelock:** 2 days, then anyone applies it.
+- **The bond** comes back if quorum is reached and at least 25% of the weighted vote is FOR. Otherwise it goes to pending SOL.
+
+### Code Upgrades
+
+The economic constants (supply, reward and split, blessing gift and cap, maturation and acceleration, odds, timing, the burn floor, the text) are recorded once in a permanent genesis record. Program code can still be upgraded, but only through governance:
+
+- 2/3 of weighted votes FOR, a quorum of 10% of blessed wallets, and at least 100 wallets voting.
+- A 7-day vote, then a 2-day timelock.
+- **Emergency lane:** for the first 12 months after Genesis starts, and only while keepers have paused the protocol or it is winding down. The vote lasts 2 days and the timelock 1 day, with the same 2/3 and 10% bar, and no 100-voter minimum.
+- A **freeze** vote, with the same bar, removes every upgrade key for good.
+
+No team key and no admin key can change anything. The genesis record binds only code that honours it. The real protection is that every change is public, voted on, and delayed long enough for anyone to read it and leave.
+
+### Wind-Down and Sunset
+
+There are two ways in:
+
+- **Voluntary:** a wind-down proposal passes when wallets voting FOR reach 60% of all wallets blessed when the vote opened. Each wallet has one vote, and wallets that don't vote count as no. There's no timelock.
+- **Emergency:** 2/3 of active keepers signal during a pause. A pause that lasts 14 days also lets anyone start it.
+
+What happens then:
+1. **It stops:** new blessings, accelerations, windows, swaps and new liquidity. The open window still settles and pays. LP withdrawals always work.
+2. **After 7 days (the LP withdrawal period):** the protocol's LP is taken out of both pools. All protocol SOL and USDC (reserves, pending SOL, queues, operator pools) move into two claim vaults. All protocol-owned TAO is burned. Operator pay ends.
+3. **Burn-to-claim:** burning X TAO pays X ÷ TAO supply of *each* vault, in SOL and USDC. No price feed is used. Every TAO gets the same share whenever it claims, and claims never expire.
 
 ---
 
 ## Economic Scenarios
 
-### Scenario 1: Genesis Phase (Year 1-2)
+All figures in this section are **estimates**, with assumptions stated. They illustrate the formulas above; they aren't forecasts.
+
+### Scenario 1: Genesis, first year
 
 **Assumptions:**
-- 10,000 blessed wallets by end of year 1
-- $50,000 daily trading volume
-- Average maturation: 70%
+- 10,000 wallets blessed in the year.
+- $50,000 a day of trading, half of it buys.
+- Fee 0.30%; the protocol owns all the liquidity.
+- Average maturation 70%; SOL at $200.
 
-**Projected Metrics:**
 ```
-Total Blessing SOL: 1,000 SOL ($200,000 at $200/SOL)
-TAO Emitted (Year 1): ~50M TAO
-Treasury TAO: ~5M TAO (10% allocation)
-Treasury Unmatured: ~15M TAO (30% of emissions)
-Protocol LP Value: ~$200,000
-Daily Fee Revenue: $150 (0.30% × $50,000)
+Blessing gifts:        1,000 SOL ($200,000), less the deposit float (about 1 SOL at this size)
+                       and up to 1% of the 40% converted to USDC (at most about 4 SOL)
+TAO minted:            about 52M (365 of Genesis's ~701 days)
+To treasury, paired:   10% allocation ≈ 5.2M TAO
+                       + unmatured ≈ 90% × 30% × 52M ≈ 14M TAO
+Buy-side fees:         $25,000 × 0.30% = $75 a day
+  Stays in pool:       $45     Operations: $30
+  Treasury:            $15 ($7.50 to reserves, $7.50 as TAO re-paired)
+  Keepers:             $12 a day in all     Indexers: $3 a day in all
+Sell-side fees:        $75 a day, all staying in the pools
 ```
 
-### Scenario 2: Eternal Journey (Year 3+)
+### Scenario 2: Eternal Journey
 
 **Assumptions:**
-- 100,000 blessed wallets
-- $500,000 daily trading volume
-- Burn progress: 50M burned (50M remaining)
+- 100,000 blessed wallets (fixed by now).
+- $500,000 a day of trading, half of it buys; fee 0.30%.
+- Outside LPs hold 20%, so the protocol owns 80%.
+- TAO at $0.04.
 
-**Projected Metrics:**
 ```
-Circulating Supply: 50M TAO
-Asset Backing: $2M / 50M = $0.04/TAO floor
-Daily Fee Revenue: $1,250
-Annual Fee Revenue: $456,250
-Operator Revenue: $182,500/year (40% of fees)
-LP Revenue: $273,750/year (60% of fees)
+Buy-side fees:            $250,000 × 0.30% = $750 a day
+Protocol-owned part:      $600     → operations (40%): $240 a day ($87,600 a year)
+  Treasury:               $120 a day → reserves $60 a day ($21,900 a year), TAO $60 a day
+  Keepers:                $96 a day  ($35,040 a year, shared)
+  Indexers:               $24 a day  ($8,760 a year, shared)
+Burned at chapter ends:   $30 a day of TAO ≈ 750 TAO a day ≈ 274,000 TAO a year
+Everything else:          stays in the pools for LPs: all $750 of sell-side fees,
+                          60% of the protocol's buy-side part, outside LPs' $150
 ```
 
-### Scenario 3: Burn Floor Reached
+### Scenario 3: Sunset
 
 **Assumptions:**
-- 90M TAO burned
-- 10M TAO circulating (floor)
-- $5M total protocol assets
+- A wind-down passes.
+- The protocol holds $5M in SOL and USDC (reserves plus its LP's SOL/USDC side).
+- 60M TAO is held outside the protocol after all protocol TAO is burned.
 
-**Projected Metrics:**
 ```
-Asset Backing: $5M / 10M = $0.50/TAO floor
-Price Support: Hard floor at $0.50/TAO from backing
-Scarcity Premium: Market price likely above backing
+Each TAO burned claims $5M ÷ 60M ≈ $0.083, paid in SOL and USDC in kind.
 ```
+
+This is what backing means: what each TAO receives at sunset. It is not a price floor before then.
 
 ---
 
-## Key Economic Invariants
+## Fixed by the Genesis Record
 
-These cannot be changed by governance or any other mechanism:
+These are recorded once at launch, with no instruction to change them. Code upgrades are possible only through the governance process above, until a freeze.
 
-| Invariant | Value | Why Immutable |
-|-----------|-------|---------------|
-| Total Supply | 100M TAO | Foundation of scarcity |
-| Blessing Cost | 0.1 SOL | Equal access guarantee |
-| Reward Rate | Flat 18,910.74 TAO/character | Equal treatment across all chapters; scarcity comes from blessing-slot decay, not reward decay |
-| Treasury Cut | 10% | Protocol sustainability |
-| Community Cut | 90% | Fair distribution promise |
-| Hash Winner | 54% | Core incentive structure |
-| Participation | 31.5% | Effort reward |
-| Lottery | 4.5% | Random fairness |
-| Maturation Start | 50% | Anti-speculation baseline |
-| Maturation Timeline | 70 days | Patience rewarded equally |
-| Burn Floor | 10M TAO | Minimum liquidity guarantee |
+| Constant | Value |
+|----------|-------|
+| Total Supply | 100M TAO |
+| Blessing Gift | 0.1 SOL |
+| Max Blessed Wallets | 215,859 |
+| Reward Rate | Flat 12,500,000/661 ≈ 18,910.74 TAO per character |
+| Reward Split | Treasury 10%, hash winners 54%, participation 31.5%, lottery 4.5% |
+| Mining Odds | 1/16 |
+| Maturation | Starts at 50%, 100% at 70 days |
+| Acceleration | 8 × 5%, from 0.01 SOL doubling, 3 days apart |
+| Timing | 3-hour windows, 12-hour meditations, 24-hour countdown |
+| Burn Floor | 10M TAO (chapter burns only) |
+| The Text | 81 chapters, 5,288 characters, its hash recorded |
 
 ---
 
@@ -853,96 +721,106 @@ These cannot be changed by governance or any other mechanism:
 ┌─────────────────────────────────────────────────────────────────┐
 │                     TAO PROTOCOL VALUE FLOWS                     │
 ├─────────────────────────────────────────────────────────────────┤
+│  BLESSING (0.1 SOL), ACCELERATIONS, SLASHED STAKE, LOST BONDS    │
+│       └──→ pending SOL → deposit float top-up → pools 60 / 40    │
 │                                                                  │
-│  BLESSING (0.1 SOL)                                             │
-│       │                                                          │
-│       └──→ 100% AMM LIQUIDITY                                   │
+│  MINING REWARDS (Genesis only)                                   │
+│       ├──→ 10% treasury → paired into the pools                  │
+│       └──→ 90% community (× maturation; rest → treasury → pools) │
+│            ├──→ 54% hash winners                                 │
+│            ├──→ 31.5% participation                              │
+│            └──→ 4.5% lottery                                     │
 │                                                                  │
-│  MINING REWARDS                                                  │
-│       │                                                          │
-│       ├──→ 10% Treasury (→ Protocol LP)                         │
-│       │                                                          │
-│       └──→ 90% Community                                         │
-│            ├──→ 54% Hash Winners (× maturation)                 │
-│            ├──→ 31.5% Participation (× maturation)              │
-│            └──→ 4.5% Lottery (× maturation)                     │
+│  TRADING FEES (0.30%)                                            │
+│       ├──→ paid in TAO (sells): 100% stay in the pools           │
+│       └──→ paid in SOL/USDC (buys), protocol-owned part:         │
+│            ├──→ 60% stays in the pools                           │
+│            └──→ 40% operations, half SOL/USDC, half TAO:         │
+│                 ├──→ 20% treasury (reserves / TAO waiting room)  │
+│                 ├──→ 16% keepers                                 │
+│                 └──→ 4% indexers                                 │
 │                                                                  │
-│  UNMATURED REWARDS → Treasury → Protocol LP                     │
-│                                                                  │
-│  TRADING FEES (0.30%)                                           │
-│       │                                                          │
-│       ├──→ 60% LP Rewards (auto-compound)                       │
-│       │                                                          │
-│       └──→ 40% Protocol                                          │
-│            ├──→ 20% Treasury Reserves                           │
-│            ├──→ 16% Keeper Rewards                              │
-│            └──→ 4% Indexer Rewards                              │
-│                                                                  │
-│  BURNS (Eternal Journey)                                         │
-│       │                                                          │
-│       └──→ Supply ↓ → Scarcity ↑ → Backing/TAO ↑               │
-│                                                                  │
+│  ETERNAL JOURNEY: treasury's fee TAO → 50% burned per chapter,   │
+│                   50% back to the pools (down to the 10M floor)  │
+│  SUNSET: protocol TAO burned; holders burn TAO to claim SOL/USDC │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Appendix: All Numeric Constants
+## Appendix: Numeric Constants (as in the programs)
 
-```python
+```
 # Supply
-TOTAL_SUPPLY = 100_000_000
-BURN_FLOOR = 10_000_000
-MAX_BURN = 90_000_000
+TOTAL_SUPPLY             = 100,000,000 TAO (9 decimals)
+BURN_FLOOR               = 10,000,000 TAO (chapter burns only)
 
 # Mining
-REWARD_PER_CHAR = 18_910.741301  # Flat: 100,000,000 / 5,288 characters (no decay)
-MINING_PROBABILITY = 1/16  # 6.25%
+REWARD_PER_CHARACTER     = 12,500,000 / 661 ≈ 18,910.741301 TAO
+REWARD_SPLIT             = 10% / 54% / 31.5% / 4.5%
+MINING_ODDS              = 1/16
+PARTICIPATION_SCORE      = attempts ^ 0.7
+REPORTING_DEADLINE       = 4,500 slots after close (about 30 minutes)
+OUTCOME_ROLL             = 32 blocks after the deadline
 
 # Timing
-WINDOW_DURATION_HOURS = 3
-MEDITATION_WINDOWS = 4  # 12 hours
-MATURATION_DAYS = 70
+WINDOW                   = 3 hours
+MEDITATION               = 12 hours (4 windows)
+GENESIS_COUNTDOWN        = 24 hours
+MIN_ACTIVE_KEEPERS       = 3
 
 # Maturation
-BASE_MATURATION = 0.50
-DAILY_MATURATION_INCREASE = 0.00714
-MAX_ACCELERATIONS = 8
-ACCELERATION_BONUS = 0.05
-ACCELERATION_COOLDOWN_WINDOWS = 24
-
-# Fees
-AMM_FEE_DEFAULT = 0.0030  # 0.30% (governable 0.10% - 0.50%)
-LP_FEE_SHARE = 0.60
-PROTOCOL_FEE_SHARE = 0.40
-TREASURY_FEE_SHARE = 0.50  # of protocol
-INDEXER_FEE_SHARE = 0.40   # of protocol
-KEEPER_FEE_SHARE = 0.10    # of protocol
-
-# Operators
-KEEPER_STAKE_DEFAULT = 0.0005  # 0.05%
-INDEXER_STAKE_DEFAULT = 0.001  # 0.10%
-KEEPER_UPTIME_DEFAULT = 90.0
-INDEXER_UPTIME_DEFAULT = 95.0
-ROTATION_SIZE_DEFAULT = 7
-GRACE_PERIOD_WINDOWS = 112  # 14 days
-
-# Governance
-WIND_DOWN_THRESHOLD = 0.60
-EMERGENCY_THRESHOLD = 0.67
-LP_GRACE_PERIOD_SECONDS = 604800  # 7 days
+START                    = 50%
+FULL                     = 100% at 70 days (exactly 50% / 70 days)
+ACCELERATIONS            = 8 × 5%, 0.01 SOL doubling (2.55 SOL for all 8), 3 days apart
 
 # Blessing
-BLESSING_COST = 0.1  # SOL
-MAX_BLESSED_SLOTS = 215_859
+BLESSING_GIFT            = 0.1 SOL
+SLOTS_PER_WINDOW         = max(1, 82 − chapter)
+MAX_BLESSED_WALLETS      = 215,859
+
+# AMM and fees
+SWAP_FEE                 = 0.30% (governable 0.10% – 0.50%)
+PROTOCOL_OPS_SHARE       = 40% of protocol-owned liquidity's fees on SOL/USDC-in swaps
+OPS_SPLIT                = treasury 50% / keepers 40% / indexers 10%
+PROTOCOL_PAIRING_SPLIT   = 60% TAO/SOL / 40% TAO/USDC
+PAIRING_PRICE_GUARD      = 5% from the ~30-minute average
+USDC_CONVERSION_MINIMUM  = 99% of Pyth value (price ≤ 60 s old, confidence ≤ 1%)
+EJ_BURN_SHARE            = 50% of the treasury's fee TAO
+
+# Deposit float
+FLOAT_TARGET             = 3 × busiest window's record rent, at least 1 SOL
+FLOAT_TOP_UP_LIMIT       = half of the SOL being paired
+
+# Operators
+KEEPER_STAKE             = 0.5 – 2.5 SOL, rate 0.05% (governable 0 – 0.10%)
+INDEXER_STAKE            = 1.0 – 5.0 SOL, rate 0.10% (governable 0 – 0.20%)
+KEEPER_UPTIME            = 90% (governable 85 – 99%), over 56 three-hour periods
+INDEXER_UPTIME           = 95% (governable 90 – 99%), over 56 three-hour periods
+KEEPERS_ON_DUTY          = 7 (governable 3 – 11)
+DAILY_PAYOUT             = 80% of each operator pool
+KEEPER_FEE_REFUND        = 5,000 lamports per counted transaction (governable 1,000 – 50,000),
+                           at most half of the keepers' daily SOL
+STAKE_GRACE              = 14 days
+UNSTAKE_COOLDOWN         = 7 days
+INDEXER_SLASH            = 3 strikes within 56 periods
+
+# Governance
+PROPOSAL_BOND            = 2 SOL
+SETTINGS                 = 7-day vote, majority, 5% quorum, 2-day timelock
+UPGRADES / FREEZE        = 7-day vote, 2/3 FOR, 10% quorum, ≥ 100 voters, 2-day timelock
+EMERGENCY_LANE           = first 12 months, while paused or winding down; 2-day vote, 1-day timelock
+WIND_DOWN                = 60% of all wallets blessed when the vote opened (one wallet, one vote)
+EMERGENCY_WIND_DOWN      = 2/3 of active keepers, during a pause; or a pause lasting 14 days
+LP_WITHDRAWAL_PERIOD     = 7 days, then burn-to-claim in kind
 
 # Text
-TOTAL_CHARACTERS = 5_288
-TOTAL_CHAPTERS = 81
+TOTAL_CHARACTERS         = 5,288
+TOTAL_CHAPTERS           = 81
 ```
 
 ---
 
 **TAO Protocol — Tokenomics v2.0**  
-**Based on Implementation Source Code**  
+**Last updated 2026-10-09; describes the programs as built**  
 **道**

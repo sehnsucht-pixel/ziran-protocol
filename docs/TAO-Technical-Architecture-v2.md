@@ -1,1117 +1,735 @@
 # TAO Protocol
-## Technical Architecture Whitepaper v2.0
+## Technical Architecture v2
 
-> "The Tao is like a well: used but never used up.  
+> "The Tao is like a well: used but never used up.
 > It is like the eternal void: filled with infinite possibilities."
+
+**Last updated:** 2026-10-09
 
 ---
 
-## Abstract
+## About this document
 
-This document details the technical architecture of TAO Protocol. All specifications are derived directly from the source code to ensure accuracy and consistency between documentation and implementation.
+This document describes TAO Protocol as it is built: the on-chain programs, the accounts they keep, how a mining window runs from opening to payout, how operators are paid, how governance and upgrades work, how the protocol ends if it is ever wound down, and the off-chain software (daemons, the site, the operator kit) that keeps it running.
 
-TAO Protocol is designed as an autonomous system that operates indefinitely without continuous intervention. Programs are deployed at launch, creating a self-governing ecosystem where mathematics enforces fairness and community adjusts only technical parameters within strict constraints.
+Every name and number here is taken from the code. Where something is not decided yet, it says so.
+
+For more detail:
+
+- `ARCHITECTURE.md` - every design decision, dated, with the reasoning, and what each build step delivered. If this document and `ARCHITECTURE.md` disagree, `ARCHITECTURE.md` wins and this document has a bug.
+- `daemons/README.md` - the keeper, indexer, watcher and site in more depth.
+- `deploy/README.md` - installing and running on a machine, the operator download, phone alerts, operators on another machine.
+- `sim/README.md` - the simulator used for long practice runs.
+
+Earlier versions of this document carried Python code from the legacy simulation. That code is not the protocol; a short note on it is at the end (Legacy Reference).
+
+### Status
+
+The programs, daemons, site and operator kit are built and tested on a local practice chain. Nothing is on devnet or mainnet yet. Before mainnet come a devnet run, a real Jupiter route for the USDC conversion (not built), mainnet-copy tests of Jupiter and Pyth, and an outside security audit.
 
 ---
 
 ## Table of Contents
 
-1. [System Overview](#system-overview)
-2. [Mining Mechanics](#mining-mechanics)
-3. [Reward Distribution](#reward-distribution)
-4. [AMM Architecture](#amm-architecture)
-5. [Maturation System](#maturation-system)
-6. [Treasury System](#treasury-system)
-7. [Operator Network](#operator-network)
-8. [Governance System](#governance-system)
-9. [Protocol Phases](#protocol-phases)
-10. [Emergency & Wind-Down](#emergency--wind-down)
-11. [Health Monitoring](#health-monitoring)
-12. [API Reference](#api-reference)
+1. [System Overview](#1-system-overview)
+2. [The Programs](#2-the-programs)
+3. [Mining: What Counts and How Outcomes Are Decided](#3-mining-what-counts-and-how-outcomes-are-decided)
+4. [The Window Lifecycle and Settlement](#4-the-window-lifecycle-and-settlement)
+5. [Rewards and Maturation](#5-rewards-and-maturation)
+6. [Treasury, Pairing and the AMM](#6-treasury-pairing-and-the-amm)
+7. [Operators: Stake, Duty, Pay and Penalties](#7-operators-stake-duty-pay-and-penalties)
+8. [Governance and Upgrades](#8-governance-and-upgrades)
+9. [Protocol Phases and the Eternal Journey](#9-protocol-phases-and-the-eternal-journey)
+10. [Safety: Watcher, Pause and Alerts](#10-safety-watcher-pause-and-alerts)
+11. [Wind-Down and the Terminal State](#11-wind-down-and-the-terminal-state)
+12. [Off-Chain Software](#12-off-chain-software)
+13. [Running an Operator](#13-running-an-operator)
+14. [Practice-Only Parts](#14-practice-only-parts)
+15. [Open Questions](#15-open-questions)
+16. [Key Formulas](#16-key-formulas)
+17. [Legacy Reference](#17-legacy-reference)
 
 ---
 
-## System Overview
+## 1. System Overview
 
-### Core Constants
+TAO Protocol reveals the Tao Te Ching (Wang Bi edition: 81 chapters, 5,288 characters) one character per 3-hour mining window. Mining is passive: any ordinary successful Solana transaction paid for by a blessed wallet is a mining attempt. Nobody calls a "mine" instruction.
 
-```python
-CONFIG = {
-    'total_supply': 100_000_000,          # 100M TAO total
-    'burn_floor': 10_000_000,             # 10M TAO minimum (90% max burn)
-    'blessing_cost': 0.1,                 # SOL per wallet
-    'max_blessed_slots': 215_859,         # Total available across all chapters
-    'window_duration_hours': 3,           # Each window represents 3 hours
-    'base_maturation': 0.5,               # 50% starting maturation
-    'maturation_daily_increase': 0.00714, # 0.714% per day → 100% at day 70
-    'reward_per_char': 18_910.741301,     # Flat reward per character (100M / 5,288), same every chapter
-    'amm_fee_rate': 0.0030,               # 0.30% trading fee (default, governable)
-    'reporting_grace_slots': 4_500,       # Facts reported until ~30 min after a window closes (dev, 2026-09-27)
-    'outcome_roll_slots': 32,             # Anti-grinding: the window's roll hashes the 32 blocks after that deadline
-}
-```
+Three kinds of participant:
 
-### Text Source
+- **Blessed wallets.** A wallet gives a one-time blessing gift of 0.1 SOL and from then on mines just by using Solana.
+- **Indexers.** Staked operators that watch blessed wallets' transactions and report them, signed.
+- **Keepers.** Staked operators that check every report against the chain themselves, vote it in (2/3 of the keepers on duty), run the window clock, and crank settlement, payouts and every other chore.
 
-```python
-TOTAL_CHARACTERS = 5_288    # Wang Bi edition of Tao Te Ching
-TOTAL_CHAPTERS = 81         # Complete Tao Te Ching
-```
+Neither keepers nor indexers decide who wins. They only establish facts ("wallet W sent transaction S, which landed at slot N"). The program computes each outcome itself from block hashes that did not exist when anyone signed.
 
----
+### Core constants (from the code)
 
-## Mining Mechanics
+| Constant | Value | Where |
+|---|---|---|
+| Total supply | 100,000,000 TAO, 9 decimals | `tao-mining` `constants.rs` |
+| Characters / chapters | 5,288 / 81 | `constants.rs` |
+| Reward per character | 12,500,000 / 661 = 18,910.741301059 TAO, flat | `REWARD_NUMERATOR` / `REWARD_DENOMINATOR` |
+| Blessing gift | 0.1 SOL (100,000,000 lamports), once per wallet | `BLESSING_COST_LAMPORTS` |
+| Blessed wallets, lifetime cap | 215,859 | `MAX_BLESSED_WALLETS` |
+| Mining odds | 1 in 16 per counted transaction | `MINING_ODDS_DENOMINATOR` |
+| Window | 3 hours | `WINDOW_DURATION_SECS` |
+| Meditation between chapters | 12 hours | `MEDITATION_DURATION_SECS` |
+| Genesis countdown | 8 windows (24 hours) | `GENESIS_COUNTDOWN_SECS` |
+| Reporting deadline | 4,500 slots (about 30 minutes) after a window closes | `FACT_REPORTING_GRACE_SLOTS` |
+| Outcome roll | 32 produced block hashes after the deadline | `OUTCOME_ROLL_SLOTS` |
+| Burn floor | 10,000,000 TAO | `BURN_FLOOR_UNITS` |
+| AMM swap fee | 0.30% default, governable 0.10%-0.50% | `tao-amm` `math.rs` |
 
-### Randomness Source: Delayed Blockhash Binding (Anti-Grinding)
-
-An earlier version of this design determined mining outcomes from `SHA256(transaction_signature)` alone. That value is fully known to a wallet the instant it signs a transaction — before ever broadcasting it — which lets a sophisticated actor generate many candidate transactions offline, check which one would win, and broadcast only the winner for the cost of one fee. That defeats the "1/16 regardless of hardware, wealth, or sophistication" guarantee the whole mining model depends on.
-
-**Fix:** bind the outcome to block hashes that do not exist yet at signing time, combined with the transaction's own signature so each attempt still resolves independently of every other. Since 2026-09-27 (decisions KKKKK–MMMMM) this is done **once per window**:
-
-```
-window_roll  = SHA256(hashes of the first 32 blocks after the window's reporting deadline)
-outcome_hash = SHA256(tx_signature_bytes ‖ window_roll)
-```
-
-- `tx_signature_bytes` — the wallet's 64-byte ed25519 signature, fixed the moment they sign. This keeps every transaction's outcome unique, even though every attempt in the window shares one roll.
-- `window_roll` — computed on-chain from Solana's `SlotHashes` sysvar once 32 blocks exist after the window's reporting deadline, and stored on the window. None of those blocks exist when any wallet signs or any keeper votes, so there is nothing to pre-compute against.
-
-Both values are concatenated as raw bytes before hashing — not their base58 text representations, which would just add an unnecessary encoding step.
-
-### Reporting Deadline and the Window Roll
-
-```python
-CONFIG['reporting_grace_slots'] = 4_500  # ~30 minutes after the window closes
-CONFIG['outcome_roll_slots'] = 32        # blocks hashed into the window's roll
-```
-
-Keepers may report a window's transactions (only ones that landed while it was open) until the reporting deadline. After it, no vote of any kind is accepted, so every fact is locked in before any block of the roll exists: a colluding committee can't add or complete facts once it could know which would win. The roll's position is fixed by the program when the window closes, so nobody chooses its moment. Keepers can therefore scan blessed wallets on any schedule during the window. Outcomes are known after the deadline rather than about a minute after each transaction. *(Replaces a per-transaction design in which each outcome used the block 150 slots after the transaction and each fact had to be first reported before that block.)*
-
-### Hash Matching Algorithm
-
-```python
-def get_expected_hex(self) -> str:
-    """Get expected hex value for current character"""
-    char = self.get_current_character()
-    if char not in CHAR_TO_HEX:
-        # Fallback: SHA256 hash of character
-        hash_val = hashlib.sha256(char.encode()).hexdigest()
-        return hash_val[-1]
-    return CHAR_TO_HEX[char]
-```
-
-**Character-to-Hex Mapping:**
-Each Chinese character maps to a hex value (0-f). The mapping is deterministic and derived from the character's position and frequency in the text. This side of the comparison is unaffected by the anti-grinding fix — only the *guess* side (below) changed.
-
-### Mining Phase Process
-
-Attempts are recorded in two stages: **record** at confirmation time (nothing about the outcome is knowable yet), and **resolve** once the window's roll exists. *(The sketch below still shows the older per-transaction delay; since 2026-09-27 every attempt in a window resolves against the one window roll described above.)*
-
-```python
-def record_mining_attempt(wallet, tx_signature: bytes, landing_slot: int):
-    """Called the instant a blessed wallet's transaction confirms on-chain."""
-    state.pending_attempts[state.window_number].append({
-        'wallet': wallet,
-        'tx_signature': tx_signature,                              # 64 raw bytes
-        'resolve_slot': landing_slot + CONFIG['resolution_delay_slots'],
-    })
-
-def resolve_mining_attempt(attempt) -> str:
-    """Called once attempt['resolve_slot'] has passed."""
-    future_blockhash = get_slot_hash(attempt['resolve_slot'])       # from SlotHashes sysvar, 32 raw bytes
-    digest = hashlib.sha256(attempt['tx_signature'] + future_blockhash).hexdigest()
-    return digest[-1]  # single hex nibble, 0-f — same 1/16 odds as before
-
-def mining_phase():
-    """Execute one mining window (runs once all of the window's attempts have reached resolve_slot)"""
-    expected_hex = state.get_expected_hex()
-
-    hash_winners = []
-    participation_data = []
-    all_participants = []
-    total_transactions = 0
-    successful_transactions = 0
-
-    for wallet, attempts in state.pending_attempts[state.window_number].grouped_by_wallet():
-        if not attempts:
-            continue
-
-        all_participants.append(wallet)
-
-        for attempt in attempts:
-            total_transactions += 1
-            result_hex = resolve_mining_attempt(attempt)
-
-            if result_hex == expected_hex:
-                successful_transactions += 1
-                maturation = wallet.get_maturation(state.window_number)
-                hash_winners.append((wallet, maturation, attempt, len(attempts)))
-                break  # One win per wallet per window
-            else:
-                score = calculate_participation_score(len(attempts))
-                participation_data.append((wallet, len(attempts), score))
-
-    return hash_winners, participation_data, all_participants, total_transactions, successful_transactions
-```
+These economic constants are also written once, at launch, into a permanent **genesis record** (section 8), with a SHA-256 of the full text and of the per-character hex table.
 
 ---
 
-## Reward Distribution
+## 2. The Programs
 
-### Distribution Formula
+The protocol is seven Anchor programs (Rust). Six make up the protocol. The seventh, `tao-practice-exchange`, exists only on practice chains and devnet (section 14).
 
-```python
-def distribute_rewards(hash_winners, participation_data, all_participants):
-    """Distribute TAO rewards to winners"""
-    total_reward = state.get_chapter_reward()
-    
-    # 10% to treasury (becomes AMM liquidity)
-    treasury_cut = total_reward * 0.10
-    state.treasury.tao_balance += treasury_cut
-    state.total_tao_minted += treasury_cut
-    
-    # 90% to community
-    community_reward = total_reward * 0.90
-    
-    # Split community rewards (60/35/5)
-    hash_pool = community_reward * 0.60       # 54% of total
-    participation_pool = community_reward * 0.35  # 31.5% of total
-    lottery_pool = community_reward * 0.05    # 4.5% of total
-```
+No program has an admin key. Every instruction is signed by the participant it concerns, or by another program's PDA (a program-derived address only that program can sign for), or is open to anyone ("permissionless"), with the program checking that the moment is right.
 
-### Hash Winner Distribution
+### 2.1 `tao-mining` - windows, facts, outcomes, rewards, the mint
 
-```python
-if hash_winners:
-    for wallet, maturation, _, _ in hash_winners:
-        base_reward = hash_pool / len(hash_winners)  # Equal split
-        matured_reward = base_reward * maturation
-        unmatured = base_reward - matured_reward
-        
-        wallet.tao_earned += matured_reward
-        state.circulating_tao += matured_reward
-        state.total_tao_minted += matured_reward
-        
-        # Unmatured portion goes to treasury
-        state.treasury.tao_balance += unmatured
-        state.total_tao_minted += unmatured
-else:
-    # No hash winners → hash pool redistributed to participation
-    participation_pool += hash_pool
-```
+The heart of the protocol. It owns the TAO mint.
 
-### Participation Pool Distribution
+| Purpose | Instructions |
+|---|---|
+| Setup | `initialize` (creates the TAO mint and the treasury's TAO waiting room), `record_genesis` (once; the permanent genesis record) |
+| Wallets | `bless_wallet`, `accelerate` |
+| The clock | `start_genesis`, `open_window`, `draw_rotation`, `close_window` |
+| Facts and outcomes | `submit_facts` (batched votes), `capture_outcome_roll`, `resolve_outcomes` (batched), `close_facts` (batched) |
+| Settlement | `finalize_window`, `draw_lottery`, `distribute_reward` |
+| Keeper work counting | `open_keeper_work`, `close_keeper_work` |
+| Indexer accountability | `mark_indexers`, `accuse_indexer`, `vote_accusation`, `close_accusation` |
+| Safety | `signal_pause`, `signal_resume`, `slash_double_report` |
+| Wind-down | `wind_down_by_governance`, `signal_wind_down`, `wind_down_expired_pause`, `retire_mint_authority` |
+| Governed setting | `set_rotation_size` |
+| Test builds only | `test_fast_forward` (always refused in a production build) |
 
-```python
-if participation_data:
-    total_score = sum(score for _, _, score in participation_data)
-    for wallet, attempts, score in participation_data:
-        maturation = wallet.get_maturation(state.window_number)
-        
-        # Weighted by participation score
-        base_reward = (score / total_score) * participation_pool
-        matured_reward = base_reward * maturation
-        unmatured = base_reward - matured_reward
-        
-        wallet.tao_earned += matured_reward
-        wallet.participation_rewards += matured_reward
-        state.treasury.tao_balance += unmatured
-```
+Key accounts (PDA seeds):
 
-### Lottery Distribution
+| Account | Seeds | Holds |
+|---|---|---|
+| `ProtocolConfig` | `[b"config"]` | phase, counters, pause and wind-down state, rotation size |
+| TAO mint | `[b"tao_mint"]` | classic SPL Token, no freeze authority; mint authority `[b"mint_authority"]` |
+| `BlessingRecord` | `[b"blessing", wallet]` | blessing slot and time, accelerations, last mined |
+| `MiningWindow` | `[b"window", index]` | timing, rotation, tallies, the outcome roll |
+| `MiningFact` | `[b"fact", index, sha256(signature)]` | one reported transaction, its votes and outcome |
+| `Participation` | `[b"participation", index, wallet]` | a wallet's attempts, win flag and maturation in one window |
+| `KeeperWork` | `[b"work", keeper]` | a keeper's counted transactions, this payout day and the last |
+| Accusation | `[b"accusation", indexer, sha256(report)]` | an open accusation against an indexer |
+| Pause / wind-down signals | `[b"pause_signal", keeper]`, `[b"wind_down_signal", ...]` | one signal per keeper per round |
+| Genesis record | `[b"genesis"]` | the fixed economics; written once, never changed |
 
-```python
-if all_participants:
-    winner = random.choice(all_participants)  # Pure random
-    maturation = winner.get_maturation(state.window_number)
-    
-    matured_reward = lottery_pool * maturation
-    unmatured = lottery_pool - matured_reward
-    
-    winner.tao_earned += matured_reward
-    winner.lottery_wins += 1
-    winner.lottery_rewards += matured_reward
-    state.treasury.tao_balance += unmatured
-```
+`tao-mining` signs into other programs through three PDAs: `[b"treasury_notifier"]` (notices to the treasury, deposit-float reimbursements), `[b"slasher"]` (slashing a keeper, striking an indexer) and `[b"amm_pauser"]` (passing the pause on to the AMM).
 
-### Character Reward Calculation
+### 2.2 `tao-keeper` and `tao-indexer` - operator registries
 
-```python
-def get_chapter_reward(self) -> float:
-    """Calculate TAO reward for the current character (0 in eternal journey)"""
-    if self.protocol_phase == "eternal_journey":
-        return 0  # No new emissions after genesis
-    
-    return CONFIG['reward_per_char']  # Flat — identical for every character, every chapter
+Each holds a registry (active count, total staked, required stake) and one operator record per operator at `[b"operator", signing_key]`. The record holds the stake itself and is owned by the program, so no person can move it.
 
-# Every character pays the same amount:
-# 100,000,000 TAO / 5,288 characters = 18,910.74 TAO per character
-# (Chapter position no longer affects reward size. Scarcity comes solely from the
-#  shrinking blessing-slot cap — see Blessing Economics in the Tokenomics doc.)
-```
+| Purpose | `tao-keeper` | `tao-indexer` |
+|---|---|---|
+| Setup | `initialize_registry` | `initialize_registry` |
+| Joining and leaving | `register`, `add_stake`, `begin_unstake`, `withdraw`, `set_withdraw_authority` | the same |
+| Presence | `heartbeat` | `heartbeat` |
+| Stake requirement | `set_required_stake` (treasury only), `check_stake` (anyone) | the same |
+| Address | - | `set_endpoint` (its own web address, up to 128 characters) |
+| Accountability | `slash` (`tao-mining` only) | `mark_reached`, `strike` (`tao-mining` only) |
 
----
+`tao-keeper` also keeps the `KeeperList` (`[b"keeper_list"]`): the active keepers, up to 1,000, from which each window's rotation is drawn.
 
-## AMM Architecture
+Every operator registers with two keys. The **signing key** is held by its daemon and does the daily work. The **cold key** (the "withdraw authority", the owner's wallet) is the only key that can start an unstake, withdraw the stake, receive pay or name a new cold key. A stolen signing key cannot take any money.
 
-### Unified Liquidity Model
+### 2.3 `tao-treasury` - reserves, pairing, operator pay, the sunset
 
-TAO uses two AMM pools with unified price discovery:
+Holds everything the protocol owns that isn't in a pool. Its authority PDA `[b"authority"]` owns all of its token accounts; no instruction lets a person move them.
 
-```python
-class UnifiedLiquidityAMM:
-    """
-    Unified liquidity AMM combining TAO/SOL and TAO/USDC pools.
-    Trades route through both pools proportionally.
-    Price determined by total reserves across both pools.
-    """
-    
-    def __init__(self, sol_price: float = 200.0, fee_rate: float = 0.0030):
-        # TAO/SOL Pool reserves
-        self.tao_sol_reserve = 0.0
-        self.sol_reserve = 0.0
-        
-        # TAO/USDC Pool reserves  
-        self.tao_usdc_reserve = 0.0
-        self.usdc_reserve = 0.0
-        
-        self.sol_price = sol_price  # USD per SOL (external reference)
-```
+| Purpose | Instructions |
+|---|---|
+| Setup | `initialize`, `initialize_operator_pools`, `initialize_pairing_accounts`, `initialize_deposit_float`, `initialize_burn_vault` |
+| Notices from `tao-mining` | `record_settlement`, `record_eternal_journey`, `record_chapter_end`, `record_wind_down` |
+| Pairing | `pair_liquidity`, `begin_usdc_conversion` + `finish_usdc_conversion`, `pair_usdc_liquidity`, `observe_price` |
+| Deposit float | `reimburse_deposit`, `record_float_shortfall` (both `tao-mining` only) |
+| Operator pay | `open_payout_day`, `roll_call`, `pay_operator`, `close_payout_day` |
+| Stake and settings | `refresh_stake_requirements`, `set_governed_param` (governance only) |
+| Eternal Journey | `route_eternal_tao`, `burn_chapter` |
+| Sunset | `withdraw_protocol_lp`, `sweep`, `open_claims`, `burn_to_claim` |
 
-### Pool Bootstrapping
+Key accounts:
 
-> **As decided (ARCHITECTURE.md §1.11, dev 2026-09-23):** the "20% of treasury TAO" below is superseded. At each window's settlement, **all** the TAO waiting in the treasury is paired with whatever blessing and acceleration SOL came in (40% of it converted to USDC). The protocol's first deposit sets each pool's starting price.
+| Account | Seeds | What it is |
+|---|---|---|
+| `Treasury` | `[b"treasury"]` | the record of all the below, and the governed operator settings |
+| Pending SOL | `[b"pending_sol"]` | blessing and acceleration gifts, slashed stake, forfeited bonds, waiting to be paired |
+| TAO waiting room | `[b"treasury_tao"]` | TAO minted to the protocol, waiting to be paired |
+| SOL reserve / USDC reserve | `[b"sol_reserve"]` / `[b"usdc_reserve"]` | the backing; SOL is held as wrapped SOL |
+| Pairing and USDC queue | `[b"pairing_sol"]`, `[b"usdc_queue_sol"]`, `[b"usdc_queue_tao"]`, `[b"usdc_queue_usdc"]` | the 40% on its way to the TAO/USDC pool |
+| Keeper pool / indexer pool | `[b"keeper_pool", ...]` / `[b"indexer_pool", ...]` | operator pay, one account each for SOL, USDC and TAO |
+| Deposit float and its book | `[b"deposit_float"]`, `[b"float_book"]` | fronts the rent of keepers' records (section 6.5) |
+| Price log | `[b"price_log", ...]` | recent pool prices for the pairing guard |
+| Burn vault | `[b"burn_vault"]` | TAO waiting for a chapter burn (Eternal Journey) |
 
-```python
-def bootstrap_amm_pools():
-    """Initialize AMM pools with accumulated SOL and treasury TAO"""
-    
-    # 100% of blessing SOL goes to AMM
-    sol_for_pools = state.treasury.sol_for_amm
-    
-    # 20% of treasury TAO used for liquidity
-    tao_for_pools = state.treasury.tao_balance * 0.20
-    
-    # Split 60/40 between SOL and USDC pools
-    sol_pool_share = 0.60
-    usdc_pool_share = 0.40
-    
-    sol_amount = sol_for_pools * sol_pool_share
-    usdc_amount = sol_for_pools * usdc_pool_share * state.sol_price
-    
-    tao_for_sol_pool = tao_for_pools * sol_pool_share
-    tao_for_usdc_pool = tao_for_pools * usdc_pool_share
-    
-    # Track protocol LP position (for asset backing)
-    state.treasury.protocol_lp_sol = sol_amount
-    state.treasury.protocol_lp_usdc = usdc_amount
-    state.treasury.protocol_lp_tao_sol = tao_for_sol_pool
-    state.treasury.protocol_lp_tao_usdc = tao_for_usdc_pool
-```
+### 2.4 `tao-amm` - the two pools
 
-### Fee Distribution
+Two independent constant-product pools, TAO/SOL and TAO/USDC, at `[b"pool", quote_mint]`. A trader picks the pool; arbitrage keeps the two prices in line. The protocol never rewrites reserves.
 
-```python
-# Fee split on every trade
-fee_rate = 0.0030  # 0.30% default (governable via amm_swap_fee parameter)
+| Purpose | Instructions |
+|---|---|
+| Setup | `initialize`, `create_pool` |
+| Trading and liquidity | `swap`, `add_liquidity`, `remove_liquidity` |
+| Protocol liquidity | `add_protocol_liquidity`, `withdraw_protocol_liquidity` (treasury authority only) |
+| Fees | `collect_protocol_fees` (anyone) |
+| Settings and pause | `set_fee` (governance only), `set_paused` (`tao-mining`'s pauser only) |
+| Read-only | `quote_backing` |
 
-# FAIR FEE MODEL: External LPs get 100% of their proportional fees
-# Protocol operations funded ONLY from protocol's own LP share
+Each pool owns its TAO and quote vaults (`[b"tao_vault"]`, `[b"quote_vault"]`), its LP mint (`[b"lp_mint"]`, 9 decimals) and the protocol's LP account (`[b"protocol_lp"]`). The protocol's first deposit opens a pool and sets its starting price; 1,000 LP units are locked forever at that first deposit. Every swap and withdrawal takes a minimum-out; there is no cap on trade size. Each pool keeps a running price-times-seconds total, so a time-weighted price can be read over any stretch of time.
 
-# Step 1: Determine protocol's LP ownership percentage
-protocol_ownership = treasury.get_protocol_lp_ownership_percentage(amm)
-avg_ownership = protocol_ownership['average']
+### 2.5 `tao-governance` - proposals, votes, upgrades
 
-# Step 2: Split fees based on ownership
-protocol_fee_share = total_fee * avg_ownership
-external_fee_share = total_fee * (1 - avg_ownership)
+| Purpose | Instructions |
+|---|---|
+| Setup | `initialize` |
+| Proposals | `create_proposal`, `cast_vote`, `finalize_proposal`, `execute_proposal`, `close_vote` |
 
-# Step 3: External LPs keep 100% of their share (auto-compounds in pool)
-# Step 4: Protocol's share split 60/40:
-#   - 60% stays as LP (auto-compounds)
-#   - 40% to operations:
-#     - 50% of protocol ops (20% of protocol share) → Treasury reserves
-#     - 40% of protocol ops (16% of protocol share) → Keeper pool
-#     - 10% of protocol ops (4% of protocol share) → Indexer pool
+Accounts: config `[b"governance"]`, proposal `[b"proposal", ...]`, a proposer marker `[b"proposer", ...]` (one open proposal per wallet), a vote receipt `[b"vote", ...]` per wallet per proposal. Governance signs as `[b"governance_authority"]`. That is the only key each program's setters accept, and, after the launch handover, the upgrade authority of all six programs.
 
-def swap_sol_for_tao(self, sol_amount: float) -> tuple:
-    # Apply fee
-    sol_after_fee = sol_amount * (1 - self.fee_rate)
-    fee_sol = sol_amount * self.fee_rate
-    
-    # Fair fee model
-    protocol_ownership = state.treasury.get_protocol_lp_ownership_percentage(self)
-    avg_ownership = protocol_ownership['average']
-    
-    # External LPs get 100% of their proportional share
-    external_fee = fee_sol * (1 - avg_ownership)
-    protocol_fee = fee_sol * avg_ownership
-    
-    # Protocol's share: 60% to LP, 40% to operations
-    protocol_to_lp = protocol_fee * 0.60
-    protocol_to_ops = protocol_fee * 0.40
-    
-    # Pool gets: external 100% + protocol's 60%
-    lp_fee_sol = external_fee + protocol_to_lp
-    
-    # Constant product swap
-    k = self.tao_sol_reserve * self.sol_reserve
-    new_sol = self.sol_reserve + sol_after_fee
-    new_tao = k / new_sol
-    tao_out = self.tao_sol_reserve - new_tao
-    
-    # Update reserves - LP fee stays in pool
-    self.sol_reserve = new_sol + lp_fee_sol
-    self.tao_sol_reserve = new_tao
-    
-    # Track protocol fees for distribution
-    self.pending_protocol_fees_sol += protocol_to_ops
-```
+### 2.6 `tao-practice-exchange` - practice chains and devnet only
 
-### Price Calculation
-
-```python
-def get_price(self) -> float:
-    """Current TAO price in SOL (from combined reserves)"""
-    total_tao = self.tao_sol_reserve + self.tao_usdc_reserve
-    if total_tao == 0:
-        return 0.0
-    
-    # Total base value in SOL-equivalent
-    usdc_in_sol = self.usdc_reserve / self.sol_price
-    total_base = self.sol_reserve + usdc_in_sol
-    
-    return total_base / total_tao
-
-def get_price_usd(self) -> float:
-    """Current TAO price in USD"""
-    return self.get_price() * self.sol_price
-```
-
-### Cross-Pool Arbitrage
-
-> **As built (ARCHITECTURE.md §1.13, decision Y):** the pools are independent. The protocol does not rewrite reserves to an average price, as the sketch below does, because that would move value between LPs. Ordinary arbitrage trades keep the two pools' prices aligned.
-
-```python
-def sync_pool_prices(self):
-    """Sync pool prices through simulated cross-pool arbitrage"""
-    
-    # Get TAO price in USD from each pool
-    sol_pool_price_usd = (self.sol_reserve / self.tao_sol_reserve) * self.sol_price
-    usdc_pool_price_usd = self.usdc_reserve / self.tao_usdc_reserve
-    
-    # If prices differ by more than 0.5%, rebalance
-    avg_price = (sol_pool_price_usd + usdc_pool_price_usd) / 2
-    
-    # Rebalance pools to average price (constant product maintained)
-    if sol_deviation > 0.005:
-        target_tao_price_sol = avg_price / self.sol_price
-        k_sol = self.tao_sol_reserve * self.sol_reserve
-        self.tao_sol_reserve = math.sqrt(k_sol / target_tao_price_sol)
-        self.sol_reserve = math.sqrt(k_sol * target_tao_price_sol)
-```
+Three instructions: `initialize`, `swap`, `buy`. It is the only mint of a stand-in USDC and sells it for SOL at Pyth's price less 0.30%. It is never used on mainnet and is not part of governance's upgrade set. See section 14.
 
 ---
 
-## Maturation System
+## 3. Mining: What Counts and How Outcomes Are Decided
 
-### Wallet Maturation State
+### 3.1 What counts as a mining attempt
 
-```python
-@dataclass
-class Wallet:
-    address: str
-    blessed_at: float           # Timestamp
-    blessed_window: int         # Which window they joined
-    
-    # Maturation tracking
-    acceleration_bonus: float = 0.0    # 0.0 to 0.4 (40% max)
-    accelerations_used: int = 0        # Count (0-8)
-    last_acceleration_window: int = -1
-    total_acceleration_cost: float = 0.0
+A transaction counts for a window if all of these hold:
+
+- it succeeded;
+- the blessed wallet paid its fee (a transaction the wallet only co-signed does not count; one transaction counts for at most one wallet);
+- it landed strictly after the slot the window opened in and strictly before the slot it closed in;
+- the wallet was blessed in an earlier slot than the transaction.
+
+The indexer filters by these rules, every keeper checks them again on the chain before voting, and the program checks the blessing and the window slots itself.
+
+### 3.2 Reporting and consensus
+
+Indexers watch each blessed wallet's own transactions (nothing else on the chain) and serve candidate facts, signed, to keepers over HTTP. Each keeper fetches every active indexer's reports, verifies each claim against the chain through its own node, and votes only for claims that pass.
+
+A fact is confirmed when 2/3 of the keepers on duty for it have voted. Votes travel in batches: one transaction carries up to 4 first reports or 7 agreeing votes. The first keeper to report a transaction sends its details; later keepers vote "this record is right as written", after checking the record matches what they saw.
+
+Votes are accepted until the **reporting deadline**: 4,500 slots (about 30 minutes) after the window closes. After it, no vote of any kind is accepted, so every fact is fixed before any block of the outcome roll exists.
+
+### 3.3 The outcome roll (anti-grinding)
+
+If the outcome depended only on the transaction's signature, a wallet could sign many candidate transactions offline, check which would win, and send only that one. So the outcome also depends on block hashes that do not exist at signing time:
+
+```
+roll         = SHA256(hashes of the first 32 produced slots after the reporting deadline)
+outcome_hash = SHA256(tx_signature_bytes ‖ roll)
+your_guess   = last hex nibble of outcome_hash        # 0-f
+win          = your_guess == expected_hex(character)  # exactly 1 in 16
 ```
 
-### Maturation Calculation
+- The roll's position is fixed by `close_window` (`roll_target_slot` = close slot + 4,500 + 1), so nobody chooses the moment.
+- `capture_outcome_roll` (anyone) hashes the 32 slots in order, skipping slots nobody produced, and stores the roll on the window. If nobody captures it before Solana's `SlotHashes` history forgets those slots (512 blocks, about 3.4 minutes), it re-arms at the next slot.
+- `resolve_outcomes` (anyone) then computes each confirmed fact's outcome. The signature and roll are hashed as raw bytes.
 
-```python
-def get_maturation(self, current_window: int) -> float:
-    """Calculate current maturation percentage (0.5 to 1.0)"""
-    
-    # Calculate simulated days since blessing
-    windows_since_blessed = current_window - self.blessed_window
-    hours_elapsed = windows_since_blessed * CONFIG['window_duration_hours']
-    days_since_blessed = hours_elapsed / 24
-    
-    # Natural maturation: 50% + 0.714%/day
-    natural_maturation = CONFIG['base_maturation'] + \
-                         (days_since_blessed * CONFIG['maturation_daily_increase'])
-    
-    # Add acceleration bonuses
-    acceleration_bonus = getattr(self, 'acceleration_bonus', 0.0)
-    
-    total_maturation = natural_maturation + acceleration_bonus
-    return min(1.0, total_maturation)  # Cap at 100%
-```
+**What this does and does not protect against.** Nobody can know the roll when signing, so offline grinding does not work. Mixing 32 slots (about 8 block producers) means no single earlier producer decides it. The producer of the last slots still sees the earlier hashes and could try to steer the roll by choosing what to include or skipping its slots. It cannot choose to be that producer: the position is fixed and Solana publishes its schedule about two days ahead. No on-chain design without an outside randomness service removes this completely.
 
-### Acceleration System
+**The expected hex.** Each of the 5,288 character positions has an expected nibble, from `data/chapters.json`'s `hex_mappings`, held in the program as a generated table (`character_hex_table.rs`) that a test keeps equal to `chapters.json`.
 
-```python
-def get_next_acceleration_cost(self) -> float:
-    """Get SOL cost for next acceleration (doubles each time)"""
-    if self.accelerations_used >= 8:
-        return 0  # No more accelerations available
-    
-    # Cost schedule: 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28 SOL
-    return 0.01 * (2 ** self.accelerations_used)
-
-def can_accelerate(self, current_window: int) -> tuple:
-    """Check if wallet can accelerate maturation"""
-    if self.accelerations_used >= 8:
-        return (False, "Maximum 8 accelerations reached")
-    
-    # 3-day cooldown (3 days = 24 windows at 3 hours/window)
-    cooldown_windows = 24
-    if self.last_acceleration_window >= 0:
-        windows_since_last = current_window - self.last_acceleration_window
-        if windows_since_last < cooldown_windows:
-            remaining = cooldown_windows - windows_since_last
-            return (False, f"Cooldown: {remaining} windows remaining")
-    
-    if self.get_maturation(current_window) >= 1.0:
-        return (False, "Already at 100% maturation")
-    
-    return (True, "Ready to accelerate")
-
-def accelerate(self, current_window: int) -> tuple:
-    """Perform acceleration"""
-    cost = self.get_next_acceleration_cost()
-    
-    self.acceleration_bonus += 0.05  # +5% maturation
-    self.accelerations_used += 1
-    self.last_acceleration_window = current_window
-    self.total_acceleration_cost += cost
-    
-    return (True, cost, self.get_maturation(current_window))
-```
+**Cost of this design.** People learn whether they won after the window's reporting deadline, not right after their transaction.
 
 ---
 
-## Treasury System
+## 4. The Window Lifecycle and Settlement
 
-### Treasury State
+Window *i* mines character *i*. All timings use Solana's on-chain clock.
 
-```python
-class TreasuryState:
-    def __init__(self):
-        # Reserve vaults
-        self.reserve_vault_sol = 0.0
-        self.reserve_vault_usdc = 0.0
-        
-        # TAO holdings
-        self.tao_balance = 0.0
-        self.total_tao_from_allocation = 0.0      # From 10% reward cut
-        self.total_tao_from_maturation = 0.0      # From unmatured rewards
-        
-        # AMM funding
-        self.sol_for_amm = 0.0
-        self.total_sol_from_blessings = 0.0
-        
-        # Protocol LP position tracking
-        self.protocol_lp_sol = 0.0
-        self.protocol_lp_usdc = 0.0
-        self.protocol_lp_tao_sol = 0.0
-        self.protocol_lp_tao_usdc = 0.0
-        
-        # Operator pools
-        self.keeper_pool_sol = 0.0
-        self.keeper_pool_usdc = 0.0
-        self.indexer_pool_sol = 0.0
-        self.indexer_pool_usdc = 0.0
-        
-        # 20% runway reserves
-        self.keeper_reserve_sol = 0.0
-        self.indexer_reserve_sol = 0.0
-```
+### 4.1 Opening and closing
 
-### Asset Backing Calculation
+1. **`start_genesis`** - sent by a keeper, once. The program requires at least 3 active keepers and at least 1 active indexer. Keeper software also waits until an indexer has answered it with signed reports in the last 30 seconds, so Genesis never starts with nobody able to read the chain. The 24-hour countdown then runs.
+2. **`open_window`** - needs at least 3 active keepers. Sent by the previous window's keepers on duty (any active keeper for window 0). It copies the previous window's keepers on duty into the new window, so somebody is always on duty, and sets the rotation draw 32 slots ahead.
+3. **`draw_rotation`** (anyone) - picks up to 7 distinct keepers (the rotation size, governable 3-11) from the keeper list using a slot hash that did not exist when the window opened. With fewer active keepers, all serve. Each fact is judged by the group on duty when its first vote arrived.
+4. Blessings are open during the window, up to `82 − chapter` new wallets per window. Slots not used are gone.
+5. **`close_window`** - by the keepers on duty, after 3 hours. It reveals the character, fixes the roll position, and if this was a chapter's last character, starts the 12-hour meditation (no mining, no blessing) before the next window may open.
 
-```python
-def get_total_protocol_assets_usd(self, sol_price: float) -> float:
-    """Calculate total protocol-controlled assets in USD"""
-    reserve_vault_usd = (self.reserve_vault_sol * sol_price) + self.reserve_vault_usdc
-    protocol_lp_usd = self.get_protocol_lp_value_usd(sol_price)
-    return reserve_vault_usd + protocol_lp_usd
+If the keepers on duty fail to open or close a window, any active keeper may do it once it is **30 minutes overdue**. Below 3 active keepers no new window opens; windows already open still close, settle and pay. A keeper can always leave, even if that stops mining until another joins.
 
-def calculate_backing_per_tao(self, circulating_supply: float, sol_price: float) -> float:
-    """Calculate asset backing per TAO token"""
-    if circulating_supply <= 0:
-        return 0.0
-    total_assets = self.get_total_protocol_assets_usd(sol_price)
-    return total_assets / circulating_supply
-```
+### 4.2 Settlement, in order
+
+Settlement runs after close and never blocks the next window.
+
+1. Votes accepted until the reporting deadline (about 30 minutes).
+2. `capture_outcome_roll` once 32 blocks after the deadline exist.
+3. `resolve_outcomes` for every confirmed fact.
+4. `finalize_window` (a keeper) - only after the deadline and only when every confirmed fact is resolved. It locks the reward pools and mints the treasury's 10%.
+5. `draw_lottery` (anyone) from the first produced slot at least 32 slots later (re-arms if that hash ages out).
+6. `distribute_reward` (anyone; keepers crank it) per wallet: the matured share to the wallet, the unmatured share to the treasury. Each participation record is closed and its rent refunded. The last payout sends rounding dust to the treasury, so each window mints exactly its reward.
+7. `close_facts` returns each fact's rent.
+8. When the window has fully settled, `tao-mining` tells the treasury (`record_settlement`), which allows one pairing (section 6).
 
 ---
 
-## Operator Network
+## 5. Rewards and Maturation
 
-### Operator Registration Structure
+### 5.1 The split of each character's reward
 
-```python
-# Keeper/Indexer registration structure:
-# {
-#   'stake': float,                    # Current staked amount
-#   'registered_window': int,          # When they registered
-#   'uptime': float,                   # Current uptime percentage (0-100)
-#   'total_windows': int,              # Total windows since registration
-#   'responded_windows': int,          # Windows with successful heartbeat
-#   'last_heartbeat_window': int,      # Last window they responded
-#   'total_earned_sol': float,         # Lifetime SOL earned
-#   'total_earned_usdc': float,        # Lifetime USDC earned
-#   'grace_period_start': int or None, # Window when underfunding detected
-#   'is_slashed': bool,                # Whether they've been slashed
-#   'eligible_for_rewards': bool       # Whether uptime meets threshold
-# }
+```
+Character reward: 18,910.741301059 TAO (100%)
+├─ Treasury: 10%                 → paired into the protocol's own liquidity
+└─ Community: 90%
+    ├─ Hash pool: 54%            → split equally among every wallet with a matching attempt
+    ├─ Participation pool: 31.5% → among non-winning participants, weighted by attempts^0.7
+    └─ Lottery: 4.5%             → one participant, drawn at random; one entry per wallet
 ```
 
-### Stake Requirements
+- **No hash winner:** the hash pool joins the participation pool (85.5% in all).
+- **Nobody eligible:** with no non-winning participants, the participation pool goes to the treasury; with no participants at all, the whole reward does. Every character's full reward is always minted.
+- A wallet wins at most once per window, however many of its attempts match.
+- `attempts^0.7` is computed in integer fixed point and never rounds up.
+- The last character also gets the 8-base-unit remainder, so supply is exactly 100,000,000 TAO. Minting ends for good once the 5,288th window has settled.
 
-```python
-def get_minimum_stakes(self):
-    """Calculate current minimum stake requirements using hybrid model"""
-    total_protocol_assets = state.treasury.get_total_protocol_assets_usd(state.sol_price)
-    
-    # Read variable rates from governable parameters
-    keeper_variable_pct = state.governable_params.get('keeper_stake', {}).get('current', 0.05) / 100
-    indexer_variable_pct = state.governable_params.get('indexer_stake', {}).get('current', 0.1) / 100
-    
-    # Floors and caps (in SOL)
-    keeper_floor, keeper_cap = 0.5, 2.5
-    indexer_floor, indexer_cap = 1.0, 5.0
-    
-    # Calculate variable component in SOL
-    keeper_variable = (total_protocol_assets * keeper_variable_pct) / state.sol_price
-    indexer_variable = (total_protocol_assets * indexer_variable_pct) / state.sol_price
-    
-    # Apply hybrid model: max(floor, min(cap, variable))
-    min_keeper_stake = max(keeper_floor, min(keeper_cap, keeper_variable))
-    min_indexer_stake = max(indexer_floor, min(indexer_cap, indexer_variable))
-    
-    return (min_keeper_stake, min_indexer_stake)
+### 5.2 Whales and many wallets
+
+What holds per wallet: participation pays `attempts^0.7`, so each extra transaction from the same wallet earns less than the last; each wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction.
+
+What is not settled: whether spreading the same attempts across many blessed wallets pays more than one wallet does. Each extra wallet costs a 0.1 SOL gift and takes a scarce blessing slot. This is being measured in the simulator before any claim is made either way.
+
+### 5.3 Maturation
+
+Every payout is scaled by the receiving wallet's maturation; the matured part goes to the wallet, the rest to the treasury.
+
+```
+maturation = min(100%, 50% + 50% × (seconds since blessing ÷ 70 days) + 5% × accelerations)
 ```
 
-**Hybrid Stake Model:**
-- **Floor:** Minimum stake in SOL (keeper: 0.5, indexer: 1.0)
-- **Variable:** Percentage of protocol assets (keeper: 0.05%, indexer: 0.1%)
-- **Cap:** Maximum stake in SOL (keeper: 2.5, indexer: 5.0)
+- The rate is exactly 50% over 70 days (about 0.714% a day), in integer fixed point, rounding down.
+- Time is measured from the blessing's on-chain timestamp, to the second.
+- A window's payout uses the wallet's maturation read when its latest attempt in that window is confirmed (`submit_facts`, up to the reporting deadline 30 minutes after the close). A boost bought between the close and that confirmation still counts for the window; one bought after doesn't.
+- Maturation belongs to the wallet, not the tokens.
 
-### Uptime Requirements
-
-```python
-# Governable uptime thresholds
-def get_keeper_uptime_threshold():
-    return state.governable_params.get('keeper_uptime', {}).get('current', 90.0)
-
-def get_indexer_uptime_threshold():
-    return state.governable_params.get('indexer_uptime', {}).get('current', 95.0)
-
-# Grace period for underfunded operators (stake becomes insufficient as treasury grows)
-operator_grace_period_windows = 112  # 14 days at 3 hours/window
-
-# Unstaking cooldown for voluntary exit
-operator_unstaking_cooldown_windows = 56  # 7 days at 3 hours/window
-# When operator initiates unstake:
-# - Operator stops receiving rewards immediately
-# - Stake locked for 7 days before return
-# - Prevents gaming around high-reward windows
-```
-
-**Operator keys (decision JJJJJ, 2026-09-27):** every keeper and indexer registers with two keys. The **signing key** is the one its daemon holds: heartbeats, fact votes, window duty and pause signals. The **cold key**, kept offline, is the only one that can start an unstake, withdraw the stake, receive daily payouts, or name a new cold key. A stolen signing key therefore can't take any money.
-
-### Operator Payouts
-
-```python
-def process_operator_payouts():
-    """Process daily operator payouts"""
-    
-    # Calculate payout from fee pools (not from reserves)
-    keeper_pool_total = state.treasury.keeper_pool_sol + \
-                       (state.treasury.keeper_pool_usdc / state.sol_price)
-    indexer_pool_total = state.treasury.indexer_pool_sol + \
-                        (state.treasury.indexer_pool_usdc / state.sol_price)
-    
-    # Hold 20% as runway reserve
-    keeper_available = keeper_pool_total * 0.80
-    indexer_available = indexer_pool_total * 0.80
-    
-    # Split among eligible operators (meeting uptime threshold)
-    eligible_keepers = [k for k in keepers if k['eligible_for_rewards']]
-    eligible_indexers = [i for i in indexers if i['eligible_for_rewards']]
-    
-    if eligible_keepers:
-        per_keeper = keeper_available / len(eligible_keepers)
-        for keeper in eligible_keepers:
-            keeper['total_earned_sol'] += per_keeper
-    
-    if eligible_indexers:
-        per_indexer = indexer_available / len(eligible_indexers)
-        for indexer in eligible_indexers:
-            indexer['total_earned_sol'] += per_indexer
-```
+**Acceleration** (`accelerate`): up to 8 boosts of +5% each. The n-th costs `0.01 SOL × 2^(n-1)`: 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28 SOL (2.55 SOL for all 8). There is a 3-day cooldown between boosts, none before the first. A boost is capped at 100%, and a wallet already at 100% is refused. The SOL goes to the treasury's pending SOL, like a blessing gift. The fastest route to 100% is 21 days.
 
 ---
 
-## Governance System
+## 6. Treasury, Pairing and the AMM
 
-### Governable Parameters
+### 6.1 Where SOL and TAO go
 
-```python
-self.governable_params = {
-    'amm_swap_fee': {
-        'current': 0.30,  # 0.30%
-        'min': 0.10,
-        'max': 0.50,
-        'unit': '%',
-        'description': 'AMM swap fee percentage'
-    },
-    'keeper_stake': {
-        'current': 0.05,  # 0.05% variable rate
-        'min': 0.5,       # SOL floor
-        'max': 2.5,       # SOL cap
-        'unit': 'SOL',
-        'description': 'Keeper stake (hybrid: 0.5 floor, 0.05% variable, 2.5 cap)'
-    },
-    'indexer_stake': {
-        'current': 0.1,   # 0.1% variable rate
-        'min': 1.0,       # SOL floor
-        'max': 5.0,       # SOL cap
-        'unit': 'SOL',
-        'description': 'Indexer stake (hybrid: 1.0 floor, 0.1% variable, 5.0 cap)'
-    },
-    'keeper_uptime': {
-        'current': 90.0,  # 90%
-        'min': 85.0,
-        'max': 99.0,
-        'unit': '%',
-        'description': 'Keeper uptime requirement'
-    },
-    'indexer_uptime': {
-        'current': 95.0,  # 95%
-        'min': 90.0,
-        'max': 99.0,
-        'unit': '%',
-        'description': 'Indexer uptime requirement'
-    },
-    'rotation_size': {
-        'current': 7,     # 7 keepers per window
-        'min': 3,
-        'max': 11,
-        'unit': ' keepers',
-        'description': 'Keeper rotation size per window'
-    }
-}
-```
+- Blessing gifts, acceleration payments, slashed stake and forfeited proposal bonds go to the treasury's **pending SOL**.
+- TAO minted to the protocol (the 10% allocation, unmatured remainders, unclaimed pools, rounding dust) goes to the **TAO waiting room**. Public running totals record each source.
+- TAO is not a reserve and does not back itself. Its only way out of the waiting room is into the protocol's pools (Genesis) or the burn vault (Eternal Journey).
 
-*Note: Keeper and indexer stake uses a hybrid model with SOL floors, variable percentage rates, and SOL caps. The `current` value represents the variable rate, while `min` and `max` represent the SOL floor and cap respectively.*
+### 6.2 Pairing
 
-*Governable bounds as built (step 4d-i, ARCHITECTURE.md §1.18): only the stake **variable rate** is governable, 0-0.10% (keepers) and 0-0.20% (indexers). The SOL floor and cap above are fixed, not governable.*
+After each settled window, `pair_liquidity` (anyone; keepers crank it):
 
-**Proposal rules as built (step 4d-i):** any blessed wallet proposes one bounded change with a 2 SOL bond (one open proposal per wallet and per parameter); 7-day voting; only wallets blessed before the proposal opened may vote, once, finally; passes with a simple majority of weighted votes and a quorum of 5% of blessed wallets; applied after a 2-day timelock by a permissionless crank signed by governance's PDA. The bond is refunded if quorum is reached with at least 25% FOR, otherwise sent to the treasury's pending SOL. The Python below is the legacy simulation's logic and is kept for reference.
+1. Tops up the deposit float first, taking at most half of the SOL about to be paired (section 6.5).
+2. Splits the remaining pending SOL 60/40: 60% to the TAO/SOL pool now, 40% queued for TAO/USDC. 40% of the waiting TAO is queued with it.
+3. Deposits into TAO/SOL what matches the pool's ratio, swaps just enough of the excess side, and deposits that too (the "zap"). The protocol never holds TAO back to steer the price.
 
-### Proposal System
+The first pairing opens the pool at whatever ratio came in. A **price guard** refuses pairing while the pool's spot price is more than 5% away from its average over about the last 30 minutes (from the treasury's price log: 16 readings, one about every 5 minutes, taken by a keeper chore). This stops someone pushing the price just before the zap; a retry succeeds once the price returns.
 
-```python
-# Governance proposal structure
-proposal = {
-    'id': proposal_id,
-    'type': 'parameter_change',
-    'param_name': 'amm_swap_fee',
-    'current_value': 0.30,
-    'proposed_value': 0.25,
-    'proposer': wallet_address,
-    'created_at': timestamp,
-    'voting_ends_at': timestamp + voting_period,
-    'votes_for': 0,
-    'votes_against': 0,
-    'voted_wallets': set(),
-    'status': 'active',  # 'active', 'passed', 'rejected', 'executed'
-}
+*Known consequence:* early in Genesis there is far more TAO than SOL to pair it with, so pairing pushes TAO's price down hard. This is the accepted "pair everything" rule.
 
-# Vote recording with time-weighted power
-def vote_on_proposal(proposal_id, wallet_address, vote_for: bool):
-    proposal = state.governance_proposals[proposal_id]
-    wallet = get_wallet(wallet_address)
-    
-    if wallet_address in proposal['voted_wallets']:
-        return False, "Already voted"
-    
-    # Calculate time-weighted vote power
-    wallet_age_days = wallet.days_blessed
-    
-    # Base vote by wallet age
-    if wallet_age_days >= 730:      # 2+ years
-        base_vote = 4
-    elif wallet_age_days >= 365:    # 1-2 years
-        base_vote = 3
-    elif wallet_age_days >= 180:    # 6-12 months
-        base_vote = 2
-    else:                           # 0-6 months
-        base_vote = 1
-    
-    # Activity bonus: +1 if mined in last 30 days
-    activity_bonus = 1 if wallet.recently_mined else 0
-    
-    vote_power = base_vote + activity_bonus
-    
-    proposal['voted_wallets'].add(wallet_address)
-    if vote_for:
-        proposal['votes_for'] += vote_power
-    else:
-        proposal['votes_against'] += vote_power
-    
-    return True, f"Vote recorded with power {vote_power}"
+### 6.3 The USDC conversion and the TAO/USDC pool
 
-# Proposal execution (when voting ends)
-def finalize_proposal(proposal_id):
-    proposal = state.governance_proposals[proposal_id]
-    
-    total_votes = proposal['votes_for'] + proposal['votes_against']
-    if total_votes == 0:
-        proposal['status'] = 'rejected'
-        return
-    
-    approval_rate = proposal['votes_for'] / total_votes
-    
-    if approval_rate > 0.5:  # Simple majority of weighted votes
-        # Apply the parameter change
-        param_name = proposal['param_name']
-        new_value = proposal['proposed_value']
-        state.governable_params[param_name]['current'] = new_value
-        proposal['status'] = 'executed'
-    else:
-        proposal['status'] = 'rejected'
-```
+The queued SOL becomes USDC in one transaction:
 
-### Time-Weighted Voting Power
+1. `begin_usdc_conversion` lends the queued SOL to whoever runs it. It refuses unless `finish_usdc_conversion` comes later in the same transaction.
+2. The caller swaps the SOL for USDC by some route.
+3. `finish_usdc_conversion` requires at least **SOL × Pyth SOL/USD × 99%** in USDC to arrive in the treasury, or the whole transaction, loan included, is undone. Any surplus is the caller's pay.
 
-Voting power is determined by wallet age and activity, not token holdings:
+Pyth checks: the sponsored SOL/USD account at `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE`, owned by the Pyth receiver `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ`, no older than 60 seconds, confidence within 1%. The program never calls any exchange itself; it only checks what comes back.
 
-| Wallet Age | Base Votes |
-|------------|------------|
-| 0-6 months | 1 |
-| 6-12 months | 2 |
-| 1-2 years | 3 |
-| 2+ years | 4 |
+**The route.** On practice chains and devnet, keepers swap through `tao-practice-exchange`. On mainnet the route is Jupiter, which **is not built yet**; until it is, a mainnet keeper leaves the conversion alone and says why.
 
-**Activity Bonus:** +1 vote if mined within last 30 days
+`pair_usdc_liquidity` then deposits converted USDC with queued TAO. The pool's first deposit is priced at TAO/SOL's time-weighted price (since the last TAO/SOL pairing) × Pyth's SOL/USD, so the two pools open in line. Later deposits follow each completed conversion.
 
-**Maximum Vote Power:** 5 (4 base + 1 activity)
+### 6.4 Fees
 
-This design:
-- Prevents plutocracy (no token weighting)
-- Rewards long-term commitment
-- Incentivizes active participation
-- Keeps new wallets meaningfully enfranchised
+The swap fee (0.30% by default) is paid in the token the trader puts in, and all of it stays in the pool, so the constant `k` only grows.
+
+- **Outside liquidity providers keep every fee their liquidity earns.**
+- The protocol takes an **operations share only from its own liquidity's fees, and only on SOL/USDC paid in**: each such swap adds `40% × fee × protocol LP ÷ all LP` to the pool's `ops_owed_quote`. The other 60% of the protocol's fee share stays in the pool.
+- **TAO paid as fees by sellers stays in the pools**, for all LPs.
+- `collect_protocol_fees` (anyone; keepers run it about every 10 minutes) cashes in just enough of the protocol's own LP units to settle the debt. It is a proportional withdrawal, so it comes out **half in the quote token and half in TAO**, and no other LP's share changes.
+- The collected amount, in both tokens, splits:
+
+| Share of the operations cut | Goes to | Share of all fees the protocol's own liquidity earns |
+|---|---|---|
+| 50% | treasury (quote to the SOL/USDC reserve, TAO to the waiting room) | 20% |
+| 40% | keeper pool | 16% |
+| 10% | indexer pool | 4% |
+
+The keeper/indexer figures are `OPS_KEEPER_PCT = 40` and `OPS_INDEXER_PCT = 10` in `tao-amm`; the site reads them from the program's interface. This is 40/10 today. The split is planned to move with the number of blessed wallets, within limits set on devnet, once an indexer's real costs can be measured.
+
+### 6.5 The deposit float
+
+Each confirmed transaction creates a fact record, and each wallet a payout record per window. Solana requires a deposit (rent) to create a record, and the keeper creating it must put the deposit up. Instead of keepers carrying this, the treasury's **deposit float** pays the keeper back in the same instruction. When the record closes, its deposit returns to the float.
+
+- The float's target is 3 times the busiest window's record deposits, at least 1 SOL; a 0.001 SOL reserve always stays.
+- Pairing tops it up first, never with more than half of the SOL being paired, so every pairing still adds SOL to the pools and they open at the first one; early pairings just add less. That SOL isn't spent; it comes back as records close.
+- When the float can't cover a record, the keeper pays as before and gets that record's refund. The shortfall is counted, and keepers send a "deposit float short" alert.
+- Only records created in the same instruction are reimbursed, for exactly their deposit, and a reimbursed record's refund can only go back to the float, so no operator can take float SOL for itself.
+- **Open question:** the float is not swept into the claim vaults at wind-down and is not counted as backing. It is small (a few windows' record deposits), but what happens to it at the sunset is to be decided before mainnet.
+
+### 6.6 Backing
+
+`quote_backing` (read-only) reports backing per TAO, in micro-USDC: the SOL and USDC reserves plus the SOL/USDC side of the protocol's LP positions, divided by the TAO supply. TAO held anywhere is not counted. SOL is valued through the pools' prices. This is the same pot burn-to-claim pays out, in kind, if the protocol is ever wound down (section 11).
 
 ---
 
-## Protocol Phases
+## 7. Operators: Stake, Duty, Pay and Penalties
 
-### Phase State Machine
+### 7.1 Stake
 
-```python
-# Pre-Genesis → Genesis Countdown → Genesis → Eternal Journey
-
-# Pre-Genesis: Waiting for operators
-self.pre_genesis = True
-self.genesis_countdown_started = False
-self.genesis_countdown_end = None
-self.min_keepers_for_genesis = 1
-self.min_indexers_for_genesis = 1
-
-# Genesis Countdown: 8 windows (~24 hours simulated)
-self.genesis_countdown_windows = 8
-
-# Genesis: Active mining
-self.protocol_phase = "genesis"
-
-# Eternal Journey: Post-revelation
-self.protocol_phase = "eternal_journey"
+```
+required stake = max(floor, min(cap, protocol assets × rate ÷ SOL price))
 ```
 
-### Genesis Completion Check
+| | Keeper | Indexer |
+|---|---|---|
+| Floor | 0.5 SOL | 1.0 SOL |
+| Rate (governable) | 0.05% (0-0.10%) | 0.10% (0-0.20%) |
+| Cap | 2.5 SOL | 5.0 SOL |
+| Uptime threshold (governable) | 90% (85-99%) | 95% (90-99%) |
 
-```python
-def check_genesis_complete(self) -> bool:
-    """Check if genesis mining is complete"""
-    return self.current_character_index >= len(ALL_CHARACTERS)
+- Protocol assets are counted as for backing, with SOL valued at Pyth's averaged (EMA) price.
+- `refresh_stake_requirements` (anyone; keepers run it once a day) recomputes the requirement and pushes it to both registries. New registrations must meet it.
+- `check_stake` marks an operator that has fallen short; it then has a 14-day grace, after which it gets no pay until it tops up. It is never slashed for this.
+- `begin_unstake` (cold key) takes the operator off duty at once; `withdraw` (cold key) returns stake and deposit after 7 days.
 
-def transition_to_eternal_journey(self):
-    """Transition from Genesis to Eternal Journey"""
-    self.protocol_phase = "eternal_journey"
-    self.genesis_completed_at = time.time()
-    self.eternal_journey_started_at = time.time()
-    
-    # In eternal journey:
-    # - No new TAO minted
-    # - Burns execute per chapter transition
-    # - Mining becomes ceremonial (cycling through characters)
+### 7.2 Presence and uptime
+
+Time is cut into 3-hour periods. An operator sends one `heartbeat` per period. Uptime is the share of the last 56 periods (7 days) with a heartbeat, counting only periods since registration. Operators heartbeat through meditations too.
+
+For an **indexer**, a period counts for pay only if it heartbeated **and** more than half of the keepers on duty marked that they reached it (`mark_indexers`, usually riding in the keeper's heartbeat transaction). An indexer that is staked and heartbeating at an address nobody can reach is not paid for those periods.
+
+### 7.3 Daily pay
+
+A payout day is 8 periods (24 hours). Keepers crank it in steps; nobody claims anything.
+
+1. `open_payout_day(role, day)` sets aside **80%** of that role's pool, in SOL, USDC and TAO. The other 20% rolls on as a running reserve.
+2. `roll_call` (during the following 24 hours) enters every operator that is active, meets its uptime threshold as of the day's last period, is not past a stake grace, and was present at least once. Its weight is the number of periods it was present (1-8).
+3. `pay_operator` pays each entry its share of each token, into the **cold key's** token accounts (SOL as wrapped SOL). An operator no longer active gets nothing; its share stays in the pool.
+4. `close_payout_day` returns rounding to the pool.
+
+If nobody opens a day during its roll call, that day pays nothing and the funds roll into the next.
+
+### 7.4 Keepers' fee refunds
+
+Keepers pay a transaction fee for every piece of protocol work.
+
+- **Counting.** `tao-mining` counts a keeper's work transactions in its `KeeperWork` record, in the same transaction that does the work: voting on facts, opening, closing and finalizing a window, capturing the roll, resolving outcomes, drawing the lottery and the rotation, paying a reward, closing facts, accusing an indexer and voting on an accusation. Each period present adds one for its heartbeat. A transaction that fails counts nothing. Treasury and governance chores, and marks sent between heartbeats, are not counted.
+- **Refund.** 5,000 lamports per counted transaction, a governed setting (1,000-50,000). Refunds come first out of the keepers' SOL for the day, but never take more than half of it; if the day can't cover them all, every keeper gets the same fraction of what it is owed. The rest of the SOL, and all USDC and TAO, is shared by periods present.
+- The refund arrives with the pay, at the owner's wallet; the owner still tops up the signing key.
+- At 5,000 lamports, splitting work into more transactions doesn't pay: each one costs its sender what it gets back.
+
+The refund moves SOL toward the keepers who did the work; it adds no new money. Whether pay covers an operator's real costs, including the node provider's bill (not refunded), can only be measured on devnet.
+
+### 7.5 Penalties
+
+- **Keepers: double-reporting.** `slash_double_report` (anyone) takes two fact records for the same transaction signature that both carry a keeper's vote. A transaction lands once, so both can't be true. The keeper's whole stake goes to pending SOL (protocol liquidity) and it is barred for good. No reward to the reporter.
+- **Indexers: inventions.** Indexers sign every report. A keeper on duty can put a signed report on the chain as false (`accuse_indexer`) only for an invention: no such transaction, the wrong wallet, or the wrong slot. It accuses only from a node that holds that slot as final, after two looks a minute apart. The keepers on duty judge; 2/3 upholds it. An accusation can be voted on in the window it was opened in and the two after; not decided by then, it lapses. At most one strike per indexer per window; **three strikes within 56 periods** take its whole stake to pending SOL and bar it. Leaving transactions out can't be proven this way; it only costs the indexer pay when no keeper reaches it.
+- Downtime is never slashed; it only costs pay.
+
+---
+
+## 8. Governance and Upgrades
+
+### 8.1 Voting power
+
+Any blessed wallet votes, with 1-4 votes by time since blessing (under 6 months: 1; 6-12 months: 2; 1-2 years: 3; 2 years or more: 4; a year is 365.25 days), plus 1 if one of its attempts reached consensus in the last 30 days. The maximum is 5. Holdings don't count.
+
+### 8.2 Settings
+
+| Code | Setting | Bounds | Lives in |
+|---|---|---|---|
+| 0 | AMM swap fee | 0.10%-0.50% | `tao-amm` |
+| 1 | Keeper stake rate | 0-0.10% | `tao-treasury` |
+| 2 | Indexer stake rate | 0-0.20% | `tao-treasury` |
+| 3 | Keeper uptime threshold | 85%-99% | `tao-treasury` |
+| 4 | Indexer uptime threshold | 90%-99% | `tao-treasury` |
+| 5 | Keeper rotation size | 3-11 | `tao-mining` |
+| 10 | Keeper fee refund per transaction | 1,000-50,000 lamports | `tao-treasury` |
+
+The stake floors and caps are fixed, not governable. Fixed in code with no governance path: supply, the blessing gift, the reward and its split, maturation, the 1-in-16 odds, the text, and the burn floor.
+
+A setting change:
+- Any blessed wallet proposes it, with a 2 SOL bond; one open proposal per wallet and per setting.
+- Voting lasts 7 days. Only wallets blessed before the proposal opened may vote, once, finally.
+- It passes with a simple majority of weighted votes (a tie fails) and a quorum of 5% of blessed wallets.
+- After a 2-day timelock, anyone applies it with `execute_proposal`; the owning program re-checks the bounds.
+- The bond is refunded if quorum is reached with at least 25% FOR; otherwise it goes to pending SOL.
+- Proposing, voting and applying keep working during a pause.
+
+### 8.3 Upgrades: "deployed once", honestly
+
+The economic constants are fixed, in the genesis record and in each program's code. **Program code can still be upgraded, but only through governance.** At launch each program's upgrade authority is handed to governance's PDA; from then on no person holds it. There are no team keys and no admin.
+
+- **Upgrade (code 7):** anyone uploads a patched program as a buffer whose write authority is governance's PDA, so its bytes can't change; the vote is on exactly that buffer. It needs 2/3 of weighted votes FOR, a 10% quorum, and at least 100 wallets voting. Voting lasts 7 days, with a 2-day timelock. Anyone can dump the buffer and check it.
+- **Emergency upgrade (code 8):** only in the first 12 months after Genesis starts, and only while keepers have the protocol paused or it is winding down. Same 2/3 and 10% bar (no 100-voter minimum); 2-day vote, 1-day timelock.
+- **Freeze (code 9):** same bar as an upgrade. It removes all six upgrade keys for good; no code change can ever be proposed again.
+- A rejected upgrade's buffer is closed and its SOL returned to the proposer.
+
+The six upgradable programs are indexed 0 mining, 1 keeper, 2 indexer, 3 treasury, 4 AMM, 5 governance. The genesis record binds only code that honours it; the real protection is the public patch, the vote and the timelock, which give everyone time to read the code and leave.
+
+---
+
+## 9. Protocol Phases and the Eternal Journey
+
+```
+Pre-Genesis → countdown (24 h) → Genesis (5,288 windows) → Eternal Journey (forever)
 ```
 
-### Meditation Periods
+- **Pre-Genesis:** programs initialized, no operators. Operators join from the site (section 13).
+- **Countdown:** begins with `start_genesis` (section 4.1); 8 windows long.
+- **Genesis:** about two years of mining. Fee income is reinvested in the pools and pays operators. **Nothing burns during Genesis.**
+- **Eternal Journey:** starts automatically when window 5,288 closes.
+  - Windows keep opening, cycling the text from character 1, with meditations between chapters (chapter 81 included).
+  - Facts are still reported and outcomes recorded, but the reward is 0: nothing is minted or paid, and the lottery pays nothing.
+  - Blessing and acceleration end; the blessed set is fixed and keeps its votes.
+  - Operators keep earning from AMM fees as before.
 
-```python
-# 12 hours between chapters (4 windows at 3 hours each)
-self.in_meditation = False
-self.meditation_windows_remaining = 0
-self.meditation_windows_per_chapter = 4
+### 9.1 Chapter burns
 
-def start_meditation():
-    """Begin inter-chapter meditation period"""
-    state.in_meditation = True
-    state.meditation_windows_remaining = state.meditation_windows_per_chapter
-    # Mining paused during meditation
-    # Burns execute at chapter transition
+In the Eternal Journey, TAO reaching the treasury's waiting room comes only from the protocol's fee share (section 6.4).
+
+- `route_eternal_tao` puts half of each new arrival in the burn vault and earmarks half to be paired back into the pools.
+- At each chapter's end, `burn_chapter` (anyone) burns the vault, but only down to a supply of exactly 10,000,000 TAO. Anything it can't burn returns to the pools.
+- Once supply is at the floor, all of it is paired.
+
+These are the only protocol burns. TAO paid as trading fees by sellers stays in the pools; it belongs to every LP.
+
+**How big are the burns? An estimate, not a forecast.** At the default 0.30% fee:
+
+```
+TAO burned ≈ SOL/USDC paid into the pools × 0.30% × (protocol LP share) × 40% × 50% (treasury) × 50% (TAO half) × 50% (burn)
+           ≈ 0.015% × protocol LP share × buy-side volume
+```
+
+*Assumptions:* the protocol owns 80% of the liquidity, and $1,000,000 a day of SOL/USDC is paid into the pools. That gives about $120 of TAO burned a day. A chapter averages about 65 windows, roughly 8.7 days with its meditation, so that is about $1,000 of TAO a chapter. At that rate the burns are small against a 100M supply, and reaching the 10M floor would take a very long time. Whether burns should be larger is an **open design question, to be settled before devnet.**
+
+---
+
+## 10. Safety: Watcher, Pause and Alerts
+
+### 10.1 The emergency pause
+
+When 2/3 of active keepers send `signal_pause` (one signal per keeper per round), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
+
+The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. A pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever.
+
+### 10.2 The auto-pause watcher
+
+Every keeper runs a watcher. It reads the mint, the config, the treasury, pending SOL and both pools in one call (so everything comes from the same slot) and checks seven hard accounting rules:
+
+1. TAO supply is never more than minted minus the protocol's recorded burns (a holder may burn their own TAO, so lower is fine).
+2. Minted never exceeds 100M.
+3. The mint authority is `tao-mining`'s PDA, or nobody once retired.
+4. Every settled window minted exactly its reward (0 for ceremonial windows); in a production build a missing window is itself a violation.
+5. Each open pool's vaults hold at least its recorded reserves.
+6. Pending SOL never drops below its rent floor.
+7. Chapter burns never took the protocol's accounting below the 10M floor.
+
+Market conditions are never violations. A keeper that sees a rule broken on two checks in a row logs `ALERT` and signals a pause with its own key; the program still needs 2/3 of keepers. The watcher runs once per keeper round, so in production it notices within about two minutes. It never signals resume.
+
+### 10.3 Stall alarms
+
+A stall is not a safety breach, so it raises a phone alert, not a pause. Each keeper alerts when:
+- a window is more than an hour past its closing time, or the next hasn't opened an hour after it may;
+- a closed window hasn't settled one window-length after its reporting deadline;
+- pairing has waited more than a window;
+- the deposit float came up short.
+
+### 10.4 Phone alerts
+
+Daemons send alerts through ntfy to the owner's phone. The same alert goes out at most once every 10 minutes. Alerts are raised for:
+- a pause signal (urgent) and a watcher violation (high);
+- stalls;
+- a low signing-key balance (below 0.02 SOL);
+- fewer than 3 active keepers;
+- down to one indexer, or none answering;
+- an indexer strike or slashing;
+- the node refusing requests (section 12.5);
+
+On the machine running the site, every alert is also written to an alert log that the site shows.
+
+*How it stands today for operators installed from the download:* their phone alerts are off unless `TAO_ALERT_URL` is set in `/etc/tao-operator/operator.env`, and their alerts do not reach the site.
+
+---
+
+## 11. Wind-Down and the Terminal State
+
+**Starting a wind-down** (any one of):
+- **By vote:** a wind-down proposal (2 SOL bond, 7-day vote, only wallets blessed before it opened, one wallet one vote) passes when wallets voting FOR reach **60% of all eligible wallets**. No timelock.
+- **By the keepers:** during a pause, 2/3 of active keepers send `signal_wind_down`. Signals count only within that pause.
+- **By an expired pause:** anyone, once a pause has lasted 14 days.
+
+**What stops:** new blessings, accelerations, window openings, swaps, new liquidity and setting proposals. The AMM's pause can no longer be lifted.
+
+**What continues:**
+- The open window still closes, settles and pays.
+- LP withdrawals always work.
+- Code-change proposals (upgrade, emergency upgrade, freeze) are still accepted, so a bug in the wind-down itself can be fixed.
+- Operator payouts continue during the LP withdrawal period.
+- Once every opened window has settled, `retire_mint_authority` removes the mint authority for good.
+
+**The terminal state** begins 7 days after the wind-down:
+1. `withdraw_protocol_lp` takes the protocol's LP out of each pool.
+2. `sweep` empties every treasury account. Wrapped SOL is closed into pending SOL (the SOL claim vault) and USDC moves into the USDC reserve (the USDC claim vault). All protocol TAO is burned: the waiting room, the queue, the LP's TAO, the operator pools' TAO and the burn vault. Operator payouts end.
+3. `open_claims` requires minting to have ended and every treasury account to be empty, so the first claimer and the last get the same share.
+4. `burn_to_claim(amount)` burns the caller's TAO and pays `amount ÷ TAO supply` of **each** vault, in kind (SOL and USDC), rounded down. No price feed is involved.
+
+Claims never expire. The 10M floor does not apply to these exit burns. Outside LPs who miss the 7 days can withdraw later and then claim.
+
+---
+
+## 12. Off-Chain Software
+
+All daemons are TypeScript on Node 22, in `daemons/src/`. Each keeps its own SQLite file, so it resumes after a crash without rescanning. Each notes which chain its records belong to (by the chain's first-block hash) and sets them aside if it finds itself on another chain. Details: `daemons/README.md`.
+
+### 12.1 The keeper (`keeper.ts`)
+
+One keeper per process, holding one signing key. Each round it:
+- sends the period's heartbeat (on its own loop), with indexer marks riding along;
+- opens, draws and closes windows, and starts Genesis when the conditions in section 4.1 are met;
+- fetches signed reports from every active indexer at the address each recorded on the chain (the list is re-read about every 30 seconds);
+- checks every claim against the chain and votes in batches (fact voting has its own loop, so payouts never delay a vote);
+- runs the settlement sequence for each closed window, in order;
+- runs the chores in `cranks.ts`: pairing, the USDC conversion through the chain's route (`route.ts`), TAO/USDC pairing, fee collection, price readings, stake refreshes, payout days, finalizing and applying proposals, closing finished vote receipts, and the Eternal Journey's routing and burns;
+- judges reports and accuses or votes on accusations (`conduct.ts`);
+- runs the watcher and the stall check.
+
+**Who does a chore.** Each chore has one lead among the keepers on duty, picked by window number. Back-ups step in one at a time after a delay (2 minutes in production); off-duty keepers come last, and only where the program allows. Every item is re-read just before acting, and "someone already did it" counts as done. A crank that keeps failing is retried with growing delays (up to an hour) and never holds up window work.
+
+**Node use.** Keepers check the chain rather than holding live subscriptions. When nothing is due, a keeper looks about **once a minute** in production (the "quiet interval"; 10 seconds at 10x). It works out from the chain's clock when the next thing is due (a window closing, the next opening, the reporting deadline, the roll and lottery slots) and wakes early for it. Right after acting, or while something is overdue, it looks at the ordinary pace (10 seconds in production). Idle maintenance chores rest for five quiet intervals. Measured at 10x, this cut an idle keeper's lookups to about a sixth. The production figure is estimated at 30,000-40,000 lookups a day per idle keeper; it has not been measured yet.
+
+### 12.2 The indexer (`indexer.ts`)
+
+- Keeps the list of blessed wallets current from their blessing records.
+- Walks the list in batches, asking each wallet only for its own new transactions. A full pass takes about 20 minutes in production, so one last pass after a close fits before the 30-minute deadline.
+- A wallet's bookmark moves only past transactions in finalized blocks, so a transaction the node lists late is not skipped.
+- Signs each report: 142 bytes covering the window, the window's opening slot (which ties it to this chain), the wallet, the signature and the slot. Each answer is also signed as a whole.
+- Serves `GET /facts?window=N` and `GET /health` on port 8765 (8766 for a second indexer on the same machine), and records its own address on the chain with `set_endpoint`.
+- Logs `NOT BEING READ BY KEEPERS`, with the reason, when nobody reads it, and `NOT COUNTED FOR PAY` for a period it heartbeated without being reached.
+
+### 12.3 The site (`dashboard.ts`)
+
+A read-only server (port 8780), reachable from the home network only. It serves the web app and holds no keys, so it can't sign anything.
+
+| Route | What |
+|---|---|
+| `GET /api/state` | the protocol: windows, supply, pools, treasury, operators (including whether each indexer answers, signed, at its address), proposals |
+| `GET /api/history`, `/api/alerts`, `/api/costs`, `/api/report` | charts, the alert log, operator costs and projections, the latest run readout |
+| `GET /api/chapters`, `/api/app`, `/api/wallets`, `/api/wallet?address=` | the app's views; chapters show only characters already revealed |
+| `GET /api/network`, `/api/operator-plan?role=`, `/api/download` | for someone setting up an operator |
+| `POST /api/cost-reading` | an operator's cost counters, signed (section 12.5) |
+| `POST /api/send`, `POST /api/practice-sol` | practice chain only: pass on a transaction the browser's practice wallet already signed; ask the practice faucet for SOL |
+
+On a real network, wallets talk to the chain directly. Blessing, swapping, voting and the rest are transactions the wallet signs, not server endpoints.
+
+### 12.4 The simulator (`sim/`)
+
+Simulated users are real wallets doing real transactions on a practice chain: blessing, mining, trading, accelerating and voting, in a seeded, replayable run. Checks run during every run, including that every counted user transaction became a confirmed fact. Details: `sim/README.md`.
+
+### 12.5 Cost counters and node refusals
+
+- Every daemon counts its node lookups and transactions, hour by hour for the last 48 hours.
+- `tao-operator status` shows `node lookups N in the last 24 hours - about M a month`.
+- Once a minute each operator sends its totals to its site, signed with its operator key. The site accepts a reading only if it is properly signed, fresh (within five minutes), well formed, and from a registered operator of the role it claims. This is how the site's cost figures cover operators on other machines.
+- When the node refuses requests for being over its plan's limit (HTTP 429) five times within ten minutes, the operator logs `THE NODE IS REFUSING REQUESTS` and sends an alert, at most once an hour; `status` shows it too.
+
+---
+
+## 13. Running an Operator
+
+Anyone can become a keeper or indexer from the site's **Keepers** page (**Become a keeper** / **Become an indexer**). The full walkthrough is in `deploy/README.md`. In short:
+
+1. **Download and check** the operator kit (Linux x86_64, about 45 MB, with its own runtime) against the checksum the site shows, and install it with `sudo ./tao-operator/install.sh --site http://<the site>`. The installer checks that the node answers from that machine.
+2. **Join:** `sudo tao-operator join keeper --owner <wallet address>` (or `join indexer`). It makes the signing key, locks it to the machine, starts the service and prints the signing address. No wallet key is ever typed into the machine. An indexer also needs an address keepers can reach; it is asked once, and the port must be open.
+3. **Fund it from the wallet** on the Keepers page: the stake, record deposits, running money for fees, and for a keeper, working money for record deposits when the float is short. The operator registers itself, naming the wallet as its cold key, within seconds of the SOL arriving.
+4. **Leave:** on the Keepers page, **Leave**, then after 7 days **Withdraw stake**. `sudo tao-operator remove <name>` on the machine then sends what the signing key still holds to the wallet and destroys the key.
+
+Other commands: `status`, `logs <name>`, `address [<address>]`, `windows` (inside WSL: print the Windows port-forward and firewall commands again), `update` (get the newest software from the site), `version`.
+
+**Operators on another machine.** On a practice chain, operators can run on any machine on the same home network.
+- `deploy/open-chain.sh` adds firewall rules letting the home network, and nothing else, reach the node (8899-8900), the site (8780) and indexers on that machine (8765-8799).
+- The practice node itself listens on every address, so the firewall is the only thing limiting who reaches it. Whether to turn that firewall on is still to be decided, before devnet.
+- The site gives each newcomer the node's address as that machine reaches it.
+- Inside WSL, the kit offers the Windows machine's address and prints the two PowerShell commands to run once as administrator.
+
+**Where the practice chain runs,** the daemons, chain and site are systemd services under an account that can't log in. Signing keys are encrypted systemd credentials bound to the machine's TPM, and only code pushed to GitHub is installed (`deploy/install.sh`, `deploy/update.sh`, `deploy/setup-chain.sh`, `deploy/check-tower.sh`). *How it stands today:* `update.sh` does not update operators installed from the download; run `sudo tao-operator update` for those.
+
+Hardware requirements for operators are **to be measured on devnet**.
+
+---
+
+## 14. Practice-Only Parts
+
+- **Timing builds.** `test-timing` (60-second windows, for the test suite) and `sim-timing` (every duration exactly 10 times faster: 18-minute windows, a 3-minute reporting deadline, 7-day maturation). Both mark the genesis record "not a production build". `test_fast_forward` works only in `test-timing`. A build with both timings is refused at compile time.
+- **`tao-practice-exchange`** (practice chains and devnet):
+  - It is the stand-in USDC's only mint authority and mints what it pays out, so it can't run dry.
+  - Its price is Pyth's SOL/USD, read with the treasury's own Pyth reader, less 0.30%.
+  - `swap` takes wrapped SOL (the middle of a conversion); `buy` takes plain SOL for an exact USDC amount (how the simulator funds its users).
+  - It has no owner and no settings, and the SOL it takes in never comes back out.
+  - A keeper converting through it keeps about 0.7% of the value, at its signing key.
+  - The setup hands nobody stand-in USDC.
+- **The practice wallet and faucet.** The site's own practice wallet signs in the browser, and the site passes on only a short list of the app's own actions (`/api/send`). The faucet gives 5 practice SOL a press, and refuses a wallet already holding 25 or more.
+- **A fixed SOL price.** The practice chain's Pyth account is fixed at $150, so stake requirements and conversion values don't follow SOL's price there.
+
+**Not decided yet:** a production-timing devnet build accepts only real USDC, which devnet doesn't have. Moving to devnet needs a decision on accepting the exchange's stand-in.
+
+---
+
+## 15. Open Questions
+
+These are open, not oversights:
+
+- **Burn size** (section 9.1): whether chapter burns should be larger. To be settled before devnet.
+- **The keeper/indexer split** (section 6.4): how it moves with the number of blessed wallets, and its limits, set on devnet.
+- **Jupiter:** the mainnet conversion route isn't built; it is tested only on a mainnet copy. Whether Jupiter runs on devnet is to be verified. A keeper's kept USDC is to be swept to its owner in the same piece.
+- **Devnet USDC:** whether a devnet build accepts the practice exchange's stand-in.
+- **The deposit float at the sunset** (section 6.5): whether it is swept and counted as backing.
+- **Whether many wallets beat one** (section 5.2): being measured.
+- **The practice machine's firewall** (section 13): to be decided before devnet, when real keys live there.
+- **Costs and hardware:** an operator's real node bill and machine needs, measured on devnet.
+
+---
+
+## 16. Key Formulas
+
+```
+Reward per character    = 100,000,000 / 5,288 = 12,500,000 / 661 ≈ 18,910.741301 TAO
+Blessing slots (window) = 82 − chapter          (chapter 1: 81; chapter 81: 1; 215,859 in all)
+Mining odds             = 1/16 per counted transaction
+Outcome                 = last nibble of SHA256(tx_signature ‖ window_roll)
+Participation weight    = attempts^0.7          (non-winners only)
+Maturation              = min(100%, 50% + 50% × t/70 days + 5% × boosts)
+Acceleration cost (n)   = 0.01 SOL × 2^(n−1),  n = 1..8
+Required stake          = max(floor, min(cap, assets × rate ÷ SOL price))
+Ops share per swap      = 40% × fee × protocol LP ÷ all LP   (SOL/USDC-in swaps only)
+Ops split               = treasury 50% / keepers 40% / indexers 10%
+Payout day              = 80% of the role's pool, by periods present; keepers' refunds first (at most half the SOL)
+Backing per TAO         = (reserves + protocol LP's SOL/USDC side) ÷ TAO supply
+Claim                   = amount ÷ TAO supply × each claim vault, in kind
+LP at first deposit     = √(TAO × quote), of which 1,000 locked; later deposits in proportion
 ```
 
 ---
 
-## Emergency & Wind-Down
+## 17. Legacy Reference
 
-### Wind-Down Governance
-
-**As built (step 4d-ii-a, ARCHITECTURE.md §1.19):** a voluntary wind-down is a governance proposal (2 SOL bond, 7-day vote, only wallets blessed before it opened) that passes when wallets voting FOR reach 60% of all eligible wallets (one wallet, one vote), with no timelock. The emergency wind-down is 2/3 of active keepers signalling during a keeper pause; a pause still in force after 14 days lets anyone start it. Either way: no new blessings, accelerations, windows, pauses or proposals; the AMM stays paused (withdrawals always work); the open window still settles; then the TAO mint authority is retired for good. The Python below is the legacy simulation's logic, kept for reference.
-
-```python
-# Voluntary wind-down (community initiated)
-self.wind_down_proposal_active = False
-self.wind_down_votes_for = 0
-self.wind_down_votes_against = 0
-self.wind_down_threshold = 0.60  # 60% required
-self.wind_down_voted_wallets = set()
-
-# Keeper emergency wind-down
-self.keeper_emergency_active = False
-self.keeper_emergency_signals = set()
-self.keeper_emergency_threshold = 0.67  # 2/3 required
-self.keeper_emergency_reason = ""
-```
-
-### Terminal State Transition
-
-**As built (step 4d-ii-b, ARCHITECTURE.md §1.20):** 7 days after the wind-down begins, permissionless cranks take the protocol's LP out of both pools, sweep every treasury account (wrapped SOL closed into the SOL claim vault, USDC into the USDC claim vault, protocol TAO burned), and open claims once minting has ended. `burn_to_claim(amount)` then pays amount ÷ TAO supply of each vault, in kind; no price feed. The Python below is the legacy logic (which valued claims in USD), kept for reference.
-
-```python
-def finalize_to_terminal_state():
-    """Finalize wind-down after LP withdrawal period"""
-    
-    # Calculate total protocol assets
-    total_assets_usd = state.treasury.get_total_protocol_assets_usd(state.sol_price)
-    
-    # Burn protocol-owned TAO (increases per-TAO claim value)
-    protocol_tao_to_burn = state.treasury.protocol_lp_tao_sol + \
-                          state.treasury.protocol_lp_tao_usdc
-    state.total_tao_burned += protocol_tao_to_burn
-    
-    circulating_after_burn = state.total_tao_minted - state.total_tao_burned
-    
-    # Consolidate LP positions into claim pool
-    state.treasury.reserve_vault_sol += state.treasury.protocol_lp_sol
-    state.treasury.reserve_vault_usdc += state.treasury.protocol_lp_usdc
-    state.treasury.protocol_lp_sol = 0
-    state.treasury.protocol_lp_usdc = 0
-    
-    # Set terminal state
-    state.is_terminal = True
-    state.lp_withdrawal_period = False
-    state.terminal_claim_value_per_tao = total_assets_usd / max(circulating_after_burn, 1)
-```
-
-### Burn-to-Claim
-
-```python
-def burn_to_claim(tao_amount: float):
-    """Burn TAO to receive proportional protocol assets"""
-    if not state.is_terminal:
-        return {'error': 'Not in terminal state'}
-    
-    if tao_amount > wallet.tao_earned:
-        return {'error': 'Insufficient TAO balance'}
-    
-    # Calculate claim value
-    claim_value_usd = tao_amount * state.terminal_claim_value_per_tao
-    
-    # Determine SOL/USDC split based on reserve composition
-    total_reserves_usd = (state.treasury.reserve_vault_sol * state.sol_price) + \
-                        state.treasury.reserve_vault_usdc
-    
-    sol_ratio = (state.treasury.reserve_vault_sol * state.sol_price) / total_reserves_usd
-    usdc_ratio = 1 - sol_ratio
-    
-    sol_claim = (claim_value_usd * sol_ratio) / state.sol_price
-    usdc_claim = claim_value_usd * usdc_ratio
-    
-    # Execute burn and transfer
-    wallet.tao_earned -= tao_amount
-    state.total_tao_burned += tao_amount
-    state.treasury.reserve_vault_sol -= sol_claim
-    state.treasury.reserve_vault_usdc -= usdc_claim
-    wallet.sol_balance += sol_claim
-    wallet.usdc_balance += usdc_claim
-```
+Before the rebuild, the protocol's economics were prototyped in a Python/Flask simulation (`server.py`) with a monolithic React UI. Earlier versions of this document quoted that code. It is **reference only**, and much of it differs from what is built. For example, it had one unified price across both pools, a `random.choice` lottery, operator pay split equally, health levels and `/api/...` endpoints that don't exist, and burn-to-claim valued in dollars. `ARCHITECTURE.md` section 2 lists which parts of that logic were confirmed and which were rejected. Nothing in this document depends on it.
 
 ---
 
-## Health Monitoring
-
-### Health Levels
-
-```python
-self.protocol_health = {
-    'level': 'healthy',  # 'healthy', 'warning', 'critical', 'catastrophic'
-    'level_changed_at': 0,
-    'issues': [],
-    'paused_modules': [],
-    'last_known_tvl': 0,
-    'last_window_volume': 0,
-    'consecutive_healthy_windows': 0,
-    'auto_recovery_eligible': False,
-}
-```
-
-### Invariant Tracking
-
-```python
-self.invariants = {
-    'supply_valid': True,        # Supply <= 100M
-    'distribution_valid': True,  # Percentages unchanged
-    'fee_split_valid': True,     # Fee distribution correct
-    'blessing_cost_valid': True, # Blessing cost = 0.1 SOL
-    'maturation_valid': True,    # Maturation formula correct
-    'last_check_window': 0,
-    'violations': [],
-}
-```
-
-### Health Check Endpoints
-
-```python
-@app.route('/api/protocol-health', methods=['GET'])
-def get_protocol_health():
-    """Public endpoint for protocol health status"""
-    return jsonify({
-        'level': state.protocol_health['level'],
-        'issues': state.protocol_health['issues'],
-        'paused_modules': state.protocol_health['paused_modules'],
-        'invariants': state.invariants,
-        'tvl': calculate_tvl(),
-        'last_updated': state.protocol_health['level_changed_at']
-    })
-```
-
----
-
-## API Reference
-
-### Core Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/stats` | GET | Protocol statistics |
-| `/api/personal-stats` | GET | Personal wallet stats |
-| `/api/community-stats` | GET | Community statistics |
-| `/api/chapters` | GET | Chapter data |
-| `/api/treasury` | GET | Treasury state |
-| `/api/pools` | GET | AMM pool data |
-
-### Wallet Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/bless-wallet` | POST | Bless a new wallet |
-| `/api/connect-wallet` | POST | Connect existing wallet |
-| `/api/accelerate` | POST | Accelerate maturation |
-
-### Trading Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/swap` | POST | Execute swap |
-| `/api/add-liquidity` | POST | Add LP position |
-| `/api/withdraw-lp` | POST | Remove LP position |
-
-### Governance Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/governance` | GET | Governance state |
-| `/api/governable-params` | GET | Governable parameters |
-| `/api/create-proposal` | POST | Create proposal |
-| `/api/vote` | POST | Vote on proposal |
-
-### Operator Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/operators` | GET | Operator status |
-| `/api/register-keeper` | POST | Register as keeper |
-| `/api/register-indexer` | POST | Register as indexer |
-| `/api/operator-heartbeat` | POST | Send heartbeat |
-| `/api/top-up-stake` | POST | Add to stake |
-
-### Emergency Endpoints
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/api/protocol-health` | GET | Health status |
-| `/api/wind-down-proposal` | POST | Create wind-down |
-| `/api/wind-down-vote` | POST | Vote on wind-down |
-| `/api/keeper-emergency-signal` | POST | Signal emergency |
-| `/api/burn-to-claim` | POST | Claim assets |
-
----
-
-## Appendix: Key Formulas
-
-### Mining Probability
-```
-P(win) = 1/16 = 6.25% per transaction
-```
-
-### Mining Outcome (Anti-Grinding)
-```
-window_roll = SHA256(the 32 block hashes after the window's reporting deadline)
-outcome_hash = SHA256(tx_signature_bytes ‖ window_roll)
-your_guess = outcome_hash[-1]   # single hex nibble, 0-f
-```
-
-### Character Reward (Flat)
-```
-Reward(character) = Total_Supply / Total_Characters = 100,000,000 / 5,288 = 18,910.74 TAO
-```
-
-### Maturation Growth
-```
-Maturation(day) = min(1.0, 0.50 + 0.00714 × day + acceleration_bonus)
-```
-
-### Acceleration Cost
-```
-Cost(n) = 0.01 × 2^n SOL (where n = accelerations_used)
-```
-
-### Asset Backing
-```
-Backing_per_TAO = Total_Protocol_Assets_USD / Circulating_Supply
-```
-
-### LP Share
-```
-LP_Tokens = √(TAO_deposited × Base_deposited)
-Share = Your_LP_Tokens / Total_LP_Tokens
-```
-
----
-
-**TAO Protocol — Technical Architecture v2.0**  
-**Based on Implementation Source Code**  
+**TAO Protocol - Technical Architecture v2**
+**Last updated 2026-10-09**
 **道**

@@ -1,5 +1,7 @@
 # The simulator (step 5f)
 
+*Last updated 2026-10-09.*
+
 Simulated users on a **practice chain**: real wallets doing real transactions —
 blessings, mining attempts, accelerations, swaps, liquidity, proposals and votes —
 so the keepers, the indexer and the programs see them exactly as they'd see people.
@@ -16,9 +18,11 @@ journalctl -fu tao-sim@grassroots                                # watch the use
 ```
 
 `sim-start.sh` switches the tower to the right speed, updates the code, starts a fresh
-practice chain (wiping the old one and its results), then the users. At 10x the first
-window opens after the 2.4-hour Genesis countdown; the day-one users are there already
-and bless as soon as it opens.
+practice chain (wiping the old one and its results), then the users. The chain has
+**no operators of its own**: the users wait until you join 3 keepers and an indexer from
+the site's Keepers page (funded from your practice wallet; see `deploy/README.md`). The
+keepers then start Genesis themselves. At 10x the first window opens after the 2.4-hour
+Genesis countdown; the day-one users are there already and bless as soon as it opens.
 
 ## Scenarios (`scenarios/*.json`)
 
@@ -32,7 +36,8 @@ and bless as soon as it opens.
   mining windows pass - or the chain stops moving (no window closed for 3 window-lengths,
   KKKKKKKK; on the tower's first stress run the keepers ran out of SOL and it waited forever).
   Then it stops the users and writes `stress-summary.json` with the reason. A stress
-  test, not a forecast.
+  test, not a forecast. The keepers and indexers are the ones you joined, so how many
+  there are and which machines they run on is part of what it measures.
 - **stress-quick** — a small stress run on test timing, used by `daemons/scripts/e2e-stress.sh`
   to check the mechanics (not a measure of capacity).
 - **quick** — a short functional check (all user types from the start, busy traders
@@ -125,9 +130,13 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
   unless the sale brings back at least what it paid, so a round trip never loses. What it
   takes (dollars out minus in) comes out of the pools; `status.json` and the results page
   show the total.
-- **Stand-in USDC** is minted to traders and arbitrageurs by the practice chain's wallet
-  (it created the mint at setup). Top-ups of SOL and USDC are the outside world's money
-  coming in.
+- **Stand-in USDC** for traders and arbitrageurs is bought by the simulator's own wallet
+  at the practice exchange, with SOL, at Pyth's price less 0.30% - the only way stand-in
+  USDC is made; the setup hands none out. On a chain with no practice exchange, users get
+  no USDC, so nobody trades TAO/USDC and there is no arbitrage. Top-ups of SOL and USDC
+  are the outside world's money coming in.
+- **Accelerators** wait out the cooldown between accelerations (3 days; 7.2 hours at 10x;
+  read from the chain) rather than trying and being refused.
 
 ## What it records
 

@@ -1,5 +1,7 @@
 # Walkthroughs: WSL setup, building, testing, and git
 
+*Last updated 2026-10-09.*
+
 This doc is the standing reference for "how do I actually run/push this." I'll link back to specific sections here instead of re-explaining each time. Everything below assumes **WSL2 with Ubuntu**, since that's the standard way to do Solana dev on Windows (the Solana/Anchor toolchain is Linux/macOS-first).
 
 ---
@@ -36,11 +38,11 @@ rustc --version   # sanity check
 
 ### 1.4 Solana CLI
 
-This is the piece I could **not** install from the cloud sandbox (its installer domain is blocked there), so this is the first thing to run on your end:
-
 ```bash
-sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
+sh -c "$(curl -sSfL https://release.anza.xyz/v2.3.0/install)"
 ```
+
+Version 2.3.0 is the one the tower uses (`deploy/install.sh`). (The cloud sandbox can't reach this installer's domain; it downloads the same release from GitHub instead - see ARCHITECTURE.md §6.)
 
 Follow the printed instructions to add it to your `PATH` (it'll tell you to add a line to `~/.bashrc` — do that, then `source ~/.bashrc`). Confirm:
 
@@ -60,12 +62,12 @@ anchor --version   # should print 0.32.1
 ### 1.6 Node.js + npm (for tests and the sim bot)
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 node --version && npm --version
 ```
 
-(This project uses plain npm, not yarn - `Anchor.toml`'s test script runs `npx ts-mocha`.)
+(Node 22: the daemons and the tower use it. This project uses plain npm, not yarn - `Anchor.toml`'s test script runs `npx ts-mocha`.)
 
 ### 1.7 A local Solana wallet (for `anchor test` / local validator use)
 
@@ -127,17 +129,9 @@ npm install
 anchor build
 ```
 
-First run will download the platform-tools toolchain (~a few hundred MB) — that's normal, it's cached after. This is the step that couldn't run in the sandbox.
+First run will download the platform-tools toolchain (~a few hundred MB) — that's normal, it's cached after.
 
-If it succeeds, program keypairs get written to `target/deploy/*.json` and IDs printed. Compare those to the ones already in `Anchor.toml`/`declare_id!()` — if `anchor build` generated *new* keypairs (because `target/deploy/` didn't exist yet), copy the keypair files I generated into `target/deploy/` first so the program IDs stay consistent with what's already declared in code:
-
-```bash
-mkdir -p target/deploy
-cp keys/*.json target/deploy/
-# rename to match anchor's expected filenames, e.g. tao_mining.json -> tao_mining-keypair.json
-```
-
-(I'll call this out explicitly if/when it actually comes up — mentioning it now so it's not a surprise.)
+The program addresses are fixed in `Anchor.toml` and each program's `declare_id!()`. A local chain (`anchor test`, the practice chain) loads the programs at those addresses without their key files, so nothing more is needed for local work. The program key files are not in the repo; deploying to devnet or mainnet will need keys (and so new addresses), decided at that move.
 
 ### 3.3 Run the local validator + tests
 
@@ -145,9 +139,9 @@ cp keys/*.json target/deploy/
 anchor test -- --features test-timing
 ```
 
-**Always include `-- --features test-timing` for tests.** It builds the programs with short durations (60-second windows, 30-second meditation, 8-second Genesis countdown) so a full window lifecycle runs in about a minute instead of 3 hours (the whole suite takes about 3 minutes). Plain `anchor test` builds real production timing, and the first test fails on purpose with a message telling you to add the flag. **Never deploy a `test-timing` build** — for devnet/mainnet, run plain `anchor build` (the deployed program records its durations on-chain in `ProtocolConfig`, so a wrong build would be publicly visible).
+**Always include `-- --features test-timing` for tests.** It builds the programs with short durations (60-second windows, 30-second meditation, 8-second Genesis countdown) so a full window lifecycle runs in about a minute instead of 3 hours (the whole suite, 180 tests, took about 17 minutes when last timed). Plain `anchor test` builds real production timing, and the first test fails on purpose with a message telling you to add the flag. **Never deploy a `test-timing` build** — for devnet/mainnet, run plain `anchor build` (the deployed program records its durations on-chain in `ProtocolConfig`, so a wrong build would be publicly visible).
 
-This spins up a fresh `solana-test-validator`, deploys all six programs to it, runs everything in `tests/*.ts`, and tears the validator down when done. This is "tier 1" from ARCHITECTURE.md §6 — where ~90% of iteration should happen, free and unlimited.
+This spins up a fresh `solana-test-validator`, deploys all seven programs to it (the six real ones and the practice exchange, which exists only on practice chains and devnet), runs everything in `tests/*.ts`, and tears the validator down when done. This is "tier 1" from ARCHITECTURE.md §6 — where ~90% of iteration should happen, free and unlimited.
 
 To keep the validator running and poke at it manually instead of the one-shot `anchor test`:
 
@@ -157,13 +151,19 @@ solana-test-validator --reset
 anchor deploy
 ```
 
-### 3.4 Devnet (tier 2 — occasional, not for rapid iteration)
+### 3.4 End-to-end checks
+
+The daemons, the site, the simulator and the operator download have their own checks, each on a fresh local chain: `daemons/scripts/e2e.sh` (the main one, with a lying indexer), `e2e-genesis.sh` (a chain with nobody on it, operators joining from the download and starting Genesis), `e2e-operator.sh`, `e2e-sim.sh`, `e2e-stress.sh`, `e2e-watcher.sh`, `e2e-stall.sh` and `e2e-eternal.sh`. Each prints PASS or FAIL. They take several minutes each.
+
+### 3.5 Devnet (tier 2 — not ready yet)
 
 ```bash
 solana config set --url devnet
 solana airdrop 2                 # devnet SOL is free; rate-limited
 anchor deploy --provider.cluster devnet
 ```
+
+These are the commands, but a devnet deploy won't work as-is yet: the programs need deploy keys (and so new addresses), a devnet build must accept the practice exchange's stand-in USDC (today only the practice builds do), and the Jupiter route isn't built. See the open items in ARCHITECTURE.md.
 
 ---
 
@@ -226,12 +226,13 @@ If you're not sure how to resolve a conflict, stop and paste me the output of `g
 
 | Task | Runs in cloud sandbox (this Claude session) | Runs on your WSL machine |
 |---|---|---|
-| Write/edit Rust source | ✅ | ✅ |
-| `cargo check` / `cargo clippy` (type-check, lint) | ✅ | ✅ |
-| `anchor build` (BPF build) | ✅ usually (toolchain from GitHub release archives, see ARCHITECTURE.md §6) | ✅ |
-| `solana-test-validator` / `anchor test` | ✅ usually (manually started validator) | ✅ |
-| `anchor deploy` (devnet/mainnet) | ❌ | ✅ |
-| `git commit` / `git push` | ✅ (with a PAT) | ✅ |
-| Simulation bot (`sim/`) | Can write the TS, can't run it against a live validator | ✅ |
+| Write/edit Rust source | yes | yes |
+| `cargo check` / `cargo clippy` (type-check, lint) | yes | yes |
+| `anchor build` (BPF build) | usually (toolchain from GitHub release archives, see ARCHITECTURE.md §6) | yes |
+| `solana-test-validator` / `anchor test` | usually (manually started validator: `anchor test --skip-local-validator --skip-build --skip-deploy`, because the sandbox has no IPv6) | yes |
+| End-to-end checks (`daemons/scripts/e2e*.sh`), simulator | yes | yes |
+| `anchor deploy` (devnet/mainnet) | no | yes |
+| `git commit` / `git push` | yes (with a PAT) | yes |
+| Tower scripts (`deploy/`: services, firewall) | no (no service manager or firewall there) | the tower |
 
-So the rhythm on anything past "does the Rust type-check" is: I write and review the code here, you run `anchor build` / `anchor test` on WSL and tell me what happened (paste errors, I'll fix and hand back updated files or push a branch).
+So the rhythm is: I write the code and run the tests and end-to-end checks here, then hand you a patch; you apply it, run the tests on your side, commit and push, and update the tower.

@@ -177,7 +177,7 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 ```
 
 - Starts at 50%, reaches 100% at day 70 (natural, no acceleration).
-- Acceleration: up to **8** purchases, each **+5%** maturation instantly, **3-day (24-window) cooldown** between purchases, cost **doubles each time starting at 0.01 SOL** (0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL; 2.55 SOL cumulative for all 8). Fastest possible full maturation via acceleration alone: 21 days (7 cooldowns × 3 days).
+- Acceleration: up to **8** purchases, each **+5%** maturation instantly, **3-day (24-window) cooldown** between purchases, cost **doubles each time starting at 0.01 SOL** (0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL; 2.55 SOL cumulative for all 8). Fastest possible full maturation via acceleration alone: 21 days (7 cooldowns × 3 days). *(Note, 2026-10-09: on that fastest path the wallet is at exactly 100% on day 21 after 7 boosts (50% + 35% + 21 days' growth of 15%), so the 8th is refused at 100% - the fastest path costs 1.27 SOL, not 2.55. The 8th helps only a wallet that boosted later. Found in the docs review.)*
 - **Decisions (dev, 2026-09-22):** rate is exactly 50%⁄70 days (the docs' rounded 0.714%/day would only reach 99.98% at day 70); all maturation/acceleration time is measured from on-chain timestamps to the second (`BlessingRecord` stores the blessing timestamp); **maturation can never exceed 100%** — a boost that would cross 100% is capped there, and a boost on an already-100% wallet is rejected; **no cooldown before the first boost**, only between boosts; acceleration SOL goes directly into AMM liquidity (same temporary vault as blessing SOL until `tao-amm` exists).
 - Maturation stays with the *wallet*, not the tokens — if TAO transfers to another wallet, the recipient earns future rewards at *their own* wallet's maturation, not the sender's.
 - **Implemented (step 2c, 2026-09-22):** `maturation.rs` holds the formula as integer fixed-point (1e9 = 100%, rounds down, exactly 100% at exactly 70 days), used by `accelerate` now and by payouts in step 2d. `accelerate`: the wallet signs and pays `0.01 SOL << n` into the liquidity vault; refused after 8, within 3 days of the previous one (none before the first), or at 100%. `BlessingRecord` stores `blessed_at` and `last_acceleration_at` timestamps; `ProtocolConfig.acceleration_lamports_collected` is tracked separately from blessing SOL. Unit tests pin the production values: 50%→75%→100% at days 0/35/70, +5% per boost, cap, costs summing to 2.55 SOL, the cooldown edge, and the docs' "21 days fastest" claim.
@@ -185,7 +185,7 @@ maturation(day) = min(1.0, 0.50 + 0.00714 × days_since_blessed + acceleration_b
 ### 1.8 Protocol phases & timing
 
 - **Genesis** (~2 years): active mining. One character per **3-hour window**. **12-hour meditation** (4 windows) between chapters — mining paused, chapter-transition burns (Eternal Journey only, see below) execute at the boundary.
-- Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown.
+- Pre-Genesis → Genesis requires ≥1 registered keeper and ≥1 registered indexer, then an 8-window (~24h) countdown. *(Superseded: 3 active keepers since 13G, and since 19B a keeper starts Genesis itself once it sees 3 active keepers and an indexer answering it with signed reports - 23J.)*
 - **Eternal Journey** (forever, after all 5,288 characters revealed): no new TAO minted; mining becomes ceremonial (characters cycle); automatic burns execute per chapter transition (up to 90M TAO burned, floor 10M); protocol runs indefinitely on AMM fees alone.
 - **Burn timing (dev, 2026-09-23):** burns happen **only in the Eternal Journey, at the end of each chapter**. During Genesis, fee income is reinvested into the AMM and pays the operators; nothing burns. (The share is **50% burn / 50% back to liquidity** — decision VVVV, 2026-09-27, §1.21; matches `TAO-Tokenomics-v2.md`.) This supersedes the roadmap chat's "burn at each window close".
 - **Decisions (dev, 2026-09-22):**
@@ -206,7 +206,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 | Stake cap | 2.5 SOL | 5.0 SOL |
 | Uptime threshold | 90% (governable 85–99%; stored on `tao-treasury` since 4d-i-b) | 95% (governable 90–99%) |
 | Role | Rotates, 7 per window (governable 3–11, stored in `tao-mining`'s config since 4d-i-b); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
-| Fee share | 4% of the fees earned by protocol-owned liquidity | 16% of the fees earned by protocol-owned liquidity |
+| Fee share | 16% of the fees earned by protocol-owned liquidity (4% before 16A, 2026-10-07) | 4% of the fees earned by protocol-owned liquidity (16% before 16A) |
 | Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
 | Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
 
@@ -298,7 +298,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 **Step 4b decisions (dev, 2026-09-24 — all as recommended):**
 - **Y. Two independent pools**, TAO/SOL and TAO/USDC. Each swap uses the pool the trader picks, and arbitrage keeps the two prices aligned. *Bends the spec:* the Technical Architecture doc's `sync_pool_prices` rewrites both pools' reserves to an average, which would move value between LPs, so it isn't built.
 - **Z. One fee for both pools**, default 0.30%, bounded **0.10%–0.50%** in code (§1.4). Only `tao-governance` can change it (4d).
-- **AA. Fair fee model:** anyone who adds liquidity keeps all of the fees their liquidity earns. Of the fees earned by protocol-owned liquidity, 60% stays in the pool and 40% goes to operations: treasury reserve 50%, indexers 40%, keepers 10% (§1.9 H).
+- **AA. Fair fee model:** anyone who adds liquidity keeps all of the fees their liquidity earns. Of the fees earned by protocol-owned liquidity, 60% stays in the pool and 40% goes to operations: treasury reserve 50%, indexers 40%, keepers 10% (§1.9 H). *(Flipped by 16A, 2026-10-07: keepers 40%, indexers 10% - 23J.)*
 - **BB. Fees are paid in the token the trader puts in.** The operations share of SOL/USDC fees is owed to the protocol. TAO paid as fees stays in the pool during Genesis (4e decides the Eternal Journey burn).
 - **CC. Standard LP tokens per pool.** Anyone can add or remove liquidity at the pool's ratio. The protocol's position is LP tokens.
 - **DD. Minimum-out on every swap and withdrawal**, and no cap on trade size.
@@ -2233,7 +2233,35 @@ The dev became an operator from the site as a stranger would: two indexers, then
   - **Nothing here was run on the tower.** `update.sh` brings it there without wiping the chain.
 - **On the tower:** `update.sh`, then `sudo tao-operator update` (the operators came from the download, and `update.sh` doesn't update them yet - 23K).
 
-**Next:** the docs brought up to date (decisions 23A-23L, asked 2026-10-09), then 23K/23L (the tower's operators updated by `update.sh`; operators' alerts) as code. The grassroots run continues (22E). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); a day of a production-speed build to measure an idle keeper's lookups; hardware figures; 12K. The next new label is **23M**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-09, the documents (dev; all as recommended).** A review of every document against this file and the code (four separate readers, one per document or group) found the Whitepaper and Tokenomics right on the core economics but wrong on several mechanics and missing nearly everything decided since late September; the Technical Architecture still mostly the legacy Python simulation; the User Guide wrong on when mining results come.
+
+- **23A. Burns: the documents say what is built, and whether burns should be larger is an open question for before devnet.** As built (WWWW), the protocol's share is taken only of fees paid in SOL/USDC on its own liquidity, settled half in SOL/USDC and half in TAO; TAO that sellers pay as fees stays in the pools for every LP. At each chapter's end in the Eternal Journey, 50% of the treasury's TAO from that share burns. That is about 5% of the value of buy-side fees on the protocol's liquidity (40% operations share x 50% treasury x 50% in TAO x 50% burned), roughly 0.0135% of buy volume when the protocol holds 90% of a pool - 10 to 20 times less than the Tokenomics doc's table said, and the 10M floor is out of practical reach. The dev's words of November 2025 ("the protocol burns 50% of the tao collected in fees") read more widely than WWWW; the narrowing was not put to him plainly at the time. The other way, not chosen now: the protocol also takes its share of TAO paid as fees and burns half of it - a change to tao-amm and a fresh chain.
+- **23B. The split is described as 40/10 today, planned to move with the number of blessed wallets (13H)** within limits set on devnet.
+- **23C. "Deployed once" is said honestly:** the economics are fixed in the genesis record; code changes only through governance's upgrade votes, until a freeze.
+- **23D. The whale claim says what holds** (diminishing returns per wallet) **and that splitting across wallets is being measured (12I).**
+- **23E. The Technical Architecture doc is rewritten around the system as built;** the legacy Python is a short note.
+- **23F. The User Guide is written for mainnet users,** with a box on the practice chain and a short section on becoming an operator.
+- **23G. The passover doc is kept, with a "superseded" banner** and notes where its instructions are now backwards. The session hand-offs stay as history.
+- **23H. What was described but never built is replaced by what is:** the watcher instead of health levels; backing as what burn-to-claim pays at sunset, not a floor or a yield; hardware "to be measured on devnet".
+- **23I. The deposit float is described as built,** with its open question (§7).
+- **23J. This file's own stale spots are corrected with a note** (the §1.9 table and AA before the 16A flip; the 1-keeper Genesis line; the "immediate unstake" legacy line; the fastest-maturation note).
+- **23K. `update.sh` will update the tower's own operators too** (code, next).
+- **23L. Operators' alerts: the installer asks for an alert channel (it may be skipped), and operators' alerts reach the site** with their signed readings (code, a piece of its own).
+
+**Implemented (the documents, 23A-23J, 2026-10-09).**
+
+- **Rewritten or brought up to date:** `docs/TAO-Vision-Whitepaper-v2.md`, `docs/TAO-Tokenomics-v2.md` (fees and burns rebuilt on the built mechanism with labeled estimates; the Python models replaced by plain formulas; scenarios recomputed; a governance, upgrades and sunset section), `docs/TAO-Technical-Architecture-v2.md` (rewritten: the seven programs, accounts, the window lifecycle and settlement order, payouts and refunds, governance and upgrades, safety, the daemons, the operator kit, practice-only parts), `docs/TAO-User-Guide-v2.md`, `docs/WALKTHROUGHS.md`, `docs/TAO-PASSOVER.md` (banner and notes), `README.md` (status through 22H), `deploy/README.md` (the practice exchange, node lookups in `status`, signed cost readings, how updates and alerts stand for operators from the download today, the alert list), `sim/README.md`, `design/ui/README.md`. One code comment (`daemons/src/relay.ts`) no longer says the node listens only on the tower.
+- **Claude's calls, flagged:**
+  - *The rewrites were drafted by four separate readers, each confined to its own documents,* from the same decisions and rules; Claude checked the burn figures agree across them (about 0.0135% of buy volume at a 90% protocol share; 0.015% x the share) and that no name, key or token is in any of them.
+  - *Program comments that still give the old split* (`tao-amm` lib.rs, above `collect_protocol_fees`) and *the emergency lane's comment* in `tao-governance` rules.rs ("only while paused"; it also runs during a wind-down) are left for the next piece that changes a program: a comment there changes the programs' interface files, and the tower would be told the programs changed.
+  - *ARCHITECTURE.md cites 13N where 13P/19A-19C are meant* in two places (the no-operator setup); left as written - the documents cite the right ones.
+- **Checked by a fifth reader** that hadn't written them: about 115 claims against the code; 13 were wrong or inconsistent and are corrected - among them that the deposit float delays the pools' opening (it never takes more than half a pairing's SOL, so they open at the first one), that splitting across wallets "hurts on the hash share" (it helps: the hash pool and the lottery count wallets), 80 meditations (81), the emergency lane's 100-voter minimum (it has none), and the faucet's 25 SOL (a balance cap, not a total).
+- **A finding about the code, for the dev:** a window's payout reads the wallet's maturation when its last attempt is *confirmed* (`submit_facts`), and confirmations come up to 30 minutes after the window closes; `accelerate` doesn't look at windows. So a boost bought in that half hour counts for the window just closed. The outcome isn't known yet then (the roll comes after the deadline), so nothing is learned by waiting; the documents now say how it works. Whether to change it is a question for a later piece.
+- **Honest limits:**
+  - **No document was rendered or link-checked;** they were read. A reader may still find a slip; the decisions here are the reference.
+  - **The burn estimates are arithmetic on assumptions** (fee 0.30%, the protocol's share of the pools, the buy share of volume, price); they are labeled so in each document.
+
+**Next:** 23K (`update.sh` updates the tower's own operators) and 23L (operators' alerts) as code. The grassroots run continues (22E). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 23A (are burns large enough? before devnet); 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); a day of a production-speed build to measure an idle keeper's lookups; hardware figures; 12K. The next new label is **23M**. 5f-iii (the simulation panel) is still owed.
 
 ---
 
@@ -2247,7 +2275,7 @@ Two legacy files (`server.py`, a ~9,776-line Flask economic simulation, and `tao
 - Acceleration mechanics: 8 max, +5% each, cost doubles from 0.01 SOL, 3-day cooldown.
 - Reward pool split: 10% treasury / 54% hash winners / 31.5% participation / 4.5% lottery, with unmatured-wallet clawback to treasury.
 - AMM constant-product swap math (`x·y=k`) with slippage/drain limits, 60% LP / 40% protocol fee split.
-- Keeper/indexer immediate unstake (no cooldown), rotation size 7 (governable 3–11), uptime thresholds (90%/95%).
+- Keeper/indexer immediate unstake (no cooldown) *(superseded by A: a 7-day cooldown)*, rotation size 7 (governable 3–11), uptime thresholds (90%/95%).
 - Time-weighted governance voting (wallet age tiers + activity bonus, not token-weighted) — confirmed correct against the delivered whitepapers, exact tier weights now in §1.10.
 - Keeper/indexer hybrid stake model (floor + variable% of protocol assets + cap) — **note:** the original passover handoff (written before the `-v2.md` docs were in hand) called this "overengineered" and claimed the real spec was simpler flat SOL ranges. That was wrong: the delivered `TAO-Technical-Architecture-v2.md`/`TAO-Tokenomics-v2.md` confirm the exact same hybrid floor/variable/cap formula server.py used (§1.9). Port the formula, not the surrounding scaffolding.
 - 12-view UI decomposition (Home/Mining/Chapters/Swap/Liquidity/Treasury/AssetBacking/Keepers/Governance/PersonalStats/CommunityStats/HowTo) — reasonable layout to reuse conceptually.
@@ -2363,7 +2391,7 @@ Three-tier ladder:
 - [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
 - [x] **Operator fee payouts** (4% / 16%): daily, by periods present (4c-ii-a, 2026-09-25, §1.16).
 - [x] **The split turned around** (keepers 16% / indexers 4%) **and keepers' transaction fees refunded** from counted work (16A, 17A-17E, 2026-10-07).
-- [x] **The documents under `docs/` brought in line with 16A** (18A, 2026-10-07): the User Guide, the Whitepaper, the Tokenomics and the Technical Architecture give keepers 16% and indexers 4%, worked examples redone, the fee refund named.
+- [x] **The documents under `docs/` brought in line with 16A** (18A, 2026-10-07): the User Guide, the Whitepaper, the Tokenomics and the Technical Architecture give keepers 16% and indexers 4%, worked examples redone, the fee refund named. *(Not in the Technical Architecture doc, as the 2026-10-09 review found; its rewrite (23E) names it.)*
 - [x] **4c-ii-b:** variable operator stake (Pyth EMA), 14-day grace, pause covering the AMM (2026-09-26, §1.17).
 - [x] **Variable operator stake** (was waiting on a SOL price since step 3, decision F) — built.
 - [x] **4d-i-a:** governance proposals, weighted votes, quorum, bond (2026-09-26, §1.18).
@@ -2375,6 +2403,7 @@ Three-tier ladder:
 - [x] **4d-iv:** TTTT (code changes during a wind-down) and UUUU (100-voter minimum), 2026-09-27, §1.21.
 - [x] **4e-i:** the Eternal Journey's mining side (2026-09-27, §1.22).
 - [x] **4e-ii:** the 50/50 split, the burn vault, chapter burns, the 10M floor (2026-09-27, §1.22). **Step 4 complete.**
+- [ ] **Are burns large enough?** (23A, 2026-10-09): as built about 5% of the value of buy-side fees on the protocol's liquidity burns in the Eternal Journey. Decide before devnet whether the protocol should also take its share of TAO paid as fees (a tao-amm change).
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.

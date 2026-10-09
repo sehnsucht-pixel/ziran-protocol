@@ -1,5 +1,7 @@
 # TAO Protocol
 
+*Last updated 2026-10-09.*
+
 A Solana protocol that reveals the Tao Te Ching one character at a time through passive crypto mining. No team allocation, no VC funding, 100M TAO total supply.
 
 **Start here:** [`ARCHITECTURE.md`](./ARCHITECTURE.md) — every architectural decision, the build order, and open items. Read it before touching any code in `programs/`.
@@ -8,14 +10,14 @@ A Solana protocol that reveals the Tao Te Ching one character at a time through 
 
 ## Layout
 
-See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In short: `programs/` holds six Anchor programs (and a seventh, `tao-practice-exchange`, that exists only on practice chains and devnet and is never deployed on mainnet), `tao-mining` is first and is the security-critical core (blessing + passive mining + the delayed-blockhash anti-grinding fix), everything else is scaffolded but intentionally not yet implemented.
+See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In short: `programs/` holds six Anchor programs, all built (and a seventh, `tao-practice-exchange`, that exists only on practice chains and devnet and is never deployed on mainnet); `tao-mining` is the security-critical core (blessing + passive mining + the delayed-blockhash anti-grinding fix). `daemons/` holds the keeper and indexer daemons and the site's server, `app/` the web app, `sim/` the simulator, `deploy/` the tower's scripts and the operator download.
 
 ## Status
 
-**`tao-mining` (build-order step 2) is complete and signed off.** Tested end to end against a local validator (`anchor test -- --features test-timing`, 12 passing including the operator registries, ~3 minutes; the flag shortens 3-hour windows to 60 seconds — see docs/WALKTHROUGHS.md §3.3):
+**`tao-mining` (build-order step 2) is complete and signed off.** Tested end to end against a local validator (`anchor test -- --features test-timing`; 12 passing at its sign-off, 180 in the whole suite today; the flag shortens 3-hour windows to 60 seconds — see docs/WALKTHROUGHS.md §3.3):
 
 - **Window lifecycle (§1.8):** `start_genesis` → countdown → `open_window` → window duration → `close_window` reveals the character → next window (after a 12h meditation at chapter ends). Keeper-driven, on-chain timestamps.
-- **Blessing (§1.5):** the wallet signs and pays exactly 0.1 SOL into the liquidity vault (a program PDA with no withdrawal path; replaced by direct AMM deposit once `tao-amm` exists), only while a window is open, up to `82 − chapter` slots per window; also creates the wallet's TAO account.
+- **Blessing (§1.5):** the wallet signs and pays exactly 0.1 SOL into the liquidity vault (a program PDA with no withdrawal path; later replaced by the treasury's pending SOL, paired into the pools - see below), only while a window is open, up to `82 − chapter` slots per window; also creates the wallet's TAO account.
 - **Maturation & acceleration (§1.7):** exactly 50% → 100% over 70 days (integer fixed-point); `accelerate` costs 0.01 SOL doubling each time (8 max) into the same vault, no wait before the first, 3 days between, refused at 100%.
 - **Keepers (§1.9):** every keeper action checks the signer's active, staked registration in `tao-keeper` (step 3a) and that it's on duty for the window (step 3b).
 - **Win/loss engine (§1.3):** a blessed wallet's ordinary transaction (passive mining) → 2-of-3 keeper consensus → after the window's reporting deadline, one outcome roll from the next 32 blocks (since 2026-09-27; it replaced a per-transaction 150-slot delay) → on-chain outcome at 1/16 odds, independently re-derived off-chain by the test from the SlotHashes sysvar.
@@ -23,9 +25,9 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - **Guards, all tested:** blessing before any window / between windows / twice; bad fact seed, non-keeper, duplicate vote; resolving before consensus / before the delay / twice / after finalization; unblessed wallets; transactions before blessing or outside the window; windows opening during countdown / overlapping / closing early; finalizing early; drawing the lottery early; paying a wallet twice; closing a fact before its window is settled.
 - **Rust unit tests** (`cargo test -p tao-mining --lib`, 35): skipped-slot handling, the chapter/meditation rule across all 5,288 characters, blessing slots summing to 215,859, maturation/acceleration at production values, reward totals summing to exactly 100M TAO, the pool split, attempts^0.7 accuracy, and every payout path.
 
-**Step 3 complete** (ARCHITECTURE.md §1.9): **3a done** — `tao-keeper` / `tao-indexer` registries: operators stake at least 0.5 SOL (keepers) / 1.0 SOL (indexers) into program-owned accounts, unstaking takes them off duty immediately and returns the stake after 7 days, and every keeper action in `tao-mining` checks the signer's active registration; Genesis needs ≥1 keeper and ≥1 indexer. **3b done** — each window's 7 on-duty keepers are drawn from a future slot hash out of a list of up to 1,000 active keepers; the outgoing keepers stay on duty until the draw and then hand over; each fact is decided by 2/3 of the group on duty at its first vote; a 30-minute fallback lets any active keeper open/close an overdue window; keepers and indexers send one heartbeat per 3-hour period and their 7-day uptime (90% / 95%) is tracked for step 4's fee rewards. **3c done** — a keeper proven (from its own two on-chain votes) to have vouched for the same transaction twice loses its whole stake to protocol-owned liquidity and is barred for good; 2/3 of active keepers can pause new mining/blessing and resume it, while running windows still settle and pay out. Plus the backdating fix (decision O, §1.3): a fact's first report must arrive before its outcome slot. Step 3 signed off.
+**Step 3 complete** (ARCHITECTURE.md §1.9): **3a done** — `tao-keeper` / `tao-indexer` registries: operators stake at least 0.5 SOL (keepers) / 1.0 SOL (indexers) into program-owned accounts, unstaking takes them off duty immediately and returns the stake after 7 days, and every keeper action in `tao-mining` checks the signer's active registration; Genesis needs ≥1 keeper and ≥1 indexer *(3 keepers since operators piece 1, below; and since piece 4a the keepers start Genesis themselves)*. **3b done** — each window's 7 on-duty keepers are drawn from a future slot hash out of a list of up to 1,000 active keepers; the outgoing keepers stay on duty until the draw and then hand over; each fact is decided by 2/3 of the group on duty at its first vote; a 30-minute fallback lets any active keeper open/close an overdue window; keepers and indexers send one heartbeat per 3-hour period and their 7-day uptime (90% / 95%) is tracked for step 4's fee rewards. **3c done** — a keeper proven (from its own two on-chain votes) to have vouched for the same transaction twice loses its whole stake to protocol-owned liquidity and is barred for good; 2/3 of active keepers can pause new mining/blessing and resume it, while running windows still settle and pay out. Plus the backdating fix (decision O, §1.3): a fact's first report must arrive before its outcome slot. Step 3 signed off.
 
-**Step 4 in progress** (ARCHITECTURE.md §1.11). The pieces are 4a treasury · 4b AMM · 4c wiring · 4d governance · 4e Eternal Journey.
+**Step 4** (ARCHITECTURE.md §1.11; complete, see 4e-ii). The pieces are 4a treasury · 4b AMM · 4c wiring · 4d governance · 4e Eternal Journey.
 
 **4a done:** `tao-treasury` holds the SOL and USDC reserves that back TAO, plus a TAO waiting room.
 - The waiting room holds the protocol's TAO until it's paired into the pools (4c). TAO isn't a reserve.
@@ -48,7 +50,8 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 - The protocol's fee cut is routed 50% to the treasury (reserves / waiting room), 40% to keepers and 10% to indexers, in SOL/USDC and TAO (decision 16A, 2026-10-07; it was 40% indexers / 10% keepers before). Keepers also get the transaction fees of their protocol work back out of their daily SOL, first (decisions 17A-17E).
 
 **4c-i-b done:** the TAO/USDC side (ARCHITECTURE.md §1.15).
-- Anyone can convert the queued SOL to USDC in one all-or-nothing transaction: the protocol lends the SOL, they swap it (through Jupiter), and at least 99% of its value at Pyth's SOL/USD price must come back as USDC, or nothing happens.
+- Anyone can convert the queued SOL to USDC in one all-or-nothing transaction: the protocol lends the SOL, they swap it, and at least 99% of its value at Pyth's SOL/USD price must come back as USDC, or nothing happens.
+- The swap goes through a route: on practice chains and devnet, the practice exchange (operators piece 4c, below); on mainnet, Jupiter, which isn't built yet (ARCHITECTURE.md decisions 13R, 20F). With no route, the conversion waits and the keeper says why.
 - A crank then pairs the USDC with the queued TAO into TAO/USDC. The pool opens at TAO/SOL's time-weighted price × Pyth, so the two pools start in line.
 - Only the treasury can ever deposit protocol liquidity.
 
@@ -75,7 +78,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **4d-ii-a done:** how a wind-down starts, and what stops (ARCHITECTURE.md §1.19).
 - Three ways in, all final: a vote where wallets FOR reach 60% of all blessed wallets (one wallet, one vote, no timelock); 2/3 of active keepers during a pause; or a pause still in force after 14 days.
-- From then on there are no new blessings, windows, pauses or proposals, and the AMM stays paused (no swaps or new liquidity; withdrawals always work). The window already open still closes, settles and pays.
+- From then on there are no new blessings, windows, pauses or proposals (code-change proposals excepted, since 4d-ii-b), and the AMM stays paused (no swaps or new liquidity; withdrawals always work). The window already open still closes, settles and pays.
 - Once every window has settled, anyone can end TAO minting for good, fixing the supply for burn-to-claim (4d-ii-b).
 
 **4d-ii-b done:** the terminal state and burn-to-claim (ARCHITECTURE.md §1.20). **Step 4d-ii complete.**
@@ -90,7 +93,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 **4d-iii-b done:** upgrades and the freeze (ARCHITECTURE.md §1.21). **Step 4d complete.**
 - At launch every program's upgrade key goes to governance, so no person can change the code.
 - Anyone can upload a patch. A proposal pins those exact bytes, and it needs 2/3 of weighted votes and a 10% quorum. After a 2-day timelock it installs itself.
-- For the first 12 months, while the keepers have the protocol paused, an emergency lane lands a fix in about 3 days instead of 9.
+- For the first 12 months, while the keepers have the protocol paused or it is winding down, an emergency lane lands a fix in about 3 days instead of 9.
 - A freeze proposal (same bar) removes every upgrade key for good.
 
 **4d-iv done** (ARCHITECTURE.md §1.21): once winding down, only code changes can be proposed, so a bug in burn-to-claim stays fixable. Normal upgrades and the freeze also need at least 100 wallets voting; the emergency lane is exempt.
@@ -140,7 +143,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **5e done on the tower:** installed from GitHub, all checks passed, every signing key locked to the tower's TPM chip.
 
-**6a done: the results view.** A read-only page on the tower (`http://<tower-address>:8780`, home network only) shows the protocol live: the current window, supply, pools, treasury, every keeper's uptime and watcher, settled windows, governance, alerts, and charts over the whole run. Code: `app/` (React) and `daemons/src/dashboard.ts`.
+**6a done: the results view.** A read-only page on the tower (`http://<tower-address>:8780`, on the home network) shows the protocol live: the current window, supply, pools, treasury, every keeper's uptime and watcher, settled windows, governance, alerts, and charts over the whole run. Code: `app/` (React) and `daemons/src/dashboard.ts`.
 
 **5f-i done: the 10x build.** `anchor build -- --features sim-timing` builds programs where every duration runs exactly 10x faster (18-minute windows, 7-day maturation) and everything else is production, for long simulation runs on a practice chain. Like the test build, it can never pass for production.
 
@@ -160,7 +163,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **Batch voting:** keepers vote on, resolve and close many facts per transaction - about 2 keeper transactions per confirmed transaction where it was 7 - with the records and consensus rules unchanged. The deposit float now aims for three windows' worth of record rent and takes at most half of each pairing's SOL.
 
-**6b-ii-a done: a practice wallet can receive a blessing.** On a practice chain the app offers a practice wallet whose key is kept in the browser (create, back up, restore, remove; always labeled "Practice"). It gets practice SOL from the practice chain's faucet and blesses itself from the Mining page, after a confirmation step that shows what leaves the wallet and what arrives. The browser builds and signs the transaction; the results server passes it on through one narrow route (only the actions built so far, signed by one wallet, for that wallet), so the practice chain stays closed to the network. The server holds no keys but is no longer read-only.
+**6b-ii-a done: a practice wallet can receive a blessing.** On a practice chain the app offers a practice wallet whose key is kept in the browser (create, back up, restore, remove; always labeled "Practice"). It gets practice SOL from the practice chain's faucet and blesses itself from the Mining page, after a confirmation step that shows what leaves the wallet and what arrives. The browser builds and signs the transaction; the results server passes it on through one narrow route (only the actions built so far, signed by one wallet, for that wallet). (The node itself was later found to listen on every address the tower has; the tower's firewall decides who reaches it - operators piece 4b, below.) The server holds no keys but is no longer read-only.
 
 **6b-ii-b done: the practice wallet swaps.** On the Swap page it buys and sells TAO against SOL or USDC, with a slippage choice (0.5%, 1%, 3%) and the same confirmation step, which warns in red when a swap moves the price by 5% or more. Against SOL the swap wraps what it spends and unwraps what it gets inside one transaction, so the wallet only ever holds SOL. A blessed wallet's swaps are mining attempts.
 
@@ -168,15 +171,29 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **6b-ii-d done: the practice wallet accelerates and votes.** On Mining → Blessing it buys an acceleration (the confirmation shows the cost, the maturation gained and the next one's doubled cost). On Governance it votes for or against a proposal, once and finally, with its weight shown; a wallet blessed after a proposal opened is told it can't vote on that one.
 
-**6b-ii-e done: the practice wallet makes proposals.** On Governance it proposes a change to one of the six settings, inside its allowed range, or a wind-down (which warns and asks for a second press). The confirmation shows the 2 SOL bond, when it comes back, and the refundable deposits.
+**6b-ii-e done: the practice wallet makes proposals.** On Governance it proposes a change to one of the governable settings (seven since operators piece 3), inside its allowed range, or a wind-down (which warns and asks for a second press). The confirmation shows the 2 SOL bond, when it comes back, and the refundable deposits.
 
 **6b-iii done: the meditation is shown as one.** Between chapters the ring rests on 息 (rest, breath) and breathes slowly, Home and Mining say the chapter is complete and when the next begins, and the chapter card shows the completed chapter whole with a link to its own page.
 
 **6c done: phone alerts for proposals.** The results server sends a phone alert when a proposal opens for voting and a reminder in the last tenth of the voting period, unless the wallet named in the tower's settings (`TAO_MY_WALLET`) has voted. During a simulation the simulated voters hold their votes until that wallet has voted or the last tenth begins. Next: an operator kit.
 
-**Operator kit, piece 1 done: what an operator costs to run.** Each keeper and indexer counts its own requests to the node and its transactions; the Results page shows, per operator per day, the lookups and fees for each role at this run's size and projected to 100, 10,000 and 215,859 blessed wallets (a model, with its assumptions stated). Next: the one-command "join as an operator".
+**Operator kit, piece 1 done: what an operator costs to run.** Each keeper and indexer counts its own requests to the node and its transactions; the Results page shows, per operator per day, the lookups and fees for each role at this run's size and projected to 100, 10,000 and 215,859 blessed wallets (a model, with its assumptions stated). (Since 16B/16C the counters reach the site signed by each operator, wherever it runs.) Next: the one-command "join as an operator".
 
 **Operator kit, piece 2 done: the practice wallet sends SOL.** From the wallet sheet: an address, an amount, a review step showing the address in full, then Sign and send. It is how a new operator's key gets funded in the rehearsal. Next: the one-command "join as an operator".
+
+**22D-22H (2026-10-09), after the fresh run's first readout.** `check-tower.sh` asks `tao-operator status` which operators wait for their owner's SOL and shows them as INFO, not as failures. The low-balance warning fires below 0.02 SOL (it fired every 10 minutes at the 0.05 SOL of running money the site sends). The simulated accelerator waits out the cooldown instead of being refused. The site's cost projection counts a keeper's steady watching once per quiet interval (a minute in production), not per poll. `sudo tao-operator windows` now runs (it never did). How it stands today: `update.sh` doesn't update operators installed from the download (run `sudo tao-operator update` on each machine), and those operators' phone alerts are off unless `TAO_ALERT_URL` is set in `/etc/tao-operator/operator.env`; their alerts don't reach the site.
+
+**The fresh run (2026-10-08).** The tower's chain was started fresh at 10x with `sim-start.sh grassroots`, on the tower alone; its operators, all installed from the download, were funded from the dev's practice wallet, and keeper-1 started Genesis with 7 keepers and 1 indexer. Fixed on the way: `setup-chain.sh` stopped at its closing message (a quote inside `${...}`), so `sim-start.sh` never started the simulated users; `deploy/messages.test.sh` now runs both scripts' closing messages.
+
+**Node use (16B/16C, 2026-10-08).** A keeper reads the slow-changing records once per quiet interval (60 seconds in production, 10 at 10x) when nothing is due, and wakes early for what it knows is coming: an idle keeper's lookups fell from about 45,800 an hour to about 7,300 at 10x. `tao-operator status` shows each operator's `node lookups` in the last 24 hours and what that comes to in a month. Five refusals from the node in ten minutes log `THE NODE IS REFUSING REQUESTS` and send an alert, at most once an hour. Each operator sends its counters to the site once a minute, signed with its key, so the site's cost figures cover operators on any machine.
+
+**Operators, piece 4c done (2026-10-07): the practice exchange.** A seventh program, on practice chains and devnet only, is the only maker of stand-in USDC: it sells it for SOL at Pyth's price less 0.30%, and the SOL it takes never comes back out. A keeper converts the treasury's SOL through it in the middle of one transaction, holding no USDC of its own, as it will through Jupiter on mainnet. Nobody is handed stand-in USDC; the simulated users buy theirs there.
+
+**Operators, piece 4b done (2026-10-07): operators on other machines.** The practice node was found to listen on every address the tower has, so the tower's firewall decides who reaches it. `deploy/open-chain.sh` lets the home network, and only it, reach the node, the site and indexers on the tower (or says how things stand when the firewall is off). The site hands a newcomer the node's address as that machine reaches it; the installer checks the node answers. Inside WSL, `tao-operator` prints the two PowerShell commands that let keepers reach an indexer there.
+
+**Operators, piece 4a done (2026-10-07): a chain with nobody running it.** The practice chain is set up with no operators of its own and Genesis not started. Any active keeper starts Genesis by itself once it sees 3 active keepers and an indexer that answers it with signed reports. The simulated users stay and wait. An operator carried over to a replaced chain sets its old records aside and registers again once funded. The faucet gives 5 practice SOL a press, up to 25 in a wallet, enough for one wallet to fund a full set of operators.
+
+**Operators, piece 3 done (2026-10-07): pay.** The operations share is split keepers 40 / indexers 10 (16% and 4% of the fees the protocol's own liquidity earns), planned to move with the number of blessed wallets within limits set on devnet. Each keeper's transactions of protocol work are counted on the chain, and their fees are refunded first from the keepers' daily SOL (5,000 lamports each at launch, a governed setting of 1,000-50,000; never more than half the day's SOL). `tao-operator status` shows a keeper's counted transactions.
 
 **Operators, piece 2 done (2026-10-07): indexers sign what they report, are paid only when reached, and can lose their stake.** An indexer signs every answer and every report in it; keepers read nothing unsigned. Each period the keepers on duty mark the indexers they reached, and a period counts for an indexer's pay only if more than half of them did - heartbeating where nobody can read you no longer pays. A report that is an invention (no such transaction, the wrong wallet, the wrong slot) is put on the chain with the indexer's own signature and judged by the keepers on duty: 2/3 upholds it, at most one strike a window, and the third within 56 periods sends the whole stake to the protocol's liquidity. A keeper never accuses on one look or from a node that can't tell. The main end-to-end check's lying indexer is now accused, struck three times and slashed. Three programs changed: it needs a fresh chain. Next: pay (the moving split and the keepers' fee refund).
 
@@ -188,7 +205,7 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **Operator kit, piece 2 done: the practice wallet sends SOL.** From the wallet sheet: an address, an amount, a review step showing the address in full, then Sign and send. It is how a new operator's key gets funded in the rehearsal. Next: the one-command "join as an operator".
 
-**Operator kit, piece 3 done: joining and leaving as an operator.** `sudo deploy/operator.sh join` makes a keeper's or an indexer's keys (the withdrawal key is shown once and not kept), says how much SOL to send, waits for it, registers, locks the signing key to the machine and starts the service; `leave` and `withdraw` take it out again. See `deploy/README.md`. Next: the "Become an operator" page.
+**Operator kit, piece 3 done: joining and leaving as an operator.** `sudo deploy/operator.sh join` makes a keeper's or an indexer's keys (the withdrawal key is shown once and not kept), says how much SOL to send, waits for it, registers, locks the signing key to the machine and starts the service; `leave` and `withdraw` take it out again. (Replaced by piece 4's operator download; `deploy/operator.sh` is gone.) Next: the "Become an operator" page.
 
 **6b-i done: the app, read-only (its decisions, EEEEEEEEE–MMMMMMMMM, confirmed by the dev 2026-10-03).** The twelve pages of `design/ui/` are built in `app/` and read live from the results server: Home (the unveiling), Swap, Liquidity, Mining, Personal Stats, Community Stats, Chapters, Treasury, Asset Backing, Keepers, Governance and How To, with the results view as a thirteenth page. "Watch a wallet" (any address, or one of a simulation's users) fills the "your wallet" parts. Nothing signs a transaction yet: blessing, swapping, liquidity, voting and staking are shown switched off until the wallet side (6b-ii) is decided and built. The results server keeps each wallet's history and checks every settled window's books against the window's own totals.
 
@@ -197,4 +214,4 @@ See ARCHITECTURE.md §4 for the full repo layout and §6 for build order. In sho
 
 **The UI look is agreed** (`design/ui/`, sample data): the old UI's 12 pages in a sleeker look from the token design, with the unveiling of the text at the heart of Home and Mining. Open `design/ui/preview/index.html` in a browser.
 
-**160 passing overall** (about 17 minutes), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.
+**180 passing overall** (about 17 minutes when last timed, at 160), including checks that the daemons' copies of the program interfaces match the build and that every chapter page shows exactly its chapter's text.

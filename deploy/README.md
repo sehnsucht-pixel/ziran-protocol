@@ -1,4 +1,6 @@
-# Running the TAO daemons on the tower (step 5e)
+# Running the TAO practice chain on the tower (step 5e)
+
+*Last updated 2026-10-09.*
 
 Everything TAO runs on the tower lives in its own space, separate from anything else
 on that machine:
@@ -6,19 +8,22 @@ on that machine:
 | What | Where |
 |---|---|
 | Code (a clone of GitHub's `main`) and tools | `/opt/tao` |
-| Daemon data: the practice chain, databases, watcher status | `/var/lib/tao` |
+| Data: the practice chain, the site's database, simulations | `/var/lib/tao` |
 | Settings (including your phone-alert channel) | `/etc/tao/tao.env` |
-| Encrypted signing keys, locked to the tower's TPM chip | `/etc/credstore.encrypted/tao-*.cred` |
+| Operators installed from the download: software, data, settings | `/opt/tao-operator`, `/var/lib/tao-operator`, `/etc/tao-operator/operator.env` |
+| Operators' signing keys, encrypted and locked to the machine's TPM chip | `/etc/credstore.encrypted/tao-operator-*.cred` |
 
-It all runs under a `tao` system account that can't log in. The services: `tao-localnet`
-(the practice chain) and `tao-dashboard` (the results view), grouped under `tao.target`.
-Since 2026-10-07 the chain has **no operators of its own** (decisions 13N, 13P): keepers and
+The chain and the site run under a `tao` system account that can't log in. The services:
+`tao-localnet` (the practice chain), `tao-dashboard` (the site) and, during a simulation,
+`tao-sim@…`, grouped under `tao.target`.
+Since 2026-10-07 the chain has **no operators of its own** (decisions 13P, 19A-19C): keepers and
 indexers are people's, joined from the site's Keepers page with the operator download
-(`tao-operator-keeper@…`, `tao-operator-indexer@…` services, in `/var/lib/tao-operator`) -
-on the tower or on any other machine. Once 3 keepers are active and an indexer answers
-them, the keepers start Genesis themselves. The practice chain's node listens on every address the tower has (see "Operators on
-another machine" below); the firewall decides who reaches it. The results view is the one
-thing on your home network: the app's page on port 8780.
+(`tao-operator-keeper@…`, `tao-operator-indexer@…` services, under their own
+`tao-operator` account) - on the tower or on any other machine. Once 3 keepers are active
+and an indexer answers them, the keepers start Genesis themselves. The practice chain's
+node listens on every address the tower has (ports 8899, 8900 and the faucet's 9900; see
+"Operators on another machine" below), as does the site (8780): the tower's firewall,
+and behind it the router, decide who reaches them.
 
 ## The results view
 
@@ -27,11 +32,18 @@ Open **`http://<tower-address>:8780`** in a browser on the home network
 window and its countdown, TAO supply, pools, treasury, every keeper's uptime and
 watcher, settled windows, governance, and alerts, with charts over the whole run.
 
+How it stands today: the watcher column and the alerts list come from the site's own
+folder, so they show a dash and nothing for operators installed from the download (all
+of them, now). Each operator's own alerts are in its log (`sudo tao-operator logs …`).
+The cost figures do cover them: each operator sends its counters to the site once a
+minute, signed with its key.
+
 Since step 6b-i that address opens the **app**: Home (the unveiling) and the other pages,
 reading the same live numbers. The results view is the last entry in the menu (the
 **道 TAO Protocol** button, top left), or go straight to `http://<tower-address>:8780/#/results`.
-**Watch a wallet** (top right) fills the "your wallet" parts of the pages with any wallet's
-numbers; during a simulation it lists the simulated users by type.
+The **Wallet** button (top right) opens your practice wallet and **Watch another wallet**,
+which fills the "your wallet" parts of the pages with any wallet's numbers; during a
+simulation it lists the simulated users by type.
 
 **Your practice wallet** (the same button, since step 6b-ii-a): create one, press **Get 5 practice SOL**,
 then **Mining → Blessing → Receive your blessing**. On **Swap** it buys and sells TAO (since
@@ -40,14 +52,24 @@ each of these is also a mining attempt. A blessed wallet can also **accelerate**
 Blessing) and **vote** on proposals made after its blessing (Governance), since 6b-ii-d, and **make a
 proposal** there (6b-ii-e; the 2 SOL bond takes one press of "Get 5 practice SOL"). Its key stays in that browser; **Back up**
 saves it as a file, and **Restore** on another device gives both the same wallet. It is
-labeled "Practice" everywhere and exists only on a practice chain.
+labeled "Practice" everywhere and exists only on a practice chain. It gets USDC only by
+selling TAO in the TAO/USDC pool: the practice exchange that sells stand-in USDC (below)
+has no page in the app.
 
-The server holds no keys. Its views only read. Two routes do more, on a practice chain
-only: one passes on a transaction your browser already signed (only the actions built so
+**USDC on a practice chain.** Real USDC doesn't exist there. A seventh program, the
+practice exchange (practice chains and devnet only, never mainnet), is the only maker of
+stand-in USDC: it sells it for SOL at Pyth's price less 0.30%, and the SOL it takes never
+comes back out. Nobody is handed any. Keepers convert the treasury's SOL through it in
+the middle of a transaction, as they will through Jupiter on mainnet (not built yet), and
+the simulated users buy theirs there.
+
+The server holds no keys. Its views only read. Three routes do more: on a practice chain
+only, one passes on a transaction your browser already signed (only the actions built so
 far - blessing, swapping, liquidity, acceleration, voting, making a proposal, sending SOL - for the
-wallet that signed), the other asks the practice chain's faucet for practice
+wallet that signed), and another asks the practice chain's faucet for practice
 SOL (5 a press, none for a wallet holding 25 or more - enough for one wallet to fund
-a full set of operators, 19F). If the page
+a full set of operators, 19F); the third takes each operator's cost counters, accepted
+only when signed by a registered operator's key (21A). If the page
 doesn't load from the laptop but `check-tower.sh` says the view is answering, the
 tower's firewall is blocking it; `check-tower.sh` prints the one command that opens
 port 8780 to the home network only.
@@ -84,7 +106,8 @@ is on your phone.
    ```
    Every line should say `PASS` or `INFO`, ending in `ALL CHECKS PASSED`, and a test alert should
    appear on your phone. Before your operators have joined it says so (`INFO  Genesis not
-   started yet: 0 of 3 keepers active …`).
+   started yet: 0 of 3 keepers active …`), and an operator installed here that still waits
+   for its owner's SOL shows as `INFO`, not as a failure.
 
 ## Everyday commands
 
@@ -92,11 +115,13 @@ is on your phone.
 |---|---|
 | See what's running | `systemctl list-units 'tao*'` |
 | Watch one of your keepers (Ctrl-C to stop watching) | `sudo tao-operator logs keeper-1` |
-| How your operators stand | `sudo tao-operator status` |
-| Stop / start / restart everything | `sudo systemctl stop tao.target` (or `start`, `restart`) |
-| Get the latest code from GitHub and rebuild (programs, daemons, the page, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
+| How your operators stand (including their node lookups) | `sudo tao-operator status` |
+| Stop / start / restart the chain, the site and a simulation | `sudo systemctl stop tao.target` (or `start`, `restart`) |
+| Stop / start / restart the operators installed here (not part of `tao.target`) | `sudo systemctl stop 'tao-operator-*'` (or `start`, `restart`) |
+| Get the latest code from GitHub and rebuild (programs, the site, the operator download, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
+| Then bring this machine's operators up to the new download (`update.sh` doesn't do it yet) | `sudo tao-operator update` |
 | Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again) | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
-| Write a readout of the run so far, with the alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/tao/tao-protocol/deploy/report.sh` |
+| Write a readout of the run so far, with the site's alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/tao/tao-protocol/deploy/report.sh` |
 | Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
 | Get phone alerts about proposals that wait for *your* vote (6c) | `echo "TAO_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/tao/tao.env`, then `sudo /opt/tao/tao-protocol/deploy/update.sh` |
 
@@ -106,8 +131,10 @@ simulation runs), or empty for production timing. After changing it, run `update
 and then `setup-chain.sh` (a new speed needs a fresh practice chain).
 
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
-old ones — start a fresh chain with `setup-chain.sh`. (A daemon-only change needs
-nothing more.)
+old ones — start a fresh chain with `setup-chain.sh`. Either way, the operators installed
+from the download keep running their old software until you run `sudo tao-operator update`
+on each machine that has them: `update.sh` rebuilds the download but doesn't update them
+yet.
 If the practice chain's own settings changed (how much history it keeps, for example),
 `update.sh` restarts the chain once; it resumes where it was and nothing is wiped.
 
@@ -161,7 +188,8 @@ chain. The first time an indexer is set up on a machine, the command asks once f
 machine's address (a name or an IP address) and offers the one it finds; give it up front
 with `--address <address>`, change it later with `sudo tao-operator address <address>`.
 The indexer's port (8765 for the first, 8766 for the next) must be open to that address:
-on a home network, forward the port on the router to the machine. An indexer that can't be
+for keepers on the same home network, the machine's own firewall must let it in; for
+keepers out on the internet, the router must also forward it to the machine. An indexer that can't be
 reached still runs and heartbeats, but no keeper reads it - `sudo tao-operator status`
 says `NOT BEING READ BY KEEPERS` with the reason, and so does the Keepers page. It isn't
 paid for those periods either: a period counts for pay only once more than half of the
@@ -199,15 +227,34 @@ again later.
 | See how your operators stand | `sudo tao-operator status` |
 | Read an operator's log | `sudo tao-operator logs keeper-1` |
 | See or change the address keepers read this machine's indexers at | `sudo tao-operator address [<address>]` |
-| Get the newest software from the site | `sudo tao-operator update` |
+| Inside WSL: print the Windows commands for this machine's indexers again | `sudo tao-operator windows` |
+| Get the newest software from the site (and restart the operators on it) | `sudo tao-operator update` |
 | See the installed version | `tao-operator version` |
 
+**What `status` shows**, per operator: whether it is registered and active, its stake
+(and what is required today) and its balance, its heartbeat, whether it is on duty; for a keeper, the transactions of protocol work
+counted for it today and the day before (their fees are refunded with its pay); for an
+indexer, where keepers read it (or `NOT BEING READ BY KEEPERS` and why), whether the
+keepers on duty `reached` it this period and the last, and any `STRIKES`. For both, a
+`node lookups` line: requests to the Solana node in the last 24 hours and what that comes
+to in a month (scaled up, and saying so, in its first day), plus transactions sent. A
+`NODE REFUSALS` line appears if the node refused requests for being over its plan's limit;
+five refusals in ten minutes also log `THE NODE IS REFUSING REQUESTS` and send an alert,
+at most once an hour. Each operator also sends these counters to its site once a minute,
+signed with its key, for the site's cost figures.
+
+**Phone alerts for operators** (how it stands today): they are off unless you set
+`TAO_ALERT_URL=https://ntfy.sh/<your channel>` in `/etc/tao-operator/operator.env` and run
+`sudo systemctl restart 'tao-operator-*'`. Their alerts don't reach the site's alert list,
+and an operator service that keeps crashing sends no alert of its own; `status` and
+`logs` are where to look.
+
 **On the tower** the download is rebuilt by `update.sh` on every update and served by the
-results server. Rehearsing it there means installing from the site onto the tower itself:
-it lives beside the tower's own daemons and shares nothing with them.
+site. The tower's operators are installed from the site like anyone's, in their own
+account and folders, and share nothing with the chain or the site.
 
 **An operator on a different machine from the site** works on a practice chain once the
-tower lets the home network reach it ("Operators on another machine", below). Each
+home network can reach the tower ("Operators on another machine", below). Each
 indexer publishes its own address in its record on the chain, and keepers read it there.
 
 **The checksum** the site shows guards against a damaged download. It is the site vouching
@@ -217,14 +264,18 @@ built from the public source, as an independent check.
 ## Simulations (5f)
 
 ```bash
-sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots     # 10x speed, a fresh chain at window 0, then the users
+sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots     # 10x speed, a fresh chain with nobody running it, then the users
 sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                 # stop the users; the chain keeps running
 journalctl -fu tao-sim@grassroots                             # watch the users
 ```
 
 `sim-start.sh` wipes the current practice chain (a simulation always starts at window 0).
 The previous simulation's records are kept first, in `/var/lib/tao-runs/<date>-<scenario>/`.
-Details: `sim/README.md`.
+The simulated users then wait: **nobody runs the protocol until you join operators**.
+From your practice wallet, fund 3 keepers and an indexer on the Keepers page (operators
+already installed restart by themselves and wait for SOL; `sudo tao-operator status`
+lists them). The keepers start Genesis, and the users bless when the first window opens
+(2.4 hours later at 10x). Details: `sim/README.md`.
 
 **The stress run:**
 ```bash
@@ -234,28 +285,48 @@ journalctl -fu tao-sim@stress                                 # watch it
 sudo python3 -m json.tool /var/lib/tao/sim/stress-summary.json   # the summary, once it has stopped itself
 ```
 It stops itself (an alert tells you) once the keepers or the indexer fall behind, or after
-18 mining windows (about 6 hours at 10x).
+18 mining windows (about 6 hours at 10x). Like any run, it needs your operators joined
+first; how many keepers and indexers you run, and on which machines, is part of what it
+measures.
 
 ## What sends a phone alert
 
-- **urgent**: a keeper signalled a **pause** (a person must investigate, then signal
-  resume — nothing resumes on its own); a service crashed 5 times in 10 minutes and
+**From the tower's own services** (the channel in `/etc/tao/tao.env`, set up at install):
+
+- **urgent**: the chain, the site or a simulation crashed 5 times in 10 minutes and
   systemd stopped restarting it.
+- **high**: a simulation's user-level check failed (during simulations only).
+- **default**: a stress run finished; its summary is ready.
+- a proposal opened for voting, and a reminder near its end, unless your wallet
+  (`TAO_MY_WALLET`) has voted.
+
+**From operators** - only where `TAO_ALERT_URL` is set in that machine's
+`/etc/tao-operator/operator.env` (off by default; see above):
+
+- **urgent**: a keeper signalled a **pause** (a person must investigate, then signal
+  resume — nothing resumes on its own).
+- **urgent**: **mining is waiting for a keeper** - fewer than 3 keepers are active, so no
+  new window opens until another joins.
+- **urgent**: an indexer got a **strike** for a false report, or was **slashed** (the
+  third strike within 56 periods).
 - **high**: a keeper's watcher sees an **impossible state** (each keeper that sees it
   sends its own).
 - **high**: the **protocol stalled** — a window overdue to close or open, a closed window
   not settling, or pairing waiting more than a window. Usually a keeper is out of SOL or
-  offline: check the keepers' balances (on the practice chain, refill them from the faucet).
-  Each keeper sends its own; a stall never pauses anything.
+  offline: check the keepers' balances (on the practice chain, send them more from your
+  practice wallet). Each keeper sends its own; a stall never pauses anything.
 - **high**: the **deposit float is short** — the treasury's float couldn't cover some
   records' rent, so keepers paid for them (and get those refunds back). It refills at the
   next pairing and grows towards three times the busiest window (half of each pairing at most). Repeated alerts mean pairing
   isn't happening: check for a stall alert too.
-- **normal**: a signing key is **low on SOL** for fees.
-- **high**: a simulation's user-level check failed (during simulations only).
-- **default**: a stress run finished; its summary is ready.
+- **high**: a keeper found that **an indexer reported something false** and accused it.
+- **high**: **the node is refusing requests** (five refusals for being over its plan's
+  limit within ten minutes; at most once an hour).
+- **default**: **Genesis has started** (from the keeper that started it).
+- **default**: a keeper can reach **no indexer**, or is **down to one** of several.
+- **default**: a signing key is **low on SOL** for fees (below 0.02 SOL).
 
-The same alert repeats at most once every 10 minutes.
+The same alert repeats at most once every 10 minutes, unless said otherwise above.
 
 ## Operators on another machine (a laptop)
 
@@ -295,7 +366,9 @@ prints the commands again with the new one.
 
 ## Practice chain only
 
-The chain is set up with nobody running it. Each operator's withdrawal address is its
+The chain is set up with nobody running it, and nobody is handed stand-in USDC (see "USDC
+on a practice chain" above). The faucet gives 5 practice SOL a press, up to 25 in a
+wallet. Each operator's withdrawal address is its
 owner's wallet (the practice wallet in your browser here; on devnet and mainnet a wallet
 whose key never comes to the machine the operator runs on - decision QQQQQQ).
 

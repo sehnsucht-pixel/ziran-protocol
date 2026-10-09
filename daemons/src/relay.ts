@@ -1,8 +1,9 @@
 // The practice wallet's way to the chain (step 6b-ii-a, decisions PPPPPPPPP, RRRRRRRRR,
 // SSSSSSSSS): what the results server will pass on, and what it refuses.
 //
-// The practice chain listens only on the tower itself. A browser on the home network
-// reaches it through the results server, which
+// The app in a browser reaches the practice chain through the results server (the node
+// itself listens on every address the tower has - the firewall decides who else reaches
+// it, piece 4b), which
 //   - passes on a transaction the browser already signed (POST /api/send), and
 //   - asks the practice chain's own faucet for practice SOL (POST /api/practice-sol).
 // The server holds no keys: it can't sign anything, so it can't move anyone's funds. It
