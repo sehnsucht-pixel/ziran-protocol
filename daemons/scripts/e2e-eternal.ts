@@ -14,9 +14,11 @@
 //   4. the test pauses and fast-forwards again, to the last character of chapter 1
 //      second time round (window 5,346), and resumes;
 //   5. the keepers open and close it (a chapter end), and must by themselves:
-//      create the burn vault, route the treasury's new TAO (half to burn, half to
-//      the pools), and burn the vault for that chapter.
-//   Checks: the Eternal Journey began; minting ended; at least one chapter burned;
+//      create the burn vault, tell the pools the Eternal Journey began (26B), route
+//      the treasury's new ZIRAN to the pools (26C), and run the chapter's burn.
+//   (Nothing is traded here - no pool is open without blessings - so the burn is of
+//   an empty vault; the sell -> carve-out -> burn path is checked in tests/tao-voting.ts.)
+//   Checks: the Eternal Journey began; minting ended; the chapter's burn ran; the pools know;
 //   supply = everything minted - everything burned, and never below the floor; the
 //   burn vault is empty. Writes $TAO_HOME/e2e-eternal-report.json. Exit 0 = pass.
 //
@@ -109,7 +111,8 @@ async function main() {
     const vault = BigInt((await conn.getTokenAccountBalance(burnVault)).value.amount);
     if (!("eternalJourney" in c.phase)) failures.push("the Eternal Journey never began");
     if (!mintAuthorityGone) failures.push("minting was not retired after the last Genesis window settled");
-    if (t.chaptersBurned < 1 || burned === BigInt(0)) failures.push("no chapter was burned");
+    if (t.chaptersBurned < 1) failures.push("the chapter's burn never ran");
+    if (!(await p.amm.account.ammConfig.fetch(a.ammConfig)).eternalJourney) failures.push("the keepers never told the pools the Eternal Journey began (26B)");
     if (now !== mintedTotal - burned) failures.push(`supply ${now} != minted ${mintedTotal} - burned ${burned}`);
     if (now < TEST_FLOOR) failures.push(`supply ${now} fell below the floor ${TEST_FLOOR}`);
     if (vault !== BigInt(0)) failures.push(`burn vault still holds ${vault}`);

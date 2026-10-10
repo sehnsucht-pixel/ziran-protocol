@@ -4,16 +4,21 @@
 //! held as wrapped SOL (the native mint), so both pools run the same code. Every
 //! swap uses the pool the trader picks; arbitrage keeps the two prices aligned.
 //!
-//! Fees (decisions Z, AA, BB): one rate for both pools, default 0.30%, bounded
-//! 0.10%-0.50% in code, changeable only by tao-governance. The whole fee stays in the
-//! pool, so every liquidity provider earns their share of it automatically. The
-//! protocol's operations cut - 40% of the part of each fee earned by
-//! protocol-owned liquidity - is owed in the quote token and later cashed out of the
-//! protocol's own LP position only (`collect_protocol_fees`), so outside LPs keep
-//! 100% of what their liquidity earns. TAO paid as fees stays in the pool during
-//! Genesis (step 4e decides the Eternal Journey burn). Collected fees go straight to
-//! tao-treasury (step 4c-i-a, decision WW): 50% treasury (SOL/USDC to its reserves,
-//! TAO to its waiting room), 40% indexer pool, 10% keeper pool - in both tokens.
+//! Fees (decisions Z, AA, BB; 25A-25D, 26A-26D): one rate for both pools, default 0.30%,
+//! bounded 0.10%-0.50% in code, changeable only by tao-governance. The whole fee goes
+//! into the pool, so every liquidity provider earns their share of it automatically;
+//! outside LPs keep 100% of what their liquidity earns. Of the part of each fee earned
+//! by protocol-owned liquidity:
+//!   - SOL/USDC fees (buys), in both phases: 60% stays in the pool, 40% is carved out
+//!     and paid as SOL/USDC to tao-treasury - 50% its reserve, 40% the keepers' pool,
+//!     10% the indexers' pool (`collect_protocol_fees`);
+//!   - fees paid in the protocol's token (sells): in Genesis all of it stays in the
+//!     pool; in the Eternal Journey 40% is carved out into the treasury's burn vault,
+//!     burned at each chapter's end (60% stays).
+//! A carve-out is taken out of the pool in its own token and paid for by burning just
+//! enough of the protocol's OWN LP units that no other unit loses (math.rs
+//! `single_sided_settle`). The pool learns the Eternal Journey has begun from
+//! tao-treasury (`set_eternal_journey`).
 //!
 //! Positions (decision CC): standard LP tokens per pool. The protocol's LP tokens are
 //! held in an AMM account that no instruction lets anyone withdraw from; they count
@@ -63,6 +68,8 @@ pub const TREASURY_KEEPER_POOL_SEED: &[u8] = b"keeper_pool";
 pub const TREASURY_INDEXER_POOL_SEED: &[u8] = b"indexer_pool";
 /// tao-mining's seed for the treasury's TAO waiting room.
 pub const TREASURY_TAO_SEED: &[u8] = b"treasury_tao";
+/// tao-treasury's chapter burn vault (25B, 26C).
+pub const TREASURY_BURN_VAULT_SEED: &[u8] = b"burn_vault";
 
 #[program]
 pub mod tao_amm {
@@ -213,6 +220,7 @@ pub mod tao_amm {
         let now = Clock::get()?.unix_timestamp;
         require!(!ctx.accounts.config.paused, AmmError::Paused);
         let fee_bps = ctx.accounts.config.fee_bps;
+        let eternal = ctx.accounts.config.eternal_journey;
         let protocol_lp = ctx.accounts.protocol_lp.amount;
         let pool = &mut ctx.accounts.pool;
         require!(pool.open, AmmError::PoolNotOpen);
@@ -227,8 +235,13 @@ pub mod tao_amm {
         if tao_in {
             pool.tao_reserve = new_in;
             pool.quote_reserve = r_out - out;
-            // Genesis: TAO paid as fees stays in the pool (dev, 2026-09-23).
             pool.tao_fees_total = pool.tao_fees_total.saturating_add(fee);
+            // 25B: in the Eternal Journey, 40% of the protocol-owned part of a fee paid in
+            // the protocol's token is owed to the burn vault; in Genesis it all stays.
+            if eternal {
+                let owed = ops_owed(fee, protocol_lp, pool.lp_supply);
+                pool.burn_owed_tao = pool.burn_owed_tao.checked_add(owed).ok_or(AmmError::MathOverflow)?;
+            }
         } else {
             pool.quote_reserve = new_in;
             pool.tao_reserve = r_out - out;
@@ -244,26 +257,36 @@ pub mod tao_amm {
         Ok(())
     }
 
-    /// Permissionless crank: cashes in just enough of the protocol's OWN LP units to
-    /// pay the operations fees owed - half in the quote token, half in TAO (a
-    /// proportional withdrawal, which leaves every other LP unit's share of the pool
-    /// unchanged) - and routes both straight to tao-treasury (decision WW): 50% to
-    /// the treasury (quote to its SOL or USDC reserve, TAO to its waiting room), 40%
-    /// to the indexer pool, 10% to the keeper pool.
+    /// Permissionless crank (25A-25D, 26A-26D): pays out what protocol-owned liquidity owes.
+    /// - The SOL/USDC carve-out (40% of the protocol-owned part of every SOL/USDC fee) is
+    ///   taken out of the pool as SOL/USDC and split 50% to the treasury's reserve, 40%
+    ///   to the keepers' pool, 10% to the indexers' pool.
+    /// - In the Eternal Journey, the ZIRAN carve-out (40% of the protocol-owned part of
+    ///   every fee paid in the protocol's token) is taken out as ZIRAN into the treasury's
+    ///   burn vault, burned at each chapter's end. (Waits while the vault doesn't exist.)
+    /// Each is paid for by burning just enough of the protocol's OWN LP units that no
+    /// other LP unit loses (`single_sided_settle`).
     pub fn collect_protocol_fees(ctx: Context<CollectProtocolFees>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let protocol_lp = ctx.accounts.protocol_lp.amount;
+        let vault_ready = ctx.accounts.treasury_burn_vault.owner == &anchor_spl::token::ID && !ctx.accounts.treasury_burn_vault.data_is_empty();
         let pool = &mut ctx.accounts.pool;
         accrue_price(pool, now);
-        let (burn, settled) = protocol_fee_burn(pool.ops_owed_quote, pool.quote_reserve, pool.lp_supply, protocol_lp);
-        require!(burn > 0, AmmError::NothingToCollect);
-        let t = withdraw_for_lp(burn, pool.tao_reserve, pool.lp_supply).ok_or(AmmError::MathOverflow)?;
-        let q = withdraw_for_lp(burn, pool.quote_reserve, pool.lp_supply).ok_or(AmmError::MathOverflow)?;
-        pool.tao_reserve -= t;
+        let (burn_q, q) = single_sided_settle(pool.ops_owed_quote, pool.quote_reserve, pool.lp_supply, protocol_lp);
         pool.quote_reserve -= q;
-        pool.lp_supply -= burn;
-        pool.ops_owed_quote -= settled;
-        pool.ops_settled_quote = pool.ops_settled_quote.saturating_add(settled);
+        pool.lp_supply -= burn_q;
+        pool.ops_owed_quote -= q;
+        pool.ops_settled_quote = pool.ops_settled_quote.saturating_add(q);
+        let (burn_t, t) = if vault_ready {
+            single_sided_settle(pool.burn_owed_tao, pool.tao_reserve, pool.lp_supply, protocol_lp - burn_q)
+        } else {
+            (0, 0)
+        };
+        pool.tao_reserve -= t;
+        pool.lp_supply -= burn_t;
+        pool.burn_owed_tao -= t;
+        pool.burn_settled_tao = pool.burn_settled_tao.saturating_add(t);
+        require!(burn_q + burn_t > 0, AmmError::NothingToCollect);
 
         let a = &ctx.accounts;
         let seeds: &[&[u8]] = &[POOL_SEED, a.pool.quote_mint.as_ref(), &[a.pool.bump]];
@@ -273,17 +296,35 @@ pub mod tao_amm {
                 Burn { mint: a.lp_mint.to_account_info(), from: a.protocol_lp.to_account_info(), authority: a.pool.to_account_info() },
                 &[seeds],
             ),
-            burn,
+            burn_q + burn_t,
         )?;
         let (qt, qi, qk) = split_ops(q);
-        let (tt, ti, tk) = split_ops(t);
         pay_out(&a.token_program, &a.quote_vault, &a.treasury_quote_reserve, &a.pool, qt)?;
         pay_out(&a.token_program, &a.quote_vault, &a.indexer_pool_quote, &a.pool, qi)?;
         pay_out(&a.token_program, &a.quote_vault, &a.keeper_pool_quote, &a.pool, qk)?;
-        pay_out(&a.token_program, &a.tao_vault, &a.treasury_waiting_room, &a.pool, tt)?;
-        pay_out(&a.token_program, &a.tao_vault, &a.indexer_pool_tao, &a.pool, ti)?;
-        pay_out(&a.token_program, &a.tao_vault, &a.keeper_pool_tao, &a.pool, tk)?;
-        msg!("Protocol fees collected: {} LP -> {} quote + {} TAO units (settled {})", burn, q, t, settled);
+        if t > 0 {
+            token::transfer(
+                CpiContext::new_with_signer(
+                    a.token_program.to_account_info(),
+                    Transfer { from: a.tao_vault.to_account_info(), to: a.treasury_burn_vault.to_account_info(), authority: a.pool.to_account_info() },
+                    &[seeds],
+                ),
+                t,
+            )?;
+        }
+        msg!("Protocol fees collected: {} LP -> {} quote units to operations, {} units to the burn vault", burn_q + burn_t, q, t);
+        Ok(())
+    }
+
+    /// Only tao-treasury's authority (26B): the Eternal Journey has begun - from now on
+    /// the ZIRAN carve-out is owed to the burn vault. Once; it never goes back.
+    pub fn set_eternal_journey(ctx: Context<SetEternalJourney>) -> Result<()> {
+        require_protocol_depositor(&ctx.accounts.depositor.key())?;
+        let c = &mut ctx.accounts.config;
+        if !c.eternal_journey {
+            c.eternal_journey = true;
+            msg!("The pools know the Eternal Journey has begun");
+        }
         Ok(())
     }
 
@@ -507,6 +548,9 @@ pub struct AmmConfig {
     /// The keepers' emergency pause, relayed by tao-mining (step 4c-ii-b).
     pub paused: bool,
     pub bump: u8,
+    /// Set once by tao-treasury when the Eternal Journey begins (26B): from then on the
+    /// ZIRAN carve-out of protocol-owned fees is owed to the burn vault.
+    pub eternal_journey: bool,
 }
 
 /// One pool, PDA `[b"pool", quote_mint]`. It is the authority of its vaults, LP
@@ -533,6 +577,10 @@ pub struct Pool {
     pub ops_owed_quote: u64,
     /// Operations fees settled so far (public running total).
     pub ops_settled_quote: u64,
+    /// Eternal Journey (25B): the ZIRAN carve-out owed to the burn vault, and what has
+    /// gone there so far.
+    pub burn_owed_tao: u64,
+    pub burn_settled_tao: u64,
     /// All swap fees ever charged, by token (public running totals).
     pub quote_fees_total: u64,
     pub tao_fees_total: u64,
@@ -704,18 +752,23 @@ pub struct CollectProtocolFees<'info> {
         seeds::program = TAO_TREASURY_ID,
     )]
     pub treasury_quote_reserve: Box<Account<'info, TokenAccount>>,
-    /// The treasury's TAO waiting room (tao-mining's `[b"treasury_tao"]` PDA).
-    #[account(mut, seeds = [TREASURY_TAO_SEED], bump, seeds::program = TAO_MINING_ID)]
-    pub treasury_waiting_room: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [TREASURY_INDEXER_POOL_SEED, pool.quote_mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
     pub indexer_pool_quote: Box<Account<'info, TokenAccount>>,
-    #[account(mut, seeds = [TREASURY_INDEXER_POOL_SEED, tao_vault.mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
-    pub indexer_pool_tao: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [TREASURY_KEEPER_POOL_SEED, pool.quote_mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
     pub keeper_pool_quote: Box<Account<'info, TokenAccount>>,
-    #[account(mut, seeds = [TREASURY_KEEPER_POOL_SEED, tao_vault.mint.as_ref()], bump, seeds::program = TAO_TREASURY_ID)]
-    pub keeper_pool_tao: Box<Account<'info, TokenAccount>>,
+    /// CHECK: tao-treasury's burn vault (`[b"burn_vault"]`), created when the Eternal
+    /// Journey begins; used only once it exists (a token account the treasury owns).
+    #[account(mut, seeds = [TREASURY_BURN_VAULT_SEED], bump, seeds::program = TAO_TREASURY_ID)]
+    pub treasury_burn_vault: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct SetEternalJourney<'info> {
+    /// tao-treasury's authority PDA - only tao-treasury can produce this signature.
+    pub depositor: Signer<'info>,
+    #[account(mut, seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, AmmConfig>>,
 }
 
 #[derive(Accounts)]

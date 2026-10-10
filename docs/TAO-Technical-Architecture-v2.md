@@ -155,7 +155,7 @@ Holds everything the protocol owns that isn't in a pool. Its authority PDA `[b"a
 | Deposit float | `reimburse_deposit`, `record_float_shortfall` (both `tao-mining` only) |
 | Operator pay | `open_payout_day`, `roll_call`, `pay_operator`, `close_payout_day` |
 | Stake and settings | `refresh_stake_requirements`, `set_governed_param` (governance only) |
-| Eternal Journey | `route_eternal_tao`, `burn_chapter` |
+| Eternal Journey | `tell_amm_eternal` (anyone, once), `route_eternal_tao`, `burn_chapter` |
 | Sunset | `withdraw_protocol_lp`, `sweep`, `open_claims`, `burn_to_claim` |
 
 Key accounts:
@@ -167,10 +167,10 @@ Key accounts:
 | TAO waiting room | `[b"treasury_tao"]` | TAO minted to the protocol, waiting to be paired |
 | SOL reserve / USDC reserve | `[b"sol_reserve"]` / `[b"usdc_reserve"]` | the backing; SOL is held as wrapped SOL |
 | Pairing and USDC queue | `[b"pairing_sol"]`, `[b"usdc_queue_sol"]`, `[b"usdc_queue_tao"]`, `[b"usdc_queue_usdc"]` | the 40% on its way to the TAO/USDC pool |
-| Keeper pool / indexer pool | `[b"keeper_pool", ...]` / `[b"indexer_pool", ...]` | operator pay, one account each for SOL, USDC and TAO |
+| Keeper pool / indexer pool | `[b"keeper_pool", ...]` / `[b"indexer_pool", ...]` | operator pay, one account each for SOL, USDC and TAO; fees fill only the SOL and USDC accounts |
 | Deposit float and its book | `[b"deposit_float"]`, `[b"float_book"]` | fronts the rent of keepers' records (section 6.5) |
 | Price log | `[b"price_log", ...]` | recent pool prices for the pairing guard |
-| Burn vault | `[b"burn_vault"]` | TAO waiting for a chapter burn (Eternal Journey) |
+| Burn vault | `[b"burn_vault"]` | ZIRAN carved out of the pools' fees, waiting for a chapter burn (Eternal Journey) |
 
 ### 2.4 `tao-amm` - the two pools
 
@@ -182,7 +182,7 @@ Two independent constant-product pools, TAO/SOL and TAO/USDC, at `[b"pool", quot
 | Trading and liquidity | `swap`, `add_liquidity`, `remove_liquidity` |
 | Protocol liquidity | `add_protocol_liquidity`, `withdraw_protocol_liquidity` (treasury authority only) |
 | Fees | `collect_protocol_fees` (anyone) |
-| Settings and pause | `set_fee` (governance only), `set_paused` (`tao-mining`'s pauser only) |
+| Settings and pause | `set_fee` (governance only), `set_paused` (`tao-mining`'s pauser only), `set_eternal_journey` (treasury authority only, once) |
 | Read-only | `quote_backing` |
 
 Each pool owns its TAO and quote vaults (`[b"tao_vault"]`, `[b"quote_vault"]`), its LP mint (`[b"lp_mint"]`, 9 decimals) and the protocol's LP account (`[b"protocol_lp"]`). The protocol's first deposit opens a pool and sets its starting price; 1,000 LP units are locked forever at that first deposit. Every swap and withdrawal takes a minimum-out; there is no cap on trade size. Each pool keeps a running price-times-seconds total, so a time-weighted price can be read over any stretch of time.
@@ -323,7 +323,7 @@ maturation = min(100%, 50% + 50% × (seconds since blessing ÷ 70 days) + 5% × 
 
 - Blessing gifts, acceleration payments, slashed stake and forfeited proposal bonds go to the treasury's **pending SOL**.
 - TAO minted to the protocol (the 10% allocation, unmatured remainders, unclaimed pools, rounding dust) goes to the **TAO waiting room**. Public running totals record each source.
-- TAO is not a reserve and does not back itself. Its only way out of the waiting room is into the protocol's pools (Genesis) or the burn vault (Eternal Journey).
+- TAO is not a reserve and does not back itself. Its only way out of the waiting room is into the protocol's pools, in both phases. The burn vault is filled from the pools' fees, not from here (section 9.1).
 
 ### 6.2 Pairing
 
@@ -353,17 +353,20 @@ Pyth checks: the sponsored SOL/USD account at `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmw
 
 ### 6.4 Fees
 
-The swap fee (0.30% by default) is paid in the token the trader puts in, and all of it stays in the pool, so the constant `k` only grows.
+The swap fee (0.30% by default) is paid in the token the trader puts in, and it goes into the pool's reserves. Only the protocol's carve-outs (below) ever leave, and they are paid for with the protocol's own LP units, so the value behind every other LP unit only grows.
 
 - **Outside liquidity providers keep every fee their liquidity earns.**
-- The protocol takes an **operations share only from its own liquidity's fees, and only on SOL/USDC paid in**: each such swap adds `40% × fee × protocol LP ÷ all LP` to the pool's `ops_owed_quote`. The other 60% of the protocol's fee share stays in the pool.
-- **TAO paid as fees by sellers stays in the pools**, for all LPs.
-- `collect_protocol_fees` (anyone; keepers run it about every 10 minutes) cashes in just enough of the protocol's own LP units to settle the debt. It is a proportional withdrawal, so it comes out **half in the quote token and half in TAO**, and no other LP's share changes.
-- The collected amount, in both tokens, splits:
+- The protocol takes a carve-out only from **its own liquidity's** fees. 60% of the protocol's part of every fee always stays in the pool. (ZIRAN below is the token's ticker; this document still says TAO elsewhere until a rename pass.)
+- **SOL/USDC paid in (buys), both phases:** each such swap adds `40% × fee × protocol LP ÷ all LP` to the pool's `ops_owed_quote`.
+- **ZIRAN paid in (sells):** in Genesis it all stays in the pool. In the Eternal Journey each such swap adds `40% × fee × protocol LP ÷ all LP` to the pool's `burn_owed_tao`. The pool knows the phase from its config's `eternal_journey` flag (below).
+- `collect_protocol_fees` (anyone; keepers run it about every 10 minutes) takes each debt **out of the pool in its own token**: SOL/USDC for `ops_owed_quote`, ZIRAN for `burn_owed_tao`. To pay for it, it burns just enough of the **protocol's own** LP units that no other LP unit loses value: √(TAO reserve × quote reserve) per LP unit never goes down (`single_sided_settle`). Outside LPs are untouched.
+- Side effect: taking SOL/USDC out nudges the ZIRAN price down a hair; taking ZIRAN out nudges it up a hair. Each is the size of a fee.
+- The ZIRAN carve-out goes straight into the treasury's burn vault (section 9.1). It waits while the vault doesn't exist yet.
+- The SOL/USDC carve-out splits, paid as SOL/USDC. Operators and the treasury get no ZIRAN from fees:
 
-| Share of the operations cut | Goes to | Share of all fees the protocol's own liquidity earns |
+| Share of the SOL/USDC carve-out | Goes to | Share of the SOL/USDC fees the protocol's own liquidity earns |
 |---|---|---|
-| 50% | treasury (quote to the SOL/USDC reserve, TAO to the waiting room) | 20% |
+| 50% | treasury's SOL/USDC reserve | 20% |
 | 40% | keeper pool | 16% |
 | 10% | indexer pool | 4% |
 
@@ -415,7 +418,7 @@ For an **indexer**, a period counts for pay only if it heartbeated **and** more 
 
 A payout day is 8 periods (24 hours). Keepers crank it in steps; nobody claims anything.
 
-1. `open_payout_day(role, day)` sets aside **80%** of that role's pool, in SOL, USDC and TAO. The other 20% rolls on as a running reserve.
+1. `open_payout_day(role, day)` sets aside **80%** of that role's pool, in SOL, USDC and TAO (fees put only SOL and USDC there, so operators are paid in SOL/USDC). The other 20% rolls on as a running reserve.
 2. `roll_call` (during the following 24 hours) enters every operator that is active, meets its uptime threshold as of the day's last period, is not past a stake grace, and was present at least once. Its weight is the number of periods it was present (1-8).
 3. `pay_operator` pays each entry its share of each token, into the **cold key's** token accounts (SOL as wrapped SOL). An operator no longer active gets nothing; its share stays in the pool.
 4. `close_payout_day` returns rounding to the pool.
@@ -495,26 +498,27 @@ Pre-Genesis → countdown (24 h) → Genesis (5,288 windows) → Eternal Journey
   - Windows keep opening, cycling the text from character 1, with meditations between chapters (chapter 81 included).
   - Facts are still reported and outcomes recorded, but the reward is 0: nothing is minted or paid, and the lottery pays nothing.
   - Blessing and acceleration end; the blessed set is fixed and keeps its votes.
-  - Operators keep earning from AMM fees as before.
+  - Operators keep earning from AMM fees as before, in SOL/USDC.
+  - The pools learn the phase from the treasury: `tell_amm_eternal` (anyone, once; keepers run it automatically) has the treasury's authority call `tao-amm`'s `set_eternal_journey`. From then on the ZIRAN carve-out is owed to the burn vault.
 
 ### 9.1 Chapter burns
 
-In the Eternal Journey, TAO reaching the treasury's waiting room comes only from the protocol's fee share (section 6.4).
+In the Eternal Journey, the burn vault is filled by the pools' ZIRAN carve-out (section 6.4): 40% of the ZIRAN fees earned by protocol-owned liquidity, moved there by `collect_protocol_fees`.
 
-- `route_eternal_tao` puts half of each new arrival in the burn vault and earmarks half to be paired back into the pools.
-- At each chapter's end, `burn_chapter` (anyone) burns the vault, but only down to a supply of exactly 10,000,000 TAO. Anything it can't burn returns to the pools.
-- Once supply is at the floor, all of it is paired.
+- At each chapter's end, `burn_chapter` (anyone) burns the vault, but only down to a supply of exactly 10,000,000. Anything it can't burn goes back to the pools.
+- Once supply is at the floor, the vault goes back to the pools.
+- Any other ZIRAN reaching the treasury's waiting room in the Eternal Journey goes back to the pools: `route_eternal_tao` earmarks all of it for pairing, none for the burn vault.
 
-These are the only protocol burns. TAO paid as trading fees by sellers stays in the pools; it belongs to every LP.
+These are the only protocol burns. The other 60% of the protocol's ZIRAN fees, and all of outside LPs' fees, stay in the pools.
 
 **How big are the burns? An estimate, not a forecast.** At the default 0.30% fee:
 
 ```
-TAO burned ≈ SOL/USDC paid into the pools × 0.30% × (protocol LP share) × 40% × 50% (treasury) × 50% (TAO half) × 50% (burn)
-           ≈ 0.015% × protocol LP share × buy-side volume
+ZIRAN burned per day (in dollars) = sell-side volume × 0.30% × protocol LP share × 40%
+ZIRAN burned per day (in ZIRAN)   = that ÷ ZIRAN price
 ```
 
-*Assumptions:* the protocol owns 80% of the liquidity, and $1,000,000 a day of SOL/USDC is paid into the pools. That gives about $120 of TAO burned a day. A chapter averages about 65 windows, roughly 8.7 days with its meditation, so that is about $1,000 of TAO a chapter. At that rate the burns are small against a 100M supply, and reaching the 10M floor would take a very long time. Whether burns should be larger is an **open design question, to be settled before devnet.**
+*Assumptions:* $100,000 a day of volume, half of it sells; the protocol owns all the liquidity; ZIRAN at $0.01. That gives $50,000 × 0.003 × 1 × 0.4 = $60 a day = 6,000 ZIRAN a day, about 2.2M ZIRAN a year. A chapter averages about 65 windows, roughly 8.7 days with its meditation, so that is about 52,000 ZIRAN a chapter. The figures scale in a straight line with sell volume and the protocol's share; divide the ZIRAN figures by 10 at $0.10. At these rates the 10M floor is still decades away (burning 90M at this rate takes about 41 years) unless volume is very large.
 
 ---
 
@@ -692,7 +696,6 @@ Hardware requirements for operators are **to be measured on devnet**.
 
 These are open, not oversights:
 
-- **Burn size** (section 9.1): whether chapter burns should be larger. To be settled before devnet.
 - **The keeper/indexer split** (section 6.4): how it moves with the number of blessed wallets, and its limits, set on devnet.
 - **Jupiter:** the mainnet conversion route isn't built; it is tested only on a mainnet copy. Whether Jupiter runs on devnet is to be verified. A keeper's kept USDC is to be swept to its owner in the same piece.
 - **Devnet USDC:** whether a devnet build accepts the practice exchange's stand-in.
@@ -714,7 +717,8 @@ Participation weight    = attempts^0.7          (non-winners only)
 Maturation              = min(100%, 50% + 50% × t/70 days + 5% × boosts)
 Acceleration cost (n)   = 0.01 SOL × 2^(n−1),  n = 1..8
 Required stake          = max(floor, min(cap, assets × rate ÷ SOL price))
-Ops share per swap      = 40% × fee × protocol LP ÷ all LP   (SOL/USDC-in swaps only)
+Ops share per swap      = 40% × fee × protocol LP ÷ all LP   (SOL/USDC-in swaps; paid as SOL/USDC)
+Burn carve-out per swap = 40% × fee × protocol LP ÷ all LP   (ZIRAN-in swaps, Eternal Journey only)
 Ops split               = treasury 50% / keepers 40% / indexers 10%
 Payout day              = 80% of the role's pool, by periods present; keepers' refunds first (at most half the SOL)
 Backing per TAO         = (reserves + protocol LP's SOL/USDC side) ÷ TAO supply

@@ -95,31 +95,6 @@ pub fn withdraw_for_lp(lp: u64, reserve: u64, lp_supply: u64) -> Option<u64> {
     u64::try_from(n / u128::from(lp_supply)).ok()
 }
 
-/// Protocol LP units to cash in so that the operations fees owed (valued in the
-/// quote token) come out of the protocol's own position and nobody else's. At the
-/// pool's price a proportional withdrawal is worth 2 x its quote side, so burning
-/// `L x owed / (2 x quote_reserve)` units takes out `owed` worth, half in quote,
-/// half in TAO. Rounded DOWN (the protocol takes slightly less, never more), capped
-/// at the protocol's LP balance. Returns (lp_to_burn, owed_value_settled).
-///
-/// The settled value is the burned units' worth rounded UP (still never more than
-/// owed, because the burn itself was rounded down). So whenever anything is burned
-/// the debt strictly shrinks - repeated calls can't keep cashing in protocol units
-/// against a debt that never goes down. The tokens actually withdrawn round down,
-/// so any rounding difference stays with the pool's LPs.
-pub fn protocol_fee_burn(owed_quote: u64, quote_reserve: u64, lp_supply: u64, protocol_lp: u64) -> (u64, u64) {
-    if quote_reserve == 0 || lp_supply == 0 {
-        return (0, 0);
-    }
-    let burn = u128::from(lp_supply) * u128::from(owed_quote) / (2 * u128::from(quote_reserve));
-    let burn = burn.min(u128::from(protocol_lp)) as u64;
-    if burn == 0 {
-        return (0, 0);
-    }
-    // The value those units represent, in quote, rounded UP - what's settled.
-    let settled = (2 * u128::from(burn) * u128::from(quote_reserve)).div_ceil(u128::from(lp_supply)) as u64;
-    (burn, settled.min(owed_quote))
-}
 
 /// Single-sided "zap" (decision HH): how much of a leftover `x` to swap into a pool
 /// whose input-side reserve is `r_in`, so that what's left and what the swap returns
@@ -208,6 +183,40 @@ pub fn mul_div(a: u128, b: u128, d: u128) -> Option<u128> {
     Some(q)
 }
 
+/// A carve-out taken out of the pool in ONE token (decisions 25A-25D, 26A): `take`
+/// units of the token whose reserve is `reserve`, paid for by burning `burn` of the
+/// protocol's OWN LP units - enough that no other LP unit loses: the pool's
+/// sqrt(reserve x other reserve) per LP unit never goes down. (Taking `take` out of a
+/// reserve leaves sqrt(R - take) x sqrt(other) for L - burn units, so the remaining units
+/// must be at most L x sqrt((R - take) / R); every step rounds so that fewer remain.)
+/// At most what's `owed`, at most half the reserve, and at most the protocol's own
+/// `protocol_lp` units - if those don't cover it, less is taken. Nothing burned means
+/// nothing taken. Returns (lp_to_burn, taken).
+pub fn single_sided_settle(owed: u64, reserve: u64, lp_supply: u64, protocol_lp: u64) -> (u64, u64) {
+    if owed == 0 || reserve < 2 || lp_supply == 0 || protocol_lp == 0 {
+        return (0, 0);
+    }
+    let (r, l) = (u128::from(reserve), u128::from(lp_supply));
+    let mut take = u128::from(owed).min(r / 2);
+    // sqrt((R - take) / R) as a 32.32 fraction, rounded down; the units kept, rounded down.
+    let q = isqrt(((r - take) << 64) / r);
+    let keep = (l * q) >> 32;
+    let mut burn = l - keep.min(l);
+    if burn > u128::from(protocol_lp) {
+        // Not enough of the protocol's own units: burn them all, take only what they cover:
+        // R - R x ((L - P) / L)^2, the subtracted part rounded UP (so less is taken).
+        burn = u128::from(protocol_lp);
+        let left = l - burn;
+        let step = match mul_div(r, left, l) { Some(x) => x + 1, None => return (0, 0) };
+        let rest = match mul_div(step, left, l) { Some(x) => x + 1, None => return (0, 0) };
+        take = take.min(r.saturating_sub(rest));
+    }
+    if burn == 0 || take == 0 {
+        return (0, 0);
+    }
+    (burn as u64, take as u64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -293,64 +302,30 @@ mod tests {
         assert_eq!(deposit_for_lp(1, 10, 0), None);
     }
 
-    #[test]
-    fn protocol_fee_burn_takes_the_owed_value_and_never_more() {
-        // Pool: 1,000 SOL : 1,000,000 TAO, 1,000,000 LP of which the protocol holds 600k.
-        let (rq, lp, plp) = (1_000 * SOL, 1_000_000u64, 600_000u64);
-        let owed = 2 * SOL; // 2 SOL of fees owed to operations
-        let (burn, settled) = protocol_fee_burn(owed, rq, lp, plp);
-        // 2 SOL of value = 1 SOL + 1,000 TAO = 1/1000 of the pool = 1,000 LP units.
-        assert_eq!(burn, 1_000);
-        assert_eq!(settled, owed);
-        let quote_out = withdraw_for_lp(burn, rq, lp).unwrap();
-        assert_eq!(quote_out, SOL);
-        // Rounding: an owed amount worth less than one LP unit settles nothing.
-        assert_eq!(protocol_fee_burn(1, rq, lp, plp), (0, 0));
-        // Capped at what the protocol holds.
-        assert_eq!(protocol_fee_burn(u64::MAX / 4, rq, lp, 10).0, 10);
-        // Settled value never exceeds what was owed.
-        for owed in [1u64, 999, 1_000_001, 3 * SOL + 7] {
-            let (b, s) = protocol_fee_burn(owed, rq, lp, plp);
-            assert!(s <= owed);
-            assert!(2 * u128::from(withdraw_for_lp(b, rq, lp).unwrap()) <= u128::from(owed) + 2);
-        }
-    }
 
     #[test]
     fn repeated_collection_always_shrinks_the_debt_and_stops() {
         // Units worth far less than one quote unit each (a real pool's shape: ~0.05
-        // lamports per LP unit). Every burn must settle something, so it terminates.
-        let (rq, lp, plp) = (1_005 * SOL, 39_500_000_000_000u64, 30_000_000_000_000u64);
+        // lamports per LP unit). Every burn takes something, so it terminates.
+        let (mut rq, mut lp, mut plp) = (1_005 * SOL, 39_500_000_000_000u64, 30_000_000_000_000u64);
         let mut owed = 12_345_678u64;
         let mut calls = 0;
         loop {
-            let (burn, settled) = protocol_fee_burn(owed, rq, lp, plp);
+            let (burn, taken) = single_sided_settle(owed, rq, lp, plp);
             if burn == 0 {
                 break;
             }
-            assert!(settled > 0 && settled <= owed, "a burn must settle something");
-            owed -= settled;
+            assert!(taken > 0 && taken <= owed, "a burn must take something");
+            owed -= taken;
+            rq -= taken;
+            lp -= burn;
+            plp -= burn;
             calls += 1;
             assert!(calls < 4, "must not be callable over and over");
         }
-        // Whatever is left is worth less than one LP unit (2 x rq / lp quote units).
-        assert!(u128::from(owed) * u128::from(lp) < 2 * u128::from(rq));
+        assert_eq!(owed, 0, "a fee-sized debt is paid in one go");
     }
 
-    #[test]
-    fn protocol_fee_burn_leaves_every_other_lp_units_value_unchanged_or_higher() {
-        // Per-LP-unit backing before and after cashing in protocol units: never lower.
-        let (mut rq, mut rt, mut lp, plp) = (1_234 * SOL + 5, 987_654 * TAO + 3, 1_111_111u64, 700_000u64);
-        let (burn, _) = protocol_fee_burn(5 * SOL, rq, lp, plp);
-        let q_out = withdraw_for_lp(burn, rq, lp).unwrap();
-        let t_out = withdraw_for_lp(burn, rt, lp).unwrap();
-        let before = (u128::from(rq) * 1_000_000 / u128::from(lp), u128::from(rt) * 1_000_000 / u128::from(lp));
-        rq -= q_out;
-        rt -= t_out;
-        lp -= burn;
-        let after = (u128::from(rq) * 1_000_000 / u128::from(lp), u128::from(rt) * 1_000_000 / u128::from(lp));
-        assert!(after.0 >= before.0 && after.1 >= before.1);
-    }
 
     #[test]
     fn zap_leaves_the_rest_matching_the_new_ratio() {
@@ -408,5 +383,73 @@ mod tests {
         let q1 = mul_div(a, b / 2, d).unwrap();
         let q2 = mul_div(a, b - b / 2, d).unwrap();
         assert!(lhs >= q1 + q2 && lhs <= q1 + q2 + 1);
+    }
+
+    // 26A: the carve-out leaves every other LP unit at least as well off.
+    fn others_not_worse(reserve: u64, lp: u64, burn: u64, take: u64) -> bool {
+        // (R - take) x L^2 >= R x (L - burn)^2: exactly when it fits in 128 bits, else
+        // with each division rounded down (which can only understate the left side).
+        let (r, l, b, t) = (reserve as u128, lp as u128, burn as u128, take as u128);
+        if let (Some(lhs), Some(rhs)) = ((r - t).checked_mul(l).and_then(|x| x.checked_mul(l)), r.checked_mul(l - b).and_then(|x| x.checked_mul(l - b))) {
+            return lhs >= rhs;
+        }
+        let once = mul_div(r - t, l, l - b).unwrap();
+        mul_div(once, l, l - b).unwrap() >= r
+    }
+
+    #[test]
+    fn single_sided_carve_out_is_paid_by_the_protocol_alone() {
+        let cases: [(u64, u64, u64, u64); 9] = [
+            (12_000_000, 5_000_000_000_000, 1_000_000_000_000, 900_000_000_000),
+            (1, 5_000_000_000_000, 1_000_000_000_000, 900_000_000_000),
+            (40_000_000_000, 1_000_000_000_000, 31_622_776_601, 31_622_775_601),
+            (3_000_000_000_000_000, 400_000_000_000_000_000, 7_000_000_000_000_000, 3_500_000_000_000_000),
+            (7, 9, 3, 2),
+            (10_000_000, 2_000_000_000_000, 40_000_000_000, 1_000),
+            (u64::MAX / 4, u64::MAX / 2, u64::MAX / 3, u64::MAX / 3),
+            (500, 1_000, 1_000_000, 1_000_000),
+            (1_000_000, 1_000_000_000, 1_000_000, 0),
+        ];
+        for (owed, reserve, lp, protocol) in cases {
+            let (burn, take) = single_sided_settle(owed, reserve, lp, protocol);
+            assert!(take <= owed && take <= reserve / 2, "never more than owed or half the reserve: {owed} {reserve}");
+            assert!(burn <= protocol, "only the protocol's own units");
+            assert_eq!(burn == 0, take == 0, "nothing burned, nothing taken (and the reverse)");
+            if burn > 0 {
+                assert!(others_not_worse(reserve, lp, burn, take), "others lose nothing: {owed} {reserve} {lp} {protocol} -> {burn} {take}");
+            }
+        }
+        // The usual case: a fee-sized carve-out out of a deep pool costs about half its
+        // share of the pool in LP units (sqrt), and takes all that's owed.
+        let (burn, take) = single_sided_settle(12_000_000, 5_000_000_000_000, 1_000_000_000_000, 900_000_000_000);
+        assert_eq!(take, 12_000_000);
+        assert!(burn >= 1_200_000 && burn <= 1_200_100, "about L x take / (2R) = 1,200,000: {burn}");
+        // Too little of the protocol's own: all of it burned, less taken - and still fair.
+        let (burn, take) = single_sided_settle(10_000_000, 2_000_000_000_000, 40_000_000_000, 1_000);
+        assert_eq!(burn, 1_000);
+        assert!(take < 10_000_000 && take > 0);
+        // Nothing owed, an empty pool, no protocol units: nothing.
+        assert_eq!(single_sided_settle(0, 1_000, 1_000, 1_000), (0, 0));
+        assert_eq!(single_sided_settle(5, 0, 1_000, 1_000), (0, 0));
+        assert_eq!(single_sided_settle(5, 1_000, 1_000, 0), (0, 0));
+    }
+
+    #[test]
+    fn single_sided_carve_out_fair_on_many_random_pools() {
+        // 20,000 pools of every size, a simple fixed-seed generator: the rule holds on all.
+        let mut s: u64 = 0x2545F4914F6CDD1D;
+        let mut next = |max: u64| { s ^= s << 13; s ^= s >> 7; s ^= s << 17; 1 + s % max };
+        for i in 0..20_000 {
+            let scale = [1_000u64, 1_000_000, 1_000_000_000_000, 1_000_000_000_000_000_000][i % 4];
+            let reserve = next(scale) + 1;
+            let lp = next(scale) + 1;
+            let protocol = next(lp);
+            let owed = next(reserve);
+            let (burn, take) = single_sided_settle(owed, reserve, lp, protocol);
+            assert!(take <= owed && take <= reserve / 2 && burn <= protocol && (burn == 0) == (take == 0));
+            if burn > 0 {
+                assert!(others_not_worse(reserve, lp, burn, take), "{owed} {reserve} {lp} {protocol} -> {burn} {take}");
+            }
+        }
     }
 }

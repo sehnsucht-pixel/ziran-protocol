@@ -4268,11 +4268,10 @@
     {
       "name": "route_eternal_tao",
       "docs": [
-        "Permissionless, Eternal Journey only (step 4e-ii, WWWW/VVVV): routes the TAO",
-        "that has reached the waiting room since the last routing - the treasury's share",
-        "of the protocol's fees - half into the burn vault, half earmarked for the pools",
-        "(`pair_liquidity` pairs it). Once supply is at the 10M floor, all of it goes to",
-        "the pools."
+        "Permissionless, Eternal Journey only (step 4e-ii; 26C): earmarks the ZIRAN that",
+        "has reached the waiting room since the last routing for the pools",
+        "(`pair_liquidity` pairs it). The burn itself comes straight from the pools'",
+        "carve-out (tao-amm `collect_protocol_fees`), not from here."
       ],
       "discriminator": [
         108,
@@ -4589,6 +4588,76 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "tell_amm_eternal",
+      "docs": [
+        "Permissionless, once (26B): tells the pools the Eternal Journey has begun, so the",
+        "ZIRAN carve-out of protocol-owned fees goes to the burn vault from now on. Signed",
+        "by the treasury's authority - the only key tao-amm takes this from."
+      ],
+      "discriminator": [
+        140,
+        200,
+        192,
+        120,
+        96,
+        234,
+        133,
+        166
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "amm_config",
+          "writable": true
+        },
+        {
+          "name": "amm_program",
+          "address": "BhiNjDQaazzFftdtB7rRHWSPSSVPocLPEPWJ6EDoSd1h"
         }
       ],
       "args": []
@@ -5112,6 +5181,14 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "eternal_journey",
+            "docs": [
+              "Set once by tao-treasury when the Eternal Journey begins (26B): from then on the",
+              "ZIRAN carve-out of protocol-owned fees is owed to the burn vault."
+            ],
+            "type": "bool"
           }
         ]
       }
@@ -5447,6 +5524,18 @@
             "docs": [
               "Operations fees settled so far (public running total)."
             ],
+            "type": "u64"
+          },
+          {
+            "name": "burn_owed_tao",
+            "docs": [
+              "Eternal Journey (25B): the ZIRAN carve-out owed to the burn vault, and what has",
+              "gone there so far."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "burn_settled_tao",
             "type": "u64"
           },
           {

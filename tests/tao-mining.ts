@@ -726,6 +726,7 @@ describe("tao-mining", () => {
     // governance's setter for operator settings (step 4d-i-b; moves nothing), and the
     // pairing guard's price readings (LLLLLLLL; moves nothing - the caller pays the log's rent),
     // and the deposit float (MMMMMMMM): `reimburse_deposit` pays a record's rent from the float
+    // and `tell_amm_eternal` (26B; moves nothing - it tells the pools the Eternal Journey began)
     // only when tao-mining's notifier PDA signs, and the record's refund returns to the float.
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
@@ -735,7 +736,7 @@ describe("tao-mining", () => {
       "initialize_burn_vault", "initialize_deposit_float", "initialize_operator_pools",
       "initialize_pairing_accounts", "observe_price", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
       "record_chapter_end", "record_eternal_journey", "record_float_shortfall", "record_settlement", "record_wind_down", "refresh_stake_requirements", "reimburse_deposit",
-      "roll_call", "route_eternal_tao", "set_governed_param", "sweep", "withdraw_protocol_lp",
+      "roll_call", "route_eternal_tao", "set_governed_param", "sweep", "tell_amm_eternal", "withdraw_protocol_lp",
     ]);
     // Only tao-mining can send a settlement notice; nothing to pair yet.
     const stranger = Keypair.generate();

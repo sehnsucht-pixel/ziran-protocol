@@ -236,12 +236,15 @@
     {
       "name": "collect_protocol_fees",
       "docs": [
-        "Permissionless crank: cashes in just enough of the protocol's OWN LP units to",
-        "pay the operations fees owed - half in the quote token, half in TAO (a",
-        "proportional withdrawal, which leaves every other LP unit's share of the pool",
-        "unchanged) - and routes both straight to tao-treasury (decision WW): 50% to",
-        "the treasury (quote to its SOL or USDC reserve, TAO to its waiting room), 40%",
-        "to the indexer pool, 10% to the keeper pool."
+        "Permissionless crank (25A-25D, 26A-26D): pays out what protocol-owned liquidity owes.",
+        "- The SOL/USDC carve-out (40% of the protocol-owned part of every SOL/USDC fee) is",
+        "taken out of the pool as SOL/USDC and split 50% to the treasury's reserve, 40%",
+        "to the keepers' pool, 10% to the indexers' pool.",
+        "- In the Eternal Journey, the ZIRAN carve-out (40% of the protocol-owned part of",
+        "every fee paid in the protocol's token) is taken out as ZIRAN into the treasury's",
+        "burn vault, burned at each chapter's end. (Waits while the vault doesn't exist.)",
+        "Each is paid for by burning just enough of the protocol's OWN LP units that no",
+        "other LP unit loses (`single_sided_settle`)."
       ],
       "discriminator": [
         22,
@@ -301,71 +304,6 @@
           "writable": true
         },
         {
-          "name": "treasury_waiting_room",
-          "docs": [
-            "The treasury's TAO waiting room (tao-mining's `[b\"treasury_tao\"]` PDA)."
-          ],
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  116,
-                  114,
-                  101,
-                  97,
-                  115,
-                  117,
-                  114,
-                  121,
-                  95,
-                  116,
-                  97,
-                  111
-                ]
-              }
-            ],
-            "program": {
-              "kind": "const",
-              "value": [
-                86,
-                132,
-                61,
-                204,
-                86,
-                175,
-                104,
-                159,
-                21,
-                106,
-                72,
-                164,
-                252,
-                147,
-                222,
-                120,
-                80,
-                123,
-                206,
-                30,
-                5,
-                116,
-                172,
-                123,
-                105,
-                193,
-                179,
-                71,
-                142,
-                196,
-                55,
-                240
-              ]
-            }
-          }
-        },
-        {
           "name": "indexer_pool_quote",
           "writable": true,
           "pda": {
@@ -391,73 +329,6 @@
                 "kind": "account",
                 "path": "pool.quote_mint",
                 "account": "Pool"
-              }
-            ],
-            "program": {
-              "kind": "const",
-              "value": [
-                164,
-                165,
-                216,
-                149,
-                183,
-                244,
-                99,
-                28,
-                102,
-                13,
-                97,
-                64,
-                118,
-                69,
-                45,
-                227,
-                34,
-                58,
-                54,
-                240,
-                32,
-                62,
-                151,
-                231,
-                13,
-                103,
-                181,
-                90,
-                94,
-                181,
-                35,
-                150
-              ]
-            }
-          }
-        },
-        {
-          "name": "indexer_pool_tao",
-          "writable": true,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [
-                  105,
-                  110,
-                  100,
-                  101,
-                  120,
-                  101,
-                  114,
-                  95,
-                  112,
-                  111,
-                  111,
-                  108
-                ]
-              },
-              {
-                "kind": "account",
-                "path": "tao_vault.mint",
-                "account": "TokenAccount"
               }
             ],
             "program": {
@@ -566,30 +437,27 @@
           }
         },
         {
-          "name": "keeper_pool_tao",
+          "name": "treasury_burn_vault",
+          "docs": [
+            "Journey begins; used only once it exists (a token account the treasury owns)."
+          ],
           "writable": true,
           "pda": {
             "seeds": [
               {
                 "kind": "const",
                 "value": [
-                  107,
-                  101,
-                  101,
-                  112,
-                  101,
+                  98,
+                  117,
                   114,
+                  110,
                   95,
-                  112,
-                  111,
-                  111,
-                  108
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
                 ]
-              },
-              {
-                "kind": "account",
-                "path": "tao_vault.mint",
-                "account": "TokenAccount"
               }
             ],
             "program": {
@@ -1225,6 +1093,56 @@
       ]
     },
     {
+      "name": "set_eternal_journey",
+      "docs": [
+        "Only tao-treasury's authority (26B): the Eternal Journey has begun - from now on",
+        "the ZIRAN carve-out is owed to the burn vault. Once; it never goes back."
+      ],
+      "discriminator": [
+        49,
+        204,
+        75,
+        171,
+        74,
+        101,
+        96,
+        102
+      ],
+      "accounts": [
+        {
+          "name": "depositor",
+          "docs": [
+            "tao-treasury's authority PDA - only tao-treasury can produce this signature."
+          ],
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "set_fee",
       "docs": [
         "Changes the swap fee for both pools, within 0.10%-0.50%. Only tao-governance's",
@@ -1758,6 +1676,14 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "eternal_journey",
+            "docs": [
+              "Set once by tao-treasury when the Eternal Journey begins (26B): from then on the",
+              "ZIRAN carve-out of protocol-owned fees is owed to the burn vault."
+            ],
+            "type": "bool"
           }
         ]
       }
@@ -1877,6 +1803,18 @@
             "docs": [
               "Operations fees settled so far (public running total)."
             ],
+            "type": "u64"
+          },
+          {
+            "name": "burn_owed_tao",
+            "docs": [
+              "Eternal Journey (25B): the ZIRAN carve-out owed to the burn vault, and what has",
+              "gone there so far."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "burn_settled_tao",
             "type": "u64"
           },
           {

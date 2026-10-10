@@ -151,8 +151,8 @@ After all 81 chapters are revealed, mining enters the "Eternal Journey" phase:
 - No new TAO is minted
 - Mining becomes ceremonial (characters cycle from the beginning; matches are still recorded, but nothing is paid)
 - Blessing and acceleration end: the blessed wallets from Genesis stay blessed, and keep their votes, forever
-- Chapter burns: at the end of each chapter, half of the TAO the treasury has received from its share of trading fees is burned and half goes back into the pools. Burns never take the supply below 10M TAO
-- How much burns depends on trading volume against the protocol's own liquidity, so it is likely to be far less than the 90M the floor would allow. Whether burns should be larger is an open design question, to be settled before devnet
+- Chapter burns: sellers pay their trading fee in ZIRAN (the token's ticker; this guide still says TAO elsewhere until a rename pass). Of the part earned by the protocol's own liquidity, 40% goes straight into a burn vault, burned at the end of each chapter. The other 60% stays in the pools. Burns never take the supply below 10M; at the floor, the vault goes back to the pools
+- How much burns depends on selling volume against the protocol's own liquidity. An estimate: at $100,000 a day of trading, half of it sells, with the protocol owning all the liquidity and ZIRAN at $0.01, about 6,000 ZIRAN burns a day, about 2.2M a year. At rates like that the 10M floor is decades away unless volume is very large
 - The protocol operates indefinitely on AMM fees
 
 ---
@@ -172,14 +172,18 @@ The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.1
 
 Liquidity providers keep **all** the fees their liquidity earns. The protocol is itself a liquidity provider (its pools are funded by blessing gifts and the treasury's TAO), and only the fees earned by the protocol's own liquidity are shared out:
 
-| Fees earned by the protocol's own liquidity | Share |
+| SOL/USDC fees (paid by buyers) earned by the protocol's own liquidity | Share |
 |-----------|-------|
 | Stays in the pool | 60% |
 | Treasury reserves | 20% |
 | Keepers | 16% |
 | Indexers | 4% |
 
-The protocol takes its share only of fees paid in SOL or USDC, and settles it half in that token and half in TAO. TAO paid as fees by sellers stays in the pools for all liquidity providers. The keeper/indexer split (40/10 of the operations share today) is planned to move with the number of blessed wallets, within limits still to be set.
+That 40% is paid out as SOL or USDC. Operators and the treasury get no ZIRAN from fees.
+
+ZIRAN fees (paid by sellers) earned by the protocol's own liquidity all stay in the pools during Genesis. In the Eternal Journey, 60% stays in the pools and 40% is burned at each chapter's end.
+
+The protocol takes its share out of the pool by giving up just enough of its own liquidity tokens that nobody else's liquidity tokens lose value. This moves the price by a hair, about the size of a fee. The keeper/indexer split (40/10 of the operations share today) is planned to move with the number of blessed wallets, within limits still to be set.
 
 ### Providing Liquidity
 
@@ -210,7 +214,7 @@ Keepers run the protocol:
 **Requirements:**
 - Stake: 0.5 - 2.5 SOL (scales with protocol assets)
 - Uptime: 90% of the last 7 days
-- Earn: 16% of the fees earned by the protocol's own liquidity (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it)
+- Earn: 16% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it)
 - A keeper caught vouching for the same transaction twice loses its whole stake
 
 ### Indexers
@@ -224,12 +228,12 @@ Indexers watch blessed wallets and report their transactions to the keepers:
 **Requirements:**
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets)
 - Uptime: 95% of the last 7 days. A period counts only if the indexer sent its heartbeat **and** more than half of the keepers on duty reached it
-- Earn: 4% of the fees earned by the protocol's own liquidity (split among eligible indexers)
+- Earn: 4% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible indexers)
 - Three reports that the keepers on duty find false (an invented transaction, the wrong wallet or the wrong slot) within 7 days cost the whole stake
 
 ### Pay
 
-Operators are paid daily and automatically, in SOL, USDC and TAO, to the owner's wallet. Each day 80% of each operator pool is paid out and 20% is kept as a reserve.
+Operators are paid daily and automatically, in SOL and USDC, to the owner's wallet. Each day 80% of each operator pool is paid out and 20% is kept as a reserve.
 
 ### Stake Calculation
 

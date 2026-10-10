@@ -610,7 +610,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal((await conn.getTokenSupply(m.taoMint, "processed")).value.amount, supply);
   });
 
-  it("chapter burns (4e-ii): the treasury's TAO is routed half to the burn vault and half to the pools; each chapter end burns the vault", async () => {
+  it("chapter burns (4e-ii; 25B, 26A-26C): 40% of the ZIRAN fees on protocol-owned liquidity goes to the burn vault; each chapter end burns it", async () => {
     const burnVault = PublicKey.findProgramAddressSync([Buffer.from("burn_vault")], treasuryProgram.programId)[0];
     await treasuryProgram.methods.initializeBurnVault().accounts({
       payer: provider.wallet.publicKey, treasury: treasuryState, authority: treasuryAuthority, taoMint: m.taoMint,
@@ -624,42 +624,79 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
       treasury: treasuryState, authority: treasuryAuthority, burnVault, waitingRoom: t0.taoAccount, taoMint: m.taoMint, tokenProgram: TOKEN_PROGRAM,
     }).rpc();
 
-    // The waiting room holds TAO the treasury received (the last Genesis window's
-    // reward went there): half to the burn vault, half earmarked for the pools.
+    // ZIRAN the treasury received (the last Genesis window's reward went there) goes back
+    // to the pools - none of it to the burn vault (26C).
     const w = await tokenAmount(t0.taoAccount);
     assert.isTrue(w > BigInt(0));
     await route();
-    const half = w / BigInt(2);
-    assert.equal(await tokenAmount(burnVault), half);
-    let t = await fetchTreasury();
-    assert.equal(BigInt(t.ejTaoForPools.toString()), w - half);
+    assert.equal(await tokenAmount(burnVault), BigInt(0), "the waiting room's ZIRAN isn't burned");
+    assert.equal(BigInt((await fetchTreasury()).ejTaoForPools.toString()), w, "all of it earmarked for the pools");
     await expectAnchorError(route, "NothingToRoute");
 
-    // Pairing takes only the earmarked half - never the burn vault. (Its 5% price
-    // guard may refuse here: the pools' price moved in the pools tests since the
-    // treasury last paired, and the time-weighted average lags. Either way the
-    // vault is untouched; `pairable_tao` is unit-tested.)
-    try {
-      await m.pairLiquidity();
-      t = await fetchTreasury();
-      const leftover = await tokenAmount(t0.taoAccount);
-      assert.equal(BigInt(t.ejTaoForPools.toString()), leftover, "only pairing dust stays earmarked");
-      assert.isTrue(leftover * BigInt(1_000_000) < w, "the earmarked half went into the pools");
-    } catch (e: any) {
-      assert.include(String(e), "PriceDeviates", `unexpected: ${String(e)}`);
-      console.log("      (pairing refused by the 5% price guard on this run - vault check still applies)");
+    // The pools learn the Eternal Journey has begun - from the treasury only (26B).
+    const tell = () => treasuryProgram.methods.tellAmmEternal().accounts({ treasury: treasuryState, authority: treasuryAuthority, ammConfig, ammProgram: amm.programId }).rpc();
+    assert.isFalse((await amm.account.ammConfig.fetch(ammConfig, "processed")).eternalJourney);
+    await expectFailure(
+      () => amm.methods.setEternalJourney().accounts({ depositor: wallet.publicKey, config: ammConfig }).signers([wallet]).rpc(),
+      "NotProtocolDepositor"
+    );
+    await tell();
+    assert.isTrue((await amm.account.ammConfig.fetch(ammConfig, "processed")).eternalJourney);
+    await tell(); // once is enough; again changes nothing
+
+    // A sell on TAO/SOL now owes 40% of the protocol-owned part of its ZIRAN fee to the burn vault.
+    const solPool = poolPda(NATIVE_MINT);
+    const pool0 = await amm.account.pool.fetch(solPool, "processed");
+    const holders = [wallet, ...keepers, ...extraKeepers, ...freshlyBlessed];
+    let seller = holders[0], held = BigInt(0);
+    for (const kp of holders) {
+      const info = await conn.getAccountInfo(taoAta(kp.publicKey), "processed");
+      const bal = info ? await tokenAmount(taoAta(kp.publicKey)) : BigInt(0);
+      if (bal > held) [seller, held] = [kp, bal];
     }
-    assert.equal(await tokenAmount(burnVault), half, "the burn vault is never paired");
+    assert.isTrue(held > BigInt(0), "someone holds ZIRAN to sell");
+    const sell = held / BigInt(2);
+    const cfg = await amm.account.ammConfig.fetch(ammConfig, "processed");
+    const protocolLp0 = await tokenAmount(pool0.protocolLp);
+    const fee = (sell * BigInt(cfg.feeBps) + BigInt(9_999)) / BigInt(10_000);
+    const owedExpected = (fee * BigInt(4) * protocolLp0) / (BigInt(10) * BigInt(pool0.lpSupply.toString()));
+    // (Its SOL goes to an account of the treasury's: the seller has no wrapped-SOL account here.)
+    await amm.methods.swap(new BN(sell.toString()), new BN(1), true).accounts({
+      user: seller.publicKey, config: ammConfig, pool: solPool, taoVault: pool0.taoVault, quoteVault: pool0.quoteVault,
+      protocolLp: pool0.protocolLp, userSource: taoAta(seller.publicKey), userDestination: t0.pairingSol, tokenProgram: TOKEN_PROGRAM,
+    }).signers([seller]).rpc();
+    const pool1 = await amm.account.pool.fetch(solPool, "processed");
+    assert.equal(BigInt(pool1.burnOwedTao.toString()) - BigInt(pool0.burnOwedTao.toString()), owedExpected, "40% of the protocol-owned part of the fee");
+    assert.isTrue(owedExpected > BigInt(0));
+
+    // Collecting takes it out of the pool as ZIRAN, into the burn vault, paid for by protocol LP only.
+    const L = BigInt(pool1.lpSupply.toString()), rt = BigInt(pool1.taoReserve.toString()), rq = BigInt(pool1.quoteReserve.toString());
+    const owedQ = BigInt(pool1.opsOwedQuote.toString());
+    await amm.methods.collectProtocolFees().accounts({
+      pool: solPool, taoVault: pool1.taoVault, quoteVault: pool1.quoteVault, lpMint: pool1.lpMint, protocolLp: pool1.protocolLp,
+      treasuryQuoteReserve: t0.solReserve, indexerPoolQuote: opPool("indexer_pool", NATIVE_MINT), keeperPoolQuote: opPool("keeper_pool", NATIVE_MINT),
+      treasuryBurnVault: burnVault, tokenProgram: TOKEN_PROGRAM,
+    }).rpc();
+    const pool2 = await amm.account.pool.fetch(solPool, "processed");
+    const burned = BigInt(pool2.burnSettledTao.toString()) - BigInt(pool1.burnSettledTao.toString());
+    assert.equal(burned, BigInt(pool1.burnOwedTao.toString()), "all that was owed");
+    assert.equal(await tokenAmount(burnVault), burned);
+    assert.equal(BigInt(pool2.taoReserve.toString()), rt - burned);
+    assert.equal(BigInt(pool2.quoteReserve.toString()), rq - owedQ);
+    // Every other LP unit is at least as well off: sqrt(ZIRAN x SOL) per unit didn't go down.
+    const L2 = BigInt(pool2.lpSupply.toString());
+    assert.isTrue((rt - burned) * (rq - owedQ) * L * L >= rt * rq * L2 * L2, "no other LP unit lost");
 
     // Chapter 1's end (reported in the previous test) allows one burn: the whole vault.
     const supply = await taoSupply();
     await burnChapter();
-    assert.equal(await taoSupply(), supply - half, "burned for good");
+    assert.equal(await taoSupply(), supply - burned, "burned for good");
     assert.equal(await tokenAmount(burnVault), BigInt(0));
-    t = await fetchTreasury();
+    const t = await fetchTreasury();
     assert.equal(t.chaptersBurned, 1);
-    assert.equal(BigInt(t.taoBurnedChapters.toString()), half);
+    assert.equal(BigInt(t.taoBurnedChapters.toString()), burned);
     await expectAnchorError(burnChapter, "NoChapterToBurn");
+    console.log(`      a sell of ${Number(sell) / 1e9} ZIRAN owed ${Number(burned) / 1e9} ZIRAN to the burn vault; burned at the chapter's end`);
   });
 
   // --- Step 4d-iii-b: code changes - upgrades, the emergency lane, the freeze ----------

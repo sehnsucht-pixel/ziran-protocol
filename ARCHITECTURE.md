@@ -2283,7 +2283,50 @@ The dev became an operator from the site as a stranger would: two indexers, then
   - **No phone alert was sent from here.** The stand-in channel in the alert tests receives them; ntfy itself was not used.
 - **On the tower:** `update.sh` (it now updates the tower's operators itself), then `sudo tao-operator alerts` should show the tower's channel. An alert from an operator then shows on the site's alert list as well as the phone.
 
-**Next:** the grassroots run continues (22E); after it, the quick scenario. Then the move toward devnet: 23A (are burns large enough?) and the open items below come first. The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 23A; 19G (the tower's firewall, before devnet); a devnet build that takes stand-in USDC; the numbers for 13H (set on devnet); whether Jupiter runs on devnet (believed mainnet only - to verify before the move); the keeper's kept USDC to be swept to its owner (with Jupiter); a day of a production-speed build to measure an idle keeper's lookups; whether a boost bought in the half hour after a window counts for it (it does today); hardware figures; 12K. The next new label is **23M**. 5f-iii (the simulation panel) is still owed.
+**The second readout (2026-10-09, 94 windows).** All 94 windows minted the schedule exactly and their books add up; the first chapter change (window 59) had its meditation (4,320 s at 10x); no simulator check failed. 22F: indexer-1's "top it up" lines stopped when it landed. 22G: the accelerator's 35 refusals all date from before it (since then one boost per cooldown, 4 in 94 windows). 22H: the site's projection for a keeper at production speed fell from about 148,600 lookups a day to about 49,700. Keepers' fee balances fall slowly (about 0.9 SOL each after a day and a half at 10x).
+
+**Decisions of 2026-10-09, fees, burns and the name (dev).**
+
+- **23A, answered: burns are what the dev intended, not what WWWW built.** The dev: the Eternal Journey burn is a share of the ZIRAN collected as fees, into the burn vault and burned at each chapter's end; WWWW's "half of the treasury's share of the TAO half of the operations cut" (about 5% of buy-side fee value) was not it.
+- **24A. Only fees earned by the protocol's own liquidity;** outside liquidity providers keep all of theirs (AA stands).
+- **24D/25C. Genesis, ZIRAN fees: all stay in the pool** (as 2026-09-24).
+- **25A. SOL/USDC fees, both phases: 60% stays in the pool, 40% to operations** - treasury reserve 50%, keepers 40%, indexers 10%.
+- **25B. Eternal Journey, ZIRAN fees: 60% stays in the pool, 40% is burned** (the burn vault, at each chapter's end, never below the 10M floor). (The dev, in his words: "In Genesis 60% of SOL/USDC is reinvested and 40% goes to operations and treasury... All ZIRAN is reinvested back into LP. In the Eternal Journey 60% of SOL/USDC gets reinvested back into LP, 40% goes to operations and treasury. 60% of ZIRAN goes back into LP and 40% burned." An earlier 50/50 idea was withdrawn.)
+- **25D. Operations are paid in SOL/USDC only:** the 40% of SOL/USDC fees is paid as SOL/USDC; operators and the treasury receive no ZIRAN from fees.
+- **26A. A carve-out is taken out of the pool in its own token, paid for by burning just enough of the protocol's own LP units that no other unit loses.**
+- **26B. The pools learn the Eternal Journey has begun from the treasury** (a one-time step any keeper runs).
+- **26C. The burn carve-out goes straight to the burn vault;** other ZIRAN reaching the treasury in the Eternal Journey goes back to the pools.
+- **26D. Operators' and the treasury's ZIRAN from fees stops** (their ZIRAN pay accounts stay, unused by fees).
+- **24E. The token: name "Tao Protocol", ticker ZIRAN, the same 道 logo.** Everything a person sees says ZIRAN; internal names (`tao-*` programs, services, commands) stay. **24F. Token metadata** (name, symbol, logo shown by wallets) with the devnet piece.
+- **A boost bought in the half hour after a window closes still counts for it** (as built; the dev didn't ask for a change).
+- **Security: a TODO for now** - the list Claude gave (a per-program review against the known Solana attack list and fuzzing; governance capture - 100 voters cost about 10 SOL of blessings; verifiable builds; a multisig for upgrade keys before the handover; dependency audits; GitHub 2FA and branch protection; an external audit before mainnet; a bug bounty at launch) is in §7.
+
+**Implemented (25A-25D, 26A-26D, 2026-10-09): the fee split and the Eternal Journey burn as the dev intends.**
+
+- **`tao-amm`:**
+  - `swap`: a SOL/USDC fee owes 40% of its protocol-owned part to operations (as before); in the Eternal Journey a ZIRAN fee owes 40% of its protocol-owned part to the burn vault (`burn_owed_tao`; nothing in Genesis).
+  - `collect_protocol_fees` (rewritten): takes the SOL/USDC owed out of the pool as SOL/USDC and splits it 50/40/10 to the treasury reserve, keepers' and indexers' pools; in the Eternal Journey takes the ZIRAN owed out as ZIRAN into the treasury's burn vault (waiting while the vault doesn't exist yet). Each is paid for with the protocol's own LP units: `math::single_sided_settle` burns enough that sqrt(reserve x reserve) per remaining LP unit never goes down, every step rounded against the protocol; if the protocol's units can't cover a debt, less is taken.
+  - `set_eternal_journey` (new): only the treasury's authority; sets `AmmConfig.eternal_journey` once.
+  - Removed: `protocol_fee_burn` (the old half-and-half cash-out) and the accounts for the waiting room and the operators' ZIRAN pools in `collect_protocol_fees`.
+- **`tao-treasury`:** `tell_amm_eternal` (new, permissionless, Eternal Journey only) signs `set_eternal_journey`; `route_eternal_tao` now earmarks all new waiting-room ZIRAN for the pools (`BURN_SHARE_PCT` 0); `burn_chapter` unchanged.
+- **Keepers** (`cranks.ts`): the fee chore passes the burn vault; the Eternal Journey chore tells the pools once.
+- **Claude's calls, flagged:**
+  - *Fairness measure:* sqrt(reserve x reserve) per LP unit - the standard measure of a constant-product LP unit's worth, which a proportional withdrawal keeps exactly and a one-sided one must not lower.
+  - *The carve-out is computed per swap and settled later,* as before; between a swap and the next collection the owed amount sits in the pool's reserves (for every LP, until taken).
+  - *A collection is refused only when neither side has anything to take;* the ZIRAN side simply waits while the burn vault doesn't exist.
+- **Tests:**
+  - `tao-amm` unit tests: the carve-out on 9 chosen and 20,000 random pools of every size: never more than owed or half the reserve, only the protocol's units, nothing burned means nothing taken, no other LP unit loses; repeated collection pays a fee-sized debt in one go and stops. With the kept units rounded up by one (a deliberately broken version): both fail.
+  - `tests/tao-pools.ts`: a Genesis sell owes nothing; collection takes exactly what was owed as SOL only (the ZIRAN reserve untouched), splits it 50/40/10, sends no ZIRAN to the treasury or the operators, burns only protocol LP, leaves every other LP unit at least as well off, and costs the protocol at most a hair more than half its share.
+  - `tests/tao-voting.ts` (rewritten burn test): waiting-room ZIRAN goes to the pools, not the vault; only the treasury can tell the pools (a wallet is refused), once is enough; after that a sell owes exactly 40% of the protocol-owned part of its fee; collection moves it into the burn vault, fairly; the chapter's burn burns it and supply falls by exactly that.
+  - `e2e-eternal.sh`: the keepers create the burn vault, tell the pools (checked: the pools know), route and run the chapter's burn by themselves. (Nothing trades in that check, so the vault burned is empty; the sell-to-burn path is the program test above.)
+- **Results in the sandbox:** anchor suite **183 passing** on the final code (one run before at 181: the test's own bound on the protocol's burn was too tight for a pool that small, and the payouts test still expected ZIRAN in the keepers' pool - both test expectations, corrected; another stopped at a duplicated name in the test file). In the burn test a sell of 2,340.2 ZIRAN owed 2.3402 ZIRAN to the burn vault - 40% of its 0.25% fee (the governance tests had set the fee to 0.25%) - and the chapter's burn burned exactly that. Main, Eternal Journey, simulator and Genesis checks: PASS. `tao-amm` unit tests 16 of 16, `tao-treasury` 35 of 35.
+- **Honest limits:**
+  - **No pool has seen an Eternal Journey with real trading.** The burn path is checked once, in the program test, with one sell; the practice chain reaches the Eternal Journey only by fast-forward.
+  - **The documents' burn figures are arithmetic** (sell volume x fee x the protocol's share x 40%), labeled so.
+  - **Operators' ZIRAN pay accounts stay** and receive nothing from fees; their removal would change the treasury's accounts for nothing.
+- **On the tower:** the programs changed: a fresh chain with the quick scenario, after the ZIRAN name patch.
+
+**Next:** the ZIRAN name everywhere a person sees it (24E), then a fresh chain on the tower with the quick scenario (every user type), then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **27A**. 5f-iii (the simulation panel) is still owed.
 
 ---
 
@@ -2425,7 +2468,8 @@ Three-tier ladder:
 - [x] **4d-iv:** TTTT (code changes during a wind-down) and UUUU (100-voter minimum), 2026-09-27, §1.21.
 - [x] **4e-i:** the Eternal Journey's mining side (2026-09-27, §1.22).
 - [x] **4e-ii:** the 50/50 split, the burn vault, chapter burns, the 10M floor (2026-09-27, §1.22). **Step 4 complete.**
-- [ ] **Are burns large enough?** (23A, 2026-10-09): as built about 5% of the value of buy-side fees on the protocol's liquidity burns in the Eternal Journey. Decide before devnet whether the protocol should also take its share of TAO paid as fees (a tao-amm change).
+- [x] **Are burns large enough?** (23A) - answered 2026-10-09: the dev's intent is built (25A-26D): in the Eternal Journey 40% of the ZIRAN fees on protocol-owned liquidity burns.
+- [ ] **Security (TODO, the dev, 2026-10-09):** a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.

@@ -186,7 +186,8 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await waitForTime((Number(day) + 1) * DAY_PERIODS * PERIOD);
     keeperPool0 = await balances(0);
     indexerPool0 = await balances(1);
-    assert.isTrue(keeperPool0[0] > BigInt(0) && keeperPool0[2] > BigInt(0), "fees reached the keeper pool");
+    assert.isTrue(keeperPool0[0] > BigInt(0), "fees reached the keeper pool (as SOL)");
+    assert.equal(keeperPool0[2], BigInt(0), "and no ZIRAN: operators are paid in SOL/USDC only (25D)");
 
     // Only the day that just ended can be opened.
     await expectAnchorError(() => open(0, day - BigInt(1)), "NotPayoutDay");
@@ -263,7 +264,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await close(0, day);
     assert.deepEqual((await treasury.account.treasury.fetch(treasuryState, "processed")).keeperCommitted.map(String), ["0", "0", "0"]);
     assert.isNull(await conn.getAccountInfo(payoutDay(0, day), "processed"));
-    console.log(`      keepers: A ${Number(shareOf(8)[0]) / 1e9} SOL + ${Number(shareOf(8)[2]) / 1e9} TAO (8/21), B ${Number(shareOf(5)[0]) / 1e9} SOL (5/21); C inactive, share kept`);
+    console.log(`      keepers: A ${Number(shareOf(8)[0]) / 1e9} SOL (8/21), B ${Number(shareOf(5)[0]) / 1e9} SOL (5/21); C inactive, share kept`);
 
     // Indexers: I alone, present all day, gets the whole 80%.
     await pay(1, day, I);

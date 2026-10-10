@@ -232,11 +232,10 @@ pub mod tao_treasury {
         Ok(())
     }
 
-    /// Permissionless, Eternal Journey only (step 4e-ii, WWWW/VVVV): routes the TAO
-    /// that has reached the waiting room since the last routing - the treasury's share
-    /// of the protocol's fees - half into the burn vault, half earmarked for the pools
-    /// (`pair_liquidity` pairs it). Once supply is at the 10M floor, all of it goes to
-    /// the pools.
+    /// Permissionless, Eternal Journey only (step 4e-ii; 26C): earmarks the ZIRAN that
+    /// has reached the waiting room since the last routing for the pools
+    /// (`pair_liquidity` pairs it). The burn itself comes straight from the pools'
+    /// carve-out (tao-amm `collect_protocol_fees`), not from here.
     pub fn route_eternal_tao(ctx: Context<RouteEternalTao>) -> Result<()> {
         let a = &ctx.accounts;
         require!(a.treasury.eternal_journey_at != 0, TreasuryError::NotEternalJourney);
@@ -298,6 +297,20 @@ pub mod tao_treasury {
         emit!(ChapterBurned { chapter_end: t.chapters_burned, burned: burn, returned_to_pools: excess });
         msg!("Chapter burn {}: burned {} TAO units, {} back to the pools", t.chapters_burned, burn, excess);
         Ok(())
+    }
+
+    /// Permissionless, once (26B): tells the pools the Eternal Journey has begun, so the
+    /// ZIRAN carve-out of protocol-owned fees goes to the burn vault from now on. Signed
+    /// by the treasury's authority - the only key tao-amm takes this from.
+    pub fn tell_amm_eternal(ctx: Context<TellAmmEternal>) -> Result<()> {
+        let a = &ctx.accounts;
+        require!(a.treasury.eternal_journey_at != 0, TreasuryError::NotEternalJourney);
+        let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+        tao_amm::cpi::set_eternal_journey(CpiContext::new_with_signer(
+            a.amm_program.to_account_info(),
+            tao_amm::cpi::accounts::SetEternalJourney { depositor: a.authority.to_account_info(), config: a.amm_config.to_account_info() },
+            &[auth_seeds],
+        ))
     }
 
     /// Only tao-mining's notifier PDA (step 4e-i): the 5,288th character has been
@@ -553,7 +566,7 @@ pub mod tao_treasury {
 
         // 2. Waiting-room TAO: 40% into the USDC queue, 60% paired now. In the Eternal
         //    Journey only the TAO earmarked for the pools is paired; the rest waits to be
-        //    routed (half of it to the burn vault) by `route_eternal_tao` (4e-ii).
+        //    routed (all of it earmarked for the pools since 26C) by `route_eternal_tao` (4e-ii).
         let eternal = a.treasury.eternal_journey_at != 0;
         let tao_total = eternal::pairable_tao(a.waiting_room.amount, a.treasury.ej_tao_for_pools, eternal);
         let waiting_before_deposit = a.waiting_room.amount - (tao_total - tao_total * SOL_POOL_SHARE_PCT / 100);
@@ -1662,6 +1675,19 @@ pub struct RouteEternalTao<'info> {
     #[account(address = treasury.tao_mint)]
     pub tao_mint: Box<Account<'info, Mint>>,
     pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct TellAmmEternal<'info> {
+    #[account(seeds = [TREASURY_SEED], bump = treasury.bump)]
+    pub treasury: Box<Account<'info, Treasury>>,
+    /// CHECK: the treasury's authority PDA (signs the call to tao-amm).
+    #[account(seeds = [AUTHORITY_SEED], bump = treasury.authority_bump)]
+    pub authority: UncheckedAccount<'info>,
+    /// CHECK: tao-amm's config; tao-amm checks it.
+    #[account(mut)]
+    pub amm_config: UncheckedAccount<'info>,
+    pub amm_program: Program<'info, TaoAmm>,
 }
 
 #[derive(Accounts)]

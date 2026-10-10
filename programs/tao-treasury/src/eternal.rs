@@ -1,8 +1,10 @@
 //! The Eternal Journey's burns (step 4e-ii, ARCHITECTURE.md §1.22; decisions VVVV,
 //! WWWW, ZZZZ, AAAAA), as pure functions unit-tested at production values.
 //!
-//! After Genesis, the TAO the treasury receives (its share of the protocol's fees) is
-//! routed by `route_eternal_tao`: half into the chapter burn vault, half earmarked for
+//! After Genesis (decisions 25B, 26C - replacing VVVV/WWWW's "half of the treasury's
+//! share"): 40% of the ZIRAN fees earned by protocol-owned liquidity goes straight from
+//! the pools into the chapter burn vault (tao-amm `collect_protocol_fees`). Any other
+//! ZIRAN that reaches the treasury's waiting room is routed by `route_eternal_tao` to
 //! the pools (paired by `pair_liquidity`, as in Genesis). At each chapter's end
 //! `burn_chapter` burns the vault - but never below the 10M floor; anything it can't
 //! burn goes back to the pools, and once the floor is reached everything does.
@@ -15,8 +17,10 @@ pub const BURN_FLOOR_UNITS: u64 = 10_000_000 * 1_000_000_000;
 #[cfg(feature = "test-timing")]
 pub const BURN_FLOOR_UNITS: u64 = 1_000 * 1_000_000_000;
 
-/// Burn share of newly received TAO: 50% (VVVV).
-pub const BURN_SHARE_PCT: u64 = 50;
+/// Share of ZIRAN reaching the waiting room that is set aside to burn: none (26C). The
+/// burn comes straight from the pools' carve-out; what reaches the waiting room in the
+/// Eternal Journey goes back to the pools.
+pub const BURN_SHARE_PCT: u64 = 0;
 
 /// Splits newly received TAO into (to the burn vault, to the pools). At or below the
 /// floor, nothing more is set aside to burn.
@@ -58,9 +62,10 @@ mod tests {
     }
 
     #[test]
-    fn half_burns_half_returns() {
-        assert_eq!(split_route(1_000 * TAO, 60_000_000 * TAO, BURN_FLOOR_UNITS), (500 * TAO, 500 * TAO));
-        assert_eq!(split_route(7, 60_000_000 * TAO, BURN_FLOOR_UNITS), (3, 4), "odd units: the pools get the extra one");
+    fn waiting_room_ziran_goes_back_to_the_pools() {
+        // 26C: the burn comes from the pools' carve-out, not from the waiting room.
+        assert_eq!(split_route(1_000 * TAO, 60_000_000 * TAO, BURN_FLOOR_UNITS), (0, 1_000 * TAO));
+        assert_eq!(split_route(7, 60_000_000 * TAO, BURN_FLOOR_UNITS), (0, 7));
         assert_eq!(split_route(1_000 * TAO, BURN_FLOOR_UNITS, BURN_FLOOR_UNITS), (0, 1_000 * TAO), "at the floor: all to the pools");
     }
 

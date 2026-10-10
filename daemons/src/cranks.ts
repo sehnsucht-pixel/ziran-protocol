@@ -200,9 +200,10 @@ export class Cranks {
         c.p.amm.methods.collectProtocolFees().accounts({
           pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
           lpMint: a.poolAcct("lp_mint", pool), protocolLp: a.poolAcct("protocol_lp", pool),
-          treasuryQuoteReserve: quoteMint.equals(NATIVE_MINT) ? a.solReserve : a.usdcReserve, treasuryWaitingRoom: a.treasuryTao,
-          indexerPoolQuote: a.opPool("indexer_pool", quoteMint), indexerPoolTao: a.opPool("indexer_pool", a.taoMint),
-          keeperPoolQuote: a.opPool("keeper_pool", quoteMint), keeperPoolTao: a.opPool("keeper_pool", a.taoMint),
+          treasuryQuoteReserve: quoteMint.equals(NATIVE_MINT) ? a.solReserve : a.usdcReserve,
+          indexerPoolQuote: a.opPool("indexer_pool", quoteMint), keeperPoolQuote: a.opPool("keeper_pool", quoteMint),
+          // 26C: the Eternal Journey's ZIRAN carve-out goes straight to the burn vault.
+          treasuryBurnVault: PublicKey.findProgramAddressSync([Buffer.from("burn_vault")], c.p.treasury.programId)[0],
           tokenProgram: TOKEN_PROGRAM_ID,
         }).rpc()
       );
@@ -394,7 +395,16 @@ export class Cranks {
       );
     }
     let result: boolean | "benign" = "benign";
-    // Route TAO that reached the waiting room since the last routing.
+    // 26B: once, tell the pools the Eternal Journey has begun (the ZIRAN carve-out burns from then on).
+    const ammConfig = a.ammConfig;
+    const cfg: any = await c.p.amm.account.ammConfig.fetch(ammConfig);
+    if (!cfg.eternalJourney) {
+      const r = await this.chore(c, "tell-amm-eternal", 9, () =>
+        c.p.treasury.methods.tellAmmEternal().accounts({ treasury: a.treasury, authority: a.treasuryAuthority, ammConfig, ammProgram: c.p.amm.programId }).rpc()
+      );
+      if (r === false) result = false;
+    }
+    // Route ZIRAN that reached the waiting room since the last routing (to the pools, 26C).
     const waiting = await tokenBalance(c.conn, a.treasuryTao);
     if (waiting > BigInt(t.ejTaoForPools.toString())) {
       const r = await this.chore(c, `route:${waiting}`, 9, () =>

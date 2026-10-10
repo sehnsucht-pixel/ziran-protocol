@@ -168,14 +168,13 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     amm.methods.swap(bn(amountIn), bn(minOut), taoIn).accounts({
       user: who.publicKey, config, ...poolAccounts(pool), userSource: src, userDestination: dst, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([who]).rpc();
+  const burnVault = tpda(Buffer.from("burn_vault"));
   const collectAccounts = (pool: PublicKey, quoteMint: PublicKey) => ({
     ...poolAccounts(pool),
     treasuryQuoteReserve: tpda(Buffer.from(quoteMint.equals(NATIVE_MINT) ? "sol_reserve" : "usdc_reserve")),
-    treasuryWaitingRoom: waitingRoom,
     indexerPoolQuote: opPool("indexer_pool", quoteMint),
-    indexerPoolTao: opPool("indexer_pool", taoMint),
     keeperPoolQuote: opPool("keeper_pool", quoteMint),
-    keeperPoolTao: opPool("keeper_pool", taoMint),
+    treasuryBurnVault: burnVault,
     tokenProgram: TOKEN_PROGRAM_ID,
   });
   const collect = (pool: PublicKey, quoteMint: PublicKey) =>
@@ -291,40 +290,47 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     await expectAnchorError(() => removeLiquidity(solPool, lper, BigInt(1), acct("protocol_lp", solPool), acc.lpTao, acc.lpSol), "ConstraintTokenOwner");
   });
 
-  it("collect_protocol_fees: cashes in only protocol LP and routes it 50/40/10 to the treasury, keepers and indexers", async () => {
+  it("collect_protocol_fees: the SOL carve-out is paid as SOL, 50/40/10 to the treasury, keepers and indexers, by burning protocol LP only (25A, 25D, 26A)", async () => {
+    // Sells in Genesis owe nothing: ZIRAN fees stay in the pool (25B).
+    const g0 = await fetchPool(solPool);
+    await swap(solPool, trader, (await balance(acc.trTao)) / BigInt(4), BigInt(1), true, acc.trTao, acc.trSol);
+    assert.equal(big((await fetchPool(solPool)).burnOwedTao), BigInt(0), "Genesis: a sell owes nothing to burn");
+    assert.equal(big((await fetchPool(solPool)).opsOwedQuote), big(g0.opsOwedQuote), "and nothing to operations");
     const p = await fetchPool(solPool);
     const pl0 = await balance(acct("protocol_lp", solPool));
     const L = big(p.lpSupply), rq = big(p.quoteReserve), rt = big(p.taoReserve);
     const owed = big(p.opsOwedQuote);
-    const burn = (L * owed) / (BigInt(2) * rq);
-    const qOut = (burn * rq) / L, tOut = (burn * rt) / L;
     const dest = collectAccounts(solPool, NATIVE_MINT);
     const before: Record<string, bigint> = {};
-    for (const k of ["treasuryQuoteReserve", "treasuryWaitingRoom", "indexerPoolQuote", "indexerPoolTao", "keeperPoolQuote", "keeperPoolTao"]) {
-      before[k] = await balance((dest as any)[k]);
-    }
+    for (const k of ["treasuryQuoteReserve", "indexerPoolQuote", "keeperPoolQuote"]) before[k] = await balance((dest as any)[k]);
+    const waiting0 = await balance(waitingRoom), kTao0 = await balance(opPool("keeper_pool", taoMint)), iTao0 = await balance(opPool("indexer_pool", taoMint));
 
     await collect(solPool, NATIVE_MINT);
     const p1 = await fetchPool(solPool);
-    assert.equal(pl0 - (await balance(acct("protocol_lp", solPool))), burn);
-    assert.equal(big(p1.lpSupply), L - burn);
-    // Decisions WW and 16A: both tokens split treasury 50 / keepers 40 / indexers 10; the treasury's TAO goes to the waiting room.
-    const q = split(qOut), tt = split(tOut);
+    const burn = pl0 - (await balance(acct("protocol_lp", solPool)));
+    assert.isTrue(burn > BigInt(0));
+    assert.equal(big(p1.lpSupply), L - burn, "only the protocol's own units were burned");
+    // All that was owed came out, as SOL only - the ZIRAN side of the pool untouched.
+    assert.equal(big(p1.opsOwedQuote), BigInt(0));
+    assert.equal(big(p1.quoteReserve), rq - owed);
+    assert.equal(big(p1.taoReserve), rt);
+    const q = split(owed);
     const got = async (k: string) => (await balance((dest as any)[k])) - before[k];
     assert.equal(await got("treasuryQuoteReserve"), q.treasury);
     assert.equal(await got("indexerPoolQuote"), q.indexers);
     assert.equal(await got("keeperPoolQuote"), q.keepers);
-    assert.equal(await got("treasuryWaitingRoom"), tt.treasury);
-    assert.equal(await got("indexerPoolTao"), tt.indexers);
-    assert.equal(await got("keeperPoolTao"), tt.keepers);
-    console.log(`      collected ${Number(qOut) / 1e9} SOL + ${Number(tOut) / 1e9} TAO: reserve ${Number(q.treasury) / 1e9} SOL, indexers ${Number(q.indexers) / 1e9}, keepers ${Number(q.keepers) / 1e9}`);
-    // Settled rounds up (the debt always shrinks); withdrawals round down.
-    let settled = ceilDiv(BigInt(2) * burn * rq, L);
-    if (settled > owed) settled = owed;
-    assert.equal(big(p1.opsOwedQuote), owed - settled);
-    // Each remaining LP unit is backed by at least as much of each token as before.
-    assert.isTrue(big(p1.quoteReserve) * L >= rq * big(p1.lpSupply));
-    assert.isTrue(big(p1.taoReserve) * L >= rt * big(p1.lpSupply));
+    assert.equal(await balance(waitingRoom), waiting0, "no ZIRAN to the treasury (25D)");
+    assert.equal(await balance(opPool("keeper_pool", taoMint)), kTao0, "no ZIRAN to keepers (25D)");
+    assert.equal(await balance(opPool("indexer_pool", taoMint)), iTao0, "no ZIRAN to indexers (25D)");
+    console.log(`      collected ${Number(owed) / 1e9} SOL for ${burn} protocol LP units: reserve ${Number(q.treasury) / 1e9} SOL, keepers ${Number(q.keepers) / 1e9}, indexers ${Number(q.indexers) / 1e9}`);
+    // No other LP unit lost: sqrt(ZIRAN x SOL) per unit didn't go down - (rq - owed) x L^2 >= rq x L1^2.
+    const L1 = big(p1.lpSupply);
+    assert.isTrue((rq - owed) * L * L >= rq * L1 * L1, "every other LP unit is at least as well off");
+    // And the protocol didn't pay more than needed: the exact fair burn is L x (1 - sqrt((rq - owed) / rq));
+    // allow the 32-bit rounding of the square root (at most L / 2^31) and a couple of units.
+    const isqrt = (n: bigint) => { if (n < BigInt(2)) return n; let x = BigInt(1) << BigInt(Math.ceil(n.toString(2).length / 2)); for (;;) { const y = (x + n / x) / BigInt(2); if (y >= x) return x; x = y; } };
+    const fair = L - isqrt((L * L * (rq - owed)) / rq);
+    assert.isTrue(burn >= fair - BigInt(1) && burn <= fair + L / BigInt(2 ** 31) + BigInt(2), `burned ${burn}, the fair burn is ${fair}`);
     await expectAnchorError(() => collect(solPool, NATIVE_MINT), "NothingToCollect");
     // Fees can't be routed anywhere else: a stranger's account in place of the reserve.
     const fake = await tokenAccount(NATIVE_MINT, stranger.publicKey);
