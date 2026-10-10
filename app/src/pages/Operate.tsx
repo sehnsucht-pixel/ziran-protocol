@@ -13,7 +13,7 @@ import { PublicKey } from "@solana/web3.js";
 import { Confirm, Gate, signAndSend } from "../act";
 import type { Download, Operator, OperatorPlan, WalletView } from "../api";
 import { useData, usePoll } from "../data";
-import { ago, amount, countdown, shortKey, span } from "../format";
+import { ago, amount, countdown, duration, shortKey, span } from "../format";
 import { Icon, NeedsWallet, Note } from "../ui";
 import { MIN_SEND_LAMPORTS, SIGNATURE_FEE, addressOf, leaveInstruction, sendSolProblem, sendSolTransaction, transactionOf, withdrawStakeInstruction } from "../tx";
 
@@ -25,6 +25,9 @@ const solOf = (lamports: number | bigint) => `${(Number(lamports) / 1e9).toFixed
 /** How long the protocol makes a leaving operator wait for its stake, on this build:
  *  7 days; a tenth of that at 10x; 5 seconds on the 60-second test build. */
 export const stakeWait = (windowSecs: number) => (windowSecs <= 120 ? "5 seconds" : span((7 * 86_400 * windowSecs) / 10_800));
+/** How long a keeper that joins after Genesis has started seasons before it serves (28B):
+ *  14 days, at the build's own speed. */
+export const seasoningWait = (windowSecs: number) => (windowSecs <= 120 ? "24 seconds" : span((14 * 86_400 * windowSecs) / 10_800));
 
 /** Copies text. Browsers only allow the easy way on https or on the machine itself; on a
  *  home-network address the old way is used; failing both, the text is left selected. */
@@ -210,6 +213,7 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
               <div className="row"><span className="k">Staked</span><span className="num">{solOf(BigInt(o.stake))}</span></div>
               <div className="row"><span className="k">Its signing key holds</span><span className="num">{solOf(BigInt(o.balance))}{low && <> <span className="tag w">low</span></>}</span></div>
               {o.status === "active" && <div className="row"><span className="k">Last heartbeat · {o.kind === "indexer" ? "uptime for pay" : "uptime"}</span><span className="num">{o.heartbeatAgo <= 0 ? "this period" : ago(o.heartbeatAgo)} · {o.uptime.toFixed(1)}%</span></div>}
+              {o.kind === "keeper" && o.status === "active" && o.seasoned === false && <div className="row"><span className="k">Seasoning · joins the duty list, and is paid, after 14 days</span><span className="num">{o.seasonsIn ? `in ${duration(o.seasonsIn)}` : "once its uptime is at 90%"}</span></div>}
               {o.kind === "indexer" && o.status === "active" && <div className="row"><span className="k">Reached by keepers · counts for pay</span><span className="num">{o.reachedNow ? "this period" : `${o.marksNow ?? 0} marked so far`}{!o.reachedNow && !o.reachedBefore && <> <span className="tag w">not last period</span></>}</span></div>}
               {o.kind === "indexer" && !!o.strikes && <div className="row"><span className="k">Strikes for false reports</span><span className="num"><span className="tag r">{o.strikes} of 3</span></span></div>}
               {o.kind === "indexer" && o.status === "active" && <div className="row"><span className="k">Read by keepers</span><span className="num">{!o.readable ? "checking…" : o.readable.ok ? <>at {o.endpoint}</> : <span className="tag r"><Icon name="alert" size={12} />Not being read</span>}</span></div>}

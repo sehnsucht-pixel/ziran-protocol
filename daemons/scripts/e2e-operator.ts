@@ -200,7 +200,10 @@ async function main() {
       // Registering took the stake, the deposits and little else (its first heartbeat's fee may be in).
       const spent = quoted.total - st.balance;
       // (A keeper starts paying mining records' deposits at once, so only an indexer has an upper bound.)
-      if (spent < quoted.stake + quoted.deposits + 5000 || (role === "indexer" && spent > quoted.stake + quoted.deposits + 200_000)) failures.push(`${name}: ${spent} lamports left its signing key on registering; the site said ${quoted.stake} + ${quoted.deposits} and fees`);
+      // (28B: a keeper that joins after Genesis has started pays the deposit for its line in
+      // the duty list when it is seasoned and goes onto it, not when it registers.)
+      const line = role === "keeper" ? (await c.conn.getMinimumBalanceForRentExemption(32)) - (await c.conn.getMinimumBalanceForRentExemption(0)) : 0;
+      if (spent < quoted.stake + quoted.deposits - line + 5000 || (role === "indexer" && spent > quoted.stake + quoted.deposits + 200_000)) failures.push(`${name}: ${spent} lamports left its signing key on registering; the site said ${quoted.stake} + ${quoted.deposits} and fees`);
       joined.push({ role, name, signing, child, logFile, stake: quoted.stake, deposits: quoted.deposits, port: rec.port });
       log(`${name} joined: made with the owner's address only; sent ${quoted.total} lamports (${quoted.stake} stake, ${quoted.deposits} deposits, ${quoted.running} running, ${quoted.working} working); it registered itself`);
     }
@@ -215,6 +218,13 @@ async function main() {
         if (!ok) await sleep(2000);
       }
       if (!ok) failures.push(`${j.name}: no heartbeat${j.role === "keeper" ? " or never on duty" : " or its daemon doesn't answer"} within 3 minutes`);
+      // 28B: it joined after Genesis started, so it was seasoned (24 seconds on this build)
+      // before it could be drawn - put on the duty list by its own daemon, which says so.
+      if (j.role === "keeper") {
+        const said = fs.readFileSync(j.logFile, "utf8");
+        if (!/SEASONED: on the duty list/.test(said)) failures.push(`${j.name}: on duty, but its log never says it was seasoned`);
+        if (!(await standing(c, "keeper", j.signing)).seasoned) failures.push(`${j.name}: on duty, but not on the duty list`);
+      }
     }
     // While three windows settle: what each keeper is owed back (the deposits it paid for
     // open mining records) is read the way the kit reads it before destroying a key, and

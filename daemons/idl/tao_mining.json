@@ -4007,6 +4007,7 @@
         },
         {
           "name": "keeper_registry",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -4061,6 +4062,36 @@
               ]
             }
           }
+        },
+        {
+          "name": "genesis_marker",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115,
+                  95,
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tao_keeper_program",
+          "address": "GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk"
         },
         {
           "name": "indexer_registry",
@@ -5647,6 +5678,11 @@
       "code": 6070,
       "name": "StillAKeeper",
       "msg": "This keeper is still active: its work record is closed once it has left."
+    },
+    {
+      "code": 6071,
+      "name": "KeeperNotSeasoned",
+      "msg": "This keeper is still seasoning: 14 days after registering it joins the duty list, and only then can it signal."
     }
   ],
   "types": [
@@ -6204,7 +6240,8 @@
       "name": "KeeperList",
       "docs": [
         "Header of the keeper list; the entries follow as raw bytes (see LIST_ENTRIES_OFFSET).",
-        "PDA at seeds = [b\"keeper_list\"]. Holds exactly the Active keepers."
+        "PDA at seeds = [b\"keeper_list\"]. The duty list: exactly the Active keepers that are",
+        "seasoned (founding keepers, and those `season` has added)."
       ],
       "type": {
         "kind": "struct",
@@ -6269,7 +6306,8 @@
           {
             "name": "list_index",
             "docs": [
-              "Position in the KeeperList (u32::MAX once unstaking)."
+              "Position in the KeeperList (the duty list). u32::MAX while the keeper is still",
+              "seasoning, and once it is unstaking or slashed."
             ],
             "type": "u32"
           },
@@ -6334,6 +6372,23 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "seasoned_count",
+            "docs": [
+              "Keepers on the duty list: the founding keepers and those that have served their",
+              "seasoning (always the KeeperList's count). Only these are drawn for duty, count",
+              "toward a pause or a wind-down, and are paid (28B, 28E)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "genesis_started_at",
+            "docs": [
+              "When Genesis started (0 before): set once by tao-mining. A keeper registered",
+              "before this is a founding keeper (29A)."
+            ],
+            "type": "i64"
           }
         ]
       }

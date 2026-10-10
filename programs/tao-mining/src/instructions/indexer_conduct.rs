@@ -138,11 +138,13 @@ pub struct MarkIndexers<'info> {
 
 pub fn mark_indexers_handler<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndexers<'info>>) -> Result<()> {
     let keeper = ctx.accounts.keeper.key();
-    if !ctx.accounts.keeper_operator.is_active() {
-        msg!("Not an active keeper: nothing marked");
+    // Only keepers on the duty list mark (28B): a keeper still seasoning has no say in
+    // an indexer's pay.
+    if !ctx.accounts.keeper_operator.is_seasoned() {
+        msg!("Not a seasoned keeper: nothing marked");
         return Ok(());
     }
-    let all_keepers = ctx.accounts.keeper_registry.active_count.min(255) as u8;
+    let all_keepers = ctx.accounts.keeper_registry.seasoned_count.min(255) as u8;
     let newest = ctx.accounts.config.next_window_index.checked_sub(1);
     let count = match ctx.accounts.window.as_ref() {
         // Not the newest window any more (one opened meanwhile): nothing marked.
@@ -158,9 +160,9 @@ pub fn mark_indexers_handler<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndex
             }
             w.on_duty().len() as u8
         }
-        // Window 0 before its keepers are drawn: every active keeper.
+        // Window 0 before its keepers are drawn: every seasoned keeper.
         Some(_) => all_keepers,
-        // No window yet (the Genesis countdown): every active keeper. (Once windows
+        // No window yet (the Genesis countdown): every seasoned keeper. (Once windows
         // exist, the newest one must be given.)
         None => {
             if ctx.accounts.config.next_window_index > 0 {

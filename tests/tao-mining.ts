@@ -55,7 +55,7 @@ import {
 } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
-import { shared, NO_WORKER } from "./shared";
+import { shared, seasoning, NO_WORKER } from "./shared";
 import { reportMessage, signWith, signatureBytes } from "../daemons/src/reports";
 import { createHash } from "crypto";
 import * as fs from "fs";
@@ -248,6 +248,7 @@ describe("tao-mining", () => {
   let minedLandingSlot: number;
   // The six keepers that join in window 1.
   let extraKeepers: Keypair[] = [];
+  let stopExtraBeats: () => void = () => undefined;
   // Blessed just before window 0 closed; mines once (partially matured payout).
   let ripe: Keypair;
   let ripeTx: { sigBytes: Buffer; landingSlot: number };
@@ -298,6 +299,8 @@ describe("tao-mining", () => {
         keeperRegistry,
         indexerRegistry,
         config: configPda,
+        genesisMarker: PublicKey.findProgramAddressSync([Buffer.from("genesis_marker")], program.programId)[0],
+        taoKeeperProgram: keeperProgram.programId,
       })
       .signers([keeper])
       .rpc();
@@ -813,9 +816,19 @@ describe("tao-mining", () => {
     await expectAnchorError(() => startGenesis(Keypair.generate()), "AccountNotInitialized");
     await expectAnchorError(() => startGenesis(retiredKeeper), "NotAKeeper");
 
+    // Before Genesis every registered keeper is a founding keeper, on the duty list (29A).
+    let kreg = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
+    if (keepersBefore === 0) {
+      assert.equal(kreg.genesisStartedAt.toNumber(), 0);
+      assert.equal(kreg.seasonedCount, 3);
+    }
     await startGenesis(keepers[0]);
     let config = await fetchConfig();
     assert.property(config.phase, "genesis");
+    // Starting Genesis tells tao-keeper: from here on a new keeper has to season (28B).
+    kreg = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
+    assert.isTrue(kreg.genesisStartedAt.toNumber() > 0);
+    assert.equal(kreg.seasonedCount, (await listedKeepers()).length);
     const startsAt = config.genesisStartsAt.toNumber();
     assert.equal(config.nextWindowEarliestAt.toNumber(), startsAt);
     await expectAnchorError(() => startGenesis(keepers[0]), "GenesisAlreadyStarted");
@@ -849,7 +862,34 @@ describe("tao-mining", () => {
     assert.isNull(await conn.getAccountInfo(workPda(leavingKeeper), "processed"));
     assert.equal((await conn.getBalance(leavingKeeper.publicKey, "processed")) - heldBefore, workDeposit, "the record's deposit is back with the keeper's key");
     if (keepersBefore === 0) await expectAnchorError(() => openWindow(keepers[0], 0), "TooFewKeepers");
+    // Seasoning (28B, 29A-29E). keepers[2] registers after Genesis started, so it is
+    // active but not on the duty list: it can't be drawn, can't signal a pause, and
+    // nobody can put it on the list before its time (14 days; 24 seconds on this build).
+    const s = seasoning(keeperProgram);
+    const seasonedBefore = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount;
     await registerOperator(keeperProgram, keeperRegistry, keepers[2], 0.5);
+    let late = await keeperProgram.account.keeperOperator.fetch(keeperOperator(keepers[2]));
+    assert.property(late.status, "active");
+    assert.equal(late.listIndex, 0xffffffff, "not on the duty list yet");
+    assert.isFalse((await listedKeepers()).some((k) => k.equals(keepers[2].publicKey)));
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, seasonedBefore, "the seasoned count didn't move");
+    await expectAnchorError(() => s.season(keepers[2].publicKey), "NotYetSeasoned");
+    await expectAnchorError(() => signal("signalPause", keepers[2]), "KeeperNotSeasoned");
+    // A founding keeper is on the list already.
+    await expectAnchorError(() => s.season(keepers[0].publicKey), "AlreadySeasoned");
+    // The six keepers that serve from window 1 on register now too, and heartbeat from
+    // here on as a keeper's software does, so their seasoning is served by then.
+    extraKeepers = Array.from({ length: 6 }, () => Keypair.generate());
+    await fundAll(extraKeepers, LAMPORTS_PER_SOL);
+    for (const k of extraKeepers) await registerOperator(keeperProgram, keeperRegistry, k, 0.5);
+    stopExtraBeats = s.keepBeating(extraKeepers);
+    // Its heartbeat every period, and after 24 seconds anyone can put it on the list.
+    await s.seasonAll([keepers[2]]);
+    late = await keeperProgram.account.keeperOperator.fetch(keeperOperator(keepers[2]));
+    assert.isTrue(late.listIndex !== 0xffffffff);
+    assert.isTrue((await chainTime(conn)) >= late.registeredAt.toNumber() + 24, "not before its 24 seconds were served");
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, seasonedBefore + 1);
+    await expectAnchorError(() => s.season(keepers[2].publicKey), "AlreadySeasoned");
     assert.deepEqual((await listedKeepers()).slice(-3).map((k) => k.toBase58()), keepers.map((k) => k.publicKey.toBase58()));
     await openWindow(keepers[0], 0);
     windowIndex = new BN(0);
@@ -1531,10 +1571,12 @@ describe("tao-mining", () => {
     // (3) steering a record's refund elsewhere is tried below, once the window has settled
     //     (closing is refused outright before that).
     // Six more keepers join (9 active): window 1's rotation is 7 of them.
-    const extra = Array.from({ length: 6 }, () => Keypair.generate());
-    extraKeepers = extra;
-    await fundAll(extra, LAMPORTS_PER_SOL);
-    for (const k of extra) await registerOperator(keeperProgram, keeperRegistry, k, 0.5);
+    // (They registered before window 0 and have heartbeated since; their seasoning is
+    // served, so they go onto the duty list now - 28B.)
+    const extra = extraKeepers;
+    for (const k of extra) assert.isFalse((await listedKeepers()).some((x) => x.equals(k.publicKey)), "not on the duty list until seasoned");
+    await seasoning(keeperProgram).seasonAll(extra);
+    stopExtraBeats();
     const everyone = [...keepers, ...extra];
     await drawRotation(1);
     let win1 = await program.account.miningWindow.fetch(windowPdaFor(1));

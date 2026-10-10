@@ -49,7 +49,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { readableAt } from "./reports";
-import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, keeperSeasoned, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -63,7 +63,7 @@ import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { MeterFile, checkReading, costsDir } from "./meter";
 import { measuredFrom, plan } from "./operator";
-import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor } from "./timing";
+import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor, uptimePercent } from "./timing";
 import { rewardFor } from "./watcher";
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -71,7 +71,6 @@ const DIST = path.join(ROOT, "app", "dist");
 /** The operator download (deploy/package.sh builds it here): the package and its manifest. */
 const DOWNLOAD = path.join(ROOT, "download");
 const TEXT = [...JSON.parse(fs.readFileSync(path.join(ROOT, "data", "chapters.json"), "utf8")).full_text as string];
-const UPTIME_PERIODS = 56; // tao-keeper UPTIME_PERIODS
 
 /** The download's manifest (written by deploy/package.sh), if a package has been built. */
 export function downloadManifest(): { file: string; bytes: number; sha256: string; version: string; builtAt: string } | null {
@@ -91,16 +90,7 @@ const short = (k: PublicKey | string) => {
   return `${t.slice(0, 4)}…${t.slice(-4)}`;
 };
 
-/** tao-keeper's uptime_bps, in percent (the same arithmetic as the program). */
-export function uptimePercent(bits: bigint, lastPeriod: number, registeredPeriod: number, nowPeriod: number): number {
-  const window = Math.max(1, Math.min(UPTIME_PERIODS, nowPeriod - registeredPeriod + 1));
-  const age = nowPeriod - lastPeriod;
-  const current = age >= 0 && age < 64 ? (bits << BigInt(age)) & ((BigInt(1) << BigInt(64)) - BigInt(1)) : BigInt(0);
-  const mask = window >= 64 ? (BigInt(1) << BigInt(64)) - BigInt(1) : (BigInt(1) << BigInt(window)) - BigInt(1);
-  let present = 0;
-  for (let v = current & mask; v > BigInt(0); v >>= BigInt(1)) present += Number(v & BigInt(1));
-  return Math.floor((present * 10_000) / window) / 100;
-}
+export { uptimePercent };
 
 /** Trading volume from the pools' fee totals (decision GGGGGGGG). Every swap pays
  *  fee = ceil(amount in x fee rate), in the token it pays in, and the pool keeps the running
@@ -676,6 +666,13 @@ export class Dashboard {
         // once it has left, when the stake can be withdrawn.
         owner: o.withdrawAuthority.toBase58(), unlocksAt: n(o.unstakeUnlocksAt),
         onDuty: onDuty.has(o.authority.toBase58()), watcher,
+        // A keeper (28B): whether it is on the duty list - a founding keeper, or one that
+        // has served its seasoning - and, if not, how long until its 14 days are up (0:
+        // they are, and it joins once its uptime is at 90%).
+        ...(kind === "keeper" ? {
+          seasoned: keeperSeasoned(o),
+          seasonsIn: keeperSeasoned(o) ? 0 : Math.max(0, n(o.registeredAt) + timingFor(windowSecs).seasoningSecs - now),
+        } : {}),
         // An indexer: where keepers read it (its own record on the chain), and whether it
         // answers there when this site asks (13C). Null until first asked.
         ...(kind === "indexer" ? {

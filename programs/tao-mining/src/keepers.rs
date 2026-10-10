@@ -15,3 +15,12 @@ pub fn require_active_keeper(operator: &KeeperOperator) -> Result<()> {
     require!(operator.is_active(), MiningError::NotAKeeper);
     Ok(())
 }
+
+/// For what only a keeper on the duty list may do - signal a pause, a resume or a
+/// wind-down, mark indexers (decisions 28B, 28E): a founding keeper, or one that has
+/// served its 14 days of seasoning.
+pub fn require_seasoned_keeper(operator: &KeeperOperator) -> Result<()> {
+    require!(operator.is_active(), MiningError::NotAKeeper);
+    require!(operator.is_seasoned(), MiningError::KeeperNotSeasoned);
+    Ok(())
+}

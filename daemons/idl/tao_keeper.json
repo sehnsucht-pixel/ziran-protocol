@@ -395,6 +395,114 @@
       "args": []
     },
     {
+      "name": "mark_genesis_started",
+      "docs": [
+        "Records that Genesis has started. Only tao-mining can sign this (its",
+        "`start_genesis`). From now on a new keeper has to season before it serves."
+      ],
+      "discriminator": [
+        73,
+        88,
+        85,
+        157,
+        21,
+        125,
+        39,
+        176
+      ],
+      "accounts": [
+        {
+          "name": "genesis_marker",
+          "docs": [
+            "tao-mining's PDA: proves the call comes from its `start_genesis`."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115,
+                  95,
+                  109,
+                  97,
+                  114,
+                  107,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "register",
       "docs": [
         "Registers the signer as a keeper, staking `stake_lamports` (>= 0.5 SOL), and",
@@ -504,6 +612,111 @@
           "type": "pubkey"
         }
       ]
+    },
+    {
+      "name": "season",
+      "docs": [
+        "Puts a keeper that has served its seasoning onto the duty list (28B, 29B, 29C):",
+        "14 days since it registered and its 7-day uptime at the threshold. Anyone can run",
+        "this for any keeper (the payer covers the list's extra 32 bytes of rent); a",
+        "keeper's own software does it for itself."
+      ],
+      "discriminator": [
+        165,
+        116,
+        56,
+        100,
+        166,
+        255,
+        180,
+        151
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Whoever runs this - anyone. Pays the list's extra 32 bytes of rent."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "keeper_list",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  108,
+                  105,
+                  115,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "KeeperOperator"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "set_required_stake",
@@ -1051,6 +1264,16 @@
       "code": 6010,
       "name": "WithdrawAuthorityMustDiffer",
       "msg": "The cold (withdraw) key must be set and must differ from the signing key."
+    },
+    {
+      "code": 6011,
+      "name": "AlreadySeasoned",
+      "msg": "This keeper is already on the duty list."
+    },
+    {
+      "code": 6012,
+      "name": "NotYetSeasoned",
+      "msg": "Not seasoned yet: 14 days since registering, with uptime at the threshold over the last 7."
     }
   ],
   "types": [
@@ -1058,7 +1281,8 @@
       "name": "KeeperList",
       "docs": [
         "Header of the keeper list; the entries follow as raw bytes (see LIST_ENTRIES_OFFSET).",
-        "PDA at seeds = [b\"keeper_list\"]. Holds exactly the Active keepers."
+        "PDA at seeds = [b\"keeper_list\"]. The duty list: exactly the Active keepers that are",
+        "seasoned (founding keepers, and those `season` has added)."
       ],
       "type": {
         "kind": "struct",
@@ -1123,7 +1347,8 @@
           {
             "name": "list_index",
             "docs": [
-              "Position in the KeeperList (u32::MAX once unstaking)."
+              "Position in the KeeperList (the duty list). u32::MAX while the keeper is still",
+              "seasoning, and once it is unstaking or slashed."
             ],
             "type": "u32"
           },
@@ -1188,6 +1413,23 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "seasoned_count",
+            "docs": [
+              "Keepers on the duty list: the founding keepers and those that have served their",
+              "seasoning (always the KeeperList's count). Only these are drawn for duty, count",
+              "toward a pause or a wind-down, and are paid (28B, 28E)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "genesis_started_at",
+            "docs": [
+              "When Genesis started (0 before): set once by tao-mining. A keeper registered",
+              "before this is a founding keeper (29A)."
+            ],
+            "type": "i64"
           }
         ]
       }

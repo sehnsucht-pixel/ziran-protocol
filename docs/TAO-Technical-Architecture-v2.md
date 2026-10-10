@@ -134,12 +134,15 @@ Each holds a registry (active count, total staked, required stake) and one opera
 |---|---|---|
 | Setup | `initialize_registry` | `initialize_registry` |
 | Joining and leaving | `register`, `add_stake`, `begin_unstake`, `withdraw`, `set_withdraw_authority` | the same |
+| Seasoning | `season` (anyone), `mark_genesis_started` (`tao-mining` only) | - |
 | Presence | `heartbeat` | `heartbeat` |
 | Stake requirement | `set_required_stake` (treasury only), `check_stake` (anyone) | the same |
 | Address | - | `set_endpoint` (its own web address, up to 128 characters) |
 | Accountability | `slash` (`tao-mining` only) | `mark_reached`, `strike` (`tao-mining` only) |
 
-`tao-keeper` also keeps the `KeeperList` (`[b"keeper_list"]`): the active keepers, up to 1,000, from which each window's rotation is drawn.
+`tao-keeper` also keeps the `KeeperList` (`[b"keeper_list"]`), the **duty list**: up to 1,000 seasoned keepers, from which each window's rotation is drawn.
+
+**Seasoning.** A keeper registered before Genesis starts is a founding keeper and is on the duty list from the first day. A keeper that registers afterwards is active but off the list. `season` puts it on once 14 days have passed since it registered and its uptime over the last 7 days is at 90%; anyone can send it, and a keeper's software sends it for itself. Until then the keeper is not drawn for duty, can't signal a pause or a wind-down, doesn't mark indexers, and isn't paid. A keeper that leaves and registers again starts its 14 days over. The purpose: a seat is cheap (the stake never exceeds 2.5 SOL), so what makes a takeover hard is that it has to be prepared in the open, two weeks ahead.
 
 Every operator registers with two keys. The **signing key** is held by its daemon and does the daily work. The **cold key** (the "withdraw authority", the owner's wallet) is the only key that can start an unstake, withdraw the stake, receive pay or name a new cold key. A stolen signing key cannot take any money.
 
@@ -254,7 +257,7 @@ Window *i* mines character *i*. All timings use Solana's on-chain clock.
 
 1. **`start_genesis`** - sent by a keeper, once. The program requires at least 3 active keepers and at least 1 active indexer. Keeper software also waits until an indexer has answered it with signed reports in the last 30 seconds, so Genesis never starts with nobody able to read the chain. The 24-hour countdown then runs.
 2. **`open_window`** - needs at least 3 active keepers. Sent by the previous window's keepers on duty (any active keeper for window 0). It copies the previous window's keepers on duty into the new window, so somebody is always on duty, and sets the rotation draw 32 slots ahead.
-3. **`draw_rotation`** (anyone) - picks up to 7 distinct keepers (the rotation size, governable 3-11) from the keeper list using a slot hash that did not exist when the window opened. With fewer active keepers, all serve. Each fact is judged by the group on duty when its first vote arrived.
+3. **`draw_rotation`** (anyone) - picks up to 7 distinct keepers (the rotation size, governable 3-11) from the duty list (seasoned keepers only) using a slot hash that did not exist when the window opened. With fewer seasoned keepers, all serve. Each fact is judged by the group on duty when its first vote arrived.
 4. Blessings are open during the window, up to `82 − chapter` new wallets per window. Slots not used are gone.
 5. **`close_window`** - by the keepers on duty, after 3 hours. It reveals the character, fixes the roll position, and if this was a chapter's last character, starts the 12-hour meditation (no mining, no blessing) before the next window may open.
 
@@ -526,7 +529,7 @@ ZIRAN burned per day (in ZIRAN)   = that ÷ ZIRAN price
 
 ### 10.1 The emergency pause
 
-When 2/3 of active keepers send `signal_pause` (one signal per keeper per round), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
+When 2/3 of the seasoned keepers (those on the duty list) send `signal_pause` (one signal per keeper per round), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
 
 The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. A pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever.
 

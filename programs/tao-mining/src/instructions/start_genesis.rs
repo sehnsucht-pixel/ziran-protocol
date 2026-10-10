@@ -9,6 +9,10 @@ use crate::state::{ProtocolConfig, ProtocolPhase};
 /// which the first mining window may open. Requires at least MIN_ACTIVE_KEEPERS (3)
 /// active, staked keepers (decision 13G: with fewer, a 2/3 vote is one operator's say)
 /// and one active, staked indexer, and must be triggered by a keeper.
+///
+/// It also tells tao-keeper that Genesis has started (decision 29A): the keepers
+/// registered by now are the founding keepers, on the duty list from the first day;
+/// any keeper that registers later seasons for 14 days first (28B).
 #[derive(Accounts)]
 pub struct StartGenesis<'info> {
     pub keeper: Signer<'info>,
@@ -22,11 +26,18 @@ pub struct StartGenesis<'info> {
     pub keeper_operator: Box<Account<'info, tao_keeper::KeeperOperator>>,
 
     #[account(
+        mut,
         seeds = [tao_keeper::REGISTRY_SEED],
         bump = keeper_registry.bump,
         seeds::program = tao_keeper::ID,
     )]
     pub keeper_registry: Box<Account<'info, tao_keeper::KeeperRegistry>>,
+
+    /// CHECK: this program's PDA that signs the notice to tao-keeper.
+    #[account(seeds = [tao_keeper::GENESIS_MARKER_SEED], bump)]
+    pub genesis_marker: UncheckedAccount<'info>,
+
+    pub tao_keeper_program: Program<'info, tao_keeper::program::TaoKeeper>,
 
     #[account(
         seeds = [tao_indexer::REGISTRY_SEED],
@@ -56,6 +67,16 @@ pub fn start_genesis_handler(ctx: Context<StartGenesis>) -> Result<()> {
     config.phase = ProtocolPhase::Genesis;
     config.genesis_starts_at = starts_at;
     config.next_window_earliest_at = starts_at;
+
+    let seeds: &[&[u8]] = &[tao_keeper::GENESIS_MARKER_SEED, &[ctx.bumps.genesis_marker]];
+    tao_keeper::cpi::mark_genesis_started(CpiContext::new_with_signer(
+        ctx.accounts.tao_keeper_program.to_account_info(),
+        tao_keeper::cpi::accounts::MarkGenesisStarted {
+            genesis_marker: ctx.accounts.genesis_marker.to_account_info(),
+            registry: ctx.accounts.keeper_registry.to_account_info(),
+        },
+        &[seeds],
+    ))?;
 
     msg!("Genesis countdown started; first window may open at {}", starts_at);
     Ok(())

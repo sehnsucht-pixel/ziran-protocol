@@ -49,6 +49,7 @@ daemons/scripts/stop-localnet.sh
 Every few seconds (2 locally, 10 in production), it reads the chain and does whatever is due:
 
 - a heartbeat once per period;
+- seasoning (28B): a keeper that registered after Genesis started says once when it will join the duty list (14 days after registering), and puts itself on it as soon as the program accepts; until then it doesn't mark indexers or signal a pause;
 - opening the next window, drawing its rotation, closing it;
 - after the reporting deadline: capturing the window's outcome roll, resolving every confirmed fact, finalizing;
 - drawing the lottery, paying out every participant, closing facts for their rent;

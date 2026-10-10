@@ -23,6 +23,7 @@ import {
 } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
+import { seasoning } from "./shared";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -257,7 +258,10 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
         await expectAnchorError(() => withdraw(op), "NotUnstaking");
 
         // Unstake: off duty immediately, stake locked until the cooldown ends.
-        if (keeperList) assert.isTrue((await listed()).some((k) => k.equals(op.publicKey)));
+        // (A keeper that registered after Genesis started is still seasoning - 28B - so it
+        // isn't on the duty list; it can leave all the same, and nobody moves in the list.)
+        const founding = keeperList ? (await registryAccount.fetch(registry)).genesisStartedAt.toNumber() === 0 : true;
+        if (keeperList) assert.equal((await listed()).some((k) => k.equals(op.publicKey)), founding);
         await unstake(op);
         if (keeperList) assert.isFalse((await listed()).some((k) => k.equals(op.publicKey)));
         rec = await operatorAccount.fetch(operatorOf(op));
@@ -299,7 +303,17 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           await fund(a, 2);
           await fund(b, 2);
           await register(a, 0.5);
-          await register(b, 0.5); // b is now last
+          await register(b, 0.5);
+          // After Genesis has started both season first (28B); a goes onto the list
+          // before b, so b is last.
+          if ((await registryAccount.fetch(registry)).genesisStartedAt.toNumber() > 0) {
+            const s = seasoning(prog);
+            await expectAnchorError(() => s.season(a.publicKey), "NotYetSeasoned");
+            const stop = s.keepBeating([b]);
+            await s.seasonAll([a]);
+            await s.seasonAll([b]);
+            stop();
+          }
           const before = await listed();
           const aIndex = (await operatorAccount.fetch(operatorOf(a))).listIndex;
           assert.isTrue(before[aIndex].equals(a.publicKey));

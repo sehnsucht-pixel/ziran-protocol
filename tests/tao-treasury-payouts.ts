@@ -17,7 +17,7 @@ import BN from "bn.js";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
-import { shared } from "./shared";
+import { shared, seasoning } from "./shared";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -94,6 +94,8 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
   const I = Keypair.generate();
   /** A second indexer: heartbeats like I, but no keeper ever marks it reached (13M). */
   const J = Keypair.generate();
+  /** A keeper that registers in the day's last period: still seasoning at the roll call (28B). */
+  const E = Keypair.generate();
   /** Has the keepers on duty mark an indexer reached this period (tests/shared.ts). */
   const reached = (kp: Keypair) => {
     if (!shared.markReached) throw new Error("tests/tao-mining.ts must run first: it has the keepers on duty who mark an indexer reached");
@@ -155,7 +157,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     usdcMint = (await treasury.account.treasury.fetch(treasuryState, "processed")).usdcMint;
     const t0 = await treasury.account.treasury.fetch(treasuryState, "processed");
     assert.deepEqual(t0.keeperCommitted.map(String), ["0", "0", "0"]);
-    await fund([A, B, C, D, I, J], 3);
+    await fund([A, B, C, D, E, I, J], 3);
 
     // Start in the last period of a day, so the next day is observed whole.
     let now = await chainTime();
@@ -176,7 +178,15 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       const beats = [heartbeat(keeperProg, A), heartbeat(keeperProg, C), heartbeat(indexerProg, I), heartbeat(indexerProg, J), reached(I)];
       if (k === 3) await registerKeeper(B);
       if (k >= 3) beats.push(heartbeat(keeperProg, B));
+      // E registers in the day's last period: present, but still seasoning at the roll call.
+      if (k === DAY_PERIODS - 1) {
+        await registerKeeper(E);
+        beats.push(heartbeat(keeperProg, E));
+      }
       await Promise.all(beats);
+      // A and C registered more than 24 seconds ago (14 days in production) and have
+      // sent every heartbeat: they go onto the duty list (28B). Pay follows duty.
+      if (k === 4) await seasoning(keeperProg).seasonAll([A, C]);
     }
     const a = await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed");
     assert.equal(big(a.lastHeartbeatPeriod), day * BigInt(DAY_PERIODS) + BigInt(7), "heartbeats landed in the day's periods");
@@ -199,6 +209,10 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     assert.deepEqual((await treasury.account.treasury.fetch(treasuryState, "processed")).keeperCommitted.map(String), want.map(String));
 
     // Roll call: A 8/8, B 5/8 (joined at period 3), C 8/8; D has no uptime at all.
+    // B has served its seasoning by now too. E, which registered in the day's last
+    // period, hasn't: it was present, but a keeper still seasoning isn't paid (28B).
+    await seasoning(keeperProg).seasonAll([B]);
+    await expectAnchorError(() => rollCall(0, day, E), "NotSeasoned");
     await rollCall(0, day, A);
     await rollCall(0, day, B);
     await rollCall(0, day, C);

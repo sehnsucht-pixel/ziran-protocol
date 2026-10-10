@@ -207,6 +207,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 | Uptime threshold | 90% (governable 85–99%; stored on `tao-treasury` since 4d-i-b) | 95% (governable 90–99%) |
 | Role | Rotates, 7 per window (governable 3–11, stored in `tao-mining`'s config since 4d-i-b); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
 | Fee share | 16% of the fees earned by protocol-owned liquidity (4% before 16A, 2026-10-07) | 4% of the fees earned by protocol-owned liquidity (16% before 16A) |
+| Seasoning (28B, 29A-29E, 2026-10-10) | Founding keepers (registered when Genesis starts): none. Later: 14 days and 90% uptime before duty, pause signals or pay | None |
 | Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
 | Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
 
@@ -2372,6 +2373,66 @@ The dev became an operator from the site as a stranger would: two indexers, then
 
 **Threat model (2026-10-10).** The dev asked for security against attacks on the protocol, not only gaming: how it can monitor, protect and heal itself. `docs/THREAT-MODEL.md` lists what exists, seven attack surfaces (keeper takeover, upgrade capture, program bugs, the price feed, the website and app, liveness griefing, keys), monitoring (independent sentinels, a public status page), protections (scaling keeper stake, a stricter upgrade lane, outflow circuit breakers, price-feed checks), healing (liveness heals itself; integrity is contained automatically, repaired through people, and made whole by a restitution plan written before launch) and priorities, with five open questions for the dev. Its fixes become decisions from 28A.
 
+**Operator security: where it comes from (2026-10-10; dev: "all recommended").** The dev's aim: security without the price of a seat getting so high that only people with a lot of money can operate, as with Bitcoin's hardware and Ethereum's stake. *(These 28A-28E are the operator decisions below; the 28A-28C proposed for the simulator were dropped and never recorded.)*
+
+What the review of the code found:
+
+- **A seat can never cost much:** the stake is max(floor, min(cap, assets x rate / SOL price)) - keepers 0.5-2.5 SOL at 0.05%, indexers 1-5 SOL at 0.10% (§1.9, §1.17). At SOL $200 a keeper's requirement leaves the floor at $200,000 of protocol assets and reaches the cap at $1,000,000.
+- **So the stake is not what protects the protocol.** One person can register any number of keepers. What a takeover costs is the price of a seat times the number of seats needed, and that depends on how many honest keepers there are. With 20 honest keepers, 10 more seats (5 SOL at the floor) put 5 of the 7 on duty in one window about every 5 days; with 100 honest, 52 seats do it about every 3 days.
+- **A false fact costs nothing:** a keeper is slashed only for vouching for two versions of one transaction. Five keepers confirming a transaction that never happened lose nothing.
+- **The pause counted every active keeper,** so whoever registered twice as many seats as there were honest keepers could pause the protocol and keep it paused until the 14-day limit let anyone wind it down.
+- **Indexers can't forge anything:** keepers read every indexer and check each reported transaction against the chain themselves. An indexer's only attack is leaving transactions out, and one honest indexer defeats that. Rotating indexers would mean reading fewer of them; it would weaken the protocol.
+- **A keeper that is switched off still holds its seat:** the draw picks from the list whether or not a keeper has sent a heartbeat. *(Found while building 29; it bears on 29D, below.)*
+
+- **28A. Security comes from making a takeover slow, visible and punishable, not from a bigger stake per seat.**
+- **28B. Seasoning:** a new keeper works and heartbeats for a set time before it can be drawn for duty or count toward a pause. Time can't be bought.
+- **28C. False facts are punished:** a confirmed fact can be challenged for a period; a larger group of seasoned keepers re-checks it; keepers that vouched for a transaction that isn't on the chain lose their stake; that window's rewards wait out the challenge period. *Not built yet - the biggest piece.*
+- **28D. Stake follows responsibility:** keepers 1-5 SOL, indexers 0.5-2.5 SOL (turned around, as the pay was in 16A). *Not built yet.*
+- **28E. The pause's 2/3 is of the seasoned keepers.**
+
+**Seasoning, as decided (2026-10-10; dev: "all recommended").** The dev's catch on 28B: the first three keepers, which start the protocol, could never have served any seasoning.
+
+- **29A. Founding keepers:** every keeper registered when Genesis starts is seasoned from the first day.
+- **29B. A flat 14 days** for every keeper that registers after Genesis has started. Not taken: a ramp (half the protocol's age, up to 14 days) - the reward per window is the same from window 1, so the first weeks are not a small prize.
+- **29C. Seasoned means 14 days since registering and the uptime threshold met over the last 7 days.** A seat that was parked and never ran doesn't season.
+- **29D. Too few seasoned keepers present: unseasoned ones fill the gap, up to 3.** *Not built - see below.*
+- **29E. Leaving resets the clock:** a keeper that unstakes and registers again starts over.
+
+**Implemented (28B, 28E, 29A-29C, 29E; 2026-10-10).**
+
+- **`tao-keeper`:**
+  - The keeper list is now the **duty list**: the founding keepers, and those that have served their seasoning. `register` puts a keeper on it only before Genesis has started; afterwards the keeper is active but off the list (`list_index` = none).
+  - `season` (anyone, for any keeper; the caller pays the list's 32 bytes of rent): 14 days since `registered_at` (`SEASONING_SECS`; 24 seconds on the test build, a tenth on the 10x build) and uptime at 90% over the last 56 periods, then onto the list.
+  - `mark_genesis_started`: only `tao-mining`'s `[b"genesis_marker"]` PDA can sign it; `start_genesis` calls it. The registry records `genesis_started_at` and `seasoned_count` (always the list's count).
+  - Leaving or being slashed takes a keeper off the list only if it was on it. A keeper that registers again gets a new registration, so its 14 days start over (29E).
+- **`tao-mining`:** the draw is unchanged - it draws from the list, which now holds only seasoned keepers. `signal_pause`, `signal_resume` and `signal_wind_down` are refused for a keeper still seasoning (`KeeperNotSeasoned`) and need 2/3 of `seasoned_count` (28E). `mark_indexers` counts only seasoned keepers.
+- **`tao-treasury`:** the roll call refuses a keeper still seasoning (`NotSeasoned`): pay follows duty.
+- **The keeper's software:** says once in its log when it will join the duty list, puts itself on it as soon as the program accepts, and says so. Until then it heartbeats and does the chores anyone may do; it doesn't mark indexers or signal a pause (it still raises its alerts). The roll-call chore skips keepers still seasoning.
+- **The site:** the Keepers page shows "Seasoning" and the time left beside a keeper still seasoning; a keeper's owner sees the same on the Operate page.
+- **Claude's calls, flagged:**
+  - *One list, not two.* The existing list became the duty list, so the draw, the slashing and the unstaking code barely changed, and the draw never has to look at up to 1,000 keepers' ages.
+  - *A keeper still seasoning isn't paid.* The dev can change this; it is one line in the roll call.
+  - *Wind-down signals follow the pause* (28E named only the pause): the same keepers, the same 2/3.
+  - *The 90% for seasoning is the launch value, fixed in `tao-keeper`.* Governance can move the threshold for pay (85-99%), which lives in `tao-treasury`; `tao-keeper` can't read it. Seasoning stays at 90%.
+  - *"At least 3 keepers" still counts every active keeper* (`start_genesis`, `open_window`), seasoned or not. Whether it should count only seasoned ones belongs to 29D.
+- **29D is not built, and the reason should be decided on, not assumed.** As worded, it lets unseasoned keepers fill seats when fewer than 3 seasoned keepers are present. Two things came out of the code:
+  - The program has no way to know a keeper is absent: a switched-off keeper stays on the list and is still drawn. 29D needs a rule for standing an absent keeper down (how many missed heartbeats), and one for its return.
+  - If all the seasoned keepers are absent - the tower down in the first two weeks - the three fill-ins are the whole duty. Claude's line to the dev that "one newcomer among three can't confirm anything alone" holds only while two seasoned keepers are present. So 29D trades safety for staying alive, exactly when the protocol is youngest.
+- **A program change:** the keeper registry has two new fields, so this goes onto a fresh chain, as every program change has.
+- **Tests:**
+  - *Rust (`tao-keeper`, 9 passing at production timing):* seasoning is 14 days to the second and refused below 90% uptime however long the seat was parked; only an active keeper on the list is seasoned.
+  - *On a local chain (`tests/tao-mining.ts`, `tao-operators.ts`, `tao-treasury-payouts.ts`, `tao-voting.ts`):* before Genesis every registered keeper is on the duty list; starting Genesis records it in `tao-keeper`; a keeper registered afterwards is active but not on the list, the seasoned count doesn't move, `season` is refused before its time (`NotYetSeasoned`), and its pause signal is refused (`KeeperNotSeasoned`); after its seasoning (24 seconds on the test build) with every heartbeat sent it is put on the list, not a second early, and can't be put on twice (`AlreadySeasoned`); six keepers that registered before window 0 and heartbeated since are not drawn until they are put on the list, and window 1's rotation is then 7 of the 9; a keeper still seasoning leaves without touching the list; a keeper that was present in the day's last period but is still seasoning is refused at the roll call (`NotSeasoned`) while the three seasoned ones are paid as before; the pause is reached by 2/3 of the seasoned keepers while unseasoned ones stand registered.
+  - *The existing tests changed only where a keeper registers after Genesis:* they now season it first, as its software would.
+- **Deliberately broken versions,** each caught: `season` accepting a keeper at any time (the first seasoning check fails: "expected NotYetSeasoned, but the transaction succeeded", and everything after it); a keeper still seasoning allowed to signal a pause, with the 2/3 taken of every active keeper ("expected KeeperNotSeasoned, but the transaction succeeded"); the roll call paying a keeper still seasoning (exactly 1 test fails: "expected NotSeasoned, but the transaction succeeded").
+- **Results in the sandbox:** anchor suite **196 passing**, twice on the final code (the new checks sit inside existing tests, so the count is unchanged). `tao-keeper`'s Rust unit tests 9 passing. End-to-end checks, each PASS once: the main check (with its lying indexer), Genesis (operators from the download start Genesis themselves), the operator check (a stranger's keeper joins a running chain, is seasoned by its own daemon after 24 seconds, comes on duty and voted 91 times), watcher (5 of 7 founding keepers pause the protocol), Eternal Journey, and the simulator. The daemons and the app type-check.
+- **One check had to change, and why:** the operator check required that registering take the stake and all the deposits from the signing key at once. A keeper that joins after Genesis now pays the deposit for its line in the duty list (0.00022272 SOL) when it is seasoned, not when it registers. The site's total is unchanged.
+- **Honest limits:**
+  - **14 real days were not waited out anywhere.** The rule is tested at 24 seconds on the test build and by arithmetic at production values (the Rust unit test). The 10x build's 1.4 days will be seen on the tower.
+  - **On the test build a keeper must not miss a single heartbeat to season on time** (90% of 4 periods is all 4); in production it can miss 5 of 56. A keeper that registers seconds before a period ends may so season a period or two late on the test build.
+  - **The "2/3 of seasoned keepers" count was not broken on its own:** the broken version above failed at its first check (an unseasoned keeper's signal went through) and stopped there. The voting test does reach a pause with unseasoned keepers registered, which the old count could not have.
+  - **Not rerun for this piece:** the stress and stall checks (their code is untouched).
+  - **The first two weeks belong to the founding keepers alone.** Nobody else can be drawn, and nothing replaces a founding keeper that is switched off (29D, open). On the tower that is three keepers on one machine and one on another.
+
 **Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **28A**. 5f-iii (the simulation panel) is still owed.
 
 ---
@@ -2515,6 +2576,8 @@ Three-tier ladder:
 - [x] **4e-i:** the Eternal Journey's mining side (2026-09-27, §1.22).
 - [x] **4e-ii:** the 50/50 split, the burn vault, chapter burns, the 10M floor (2026-09-27, §1.22). **Step 4 complete.**
 - [x] **Are burns large enough?** (23A) - answered 2026-10-09: the dev's intent is built (25A-26D): in the Eternal Journey 40% of the ZIRAN fees on protocol-owned liquidity burns.
+- [x] **Operator security, first piece (2026-10-10):** seasoning and the pause counted over seasoned keepers (28B, 28E, 29A-29C, 29E).
+- [ ] **Operator security, still to build:** false facts challenged and punished (28C); stake following responsibility - keepers 1-5 SOL, indexers 0.5-2.5 (28D); too few seasoned keepers present, which needs a rule for standing an absent keeper down (29D); the site and the Tokenomics doc still to say that a founding keeper serves from day one.
 - [ ] **Security (TODO, the dev, 2026-10-09; threat model in `docs/THREAT-MODEL.md`, 2026-10-10):** a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.

@@ -145,6 +145,7 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   await p.mining.methods.startGenesis().accounts({
     keeper: hot[0].publicKey, keeperOperator: a.keeperOperator(hot[0].publicKey),
     keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry, config: a.config,
+    genesisMarker: a.genesisMarker, taoKeeperProgram: p.keeper.programId,
   }).signers([hot[0]]).rpc();
 
   const summary = {

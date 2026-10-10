@@ -36,6 +36,7 @@ import BN from "bn.js";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
+import { seasoning } from "./shared";
 import { execSync } from "child_process";
 
 const u64Le = (n: number | BN): Buffer => new BN(n.toString()).toArrayLike(Buffer, "le", 8);
@@ -442,7 +443,9 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const kpda = (...s: Buffer[]) => PublicKey.findProgramAddressSync(s, keeperProgram.programId)[0];
     const registry = kpda(Buffer.from("registry"));
     const reg = await keeperProgram.account.keeperRegistry.fetch(registry, "processed");
-    const joiners = Array.from({ length: Math.max(0, 2 * reg.activeCount - 3 * signallers.length) }, () => Keypair.generate());
+    // (2/3 of the seasoned keepers - 28E - and a keeper that joins now has to season
+    // before its signal counts: 24 seconds on this build.)
+    const joiners = Array.from({ length: Math.max(0, 2 * reg.seasonedCount - 3 * signallers.length) }, () => Keypair.generate());
     await fundAll(joiners, reg.requiredStakeLamports.toNumber() + LAMPORTS_PER_SOL / 10);
     for (const kp of joiners) {
       await keeperProgram.methods.register(reg.requiredStakeLamports, coldOf(kp).publicKey).accounts({
@@ -450,6 +453,10 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
         operator: kpda(Buffer.from("operator"), kp.publicKey.toBuffer()), systemProgram: SystemProgram.programId,
       }).signers([kp]).rpc();
       signallers.push(kp);
+    }
+    if (joiners.length) {
+      await expectAnchorError(() => m.signal("signalPause", joiners[0]), "KeeperNotSeasoned");
+      await seasoning(keeperProgram).seasonAll(joiners);
     }
     for (const k of signallers) await m.signal("signalPause", k);
     assert.isTrue((await fetchConfig()).paused);

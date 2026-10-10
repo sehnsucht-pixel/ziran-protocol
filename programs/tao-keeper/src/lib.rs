@@ -61,6 +61,20 @@ pub const UNSTAKE_COOLDOWN_SECS: i64 = 5;
 #[cfg(feature = "sim-timing")]
 pub const UNSTAKE_COOLDOWN_SECS: i64 = 7 * 24 * 60 * 60 / 10;
 
+/// Seasoning (decisions 28B, 29A-29E, dev 2026-10-10): a keeper that registers after
+/// Genesis has started works - heartbeats, chores - for 14 days before it can be drawn
+/// for duty, count toward a pause, or be paid. Time can't be bought, so a takeover has
+/// to be prepared in the open, weeks ahead. Keepers registered before Genesis starts
+/// are the founding keepers and are seasoned from the first day (29A): nobody can be
+/// older than the protocol.
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const SEASONING_SECS: i64 = 14 * 24 * 60 * 60;
+// Test builds: 3 heartbeat periods.
+#[cfg(feature = "test-timing")]
+pub const SEASONING_SECS: i64 = 24;
+#[cfg(feature = "sim-timing")]
+pub const SEASONING_SECS: i64 = 14 * 24 * 60 * 60 / 10;
+
 /// Heartbeat period: 3 hours of on-chain time (one window's length).
 #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60;
@@ -78,6 +92,8 @@ pub const UPTIME_PERIODS: u32 = 56;
 /// crate dependency, since tao-mining depends on this crate.
 pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
 pub const SLASHER_SEED: &[u8] = b"slasher";
+/// tao-mining's PDA that tells this program Genesis has started (`start_genesis`).
+pub const GENESIS_MARKER_SEED: &[u8] = b"genesis_marker";
 /// Slashed SOL can only go to tao-treasury's pending SOL (protocol-owned liquidity,
 /// paired into the pools - step 4c-i-a). Also a constant, for the same reason.
 pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
@@ -118,6 +134,13 @@ fn write_list_entry(data: &mut [u8], index: u32, key: &Pubkey) -> Result<()> {
 // Heartbeats & uptime (pure functions, unit-tested below).
 // ---------------------------------------------------------------------------------
 
+/// Whether a keeper that registered at `registered_at` has served its seasoning by
+/// `now` (29B: a flat 14 days), given its 7-day `uptime` in basis points (29C: an idle
+/// seat doesn't season).
+pub fn seasoning_served(registered_at: i64, now: i64, uptime: u32) -> bool {
+    now >= registered_at.saturating_add(SEASONING_SECS) && uptime >= KEEPER_UPTIME_THRESHOLD_BPS
+}
+
 /// The 3-hour period `unix_timestamp` falls in.
 pub fn period_of(unix_timestamp: i64) -> i64 {
     unix_timestamp.div_euclid(HEARTBEAT_PERIOD_SECS)
@@ -148,6 +171,60 @@ pub fn uptime_bps(bits: u64, last_period: i64, registered_period: i64, now_perio
     (u64::from(present) * 10_000 / window as u64) as u32
 }
 
+/// Appends `key` to the duty list, growing the account by one entry (`payer` covers the
+/// extra 32 bytes of rent). Returns the new entry's index.
+fn append_to_list<'info>(
+    list: &mut Account<'info, KeeperList>,
+    key: &Pubkey,
+    payer: &AccountInfo<'info>,
+    system: &AccountInfo<'info>,
+) -> Result<u32> {
+    let count = list.count;
+    require!(count < MAX_LISTED_KEEPERS, KeeperError::KeeperListFull);
+    let list_info = list.to_account_info();
+    let new_len = keeper_list_len_for(count + 1);
+    if new_len > list_info.data_len() {
+        let needed = Rent::get()?
+            .minimum_balance(new_len)
+            .saturating_sub(list_info.lamports());
+        if needed > 0 {
+            system_program::transfer(
+                CpiContext::new(
+                    system.clone(),
+                    system_program::Transfer { from: payer.clone(), to: list_info.clone() },
+                ),
+                needed,
+            )?;
+        }
+        list_info.resize(new_len)?;
+    }
+    write_list_entry(&mut list_info.try_borrow_mut_data()?, count, key)?;
+    list.count = count + 1;
+    Ok(count)
+}
+
+/// Removes the entry at `removed` from the duty list by moving the last entry into its
+/// place; `moved` is that last keeper's registration (not needed if `removed` is last).
+fn remove_from_list<'info>(
+    list: &mut Account<'info, KeeperList>,
+    removed: u32,
+    moved: Option<&mut Account<'info, KeeperOperator>>,
+) -> Result<()> {
+    let last = list.count.checked_sub(1).ok_or(KeeperError::Overflow)?;
+    if removed != last {
+        let moved = moved.ok_or(KeeperError::MovedOperatorRequired)?;
+        let list_info = list.to_account_info();
+        let mut data = list_info.try_borrow_mut_data()?;
+        let last_key = keeper_list_entry(&data, last).ok_or(KeeperError::Overflow)?;
+        require_keys_eq!(moved.authority, last_key, KeeperError::MovedOperatorMismatch);
+        require_eq!(moved.list_index, last, KeeperError::MovedOperatorMismatch);
+        write_list_entry(&mut data, removed, &last_key)?;
+        moved.list_index = removed;
+    }
+    list.count = last;
+    Ok(())
+}
+
 #[program]
 pub mod tao_keeper {
     use super::*;
@@ -158,6 +235,8 @@ pub mod tao_keeper {
         registry.active_count = 0;
         registry.total_staked_lamports = 0;
         registry.required_stake_lamports = KEEPER_STAKE_FLOOR_LAMPORTS;
+        registry.seasoned_count = 0;
+        registry.genesis_started_at = 0;
         registry.bump = ctx.bumps.registry;
         let list = &mut ctx.accounts.keeper_list;
         list.count = 0;
@@ -184,8 +263,10 @@ pub mod tao_keeper {
             stake_lamports >= ctx.accounts.registry.required_stake_lamports,
             KeeperError::StakeBelowRequirement
         );
-        let count = ctx.accounts.keeper_list.count;
-        require!(count < MAX_LISTED_KEEPERS, KeeperError::KeeperListFull);
+        // A founding keeper (registered before Genesis starts) goes straight onto the
+        // duty list (29A). After that a keeper waits off the list until it is seasoned
+        // (`season`).
+        let founding = ctx.accounts.registry.genesis_started_at == 0;
 
         system_program::transfer(
             CpiContext::new(
@@ -198,29 +279,18 @@ pub mod tao_keeper {
             stake_lamports,
         )?;
 
-        // Grow the list by one entry and append this keeper.
-        let list_info = ctx.accounts.keeper_list.to_account_info();
-        let new_len = keeper_list_len_for(count + 1);
-        if new_len > list_info.data_len() {
-            let needed = Rent::get()?
-                .minimum_balance(new_len)
-                .saturating_sub(list_info.lamports());
-            if needed > 0 {
-                system_program::transfer(
-                    CpiContext::new(
-                        ctx.accounts.system_program.to_account_info(),
-                        system_program::Transfer {
-                            from: ctx.accounts.authority.to_account_info(),
-                            to: list_info.clone(),
-                        },
-                    ),
-                    needed,
-                )?;
-            }
-            list_info.resize(new_len)?;
-        }
-        write_list_entry(&mut list_info.try_borrow_mut_data()?, count, &ctx.accounts.authority.key())?;
-        ctx.accounts.keeper_list.count = count + 1;
+        let list_index = if founding {
+            let index = append_to_list(
+                &mut ctx.accounts.keeper_list,
+                &ctx.accounts.authority.key(),
+                &ctx.accounts.authority.to_account_info(),
+                &ctx.accounts.system_program.to_account_info(),
+            )?;
+            ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+            index
+        } else {
+            u32::MAX
+        };
 
         let now = Clock::get()?.unix_timestamp;
         let operator = &mut ctx.accounts.operator;
@@ -230,7 +300,7 @@ pub mod tao_keeper {
         operator.status = KeeperStatus::Active;
         operator.registered_at = now;
         operator.unstake_unlocks_at = 0;
-        operator.list_index = count;
+        operator.list_index = list_index;
         operator.registered_period = period_of(now);
         operator.presence_bits = 0;
         operator.underfunded_since = 0;
@@ -243,7 +313,49 @@ pub mod tao_keeper {
             .total_staked_lamports
             .checked_add(stake_lamports)
             .ok_or(KeeperError::Overflow)?;
-        msg!("Keeper {} registered with {} lamports", operator.authority, stake_lamports);
+        msg!(
+            "Keeper {} registered with {} lamports ({})",
+            operator.authority,
+            stake_lamports,
+            if founding { "a founding keeper: on the duty list" } else { "seasoning: not on the duty list yet" }
+        );
+        Ok(())
+    }
+
+    /// Records that Genesis has started. Only tao-mining can sign this (its
+    /// `start_genesis`). From now on a new keeper has to season before it serves.
+    pub fn mark_genesis_started(ctx: Context<MarkGenesisStarted>) -> Result<()> {
+        let registry = &mut ctx.accounts.registry;
+        if registry.genesis_started_at == 0 {
+            registry.genesis_started_at = Clock::get()?.unix_timestamp.max(1);
+            msg!("Genesis started: {} founding keepers; new keepers season for {} seconds", registry.seasoned_count, SEASONING_SECS);
+        }
+        Ok(())
+    }
+
+    /// Puts a keeper that has served its seasoning onto the duty list (28B, 29B, 29C):
+    /// 14 days since it registered and its 7-day uptime at the threshold. Anyone can run
+    /// this for any keeper (the payer covers the list's extra 32 bytes of rent); a
+    /// keeper's own software does it for itself.
+    pub fn season(ctx: Context<Season>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let operator = &ctx.accounts.operator;
+        require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
+        require!(operator.list_index == u32::MAX, KeeperError::AlreadySeasoned);
+        require!(
+            seasoning_served(operator.registered_at, now, operator.uptime_bps(now)),
+            KeeperError::NotYetSeasoned
+        );
+        let key = operator.authority;
+        let index = append_to_list(
+            &mut ctx.accounts.keeper_list,
+            &key,
+            &ctx.accounts.payer.to_account_info(),
+            &ctx.accounts.system_program.to_account_info(),
+        )?;
+        ctx.accounts.operator.list_index = index;
+        ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+        msg!("Keeper {} is seasoned: on the duty list ({} keepers)", key, index + 1);
         Ok(())
     }
 
@@ -337,24 +449,11 @@ pub mod tao_keeper {
         let operator = &mut ctx.accounts.operator;
         require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
 
-        let list = &mut ctx.accounts.keeper_list;
-        let last = list.count.checked_sub(1).ok_or(KeeperError::Overflow)?;
-        let removed = operator.list_index;
-        if removed != last {
-            let moved = ctx
-                .accounts
-                .moved_operator
-                .as_mut()
-                .ok_or(KeeperError::MovedOperatorRequired)?;
-            let list_info = list.to_account_info();
-            let mut data = list_info.try_borrow_mut_data()?;
-            let last_key = keeper_list_entry(&data, last).ok_or(KeeperError::Overflow)?;
-            require_keys_eq!(moved.authority, last_key, KeeperError::MovedOperatorMismatch);
-            require_eq!(moved.list_index, last, KeeperError::MovedOperatorMismatch);
-            write_list_entry(&mut data, removed, &last_key)?;
-            moved.list_index = removed;
+        // Off the duty list, if it was on it (a keeper still seasoning isn't).
+        if operator.list_index != u32::MAX {
+            remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
+            ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
         }
-        list.count = last;
 
         operator.status = KeeperStatus::Unstaking;
         operator.list_index = u32::MAX;
@@ -377,25 +476,11 @@ pub mod tao_keeper {
         require!(operator.status != KeeperStatus::Slashed, KeeperError::AlreadySlashed);
 
         if operator.status == KeeperStatus::Active {
-            // Remove from the keeper list, exactly as begin_unstake does.
-            let list = &mut ctx.accounts.keeper_list;
-            let last = list.count.checked_sub(1).ok_or(KeeperError::Overflow)?;
-            let removed = operator.list_index;
-            if removed != last {
-                let moved = ctx
-                    .accounts
-                    .moved_operator
-                    .as_mut()
-                    .ok_or(KeeperError::MovedOperatorRequired)?;
-                let list_info = list.to_account_info();
-                let mut data = list_info.try_borrow_mut_data()?;
-                let last_key = keeper_list_entry(&data, last).ok_or(KeeperError::Overflow)?;
-                require_keys_eq!(moved.authority, last_key, KeeperError::MovedOperatorMismatch);
-                require_eq!(moved.list_index, last, KeeperError::MovedOperatorMismatch);
-                write_list_entry(&mut data, removed, &last_key)?;
-                moved.list_index = removed;
+            // Off the duty list, exactly as begin_unstake does.
+            if operator.list_index != u32::MAX {
+                remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
+                ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
             }
-            list.count = last;
             let registry = &mut ctx.accounts.registry;
             registry.active_count = registry.active_count.checked_sub(1).ok_or(KeeperError::Overflow)?;
         }
@@ -446,10 +531,18 @@ pub struct KeeperRegistry {
     /// tao-treasury, step 4c-ii-b), never above the cap.
     pub required_stake_lamports: u64,
     pub bump: u8,
+    /// Keepers on the duty list: the founding keepers and those that have served their
+    /// seasoning (always the KeeperList's count). Only these are drawn for duty, count
+    /// toward a pause or a wind-down, and are paid (28B, 28E).
+    pub seasoned_count: u32,
+    /// When Genesis started (0 before): set once by tao-mining. A keeper registered
+    /// before this is a founding keeper (29A).
+    pub genesis_started_at: i64,
 }
 
 /// Header of the keeper list; the entries follow as raw bytes (see LIST_ENTRIES_OFFSET).
-/// PDA at seeds = [b"keeper_list"]. Holds exactly the Active keepers.
+/// PDA at seeds = [b"keeper_list"]. The duty list: exactly the Active keepers that are
+/// seasoned (founding keepers, and those `season` has added).
 #[account]
 #[derive(InitSpace)]
 pub struct KeeperList {
@@ -479,7 +572,8 @@ pub struct KeeperOperator {
     pub registered_at: i64,
     /// When the stake can be withdrawn (0 unless unstaking).
     pub unstake_unlocks_at: i64,
-    /// Position in the KeeperList (u32::MAX once unstaking).
+    /// Position in the KeeperList (the duty list). u32::MAX while the keeper is still
+    /// seasoning, and once it is unstaking or slashed.
     pub list_index: u32,
     /// Heartbeat period of registration, and presence bitmap (bit 0 = the period
     /// `last_heartbeat_period`, bit k = k periods earlier).
@@ -501,6 +595,12 @@ impl KeeperOperator {
     /// Whether this operator may act as a keeper right now.
     pub fn is_active(&self) -> bool {
         self.status == KeeperStatus::Active && self.stake_lamports >= KEEPER_STAKE_FLOOR_LAMPORTS
+    }
+
+    /// Whether this keeper is on the duty list: active, and a founding keeper or one
+    /// that has served its seasoning (28B).
+    pub fn is_seasoned(&self) -> bool {
+        self.is_active() && self.list_index != u32::MAX
     }
 
     /// Uptime (basis points) over the last 7 days of heartbeat periods.
@@ -540,6 +640,29 @@ pub struct Register<'info> {
         seeds = [OPERATOR_SEED, authority.key().as_ref()],
         bump,
     )]
+    pub operator: Account<'info, KeeperOperator>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct MarkGenesisStarted<'info> {
+    /// tao-mining's PDA: proves the call comes from its `start_genesis`.
+    #[account(seeds = [GENESIS_MARKER_SEED], bump, seeds::program = TAO_MINING_ID)]
+    pub genesis_marker: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, KeeperRegistry>,
+}
+
+#[derive(Accounts)]
+pub struct Season<'info> {
+    /// Whoever runs this - anyone. Pays the list's extra 32 bytes of rent.
+    #[account(mut)]
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, KeeperRegistry>,
+    #[account(mut, seeds = [KEEPER_LIST_SEED], bump = keeper_list.bump)]
+    pub keeper_list: Account<'info, KeeperList>,
+    #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
     pub operator: Account<'info, KeeperOperator>,
     pub system_program: Program<'info, System>,
 }
@@ -680,6 +803,10 @@ pub enum KeeperError {
     AlreadySlashed,
     #[msg("The cold (withdraw) key must be set and must differ from the signing key.")]
     WithdrawAuthorityMustDiffer,
+    #[msg("This keeper is already on the duty list.")]
+    AlreadySeasoned,
+    #[msg("Not seasoned yet: 14 days since registering, with uptime at the threshold over the last 7.")]
+    NotYetSeasoned,
 }
 
 #[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
@@ -773,6 +900,42 @@ mod tests {
     }
 
     #[test]
+    fn seasoning_is_14_days_and_needs_uptime() {
+        assert_eq!(SEASONING_SECS, 14 * 24 * 60 * 60);
+        let t0 = 1_000_000;
+        // A second short of 14 days: no, whatever the uptime.
+        assert!(!seasoning_served(t0, t0 + SEASONING_SECS - 1, 10_000));
+        // 14 days with uptime at the threshold: yes.
+        assert!(seasoning_served(t0, t0 + SEASONING_SECS, KEEPER_UPTIME_THRESHOLD_BPS));
+        // 14 days - or a year - parked without running: no (29C).
+        assert!(!seasoning_served(t0, t0 + SEASONING_SECS, KEEPER_UPTIME_THRESHOLD_BPS - 1));
+        assert!(!seasoning_served(t0, t0 + 365 * 86_400, 0));
+    }
+
+    #[test]
+    fn only_a_listed_active_keeper_is_seasoned() {
+        let mut op = KeeperOperator {
+            authority: Pubkey::default(),
+            withdraw_authority: Pubkey::default(),
+            stake_lamports: KEEPER_STAKE_FLOOR_LAMPORTS,
+            status: KeeperStatus::Active,
+            registered_at: 0,
+            unstake_unlocks_at: 0,
+            list_index: u32::MAX,
+            registered_period: 0,
+            presence_bits: 0,
+            last_heartbeat_period: 0,
+            underfunded_since: 0,
+            bump: 0,
+        };
+        assert!(op.is_active() && !op.is_seasoned(), "active but still seasoning");
+        op.list_index = 4;
+        assert!(op.is_seasoned());
+        op.status = KeeperStatus::Unstaking;
+        assert!(!op.is_seasoned());
+    }
+
+    #[test]
     fn list_layout() {
         let mut data = vec![0u8; keeper_list_len_for(3)];
         let k = Pubkey::new_unique();
@@ -790,6 +953,7 @@ mod sim_timing_values {
         assert_eq!(HEARTBEAT_PERIOD_SECS, 3 * 3600 / 10);
         assert_eq!(UNSTAKE_COOLDOWN_SECS, 7 * 86_400 / 10);
         assert_eq!(STAKE_GRACE_SECS, 14 * 86_400 / 10);
+        assert_eq!(SEASONING_SECS, 14 * 86_400 / 10);
         assert_eq!(UPTIME_PERIODS, 56); // periods, not time
     }
 }

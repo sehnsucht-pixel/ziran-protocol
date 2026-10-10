@@ -2,16 +2,16 @@ use anchor_lang::prelude::*;
 
 use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR, PAUSE_MAX_SECS};
 use crate::errors::MiningError;
-use crate::keepers::require_active_keeper;
+use crate::keepers::require_seasoned_keeper;
 use crate::state::{PauseSignal, ProtocolConfig};
 
 /// Keeper emergency pause (ARCHITECTURE.md §1.9 decision J, dev 2026-09-22).
 ///
-/// - `signal_pause`: an active keeper votes to pause. When 2/3 of active keepers have
-///   signalled, the protocol pauses: no new windows, blessings, fact reports or
+/// - `signal_pause`: a seasoned keeper (one on the duty list - 28B, 28E) votes to
+///   pause. When 2/3 of the seasoned keepers have signalled, the protocol pauses: no new windows, blessings, fact reports or
 ///   accelerations. Windows already running can still close, resolve, finalize and
 ///   pay out, so nobody's earned rewards are frozen.
-/// - `signal_resume`: while paused, the same 2/3 of active keepers lift it.
+/// - `signal_resume`: while paused, the same 2/3 of seasoned keepers lift it.
 /// - Both are relayed to tao-amm when they take effect (step 4c-ii-b): paused, the
 ///   AMM refuses swaps and new liquidity, and tao-treasury refuses USDC conversions
 ///   and pairing; LP withdrawals and fee collection always keep working.
@@ -74,7 +74,9 @@ pub fn pause_expired(config: &ProtocolConfig, now: i64) -> bool {
 }
 
 fn signal(ctx: Context<SignalPause>, want_paused_now: bool) -> Result<()> {
-    require_active_keeper(&ctx.accounts.keeper_operator)?;
+    // 28E: only keepers on the duty list signal, and the 2/3 is of them - seats that
+    // registered yesterday can neither pause the protocol nor dilute the count.
+    require_seasoned_keeper(&ctx.accounts.keeper_operator)?;
     let config = &mut ctx.accounts.config;
     // Once winding down, the AMM stays paused for good (step 4d-ii-a): no more pause
     // rounds, and above all no resume.
@@ -94,11 +96,11 @@ fn signal(ctx: Context<SignalPause>, want_paused_now: bool) -> Result<()> {
     signal.signalled_epoch_plus_one = this_round;
 
     config.pause_signals = config.pause_signals.checked_add(1).ok_or(MiningError::Overflow)?;
-    let active = u64::from(ctx.accounts.keeper_registry.active_count);
+    let active = u64::from(ctx.accounts.keeper_registry.seasoned_count);
     let threshold_met = u64::from(config.pause_signals) * KEEPER_CONSENSUS_DENOMINATOR
         >= active * KEEPER_CONSENSUS_NUMERATOR;
     msg!(
-        "{} signal {}/{} active keepers",
+        "{} signal {}/{} seasoned keepers",
         if want_paused_now { "Pause" } else { "Resume" },
         config.pause_signals,
         active

@@ -35,6 +35,8 @@ export interface Timing {
    *  indexer's report false (decision 15D: a minute; seconds on the test build, where an
    *  accusation is only open for a couple of minutes). */
   recheckSecs: number;
+  /** tao-keeper SEASONING_SECS (28B): how long after registering a keeper joins the duty list. */
+  seasoningSecs: number;
 }
 
 /** The 10x sim build's window length (5f-i): 3 hours / 10. */
@@ -55,7 +57,7 @@ function withQuiet(t: Timing): Timing {
 
 function timingFrom(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24 };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
@@ -63,11 +65,13 @@ function timingFrom(windowDurationSecs: number): Timing {
     return {
       heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 2 * 60,
       stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
+      seasoningSecs: 14 * 24 * 60 * 60 / 10,
     };
   }
   return {
     heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, quietMs: 60_000, indexerPassSecs: 20 * 60,
     stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
+    seasoningSecs: 14 * 24 * 60 * 60,
   };
 }
 
@@ -81,6 +85,22 @@ export const periodOf = (now: number, t: Timing) => Math.floor(now / t.heartbeat
  */
 export function heartbeatDone(op: { lastHeartbeatPeriod: { toString(): string }; presenceBits: { toString(): string } }, period: number): boolean {
   return Number(op.lastHeartbeatPeriod.toString()) === period && (BigInt(op.presenceBits.toString()) & BigInt(1)) === BigInt(1);
+}
+
+/** tao-keeper's KEEPER_UPTIME_THRESHOLD_BPS, in percent: the uptime `season` asks for (29C). */
+export const SEASONING_UPTIME_PERCENT = 90;
+
+/** tao-keeper's `uptime_bps`, in percent: heartbeats in the last 56 periods, over the
+ *  number of those periods since registration. */
+export function uptimePercent(bits: bigint, lastPeriod: number, registeredPeriod: number, nowPeriod: number): number {
+  const window = Math.max(1, Math.min(56, nowPeriod - registeredPeriod + 1));
+  const age = nowPeriod - lastPeriod;
+  const all = (BigInt(1) << BigInt(64)) - BigInt(1);
+  const current = age >= 0 && age < 64 ? (bits << BigInt(age)) & all : BigInt(0);
+  const mask = window >= 64 ? all : (BigInt(1) << BigInt(window)) - BigInt(1);
+  let present = 0;
+  for (let v = current & mask; v > BigInt(0); v >>= BigInt(1)) present += Number(v & BigInt(1));
+  return Math.floor((present * 10_000) / window) / 100;
 }
 
 /** tao-indexer's `combine_presence` (decision 13M): the periods an indexer is present in

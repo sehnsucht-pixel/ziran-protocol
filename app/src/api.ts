@@ -11,6 +11,11 @@ export interface Operator {
   heartbeatAgo: number;
   balance: string;
   onDuty: boolean;
+  /** A keeper (28B): on the duty list - a founding keeper, or one that has served its 14
+   *  days of seasoning. If not, the seconds until those 14 days are up (0: they are, and
+   *  it joins once its uptime is at 90%). */
+  seasoned?: boolean;
+  seasonsIn?: number;
   watcher: { ok: boolean; problems: string[]; checkedAt: number; windowsCheckedUpTo: number } | null;
   /** The wallet named as its withdrawal address: the only one that can leave and withdraw. */
   owner: string;

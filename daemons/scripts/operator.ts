@@ -27,6 +27,8 @@ const arg = (name: string) => {
 const say = (text = "") => console.log(text);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const clock = () => new Date().toLocaleTimeString();
+/** A moment of chain time, as a date and time in UTC. */
+const when = (secs: number) => `${new Date(secs * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 const mustRecord = (name: string | undefined): OperatorRecord => {
   if (!name) throw new Error("say which operator, by its name");
@@ -93,6 +95,12 @@ async function watch() {
       if (!beat && s.heartbeat) { beat = true; say(`  ${clock()}  first heartbeat is on the chain`); }
       if (record.role === "keeper") {
         if (!duty && s.onDuty && s.landed >= landedAtStart + 2) { duty = true; say(`  ${clock()}  on duty for window ${s.window}`); }
+        // 28B: a keeper that joined after Genesis started seasons first. Nothing more to
+        // watch for today: it is working, and joins the duty list when its time is served.
+        else if (!duty && beat && !s.seasoned && s.seasonsAt !== null && s.seasonsAt - s.now > 3 * p.heartbeatSecs) {
+          duty = true;
+          say(`  ${clock()}  seasoning: it joins the duty list ${when(s.seasonsAt)} (14 days after registering), if it has been running 90% of the time. Until then it heartbeats and does chores, and isn't drawn for duty or paid.`);
+        }
       } else if (!duty) {
         const h = record.port ? await indexerHealth(record.port) : null;
         if (h && !answers) { answers = true; say(`  ${clock()}  its daemon answers, following ${h.wallets} blessed wallets`); }
@@ -136,6 +144,7 @@ async function status() {
     say(`  on the chain     ${s.status}, stake ${sol(s.stake)} (required today: ${sol(s.required)})`);
     say(`  heartbeat        ${s.heartbeat ? `last one ${span(s.heartbeatAgoSecs!)} ago` : "none yet"}`);
     if (r.role === "keeper") {
+      if (!s.seasoned && s.seasonsAt !== null) say(`  seasoning        ${s.seasonsAt > s.now ? `joins the duty list ${when(s.seasonsAt)} (14 days after registering), if its uptime is at 90% then` : "14 days served; joins the duty list once its uptime over the last 7 days is at 90%"} - not drawn for duty or paid until then`);
       say(`  duty             ${s.onDuty ? `on duty for window ${s.window}` : `not on duty for window ${s.window}`}; ${s.landed}${s.landed >= 1000 ? "+" : ""} transactions landed`);
       // 17A: what the daily fee refund is worked out from.
       say(`  fee refund       ${s.counted ? `${s.counted.today} transactions of protocol work counted so far today, ${s.counted.before} the day before (plus one for each period's heartbeat)` : "no work record on the chain yet - its daemon opens one when it starts; until then nothing is counted"}`);

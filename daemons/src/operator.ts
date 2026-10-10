@@ -24,7 +24,7 @@ import { sendAndConfirmTransaction } from "./send";
 import * as fs from "fs";
 import * as path from "path";
 import { costsDir, lastDay } from "./meter";
-import { connect, dataDir, errorCode, homeDir, keysDir, pdas, rpcUrl } from "./chain";
+import { connect, dataDir, errorCode, homeDir, keeperSeasoned, keysDir, pdas, rpcUrl } from "./chain";
 import { isPracticeChain } from "./relay";
 import { presentIn, timingFor } from "./timing";
 
@@ -213,7 +213,9 @@ export interface Plan {
   /** What the chain requires staked right now. */
   stake: number;
   /** The deposits Solana holds for the operator's record (and a keeper's line in the keeper
-   *  list): returned with the stake when it is withdrawn, except the list's line. */
+   *  list - paid when it registers, or, joining after Genesis has started, when it is
+   *  seasoned and goes onto the list, 28B): returned with the stake when it is withdrawn,
+   *  except the list's line. */
   deposits: number;
   /** Money for transaction fees (runningMoney). */
   running: number;
@@ -355,6 +357,10 @@ export interface Standing {
   /** A keeper: whether it is on duty in the newest window, and which window that is. */
   onDuty: boolean;
   window: number | null;
+  /** A keeper (28B): whether it is on the duty list - a founding keeper, or one that has
+   *  served its seasoning - and, if it isn't yet, when its 14 days are up (chain time). */
+  seasoned: boolean;
+  seasonsAt: number | null;
   /** Transactions its signing key has landed (up to 1,000 counted). */
   landed: number;
   /** When its stake can be withdrawn (unstaking only), and the chain's time now. */
@@ -410,6 +416,8 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
     balance: await c.conn.getBalance(signing, "confirmed"),
     heartbeat: beats, heartbeatAgoSecs: beats ? Math.max(0, now - n(op.lastHeartbeatPeriod) * period) : null,
     onDuty, window,
+    seasoned: role === "keeper" && keeperSeasoned(op),
+    seasonsAt: role === "keeper" && op && !keeperSeasoned(op) ? n(op.registeredAt) + timingFor(n(cfg.windowDurationSecs)).seasoningSecs : null,
     landed: (await c.conn.getSignaturesForAddress(signing, { limit: 1000 }, "confirmed")).length,
     unlocksAt: op && n(op.unstakeUnlocksAt) > 0 ? n(op.unstakeUnlocksAt) : null, now,
     endpoint: op && role === "indexer" ? String(op.endpoint ?? "") : null,

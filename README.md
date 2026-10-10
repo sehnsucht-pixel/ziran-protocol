@@ -1,6 +1,6 @@
 # Tao Protocol
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-10.*
 
 A Solana protocol that reveals the Tao Te Ching one character at a time through passive crypto mining. No team allocation, no VC funding, 100M ZIRAN total supply.
 
@@ -26,6 +26,8 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 - **Rust unit tests** (`cargo test -p tao-mining --lib`, 35): skipped-slot handling, the chapter/meditation rule across all 5,288 characters, blessing slots summing to 215,859, maturation/acceleration at production values, reward totals summing to exactly 100M ZIRAN, the pool split, attempts^0.7 accuracy, and every payout path.
 
 **Step 3 complete** (ARCHITECTURE.md §1.9): **3a done** — `tao-keeper` / `tao-indexer` registries: operators stake at least 0.5 SOL (keepers) / 1.0 SOL (indexers) into program-owned accounts, unstaking takes them off duty immediately and returns the stake after 7 days, and every keeper action in `tao-mining` checks the signer's active registration; Genesis needs ≥1 keeper and ≥1 indexer *(3 keepers since operators piece 1, below; and since piece 4a the keepers start Genesis themselves)*. **3b done** — each window's 7 on-duty keepers are drawn from a future slot hash out of a list of up to 1,000 active keepers; the outgoing keepers stay on duty until the draw and then hand over; each fact is decided by 2/3 of the group on duty at its first vote; a 30-minute fallback lets any active keeper open/close an overdue window; keepers and indexers send one heartbeat per 3-hour period and their 7-day uptime (90% / 95%) is tracked for step 4's fee rewards. **3c done** — a keeper proven (from its own two on-chain votes) to have vouched for the same transaction twice loses its whole stake to protocol-owned liquidity and is barred for good; 2/3 of active keepers can pause new mining/blessing and resume it, while running windows still settle and pay out. Plus the backdating fix (decision O, §1.3): a fact's first report must arrive before its outcome slot. Step 3 signed off.
+
+**Seasoning (2026-10-10, decisions 28B, 28E, 29A-29C, 29E):** a seat is cheap on purpose (a keeper's stake never exceeds 2.5 SOL), so the stake isn't what protects the protocol; time is. The keepers registered when Genesis starts are the founding keepers and serve from the first day. A keeper that registers later is active but off the duty list for 14 days: it heartbeats and does the chores anyone may do, but it isn't drawn for duty, can't signal a pause or a wind-down, and isn't paid. After 14 days, with 90% uptime over the last 7, anyone (its own software, in practice) puts it on the list. The pause's 2/3 is of the seasoned keepers. Leaving and registering again starts the 14 days over. Still to build: punishing false facts (28C), stake following responsibility (28D), and what happens when too few seasoned keepers are present (29D).
 
 **Step 4** (ARCHITECTURE.md §1.11; complete, see 4e-ii). The pieces are 4a treasury · 4b AMM · 4c wiring · 4d governance · 4e Eternal Journey.
 

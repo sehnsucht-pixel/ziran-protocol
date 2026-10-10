@@ -41,6 +41,7 @@ import {
   errorCode,
   IndexerAddress,
   indexerAddresses,
+  keeperSeasoned,
   listedKeepers,
   logFilesEnabled,
   logsDir,
@@ -56,7 +57,7 @@ import { SignedReport, readIndexer } from "./reports";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
 import { stalls } from "./stall";
-import { Timing, heartbeatDone, nextLookMs, periodOf, timingFor } from "./timing";
+import { SEASONING_UPTIME_PERCENT, Timing, heartbeatDone, nextLookMs, periodOf, timingFor, uptimePercent } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
 /** tao-mining's MIN_ACTIVE_KEEPERS (13G): below this no window opens. */
@@ -232,6 +233,7 @@ export class KeeperDaemon {
         const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
         const period = periodOf(now, this.timing);
         if (op && "active" in op.status) {
+          await this.seasoning(op, now, period);
           // Counted work (17A): this keeper's record, opened once. Until it exists its
           // transactions go out uncounted - nothing waits for it.
           if (!this.counted) {
@@ -293,6 +295,44 @@ export class KeeperDaemon {
     }
   }
 
+  /** Whether this keeper is on the duty list (28B). Until it is, it heartbeats and does
+   *  the chores anyone may do, but isn't drawn, doesn't mark indexers and can't signal a
+   *  pause. True until its registration has been read, so nothing is held back by mistake. */
+  private seasoned = true;
+  private seasoningSaid = "";
+  /**
+   * Seasoning (28B, 29B, 29C): a keeper that registered after Genesis started joins the
+   * duty list 14 days later, if its uptime over the last 7 is at 90%. Anyone may put it
+   * there; it does it for itself, as soon as the program would accept it.
+   */
+  private async seasoning(op: any, now: number, period: number) {
+    this.seasoned = keeperSeasoned(op);
+    if (this.seasoned) {
+      if (this.seasoningSaid && this.seasoningSaid !== "done") this.log("SEASONED: on the duty list - this keeper can now be drawn for duty and is paid for the days it works");
+      this.seasoningSaid = "done";
+      return;
+    }
+    const at = Number(op.registeredAt) + this.timing.seasoningSecs;
+    const uptime = uptimePercent(BigInt(op.presenceBits.toString()), Number(op.lastHeartbeatPeriod), Number(op.registeredPeriod), period);
+    const said = now < at ? `seasoning: this keeper joins the duty list ${new Date(at * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC (14 days after it registered), if its uptime is at ${SEASONING_UPTIME_PERCENT}% then; until then it heartbeats and does the chores anyone may do, and isn't drawn for duty or paid`
+      : uptime < SEASONING_UPTIME_PERCENT ? `seasoning: the 14 days are served, but uptime over the last 7 days is below ${SEASONING_UPTIME_PERCENT}% - it joins the duty list once it is back at ${SEASONING_UPTIME_PERCENT}%` : "";
+    if (said) {
+      if (said !== this.seasoningSaid) this.log(said);
+      this.seasoningSaid = said;
+      return;
+    }
+    this.seasoningSaid = "due";
+    const k = this.hot.publicKey;
+    if (await this.act("season", now, () =>
+      this.p.keeper.methods.season().accounts({
+        payer: k, registry: this.a.keeperRegistry, keeperList: this.a.keeperList, operator: this.a.keeperOperator(k), systemProgram: SystemProgram.programId,
+      }).rpc())) {
+      this.seasoned = true;
+      this.seasoningSaid = "done";
+      this.log("SEASONED: on the duty list - this keeper can now be drawn for duty and is paid for the days it works");
+    }
+  }
+
   /** The newest window and its keepers on duty, as the main loop last read them
    *  (undefined until it has; null = no window exists yet). */
   private newestWindow: number | null | undefined = undefined;
@@ -304,9 +344,9 @@ export class KeeperDaemon {
   }
 
   /** Whether this keeper may mark indexers now: on duty in the newest window - or, before
-   *  any window's keepers are drawn, simply an active keeper (tao-mining `mark_indexers`). */
+   *  any window's keepers are drawn, any seasoned keeper (tao-mining `mark_indexers`). */
   private mayMark(): boolean {
-    return this.newestWindow === null || this.newestDuty.length === 0 || this.newestDuty.some((k) => k.equals(this.hot.publicKey));
+    return this.seasoned && (this.newestWindow === null || this.newestDuty.length === 0 || this.newestDuty.some((k) => k.equals(this.hot.publicKey)));
   }
 
   private async voteLoop() {
@@ -394,6 +434,7 @@ export class KeeperDaemon {
     const started = await this.act("start Genesis", now, () =>
       this.p.mining.methods.startGenesis().accounts({
         ...this.keeperAccounts(), keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry, config: a.config,
+        genesisMarker: a.genesisMarker, taoKeeperProgram: this.p.keeper.programId,
       }).rpc());
     if (started) {
       const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
@@ -745,6 +786,9 @@ export class KeeperDaemon {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     if (cfg.paused) return;
     if (this.store.get("pauseSignalledEpoch") === String(cfg.pauseEpoch)) return;
+    // 28E: only keepers on the duty list signal. One still seasoning has raised its
+    // alert above; the program would refuse its signal.
+    if (!this.seasoned) return;
     const k = this.hot.publicKey;
     const ok = await this.act(`signal-pause:${cfg.pauseEpoch}`, now, () =>
       this.p.mining.methods.signalPause().accounts({

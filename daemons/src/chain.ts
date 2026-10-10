@@ -159,6 +159,8 @@ export function pdas(p: Programs) {
     fact: (i: number | bigint, sigHash: Buffer) => m(s("fact"), u64Le(i), sigHash),
     keeperRegistry: at(p.keeper, s("registry")),
     keeperList: at(p.keeper, s("keeper_list")),
+    /** tao-mining's PDA that tells tao-keeper Genesis has started (29A). */
+    genesisMarker: m(s("genesis_marker")),
     keeperOperator: (hot: PublicKey) => at(p.keeper, s("operator"), hot.toBuffer()),
     indexerRegistry: at(p.indexer, s("registry")),
     indexerOperator: (hot: PublicKey) => at(p.indexer, s("operator"), hot.toBuffer()),
@@ -197,7 +199,13 @@ export async function chainClock(conn: Connection): Promise<{ slot: number; now:
   };
 }
 
-/** The keeper list's entries (raw layout: 16-byte header, then 32-byte keys). */
+/** Whether a keeper's registration is on the duty list (28B): a founding keeper, or one
+ *  that has served its seasoning. The program's `is_seasoned` (its stake aside). */
+export function keeperSeasoned(op: any): boolean {
+  return !!op && "active" in op.status && Number(op.listIndex) !== 0xffffffff;
+}
+
+/** The duty list's entries - the seasoned keepers (raw layout: 16-byte header, then 32-byte keys). */
 export async function listedKeepers(conn: Connection, p: Programs, list: PublicKey): Promise<PublicKey[]> {
   const info = await conn.getAccountInfo(list, "confirmed");
   if (!info) return [];

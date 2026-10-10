@@ -865,7 +865,7 @@ pub mod tao_treasury {
     }
 
     /// Step 2 (permissionless crank, during the roll call): puts one operator on the
-    /// day's roll - if it's active, met its 7-day uptime threshold as of the day's
+    /// day's roll - if it's active, (a keeper) seasoned, met its 7-day uptime threshold as of the day's
     /// end, and was present for at least one of the day's 8 periods. Its weight is
     /// the number of those periods (the dev's (c)).
     pub fn roll_call(ctx: Context<RollCall>, role: u8, day: i64) -> Result<()> {
@@ -880,6 +880,8 @@ pub mod tao_treasury {
         let t = &ctx.accounts.treasury;
         let threshold = if role == KEEPER_ROLE { t.keeper_uptime_bps } else { t.indexer_uptime_bps };
         require!(op.active && uptime >= threshold, TreasuryError::NotEligible);
+        // Pay follows duty (28B): a keeper still seasoning isn't drawn, so isn't paid.
+        require!(op.seasoned, TreasuryError::NotSeasoned);
         // Decision PPP: past its 14-day stake grace (as of the day's end), no pay.
         require!(!op.grace_expired_at_day_end, TreasuryError::StakeGraceExpired);
         let weight = payouts::periods_present_in_day(op.bits, op.last_period, day);
@@ -1063,6 +1065,8 @@ fn day_end(day: i64) -> i64 {
 
 struct OperatorState {
     active: bool,
+    /// A keeper on the duty list (28B); always true for an indexer.
+    seasoned: bool,
     /// The operator's cold key (decision JJJJJ): where its pay goes.
     withdraw_authority: Pubkey,
     grace_expired_at_day_end: bool,
@@ -1084,6 +1088,7 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
         let o = tao_keeper::KeeperOperator::try_deserialize(&mut &data[..]).ok()?;
         Some(OperatorState {
             active: o.is_active(),
+            seasoned: o.is_seasoned(),
             withdraw_authority: o.withdraw_authority,
             grace_expired_at_day_end: o.grace_expired(day_end),
             bits: o.presence_bits,
@@ -1097,6 +1102,7 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
         let (bits, last_period) = o.pay_presence();
         Some(OperatorState {
             active: o.is_active(),
+            seasoned: true,
             withdraw_authority: o.withdraw_authority,
             grace_expired_at_day_end: o.grace_expired(day_end),
             bits,
@@ -1963,6 +1969,8 @@ pub enum TreasuryError {
     NotProtocolPool,
     #[msg("The deposit float can't cover this and keep its reserve")]
     FloatShort,
+    #[msg("This keeper is still seasoning: it is paid once it is on the duty list")]
+    NotSeasoned,
 }
 
 #[cfg(test)]

@@ -2,10 +2,10 @@
 // running right now.
 
 import { useData } from "../data";
-import { ago, pct, sol, units, words } from "../format";
+import { ago, duration, pct, sol, units, words } from "../format";
 import { Icon, Loading, Note, Row } from "../ui";
 import type { Operator } from "../api";
-import { Become, Mine, stakeWait } from "./Operate";
+import { Become, Mine, seasoningWait, stakeWait } from "./Operate";
 import { waitingForOperators } from "../derive";
 
 export default function Keepers() {
@@ -30,6 +30,7 @@ export default function Keepers() {
         <Row k="Range">{floor}–{cap} SOL</Row>
         <Row k="How the stake is set">{rate !== undefined ? `${(rate / 100).toFixed(2)}% of protocol assets, within the range` : "—"}</Row>
         <Row k="Uptime for rewards">{uptime !== undefined ? `${pct(uptime / 10_000, 0)} of the last 56 periods` : "—"}</Row>
+        {name === "Keeper" && <Row k="Seasoning">{seasoningWait(s.build.windowSecs)} of work before duty and pay · none for the founding keepers</Row>}
         <Row k="Leaving">{wait} wait, then stake returned</Row>
       </div></div>
       <div><div className="sec" style={{ fontSize: 12, marginBottom: 4 }}>Reward pool</div><div className="rows">
@@ -55,6 +56,7 @@ export default function Keepers() {
             <tr key={o.address}>
               <td title={o.address}>{o.name}{wallet && o.owner === wallet.address && <> <span className="tag c">{isOwn ? "yours" : "this wallet's"}</span></>}{o.onDuty && <> <span className="tag c">on duty</span></>}</td>
               <td>{o.status === "active" ? <span className="tag g"><Icon name="check" size={12} />Active</span> : o.status === "slashed" ? <span className="tag r"><Icon name="alert" size={12} />Slashed</span> : <span className="tag w">{words(o.status)}</span>}
+                {o.kind === "keeper" && o.status === "active" && o.seasoned === false && <> <span className="tag w" title="A keeper that registers after Genesis started works for 14 days before it can be drawn for duty, count toward a pause, or be paid.">{o.seasonsIn ? `Seasoning · ${duration(o.seasonsIn)} left` : "Seasoning · waiting on uptime"}</span></>}
                 {o.kind === "indexer" && !!o.strikes && o.status !== "slashed" && <> <span className="tag r" title="Reports it signed that 2/3 of the keepers on duty found false. A third within 56 periods takes its whole stake.">{o.strikes} of 3 strikes</span></>}</td>
               <td className="num r">{sol(o.stake)} SOL</td>
               <td className="num r" title={o.kind === "indexer" && o.heartbeatUptime !== undefined ? `For pay: periods with its heartbeat sent AND reached by more than half of the keepers on duty. By heartbeats alone: ${o.heartbeatUptime.toFixed(1)}%` : undefined}>{o.uptime.toFixed(1)}%</td>

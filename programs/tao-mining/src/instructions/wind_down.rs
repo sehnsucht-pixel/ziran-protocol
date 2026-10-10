@@ -23,7 +23,7 @@ use anchor_spl::token::{Mint, Token};
 use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
 use crate::errors::MiningError;
 use crate::instructions::emergency_pause::{pause_expired, AMM_PAUSER_SEED};
-use crate::keepers::require_active_keeper;
+use crate::keepers::require_seasoned_keeper;
 use crate::state::{ProtocolConfig, WindDownSignal};
 use crate::token::{revoke_mint_authority, MINT_AUTHORITY_SEED, TREASURY_NOTIFIER_SEED};
 
@@ -160,7 +160,8 @@ pub struct SignalWindDown<'info> {
 }
 
 pub fn signal_wind_down_handler(ctx: Context<SignalWindDown>) -> Result<()> {
-    require_active_keeper(&ctx.accounts.keeper_operator)?;
+    // 28E: as for the pause - seasoned keepers only, 2/3 of them.
+    require_seasoned_keeper(&ctx.accounts.keeper_operator)?;
     let a = ctx.accounts;
     require!(a.config.wound_down_at == 0, MiningError::WoundDown);
     require!(a.config.paused, MiningError::NotPaused);
@@ -174,8 +175,8 @@ pub fn signal_wind_down_handler(ctx: Context<SignalWindDown>) -> Result<()> {
 
     let config = &mut a.config;
     config.wind_down_signals = config.wind_down_signals.checked_add(1).ok_or(MiningError::Overflow)?;
-    let active = u64::from(a.keeper_registry.active_count);
-    msg!("Wind-down signal {}/{} active keepers", config.wind_down_signals, active);
+    let active = u64::from(a.keeper_registry.seasoned_count);
+    msg!("Wind-down signal {}/{} seasoned keepers", config.wind_down_signals, active);
     if active > 0
         && u64::from(config.wind_down_signals) * KEEPER_CONSENSUS_DENOMINATOR >= active * KEEPER_CONSENSUS_NUMERATOR
     {

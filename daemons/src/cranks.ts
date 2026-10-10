@@ -33,7 +33,7 @@ import * as anchor from "@coral-xyz/anchor";
 import {
   Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, SYSVAR_INSTRUCTIONS_PUBKEY, SYSVAR_RENT_PUBKEY, Transaction, TransactionInstruction,
 } from "@solana/web3.js";
-import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode } from "./chain";
+import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode, keeperSeasoned } from "./chain";
 import { Timing } from "./timing";
 import { sendTx } from "./send";
 
@@ -47,7 +47,7 @@ const PAYOUT_DAY_PERIODS = 8;
 /** "Nothing to do right now" answers from the programs. */
 export const CRANK_BENIGN = [
   "NoNewSettlement", "NothingToCollect", "NothingToConvert", "NothingToPair", "SolPoolNotReady", "AlreadyRefreshed",
-  "NotRollCall", "RollCallOver", "RollCallNotOver", "NotEligible", "NotPresent", "PayoutsPending", "PoolNotOpen",
+  "NotRollCall", "RollCallOver", "RollCallNotOver", "NotEligible", "NotSeasoned", "NotPresent", "PayoutsPending", "PoolNotOpen",
   "already in use", "AccountNotInitialized", "ConversionActive", "Paused", "PriceDeviates",
   "NotVoting", "VotingStillOpen", "NotPassed", "TimelockNotOver", "NothingToRoute", "NoChapterToBurn", "NotEternalJourney",
 ];
@@ -458,6 +458,8 @@ export class Cranks {
         for (const op of operators) {
           const auth: PublicKey = (op.account as any).authority;
           if (!("active" in (op.account as any).status)) continue;
+          // A keeper still seasoning isn't paid (28B): the roll call would refuse it.
+          if (role === KEEPER_ROLE && !keeperSeasoned(op.account)) continue;
           const entry = entryPda(pd, auth);
           if (await c.conn.getAccountInfo(entry)) continue;
           note(await this.chore(c, `rollcall:${role}:${d}:${auth.toBase58().slice(0, 8)}`, 6 + role, () =>

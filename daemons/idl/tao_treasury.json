@@ -4072,7 +4072,7 @@
       "name": "roll_call",
       "docs": [
         "Step 2 (permissionless crank, during the roll call): puts one operator on the",
-        "day's roll - if it's active, met its 7-day uptime threshold as of the day's",
+        "day's roll - if it's active, (a keeper) seasoned, met its 7-day uptime threshold as of the day's",
         "end, and was present for at least one of the day's 8 periods. Its weight is",
         "the number of those periods (the dev's (c))."
       ],
@@ -5152,6 +5152,11 @@
       "code": 6038,
       "name": "FloatShort",
       "msg": "The deposit float can't cover this and keep its reserve"
+    },
+    {
+      "code": 6039,
+      "name": "NotSeasoned",
+      "msg": "This keeper is still seasoning: it is paid once it is on the duty list"
     }
   ],
   "types": [

@@ -214,4 +214,7 @@ pub enum MiningError {
 
     #[msg("This keeper is still active: its work record is closed once it has left.")]
     StillAKeeper,
+
+    #[msg("This keeper is still seasoning: 14 days after registering it joins the duty list, and only then can it signal.")]
+    KeeperNotSeasoned,
 }
