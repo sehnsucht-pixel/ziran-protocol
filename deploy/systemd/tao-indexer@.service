@@ -1,7 +1,7 @@
 # The indexer daemon (serves candidate facts to the keepers on port 8765).
 # Enable it with:  sudo systemctl enable --now tao-indexer@indexer-1
 [Unit]
-Description=TAO indexer %i
+Description=Tao Protocol indexer %i
 PartOf=tao.target
 Wants=network-online.target
 After=network-online.target tao-localnet.service

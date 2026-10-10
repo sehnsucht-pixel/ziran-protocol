@@ -107,7 +107,7 @@ function Overview() {
               <Row k={open ? "Taking part so far" : "Took part"}>{w.participants.toLocaleString()} wallet{w.participants === 1 ? "" : "s"}</Row>
               <Row k={open ? "Attempts counted so far" : "Attempts counted"}>{w.factsConfirmed.toLocaleString()}</Row>
               {!open && <Row k="Hash winners">{w.hashWinners.toLocaleString()}</Row>}
-              <Row k="Reward this character">{w.ceremonial ? "none (ceremonial)" : reward !== null ? `${amount(reward)} TAO` : "—"}</Row>
+              <Row k="Reward this character">{w.ceremonial ? "none (ceremonial)" : reward !== null ? `${amount(reward)} ZIRAN` : "—"}</Row>
             </div>}
           </div>
         </div>
@@ -135,7 +135,7 @@ function Overview() {
           <div className="ch"><h3>{watched ? "Its odds this window" : "Your odds this window"}</h3></div>
           <div className="rows">
             <Row k="Chance of at least one hash win">{n > 0 ? pct(winChance(n, odds), 0) : "—"}</Row>
-            <Row k="Hash pool, split among winners">{reward !== null && split ? `${amount((reward * split.hash) / 10_000)} TAO` : "—"}</Row>
+            <Row k="Hash pool, split among winners">{reward !== null && split ? `${amount((reward * split.hash) / 10_000)} ZIRAN` : "—"}</Row>
             <Row k="If no match: participation weight">{n > 0 ? <>{n}<sup>0.7</sup> = {Math.pow(n, 0.7).toFixed(1)}</> : "—"}</Row>
             <Row k="Lottery ticket">{w && cur?.counted ? `1 of ${Math.max(1, w.participants).toLocaleString()}` : "—"}</Row>
             <Row k="Maturation applied to the reward">{wallet?.blessing ? pct(wallet.blessing.maturation) : "—"}</Row>
@@ -145,16 +145,16 @@ function Overview() {
       </div>
       <div className="g4">
         <Stat icon="users" label="Blessed wallets" value={s!.protocol.blessedWallets.toLocaleString()} sub={w ? `${w.participants.toLocaleString()} ${open ? "taking part now" : "took part in the last window"}` : "none taking part yet"} />
-        <Stat icon="mine" label="TAO per participant" value={taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)} sub={last ? `window ${last.idx}, on average, before maturation` : "no window has settled yet"} />
-        <Stat icon="swap" label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? "this wallet, all time (gift and boosts)" : "watch a blessed wallet"} />
+        <Stat icon="mine" label="ZIRAN per participant" value={taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)} sub={last ? `window ${last.idx}, on average, before maturation` : "no window has settled yet"} />
+        <Stat icon="swap" label="ZIRAN per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? "this wallet, all time (gift and boosts)" : "watch a blessed wallet"} />
         <Stat icon="clock" label="Avg chapter time" value={app?.chapters.avgSecs ? span(app.chapters.avgSecs) : "—"} sub={app?.chapters.finished ? `over ${app.chapters.finished} finished chapter${app.chapters.finished === 1 ? "" : "s"}` : "no chapter has finished yet"} />
       </div>
     </>
   );
 }
 
-/** What a blessing takes in SOL besides the gift: Solana's deposits. The wallet's TAO account
- *  is opened with the blessing unless it already has one (it does if it bought TAO first). */
+/** What a blessing takes in SOL besides the gift: Solana's deposits. The wallet's ZIRAN account
+ *  is opened with the blessing unless it already has one (it does if it bought ZIRAN first). */
 const blessingDeposits = (hasTaoAccount: boolean | undefined) => BLESSING_RECORD_DEPOSIT + (hasTaoAccount ? 0 : TOKEN_ACCOUNT_DEPOSIT);
 
 /** Receiving a blessing with the practice wallet: the gate in front of the button. */
@@ -182,7 +182,7 @@ function BlessButton({ onAsk }: { onAsk: () => void }) {
 function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
   const { s, app, own, ownWallet } = useData();
   const w = s!.current;
-  // What it cost is fixed when the sheet opens: afterwards the wallet has its TAO account.
+  // What it cost is fixed when the sheet opens: afterwards the wallet has its ZIRAN account.
   const [deposits] = useState(() => blessingDeposits(ownWallet?.hasTaoAccount));
   const [slot] = useState(() => (w ? `slot ${w.blessingsUsed + 1} of ${w.blessingSlots} in window ${w.index}` : "—"));
   if (!own || !w) return null;
@@ -190,7 +190,7 @@ function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
         <Confirm title="Receive your blessing" close={close}
           leaves={[
             ["Blessing gift (becomes the protocol's liquidity)", `${amount(gift)} SOL`],
-            [deposits === BLESSING_RECORD_DEPOSIT ? "Solana's deposit for your blessing record" : "Solana's deposits for your blessing record and TAO account", `${amount(deposits / 1e9)} SOL`],
+            [deposits === BLESSING_RECORD_DEPOSIT ? "Solana's deposit for your blessing record" : "Solana's deposits for your blessing record and ZIRAN account", `${amount(deposits / 1e9)} SOL`],
             ["Network fee", `${(SIGNATURE_FEE / 1e9).toFixed(6)} SOL`],
           ]}
           arrives={[
@@ -275,8 +275,8 @@ function BlessingBody({ onAsk, onBoost }: { onAsk: () => void; onBoost: (b: Boos
         <div className="g2" style={{ gap: 14 }}>
           <Stat card={false} big={false} label="Blessed since" value={day(b.blessedAt)} />
           <Stat card={false} big={false} label="Time on the path" value={span(now - b.blessedAt)} />
-          <Stat card={false} big={false} label="TAO mined" value={amount(mined)} />
-          <Stat card={false} big={false} label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} />
+          <Stat card={false} big={false} label="ZIRAN mined" value={amount(mined)} />
+          <Stat card={false} big={false} label="ZIRAN per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} />
         </div>
         <div>
           <BarRow glow label="Wallet maturation" share={b.maturation} right={pct(b.maturation)} />
@@ -329,7 +329,7 @@ function Statistics() {
           <Row k="Blessed wallets">{s!.protocol.blessedWallets.toLocaleString()}</Row>
           <Row k="Attempts counted, all time">{c ? c.lifetime.attempts.toLocaleString() : "—"}</Row>
           <Row k="Hash wins (a wallet in a window)">{c ? c.lifetime.hashWins.toLocaleString() : "—"}</Row>
-          <Row k="TAO per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
+          <Row k="ZIRAN per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
           <Row k={`Attempts in the last 24 h${pace !== 1 ? ` (${span(app!.constants.daySecs)} here)` : ""}`}>{c ? c.periods.day.attempts.toLocaleString() : "—"}</Row>
           <Row k="Busiest window">{busiest ? `${busiest.facts.toLocaleString()} attempts · window ${busiest.idx}` : "—"}</Row>
         </div></section>
@@ -397,8 +397,8 @@ function Monitor() {
       <div className="g4">
         <Stat label="Attempts" value={wallet ? wallet.totals.attempts.toLocaleString() : "—"} sub="counted, in settled windows" />
         <Stat label="Windows with a hash win" value={wallet ? wallet.totals.hashWinWindows.toLocaleString() : "—"} sub={wallet ? `of ${wallet.totals.windows.toLocaleString()} taken part in` : "watch a wallet"} />
-        <Stat label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? `${amount(given)} SOL: gift and boosts` : "—"} />
-        <Stat label="TAO mined" value={wallet ? amount(mined) : "—"} sub="hash wins, participation and lottery" />
+        <Stat label="ZIRAN per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? `${amount(given)} SOL: gift and boosts` : "—"} />
+        <Stat label="ZIRAN mined" value={wallet ? amount(mined) : "—"} sub="hash wins, participation and lottery" />
       </div>
       <section className="card">
         <div className="ch"><h3>Transaction history</h3>{lf && <span className="small muted">Window {lf.window} · settled · revealed {lf.character}</span>}</div>

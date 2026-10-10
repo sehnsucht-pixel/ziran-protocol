@@ -1,7 +1,7 @@
 # The private practice chain (decision DDDDDDD): a local Solana validator with the six
-# TAO programs. Its ledger survives restarts; deploy/setup-chain.sh starts a fresh one.
+# Tao Protocol programs. Its ledger survives restarts; deploy/setup-chain.sh starts a fresh one.
 [Unit]
-Description=TAO practice chain (local validator)
+Description=Tao Protocol practice chain (local validator)
 PartOf=tao.target
 After=network.target
 StartLimitIntervalSec=600

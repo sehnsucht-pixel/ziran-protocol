@@ -211,7 +211,7 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
         // Eternal Journey windows).
         if genesis_window && config.genesis_windows_settled == TOTAL_CHARACTERS {
             revoke_mint_authority(&token_program, &mint, &authority, bump)?;
-            msg!("All 5,288 windows settled - TAO mint authority destroyed");
+            msg!("All 5,288 windows settled - ZIRAN mint authority destroyed");
         }
     }
     Ok(())

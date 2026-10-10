@@ -27,12 +27,12 @@
 // each window's reward minted exactly (reward math unit-tested in rewards.rs). (The chapter-end meditation rule is covered by Rust unit tests in
 // timing.rs - chapter 1 alone is 59 windows.) Step 3c: double-reporting is slashed
 // from on-chain evidence; 2/3 of keepers can pause and resume the protocol.
-// Step 4a: tao-treasury owns the treasury's TAO (tao-mining can mint into it, never
+// Step 4a: tao-treasury owns the treasury's ZIRAN (tao-mining can mint into it, never
 // move it), opens SOL and USDC reserves, and has no instruction that moves anything
 // out; tao-mining's per-source totals add up to the treasury's balance exactly.
 // Step 4c-i-a: blessing SOL lands in the treasury's pending SOL; each settled window
-// lets the treasury pair ALL of it with ALL waiting TAO into the TAO/SOL pool (60%)
-// and queue 40% for TAO/USDC - including a TAO-only window, zapped in whole.
+// lets the treasury pair ALL of it with ALL waiting ZIRAN into the ZIRAN/SOL pool (60%)
+// and queue 40% for ZIRAN/USDC - including a TAO-only window, zapped in whole.
 // Step 4d-i: tao-governance's tests live in tao-voting.ts (they run last and reuse
 // the wallets blessed here).
 //
@@ -305,7 +305,7 @@ describe("tao-mining", () => {
 
   const fetchConfig = () => program.account.protocolConfig.fetch(configPda);
 
-  // --- TAO token --------------------------------------------------------------------
+  // --- ZIRAN token --------------------------------------------------------------------
   const TOKEN_PROGRAM_ID = anchor.utils.token.TOKEN_PROGRAM_ID;
   const ASSOCIATED_TOKEN_PROGRAM_ID = anchor.utils.token.ASSOCIATED_PROGRAM_ID;
   const pda = (seed: string) =>
@@ -313,7 +313,7 @@ describe("tao-mining", () => {
   const taoMint = pda("tao_mint");
   const mintAuthority = pda("mint_authority");
   const treasuryTao = pda("treasury_tao");
-  // --- tao-treasury (step 4a): owns the treasury's TAO; SOL and USDC reserves ------
+  // --- tao-treasury (step 4a): owns the treasury's ZIRAN; SOL and USDC reserves ------
   const treasuryProgram: any = anchor.workspace.TaoTreasury;
   const tpda = (seed: string) =>
     PublicKey.findProgramAddressSync([Buffer.from(seed)], treasuryProgram.programId)[0];
@@ -603,7 +603,7 @@ describe("tao-mining", () => {
     assert.equal(config.blessedWalletCount, 0);
     assert.property(config.phase, "preGenesis");
     assert.isFalse(config.windowOpen);
-    // The TAO mint exists, 9 decimals, and nothing has been minted.
+    // The ZIRAN mint exists, 9 decimals, and nothing has been minted.
     assert.ok(config.taoMint.equals(taoMint));
     const mintInfo = await conn.getParsedAccountInfo(taoMint, "processed");
     const parsed = (mintInfo.value!.data as any).parsed.info;
@@ -630,7 +630,7 @@ describe("tao-mining", () => {
     assert.deepEqual(g.rewardSplitBps, [1000, 5400, 3150, 450]);
     assert.equal(g.blessingCostLamports.toNumber(), BLESSING_COST);
     assert.equal(g.miningOddsDenominator, 16);
-    // 10M TAO in production; test builds use 1,000 TAO so a test chain's small supply
+    // 10M ZIRAN in production; test builds use 1,000 ZIRAN so a test chain's small supply
     // can exercise the Eternal Journey's burns (step 4e-ii).
     assert.equal(g.burnFloorUnits.toString(), "1000000000000");
     assert.isTrue(g.testTimingBuild, "this is a test build - never to be deployed");
@@ -745,7 +745,7 @@ describe("tao-mining", () => {
       "ConstraintSeeds"
     );
 
-    // tao-amm: the real TAO mint only (tests included), then both pools (closed).
+    // tao-amm: the real ZIRAN mint only (tests included), then both pools (closed).
     const sixDec = await createMint(6);
     await expectAnchorError(
       () => amm.methods.initialize().accounts({ payer: provider.wallet.publicKey, config: ammConfig, taoMint: sixDec, systemProgram: SystemProgram.programId }).rpc(),
@@ -882,7 +882,7 @@ describe("tao-mining", () => {
     const record = await program.account.blessingRecord.fetch(blessingPdaFor(wallet.publicKey));
     assert.ok(record.wallet.equals(wallet.publicKey));
     assert.equal(record.blessedInWindow.toNumber(), 0);
-    // Blessing also created the wallet's TAO account, where its rewards will land.
+    // Blessing also created the wallet's ZIRAN account, where its rewards will land.
     assert.equal(await taoBalance(taoAccountOf(wallet.publicKey)), BigInt(0));
     assert.isNotNull(await conn.getAccountInfo(taoAccountOf(wallet.publicKey), "processed"));
     assert.isAtLeast(record.blessedAt.toNumber(), win.openedAt.toNumber());
@@ -1190,7 +1190,7 @@ describe("tao-mining", () => {
     if (participants === 0) { treasury += lottery; lottery = BigInt(0); }
     return { treasury, hash, participation, lottery };
   }
-  const REWARD = BigInt("18910741301059"); // per character, 18,910.741301059 TAO
+  const REWARD = BigInt("18910741301059"); // per character, 18,910.741301059 ZIRAN
 
   function finalizeWindow(keeper: Keypair, index: BN | number) {
     return program.methods
@@ -1431,7 +1431,7 @@ describe("tao-mining", () => {
     assert.approximately(payerAfter - payerBefore, rent - 5000, 1000);
   });
 
-  it("pairing: window 0 settles -> ALL pending SOL and waiting TAO paired; 60% opens the TAO/SOL pool, 40% queued for USDC", async () => {
+  it("pairing: window 0 settles -> ALL pending SOL and waiting ZIRAN paired; 60% opens the ZIRAN/SOL pool, 40% queued for USDC", async () => {
     let t = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     assert.equal(t.settlementsRecorded, 1, "window 0's last payout notified the treasury");
     const floor = BigInt(t.pendingSolRentFloor.toString());
@@ -1456,7 +1456,7 @@ describe("tao-mining", () => {
     assert.equal(BigInt(p.quoteReserve.toString()), solNow);
     assert.equal(BigInt(p.taoReserve.toString()), taoNow);
     assert.equal(await tokenAmount(poolAcct("protocol_lp", solPool)), isqrt(solNow * taoNow) - BigInt(1000));
-    // 40% of each is queued for the TAO/USDC pool (converted in step 4c-i-b).
+    // 40% of each is queued for the ZIRAN/USDC pool (converted in step 4c-i-b).
     assert.equal(await tokenAmount(usdcQueueSol), P - solNow);
     assert.equal(await tokenAmount(usdcQueueTao), W - taoNow);
     // Nothing is held back: pending SOL is back to its floor, the waiting room empty.
@@ -1465,7 +1465,7 @@ describe("tao-mining", () => {
     t = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     assert.equal(BigInt(t.solPaired.toString()), solNow);
     assert.equal(BigInt(t.taoPaired.toString()), taoNow);
-    console.log(`      opened TAO/SOL at ${Number(solNow) / 1e9} SOL : ${Number(taoNow) / 1e9} TAO; queued ${Number(P - solNow) / 1e9} SOL + ${Number(W - taoNow) / 1e9} TAO for USDC`);
+    console.log(`      opened ZIRAN/SOL at ${Number(solNow) / 1e9} SOL : ${Number(taoNow) / 1e9} ZIRAN; queued ${Number(P - solNow) / 1e9} SOL + ${Number(W - taoNow) / 1e9} ZIRAN for USDC`);
 
     // Once per settled window (decision XX).
     await expectAnchorError(() => pairLiquidity(), "NoNewSettlement");
@@ -1582,7 +1582,7 @@ describe("tao-mining", () => {
     assert.equal((await taoBalance(treasuryTao)) - treasuryBefore, REWARD);
     assert.equal(await taoSupply(), REWARD * BigInt(2));
     // Decision S: by source, that was the 10% allocation plus 90% unclaimed; and the
-    // running totals always add up to exactly the treasury's TAO balance.
+    // running totals always add up to exactly the treasury's ZIRAN balance.
     const cfg = await fetchConfig();
     const alloc = (REWARD * BigInt(10)) / BigInt(100);
     assert.equal(BigInt(cfg.treasuryTaoAllocation.toString()) - BigInt(sourcesBefore.treasuryTaoAllocation.toString()), alloc);
@@ -1596,7 +1596,7 @@ describe("tao-mining", () => {
     // Everything minted to the treasury is either still waiting, or was paired/queued.
     const tr = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     assert.equal(bySource, (await taoBalance(treasuryTao)) + BigInt(tr.taoPaired.toString()) + BigInt(tr.taoQueuedForUsdc.toString()));
-    assert.isTrue(BigInt(cfg.treasuryTaoUnmatured.toString()) > BigInt(0), "window 0's under-matured wallet sent some TAO to the treasury");
+    assert.isTrue(BigInt(cfg.treasuryTaoUnmatured.toString()) > BigInt(0), "window 0's under-matured wallet sent some ZIRAN to the treasury");
     assert.equal((await fetchConfig()).windowsSettled, 2);
 
     // The unconfirmed attempt's record earns nothing; closing it refunds its rent.
@@ -1668,7 +1668,7 @@ describe("tao-mining", () => {
       .rpc();
   }
 
-  it("pairing: TAO with no new SOL is zapped in whole - the price moves down, nobody's share is diluted", async () => {
+  it("pairing: ZIRAN with no new SOL is zapped in whole - the price moves down, nobody's share is diluted", async () => {
     const t0 = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     assert.equal(t0.settlementsRecorded, 2);
     const floor = BigInt(t0.pendingSolRentFloor.toString());
@@ -1688,13 +1688,13 @@ describe("tao-mining", () => {
     const dust = taoNow - used;
     assert.isTrue(dust >= BigInt(0) && dust * BigInt(1_000_000) < taoNow, `left over ${dust} of ${taoNow}`);
     assert.equal(await tokenAmount(treasuryTao), dust, "only rounding dust waits for next time");
-    // The TAO price fell (more TAO, same SOL) - as expected for TAO arriving alone.
+    // The ZIRAN price fell (more ZIRAN, same SOL) - as expected for ZIRAN arriving alone.
     assert.isTrue(rq1 * rt0 < rq0 * rt1);
     // Existing LP units are not diluted: sqrt(k) per LP unit never falls.
     assert.isTrue(isqrt(rt1 * rq1) * L0 >= isqrt(rt0 * rq0) * L1);
     assert.isTrue(L1 > L0, "the protocol received LP units for it");
     assert.equal(await tokenAmount(usdcQueueTao), BigInt(t0.taoQueuedForUsdc.toString()) + (W - taoNow));
-    console.log(`      zapped ${Number(used) / 1e9} TAO in; TAO price ${(Number(rq0) / Number(rt0)).toExponential(4)} -> ${(Number(rq1) / Number(rt1)).toExponential(4)} SOL`);
+    console.log(`      zapped ${Number(used) / 1e9} ZIRAN in; ZIRAN price ${(Number(rq0) / Number(rt0)).toExponential(4)} -> ${(Number(rq1) / Number(rt1)).toExponential(4)} SOL`);
   });
 
   it("slashing: a keeper that vouches for the same transaction twice loses its whole stake", async () => {
@@ -2119,7 +2119,7 @@ describe("tao-mining", () => {
     assert.isFalse(config.paused);
     assert.equal(config.pauseSignals, 0);
     assert.isFalse((await amm.account.ammConfig.fetch(ammConfig, "processed")).paused, "the resume reached the AMM too");
-    await swapSome(); // trading works again (0.01 SOL of TAO, sent to the waiting room)
+    await swapSome(); // trading works again (0.01 SOL of ZIRAN, sent to the waiting room)
 
     // Running again: the same blessing now goes through.
     await bless(newcomer, 2);

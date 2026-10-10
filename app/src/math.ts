@@ -18,7 +18,7 @@ export function swapOut(amountIn: bigint, reserveIn: bigint, reserveOut: bigint,
   return { out: (reserveOut * net) / (reserveIn + net), fee };
 }
 
-/** Adding liquidity with `tao` TAO: the LP units it earns (rounded down) and the quote
+/** Adding liquidity with `tao` ZIRAN: the LP units it earns (rounded down) and the quote
  *  token it must come with (rounded up), at the pool's ratio. */
 export function depositFor(tao: bigint, taoReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { lp: bigint; tao: bigint; quote: bigint } | null {
   if (taoReserve <= ZERO || lpSupply <= ZERO || tao <= ZERO) return null;
@@ -39,7 +39,7 @@ export function toUnits(text: string, decimals: number): bigint | null {
 /** The chance that at least one of `attempts` matches, each 1 in `odds`. */
 export const winChance = (attempts: number, odds: number) => (attempts <= 0 ? 0 : 1 - Math.pow(1 - 1 / odds, attempts));
 
-/** The LP units an amount of one side buys (rounded down): the side may be TAO or the
+/** The LP units an amount of one side buys (rounded down): the side may be ZIRAN or the
  *  pool's other token; `reserve` is that same side's reserve. */
 export function lpFor(amount: bigint, reserve: bigint, lpSupply: bigint): bigint | null {
   if (reserve <= ZERO || lpSupply <= ZERO || amount <= ZERO) return null;

@@ -140,7 +140,7 @@ export default function Home() {
               <span><span className="num">Window {r.idx.toLocaleString()}</span><span className="small muted"> · chapter {r.chapter}{r.closed_at ? ` · ${ago(now - r.closed_at)}` : ""}</span></span>
               <span className="small ink2"><span className="num">{r.participants}</span> took part</span>
               <span className="small ink2"><span className="num">{r.hash_winners}</span> hash winner{r.hash_winners === 1 ? "" : "s"}</span>
-              <span className="small">{each === null ? <span className="muted">nobody took part</span> : <><span className="num">{amount(each)}</span> <span className="muted">TAO each, on average</span></>}</span>
+              <span className="small">{each === null ? <span className="muted">nobody took part</span> : <><span className="num">{amount(each)}</span> <span className="muted">ZIRAN each, on average</span></>}</span>
             </div>
           );
         })}
@@ -148,17 +148,17 @@ export default function Home() {
 
       <div className="g4">
         <Stat icon="book" label="Chapters revealed" value={`${fullChapters} / 81`} sub={`${pct(revealed / total)} of the text`} />
-        <Stat icon="mine" label="Total TAO mined" value={compact(units(s.supply.minted, 9))} sub="of 100,000,000" />
+        <Stat icon="mine" label="Total ZIRAN mined" value={compact(units(s.supply.minted, 9))} sub="of 100,000,000" />
         <Stat icon="users" label="Blessed wallets" value={s.protocol.blessedWallets.toLocaleString()} sub={`of ${(app?.constants.maxBlessedWallets ?? 215859).toLocaleString()} possible`} />
-        <Stat icon="swap" label="TAO price" value={usd(price)}
+        <Stat icon="swap" label="ZIRAN price" value={usd(price)}
           sub={price === null ? "No pool is open yet" : change === null ? "Not a day of history yet" : <><span className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : ""}{pct(change)}</span> last 24 h{app && app.constants.pace !== 1 ? " (at this build's pace)" : ""}</>} />
       </div>
 
       <section className="col">
         <h2 className="sec">Quick actions</h2>
         <div className="g3">
-          <a className="qa" href="#/mining/blessing"><span className="chipc"><Icon name="mine" /></span><span><h3>Start mining</h3><p>Receive your blessing and begin mining TAO</p></span></a>
-          <a className="qa" href="#/swap"><span className="chipc"><Icon name="swap" /></span><span><h3>Swap tokens</h3><p>Trade TAO for SOL or USDC</p></span></a>
+          <a className="qa" href="#/mining/blessing"><span className="chipc"><Icon name="mine" /></span><span><h3>Start mining</h3><p>Receive your blessing and begin mining ZIRAN</p></span></a>
+          <a className="qa" href="#/swap"><span className="chipc"><Icon name="swap" /></span><span><h3>Swap tokens</h3><p>Trade ZIRAN for SOL or USDC</p></span></a>
           <a className="qa" href="#/liquidity"><span className="chipc"><Icon name="drop" /></span><span><h3>Add liquidity</h3><p>Provide liquidity and keep the fees it earns</p></span></a>
           <a className="qa" href="#/chapters"><span className="chipc"><Icon name="book" /></span><span><h3>View chapters</h3><p>Read the revealed chapters of the Tao Te Ching</p></span></a>
           <a className="qa" href="#/governance"><span className="chipc"><Icon name="vote" /></span><span><h3>Governance</h3><p>Vote on protocol proposals</p></span></a>
@@ -193,7 +193,7 @@ function YourWindow() {
           sub={open ? "Outcomes are rolled after the window closes" : cur?.won === true ? "A hash win this window" : cur?.won === false && cur.status !== "closed" ? "No hash win this window" : "Awaiting the roll"} />
         <Stat card={false} label="Chance of a hash win" value={n > 0 ? pct(winChance(n, odds), 0) : "—"} sub={n > 0 ? `at least one of ${n} attempt${n === 1 ? "" : "s"}, 1 in ${odds} each` : "no attempts counted yet"} />
         <Stat card={false} label="Maturation" value={pct(b.maturation)} sub={b.maturation >= 1 ? "Fully matured" : "Each reward is scaled by it"} />
-        <Stat card={false} label="TAO per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={`${amount(mined)} TAO for ${amount(given)} SOL (gift and boosts; fees not counted)`} />
+        <Stat card={false} label="ZIRAN per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={`${amount(mined)} ZIRAN for ${amount(given)} SOL (gift and boosts; fees not counted)`} />
       </div>
     </section>
   );

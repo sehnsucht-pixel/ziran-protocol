@@ -1,4 +1,4 @@
-# TAO Protocol
+# Tao Protocol
 ## Tokenomics v2.0: Complete Economic Specification
 
 *Last updated 2026-10-09.*
@@ -11,11 +11,11 @@
 
 ## Executive Summary
 
-TAO Protocol is a token economy with a fixed supply and a fair launch: no team allocation, no pre-sale, no admin keys. This document describes every economic rule as the on-chain programs build it. The formulas are plain arithmetic. Figures marked **estimate** are worked examples; their assumptions are stated next to them.
+Tao Protocol is a token economy with a fixed supply and a fair launch: no team allocation, no pre-sale, no admin keys. This document describes every economic rule as the on-chain programs build it. The formulas are plain arithmetic. Figures marked **estimate** are worked examples; their assumptions are stated next to them.
 
 **Key Metrics:**
-- Total Supply: 100,000,000 TAO (fixed; minted only by mining, during Genesis)
-- Burn Floor: 10,000,000 TAO (chapter burns in the Eternal Journey stop there)
+- Total Supply: 100,000,000 ZIRAN (fixed; minted only by mining, during Genesis)
+- Burn Floor: 10,000,000 ZIRAN (chapter burns in the Eternal Journey stop there)
 - Blessing Gift: 0.1 SOL (one-time, permanent)
 - Max Blessed Wallets: 215,859
 - Mining Odds: 1/16 (6.25%) per counted transaction
@@ -43,10 +43,10 @@ TAO Protocol is a token economy with a fixed supply and a fair launch: no team a
 ### Fixed Supply
 
 ```
-TOTAL_SUPPLY = 100,000,000 TAO   (9 decimals, classic SPL token)
+TOTAL_SUPPLY = 100,000,000 ZIRAN   (9 decimals, classic SPL token)
 ```
 
-TAO is minted only by mining, one character's reward at a time, and only by the mining program. The program enforces the 100M cap on every mint. Once every Genesis window has settled, the mint authority is removed for good. If a wind-down begins during Genesis, minting also ends for good once the open windows settle, so the supply then stays below 100M forever.
+ZIRAN is minted only by mining, one character's reward at a time, and only by the mining program. The program enforces the 100M cap on every mint. Once every Genesis window has settled, the mint authority is removed for good. If a wind-down begins during Genesis, minting also ends for good once the open windows settle, so the supply then stays below 100M forever.
 
 ### Supply States
 
@@ -56,7 +56,7 @@ TAO is minted only by mining, one character's reward at a time, and only by the 
 | Eternal Journey | 100M → down toward 10M | No minting; chapter burns of the protocol's ZIRAN fee carve-out |
 | At the burn floor | 10M | Chapter burns stop; the burn vault goes back to the pools |
 
-The 10M floor limits **chapter burns only**. Holders may burn their own TAO at any time. At sunset (see Governance), all protocol-owned TAO is burned and holders burn TAO to claim the protocol's assets; those exit burns ignore the floor.
+The 10M floor limits **chapter burns only**. Holders may burn their own ZIRAN at any time. At sunset (see Governance), all protocol-owned ZIRAN is burned and holders burn ZIRAN to claim the protocol's assets; those exit burns ignore the floor.
 
 ### Circulating Supply
 
@@ -71,12 +71,12 @@ Supply = Total minted − Total burned (by chapter burns, holders, and at sunset
 ### Base Parameters
 
 ```
-Reward per character  = 100,000,000 / 5,288 = 12,500,000 / 661 = 18,910.741301059 TAO
+Reward per character  = 100,000,000 / 5,288 = 12,500,000 / 661 = 18,910.741301059 ZIRAN
 Total characters      = 5,288 (Wang Bi edition)
 Total chapters        = 81
 ```
 
-The program works with the exact fraction. The last character also receives the 8-base-unit remainder, so exactly 100,000,000 TAO is minted in all.
+The program works with the exact fraction. The last character also receives the 8-base-unit remainder, so exactly 100,000,000 ZIRAN is minted in all.
 
 ### Chapter-by-Chapter Emission
 
@@ -149,7 +149,7 @@ Any successful transaction that a blessed wallet pays the fee for, landing while
 Each window's full character reward is minted and shared like this:
 
 ```
-Character reward: 18,910.74 TAO
+Character reward: 18,910.74 ZIRAN
 ├─ Treasury: 10%                       → paired into the protocol's own pools
 └─ Community: 90%
     ├─ Hash winner pool: 54%           → split equally among wallets that matched
@@ -195,17 +195,17 @@ If a window has no non-winning participants, the participation pool goes to the 
 ### Example Distribution (any character)
 
 ```
-Character reward: 18,910.74 TAO
+Character reward: 18,910.74 ZIRAN
 
-Treasury (10%):   1,891.07 TAO
-Community (90%): 17,019.67 TAO
+Treasury (10%):   1,891.07 ZIRAN
+Community (90%): 17,019.67 ZIRAN
 
 With 5 hash winners, each at 75% maturation:
-├─ Hash pool: 10,211.80 TAO
-│   ├─ Per winner, paid:      2,042.36 × 0.75 = 1,531.77 TAO
-│   └─ Per winner, unmatured: 2,042.36 × 0.25 =   510.59 TAO → treasury
-├─ Participation pool: 5,956.88 TAO (by score, to non-winners, × maturation)
-└─ Lottery: 850.98 TAO (one wallet, × maturation)
+├─ Hash pool: 10,211.80 ZIRAN
+│   ├─ Per winner, paid:      2,042.36 × 0.75 = 1,531.77 ZIRAN
+│   └─ Per winner, unmatured: 2,042.36 × 0.25 =   510.59 ZIRAN → treasury
+├─ Participation pool: 5,956.88 ZIRAN (by score, to non-winners, × maturation)
+└─ Lottery: 850.98 ZIRAN (one wallet, × maturation)
 ```
 
 ---
@@ -272,9 +272,9 @@ Full maturation takes about 21 days at the fastest, for 1.27 SOL. The 8th accele
 Unmatured parts go to the treasury and are paired into the pools at the next settlement.
 
 ```
-Estimate: 1,000,000 TAO paid out to wallets averaging 55% maturation
-├─ To wallets:  550,000 TAO
-└─ To treasury: 450,000 TAO → paired into the pools
+Estimate: 1,000,000 ZIRAN paid out to wallets averaging 55% maturation
+├─ To wallets:  550,000 ZIRAN
+└─ To treasury: 450,000 ZIRAN → paired into the pools
 ```
 
 Early in Genesis, the 10% allocation plus unmatured parts can be close to half of each character's reward.
@@ -321,8 +321,8 @@ This is a ceiling, reached only if every window's slots fill.
 
 1. The deposit float is topped up first (at most half of the SOL being paired; see Treasury).
 2. The rest splits 60 / 40:
-   ├─ 60% → TAO/SOL pool, paired with the treasury's waiting TAO
-   └─ 40% → converted to USDC → TAO/USDC pool
+   ├─ 60% → ZIRAN/SOL pool, paired with the treasury's waiting ZIRAN
+   └─ 40% → converted to USDC → ZIRAN/USDC pool
 ```
 
 None of it goes to any team or to operations. The float's SOL isn't spent: it comes back as the records it paid for close. The USDC conversion only has to return 99% of the SOL's value at the Pyth oracle price, and whatever the swap returns above that is the converting keeper's pay (about 0.7% through the practice exchange; see Treasury).
@@ -333,7 +333,7 @@ None of it goes to any team or to operations. The float's SOL isn't spent: it co
 
 ### Pools
 
-Two independent constant-product pools, **TAO/SOL** and **TAO/USDC**. Each swap uses the pool the trader picks. Their prices are not synced by the program; arbitrage between them keeps them close. Anyone can add or remove liquidity at the pool's ratio and receives standard LP tokens. Every swap and withdrawal carries a minimum-out, and there's no cap on trade size.
+Two independent constant-product pools, **ZIRAN/SOL** and **ZIRAN/USDC**. Each swap uses the pool the trader picks. Their prices are not synced by the program; arbitrage between them keeps them close. Anyone can add or remove liquidity at the pool's ratio and receives standard LP tokens. Every swap and withdrawal carries a minimum-out, and there's no cap on trade size.
 
 The 60/40 split is how the **protocol's own pairings** are divided between the two pools. It's not a rule for all liquidity.
 
@@ -349,7 +349,6 @@ The fee is paid in the token the trader puts in and stays in the pool's reserves
 
 The protocol is itself a liquidity provider. It takes a share only of the fees its **own** liquidity earns. **Outside LPs keep 100% of the fees their liquidity earns, on both sides.**
 
-(ZIRAN is the token's ticker; the token is named Tao Protocol. Older parts of this document still call it TAO until a separate rename pass.)
 
 Of the fees that protocol-owned liquidity earns, 60% always stays in the pool, reinvested for every LP. The other 40% is the **carve-out**. What happens to it depends on which token the fee was paid in:
 
@@ -465,22 +464,22 @@ Supply falls only while the Eternal Journey runs, by the amounts above, plus wha
 
 | Source | Where it goes |
 |--------|---------------|
-| Blessing gifts (0.1 SOL each) | Pending SOL → deposit float top-up, then pools (60% TAO/SOL, 40% via USDC to TAO/USDC) |
+| Blessing gifts (0.1 SOL each) | Pending SOL → deposit float top-up, then pools (60% ZIRAN/SOL, 40% via USDC to ZIRAN/USDC) |
 | Accelerations | Pending SOL → pools, as blessing gifts |
 | Slashed operator stakes | Pending SOL → pools |
 | Forfeited proposal bonds (2 SOL) | Pending SOL → pools |
-| 10% of each character's reward | TAO waiting room → paired into the pools |
-| Unmatured parts of payouts | TAO waiting room → paired into the pools |
-| Pools with nobody to pay, rounding dust | TAO waiting room → paired into the pools |
+| 10% of each character's reward | ZIRAN waiting room → paired into the pools |
+| Unmatured parts of payouts | ZIRAN waiting room → paired into the pools |
+| Pools with nobody to pay, rounding dust | ZIRAN waiting room → paired into the pools |
 | Treasury's share of protocol fees (20% of protocol-owned liquidity's SOL/USDC fees) | All to the SOL/USDC reserves, paid as SOL/USDC. No ZIRAN from fees reaches the waiting room |
 
 ### Pairing
 
-A keeper cranks pairing once a window has fully settled. All pending SOL (after the float's top-up) and all waiting TAO split 60/40. 60% goes into TAO/SOL now. 40% of the SOL is queued for conversion to USDC, and 40% of the TAO is queued for TAO/USDC. Whatever doesn't match the pool's ratio is partly swapped in and then deposited too. The protocol never holds TAO back to steer the price.
+A keeper cranks pairing once a window has fully settled. All pending SOL (after the float's top-up) and all waiting ZIRAN split 60/40. 60% goes into ZIRAN/SOL now. 40% of the SOL is queued for conversion to USDC, and 40% of the ZIRAN is queued for ZIRAN/USDC. Whatever doesn't match the pool's ratio is partly swapped in and then deposited too. The protocol never holds ZIRAN back to steer the price.
 
-- **Consequence:** early in Genesis the treasury gets far more TAO than there is blessing SOL to pair it with. So early pairings push the TAO price down, sometimes hard. In one test, a window with no participants sent its whole reward to the treasury, and pairing 60% of it into a small pool dropped the price about 76%. Prices are expected to be volatile early and to steady as the pools grow.
+- **Consequence:** early in Genesis the treasury gets far more ZIRAN than there is blessing SOL to pair it with. So early pairings push the ZIRAN price down, sometimes hard. In one test, a window with no participants sent its whole reward to the treasury, and pairing 60% of it into a small pool dropped the price about 76%. Prices are expected to be volatile early and to steady as the pools grow.
 - **Price guard:** pairing is refused while a pool's spot price is more than 5% away from its average over about the last 30 minutes (readings every 5 minutes). A sudden push just before pairing is refused; a steady trend passes.
-- **First deposits:** the first pairing opens TAO/SOL at whatever ratio came in. TAO/USDC opens at TAO/SOL's recent average price × the Pyth SOL/USD price.
+- **First deposits:** the first pairing opens ZIRAN/SOL at whatever ratio came in. ZIRAN/USDC opens at ZIRAN/SOL's recent average price × the Pyth SOL/USD price.
 - **In the Eternal Journey** any ZIRAN reaching the waiting room is set aside for the pools and paired as usual. The burn vault is filled only by the pools' ZIRAN carve-out, never from the waiting room.
 
 ### The USDC Conversion
@@ -509,19 +508,19 @@ Keepers create two kinds of records as a window runs: one per confirmed transact
 
 - **Reserves (the backing):** the SOL reserve (held as wrapped SOL) and the USDC reserve.
 - **The protocol's LP tokens** in both pools. No instruction can withdraw them except at sunset.
-- **Working accounts:** pending SOL, the USDC conversion queues (SOL, TAO, USDC), the TAO waiting room, the Eternal Journey burn vault, the deposit float.
+- **Working accounts:** pending SOL, the USDC conversion queues (SOL, ZIRAN, USDC), the ZIRAN waiting room, the Eternal Journey burn vault, the deposit float.
 - **Operator pools:** a keeper pool and an indexer pool. Fees fill them with SOL and USDC only; operators get no ZIRAN.
 
-TAO held by the protocol is never counted as backing.
+ZIRAN held by the protocol is never counted as backing.
 
 ### Backing
 
 ```
-Backing per TAO = (SOL reserve + USDC reserve
-                   + SOL/USDC side of the protocol's LP positions) ÷ TAO supply
+Backing per ZIRAN = (SOL reserve + USDC reserve
+                   + SOL/USDC side of the protocol's LP positions) ÷ ZIRAN supply
 ```
 
-The figure the protocol quotes prices SOL through its own two pools. Backing is **not** a price floor while the protocol runs, and TAO earns no yield from it. The reserves can leave the treasury only one way: at sunset, through burn-to-claim, paid in kind (see Governance). Backing tells you what each TAO would claim then.
+The figure the protocol quotes prices SOL through its own two pools. Backing is **not** a price floor while the protocol runs, and ZIRAN earns no yield from it. The reserves can leave the treasury only one way: at sunset, through burn-to-claim, paid in kind (see Governance). Backing tells you what each ZIRAN would claim then.
 
 ### No Discretionary Spending
 
@@ -637,8 +636,8 @@ There are two ways in:
 
 What happens then:
 1. **It stops:** new blessings, accelerations, windows, swaps and new liquidity. The open window still settles and pays. LP withdrawals always work.
-2. **After 7 days (the LP withdrawal period):** the protocol's LP is taken out of both pools. All protocol SOL and USDC (reserves, pending SOL, queues, operator pools) move into two claim vaults. All protocol-owned TAO is burned. Operator pay ends.
-3. **Burn-to-claim:** burning X TAO pays X ÷ TAO supply of *each* vault, in SOL and USDC. No price feed is used. Every TAO gets the same share whenever it claims, and claims never expire.
+2. **After 7 days (the LP withdrawal period):** the protocol's LP is taken out of both pools. All protocol SOL and USDC (reserves, pending SOL, queues, operator pools) move into two claim vaults. All protocol-owned ZIRAN is burned. Operator pay ends.
+3. **Burn-to-claim:** burning X ZIRAN pays X ÷ ZIRAN supply of *each* vault, in SOL and USDC. No price feed is used. Every ZIRAN gets the same share whenever it claims, and claims never expire.
 
 ---
 
@@ -657,9 +656,9 @@ All figures in this section are **estimates**, with assumptions stated. They ill
 ```
 Blessing gifts:        1,000 SOL ($200,000), less the deposit float (about 1 SOL at this size)
                        and up to 1% of the 40% converted to USDC (at most about 4 SOL)
-TAO minted:            about 52M (365 of Genesis's ~701 days)
-To treasury, paired:   10% allocation ≈ 5.2M TAO
-                       + unmatured ≈ 90% × 30% × 52M ≈ 14M TAO
+ZIRAN minted:            about 52M (365 of Genesis's ~701 days)
+To treasury, paired:   10% allocation ≈ 5.2M ZIRAN
+                       + unmatured ≈ 90% × 30% × 52M ≈ 14M ZIRAN
 Buy-side fees:         $25,000 × 0.30% = $75 a day
   Stays in pool:       $45     Operations: $30
   Treasury:            $15, all to the SOL/USDC reserves
@@ -673,7 +672,7 @@ Sell-side fees:        $75 a day, all staying in the pools (Genesis)
 - 100,000 blessed wallets (fixed by now).
 - $500,000 a day of trading, half of it buys; fee 0.30%.
 - Outside LPs hold 20%, so the protocol owns 80%.
-- TAO at $0.04.
+- ZIRAN at $0.04.
 
 ```
 Buy-side fees:            $250,000 × 0.30% = $750 a day (SOL/USDC)
@@ -693,13 +692,13 @@ Everything else:          stays in the pools for LPs: 60% of the protocol's part
 **Assumptions:**
 - A wind-down passes.
 - The protocol holds $5M in SOL and USDC (reserves plus its LP's SOL/USDC side).
-- 60M TAO is held outside the protocol after all protocol TAO is burned.
+- 60M ZIRAN is held outside the protocol after all protocol ZIRAN is burned.
 
 ```
-Each TAO burned claims $5M ÷ 60M ≈ $0.083, paid in SOL and USDC in kind.
+Each ZIRAN burned claims $5M ÷ 60M ≈ $0.083, paid in SOL and USDC in kind.
 ```
 
-This is what backing means: what each TAO receives at sunset. It is not a price floor before then.
+This is what backing means: what each ZIRAN receives at sunset. It is not a price floor before then.
 
 ---
 
@@ -709,16 +708,16 @@ These are recorded once at launch, with no instruction to change them. Code upgr
 
 | Constant | Value |
 |----------|-------|
-| Total Supply | 100M TAO |
+| Total Supply | 100M ZIRAN |
 | Blessing Gift | 0.1 SOL |
 | Max Blessed Wallets | 215,859 |
-| Reward Rate | Flat 12,500,000/661 ≈ 18,910.74 TAO per character |
+| Reward Rate | Flat 12,500,000/661 ≈ 18,910.74 ZIRAN per character |
 | Reward Split | Treasury 10%, hash winners 54%, participation 31.5%, lottery 4.5% |
 | Mining Odds | 1/16 |
 | Maturation | Starts at 50%, 100% at 70 days |
 | Acceleration | 8 × 5%, from 0.01 SOL doubling, 3 days apart |
 | Timing | 3-hour windows, 12-hour meditations, 24-hour countdown |
-| Burn Floor | 10M TAO (chapter burns only) |
+| Burn Floor | 10M ZIRAN (chapter burns only) |
 | The Text | 81 chapters, 5,288 characters, its hash recorded |
 
 ---
@@ -751,7 +750,7 @@ These are recorded once at launch, with no instruction to change them. Code upgr
 │            └──→ Eternal Journey: 60% stays, 40% → burn vault,    │
 │                 burned per chapter (down to the 10M floor)       │
 │                                                                  │
-│  SUNSET: protocol TAO burned; holders burn TAO to claim SOL/USDC │
+│  SUNSET: protocol ZIRAN burned; holders burn ZIRAN to claim SOL/USDC │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -761,11 +760,11 @@ These are recorded once at launch, with no instruction to change them. Code upgr
 
 ```
 # Supply
-TOTAL_SUPPLY             = 100,000,000 TAO (9 decimals)
-BURN_FLOOR               = 10,000,000 TAO (chapter burns only)
+TOTAL_SUPPLY             = 100,000,000 ZIRAN (9 decimals)
+BURN_FLOOR               = 10,000,000 ZIRAN (chapter burns only)
 
 # Mining
-REWARD_PER_CHARACTER     = 12,500,000 / 661 ≈ 18,910.741301 TAO
+REWARD_PER_CHARACTER     = 12,500,000 / 661 ≈ 18,910.741301 ZIRAN
 REWARD_SPLIT             = 10% / 54% / 31.5% / 4.5%
 MINING_ODDS              = 1/16
 PARTICIPATION_SCORE      = attempts ^ 0.7
@@ -792,7 +791,7 @@ MAX_BLESSED_WALLETS      = 215,859
 SWAP_FEE                 = 0.30% (governable 0.10% – 0.50%)
 PROTOCOL_OPS_SHARE       = 40% of protocol-owned liquidity's fees on SOL/USDC-in swaps, paid as SOL/USDC
 OPS_SPLIT                = treasury 50% / keepers 40% / indexers 10%
-PROTOCOL_PAIRING_SPLIT   = 60% TAO/SOL / 40% TAO/USDC
+PROTOCOL_PAIRING_SPLIT   = 60% ZIRAN/SOL / 40% ZIRAN/USDC
 PAIRING_PRICE_GUARD      = 5% from the ~30-minute average
 USDC_CONVERSION_MINIMUM  = 99% of Pyth value (price ≤ 60 s old, confidence ≤ 1%)
 EJ_BURN_CARVE_OUT        = 40% of protocol-owned liquidity's fees on ZIRAN-in swaps (Eternal Journey only)
@@ -830,6 +829,6 @@ TOTAL_CHAPTERS           = 81
 
 ---
 
-**TAO Protocol — Tokenomics v2.0**  
+**Tao Protocol — Tokenomics v2.0**  
 **Last updated 2026-10-09; describes the programs as built**  
 **道**

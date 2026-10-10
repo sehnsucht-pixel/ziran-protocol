@@ -1,4 +1,4 @@
-// Asset backing: the protocol's SOL and USDC, over all TAO in existence.
+// Asset backing: the protocol's SOL and USDC, over all ZIRAN in existence.
 
 import { ChartCard, LineChart } from "../components/Charts";
 import { useData } from "../data";
@@ -19,9 +19,9 @@ export default function AssetBacking() {
   );
   return (
     <div className="page">
-      <div className="ph"><div><div className="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by TAO in existence. Every token has the same claim.</p></div></div>
+      <div className="ph"><div><div className="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by ZIRAN in existence. Every token has the same claim.</p></div></div>
       <section className="card hi g3" style={{ gap: 24 }}>
-        <div className="stat"><span className="l">Backing per TAO</span>
+        <div className="stat"><span className="l">Backing per ZIRAN</span>
           <span className="v num" style={{ fontSize: 40, fontWeight: 400, color: "#DDF7FF" }}>{usd(b?.perTaoUsd)}</span>
           <span className="s">Market price <span className="num" style={{ color: "#E6F3F9" }}>{usd(price)}</span>{b?.perTaoUsd && price ? ` · backing is ${pct(b.perTaoUsd / price, 0)} of price` : ""}</span></div>
         <div className="stat"><span className="l">Reserves</span><span className="v num">{usd(b?.reservesUsd)}</span>
@@ -30,33 +30,33 @@ export default function AssetBacking() {
           <span className="s">{b ? `${amount(units(b.protocolLpSol, 9))} SOL + ${amount(units(b.protocolLpUsdc, 6))} USDC` : "—"}</span></div>
       </section>
       {b && <p className="small muted" style={{ marginTop: -12 }}>
-        SOL is valued at {usd(b.solPriceUsd)}: {b.source === "pools" ? "the price the two pools imply, as the program's own backing figure uses" : b.source === "pyth" ? "the Pyth price the treasury uses, until the TAO / USDC pool opens" : "no price is available yet"}.
+        SOL is valued at {usd(b.solPriceUsd)}: {b.source === "pools" ? "the price the two pools imply, as the program's own backing figure uses" : b.source === "pyth" ? "the Pyth price the treasury uses, until the ZIRAN / USDC pool opens" : "no price is available yet"}.
       </p>}
       <div className="g2">
-        {card("lock", "No one can rug you", "There is no team, no admin key and no withdrawal function. The protocol's assets belong to TAO holders, and the code enforces it.")}
-        {card("users", "Equal treatment, always", "100 TAO or a million, every token has the same claim. No insiders, no vesting, no team allocation.")}
+        {card("lock", "No one can rug you", "There is no team, no admin key and no withdrawal function. The protocol's assets belong to ZIRAN holders, and the code enforces it.")}
+        {card("users", "Equal treatment, always", "100 ZIRAN or a million, every token has the same claim. No insiders, no vesting, no team allocation.")}
         {card("drop", "Assets grow with activity", "Every blessing gift becomes protocol liquidity, and trading fees add to the reserve, so backing grows as the protocol is used.")}
-        {card("flame", "Wind-down: the last resort", "If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn TAO and receive your share of SOL and USDC.")}
+        {card("flame", "Wind-down: the last resort", "If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn ZIRAN and receive your share of SOL and USDC.")}
       </div>
       <section className="card"><div className="ch"><h3>What counts as protocol assets?</h3></div><div className="rows">
         <Row k="Treasury SOL reserve">Counted</Row>
         <Row k="Treasury USDC reserve">Counted</Row>
         <Row k="SOL and USDC side of the protocol's pool positions">Counted</Row>
-        <Row k="TAO held anywhere, including the pools">Not counted</Row>
+        <Row k="ZIRAN held anywhere, including the pools">Not counted</Row>
       </div></section>
       <div className="viz">
-        <ChartCard title="Backing over time" subtitle="dollars per TAO, since the results server began recording it"
+        <ChartCard title="Backing over time" subtitle="dollars per ZIRAN, since the results server began recording it"
           empty={pts.length < 2 ? "Builds up as the run goes on." : undefined}
-          table={<table><thead><tr><th>Time</th><th className="num">Backing per TAO</th></tr></thead>
+          table={<table><thead><tr><th>Time</th><th className="num">Backing per ZIRAN</th></tr></thead>
             <tbody>{pts.slice(-30).reverse().map((p) => <tr key={p.x}><td>{stamp(p.x)}</td><td className="num">{usd(p.y)}</td></tr>)}</tbody></table>}>
-          <LineChart points={pts} formatY={(v) => usd(v)} formatX={clock} label="Backing per TAO in dollars over time" />
+          <LineChart points={pts} formatY={(v) => usd(v)} formatX={clock} label="Backing per ZIRAN in dollars over time" />
         </ChartCard>
       </div>
       <section className="card col" style={{ opacity: wound ? 1 : 0.9 }}>
-        <div className="ch" style={{ margin: 0 }}><h3>Burn TAO and claim</h3>
+        <div className="ch" style={{ margin: 0 }}><h3>Burn ZIRAN and claim</h3>
           <span className="tag"><Icon name="lock" size={11} />{wound ? "Opens when the withdrawal period ends" : "Opens only after a wind-down"}</span></div>
-        <p className="small ink2">In the terminal state, burn any amount of TAO and receive its share of the protocol's SOL and USDC at once.</p>
-        <div className="field"><label htmlFor="bt">TAO to burn</label><div className="fin"><input id="bt" value="0" disabled readOnly /><span className="tok"><TokenDot t="tao" />TAO</span></div></div>
+        <p className="small ink2">In the terminal state, burn any amount of ZIRAN and receive its share of the protocol's SOL and USDC at once.</p>
+        <div className="field"><label htmlFor="bt">ZIRAN to burn</label><div className="fin"><input id="bt" value="0" disabled readOnly /><span className="tok"><TokenDot t="tao" />ZIRAN</span></div></div>
         <NeedsWallet>{wound ? "Connect a wallet to claim" : "Not available while the protocol runs"}</NeedsWallet>
       </section>
     </div>

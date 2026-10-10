@@ -12,17 +12,17 @@ export default function Treasury() {
   const t = s.treasury;
   const b = s.backing;
   const day = app?.constants.daySecs ?? 86400;
-  const poolCard = (name: "TAO/SOL" | "TAO/USDC") => {
+  const poolCard = (name: "ZIRAN/SOL" | "ZIRAN/USDC") => {
     const p: Pool | undefined = pool(s, name);
     const q = name.split("/")[1];
     return (
       <section className="card">
         <div className="ch"><h3>{name.replace("/", " / ")} pool</h3>{p?.open ? <span className="tag g"><Icon name="check" size={12} />Open</span> : <span className="tag"><Icon name="clock" size={12} />Not open yet</span>}</div>
         <div className="rows">
-          <Row k="TAO in pool">{p ? tao(p.taoReserve) : "—"}</Row>
+          <Row k="ZIRAN in pool">{p ? tao(p.taoReserve) : "—"}</Row>
           <Row k={`${q} in pool`}>{p ? amount(units(p.quoteReserve, p.quoteDecimals)) : "—"}</Row>
           <Row k="Protocol's share">{pct(protocolShare(p))}</Row>
-          <Row k="Fees so far">{p ? `${amount(units(p.feesQuote, p.quoteDecimals))} ${q} + ${tao(p.feesTao)} TAO` : "—"}</Row>
+          <Row k="Fees so far">{p ? `${amount(units(p.feesQuote, p.quoteDecimals))} ${q} + ${tao(p.feesTao)} ZIRAN` : "—"}</Row>
           <Row k="Paid to operations">{p ? `${amount(units(p.opsQuote, p.quoteDecimals))} ${q}` : "—"}</Row>
         </div>
       </section>
@@ -49,12 +49,12 @@ export default function Treasury() {
             <Row k="Last 30 days">{usd(volumeUsd(hist, now, 30 * day))}</Row>
           </div>
           {t && <div className="col" style={{ marginTop: 16, gap: 10 }}>
-            <Note icon="vault"><b>TAO waiting room:</b> <span className="num">{tao(t.waitingRoomTao)} TAO</span> of protocol TAO waiting to be paired into the pools.</Note>
+            <Note icon="vault"><b>ZIRAN waiting room:</b> <span className="num">{tao(t.waitingRoomTao)} ZIRAN</span> of protocol ZIRAN waiting to be paired into the pools.</Note>
             <Note icon="gift"><b>Blessing SOL waiting:</b> <span className="num">{sol(t.pendingSol)} SOL</span> to be paired. Settlements paired: <span className="num">{t.settlementsPaired} of {t.settlementsRecorded}</span>.</Note>
           </div>}
         </section>
       </div>
-      <section className="col"><h2 className="sec">AMM pools</h2><div className="g2">{poolCard("TAO/SOL")}{poolCard("TAO/USDC")}</div></section>
+      <section className="col"><h2 className="sec">AMM pools</h2><div className="g2">{poolCard("ZIRAN/SOL")}{poolCard("ZIRAN/USDC")}</div></section>
       <div className="g2">
         <section className="card"><div className="ch"><h3>Where the protocol's fees go</h3></div>
           <p className="small ink2" style={{ marginBottom: 18 }}>Of the fees the protocol's own liquidity earns, {100 - s.protocol.opsSharePct}% stays in the pool and {s.protocol.opsSharePct}% pays for operations:</p>
@@ -69,9 +69,9 @@ export default function Treasury() {
           <Row k="Blessing gift">{app ? `${sol(app.constants.blessingLamports)} SOL · fixed forever` : "—"}</Row>
           <Row k="Where the gift goes">100% into protocol liquidity</Row>
           <Row k="Swap fee">{(s.feeBps / 100).toFixed(2)}% · governance 0.10–0.50%</Row>
-          <Row k="Reward per character">{app ? `${amount(units(app.constants.rewardPerCharacter, 9))} TAO` : "—"}</Row>
+          <Row k="Reward per character">{app ? `${amount(units(app.constants.rewardPerCharacter, 9))} ZIRAN` : "—"}</Row>
           <Row k="Treasury share of each reward">{app ? pct(app.constants.splitBps.treasury / 10_000, 0) : "—"}</Row>
-          <Row k="Supply cap">100,000,000 TAO</Row>
+          <Row k="Supply cap">100,000,000 ZIRAN</Row>
           {t?.float && <Row k="Deposit float (keepers' record rent)">{sol(t.float.balance)} SOL{t.float.shortfalls ? ` · ${t.float.shortfalls} short` : ""}</Row>}
         </div></section>
       </div>

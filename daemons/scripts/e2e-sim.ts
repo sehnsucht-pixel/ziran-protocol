@@ -14,8 +14,8 @@
 //     through the run (as the dev's practice wallets do on the tower). The protocol mines
 //     it like anyone, and the simulator's checks 4 and 5 leave it out: no failed check;
 //   - piece 2 (12G-12S): cover-my-costs sellers sell no more than they've spent; miners
-//     who also buy do, and only they; small providers pair TAO with SOL once and some take
-//     it out; a leaving user sells out; and the summary of TAO mined against TAO sold adds
+//     who also buy do, and only they; small providers pair ZIRAN with SOL once and some take
+//     it out; a leaving user sells out; and the summary of ZIRAN mined against ZIRAN sold adds
 //     up to the rewards and trades recorded;
 //   - piece 3 (12T-12V): a splitter - one person on several wallets - blesses them all,
 //     spreads its transactions evenly over them, never trades, and is set beside the heavy
@@ -148,7 +148,7 @@ async function main() {
     // Trades by type (HHHHHHHH): every swap that landed is recorded with what moved, and the
     // summary by type adds up. Only the simulated users trade on this chain, so when the fee
     // didn't change during the run, the fees their recorded trades imply must equal the
-    // TAO/SOL pool's fee totals on-chain, to the base unit.
+    // ZIRAN/SOL pool's fee totals on-chain, to the base unit.
     const trades = q("SELECT t.*, u.type type FROM trades t JOIN users u ON u.id = t.user");
     // A swap is one trade; an arbitrage round trip is one transaction and two trades.
     const swapTxs = q("SELECT COUNT(*) n FROM txs WHERE kind = 'swap'")[0].n;
@@ -163,13 +163,13 @@ async function main() {
     const feeEnd = (await p.amm.account.ammConfig.fetch(a.ammConfig)).feeBps as number;
     if (feeEnd === FEE_START) {
       const feeOf = (x: bigint) => (x * BigInt(feeEnd) + BigInt(9_999)) / BigInt(10_000); // rounded up, as the AMM does
-      for (const [name, key, mint] of [["TAO/SOL", "sol", NATIVE_MINT], ["TAO/USDC", "usdc", usdcMint]] as const) {
+      for (const [name, key, mint] of [["ZIRAN/SOL", "sol", NATIVE_MINT], ["ZIRAN/USDC", "usdc", usdcMint]] as const) {
         const pool: any = await p.amm.account.pool.fetch(a.pool(mint));
         const mine = trades.filter((t) => t.pool === key);
         const quoteFees = mine.filter((t) => !t.sell && t.sol !== null).reduce((x, t) => x + feeOf(BigInt(t.sol)), BigInt(0));
         const taoFees = mine.filter((t) => t.sell && t.tao !== null).reduce((x, t) => x + feeOf(BigInt(t.tao)), BigInt(0));
         if (quoteFees !== BigInt(pool.quoteFeesTotal.toString()) || taoFees !== BigInt(pool.taoFeesTotal.toString()))
-          failures.push(`${name}: the recorded trades imply fees ${quoteFees} quote units + ${taoFees} TAO units; the pool charged ${pool.quoteFeesTotal} + ${pool.taoFeesTotal}`);
+          failures.push(`${name}: the recorded trades imply fees ${quoteFees} quote units + ${taoFees} ZIRAN units; the pool charged ${pool.quoteFeesTotal} + ${pool.taoFeesTotal}`);
         else log(`${name}: ${mine.length} trades recorded; their fees match the pool's on-chain totals exactly`);
       }
       log(`trades by type: ${JSON.stringify(st.trades)}`);
@@ -181,7 +181,7 @@ async function main() {
     // - both pools see buys and sells;
     for (const key of ["sol", "usdc"]) {
       for (const sell of [0, 1]) {
-        if (!trades.some((t) => t.pool === key && t.sell === sell)) failures.push(`nobody ${sell ? "sold" : "bought"} in TAO/${key.toUpperCase()}`);
+        if (!trades.some((t) => t.pool === key && t.sell === sell)) failures.push(`nobody ${sell ? "sold" : "bought"} in ZIRAN/${key.toUpperCase()}`);
       }
     }
     // - miners sell rewards by their habit: the sellers sold, and nobody who holds did;
@@ -192,7 +192,7 @@ async function main() {
     if (!sellers.some((u) => sold.has(u.id))) failures.push("no miner with a selling habit sold a reward");
     // (A miner who holds still sells if it covers its costs, or sells out on leaving.)
     const wrong = miners.filter((u) => !(u.sell_share > 0) && !u.covers_costs && !u.sells_out && sold.has(u.id));
-    if (wrong.length) failures.push(`${wrong.length} miner(s) who hold sold TAO (user ${wrong[0].id}, ${wrong[0].type})`);
+    if (wrong.length) failures.push(`${wrong.length} miner(s) who hold sold ZIRAN (user ${wrong[0].id}, ${wrong[0].type})`);
 
     // The market (piece 2, 12G-12S):
     // - "cover my costs" sellers sold, and never beyond what they had spent (the gift,
@@ -214,15 +214,15 @@ async function main() {
     const minerBuyers = miners.filter((u) => u.buy_every > 0);
     if (!minerBuyers.some((u) => bought.has(u.id))) failures.push(`none of the ${minerBuyers.length} miners who also buy bought`);
     const wrongBuy = miners.filter((u) => !(u.buy_every > 0) && bought.has(u.id));
-    if (wrongBuy.length) failures.push(`${wrongBuy.length} miner(s) who don't buy bought TAO (user ${wrongBuy[0].id}, ${wrongBuy[0].type})`);
-    // - small providers paired TAO with SOL, only those meant to, once each; and some took it out again;
+    if (wrongBuy.length) failures.push(`${wrongBuy.length} miner(s) who don't buy bought ZIRAN (user ${wrongBuy[0].id}, ${wrongBuy[0].type})`);
+    // - small providers paired ZIRAN with SOL, only those meant to, once each; and some took it out again;
     const lpMoves = q("SELECT m.*, u.type type, u.pairs pairs, u.withdraw_after withdraw_after, u.sells_out sells_out FROM lp_moves m JOIN users u ON u.id = m.user");
     const added = lpMoves.filter((m) => !m.out);
     const taken = lpMoves.filter((m) => m.out);
-    if (added.length < 1) failures.push("no miner paired TAO with SOL");
+    if (added.length < 1) failures.push("no miner paired ZIRAN with SOL");
     if (added.some((m) => !m.pairs)) failures.push("a user who doesn't pair added liquidity as a small provider");
     if (new Set(added.map((m) => m.user)).size !== added.length) failures.push("a small provider added its liquidity twice");
-    if (added.some((m) => m.tao === null || !(BigInt(m.tao) > BigInt(0)))) failures.push("a pairing was recorded with no TAO going in");
+    if (added.some((m) => m.tao === null || !(BigInt(m.tao) > BigInt(0)))) failures.push("a pairing was recorded with no ZIRAN going in");
     if (taken.length < 1) failures.push("nobody took liquidity out");
     if (taken.some((m) => m.withdraw_after === null && !m.sells_out)) failures.push("a user took its liquidity out who wasn't due to (not a withdrawer, not leaving)");
     // - a user leaving sold out;
@@ -230,7 +230,7 @@ async function main() {
     if (sellOuts.n < 1) failures.push("no leaving user sold out");
     const notLeaving = q("SELECT COUNT(*) n FROM sim_actions a JOIN users u ON u.id = a.user WHERE a.detail LIKE '%(selling out before leaving)%' AND (u.sells_out = 0 OR u.quit_day IS NULL)")[0].n;
     if (notLeaving) failures.push(`${notLeaving} sell-out sale(s) by users who aren't leaving`);
-    // - 12M: the summary of TAO mined against sold adds up to the rewards and trades recorded.
+    // - 12M: the summary of ZIRAN mined against sold adds up to the rewards and trades recorded.
     const mined = st.mined;
     const total = (group: any, k: string) => Object.values(group ?? {}).reduce((x: number, b: any) => x + b[k], 0);
     const incomeTao = q("SELECT COALESCE(SUM(CAST(tao AS REAL)), 0) n FROM income")[0].n / 1e9;
@@ -238,8 +238,8 @@ async function main() {
     const near = (x: number, y: number) => Math.abs(x - y) <= 1e-6 * Math.max(1, Math.abs(y));
     if (!mined?.byType || !mined?.byHabit) failures.push("the summary has no 'mined against sold'");
     else {
-      if (!near(total(mined.byType, "mined"), incomeTao)) failures.push(`mined by type adds up to ${total(mined.byType, "mined")} TAO; the rewards recorded, ${incomeTao}`);
-      if (!near(total(mined.byType, "sold"), soldTao)) failures.push(`sold by type adds up to ${total(mined.byType, "sold")} TAO; the sales recorded, ${soldTao}`);
+      if (!near(total(mined.byType, "mined"), incomeTao)) failures.push(`mined by type adds up to ${total(mined.byType, "mined")} ZIRAN; the rewards recorded, ${incomeTao}`);
+      if (!near(total(mined.byType, "sold"), soldTao)) failures.push(`sold by type adds up to ${total(mined.byType, "sold")} ZIRAN; the sales recorded, ${soldTao}`);
       if (total(mined.byHabit, "users") !== miners.filter((u) => u.type !== "hopingToLose").length) failures.push(`the habits cover ${total(mined.byHabit, "users")} users; ${miners.filter((u) => u.type !== "hopingToLose").length} mining users have one`);
       if (!(mined.byHabit.hold?.users > 0) || !(mined.byHabit.cover?.users > 0)) failures.push(`the habits in the summary: ${Object.keys(mined.byHabit).join(", ")} (expected hold and cover among them)`);
       log(`mined against sold, by habit: ${Object.entries(mined.byHabit).map(([h, b]: any) => `${h}: ${b.users} users mined ${Math.round(b.mined)} sold ${Math.round(b.sold)} bought ${Math.round(b.bought)} paired ${Math.round(b.paired)}`).join("; ")}`);
@@ -306,8 +306,8 @@ async function main() {
       else if (!(sp.heavy.people >= 2) || sp.heavy.wallets !== sp.heavy.people || !(sp.heavy.mined > 0)) failures.push(`the summary's heavy users: ${JSON.stringify(sp.heavy)}`);
       else {
         const minedBy = q(`SELECT COALESCE(SUM(CAST(tao AS REAL)), 0) n FROM income WHERE user IN (${ids.join(",")})`)[0].n / 1e9;
-        if (!near(sp.splitter.mined, minedBy)) failures.push(`the summary gives the splitter ${sp.splitter.mined} TAO; its wallets' rewards add up to ${minedBy}`);
-        const line = (b: any) => `${b.people} person(s) on ${b.wallets} wallet(s): ${b.transactions} transactions, ${Math.round(b.mined)} TAO, ${b.spentSol.toFixed(3)} SOL spent = ${b.minedPerTransaction.toFixed(1)} TAO a transaction, ${Math.round(b.minedPerSolSpent)} TAO per SOL spent`;
+        if (!near(sp.splitter.mined, minedBy)) failures.push(`the summary gives the splitter ${sp.splitter.mined} ZIRAN; its wallets' rewards add up to ${minedBy}`);
+        const line = (b: any) => `${b.people} person(s) on ${b.wallets} wallet(s): ${b.transactions} transactions, ${Math.round(b.mined)} ZIRAN, ${b.spentSol.toFixed(3)} SOL spent = ${b.minedPerTransaction.toFixed(1)} ZIRAN a transaction, ${Math.round(b.minedPerSolSpent)} ZIRAN per SOL spent`;
         log(`splitting - heavy: ${line(sp.heavy)}; splitter: ${line(sp.splitter)}`);
       }
     }
@@ -344,15 +344,15 @@ async function main() {
     console.table(rows);
     if (!rows.some((r) => r.participants > 0)) failures.push("no window had participants");
 
-    // Pairing keeps up (LLLLLLLL): the simulated traders push TAO/SOL's price around, and
+    // Pairing keeps up (LLLLLLLL): the simulated traders push ZIRAN/SOL's price around, and
     // the old guard ("since the last pairing") could refuse pairing for good in a trend.
     // Every settlement but the latest must be paired, and the keepers keep price readings.
     const tr: any = await p.treasury.account.treasury.fetch(a.treasury);
     const [recorded, paired] = [Number(tr.settlementsRecorded), Number(tr.settlementsPaired)];
     if (paired < recorded - 1) failures.push(`pairing fell behind: ${paired} of ${recorded} settlements paired`);
     const solLog: any = await p.treasury.account.priceLog.fetchNullable(a.priceLog(a.pool(NATIVE_MINT)));
-    if (!solLog || solLog.count < 2) failures.push(`the keepers kept ${solLog?.count ?? 0} TAO/SOL price readings (expected several)`);
-    log(`pairing: ${paired} of ${recorded} settlements paired; ${solLog?.count ?? 0} TAO/SOL price readings kept`);
+    if (!solLog || solLog.count < 2) failures.push(`the keepers kept ${solLog?.count ?? 0} ZIRAN/SOL price readings (expected several)`);
+    log(`pairing: ${paired} of ${recorded} settlements paired; ${solLog?.count ?? 0} ZIRAN/SOL price readings kept`);
 
     // Batches count every fact: in each window not yet paid out, the wallets' confirmed
     // attempts add up to the window's confirmed facts (several of a wallet's facts confirmed

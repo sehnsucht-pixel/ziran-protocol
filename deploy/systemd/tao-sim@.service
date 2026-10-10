@@ -2,7 +2,7 @@
 # (sim/scenarios/<name>.json). Started by deploy/sim-start.sh, stopped by sim-stop.sh.
 # Practice chains only: it funds users from the practice chain's own wallet.
 [Unit]
-Description=TAO simulation: %i
+Description=ZIRAN simulation: %i
 PartOf=tao.target
 After=tao-localnet.service tao-indexer@indexer-1.service
 StartLimitIntervalSec=600

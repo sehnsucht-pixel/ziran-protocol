@@ -63,9 +63,9 @@ export interface Pool {
   quoteDecimals: number;
   price: number | null;
   lpSupply: string;
-  /** TAO's dollar price in this pool (TAO/SOL through SOL's Pyth price), or null. */
+  /** ZIRAN's dollar price in this pool (ZIRAN/SOL through SOL's Pyth price), or null. */
   priceUsd: number | null;
-  /** Every swap fee ever charged, by the token paid in: quote = buys, TAO = sells. */
+  /** Every swap fee ever charged, by the token paid in: quote = buys, ZIRAN = sells. */
   feesQuote: string;
   feesTao: string;
   /** The protocol's operations share of fees, in the quote token (paid out + owed). */
@@ -83,7 +83,7 @@ export interface TraderTotals {
   taoBought: number;
   taoSold: number;
   solReceived: number;
-  /** Trades in TAO/USDC (absent in runs from before simulated users traded it). */
+  /** Trades in ZIRAN/USDC (absent in runs from before simulated users traded it). */
   usdcSpent?: number;
   usdcReceived?: number;
 }
@@ -165,7 +165,7 @@ export interface State {
   };
   feeBps: number;
   solUsd: number | null;
-  /** The protocol's assets per TAO, in dollars (null until SOL has a price). */
+  /** The protocol's assets per ZIRAN, in dollars (null until SOL has a price). */
   backing: null | {
     solPriceUsd: number | null; source: "pools" | "pyth" | null; protocolLpSol: string; protocolLpUsdc: string; reserveSol: string;
     reserveUsdc: string; reservesUsd: number | null; liquidityUsd: number | null; totalUsd: number | null; perTaoUsd: number | null;
@@ -226,7 +226,7 @@ export interface Snapshot {
 
 /** Trading volume (decisions FFFFFFFF/GGGGGGGG), worked out from the pools' fee totals. */
 export interface Trading {
-  /** Base units, exact: TAO/SOL buys (SOL in) and sells (TAO in), and TAO/USDC the same. */
+  /** Base units, exact: ZIRAN/SOL buys (SOL in) and sells (ZIRAN in), and ZIRAN/USDC the same. */
   totals: { solPoolQuoteIn: string; solPoolTaoIn: string; usdcPoolQuoteIn: string; usdcPoolTaoIn: string };
   since: number | null;
   /** Per settled window, in whole tokens; usd is null without a SOL price. */

@@ -1,8 +1,8 @@
-# Running the TAO practice chain on the tower (step 5e)
+# Running the Tao Protocol practice chain on the tower (step 5e)
 
 *Last updated 2026-10-09.*
 
-Everything TAO runs on the tower lives in its own space, separate from anything else
+Everything ZIRAN runs on the tower lives in its own space, separate from anything else
 on that machine:
 
 | What | Where |
@@ -29,7 +29,7 @@ and behind it the router, decide who reaches them.
 
 Open **`http://<tower-address>:8780`** in a browser on the home network
 (`check-tower.sh` prints the exact address). It updates itself every few seconds: the current
-window and its countdown, TAO supply, pools, treasury, every keeper's uptime and
+window and its countdown, ZIRAN supply, pools, treasury, every keeper's uptime and
 watcher, settled windows, governance, and alerts, with charts over the whole run.
 
 The alerts list holds the site's own alerts and, since 23L, every operator's: each
@@ -43,20 +43,20 @@ minute, signed with its key.
 
 Since step 6b-i that address opens the **app**: Home (the unveiling) and the other pages,
 reading the same live numbers. The results view is the last entry in the menu (the
-**道 TAO Protocol** button, top left), or go straight to `http://<tower-address>:8780/#/results`.
+**道 Tao Protocol** button, top left), or go straight to `http://<tower-address>:8780/#/results`.
 The **Wallet** button (top right) opens your practice wallet and **Watch another wallet**,
 which fills the "your wallet" parts of the pages with any wallet's numbers; during a
 simulation it lists the simulated users by type.
 
 **Your practice wallet** (the same button, since step 6b-ii-a): create one, press **Get 5 practice SOL**,
-then **Mining → Blessing → Receive your blessing**. On **Swap** it buys and sells TAO (since
+then **Mining → Blessing → Receive your blessing**. On **Swap** it buys and sells ZIRAN (since
 step 6b-ii-b), and on **Liquidity** it adds to a pool and withdraws (6b-ii-c); once blessed,
 each of these is also a mining attempt. A blessed wallet can also **accelerate** (Mining →
 Blessing) and **vote** on proposals made after its blessing (Governance), since 6b-ii-d, and **make a
 proposal** there (6b-ii-e; the 2 SOL bond takes one press of "Get 5 practice SOL"). Its key stays in that browser; **Back up**
 saves it as a file, and **Restore** on another device gives both the same wallet. It is
 labeled "Practice" everywhere and exists only on a practice chain. It gets USDC only by
-selling TAO in the TAO/USDC pool: the practice exchange that sells stand-in USDC (below)
+selling ZIRAN in the ZIRAN/USDC pool: the practice exchange that sells stand-in USDC (below)
 has no page in the app.
 
 **USDC on a practice chain.** Real USDC doesn't exist there. A seventh program, the
@@ -250,7 +250,7 @@ signed with its key, for the site's cost figures.
 only you know>` sets the channel for every operator on the machine, restarts them on it
 and sends a test alert; `sudo tao-operator alerts` shows it, `... alerts off` turns them
 off. Skipping it is allowed - the installer says how to turn them on. On a machine that
-already has a TAO alert channel (the tower, `/etc/tao/tao.env`), operators use that one
+already has a Tao Protocol alert channel (the tower, `/etc/tao/tao.env`), operators use that one
 unless they have their own. An operator's service that keeps crashing (5 times in 10
 minutes) sends an urgent alert through the same channel. Whatever the phone gets, the
 site's alert list gets too (not the crash alerts: the operator isn't running to send them).

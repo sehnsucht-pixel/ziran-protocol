@@ -1,10 +1,10 @@
-# TAO Protocol User Guide
+# Tao Protocol User Guide
 
 *Last updated 2026-10-09.*
 
-## What is TAO?
+## What is ZIRAN?
 
-TAO is a Solana protocol that progressively reveals the Tao Te Ching—an ancient Chinese philosophical text—through passive mining. As participants transact on Solana, the text appears character by character, distributing 100 million TAO tokens over approximately two years.
+ZIRAN is a Solana protocol that progressively reveals the Tao Te Ching—an ancient Chinese philosophical text—through passive mining. As participants transact on Solana, the text appears character by character, distributing 100 million ZIRAN tokens over approximately two years.
 
 No team allocation. No VC funding. No presale. Just the text, the code, and the community.
 
@@ -22,7 +22,7 @@ No team allocation. No VC funding. No presale. Just the text, the code, and the 
 
 ### Step 1: Connect Your Wallet
 
-Visit the TAO Protocol website, press the wallet button in the top right, and connect your wallet.
+Visit the Tao Protocol website, press the wallet button in the top right, and connect your wallet.
 
 ### Step 2: Bless Your Wallet
 
@@ -54,7 +54,7 @@ Each attempt has a 1/16 (6.25%) chance of matching the expected hex digit for th
 
 ### How Mining Works
 
-TAO decides outcomes with a value that doesn't exist yet when you send your transaction, so there's no way to predict or pre-compute a winning transaction:
+ZIRAN decides outcomes with a value that doesn't exist yet when you send your transaction, so there's no way to predict or pre-compute a winning transaction:
 
 ```
 During the window:   indexers report your transactions; keepers check each one on the chain and confirm it
@@ -114,10 +114,10 @@ Every character pays the same flat reward — there's no early-chapter bonus:
 
 | Chapter | Reward per Character |
 |---------|---------------------|
-| 1 | 18,911 TAO |
-| 10 | 18,911 TAO |
-| 40 | 18,911 TAO |
-| 81 | 18,911 TAO |
+| 1 | 18,911 ZIRAN |
+| 10 | 18,911 ZIRAN |
+| 40 | 18,911 ZIRAN |
+| 81 | 18,911 ZIRAN |
 
 Scarcity comes from shrinking blessing-slot availability, not from bigger early rewards. Blessing early secures your *place* in the mining pool while slots remain — it doesn't earn you a larger *share* of rewards.
 
@@ -148,29 +148,29 @@ Visit the **Chapters** page to read revealed content. You can view individual ch
 
 After all 81 chapters are revealed, mining enters the "Eternal Journey" phase:
 
-- No new TAO is minted
+- No new ZIRAN is minted
 - Mining becomes ceremonial (characters cycle from the beginning; matches are still recorded, but nothing is paid)
 - Blessing and acceleration end: the blessed wallets from Genesis stay blessed, and keep their votes, forever
-- Chapter burns: sellers pay their trading fee in ZIRAN (the token's ticker; this guide still says TAO elsewhere until a rename pass). Of the part earned by the protocol's own liquidity, 40% goes straight into a burn vault, burned at the end of each chapter. The other 60% stays in the pools. Burns never take the supply below 10M; at the floor, the vault goes back to the pools
+- Chapter burns: sellers pay their trading fee in ZIRAN. Of the part earned by the protocol's own liquidity, 40% goes straight into a burn vault, burned at the end of each chapter. The other 60% stays in the pools. Burns never take the supply below 10M; at the floor, the vault goes back to the pools
 - How much burns depends on selling volume against the protocol's own liquidity. An estimate: at $100,000 a day of trading, half of it sells, with the protocol owning all the liquidity and ZIRAN at $0.01, about 6,000 ZIRAN burns a day, about 2.2M a year. At rates like that the 10M floor is decades away unless volume is very large
 - The protocol operates indefinitely on AMM fees
 
 ---
 
-## Trading TAO
+## Trading ZIRAN
 
 ### Swap
 
 The **Swap** page lets you trade:
 
-- TAO ↔ SOL
-- TAO ↔ USDC
+- ZIRAN ↔ SOL
+- ZIRAN ↔ USDC
 
 The protocol uses its own AMM with a 0.30% fee on trades (governable between 0.10% - 0.50%).
 
 ### Where the Fees Go
 
-Liquidity providers keep **all** the fees their liquidity earns. The protocol is itself a liquidity provider (its pools are funded by blessing gifts and the treasury's TAO), and only the fees earned by the protocol's own liquidity are shared out:
+Liquidity providers keep **all** the fees their liquidity earns. The protocol is itself a liquidity provider (its pools are funded by blessing gifts and the treasury's ZIRAN), and only the fees earned by the protocol's own liquidity are shared out:
 
 | SOL/USDC fees (paid by buyers) earned by the protocol's own liquidity | Share |
 |-----------|-------|
@@ -189,7 +189,7 @@ The protocol takes its share out of the pool by giving up just enough of its own
 
 On the **Liquidity** page, you can:
 
-1. Add liquidity to TAO/SOL or TAO/USDC pools (at the pool's current ratio)
+1. Add liquidity to ZIRAN/SOL or ZIRAN/USDC pools (at the pool's current ratio)
 2. Earn all the swap fees your share of the pool earns
 3. Withdraw liquidity at any time (even during a pause or a wind-down)
 
@@ -256,7 +256,7 @@ As the protocol grows, stake requirements increase—but caps prevent excessive 
 
 ### How Voting Works
 
-TAO uses **time-weighted governance**, not token-weighted:
+ZIRAN uses **time-weighted governance**, not token-weighted:
 
 - 1 blessed wallet = 1 base vote
 - Your voting power increases with how long you've held your blessing: 1 vote (0-6 months), 2 (6-12 months), 3 (1-2 years), 4 (2+ years)
@@ -287,13 +287,13 @@ How a proposal works:
 
 These are fixed in the protocol's genesis record:
 
-- Total supply (100M TAO)
+- Total supply (100M ZIRAN)
 - Blessing cost (0.1 SOL)
-- Reward rate (flat 18,911 TAO per character — no decay)
+- Reward rate (flat 18,911 ZIRAN per character — no decay)
 - Reward percentages (54/31.5/4.5 split)
 - Treasury cut (10%)
 - Maturation timeline (70 days)
-- Burn floor (10M TAO)
+- Burn floor (10M ZIRAN)
 
 ### Wind-Down
 
@@ -313,11 +313,11 @@ If the community decides to end the protocol:
 
 When wind-down is finalized:
 
-1. Mining stops: no new blessings or windows (the window already open still settles and pays), no trading or new liquidity, no new proposals except code changes (upgrades, the emergency lane, a freeze); TAO minting then ends for good
+1. Mining stops: no new blessings or windows (the window already open still settles and pays), no trading or new liquidity, no new proposals except code changes (upgrades, the emergency lane, a freeze); ZIRAN minting then ends for good
 2. LP withdrawal period (7 days)
 3. All protocol assets consolidated
-4. Protocol TAO burned (increases per-TAO claim value)
-5. Burn-to-claim enabled: burn TAO to receive your share of both claim vaults, paid in kind as SOL and USDC (amount ÷ TAO supply of each). Everyone gets the same share per TAO whenever they claim, and there is no deadline. LP withdrawals keep working, so LPs who miss the 7 days can still withdraw and then claim
+4. Protocol ZIRAN burned (increases per-TAO claim value)
+5. Burn-to-claim enabled: burn ZIRAN to receive your share of both claim vaults, paid in kind as SOL and USDC (amount ÷ ZIRAN supply of each). Everyone gets the same share per ZIRAN whenever they claim, and there is no deadline. LP withdrawals keep working, so LPs who miss the 7 days can still withdraw and then claim
 
 ---
 
@@ -325,9 +325,9 @@ When wind-down is finalized:
 
 ### Is there a team allocation?
 
-No. Zero tokens go to any team, founder, or investor. All 100 million TAO are distributed through mining.
+No. Zero tokens go to any team, founder, or investor. All 100 million ZIRAN are distributed through mining.
 
-### How long until all TAO is mined?
+### How long until all ZIRAN is mined?
 
 Approximately 2 years (5,288 characters × 3-hour windows + meditation periods).
 
@@ -343,18 +343,18 @@ No penalty. Just participate in the next one. The lottery pool ensures even occa
 
 To discourage pump-and-dump behavior. New wallets must demonstrate commitment before receiving full rewards.
 
-### Can I transfer TAO?
+### Can I transfer ZIRAN?
 
 Yes, tokens transfer normally. Your maturation stays with your wallet (not the tokens). The recipient earns based on *their* wallet's maturation.
 
 ### What's the blessing gift used for?
 
-It goes to the protocol's own liquidity, not to anyone. After each window settles, the treasury pairs the SOL it has received with the TAO waiting in the treasury and adds both to the pools (60% to TAO/SOL; 40% is converted to USDC for TAO/USDC). Part of it may first go to a deposit float, which pays the small refundable deposits Solana charges for mining records and gets them back as the records close. What happens to the float at wind-down, and whether it counts as backing, is still to be decided.
+It goes to the protocol's own liquidity, not to anyone. After each window settles, the treasury pairs the SOL it has received with the ZIRAN waiting in the treasury and adds both to the pools (60% to ZIRAN/SOL; 40% is converted to USDC for ZIRAN/USDC). Part of it may first go to a deposit float, which pays the small refundable deposits Solana charges for mining records and gets them back as the records close. What happens to the float at wind-down, and whether it counts as backing, is still to be decided.
 
 ### How do I know this is safe?
 
 - All code is open source
-- No admin keys: no person can move protocol funds, mint TAO or change the rules
+- No admin keys: no person can move protocol funds, mint ZIRAN or change the rules
 - The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed in the genesis record at deployment; no vote or key can change them
 - Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, at least 100 wallets voting, a 7-day vote and a 2-day timelock. For the first 12 months only, while the keepers have paused the protocol or it is winding down, an emergency fix can land in about 3 days (2-day vote, 1-day timelock) with the same 2/3 and 10% bar. Governance holds every upgrade key; no person does. A freeze vote removes the upgrade keys for good
 - Every keeper checks the protocol's books each cycle; a broken rule seen by 2/3 of the keepers pauses the protocol, and it never resumes on its own
@@ -366,7 +366,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 
 | Parameter | Value |
 |-----------|-------|
-| Total Supply | 100,000,000 TAO |
+| Total Supply | 100,000,000 ZIRAN |
 | Blessing Cost | 0.1 SOL |
 | Max Blessed Wallets | 215,859 |
 | Mining Probability | 1/16 (6.25%) |
@@ -377,7 +377,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 | Starting Maturation | 50% |
 | Full Maturation | 70 days |
 | AMM Fee | 0.30% (governable 0.10%-0.50%) |
-| Burn Floor | 10,000,000 TAO |
+| Burn Floor | 10,000,000 ZIRAN |
 | Minimum Active Keepers | 3 |
 | Wind-Down Threshold | 60% of blessed wallets |
 | Emergency Threshold | 67% of keepers |
@@ -397,7 +397,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 > "The Tao that can be told is not the eternal Tao."
 > — Chapter 1
 
-TAO Protocol embodies Taoist principles:
+Tao Protocol embodies Taoist principles:
 
 - **Wu Wei (effortless action):** Mining happens passively with normal usage
 - **Simplicity:** Fair distribution through mathematics, nothing more

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Starts a FRESH practice chain with nobody running it (decisions 13N, 13P):
-#   1. stops every TAO service and wipes the old chain and its data
+#   1. stops every Tao Protocol service and wipes the old chain and its data
 #   2. starts the practice chain (tao-localnet) and sets it up: all seven programs
 #      initialized - and that is all. No keeper, no indexer, Genesis not started.
 #   3. starts the site (the results view)
@@ -23,7 +23,7 @@ as_tao() { runuser -u tao -- env HOME=$BASE PATH="$TOOLS/node/bin:$TOOLS/bin:$TO
 say() { printf '\n== %s\n' "$*"; }
 
 if [ "${1:-}" != "--yes" ]; then
-  echo "This stops all TAO services and WIPES the practice chain and all daemon data in $DATA."
+  echo "This stops all Tao Protocol services and WIPES the practice chain and all daemon data in $DATA."
   read -r -p "Type yes to continue: " answer
   [ "${answer,,}" = "yes" ] || { echo "nothing changed"; exit 0; }
 fi

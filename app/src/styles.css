@@ -1,4 +1,4 @@
-/* The TAO look, first cut (6a): taken from the token design - near-black, with the
+/* The ZIRAN look, first cut (6a): taken from the token design - near-black, with the
    glowing cyan of the 道 mark. Glow is for brand and headings only; chart marks use a
    deeper cyan that passes the data-viz checks on this surface (validated: lightness
    band, contrast >= 3:1 on #0f141a). Status colors are the fixed status set and always
@@ -19,7 +19,7 @@
   --muted: #74889a;
   --glow: #7fe3ff;          /* brand glow: logo, big character, headings accents */
   --series: #1b9ccb;        /* chart marks (validated) */
-  --series-2: #d95926;      /* second series, e.g. the TAO/USDC pool (validated with --series on --surface) */
+  --series-2: #d95926;      /* second series, e.g. the ZIRAN/USDC pool (validated with --series on --surface) */
   --good: #0ca30c;
   --warning: #fab219;
   --critical: #d03b3b;

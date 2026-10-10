@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The TAO operator's command on its machine (operator kit; decisions 11P-11X).
+# The Tao Protocol operator's command on its machine (operator kit; decisions 11P-11X).
 #
 #   sudo tao-operator join keeper  --owner <your wallet's address>     # or: join indexer
 #   sudo tao-operator status

@@ -34,7 +34,7 @@ import { launchKeepers, stopAll } from "./launch-keepers";
 import { keeperNames, setup } from "./localnet-setup";
 
 const TIMEOUT_MS = 20 * 60 * 1000;
-/** Test builds' burn floor: 1,000 TAO (production: 10M; see the genesis record). */
+/** Test builds' burn floor: 1,000 ZIRAN (production: 10M; see the genesis record). */
 const TEST_FLOOR = BigInt(1_000) * BigInt(1_000_000_000);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-eternal] ${s}`);

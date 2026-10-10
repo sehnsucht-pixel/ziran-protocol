@@ -94,14 +94,14 @@ async function main() {
       if (!st.ok) failures.push(`${names[5 + k]} reported a problem it shouldn't have: ${st.problems.join("; ")}`);
     });
     // Phone alerts (5e): an urgent pause alert from each signalling keeper, none from the rest.
-    const pauseAlertsFrom = (n: string) => alerts.filter((x) => x.title === "TAO: PAUSE signalled" && x.priority === "urgent" && x.body.startsWith(`[${n}]`)).length;
+    const pauseAlertsFrom = (n: string) => alerts.filter((x) => x.title === "Tao Protocol: PAUSE signalled" && x.priority === "urgent" && x.body.startsWith(`[${n}]`)).length;
     names.slice(0, 5).forEach((n) => {
       if (pauseAlertsFrom(n) !== 1) failures.push(`${n} sent ${pauseAlertsFrom(n)} pause alerts, expected 1`);
     });
     names.slice(5).forEach((n) => {
       if (alerts.some((x) => x.body.startsWith(`[${n}]`))) failures.push(`${n} sent an alert, but it saw nothing wrong`);
     });
-    log(`phone alerts received: ${alerts.length} (${alerts.filter((x) => x.title === "TAO: PAUSE signalled").length} pause alerts)`);
+    log(`phone alerts received: ${alerts.length} (${alerts.filter((x) => x.title === "Tao Protocol: PAUSE signalled").length} pause alerts)`);
     const report = {
       result: failures.length === 0 ? "PASS" : "FAIL",
       failures,

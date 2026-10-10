@@ -2,9 +2,9 @@
 // Run with the rest:
 //   anchor test -- --features test-timing
 //
-// Runs after tao-mining.ts (file order). By then the treasury has paired real TAO
-// and blessing SOL into the TAO/SOL pool, and the TAO/USDC pool exists but is
-// closed. Traders here get TAO the real way: by buying it from the pool.
+// Runs after tao-mining.ts (file order). By then the treasury has paired real ZIRAN
+// and blessing SOL into the ZIRAN/SOL pool, and the ZIRAN/USDC pool exists but is
+// closed. Traders here get ZIRAN the real way: by buying it from the pool.
 //
 // Test-build stand-ins (never deployed): a 6-decimal mint as USDC (the treasury's),
 // and a fixture for Pyth's SOL/USD price account at its real address
@@ -71,7 +71,7 @@ function isqrt(n: bigint): bigint {
 }
 const ceilDiv = (a: bigint, b: bigint) => (a + b - BigInt(1)) / b;
 
-describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
+describe("tao-amm: the protocol's ZIRAN/SOL and ZIRAN/USDC pools", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
   const conn = provider.connection;
@@ -191,12 +191,12 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     return { treasury: x - i - k, indexers: i, keepers: k };
   };
 
-  it("setup: the TAO/SOL pool was opened by the treasury's pairing; TAO/USDC stays closed until the protocol's first deposit", async () => {
+  it("setup: the ZIRAN/SOL pool was opened by the treasury's pairing; ZIRAN/USDC stays closed until the protocol's first deposit", async () => {
     for (const k of [trader, lper, stranger]) {
       await send([SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: k.publicKey, lamports: 50 * LAMPORTS_PER_SOL })], [payer]);
     }
     const cfg = await amm.account.ammConfig.fetch(config, "processed");
-    assert.ok(cfg.taoMint.equals(taoMint), "the real TAO mint");
+    assert.ok(cfg.taoMint.equals(taoMint), "the real ZIRAN mint");
     assert.equal(cfg.feeBps, 30); // 0.30% default
     const t = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
     usdcMint = t.usdcMint;
@@ -211,7 +211,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
       tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc(), "WrongMint");
 
-    // Token accounts. Everyone who wants TAO buys it from the TAO/SOL pool.
+    // Token accounts. Everyone who wants ZIRAN buys it from the ZIRAN/SOL pool.
     acc.trTao = await tokenAccount(taoMint, trader.publicKey);
     acc.trSol = await tokenAccount(NATIVE_MINT, trader.publicKey, BigInt(20) * SOL);
     acc.lpTao = await tokenAccount(taoMint, lper.publicKey);
@@ -226,13 +226,13 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     await expectAnchorError(() => addLiquidity(usdcPool, stranger, BigInt(1_000), BigInt(1) << BigInt(60), BigInt(1) << BigInt(60), acc.stTao, acc.stUsdc, acc.stLp), "PoolNotOpen");
     await expectAnchorError(() => swap(usdcPool, stranger, USDC, BigInt(0), false, acc.stUsdc, acc.stTao), "PoolNotOpen");
     await expectAnchorError(() => addProtocol(usdcPool, stranger, BigInt(1), USDC, acc.stTao, acc.stUsdc), "NotProtocolDepositor");
-    // ...nor add protocol liquidity to the open TAO/SOL pool.
+    // ...nor add protocol liquidity to the open ZIRAN/SOL pool.
     const stSol = await tokenAccount(NATIVE_MINT, stranger.publicKey, SOL);
     await expectAnchorError(() => addProtocol(solPool, stranger, BigInt(0), SOL, acc.stTao, stSol), "NotProtocolDepositor");
   });
 
   it("swaps: constant product, fee stays in the pool, min-out enforced; only protocol-owned liquidity owes operations", async () => {
-    // Buy TAO with 1 SOL. (The protocol owns all of this pool so far.)
+    // Buy ZIRAN with 1 SOL. (The protocol owns all of this pool so far.)
     const p = await fetchPool(solPool);
     const protocolLp = await balance(acct("protocol_lp", solPool));
     const { out, fee } = expectedSwap(SOL, big(p.quoteReserve), big(p.taoReserve));
@@ -244,9 +244,9 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal(big(p1.taoReserve), big(p.taoReserve) - out);
     const owed = (fee * BigInt(4) * protocolLp) / (BigInt(10) * big(p.lpSupply));
     assert.equal(big(p1.opsOwedQuote) - big(p.opsOwedQuote), owed);
-    console.log(`      1 SOL -> ${Number(out) / 1e9} TAO; fee ${Number(fee) / 1e9} SOL, ${Number(owed) / 1e9} SOL owed to operations`);
+    console.log(`      1 SOL -> ${Number(out) / 1e9} ZIRAN; fee ${Number(fee) / 1e9} SOL, ${Number(owed) / 1e9} SOL owed to operations`);
 
-    // Sell a tenth of it back: the TAO fee stays in the pool (Genesis) and owes nothing.
+    // Sell a tenth of it back: the ZIRAN fee stays in the pool (Genesis) and owes nothing.
     const sell = out / BigInt(10);
     const e2 = expectedSwap(sell, big(p1.taoReserve), big(p1.quoteReserve));
     const s0 = await balance(acc.trSol);
@@ -259,7 +259,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
   });
 
   it("outside LP joins at the pool's ratio, keeps all its fees, and can't touch the protocol's LP", async () => {
-    // Get TAO the real way, then add liquidity worth about a quarter of the pool.
+    // Get ZIRAN the real way, then add liquidity worth about a quarter of the pool.
     let p = await fetchPool(solPool);
     const e = expectedSwap(BigInt(4) * SOL, big(p.quoteReserve), big(p.taoReserve));
     await swap(solPool, lper, BigInt(4) * SOL, e.out, false, acc.lpSol, acc.lpTao);
@@ -399,7 +399,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     console.log(`      converted ${Number(L) / 1e9} SOL -> ${Number(minUsdc) / 1e6} USDC (99% of $150/SOL)`);
   });
 
-  it("pair_usdc_liquidity opens TAO/USDC at TAO/SOL's time-weighted price x Pyth (decision FFF); the rest waits", async () => {
+  it("pair_usdc_liquidity opens ZIRAN/USDC at ZIRAN/SOL's time-weighted price x Pyth (decision FFF); the rest waits", async () => {
     const queueUsdc = tpda(Buffer.from("usdc_queue_usdc"));
     const queueTao = tpda(Buffer.from("usdc_queue_tao"));
     const [U, T] = [await balance(queueUsdc), await balance(queueTao)];
@@ -412,14 +412,14 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     const tr = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
     const sig = await pair();
 
-    // Re-derive the opening price for the transaction's on-chain time: TAO/SOL's
-    // average price since the treasury's last TAO/SOL pairing x $150 (Pyth fixture).
+    // Re-derive the opening price for the transaction's on-chain time: ZIRAN/SOL's
+    // average price since the treasury's last ZIRAN/SOL pairing x $150 (Pyth fixture).
     let txInfo: any = null;
     for (let i = 0; i < 60 && !txInfo; i++) {
       txInfo = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
       if (!txInfo) await new Promise((r) => setTimeout(r, 500));
     }
-    const logged = (txInfo!.meta!.logMessages ?? []).join("\n").match(/Opening TAO\/USDC at (\d+)/);
+    const logged = (txInfo!.meta!.logMessages ?? []).join("\n").match(/Opening ZIRAN\/USDC at (\d+)/);
     assert.ok(logged, "opening price logged");
     const target = BigInt(logged![1]);
     const spot = (big(sp.quoteReserve) * Q64) / big(sp.taoReserve);
@@ -430,7 +430,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     };
     const bt = BigInt(txInfo!.blockTime!);
     const candidates = [BigInt(-2), BigInt(-1), BigInt(0), BigInt(1), BigInt(2)].map((d) => expectedAt(bt + d));
-    assert.include(candidates.map(String), target.toString(), "opening price = TAO/SOL time-weighted price x Pyth");
+    assert.include(candidates.map(String), target.toString(), "opening price = ZIRAN/SOL time-weighted price x Pyth");
 
     // Only what fits that price went in; the other side's remainder waits.
     const taoForAllUsdc = (U * Q64) / target;
@@ -445,7 +445,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     // The leftover waits for the next conversion (once per conversion after opening).
     await expectAnchorError(() => pair(), "NothingToPair");
     const usdcPerTao = Number((target * BigInt(1_000_000_000)) / Q64) / 1e6;
-    console.log(`      opened TAO/USDC at $${usdcPerTao.toFixed(6)} per TAO: ${Number(t) / 1e9} TAO + ${Number(u) / 1e6} USDC; ${Number(T - t) / 1e9} TAO waits`);
+    console.log(`      opened ZIRAN/USDC at $${usdcPerTao.toFixed(6)} per ZIRAN: ${Number(t) / 1e9} ZIRAN + ${Number(u) / 1e6} USDC; ${Number(T - t) / 1e9} ZIRAN waits`);
   });
 
   it("the fee can only be changed by tao-governance", async () => {
@@ -468,7 +468,7 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal((big(p1.priceCumulativeQ64) - big(p0.priceCumulativeQ64) + U128) % U128, (price * dt) % U128);
   });
 
-  it("backing per TAO: treasury reserves + the SOL/USDC side of protocol LP, over TAO supply (decision V)", async () => {
+  it("backing per ZIRAN: treasury reserves + the SOL/USDC side of protocol LP, over ZIRAN supply (decision V)", async () => {
     const q = await amm.methods.quoteBacking().accounts({
       config, solPool, usdcPool,
       solProtocolLp: acct("protocol_lp", solPool),
@@ -496,6 +496,6 @@ describe("tao-amm: the protocol's TAO/SOL and TAO/USDC pools", () => {
     assert.equal(big(q.totalValueMicroUsdc), total);
     assert.equal(big(q.taoSupply), supply);
     assert.equal(big(q.backingMicroUsdcPerTao), (total * ONE) / supply);
-    console.log(`      SOL $${(Number(solPrice) / 1e6).toFixed(2)}; backing $${(Number(q.backingMicroUsdcPerTao) / 1e6).toFixed(6)} per TAO`);
+    console.log(`      SOL $${(Number(solPrice) / 1e6).toFixed(2)}; backing $${(Number(q.backingMicroUsdcPerTao) / 1e6).toFixed(6)} per ZIRAN`);
   });
 });

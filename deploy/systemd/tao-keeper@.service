@@ -1,7 +1,7 @@
 # One keeper daemon (decision OOOOO: one keeper per process, one signing key each).
 # Enable one per keeper:  sudo systemctl enable --now tao-keeper@keeper-1
 [Unit]
-Description=TAO keeper %i
+Description=Tao Protocol keeper %i
 PartOf=tao.target
 Wants=network-online.target
 After=network-online.target tao-localnet.service

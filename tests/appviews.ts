@@ -1,7 +1,7 @@
 // The app's views (step 6b-i, daemons/src/appviews.ts): the arithmetic the results server
 // repeats from the programs, with no chain. The end-to-end check (daemons/scripts/e2e.ts)
 // proves the same arithmetic against the chain: each wallet's rewards, worked out window
-// by window, equal its TAO balance to the base unit.
+// by window, equal its ZIRAN balance to the base unit.
 
 import { assert } from "chai";
 import * as crypto from "crypto";
@@ -116,10 +116,10 @@ describe("app views: the programs' arithmetic, repeated by the results server", 
     assert.equal(voteWeight(prod, now - 2 * Y, now - 86_400, now), 5);
   });
 
-  it("backing per TAO: reserves plus the SOL and USDC side of the protocol's pool share, over supply", () => {
+  it("backing per ZIRAN: reserves plus the SOL and USDC side of the protocol's pool share, over supply", () => {
     const pools = [
-      { name: "TAO/SOL", price: 0.0001, quoteReserve: "100000000000", lpSupply: "1000", protocolLp: "900" }, // 100 SOL, 90% the protocol's
-      { name: "TAO/USDC", price: 0.015, quoteReserve: "3000000000", lpSupply: "1000", protocolLp: "500" }, // 3,000 USDC, half
+      { name: "ZIRAN/SOL", price: 0.0001, quoteReserve: "100000000000", lpSupply: "1000", protocolLp: "900" }, // 100 SOL, 90% the protocol's
+      { name: "ZIRAN/USDC", price: 0.015, quoteReserve: "3000000000", lpSupply: "1000", protocolLp: "500" }, // 3,000 USDC, half
     ];
     const treasury = { solReserve: "10000000000", usdcReserve: "500000000" }; // 10 SOL, 500 USDC
     const b = backingOf(pools, treasury, BigInt(1_000_000) * BigInt(1_000_000_000), 140)!;
@@ -127,7 +127,7 @@ describe("app views: the programs' arithmetic, repeated by the results server", 
     assert.approximately(b.solPriceUsd!, 150, 1e-9); // 0.015 / 0.0001: the pools' price, not Pyth's 140
     assert.approximately(b.totalUsd!, 1500 + 500 + (90 + 10) * 150, 1e-6);
     assert.approximately(b.perTaoUsd!, 17_000 / 1_000_000, 1e-12);
-    // before TAO/USDC opens: Pyth's price
+    // before ZIRAN/USDC opens: Pyth's price
     const early = backingOf([{ ...pools[0] }, { ...pools[1], price: null }], treasury, BigInt(1_000_000_000), 140)!;
     assert.equal(early.source, "pyth");
     assert.equal(early.solPriceUsd, 140);

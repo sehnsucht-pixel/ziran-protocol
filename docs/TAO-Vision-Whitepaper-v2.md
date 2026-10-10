@@ -1,4 +1,4 @@
-# TAO Protocol
+# Tao Protocol
 ## Vision Whitepaper v2.0: The Path of Autonomous Digital Philosophy
 
 *Last updated 2026-10-09.*
@@ -10,13 +10,13 @@
 
 ## Abstract
 
-TAO Protocol is a fully autonomous passive mining system built on Solana that progressively reveals the 5,288 characters of the Wang Bi edition of the Tao Te Ching across 81 chapters. Every successful transaction a blessed wallet pays for while a mining window is open becomes a mining attempt. Every attempt has the same 1/16 chance. Every chapter revealed educates the world about Taoist philosophy.
+Tao Protocol is a fully autonomous passive mining system built on Solana that progressively reveals the 5,288 characters of the Wang Bi edition of the Tao Te Ching across 81 chapters. Every successful transaction a blessed wallet pays for while a mining window is open becomes a mining attempt. Every attempt has the same 1/16 chance. Every chapter revealed educates the world about Taoist philosophy.
 
 This is not another DeFi project competing for your attention and capital. This is an autonomous protocol designed to operate indefinitely. Its economic constants are fixed at launch in a permanent genesis record. Its code has no team keys and no admin: it can change only through a public governance vote, until the community votes to freeze it for good.
 
 **Core Principles:**
 - No team to pay. No marketing budget. No treasury raids.
-- 100M TAO total supply. In the Eternal Journey, part of the protocol's fee income burns at each chapter's end, never below 10M.
+- 100M ZIRAN total supply. In the Eternal Journey, part of the protocol's fee income burns at each chapter's end, never below 10M.
 - 0.1 SOL blessing gift grants permanent mining rights
 - 1 blessed wallet = 1 base governance vote (time-weighted, not token-weighted)
 - No admin keys. Fixed economics. Code changes only by public vote.
@@ -82,7 +82,7 @@ In Taoist philosophy, wu wei means not forcing outcomes, working with natural fl
 - Marketing campaigns and partnerships
 - Hotfixes pushed by whoever holds the keys
 
-**TAO Protocol:** Let mathematics govern
+**Tao Protocol:** Let mathematics govern
 - All mechanics deployed at launch
 - Economic constants fixed in a permanent genesis record
 - Rewards distributed by formulas
@@ -92,7 +92,7 @@ In Taoist philosophy, wu wei means not forcing outcomes, working with natural fl
 
 ### The Three Treasures Applied
 
-Lao Tzu taught three treasures. TAO embodies all three:
+Lao Tzu taught three treasures. Tao Protocol embodies all three:
 
 **1. Compassion (慈)** — Fair distribution to all participants. No insider advantages or pre-mines. The same 1/16 chance on every attempt.
 
@@ -128,7 +128,7 @@ Lao Tzu taught three treasures. TAO embodies all three:
 
 ### The Mathematics
 
-TAO determines mining outcomes from a value that doesn't exist yet at the moment you sign your transaction — so there's nothing to pre-compute or game in advance:
+ZIRAN determines mining outcomes from a value that doesn't exist yet at the moment you sign your transaction — so there's nothing to pre-compute or game in advance:
 
 ```
 Probability  = 1/16 per attempt
@@ -189,11 +189,11 @@ The revelation of the complete Tao Te Ching—5,288 characters across 81 chapter
 After all 5,288 characters are revealed, the protocol enters the Eternal Journey automatically.
 
 **What Changes:**
-- No new TAO minted (emissions stop for good)
+- No new ZIRAN minted (emissions stop for good)
 - Blessing and acceleration end: the blessed set is fixed forever
 - Mining becomes ceremonial: windows keep cycling through the text and outcomes are still recorded, but nothing is paid
 - 40% of the ZIRAN fees earned by the protocol's own liquidity goes to a burn vault, burned at each chapter's end (see Burns below)
-- Chapter burns stop at 10M TAO supply
+- Chapter burns stop at 10M ZIRAN supply
 - Protocol operates indefinitely on AMM fees
 
 **What Stays the Same:**
@@ -209,17 +209,17 @@ After all 5,288 characters are revealed, the protocol enters the Eternal Journey
 ### Total Supply
 
 ```
-Total TAO Supply:   100,000,000 (100M)
+Total ZIRAN Supply:   100,000,000 (100M)
 Chapter Burn Floor:  10,000,000 (10M)
 Most chapter burns could ever remove: 90,000,000 (90M)
 ```
 
 ### Emission Schedule
 
-**Reward per Character:** 18,910.74 TAO (flat; exactly 12,500,000 ⁄ 661)  
+**Reward per Character:** 18,910.74 ZIRAN (flat; exactly 12,500,000 ⁄ 661)  
 **No Decay:** Every character pays the same amount, regardless of chapter  
 **Formula:** `Reward = Total_Supply / Total_Characters = 100,000,000 / 5,288`  
-The last character also carries the rounding remainder, so exactly 100,000,000 TAO is ever minted.
+The last character also carries the rounding remainder, so exactly 100,000,000 ZIRAN is ever minted.
 
 | Chapter | Characters | Reward/Char | Chapter Total | Cumulative |
 |---------|------------|-------------|---------------|------------|
@@ -275,7 +275,7 @@ A window's payout uses the wallet's maturation when keepers confirm its last att
 
 Burns happen only in the Eternal Journey. During Genesis nothing burns.
 
-Where the burned ZIRAN comes from (ZIRAN is the token's ticker; this paper still says TAO elsewhere until a rename pass):
+Where the burned ZIRAN comes from:
 - Sellers pay their trading fee in ZIRAN. Outside liquidity providers keep all of the fees their liquidity earns.
 - On the part earned by the protocol's own liquidity, in the Eternal Journey, 60% stays in the pool and 40% is carved out straight into a burn vault.
 - At each chapter's end the vault burns. Chapter burns stop at 10M supply; at or below the floor, the vault goes back to the pools.
@@ -290,7 +290,7 @@ The carve-out is taken out of the pool by burning just enough of the protocol's 
 
 At rates like these the 10M floor is still decades away unless volume is very large: at the example's rate, burning 90M would take about 41 years. The 90M figure is a ceiling, not a projection.
 
-At sunset (see Wind-Down), all protocol-owned TAO is burned and holders can burn theirs to claim. The 10M floor doesn't apply to those exit burns.
+At sunset (see Wind-Down), all protocol-owned ZIRAN is burned and holders can burn theirs to claim. The 10M floor doesn't apply to those exit burns.
 
 ---
 
@@ -346,7 +346,7 @@ These are written into the genesis record at launch, and no setting or vote chan
 
 - Total supply (100M)
 - Blessing cost (0.1 SOL)
-- Reward rate (flat 18,910.74 TAO per character — no decay)
+- Reward rate (flat 18,910.74 ZIRAN per character — no decay)
 - Reward distribution percentages
 - Maturation timeline (70 days)
 - Mining probability (1/16)
@@ -381,10 +381,10 @@ Proposing and voting keep working while keepers have mining paused.
 
 ### Income Sources
 
-1. **Blessing Gifts:** 0.1 SOL per blessing, paired into the protocol's pools: 60% into TAO/SOL, 40% converted to USDC for TAO/USDC
+1. **Blessing Gifts:** 0.1 SOL per blessing, paired into the protocol's pools: 60% into ZIRAN/SOL, 40% converted to USDC for ZIRAN/USDC
 2. **Acceleration Payments:** paired the same way
 3. **AMM Trading Fees:** the treasury's part of the SOL/USDC fees earned by the protocol's own liquidity, paid as SOL/USDC to the reserve (0.30% swap fee by default, governable 0.10%-0.50%)
-4. **TAO from Mining:** the 10% allocation, unmatured remainders and unclaimed pools, paired into the pools during Genesis
+4. **ZIRAN from Mining:** the 10% allocation, unmatured remainders and unclaimed pools, paired into the pools during Genesis
 5. **Slashed Operator Stakes and Forfeited Proposal Bonds:** paired like blessing gifts
 
 ### The Deposit Float
@@ -400,7 +400,7 @@ Open question: what happens to the float at wind-down, and whether it counts as 
 
 ### Fee Distribution
 
-TAO implements a **fair fee model** where external LPs receive 100% of their proportional share:
+ZIRAN implements a **fair fee model** where external LPs receive 100% of their proportional share:
 
 ```
 Trading Fee (0.30% of swap value, default):
@@ -429,14 +429,14 @@ Each carve-out is taken out of the pool in its own token, paid for by burning ju
 
 Converting blessing SOL to USDC is one transaction. The treasury lends the queued SOL to a keeper, the keeper swaps it (through Jupiter on mainnet; that route isn't built yet), and the treasury must get back at least 99% of its value at Pyth's SOL/USD price, or the whole transaction is undone. Whatever the swap pays above 99% is the keeper's pay for running it. Pyth's price is also used to value operator stakes. These are the protocol's only outside dependencies.
 
-### What Backs TAO
+### What Backs ZIRAN
 
-TAO is backed by what burn-to-claim would pay at sunset, in kind:
+ZIRAN is backed by what burn-to-claim would pay at sunset, in kind:
 
 1. **Reserve Vaults:** SOL and USDC from the treasury's fee share
 2. **Protocol LP Positions:** the SOL/USDC side of the protocol's share of the pools
 
-At sunset both go into two claim vaults, and every TAO claims the same share of each. The pool side moves with trading. TAO held anywhere doesn't count as backing.
+At sunset both go into two claim vaults, and every ZIRAN claims the same share of each. The pool side moves with trading. ZIRAN held anywhere doesn't count as backing.
 
 ### Allowed Spending
 
@@ -514,10 +514,10 @@ This ensures the protocol has operational infrastructure before any value is cre
 
 ### Protocol Health Monitoring
 
-TAO monitors mechanical integrity, not price movements. Every keeper runs a watcher that checks seven accounting rules:
+ZIRAN monitors mechanical integrity, not price movements. Every keeper runs a watcher that checks seven accounting rules:
 
-1. TAO supply is never more than minted minus the protocol's recorded burns
-2. Minted TAO never exceeds 100M
+1. ZIRAN supply is never more than minted minus the protocol's recorded burns
+2. Minted ZIRAN never exceeds 100M
 3. Only the mining program can mint (or nobody, once minting ends)
 4. Every settled window minted exactly its reward
 5. Each pool's vaults hold at least its recorded reserves
@@ -551,15 +551,15 @@ Seven days after the wind-down begins:
 
 1. **LP Withdrawal Period:** 7 days for LPs to exit before the protocol's assets are pooled (LP withdrawals keep working afterwards too)
 2. **Asset Consolidation:** All protocol SOL and USDC moved into two claim vaults; operator pay ends
-3. **Protocol TAO Burned:** Increases per-TAO claim value
-4. **Burn-to-Claim Enabled:** once minting has ended and everything is swept, holders burn TAO to receive SOL and USDC in kind
+3. **Protocol ZIRAN Burned:** Increases per-TAO claim value
+4. **Burn-to-Claim Enabled:** once minting has ended and everything is swept, holders burn ZIRAN to receive SOL and USDC in kind
 
 **Claim Value Formula (as built, paid in kind):**
 ```
-SOL per TAO  = SOL claim vault  / TAO supply after the protocol's TAO is burned
-USDC per TAO = USDC claim vault / TAO supply after the protocol's TAO is burned
+SOL per ZIRAN  = SOL claim vault  / ZIRAN supply after the protocol's ZIRAN is burned
+USDC per ZIRAN = USDC claim vault / ZIRAN supply after the protocol's ZIRAN is burned
 ```
-Each claim takes the same fraction of both vaults as of the supply, so no price feed is involved and the share per TAO never changes as others claim. Claims never expire.
+Each claim takes the same fraction of both vaults as of the supply, so no price feed is involved and the share per ZIRAN never changes as others claim. Claims never expire.
 
 This ensures fair exit for all holders—no race conditions, no first-mover advantage.
 
@@ -567,7 +567,7 @@ This ensures fair exit for all holders—no race conditions, no first-mover adva
 
 ## The Philosophy in Practice
 
-### How TAO Embodies Wu Wei
+### How ZIRAN Embodies Wu Wei
 
 **Wu Wei ≠ Doing Nothing**
 
@@ -592,7 +592,7 @@ Wu wei means "effortless action"—working with natural flow rather than against
 > "The highest good is like water. Water benefits all things and does not compete."  
 > *— Chapter 8*
 
-Like water, TAO:
+Like water, ZIRAN:
 - **Flows naturally:** Mining happens with normal usage
 - **Fills empty spaces:** Rewards those who participate
 - **Doesn't compete:** No zero-sum mining wars
@@ -604,7 +604,7 @@ Like water, TAO:
 > "Thirty spokes converge on one hub; it is the emptiness that makes it useful."  
 > *— Chapter 11*
 
-TAO's emptiness is its power:
+ZIRAN's emptiness is its power:
 - No team to pay = No risk of team abandonment
 - No roadmap to follow = No disappointment when plans change
 - No marketing promises = No broken expectations
@@ -625,7 +625,7 @@ TAO's emptiness is its power:
 - Governance theater frustration
 - Eventually lose interest/money
 
-**TAO Experience:**
+**ZIRAN Experience:**
 - Bless a wallet once during Genesis, then mine passively for the rest of the revelation
 - Equal chance with everyone (1/16 per attempt)
 - Learn about ancient wisdom
@@ -634,7 +634,7 @@ TAO's emptiness is its power:
 
 ### For the Crypto Ecosystem
 
-TAO proves several important concepts:
+ZIRAN proves several important concepts:
 
 1. **Passive Mining Is Viable** — No energy waste, no centralization, no hardware arms race
 2. **Time-Weighted Governance Works** — Token-weighted voting isn't necessary; time and commitment can determine influence
@@ -653,7 +653,7 @@ The revelation of the Tao Te Ching:
 
 ## Conclusion
 
-TAO Protocol is not trying to revolutionize anything. It's not claiming to be the future of finance. It's not promising extraordinary returns.
+Tao Protocol is not trying to revolutionize anything. It's not claiming to be the future of finance. It's not promising extraordinary returns.
 
 **It's simply offering an alternative:**
 
@@ -682,8 +682,8 @@ A journey that educates as it distributes.
 
 | Metric | Value |
 |--------|-------|
-| Total Supply | 100,000,000 TAO |
-| Chapter Burn Floor | 10,000,000 TAO |
+| Total Supply | 100,000,000 ZIRAN |
+| Chapter Burn Floor | 10,000,000 ZIRAN |
 | Blessing Cost | 0.1 SOL |
 | Blessing Slots | 82 minus the chapter, per window (81 → 1) |
 | Max Blessed Wallets | 215,859 |
@@ -705,6 +705,6 @@ A journey that educates as it distributes.
 
 ---
 
-**TAO Protocol — Vision Whitepaper v2.0**  
+**Tao Protocol — Vision Whitepaper v2.0**  
 **Fixed Economics. No Admin Keys. Build on Top.**  
 **道**

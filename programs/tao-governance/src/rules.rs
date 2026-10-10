@@ -17,9 +17,11 @@ pub const PARAM_WIND_DOWN: u8 = 6;
 /// program's index in `loader::PROGRAM_IDS` (0-5) for an upgrade; 1 for the freeze.
 /// - Upgrade: install the proposal's pinned buffer into one program.
 /// - Emergency upgrade: the same, in the 12-month emergency lane - only while the
-///   keepers have the protocol paused; 2-day vote, 1-day timelock.
+///   keepers have the protocol paused or it is winding down; 2-day vote, 1-day
+///   timelock, no 100-voter minimum.
 /// - Freeze: remove all six upgrade keys for good.
-/// All three need 2/3 of weighted votes FOR and a 10% quorum.
+/// All three need 2/3 of weighted votes FOR and a 10% quorum (and, but for the emergency
+/// lane, at least 100 voters).
 pub const PARAM_UPGRADE: u8 = 7;
 pub const PARAM_EMERGENCY_UPGRADE: u8 = 8;
 pub const PARAM_FREEZE: u8 = 9;

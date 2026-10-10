@@ -115,7 +115,7 @@ async function main() {
     say(`  windows         ${n(cfg.nextWindowIndex)} opened, ${n(cfg.windowsSettled)} settled; window length ${n(cfg.windowDurationSecs)} s; ${cfg.windowOpen ? "one is open now" : "none open now"}`);
     say(`  revealed        ${n(cfg.charactersRevealed)} characters`);
     say(`  blessed wallets ${n(cfg.blessedWalletCount)}`);
-    say(`  TAO minted      ${(Number(cfg.taoMinted.toString()) / 1e9).toLocaleString("en-US")}`);
+    say(`  ZIRAN minted      ${(Number(cfg.taoMinted.toString()) / 1e9).toLocaleString("en-US")}`);
     const starts = all(sim, "SELECT at, window, code FROM starts ORDER BY at");
     if (starts.length) {
       say(`  simulation      ${users.length} users so far; started or restarted ${starts.length} time(s):`);
@@ -355,7 +355,7 @@ async function main() {
   // ------------------------------------------------------------------------------------------
   await section("5. MONEY: POOLS, PRICES, TREASURY", async () => {
     if (state) {
-      for (const pool of state.pools) say(`  ${pool.name}: ${pool.open ? `${(Number(pool.taoReserve) / 1e9).toLocaleString("en-US")} TAO + ${Number(pool.quoteReserve) / 10 ** pool.quoteDecimals} ${pool.name.split("/")[1]}` : "not open"}`);
+      for (const pool of state.pools) say(`  ${pool.name}: ${pool.open ? `${(Number(pool.taoReserve) / 1e9).toLocaleString("en-US")} ZIRAN + ${Number(pool.quoteReserve) / 10 ** pool.quoteDecimals} ${pool.name.split("/")[1]}` : "not open"}`);
       const t = state.treasury;
       if (t) say(`  treasury: pending SOL ${sol(t.pendingSol ?? 0)}; settlements paired ${t.settlementsPaired ?? "?"}; conversions ${t.conversionsDone ?? "?"}; keeper stake required ${sol(t.keeperRequiredStake ?? 0)}; indexer ${sol(t.indexerRequiredStake ?? 0)}`);
       if (t?.float) say(`  deposit float: holds ${sol(t.float.balance)}; topped up ${sol(t.float.toppedUp)} in all; paid out for records ${sol(t.float.reimbursed)}; times it couldn't cover a record: ${t.float.shortfalls}`);
@@ -391,16 +391,16 @@ async function main() {
     say("  (If the gap is wide and the round trips have stopped, the arbitrageur has usually run out of one of the two things it trades with.)");
     sub("trades by user type");
     table(all(sim, "SELECT u.type, COUNT(*) swaps, SUM(1 - t.sell) buys, SUM(t.sell) sells FROM trades t JOIN users u ON u.id = t.user GROUP BY 1 ORDER BY 2 DESC"));
-    // 12M: TAO mined against TAO sold (the simulator's own summary, at most a minute old).
+    // 12M: ZIRAN mined against ZIRAN sold (the simulator's own summary, at most a minute old).
     try {
       const mined = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")).mined;
       if (mined) {
         const tao = (x: number) => Math.round(x).toLocaleString("en-US");
         const rows = (group: Record<string, any>, name: string) => Object.entries(group).sort((x: any, y: any) => y[1].mined - x[1].mined).map(([k, b]: any) => ({
-          [name]: k, users: b.users, "mined TAO": tao(b.mined), "sold TAO": tao(b.sold), "sold of mined": b.soldOfMined === null ? "-" : pct(b.sold, b.mined),
-          "bought TAO": tao(b.bought), "into liquidity": tao(b.paired), "holding now": tao(b.holding), "also buy": b.alsoBuy, pair: b.pair, "sell out on leaving": b.leftSellingOut,
+          [name]: k, users: b.users, "mined ZIRAN": tao(b.mined), "sold ZIRAN": tao(b.sold), "sold of mined": b.soldOfMined === null ? "-" : pct(b.sold, b.mined),
+          "bought ZIRAN": tao(b.bought), "into liquidity": tao(b.paired), "holding now": tao(b.holding), "also buy": b.alsoBuy, pair: b.pair, "sell out on leaving": b.leftSellingOut,
         }));
-        sub("TAO mined against TAO sold, by the mining users' selling habit");
+        sub("ZIRAN mined against ZIRAN sold, by the mining users' selling habit");
         table(rows(mined.byHabit, "habit"));
         say("  (hold = keeps every reward; half = sells half of each; all = sells every reward; cover = sells only to earn back its gift, accelerations and fees.");
         say("   \"sold\" includes what leaving users sold on their way out; \"into liquidity\" is the small providers' pairings (a whale's deposit isn't in it);\n   \"holding now\" leaves out what sits in liquidity.)");
@@ -412,8 +412,8 @@ async function main() {
           sub("does splitting pay? one busy wallet (heavy) beside one person spreading the same activity over several (splitter)");
           const num = (x: number | null, digits = 0) => (x === null ? "-" : x.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }));
           table([["heavy", sp.heavy], ["splitter", sp.splitter]].map(([k, b]: any) => ({
-            who: k, people: b.people, wallets: b.wallets, "blessed": b.blessedWallets, "transactions that counted": b.transactions, "mined TAO": tao(b.mined),
-            "SOL spent": num(b.spentSol, 3), "TAO per transaction": num(b.minedPerTransaction, 1), "TAO per SOL spent": num(b.minedPerSolSpent), "TAO per person": num(b.minedPerPerson),
+            who: k, people: b.people, wallets: b.wallets, "blessed": b.blessedWallets, "transactions that counted": b.transactions, "mined ZIRAN": tao(b.mined),
+            "SOL spent": num(b.spentSol, 3), "ZIRAN per transaction": num(b.minedPerTransaction, 1), "ZIRAN per SOL spent": num(b.minedPerSolSpent), "ZIRAN per person": num(b.minedPerPerson),
           })));
           const [h, x] = [sp.heavy.minedPerTransaction, sp.splitter.minedPerTransaction];
           if (h && x) say(`  READING: a splitter's transaction has earned ${(x / h).toFixed(2)} times a heavy user's` +
@@ -422,7 +422,7 @@ async function main() {
           say("   Users arrive at different times and rewards depend on how crowded each window was, so read it over a long stretch, not a day.)");
         }
       }
-    } catch { say("  (no summary of TAO mined against sold: the simulator's status file isn't there or is from before this was added)"); }
+    } catch { say("  (no summary of ZIRAN mined against sold: the simulator's status file isn't there or is from before this was added)"); }
   });
 
   // ------------------------------------------------------------------------------------------

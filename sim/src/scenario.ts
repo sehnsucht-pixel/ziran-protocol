@@ -24,14 +24,14 @@ export interface TypeSettings {
   proposeChancePerDay?: number;
   swapsPerDay?: [number, number];
   /** TTTTTTTT: each swap's size as a share of the pool it trades in: [least, most] of the
-   *  pool's quote side for a buy, of its TAO side for a sell. (Fixed SOL amounts put 252
+   *  pool's quote side for a buy, of its ZIRAN side for a sell. (Fixed SOL amounts put 252
    *  SOL into a pool fed by 40 SOL of blessings on the tower's stress run.) */
   swapPoolShare?: [number, number];
   bigSwapChancePerDay?: number;
   /** A whale's liquidity deposit, in SOL worth - its buy leg is capped at the top of
    *  `swapPoolShare` of the pool's SOL (TTTTTTTT). */
   liquiditySol?: number;
-  /** VVVVVVVV: a holder buys TAO this many times ([least, most]) soon after arriving, then holds
+  /** VVVVVVVV: a holder buys ZIRAN this many times ([least, most]) soon after arriving, then holds
    *  - or, with `buyEveryDays`, keeps buying on its own schedule (12Q). */
   holderBuys?: [number, number];
   /** 12Q: after its first purchases the user buys again about every this many days:
@@ -49,7 +49,7 @@ export interface TypeSettings {
   wallets?: number;
   /** SOL given on arrival (and topped up when low). */
   fundSol: number;
-  /** Stand-in USDC given on arrival (and topped up when low): lets the type trade TAO/USDC. */
+  /** Stand-in USDC given on arrival (and topped up when low): lets the type trade ZIRAN/USDC. */
   fundUsdc?: number;
 }
 
@@ -67,8 +67,8 @@ export interface SellingSettings {
  *  they do with rewards; each purchase is `poolShare` of the pool's SOL. */
 export interface MinerBuysSettings { share: number; everyDays: [number, number]; poolShare: [number, number] }
 
-/** 12R: small liquidity providers. `share` of the mining users pair half of the TAO they
- *  hold with SOL in TAO/SOL, once the SOL side is worth `minSol`; `withdrawShare` of those
+/** 12R: small liquidity providers. `share` of the mining users pair half of the ZIRAN they
+ *  hold with SOL in ZIRAN/SOL, once the SOL side is worth `minSol`; `withdrawShare` of those
  *  take it all out again `withdrawAfterDays` days later ([least, most]). */
 export interface MinerPairsSettings { share: number; minSol: number; withdrawShare: number; withdrawAfterDays: [number, number] }
 

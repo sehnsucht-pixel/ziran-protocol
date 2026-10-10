@@ -235,7 +235,7 @@ async function main() {
     // --- the treasury's SOL becomes USDC through the practice exchange (13Q, 20E) ---------
     // These keepers were handed nothing: no stand-in USDC exists that wasn't bought at the
     // exchange. One of them borrows the queued SOL, sells it there mid-transaction, and
-    // hands the treasury its USDC; the TAO/USDC pool then opens.
+    // hands the treasury its USDC; the ZIRAN/USDC pool then opens.
     const treasury = async (): Promise<any> => p.treasury.account.treasury.fetch(a.treasury);
     const usdcMint: PublicKey = (await treasury()).usdcMint;
     if (!usdcMint.equals(a.exchangeUsdc)) failures.push("the treasury's USDC isn't the practice exchange's stand-in");
@@ -246,7 +246,7 @@ async function main() {
     const ex: any = await p.exchange.account.exchange.fetch(a.exchange);
     if (Number(tr.conversionsDone) < 1) failures.push("no keeper converted the treasury's SOL to USDC");
     else {
-      if (!(await usdcPoolOpen())) failures.push("the TAO/USDC pool never opened");
+      if (!(await usdcPoolOpen())) failures.push("the ZIRAN/USDC pool never opened");
       const done = keepers.filter((k) => /did convert:/.test(text(k)));
       if (!done.length) failures.push("no keeper's log says it did a conversion");
       // What the treasury got is at least 99% of the SOL's value at $150, and the exchange
@@ -262,7 +262,7 @@ async function main() {
       const paid = (value * BigInt(997)) / BigInt(1000);
       if (kept <= BigInt(0) || kept > paid - usdcGot + BigInt(Number(tr.conversionsDone))) failures.push(`the keepers hold ${kept} stand-in USDC units after converting; the exchange paid about ${paid} and the treasury took ${usdcGot}`);
       if (BigInt(ex.solTaken.toString()) < solIn) failures.push("the exchange took in less SOL than the treasury converted");
-      step(`a keeper converted ${Number(solIn) / 1e9} SOL through the practice exchange (${done.map((k) => k.name).join(", ")}): the treasury got ${Number(usdcGot) / 1e6} USDC, the keepers kept ${Number(kept) / 1e6} (${(Number(kept) * 100 / Number(value)).toFixed(2)}% of its value), and the TAO/USDC pool opened`);
+      step(`a keeper converted ${Number(solIn) / 1e9} SOL through the practice exchange (${done.map((k) => k.name).join(", ")}): the treasury got ${Number(usdcGot) / 1e6} USDC, the keepers kept ${Number(kept) / 1e6} (${(Number(kept) * 100 / Number(value)).toFixed(2)}% of its value), and the ZIRAN/USDC pool opened`);
     }
 
     // --- the operators' cost counters reach the site, signed (21A) ------------------------

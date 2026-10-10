@@ -24,11 +24,11 @@
 // 4e-i: fast-forwarded to the last character, Genesis ends (meditation, mint
 // authority destroyed once settled) and the Eternal Journey's ceremonial windows
 // cycle the text, reporting each chapter's end to the treasury.
-// 4e-ii: the treasury's TAO is routed half to the burn vault, half to the pools, and
+// 4e-ii: the treasury's ZIRAN is routed half to the burn vault, half to the pools, and
 // each chapter end burns the vault (10M floor unit-tested).
 // 4d-ii-b: after the 7-day LP withdrawal period (30 s in test builds) the protocol's
 // LP comes out of both pools, every treasury account is swept (SOL/USDC into the
-// claim vaults, protocol TAO burned), claims open, and holders burn TAO for the same
+// claim vaults, protocol ZIRAN burned), claims open, and holders burn ZIRAN for the same
 // per-TAO share of both vaults.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -525,7 +525,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   }
   const mintAuthorityGone = async () => (await conn.getAccountInfo(m.taoMint, "processed"))!.data.readUInt32LE(0) === 0;
 
-  it("the end of Genesis: the 5,288th window closes into a meditation, the Eternal Journey begins, and once it settles TAO minting ends for good", async () => {
+  it("the end of Genesis: the 5,288th window closes into a meditation, the Eternal Journey begins, and once it settles ZIRAN minting ends for good", async () => {
     // Window 3 (open since the rotation test) closes; windows 2 and 3 had no confirmed
     // attempts, so each settles at finalize.
     await closeWhenDue(3);
@@ -568,7 +568,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     const base = BigInt(100_000_000) * BigInt(1_000_000_000) / BigInt(5288);
     const remainder = BigInt(100_000_000) * BigInt(1_000_000_000) % BigInt(5288);
     assert.equal(BigInt((await conn.getTokenSupply(m.taoMint, "processed")).value.amount) - supply0, base + remainder, "the final character's reward, remainder included");
-    assert.isTrue(await mintAuthorityGone(), "no TAO can ever be minted again");
+    assert.isTrue(await mintAuthorityGone(), "no ZIRAN can ever be minted again");
     assert.equal((await fetchConfig()).genesisWindowsSettled, 5288);
 
     // Blessing and acceleration ended with Genesis (YYYY).
@@ -644,7 +644,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.isTrue((await amm.account.ammConfig.fetch(ammConfig, "processed")).eternalJourney);
     await tell(); // once is enough; again changes nothing
 
-    // A sell on TAO/SOL now owes 40% of the protocol-owned part of its ZIRAN fee to the burn vault.
+    // A sell on ZIRAN/SOL now owes 40% of the protocol-owned part of its ZIRAN fee to the burn vault.
     const solPool = poolPda(NATIVE_MINT);
     const pool0 = await amm.account.pool.fetch(solPool, "processed");
     const holders = [wallet, ...keepers, ...extraKeepers, ...freshlyBlessed];
@@ -955,7 +955,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
 
   // --- Step 4d-ii-b: the terminal state and burn-to-claim -------------------------------
 
-  it("terminal state: after the LP withdrawal period the protocol's LP comes out of both pools, all protocol TAO is burned and all SOL/USDC pooled; then anyone burns TAO for the same share of each", async () => {
+  it("terminal state: after the LP withdrawal period the protocol's LP comes out of both pools, all protocol ZIRAN is burned and all SOL/USDC pooled; then anyone burns ZIRAN for the same share of each", async () => {
     const t0 = await treasuryProgram.account.treasury.fetch(treasuryState, "processed");
     await waitForChainTime(conn, t0.woundDownAt.toNumber() + 31);
 
@@ -970,7 +970,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal((await treasuryProgram.account.treasury.fetch(treasuryState, "processed")).lpWithdrawn, 3);
 
     // Every treasury account is swept: SOL into pending SOL (plain SOL), USDC into the
-    // USDC reserve, TAO burned. Claims can't open until that's all done.
+    // USDC reserve, ZIRAN burned. Claims can't open until that's all done.
     const acct = accountsToSweep(t0);
     await expectAnchorError(openClaims, "NotAllSwept");
     const [supply0, pending0, usdc0] = [await taoSupply(), await lamports(t0.pendingSol), await tokenAmount(t0.usdcReserve)];
@@ -979,8 +979,8 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     for (const a of acct.sol) solIn += await lamports(a);
     for (const a of acct.usdc) usdcIn += await tokenAmount(a);
     for (const a of [...acct.tao, ...acct.sol, ...acct.usdc]) await sweep(a);
-    assert.isTrue(taoBurned > BigInt(0), "the protocol held TAO (waiting room, LP, fee pools)");
-    assert.equal(await taoSupply(), supply0 - taoBurned, "all protocol TAO burned");
+    assert.isTrue(taoBurned > BigInt(0), "the protocol held ZIRAN (waiting room, LP, fee pools)");
+    assert.equal(await taoSupply(), supply0 - taoBurned, "all protocol ZIRAN burned");
     assert.equal(await lamports(t0.pendingSol), pending0 + solIn, "wrapped SOL closed into the SOL claim vault");
     assert.equal(await tokenAmount(t0.usdcReserve), usdc0 + usdcIn);
     for (const a of acct.sol) assert.isNull(await conn.getAccountInfo(a, "processed"));
@@ -1002,7 +1002,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
       }
       if (holders.length === 2) break;
     }
-    assert.equal(holders.length, 2, "two TAO holders from the mining tests");
+    assert.equal(holders.length, 2, "two ZIRAN holders from the mining tests");
     await expectAnchorError(() => claim(holders[0][0], BigInt(0)), "NothingToClaim");
     const floor = BigInt(t1.pendingSolRentFloor.toString());
     const perTao: [bigint, bigint, bigint][] = [];
@@ -1013,14 +1013,14 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
       assert.equal((await lamports(t0.pendingSol)) - floor, solVault - wantSol, "SOL out = amount x vault / supply");
       assert.equal(await tokenAmount(t0.usdcReserve), usdcVault - wantUsdc);
       assert.equal(await tokenAmount(usdcAta(kp.publicKey, t0.usdcMint)), wantUsdc);
-      assert.equal(await taoSupply(), supply - bal, "the claimed TAO is burned");
+      assert.equal(await taoSupply(), supply - bal, "the claimed ZIRAN is burned");
       perTao.push([bal, wantSol, wantUsdc]);
     }
-    // Same share per TAO for both claimers: |sol1/bal1 - sol2/bal2| < 1 lamport per TAO claimed.
+    // Same share per ZIRAN for both claimers: |sol1/bal1 - sol2/bal2| < 1 lamport per ZIRAN claimed.
     const [[b1, s1, u1], [b2, s2, u2]] = perTao;
     const diffSol = s1 * b2 > s2 * b1 ? s1 * b2 - s2 * b1 : s2 * b1 - s1 * b2;
     const diffUsdc = u1 * b2 > u2 * b1 ? u1 * b2 - u2 * b1 : u2 * b1 - u1 * b2;
     assert.isTrue(diffSol <= b1 + b2 && diffUsdc <= b1 + b2, "equal per-TAO share");
-    console.log(`      claims: ${Number(b1) / 1e9} TAO -> ${Number(s1) / 1e9} SOL + ${Number(u1) / 1e6} USDC; ${Number(b2) / 1e9} TAO -> ${Number(s2) / 1e9} SOL + ${Number(u2) / 1e6} USDC`);
+    console.log(`      claims: ${Number(b1) / 1e9} ZIRAN -> ${Number(s1) / 1e9} SOL + ${Number(u1) / 1e6} USDC; ${Number(b2) / 1e9} ZIRAN -> ${Number(s2) / 1e9} SOL + ${Number(u2) / 1e6} USDC`);
   });
 });

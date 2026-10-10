@@ -3,15 +3,15 @@
 import type { AppInfo, Chapter, History, Pool, State } from "./api";
 import { units } from "./format";
 
-export const pool = (s: State, name: "TAO/SOL" | "TAO/USDC"): Pool | undefined => s.pools.find((p) => p.name === name);
+export const pool = (s: State, name: "ZIRAN/SOL" | "ZIRAN/USDC"): Pool | undefined => s.pools.find((p) => p.name === name);
 
-/** TAO's dollar price: the TAO/USDC pool's once it's open, otherwise TAO/SOL through SOL's price. */
+/** ZIRAN's dollar price: the ZIRAN/USDC pool's once it's open, otherwise ZIRAN/SOL through SOL's price. */
 export function taoUsd(s: State): number | null {
-  const u = pool(s, "TAO/USDC"), o = pool(s, "TAO/SOL");
+  const u = pool(s, "ZIRAN/USDC"), o = pool(s, "ZIRAN/SOL");
   return (u?.open ? u.priceUsd : null) ?? (o?.open ? o.priceUsd : null) ?? null;
 }
 
-/** TAO's dollar price in each snapshot (the same choice as taoUsd). */
+/** ZIRAN's dollar price in each snapshot (the same choice as taoUsd). */
 export function priceSeries(hist: History | null): { x: number; y: number }[] {
   return (hist?.snapshots ?? []).flatMap((x) => {
     const y = x.usdc_price ?? (x.sol_price !== null && x.sol_usd != null ? x.sol_price * x.sol_usd : null);
@@ -47,7 +47,7 @@ export function volumeUsd(hist: History | null, now: number, secs: number | null
 export function poolValueUsd(p: Pool | undefined, solUsd: number | null): number | null {
   if (!p?.open) return null;
   const q = units(p.quoteReserve, p.quoteDecimals);
-  return p.name === "TAO/USDC" ? 2 * q : solUsd === null ? null : 2 * q * solUsd;
+  return p.name === "ZIRAN/USDC" ? 2 * q : solUsd === null ? null : 2 * q * solUsd;
 }
 
 /** The protocol's own share of a pool, 0 to 1. */

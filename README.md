@@ -1,8 +1,8 @@
-# TAO Protocol
+# Tao Protocol
 
 *Last updated 2026-10-09.*
 
-A Solana protocol that reveals the Tao Te Ching one character at a time through passive crypto mining. No team allocation, no VC funding, 100M TAO total supply.
+A Solana protocol that reveals the Tao Te Ching one character at a time through passive crypto mining. No team allocation, no VC funding, 100M ZIRAN total supply.
 
 **Start here:** [`ARCHITECTURE.md`](./ARCHITECTURE.md) — every architectural decision, the build order, and open items. Read it before touching any code in `programs/`.
 
@@ -17,46 +17,46 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 **`tao-mining` (build-order step 2) is complete and signed off.** Tested end to end against a local validator (`anchor test -- --features test-timing`; 12 passing at its sign-off, 180 in the whole suite today; the flag shortens 3-hour windows to 60 seconds — see docs/WALKTHROUGHS.md §3.3):
 
 - **Window lifecycle (§1.8):** `start_genesis` → countdown → `open_window` → window duration → `close_window` reveals the character → next window (after a 12h meditation at chapter ends). Keeper-driven, on-chain timestamps.
-- **Blessing (§1.5):** the wallet signs and pays exactly 0.1 SOL into the liquidity vault (a program PDA with no withdrawal path; later replaced by the treasury's pending SOL, paired into the pools - see below), only while a window is open, up to `82 − chapter` slots per window; also creates the wallet's TAO account.
+- **Blessing (§1.5):** the wallet signs and pays exactly 0.1 SOL into the liquidity vault (a program PDA with no withdrawal path; later replaced by the treasury's pending SOL, paired into the pools - see below), only while a window is open, up to `82 − chapter` slots per window; also creates the wallet's ZIRAN account.
 - **Maturation & acceleration (§1.7):** exactly 50% → 100% over 70 days (integer fixed-point); `accelerate` costs 0.01 SOL doubling each time (8 max) into the same vault, no wait before the first, 3 days between, refused at 100%.
 - **Keepers (§1.9):** every keeper action checks the signer's active, staked registration in `tao-keeper` (step 3a) and that it's on duty for the window (step 3b).
 - **Win/loss engine (§1.3):** a blessed wallet's ordinary transaction (passive mining) → 2-of-3 keeper consensus → after the window's reporting deadline, one outcome roll from the next 32 blocks (since 2026-09-27; it replaced a per-transaction 150-slot delay) → on-chain outcome at 1/16 odds, independently re-derived off-chain by the test from the SlotHashes sysvar.
-- **Settlement & TAO token (§1.6):** 9-decimal SPL mint only this program can mint from, capped at exactly 100M TAO on-chain; `finalize_window` → `draw_lottery` (future slot hash) → automatic `distribute_reward` per wallet (54% hash winners / 31.5% by attempts^0.7 / 4.5% lottery / 10% treasury, scaled by maturation) — the test re-derives every payout from the spec formulas and checks each window mints exactly its reward.
+- **Settlement & ZIRAN token (§1.6):** 9-decimal SPL mint only this program can mint from, capped at exactly 100M ZIRAN on-chain; `finalize_window` → `draw_lottery` (future slot hash) → automatic `distribute_reward` per wallet (54% hash winners / 31.5% by attempts^0.7 / 4.5% lottery / 10% treasury, scaled by maturation) — the test re-derives every payout from the spec formulas and checks each window mints exactly its reward.
 - **Guards, all tested:** blessing before any window / between windows / twice; bad fact seed, non-keeper, duplicate vote; resolving before consensus / before the delay / twice / after finalization; unblessed wallets; transactions before blessing or outside the window; windows opening during countdown / overlapping / closing early; finalizing early; drawing the lottery early; paying a wallet twice; closing a fact before its window is settled.
-- **Rust unit tests** (`cargo test -p tao-mining --lib`, 35): skipped-slot handling, the chapter/meditation rule across all 5,288 characters, blessing slots summing to 215,859, maturation/acceleration at production values, reward totals summing to exactly 100M TAO, the pool split, attempts^0.7 accuracy, and every payout path.
+- **Rust unit tests** (`cargo test -p tao-mining --lib`, 35): skipped-slot handling, the chapter/meditation rule across all 5,288 characters, blessing slots summing to 215,859, maturation/acceleration at production values, reward totals summing to exactly 100M ZIRAN, the pool split, attempts^0.7 accuracy, and every payout path.
 
 **Step 3 complete** (ARCHITECTURE.md §1.9): **3a done** — `tao-keeper` / `tao-indexer` registries: operators stake at least 0.5 SOL (keepers) / 1.0 SOL (indexers) into program-owned accounts, unstaking takes them off duty immediately and returns the stake after 7 days, and every keeper action in `tao-mining` checks the signer's active registration; Genesis needs ≥1 keeper and ≥1 indexer *(3 keepers since operators piece 1, below; and since piece 4a the keepers start Genesis themselves)*. **3b done** — each window's 7 on-duty keepers are drawn from a future slot hash out of a list of up to 1,000 active keepers; the outgoing keepers stay on duty until the draw and then hand over; each fact is decided by 2/3 of the group on duty at its first vote; a 30-minute fallback lets any active keeper open/close an overdue window; keepers and indexers send one heartbeat per 3-hour period and their 7-day uptime (90% / 95%) is tracked for step 4's fee rewards. **3c done** — a keeper proven (from its own two on-chain votes) to have vouched for the same transaction twice loses its whole stake to protocol-owned liquidity and is barred for good; 2/3 of active keepers can pause new mining/blessing and resume it, while running windows still settle and pay out. Plus the backdating fix (decision O, §1.3): a fact's first report must arrive before its outcome slot. Step 3 signed off.
 
 **Step 4** (ARCHITECTURE.md §1.11; complete, see 4e-ii). The pieces are 4a treasury · 4b AMM · 4c wiring · 4d governance · 4e Eternal Journey.
 
-**4a done:** `tao-treasury` holds the SOL and USDC reserves that back TAO, plus a TAO waiting room.
-- The waiting room holds the protocol's TAO until it's paired into the pools (4c). TAO isn't a reserve.
-- The waiting room belongs to `tao-treasury`, so `tao-mining` can mint into it but never move TAO out.
+**4a done:** `tao-treasury` holds the SOL and USDC reserves that back ZIRAN, plus a ZIRAN waiting room.
+- The waiting room holds the protocol's ZIRAN until it's paired into the pools (4c). ZIRAN isn't a reserve.
+- The waiting room belongs to `tao-treasury`, so `tao-mining` can mint into it but never move ZIRAN out.
 - The reserves start empty and fill with fee income. USDC is pinned to the real mainnet mint in production builds.
-- There is **no instruction that moves anything out**. The ways out come later as coded rules: reserves only at a sunset, and waiting TAO only into the pools.
-- `tao-mining` publishes running totals of the waiting-room TAO by source (the 10% allocation, unmatured, unclaimed pools, rounding dust). The test proves they add up to its balance exactly.
+- There is **no instruction that moves anything out**. The ways out come later as coded rules: reserves only at a sunset, and waiting ZIRAN only into the pools.
+- `tao-mining` publishes running totals of the waiting-room ZIRAN by source (the 10% allocation, unmatured, unclaimed pools, rounding dust). The test proves they add up to its balance exactly.
 
-**4b done:** `tao-amm`, the protocol's own TAO/SOL and TAO/USDC pools (ARCHITECTURE.md §1.13).
+**4b done:** `tao-amm`, the protocol's own ZIRAN/SOL and ZIRAN/USDC pools (ARCHITECTURE.md §1.13).
 - Constant-product swaps with a 0.30% fee, bounded 0.10–0.50%; only governance can change it.
 - A pool opens only with the protocol's first deposit, which sets its price.
 - Anyone can add liquidity and keeps all the fees their liquidity earns. The protocol's operations cut (40% of what protocol-owned liquidity earns) is cashed out of the protocol's own LP position only.
 - Every swap and withdrawal has a minimum-out.
-- Each pool keeps a time-weighted price, and a read-only quote gives the backing per TAO.
+- Each pool keeps a time-weighted price, and a read-only quote gives the backing per ZIRAN.
 
 **4c-i-a done:** the protocol now funds its own liquidity (ARCHITECTURE.md §1.14).
 - Blessing gifts, accelerations and slashed stake land in the treasury's pending SOL.
-- When each window settles, a crank pairs **all** of it with **all** the waiting TAO: 60% into the TAO/SOL pool (the first pairing opens it), 40% queued for TAO/USDC.
+- When each window settles, a crank pairs **all** of it with **all** the waiting ZIRAN: 60% into the ZIRAN/SOL pool (the first pairing opens it), 40% queued for ZIRAN/USDC.
 - Whatever doesn't match the pool's ratio is swapped in and deposited too.
-- The protocol's fee cut is routed 50% to the treasury (reserves / waiting room), 40% to keepers and 10% to indexers, in SOL/USDC and TAO (decision 16A, 2026-10-07; it was 40% indexers / 10% keepers before). Keepers also get the transaction fees of their protocol work back out of their daily SOL, first (decisions 17A-17E).
+- The protocol's fee cut is routed 50% to the treasury (reserves / waiting room), 40% to keepers and 10% to indexers, in SOL/USDC and ZIRAN (decision 16A, 2026-10-07; it was 40% indexers / 10% keepers before). Keepers also get the transaction fees of their protocol work back out of their daily SOL, first (decisions 17A-17E).
 
-**4c-i-b done:** the TAO/USDC side (ARCHITECTURE.md §1.15).
+**4c-i-b done:** the ZIRAN/USDC side (ARCHITECTURE.md §1.15).
 - Anyone can convert the queued SOL to USDC in one all-or-nothing transaction: the protocol lends the SOL, they swap it, and at least 99% of its value at Pyth's SOL/USD price must come back as USDC, or nothing happens.
 - The swap goes through a route: on practice chains and devnet, the practice exchange (operators piece 4c, below); on mainnet, Jupiter, which isn't built yet (ARCHITECTURE.md decisions 13R, 20F). With no route, the conversion waits and the keeper says why.
-- A crank then pairs the USDC with the queued TAO into TAO/USDC. The pool opens at TAO/SOL's time-weighted price × Pyth, so the two pools start in line.
+- A crank then pairs the USDC with the queued ZIRAN into ZIRAN/USDC. The pool opens at ZIRAN/SOL's time-weighted price × Pyth, so the two pools start in line.
 - Only the treasury can ever deposit protocol liquidity.
 
 **4c-ii-a done:** keepers and indexers are paid daily (ARCHITECTURE.md §1.16).
-- Each day, 80% of each operator pool is paid out in SOL, USDC and TAO, and 20% rolls on as a reserve.
+- Each day, 80% of each operator pool is paid out in SOL, USDC and ZIRAN, and 20% rolls on as a reserve.
 - Only operators who operated that day are paid, in proportion to the 3-hour periods they were present, as long as they're active and above their 7-day uptime.
 - A crank runs the roll call and the payouts automatically, with no claiming.
 
@@ -79,11 +79,11 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 **4d-ii-a done:** how a wind-down starts, and what stops (ARCHITECTURE.md §1.19).
 - Three ways in, all final: a vote where wallets FOR reach 60% of all blessed wallets (one wallet, one vote, no timelock); 2/3 of active keepers during a pause; or a pause still in force after 14 days.
 - From then on there are no new blessings, windows, pauses or proposals (code-change proposals excepted, since 4d-ii-b), and the AMM stays paused (no swaps or new liquidity; withdrawals always work). The window already open still closes, settles and pays.
-- Once every window has settled, anyone can end TAO minting for good, fixing the supply for burn-to-claim (4d-ii-b).
+- Once every window has settled, anyone can end ZIRAN minting for good, fixing the supply for burn-to-claim (4d-ii-b).
 
 **4d-ii-b done:** the terminal state and burn-to-claim (ARCHITECTURE.md §1.20). **Step 4d-ii complete.**
-- Seven days after a wind-down begins, anyone can run the cranks. The protocol's LP comes out of both pools, all protocol SOL and USDC is pooled into two claim vaults, and all protocol-owned TAO is burned. Operator payouts end.
-- Once that's done and minting has ended, anyone can burn TAO for amount ÷ supply of each vault, paid in kind as SOL and USDC. Every TAO gets the same share whenever it's claimed. No deadline, and no price feed involved.
+- Seven days after a wind-down begins, anyone can run the cranks. The protocol's LP comes out of both pools, all protocol SOL and USDC is pooled into two claim vaults, and all protocol-owned ZIRAN is burned. Operator payouts end.
+- Once that's done and minting has ended, anyone can burn ZIRAN for amount ÷ supply of each vault, paid in kind as SOL and USDC. Every ZIRAN gets the same share whenever it's claimed. No deadline, and no price feed involved.
 - LP withdrawals work forever, so an LP who misses the 7 days can still withdraw and then claim.
 
 **4d-iii-a done:** the genesis record (ARCHITECTURE.md §1.21).
@@ -100,12 +100,12 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 
 **4e-i done:** the Eternal Journey begins (ARCHITECTURE.md §1.22).
 - When the 5,288th character is revealed, a meditation follows and then the text cycles again from character 1. The Eternal Journey's windows are ceremonial: facts and matches are still recorded, but nothing is minted or paid.
-- Blessing and acceleration end with Genesis, and TAO minting ends for good once the last Genesis window settles.
+- Blessing and acceleration end with Genesis, and ZIRAN minting ends for good once the last Genesis window settles.
 - Each ceremonial chapter end is reported to the treasury, ready for the chapter burns (4e-ii).
 
 **4e-ii done:** the Eternal Journey's burns (ARCHITECTURE.md §1.22). **Step 4 complete: all six on-chain programs are built.**
-- After Genesis, the TAO the treasury receives is split: half into a burn vault, half back into the pools.
-- At the end of each chapter, anyone can trigger the burn. It never takes supply below 10M TAO, so at most 90M ever burns.
+- After Genesis, the ZIRAN the treasury receives is split: half into a burn vault, half back into the pools.
+- At the end of each chapter, anyone can trigger the burn. It never takes supply below 10M ZIRAN, so at most 90M ever burns.
 
 **Step 5 started** (daemons and the simulation bot; decisions BBBBB–MMMMM in ARCHITECTURE.md §1.23).
 
@@ -122,20 +122,20 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 **5a done: the keeper daemon** (`daemons/`, see `daemons/README.md`).
 - One process per keeper signing key. It sends heartbeats, opens and closes windows, draws rotations, captures each window's outcome roll, resolves, finalizes, draws the lottery, pays out and closes facts, with no one touching it.
 - Each chore has a lead keeper; the others step in one at a time only if it's overdue.
-- 7 keepers carry 5 windows to settlement on a fresh local chain (one keeper is stopped and restarted midway), and every window settles with the TAO supply exact.
+- 7 keepers carry 5 windows to settlement on a fresh local chain (one keeper is stopped and restarted midway), and every window settles with the ZIRAN supply exact.
 
 **5b done: the fact pipeline.**
 - The indexer daemon watches only blessed wallets and serves candidate facts: transactions that succeeded, paid for by the blessed wallet, while a window was open.
 - Keepers check every candidate on the chain themselves before voting, and read from every indexer they know.
 - `daemons/scripts/e2e.sh` runs everything on a fresh local chain, including a lying indexer. Every real mining transaction became a confirmed fact, and nothing else did.
 
-**5c-i done: treasury and AMM chores.** Keepers now also pair settlements into the pools, collect trading fees, run the SOL → USDC conversion and TAO/USDC pairing, refresh stake requirements daily, and run the daily operator payouts (paid to cold keys). A crank that keeps failing backs off and never blocks window work.
+**5c-i done: treasury and AMM chores.** Keepers now also pair settlements into the pools, collect trading fees, run the SOL → USDC conversion and ZIRAN/USDC pairing, refresh stake requirements daily, and run the daily operator payouts (paid to cold keys). A crank that keeps failing backs off and never blocks window work.
 
-**5c-ii done: governance and Eternal Journey chores.** Keepers finalize proposals when their vote ends and execute passed ones after the timelock (every proposal kind). In the Eternal Journey they route the treasury's TAO and burn it at each chapter end. `daemons/scripts/e2e-eternal.sh` checks the Eternal Journey end to end (jumping ahead with a test-only instruction). **Step 5c complete.**
+**5c-ii done: governance and Eternal Journey chores.** Keepers finalize proposals when their vote ends and execute passed ones after the timelock (every proposal kind). In the Eternal Journey they route the treasury's ZIRAN and burn it at each chapter end. `daemons/scripts/e2e-eternal.sh` checks the Eternal Journey end to end (jumping ahead with a test-only instruction). **Step 5c complete.**
 
 **LLLLLL done:** anyone may close a finished vote receipt, and its rent always goes back to the voter. Keepers close them all, so no voter's deposit stays locked.
 
-**5d done: the auto-pause watcher.** Every keeper checks seven accounting rules each cycle (for example: no more TAO exists than was minted, every settled window minted exactly its reward, pool vaults hold their recorded reserves). A rule broken on two checks in a row makes that keeper signal a pause; the program pauses at 2/3 of keepers and never resumes on its own. `daemons/scripts/e2e-watcher.sh` proves the signal path.
+**5d done: the auto-pause watcher.** Every keeper checks seven accounting rules each cycle (for example: no more ZIRAN exists than was minted, every settled window minted exactly its reward, pool vaults hold their recorded reserves). A rule broken on two checks in a row makes that keeper signal a pause; the program pauses at 2/3 of keepers and never resumes on its own. `daemons/scripts/e2e-watcher.sh` proves the signal path.
 
 **The 81 chapter pages and the token design** are in `app/public/`; all 81 pages are checked against `data/chapters.json` (10 were corrected).
 
@@ -147,7 +147,7 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 
 **5f-i done: the 10x build.** `anchor build -- --features sim-timing` builds programs where every duration runs exactly 10x faster (18-minute windows, 7-day maturation) and everything else is production, for long simulation runs on a practice chain. Like the test build, it can never pass for production.
 
-**5f-ii-a done: simulated users.** `sim/` runs simulated users — real wallets on a practice chain — that arrive, bless, mine, accelerate, trade, add liquidity, propose and vote as their type says (casual, regular, heavy, "hoping to lose", accelerator, trader, whale, voter). The grassroots scenario starts with about 5 users and roughly doubles each month. (Since 12A it has no user limit: newcomers come in at the pace of the blessing slots.) Since piece 2 (12O-12S) the users make a market: miners hold, sell half, sell all or sell only to cover their costs; some also buy or pair TAO with SOL; holders keep buying; half of those who leave sell out. Since piece 3 (12T-12W) there is a wallet-splitter, set beside the heavy users in the readout, and a daily rhythm of busy and quiet windows. Every run keeps its seed so it can be replayed, and checks all the time that each user's rewards match what they did. On the tower: `sudo deploy/sim-start.sh grassroots`. Walkthrough: `sim/README.md`.
+**5f-ii-a done: simulated users.** `sim/` runs simulated users — real wallets on a practice chain — that arrive, bless, mine, accelerate, trade, add liquidity, propose and vote as their type says (casual, regular, heavy, "hoping to lose", accelerator, trader, whale, voter). The grassroots scenario starts with about 5 users and roughly doubles each month. (Since 12A it has no user limit: newcomers come in at the pace of the blessing slots.) Since piece 2 (12O-12S) the users make a market: miners hold, sell half, sell all or sell only to cover their costs; some also buy or pair ZIRAN with SOL; holders keep buying; half of those who leave sell out. Since piece 3 (12T-12W) there is a wallet-splitter, set beside the heavy users in the readout, and a daily rhythm of busy and quiet windows. Every run keeps its seed so it can be replayed, and checks all the time that each user's rewards match what they did. On the tower: `sudo deploy/sim-start.sh grassroots`. Walkthrough: `sim/README.md`.
 
 **Hotfix after the first tower run:** after 54 heartbeats in a row the keepers' and indexer's heartbeat check failed every few seconds (a 64-bit record read as a plain number), flooding the log; fixed, and the end-to-end checks now fail on any failed check a daemon logs.
 
@@ -165,9 +165,9 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 
 **6b-ii-a done: a practice wallet can receive a blessing.** On a practice chain the app offers a practice wallet whose key is kept in the browser (create, back up, restore, remove; always labeled "Practice"). It gets practice SOL from the practice chain's faucet and blesses itself from the Mining page, after a confirmation step that shows what leaves the wallet and what arrives. The browser builds and signs the transaction; the results server passes it on through one narrow route (only the actions built so far, signed by one wallet, for that wallet). (The node itself was later found to listen on every address the tower has; the tower's firewall decides who reaches it - operators piece 4b, below.) The server holds no keys but is no longer read-only.
 
-**6b-ii-b done: the practice wallet swaps.** On the Swap page it buys and sells TAO against SOL or USDC, with a slippage choice (0.5%, 1%, 3%) and the same confirmation step, which warns in red when a swap moves the price by 5% or more. Against SOL the swap wraps what it spends and unwraps what it gets inside one transaction, so the wallet only ever holds SOL. A blessed wallet's swaps are mining attempts.
+**6b-ii-b done: the practice wallet swaps.** On the Swap page it buys and sells ZIRAN against SOL or USDC, with a slippage choice (0.5%, 1%, 3%) and the same confirmation step, which warns in red when a swap moves the price by 5% or more. Against SOL the swap wraps what it spends and unwraps what it gets inside one transaction, so the wallet only ever holds SOL. A blessed wallet's swaps are mining attempts.
 
-**6b-ii-c done: the practice wallet provides liquidity.** On the Liquidity page it adds to either pool (type TAO or the other token; the page fills in the rest) and withdraws 25%, 50%, 75% or everything, with the same slippage choice and confirmation step.
+**6b-ii-c done: the practice wallet provides liquidity.** On the Liquidity page it adds to either pool (type ZIRAN or the other token; the page fills in the rest) and withdraws 25%, 50%, 75% or everything, with the same slippage choice and confirmation step.
 
 **6b-ii-d done: the practice wallet accelerates and votes.** On Mining → Blessing it buys an acceleration (the confirmation shows the cost, the maturation gained and the next one's doubled cost). On Governance it votes for or against a proposal, once and finally, with its weight shown; a wallet blessed after a proposal opened is told it can't vote on that one.
 
@@ -184,6 +184,10 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 **22D-22H (2026-10-09), after the fresh run's first readout.** `check-tower.sh` asks `tao-operator status` which operators wait for their owner's SOL and shows them as INFO, not as failures. The low-balance warning fires below 0.02 SOL (it fired every 10 minutes at the 0.05 SOL of running money the site sends). The simulated accelerator waits out the cooldown instead of being refused. The site's cost projection counts a keeper's steady watching once per quiet interval (a minute in production), not per poll. `sudo tao-operator windows` now runs (it never did).
 
 **23K-23L (2026-10-09): operators' updates and alerts.** `update.sh` and `setup-chain.sh` bring operators installed on the same machine up to the new download. `sudo tao-operator alerts <channel>` sets an operator machine's phone alerts (a test is sent; on the tower the tower's channel is used unless one is set); an operator's service that keeps crashing sends an urgent alert; and every operator's alerts reach its site inside the signed reading it sends once a minute, listed once, named by operator.
+
+**25A-26D (2026-10-09): fees and burns as the dev intends.** On the protocol's own liquidity, 60% of every fee stays in the pool; 40% of SOL/USDC fees goes to operations as SOL/USDC (treasury 50%, keepers 40%, indexers 10%); in the Eternal Journey 40% of ZIRAN fees goes straight to the burn vault. Carve-outs are paid by burning only the protocol's own LP, so no other LP loses.
+
+**24E (2026-10-10): the token is ZIRAN** wherever a person sees it - the app, the site, alerts, status, the readout, the programs' log messages and the documents; the protocol is Tao Protocol. Internal names (`tao-*` programs, services and commands) are unchanged.
 
 **The fresh run (2026-10-08).** The tower's chain was started fresh at 10x with `sim-start.sh grassroots`, on the tower alone; its operators, all installed from the download, were funded from the dev's practice wallet, and keeper-1 started Genesis with 7 keepers and 1 indexer. Fixed on the way: `setup-chain.sh` stopped at its closing message (a quote inside `${...}`), so `sim-start.sh` never started the simulated users; `deploy/messages.test.sh` now runs both scripts' closing messages.
 

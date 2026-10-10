@@ -1,4 +1,4 @@
-// Community statistics: everyone on the path - blessings, participation, and how TAO is held.
+// Community statistics: everyone on the path - blessings, participation, and how ZIRAN is held.
 
 import { useState } from "react";
 import { useData } from "../data";
@@ -57,8 +57,8 @@ export default function Community() {
             <Row k="SOL given in blessings">{sol(s.protocol.blessingSol)} SOL</Row>
             <Row k="SOL given in accelerations">{sol(s.protocol.accelerationSol)} SOL · {c.accelerations.toLocaleString()} used</Row>
             <Row k="Avg time since blessing">{c.avgSecsSinceBlessing === null ? "—" : span(c.avgSecsSinceBlessing)}</Row>
-            <Row k="TAO per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
-            <Row k="TAO burned">{burned === "0" ? "0 · burns begin in the Eternal Journey" : `${tao(burned)} TAO`}</Row>
+            <Row k="ZIRAN per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
+            <Row k="ZIRAN burned">{burned === "0" ? "0 · burns begin in the Eternal Journey" : `${tao(burned)} ZIRAN`}</Row>
           </div></section>
           <section className="card"><div className="ch"><h3>Slot utilization</h3><span className="small muted">Settled windows</span></div><div className="rows">
             <Row k="Slots offered">{c.slots.offered.toLocaleString()}</Row>
@@ -71,22 +71,22 @@ export default function Community() {
         <Note>Each window, one participant chosen at random wins the lottery pool ({pct(app.constants.splitBps.lottery / 10_000)} of the character's reward). Every payout is scaled by the winner's maturation.</Note>
         {c.incompleteWindows > 0 && <Note icon="alert">{c.incompleteWindows} settled window{c.incompleteWindows === 1 ? "'s" : "s'"} wallet records didn't add up to the window's own totals, so figures built from them (attempts, demographics) may be slightly off. The windows themselves settled correctly on the chain.</Note>}
       </section>
-      <section className="col"><h2 className="sec">TAO distribution</h2>
+      <section className="col"><h2 className="sec">ZIRAN distribution</h2>
         <div className="g2">
           <section className="card"><div className="ch"><h3>Holder tiers</h3><span className="small muted">blessed wallets</span></div><div className="rows">
-            <Row k="Holding 1,000+ TAO">{h.tiers.t1000.toLocaleString()}</Row>
-            <Row k="Holding 100+ TAO">{h.tiers.t100.toLocaleString()}</Row>
-            <Row k="Holding 10+ TAO">{h.tiers.t10.toLocaleString()}</Row>
+            <Row k="Holding 1,000+ ZIRAN">{h.tiers.t1000.toLocaleString()}</Row>
+            <Row k="Holding 100+ ZIRAN">{h.tiers.t100.toLocaleString()}</Row>
+            <Row k="Holding 10+ ZIRAN">{h.tiers.t10.toLocaleString()}</Row>
             <Row k="Any balance">{h.tiers.any.toLocaleString()}</Row>
           </div></section>
           <section className="card"><div className="ch"><h3>Distribution metrics</h3></div>
             <div className="g2" style={{ gap: 18, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-              <Stat card={false} big={false} label="Top miner" value={<span style={{ fontSize: 20 }}>{amount(h.top)}</span>} sub="TAO held" />
-              <Stat card={false} big={false} label="Average" value={<span style={{ fontSize: 20 }}>{amount(h.average)}</span>} sub="TAO per miner" />
-              <Stat card={false} big={false} label="Median" value={<span style={{ fontSize: 20 }}>{amount(h.median)}</span>} sub="TAO per miner" />
+              <Stat card={false} big={false} label="Top miner" value={<span style={{ fontSize: 20 }}>{amount(h.top)}</span>} sub="ZIRAN held" />
+              <Stat card={false} big={false} label="Average" value={<span style={{ fontSize: 20 }}>{amount(h.average)}</span>} sub="ZIRAN per miner" />
+              <Stat card={false} big={false} label="Median" value={<span style={{ fontSize: 20 }}>{amount(h.median)}</span>} sub="ZIRAN per miner" />
               <Stat card={false} big={false} label="Gini coefficient" value={<span style={{ fontSize: 20 }}>{h.gini === null ? "—" : h.gini.toFixed(2)}</span>} sub="0 = even, 1 = one holder" />
             </div>
-            <p className="small muted" style={{ marginTop: 14 }}>Blessed wallets hold {amount(units(h.total, 9))} TAO of the {amount(units(s.supply.supply, 9))} in existence; the rest is in the pools and the treasury, or with wallets that only trade.</p>
+            <p className="small muted" style={{ marginTop: 14 }}>Blessed wallets hold {amount(units(h.total, 9))} ZIRAN of the {amount(units(s.supply.supply, 9))} in existence; the rest is in the pools and the treasury, or with wallets that only trade.</p>
           </section>
         </div>
       </section>

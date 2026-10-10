@@ -362,7 +362,7 @@ export class AppViews {
     const d = this.store.all(`SELECT SUM(attempts <= 5) casual, SUM(attempts BETWEEN 6 AND 30) active, SUM(attempts > 30) intense, COUNT(*) rows,
       SUM(attempts) attempts, SUM(won) wins, SUM(lottery) lotteries FROM parts WHERE counted = 1`)[0];
     const incomplete = this.store.all("SELECT COUNT(*) c FROM winfo WHERE complete = 0")[0].c;
-    // TAO the miners received for each SOL they gave the protocol (gifts and accelerations).
+    // ZIRAN the miners received for each SOL they gave the protocol (gifts and accelerations).
     const received = this.store.all("SELECT matured FROM parts WHERE counted = 1 AND matured IS NOT NULL").reduce((x: bigint, r: any) => x + BigInt(r.matured), BigInt(0));
     const given = BigInt(state.protocol.blessingSol) + BigInt(state.protocol.accelerationSol);
     const sinceBlessing = blessings.map((b: any) => now - n(b.blessedAt));
@@ -404,7 +404,7 @@ export class AppViews {
     };
   }
 
-  /** TAO held, by owner: every TAO token account (owner and amount only). */
+  /** ZIRAN held, by owner: every ZIRAN token account (owner and amount only). */
   private async taoByOwner(): Promise<Map<string, bigint>> {
     const accts = await this.conn.getProgramAccounts(TOKEN_PROGRAM_ID, {
       commitment: "confirmed", dataSlice: { offset: 32, length: 40 },
@@ -464,7 +464,7 @@ export class AppViews {
     const lp: any[] = [];
     // Whether the wallet has an account for each pool's LP units yet (opening one costs a refundable deposit).
     const lpAccounts: Record<string, boolean> = {};
-    for (const [name, quote, decimals] of [["TAO/SOL", NATIVE_MINT, 9], ["TAO/USDC", tr?.usdcMint, 6]] as const) {
+    for (const [name, quote, decimals] of [["ZIRAN/SOL", NATIVE_MINT, 9], ["ZIRAN/USDC", tr?.usdcMint, 6]] as const) {
       if (!quote) continue;
       const pool = this.a.pool(quote);
       const po: any = await this.p.amm.account.pool.fetchNullable(pool);
@@ -564,7 +564,7 @@ export class AppViews {
           guess: r.resolved && roll.length === 32 ? outcomeNibble(Buffer.from(bs58.decode(r.sig)), roll) : null })),
       };
     }
-    // Rank among everyone who has mined, by TAO received.
+    // Rank among everyone who has mined, by ZIRAN received.
     const ranks = this.store.all("SELECT wallet, gross IS NOT NULL ok, matured FROM parts WHERE counted = 1 AND gross IS NOT NULL");
     const byWallet = new Map<string, bigint>();
     for (const r of ranks) byWallet.set(r.wallet, (byWallet.get(r.wallet) ?? BigInt(0)) + BigInt(r.matured));

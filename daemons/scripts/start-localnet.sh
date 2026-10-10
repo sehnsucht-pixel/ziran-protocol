@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts a fresh local validator with the six TAO programs (built by
+# Starts a fresh local validator with the six Tao Protocol programs (built by
 # `anchor build -- --features test-timing`), loaded as upgradeable, plus the Pyth
 # SOL/USD stand-in the tests use. Wipes $TAO_HOME (default ~/.tao/localnet) first:
 # keys, databases and logs belong to one chain.

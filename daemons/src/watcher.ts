@@ -4,8 +4,8 @@
 // it needs in ONE call, so they're all from the same slot, and looks only for
 // accounting facts that can't be broken unless something is wrong - never market
 // conditions like price moves (HHHHHH):
-//   1. TAO supply is never more than tao-mining minted minus what the protocol recorded
-//      as burned. (Less is fine: any holder may burn their own TAO.)
+//   1. ZIRAN supply is never more than tao-mining minted minus what the protocol recorded
+//      as burned. (Less is fine: any holder may burn their own ZIRAN.)
 //   2. Minted never exceeds 100M.
 //   3. The mint's authority is tao-mining's PDA, or nobody once minting is retired -
 //      never any other key.
@@ -29,7 +29,7 @@ import { NATIVE_MINT, Pdas, Programs, homeDir } from "./chain";
 
 export const TOTAL_SUPPLY = BigInt(100_000_000) * BigInt(1_000_000_000);
 const TOTAL_CHARACTERS = 5288;
-/** tao-mining's flat reward per character (12,500,000 / 661 TAO) in base units; the
+/** tao-mining's flat reward per character (12,500,000 / 661 ZIRAN) in base units; the
  *  last character also gets the 8-unit remainder, so the total is exactly 100M. */
 export function rewardFor(characterIndex: number): bigint {
   const base = TOTAL_SUPPLY / BigInt(TOTAL_CHARACTERS);
@@ -66,15 +66,15 @@ export function violations(s: Snapshot): Violation[] {
   if (s.supply > s.taoMinted - s.recordedBurns) {
     add(1, `supply ${s.supply} is more than minted ${s.taoMinted} minus recorded burns ${s.recordedBurns}`);
   }
-  if (s.taoMinted > TOTAL_SUPPLY) add(2, `minted ${s.taoMinted} is more than 100M TAO`);
+  if (s.taoMinted > TOTAL_SUPPLY) add(2, `minted ${s.taoMinted} is more than 100M ZIRAN`);
   if (s.mintAuthority && !s.mintAuthority.equals(s.expectedMintAuthority)) {
-    add(3, `the TAO mint's authority is ${s.mintAuthority.toBase58()}, not tao-mining's PDA`);
+    add(3, `the ZIRAN mint's authority is ${s.mintAuthority.toBase58()}, not tao-mining's PDA`);
   }
   for (const w of s.settledWindows) {
     if (w.minted !== w.expected) add(4, w.minted < BigInt(0) ? `window ${w.index} is missing` : `window ${w.index} minted ${w.minted}, not its reward ${w.expected}`);
   }
   for (const p of s.pools) {
-    if (p.taoVault < p.taoReserve) add(5, `${p.name} pool's TAO vault holds ${p.taoVault}, less than its reserve ${p.taoReserve}`);
+    if (p.taoVault < p.taoReserve) add(5, `${p.name} pool's ZIRAN vault holds ${p.taoVault}, less than its reserve ${p.taoReserve}`);
     if (p.quoteVault < p.quoteReserve) add(5, `${p.name} pool's quote vault holds ${p.quoteVault}, less than its reserve ${p.quoteReserve}`);
   }
   if (s.pendingSol < s.pendingSolRentFloor) add(6, `pending SOL ${s.pendingSol} is below its rent floor ${s.pendingSolRentFloor}`);
@@ -126,8 +126,8 @@ export class Watcher {
     }
     const t0: any = await this.p.treasury.account.treasury.fetch(a.treasury);
     const pools = [
-      { name: "TAO/SOL", pool: a.pool(NATIVE_MINT) },
-      { name: "TAO/USDC", pool: a.pool(t0.usdcMint) },
+      { name: "ZIRAN/SOL", pool: a.pool(NATIVE_MINT) },
+      { name: "ZIRAN/USDC", pool: a.pool(t0.usdcMint) },
     ];
     const keys = [
       a.taoMint, a.config, a.treasury, a.pendingSol,

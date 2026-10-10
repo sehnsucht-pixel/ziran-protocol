@@ -69,7 +69,7 @@ export class Alerter {
       const res = await fetch(this.url, {
         method: "POST",
         body: `[${this.from}] ${message}`,
-        headers: { Title: `TAO: ${title}`, Priority: priority, Tags: priority === "default" ? "information_source" : "rotating_light" },
+        headers: { Title: `Tao Protocol: ${title}`, Priority: priority, Tags: priority === "default" ? "information_source" : "rotating_light" },
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {

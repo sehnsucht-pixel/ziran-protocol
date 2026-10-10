@@ -4,13 +4,13 @@
 // rule as the window chores (ZZZZZ). A crank that keeps failing is retried with
 // growing delays and never holds up window work (CCCCCC).
 //
-//   pair         - pairs blessing SOL and waiting TAO into TAO/SOL after each settlement
+//   pair         - pairs blessing SOL and waiting ZIRAN into ZIRAN/SOL after each settlement
 //   fees         - cashes in the protocol LP's fee share of each open pool (50/40/10)
 //   convert      - converts queued SOL to USDC (flash-fill: the keeper supplies USDC
 //                  in the same transaction and receives the SOL - BBBBBB: locally the
 //                  keeper already holds stand-in USDC; the real Jupiter route waits
 //                  for the pre-mainnet fork run)
-//   pair-usdc    - pairs converted USDC with queued TAO into TAO/USDC
+//   pair-usdc    - pairs converted USDC with queued ZIRAN into ZIRAN/USDC
 //   stake        - once a day: stake requirements from protocol assets; then marks
 //                  operators below it (their 14-day grace)
 //   payouts      - each day, for keepers and indexers: open the day during its roll
@@ -25,7 +25,7 @@
 //                  closes every vote receipt once its vote has ended; the rent goes
 //                  back to the voter (LLLLLL).
 //   eternal      - in the Eternal Journey: creates the burn vault once, routes newly
-//                  received TAO (half to the burn vault, half to the pools), and burns
+//                  received ZIRAN (half to the burn vault, half to the pools), and burns
 //                  the vault at each chapter end (never below the 10M floor - the
 //                  program enforces it).
 

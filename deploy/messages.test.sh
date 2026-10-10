@@ -84,7 +84,7 @@ for u in "http://ntfy.sh/plain" "https://ntfy.sh/" "ntfy.sh/abc" "https://ntfy.s
   check "  and refuses '$u'" "! bash -c '. $T/url.sh; alert_url_ok \"\$1\"' _ '$u'"
 done
 
-# An operator on a machine that already has a TAO alert channel (the tower) uses it, unless it has its own.
+# An operator on a machine that already has a Tao Protocol alert channel (the tower) uses it, unless it has its own.
 sed -n '/^# --- adopt_machine_alerts/,/^# --- end adopt_machine_alerts/p' "$HERE/package/install.sh" > $T/adopt.sh
 printf 'TAO_HOME=/var/lib/tao-operator\n# Phone alerts (optional)\n#TAO_ALERT_URL=\n' > $T/op.env
 printf 'TAO_HOME=/var/lib/tao\nTAO_ALERT_URL=https://ntfy.sh/tower-channel\n' > $T/tower.env
@@ -95,7 +95,7 @@ said=$(bash -c ". $T/adopt.sh; adopt_machine_alerts $T/op2.env $T/tower.env")
 check "  one with its own keeps it" '[ -z "$said" ] && [ "$(cat $T/op2.env)" = "TAO_ALERT_URL=https://ntfy.sh/its-own" ]'
 printf '#TAO_ALERT_URL=\n' > $T/op3.env
 said=$(bash -c ". $T/adopt.sh; adopt_machine_alerts $T/op3.env $T/nowhere.env")
-check "  and on a machine with no TAO channel nothing changes" '[ -z "$said" ] && [ "$(cat $T/op3.env)" = "#TAO_ALERT_URL=" ]'
+check "  and on a machine with no ZIRAN channel nothing changes" '[ -z "$said" ] && [ "$(cat $T/op3.env)" = "#TAO_ALERT_URL=" ]'
 
 echo; [ $fails = 0 ] && echo "$n of $n as they should be" || echo "$fails of $n NOT as they should be"
 [ $fails = 0 ]

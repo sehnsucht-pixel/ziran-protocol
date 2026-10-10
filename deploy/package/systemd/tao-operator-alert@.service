@@ -2,7 +2,7 @@
 # tao-operator-keeper@ and tao-operator-indexer@; decision 23L). Uses the operator's own
 # alert channel (TAO_ALERT_URL in /etc/tao-operator/operator.env).
 [Unit]
-Description=TAO operator phone alert for %i
+Description=Tao Protocol operator phone alert for %i
 
 [Service]
 Type=oneshot

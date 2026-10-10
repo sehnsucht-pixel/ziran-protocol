@@ -2,7 +2,7 @@
 // Run with the rest:  anchor test -- --features test-timing
 //
 // Runs after the pools tests (file order): by then the keeper and indexer fee pools hold SOL, USDC
-// and TAO from the pools' collected fees. Test builds use 8-second heartbeat
+// and ZIRAN from the pools' collected fees. Test builds use 8-second heartbeat
 // periods, so a payout day (8 periods) is 64 seconds and the roll call 12 seconds.
 //
 // One real payout day, end to end:
@@ -236,7 +236,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
 
     // SOL: the fees come back first - 5,000 lamports a counted transaction, never more
     // than half of the day's SOL - and the rest is shared by periods present. USDC and
-    // TAO: by periods present, as before.
+    // ZIRAN: by periods present, as before.
     const owed = BigInt(21 * 5000), half = want[0] / BigInt(2);
     const refunds = owed < half ? owed : half;
     const shareOf = (w: number) => want.map((v, i) => i === 0 ? (refunds * BigInt(w)) / BigInt(21) + ((v - refunds) * BigInt(w)) / BigInt(21) : (v * BigInt(w)) / BigInt(21));

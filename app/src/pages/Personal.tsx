@@ -21,7 +21,7 @@ export default function Personal() {
   const tao = units(wallet.tao, 9), sol = units(wallet.sol, 9) + units(wallet.wrappedSol, 9), usdc = units(wallet.usdc, 6);
   const lpUsd = wallet.lp.reduce((a, x) => {
     const q = units(x.quote, x.quoteDecimals);
-    return a + (x.pool === "TAO/USDC" ? 2 * q : s.solUsd === null ? 0 : 2 * q * s.solUsd);
+    return a + (x.pool === "ZIRAN/USDC" ? 2 * q : s.solUsd === null ? 0 : 2 * q * s.solUsd);
   }, 0);
   const value = (price === null ? 0 : tao * price) + (s.solUsd === null ? 0 : sol * s.solUsd) + usdc + lpUsd;
   const t = wallet.totals;
@@ -36,10 +36,10 @@ export default function Personal() {
       <div className="ph"><div><div className="eyebrow">{"The wallet you're watching"}</div><h1>Personal statistics</h1>
         <p className="num">{shortKey(wallet.address)}{b ? ` · blessed ${day(b.blessedAt)}` : " · not blessed"}</p></div></div>
       <div className="g4">
-        <Stat icon="wallet" label="Total value" value={usd(value)} sub="TAO, SOL, USDC and liquidity" />
-        <Stat icon="mine" label="TAO balance" value={amount(tao)} sub={price === null ? "no TAO price yet" : `≈ ${usd(tao * price)}`} />
-        <Stat icon="flame" label="TAO mined" value={amount(mined)} sub={gross > mined ? `${amount(gross - mined)} more went to the treasury, unmatured` : "received as rewards"} />
-        <Stat icon="users" label="Rank" value={t.rank ? `#${t.rank.toLocaleString()}` : "—"} sub={t.miners ? `of ${t.miners.toLocaleString()} miners, by TAO mined` : "nobody has mined yet"} />
+        <Stat icon="wallet" label="Total value" value={usd(value)} sub="ZIRAN, SOL, USDC and liquidity" />
+        <Stat icon="mine" label="ZIRAN balance" value={amount(tao)} sub={price === null ? "no ZIRAN price yet" : `≈ ${usd(tao * price)}`} />
+        <Stat icon="flame" label="ZIRAN mined" value={amount(mined)} sub={gross > mined ? `${amount(gross - mined)} more went to the treasury, unmatured` : "received as rewards"} />
+        <Stat icon="users" label="Rank" value={t.rank ? `#${t.rank.toLocaleString()}` : "—"} sub={t.miners ? `of ${t.miners.toLocaleString()} miners, by ZIRAN mined` : "nobody has mined yet"} />
       </div>
       {!b ? (
         <div className="note"><Icon name="info" size={16} /><span>This wallet isn't blessed, so it has no mining record. <a href="#/mining/blessing">About the blessing →</a></span></div>
@@ -48,12 +48,12 @@ export default function Personal() {
           <section className="card hi"><div className="ch"><h2>Mining performance</h2></div>
             <div className="g2">
               <div className="col" style={{ gap: 10 }}>
-                <Stat card={false} label="TAO per SOL given" value={perSol === null ? "—" : amount(perSol)}
-                  sub={`${amount(mined)} TAO for ${amount(given)} SOL (gift and boosts)${netAvg ? ` · network average ${amount(netAvg)}` : ""}`} />
+                <Stat card={false} label="ZIRAN per SOL given" value={perSol === null ? "—" : amount(perSol)}
+                  sub={`${amount(mined)} ZIRAN for ${amount(given)} SOL (gift and boosts)${netAvg ? ` · network average ${amount(netAvg)}` : ""}`} />
                 <div className="bar glow"><div style={{ width: `${perSol && netAvg ? Math.min(100, (perSol / (2 * netAvg)) * 100) : 0}%` }} /></div>
               </div>
               <div className="col" style={{ gap: 10 }}>
-                <Stat card={false} label="Mining efficiency" value={perAttempt === null ? "—" : `${amount(perAttempt)} TAO`}
+                <Stat card={false} label="Mining efficiency" value={perAttempt === null ? "—" : `${amount(perAttempt)} ZIRAN`}
                   sub={`per attempt: hash wins, participation and lottery${netPerAttempt ? ` · network average ${amount(netPerAttempt)}` : ""}`} />
                 <div className="bar"><div style={{ width: `${perAttempt && netPerAttempt ? Math.min(100, (perAttempt / (2 * netPerAttempt)) * 100) : 0}%` }} /></div>
               </div>
@@ -81,7 +81,7 @@ export default function Personal() {
             {wallet.recent.length === 0 ? <p className="empty">No settled window with this wallet in it yet.</p> : (
               <div className="tscroll">
                 <table className="t">
-                  <thead><tr><th>Window</th><th>Character</th><th className="r">Attempts</th><th>Result</th><th className="r">Maturation</th><th className="r">TAO received</th><th>Closed</th></tr></thead>
+                  <thead><tr><th>Window</th><th>Character</th><th className="r">Attempts</th><th>Result</th><th className="r">Maturation</th><th className="r">ZIRAN received</th><th>Closed</th></tr></thead>
                   <tbody>{wallet.recent.map((r) => (
                     <tr key={r.window}>
                       <td className="num">{r.window}</td>
@@ -101,9 +101,9 @@ export default function Personal() {
       )}
       <section className="card"><div className="ch"><h3>Balances</h3></div><div className="rows">
         <Row k="SOL">{amount(units(wallet.sol, 9))}{units(wallet.wrappedSol, 9) > 0 ? ` + ${amount(units(wallet.wrappedSol, 9))} wrapped` : ""}</Row>
-        <Row k="TAO">{amount(tao)}</Row>
+        <Row k="ZIRAN">{amount(tao)}</Row>
         <Row k="USDC">{amount(usdc)}</Row>
-        <Row k="Liquidity">{wallet.lp.length === 0 ? "none" : wallet.lp.map((x) => `${x.pool}: ${amount(units(x.tao, 9))} TAO + ${amount(units(x.quote, x.quoteDecimals))} ${x.pool.split("/")[1]}`).join(" · ")}</Row>
+        <Row k="Liquidity">{wallet.lp.length === 0 ? "none" : wallet.lp.map((x) => `${x.pool}: ${amount(units(x.tao, 9))} ZIRAN + ${amount(units(x.quote, x.quoteDecimals))} ${x.pool.split("/")[1]}`).join(" · ")}</Row>
       </div></section>
     </div>
   );

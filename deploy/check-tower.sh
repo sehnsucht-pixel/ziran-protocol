@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that the TAO setup on this machine works (step 5e, decision FFFFFFF).
+# Checks that the Tao Protocol setup on this machine works (step 5e, decision FFFFFFF).
 # Prints one PASS/FAIL line per check, and a summary. Paste the output to Claude.
 #
 #   sudo /opt/tao/tao-protocol/deploy/check-tower.sh
@@ -14,7 +14,7 @@ pass() { printf 'PASS  %s\n' "$*"; }
 fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
 slot() { runuser -u tao -- $BASE/tools/solana-release/bin/solana slot -u http://127.0.0.1:8899 2>/dev/null; }
 
-echo "TAO tower check - $(date -Is) - code $(runuser -u tao -- git -C $CODE log --oneline -1 2>/dev/null)"
+echo "Tao Protocol tower check - $(date -Is) - code $(runuser -u tao -- git -C $CODE log --oneline -1 2>/dev/null)"
 
 # 1. the practice chain is up and producing blocks
 s1=$(slot); sleep 3; s2=$(slot)

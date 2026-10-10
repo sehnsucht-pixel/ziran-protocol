@@ -240,7 +240,7 @@ export interface MeasuredCosts {
  *  measured figures) sizes the running and working money, which otherwise are the floors. */
 export async function plan(c: Chain, role: OperatorRole, costs: MeasuredCosts | null = null): Promise<Plan> {
   const cfg: any = await c.p.mining.account.protocolConfig.fetchNullable(c.a.config);
-  if (!cfg) throw new Error("this node doesn't have the TAO protocol on it (no protocol record found) - check the node's address");
+  if (!cfg) throw new Error("this node doesn't have the Tao Protocol on it (no protocol record found) - check the node's address");
   const registry: any = await registryAccount(c, role).fetch(registryOf(c, role));
   const stake = n(registry.requiredStakeLamports);
   // An indexer's record carries its address (14A), a piece of text the client library
@@ -587,8 +587,8 @@ export async function recordsForThisChain(name: string, log: (text: string) => v
  *  and nothing needs passing through - only letting in. */
 export function windowsSteps(port: number, wslIp: string, winIp: string | null): string[] {
   const mirrored = winIp !== null && winIp === wslIp;
-  const rule = `New-NetFirewallRule -DisplayName "TAO indexer ${port}" -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet`;
-  const hyperv = `New-NetFirewallHyperVRule -Name "TAO-indexer-${port}" -DisplayName "TAO indexer ${port}" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}`;
+  const rule = `New-NetFirewallRule -DisplayName "Tao Protocol indexer ${port}" -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet`;
+  const hyperv = `New-NetFirewallHyperVRule -Name "TAO-indexer-${port}" -DisplayName "Tao Protocol indexer ${port}" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}`;
   const forward = `netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=${port} connectaddress=${wslIp} connectport=${port}`;
   const lines = [
     "This Linux runs inside Windows (WSL). Keepers on other machines reach the WINDOWS machine,",

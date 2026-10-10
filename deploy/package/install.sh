@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the TAO operator software on this machine, from the unpacked download
+# Installs the Tao Protocol operator software on this machine, from the unpacked download
 # (decisions 11T-11X). Safe to run again: it replaces the software and keeps your
 # operators, their keys and your settings.
 #
@@ -58,7 +58,7 @@ if [ ! -f $ETC/operator.env ]; then
     die "the Solana node at $RPC doesn't answer from this machine.$( [ "$practice" = 1 ] && printf '\n  On a practice chain this is usually the firewall of the machine the chain runs on, keeping\n  other machines out. On that machine:   sudo /opt/tao/tao-protocol/deploy/open-chain.sh\n  (it lets the home network in, or says how things stand). Then run this install again.' || printf '\n  Give a node this machine can reach with  --rpc <address>.')"
   fi
   cat > $ETC/operator.env <<ENV
-# TAO operator settings (read by every operator service on this machine).
+# Tao Protocol operator settings (read by every operator service on this machine).
 # After editing:  sudo systemctl restart 'tao-operator-*'
 TAO_HOME=$DATA
 # The site this operator belongs to: its network settings and its updates.
@@ -73,7 +73,7 @@ ENV
 elif [ -n "$RPC" ]; then
   sed -i "s|^TAO_RPC=.*|TAO_RPC=$RPC|" $ETC/operator.env
 fi
-# --- adopt_machine_alerts: an operator on a machine that already has a TAO alert channel
+# --- adopt_machine_alerts: an operator on a machine that already has a Tao Protocol alert channel
 #     (the tower's, /etc/tao/tao.env) uses it, unless it has its own (23L). $1: the
 #     operator's settings file, $2: the machine's. Prints what it did.
 adopt_machine_alerts() {
@@ -93,7 +93,7 @@ systemctl daemon-reload
 
 cat <<DONE
 
-INSTALLED: TAO operator software, version $(cat $PREFIX/VERSION).
+INSTALLED: Tao Protocol operator software, version $(cat $PREFIX/VERSION).
   Site:  $(sed -n 's/^TAO_SITE=//p' $ETC/operator.env)
   Node:  $(sed -n 's/^TAO_RPC=//p' $ETC/operator.env)
 
@@ -101,7 +101,7 @@ Next, set up an operator. The site shows this command with your wallet's address
     sudo tao-operator join keeper --owner <your wallet's address>
     sudo tao-operator join indexer --owner <your wallet's address>
 DONE
-if [ -n "$adopted" ]; then echo "Phone alerts: this machine's TAO alert channel is used (sudo tao-operator alerts shows it)."
+if [ -n "$adopted" ]; then echo "Phone alerts: this machine's Tao Protocol alert channel is used (sudo tao-operator alerts shows it)."
 elif ! grep -qE '^TAO_ALERT_URL=.+' $ETC/operator.env; then
   echo "Phone alerts are off. To get one when an operator here needs you (optional):"
   echo "    sudo tao-operator alerts https://ntfy.sh/<a name only you know>"

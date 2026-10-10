@@ -1,4 +1,4 @@
-// Shared chain access for the TAO daemons (step 5): the connection, the six programs
+// Shared chain access for the Tao Protocol daemons (step 5): the connection, the six programs
 // (from the interface files in daemons/idl - decision TTTTT), every PDA the daemons
 // use, key files, and the on-chain clock.
 

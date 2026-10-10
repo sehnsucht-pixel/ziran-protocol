@@ -257,7 +257,7 @@ pub mod tao_treasury {
         let t = &mut ctx.accounts.treasury;
         t.ej_tao_for_pools = t.ej_tao_for_pools.checked_add(to_pools).ok_or(TreasuryError::Overflow)?;
         t.tao_to_burn_vault = t.tao_to_burn_vault.checked_add(to_burn).ok_or(TreasuryError::Overflow)?;
-        msg!("Routed {} TAO units: {} to the burn vault, {} for the pools", new_tao, to_burn, to_pools);
+        msg!("Routed {} ZIRAN units: {} to the burn vault, {} for the pools", new_tao, to_burn, to_pools);
         Ok(())
     }
 
@@ -295,7 +295,7 @@ pub mod tao_treasury {
         t.tao_burned_chapters = t.tao_burned_chapters.checked_add(burn).ok_or(TreasuryError::Overflow)?;
         t.ej_tao_for_pools = t.ej_tao_for_pools.checked_add(excess).ok_or(TreasuryError::Overflow)?;
         emit!(ChapterBurned { chapter_end: t.chapters_burned, burned: burn, returned_to_pools: excess });
-        msg!("Chapter burn {}: burned {} TAO units, {} back to the pools", t.chapters_burned, burn, excess);
+        msg!("Chapter burn {}: burned {} ZIRAN units, {} back to the pools", t.chapters_burned, burn, excess);
         Ok(())
     }
 
@@ -414,7 +414,7 @@ pub mod tao_treasury {
             }
             let t = &mut ctx.accounts.treasury;
             t.protocol_tao_burned = t.protocol_tao_burned.checked_add(amount).ok_or(TreasuryError::Overflow)?;
-            msg!("Burned {} units of protocol TAO", amount);
+            msg!("Burned {} units of protocol ZIRAN", amount);
         } else {
             return err!(TreasuryError::UnknownMint);
         }
@@ -445,7 +445,7 @@ pub mod tao_treasury {
         let t = &mut ctx.accounts.treasury;
         t.claims_open = true;
         emit!(ClaimsOpened { sol_lamports: sol, usdc_units: usdc, tao_supply: supply });
-        msg!("Burn-to-claim open: {} lamports + {} USDC units against {} TAO units", sol, usdc, supply);
+        msg!("Burn-to-claim open: {} lamports + {} USDC units against {} ZIRAN units", sol, usdc, supply);
         Ok(())
     }
 
@@ -757,7 +757,7 @@ pub mod tao_treasury {
             let target = pyth::usdc_per_tao_q64(sol_per_tao, &sol_usd).ok_or(TreasuryError::Overflow)?;
             let (t, u) = pyth::amounts_at_price(tao_in, usdc_in, target).ok_or(TreasuryError::Overflow)?;
             require!(t > 0 && u > 0, TreasuryError::NothingToPair);
-            msg!("Opening TAO/USDC at {} (Q64 USDC units per TAO unit): {} TAO units + {} USDC units", target, t, u);
+            msg!("Opening ZIRAN/USDC at {} (Q64 USDC units per ZIRAN unit): {} ZIRAN units + {} USDC units", target, t, u);
             (tao_in, usdc_in) = (t, u);
         } else {
             require!(a.treasury.conversions_done > a.treasury.conversions_paired, TreasuryError::NothingToPair);
@@ -799,7 +799,7 @@ pub mod tao_treasury {
         t.conversions_paired = t.conversions_done;
         t.usdc_paired = t.usdc_paired.saturating_add(usdc_used);
         t.tao_paired_usdc = t.tao_paired_usdc.saturating_add(tao_used);
-        msg!("Paired {} USDC units + {} TAO units into TAO/USDC", usdc_used, tao_used);
+        msg!("Paired {} USDC units + {} ZIRAN units into ZIRAN/USDC", usdc_used, tao_used);
         Ok(())
     }
 
@@ -860,7 +860,7 @@ pub mod tao_treasury {
         pd.bump = ctx.bumps.payout_day;
         pd.work_total = 0;
         pd.refund_lamports = if role == KEEPER_ROLE { ctx.accounts.treasury.keeper_refund_lamports } else { 0 };
-        msg!("Payout day {} (role {}): set aside {:?} [SOL, USDC, TAO units]", day, role, available);
+        msg!("Payout day {} (role {}): set aside {:?} [SOL, USDC, ZIRAN units]", day, role, available);
         Ok(())
     }
 
@@ -956,7 +956,7 @@ pub mod tao_treasury {
             pd.settled[i] += shares[i];
         }
         pd.entries_settled += 1;
-        msg!("Payout day {}: {} {} [SOL, USDC, TAO units] {:?}", day, authority, if active { "paid" } else { "inactive, share kept in pool:" }, shares);
+        msg!("Payout day {}: {} {} [SOL, USDC, ZIRAN units] {:?}", day, authority, if active { "paid" } else { "inactive, share kept in pool:" }, shares);
         Ok(())
     }
 

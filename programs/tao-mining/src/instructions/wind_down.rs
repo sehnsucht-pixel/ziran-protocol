@@ -273,7 +273,7 @@ pub fn retire_mint_authority_handler(ctx: Context<RetireMintAuthority>) -> Resul
         &a.mint_authority.to_account_info(),
         ctx.bumps.mint_authority,
     )?;
-    msg!("TAO minting ended for good: supply fixed at {} units", a.tao_mint.supply);
+    msg!("ZIRAN minting ended for good: supply fixed at {} units", a.tao_mint.supply);
     Ok(())
 }
 

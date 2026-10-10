@@ -184,7 +184,7 @@ export function BarChart(props: {
   );
 }
 
-/** Two or more series on one shared axis (same unit), e.g. TAO's dollar price in each pool.
+/** Two or more series on one shared axis (same unit), e.g. ZIRAN's dollar price in each pool.
  *  A legend names every series and each line ends in a direct label; the crosshair tooltip
  *  lists every series' value at the hovered time, so identity never rests on color. */
 export function MultiLineChart(props: {
@@ -258,7 +258,7 @@ export function MultiLineChart(props: {
           );
         })}
         {endLabels.map((l) => (
-          <text key={l.name} x={l.x} y={l.y} className="tick end-label" dominantBaseline="middle">{l.name.replace("TAO/", "")}</text>
+          <text key={l.name} x={l.x} y={l.y} className="tick end-label" dominantBaseline="middle">{l.name.replace("ZIRAN/", "")}</text>
         ))}
         {hovered.length > 0 && (
           <g pointerEvents="none">

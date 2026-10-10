@@ -20,7 +20,7 @@ export interface PlannedUser {
   coversCosts: boolean;
   /** 12O, 12Q: buys about every this many days (0 = doesn't). */
   buyEveryDays: number;
-  /** 12R: pairs half of the TAO it holds with SOL once that's worth doing. */
+  /** 12R: pairs half of the ZIRAN it holds with SOL once that's worth doing. */
   pairs: boolean;
   /** 12R: takes its liquidity out this many windows after adding it (null = leaves it in). */
   withdrawAfterWindows: number | null;
@@ -180,7 +180,7 @@ export function planUser(s: Scenario, seed: Rng, id: number, arrivalDay: number,
   // 12O: a share of the miners also buy; 12Q: a type with `buyEveryDays` (holders) keeps buying.
   const rb = r.fork("buys");
   const every = s.types[type].buyEveryDays ?? (miner && s.minerBuys && rb.chance(s.minerBuys.share) ? s.minerBuys.everyDays : null);
-  // 12R: a share of the miners pair TAO with SOL; some of those take it out again later.
+  // 12R: a share of the miners pair ZIRAN with SOL; some of those take it out again later.
   const rp = r.fork("pairs");
   const pairs = !!(miner && s.minerPairs && rp.chance(s.minerPairs.share));
   const withdraws = pairs && rp.chance(s.minerPairs!.withdrawShare);
@@ -242,7 +242,7 @@ export function dipTimes(price: number, dayAverage: number | null, dip?: { drop:
   return price <= dayAverage * (1 - dip.drop) ? dip.times : 1;
 }
 
-/** 12G: how much TAO to sell into a pool to receive `quoteOut` of its quote token, after
+/** 12G: how much ZIRAN to sell into a pool to receive `quoteOut` of its quote token, after
  *  the fee (the swap, turned around). Infinity if the pool doesn't hold that much. */
 export function taoToRaise(quoteOut: number, p: PoolView, feeBps: number): number {
   if (!(quoteOut > 0)) return 0;
@@ -254,7 +254,7 @@ export function taoToRaise(quoteOut: number, p: PoolView, feeBps: number): numbe
  *  day: an eighth of the day-start holdings each window, everything by the last. */
 export const sellOutFraction = (k: number) => 1 / Math.max(1, WINDOWS_PER_DAY - (((k % WINDOWS_PER_DAY) + WINDOWS_PER_DAY) % WINDOWS_PER_DAY));
 
-/** 12R: what a small provider adds to TAO/SOL: half of the TAO it holds free (not set
+/** 12R: what a small provider adds to ZIRAN/SOL: half of the ZIRAN it holds free (not set
  *  aside to sell) and the SOL that matches it at the pool's price - less of both if it
  *  hasn't that much SOL. Whole tokens. */
 export function pairAmounts(taoFree: number, solSpendable: number, pool: PoolView): { tao: number; sol: number } {
@@ -356,14 +356,14 @@ export const present = (u: PlannedUser, day: number) => day >= u.arrivalDay && (
 // ---- the market (piece 3: realistic users, decisions RRRRRRRR-WWWWWWWW) ---------------
 
 /** A pool as the planner sees it: reserves in whole tokens, and the quote token's dollar
- *  price (SOL's Pyth price for TAO/SOL, 1 for TAO/USDC). */
+ *  price (SOL's Pyth price for ZIRAN/SOL, 1 for ZIRAN/USDC). */
 export interface PoolView {
   tao: number;
   quote: number;
   quoteUsd: number;
 }
 
-/** TAO's dollar price in a pool. */
+/** ZIRAN's dollar price in a pool. */
 export const poolPriceUsd = (p: PoolView) => (p.quote * p.quoteUsd) / p.tao;
 
 /** How far apart two prices are: the dearer over the cheaper, minus 1 (0.86 = 86%). */
@@ -383,11 +383,11 @@ const outF = (amountIn: number, rIn: number, rOut: number, feeBps: number) => {
 };
 
 export interface ArbPlan {
-  /** Which pool TAO is cheaper in (bought there, sold in the other). */
+  /** Which pool ZIRAN is cheaper in (bought there, sold in the other). */
   buyIn: "a" | "b";
   /** Paid into the cheaper pool, in whole units of its quote token. */
   quoteIn: number;
-  /** TAO expected out of it. */
+  /** ZIRAN expected out of it. */
   tao: number;
   /** Expected back from the dearer pool, in whole units of ITS quote token. */
   quoteOut: number;
@@ -399,7 +399,7 @@ export interface ArbPlan {
 }
 
 /** RRRRRRRR: the arbitrage trade between two pools, or null if the gap isn't worth it.
- *  Buys TAO in the cheaper pool and sells it in the dearer one, sized for the most
+ *  Buys ZIRAN in the cheaper pool and sells it in the dearer one, sized for the most
  *  dollar profit after both fees (which is what closes the gap to about the two fees) -
  *  never more than `maxUsd` (what the trader has of the cheaper pool's quote token).
  *  Trades only when the gap is more than both fees plus `minGap`. */
@@ -441,7 +441,7 @@ export function buyChance(price: number, recentAverage: number): number {
   return Math.min(0.9, Math.max(0.1, 0.5 - 2 * (price / recentAverage - 1)));
 }
 
-/** SSSSSSSS: which pool a seller gets more dollars from for `tao` TAO ("a", "b"). */
+/** SSSSSSSS: which pool a seller gets more dollars from for `tao` ZIRAN ("a", "b"). */
 export function betterSale(tao: number, a: PoolView | null, b: PoolView | null, feeBps: number): "a" | "b" | null {
   const usd = (p: PoolView | null) => (p && p.tao > 0 && p.quote > 0 ? outF(tao, p.tao, p.quote, feeBps) * p.quoteUsd : -1);
   const [ua, ub] = [usd(a), usd(b)];

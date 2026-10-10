@@ -1,4 +1,4 @@
-// Swap: TAO against SOL or USDC in the protocol's own pools. The quote is worked out with
+// Swap: ZIRAN against SOL or USDC in the protocol's own pools. The quote is worked out with
 // the program's own arithmetic from the pool's reserves right now. On a practice chain the
 // practice wallet swaps from here (step 6b-ii-b): against SOL the swap wraps what it spends
 // and unwraps what it gets, so the wallet only ever sees SOL (VVVVVVVVV).
@@ -27,7 +27,7 @@ export default function Swap() {
   const [text, setText] = useState("1");
   const [frame, setFrame] = useState<Frame>("1D");
   if (!s) return <Loading />;
-  const p = pool(s, quote === "SOL" ? "TAO/SOL" : "TAO/USDC");
+  const p = pool(s, quote === "SOL" ? "ZIRAN/SOL" : "ZIRAN/USDC");
   const qd = quote === "SOL" ? 9 : 6;
   const buy = side === "buy";
   const inDecimals = buy ? qd : 9, outDecimals = buy ? 9 : qd;
@@ -51,8 +51,8 @@ export default function Swap() {
   const wins = (hist?.trading.windows ?? []).slice(-40);
   const fmt = (v: number) => usd(v);
   const balance = wallet ? (buy ? (quote === "SOL" ? units(wallet.sol, 9) : units(wallet.usdc, 6)) : units(wallet.tao, 9)) : null;
-  const inToken = buy ? quote : "TAO", outToken = buy ? "TAO" : quote;
-  const dot = (t: string) => <TokenDot t={t === "TAO" ? "tao" : t === "SOL" ? "sol" : "usdc"} />;
+  const inToken = buy ? quote : "ZIRAN", outToken = buy ? "ZIRAN" : quote;
+  const dot = (t: string) => <TokenDot t={t === "ZIRAN" ? "tao" : t === "SOL" ? "sol" : "usdc"} />;
   // What the practice wallet needs for this swap. In SOL: the amount (when buying with SOL),
   // the network fee, the deposit for the wrapped-SOL account the swap opens and closes again,
   // and the deposit for an account the wallet doesn't have yet for the token it receives.
@@ -66,23 +66,23 @@ export default function Swap() {
 
   return (
     <div className="page">
-      <div className="ph"><div><div className="eyebrow">Trade</div><h1>Swap</h1><p>Swap TAO against SOL or USDC in the protocol's own pools.</p></div></div>
+      <div className="ph"><div><div className="eyebrow">Trade</div><h1>Swap</h1><p>Swap ZIRAN against SOL or USDC in the protocol's own pools.</p></div></div>
       <div className="split">
         <div className="col">
           <div className="viz">
-            <ChartCard title={`TAO price · ${usd(price)}${change !== null ? ` · ${change >= 0 ? "+" : ""}${pct(change)} last 24 h` : ""}`}
+            <ChartCard title={`ZIRAN price · ${usd(price)}${change !== null ? ` · ${change >= 0 ? "+" : ""}${pct(change)} last 24 h` : ""}`}
               subtitle={`in dollars, in each pool${pace !== 1 ? ` · time frames run ${pace}× faster in this build` : ""}`}
               empty={solPts.length < 2 && usdcPts.length < 2 ? "Appears once a pool opens and has some history in this time frame." : undefined}
               table={
-                <table><thead><tr><th>Time</th><th className="num">TAO/SOL pool</th><th className="num">TAO/USDC pool</th></tr></thead>
+                <table><thead><tr><th>Time</th><th className="num">ZIRAN/SOL pool</th><th className="num">ZIRAN/USDC pool</th></tr></thead>
                   <tbody>{snaps.slice(-30).reverse().map((x) => (
                     <tr key={x.at}><td>{stamp(x.at)}</td>
                       <td className="num">{x.sol_price !== null && x.sol_usd != null ? usd(x.sol_price * x.sol_usd) : "—"}</td>
                       <td className="num">{x.usdc_price !== null ? usd(x.usdc_price) : "—"}</td></tr>
                   ))}</tbody></table>
               }>
-              <MultiLineChart series={[{ name: "TAO/SOL", className: "", points: solPts }, { name: "TAO/USDC", className: "s2", points: usdcPts }]}
-                formatY={fmt} formatX={clock} label="TAO's dollar price in the TAO/SOL and TAO/USDC pools over time" />
+              <MultiLineChart series={[{ name: "ZIRAN/SOL", className: "", points: solPts }, { name: "ZIRAN/USDC", className: "s2", points: usdcPts }]}
+                formatY={fmt} formatX={clock} label="ZIRAN's dollar price in the ZIRAN/SOL and ZIRAN/USDC pools over time" />
             </ChartCard>
           </div>
           <div className="tf" role="group" aria-label="Time frame" style={{ alignSelf: "flex-end", marginTop: -8 }}>
@@ -99,14 +99,14 @@ export default function Swap() {
           </div>
           <div className="g3">
             <Stat label="24 h volume" value={usd(volumeUsd(hist, now, app?.constants.daySecs ?? 86400))} big={false} />
-            <Stat label="TAO / SOL pool" value={usd(poolValueUsd(pool(s, "TAO/SOL"), s.solUsd))} big={false} />
-            <Stat label="TAO / USDC pool" value={usd(poolValueUsd(pool(s, "TAO/USDC"), s.solUsd))} big={false} />
+            <Stat label="ZIRAN / SOL pool" value={usd(poolValueUsd(pool(s, "ZIRAN/SOL"), s.solUsd))} big={false} />
+            <Stat label="ZIRAN / USDC pool" value={usd(poolValueUsd(pool(s, "ZIRAN/USDC"), s.solUsd))} big={false} />
           </div>
         </div>
 
         <section className="card hi swapc">
           <div className="ch">
-            <Tabs value={side} onChange={setSide} items={[["buy", "Buy TAO"], ["sell", "Sell TAO"]]} />
+            <Tabs value={side} onChange={setSide} items={[["buy", "Buy ZIRAN"], ["sell", "Sell ZIRAN"]]} />
             <span className="small muted">Fee {(s.feeBps / 100).toFixed(2)}%</span>
           </div>
           <div className="field">
@@ -124,7 +124,7 @@ export default function Swap() {
               <input id="get" value={out === null ? "" : amount(out)} placeholder="—" readOnly />
               <span className="tok">{dot(outToken)}{outToken}</span>
             </div>
-            <span className="small muted">{out === null ? (p?.open ? (amountIn === null ? "Enter an amount" : "Too small to swap") : `The TAO / ${quote} pool isn't open yet`) : `≈ ${usd(outUsd)}`}</span>
+            <span className="small muted">{out === null ? (p?.open ? (amountIn === null ? "Enter an amount" : "Too small to swap") : `The ZIRAN / ${quote} pool isn't open yet`) : `≈ ${usd(outUsd)}`}</span>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0 0" }}>
             <span className="small muted">Against</span>
@@ -135,7 +135,7 @@ export default function Swap() {
             <Row k="Price impact">{impact === null ? "—" : <span className={impact < 0.01 ? "up" : impact < 0.05 ? "" : "down"}>{pct(impact, 2)}</span>}</Row>
             <Row k={`Minimum received (${slip / 100}% slippage)`}>{minOut === null ? "—" : `${amount(Number(minOut) / 10 ** outDecimals)} ${outToken}`}</Row>
             <Row k="Fee">{q && inNum !== null ? `${amount(Number(q.fee) / 10 ** inDecimals)} ${inToken}` : "—"}</Row>
-            <Row k="Pool">TAO / {quote}</Row>
+            <Row k="Pool">ZIRAN / {quote}</Row>
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "0 0 12px", flexWrap: "wrap" }}>
             <span className="small muted">Slippage</span>
@@ -144,13 +144,13 @@ export default function Swap() {
           </div>
           <Gate what="swap" needs={q ? solNeeded : undefined}>
             {!q || minOut === null
-              ? <button className="btn btn-d block lg" disabled>{p?.open ? (amountIn === null ? "Enter an amount" : "Too small to swap") : `The TAO / ${quote} pool isn't open yet`}</button>
+              ? <button className="btn btn-d block lg" disabled>{p?.open ? (amountIn === null ? "Enter an amount" : "Too small to swap") : `The ZIRAN / ${quote} pool isn't open yet`}</button>
               : short ? <button className="btn btn-d block lg" disabled>Not enough {inToken}</button>
-              : <button className="btn btn-p block lg" onClick={() => ask(true)}><Icon name="swap" size={16} />{buy ? "Buy TAO" : "Sell TAO"}</button>}
+              : <button className="btn btn-p block lg" onClick={() => ask(true)}><Icon name="swap" size={16} />{buy ? "Buy ZIRAN" : "Sell ZIRAN"}</button>}
           </Gate>
           <p className="small muted" style={{ marginTop: 8 }}>The quote is live, from the pool's reserves.{isOwn && wallet?.blessing ? " Your wallet is blessed, so each swap is also a mining attempt." : ""}</p>
           {asking && own && q && minOut !== null && amountIn !== null && inNum !== null && out !== null && (
-            <Confirm title={buy ? "Buy TAO" : "Sell TAO"} close={() => ask(false)}
+            <Confirm title={buy ? "Buy ZIRAN" : "Sell ZIRAN"} close={() => ask(false)}
               leaves={[
                 [`${inToken} you pay (the ${(s.feeBps / 100).toFixed(2)}% swap fee is inside it)`, `${amount(inNum)} ${inToken}`],
                 ...(opens ? [[`Solana's deposit for your new ${outToken} account (refundable)`, `${amount(TOKEN_ACCOUNT_DEPOSIT / 1e9)} SOL`] as [string, string]] : []),

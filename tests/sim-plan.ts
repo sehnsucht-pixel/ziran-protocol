@@ -337,8 +337,8 @@ describe("simulation plan (5f-ii-a)", () => {
     });
   });
 
-  it("covering costs (12G): the TAO to sell is just what brings the costs back, after the fee", () => {
-    // A pool of 1,414,358 TAO and 5.2466 SOL (the tower's, at window 210), fee 0.40%. A
+  it("covering costs (12G): the ZIRAN to sell is just what brings the costs back, after the fee", () => {
+    // A pool of 1,414,358 ZIRAN and 5.2466 SOL (the tower's, at window 210), fee 0.40%. A
     // user who has spent 0.13 SOL sells this much - and gets its 0.13 SOL, hardly more.
     const pool: PoolView = { tao: 1_414_358, quote: 5.2466, quoteUsd: 150 };
     const tao = taoToRaise(0.13, pool, 40);
@@ -395,7 +395,7 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.equal(dipTimes(0.5, 1, undefined), 1, "a type without the setting");
   });
 
-  it("small liquidity providers (12R): about 10% of miners pair half of their free TAO with SOL; a quarter take it out 10 to 40 days later", () => {
+  it("small liquidity providers (12R): about 10% of miners pair half of their free ZIRAN with SOL; a quarter take it out 10 to 40 days later", () => {
     const r = new Rng(41);
     const users = Array.from({ length: 12_000 }, (_, i) => planUser(s, r, i, 0));
     const miners = users.filter((u) => SELLING_TYPES.includes(u.type));
@@ -409,7 +409,7 @@ describe("simulation plan (5f-ii-a)", () => {
     });
     users.filter((u) => !u.pairs).forEach((u) => assert.isNull(u.withdrawAfterWindows));
     users.filter((u) => !SELLING_TYPES.includes(u.type)).forEach((u) => assert.isFalse(u.pairs, u.type));
-    // The amounts: half the free TAO, and the SOL that matches it at the pool's price.
+    // The amounts: half the free ZIRAN, and the SOL that matches it at the pool's price.
     const pool: PoolView = { tao: 1_000_000, quote: 5, quoteUsd: 150 };
     assert.deepEqual(pairAmounts(100_000, 3, pool), { tao: 50_000, sol: 0.25 });
     // Short of SOL: less of both, still at the pool's price.
@@ -431,7 +431,7 @@ describe("simulation plan (5f-ii-a)", () => {
     for (const t of ["casual", "regular", "heavy", "accelerator", "voter", "whale", "trader", "holder"]) {
       assert.isTrue(users.some((u) => u.type === t && u.sellsOut), `${t}s can sell out`);
     }
-    // 1,000 TAO at the start of the last day: 125 a window, nothing left after the eighth.
+    // 1,000 ZIRAN at the start of the last day: 125 a window, nothing left after the eighth.
     let held = 1000;
     const sold: number[] = [];
     for (let w = 40; w < 48; w++) { // a day's windows, whichever day it is
@@ -476,7 +476,7 @@ describe("simulation plan (5f-ii-a)", () => {
   });
 
   it("the simulator's swap arithmetic is the AMM's: fee rounded up and kept in the pool, output rounded down", () => {
-    // 1 SOL into a 10 SOL : 1,000,000 TAO pool at 0.30%.
+    // 1 SOL into a 10 SOL : 1,000,000 ZIRAN pool at 0.30%.
     const [out, fee] = swapOutExact(BigInt(1_000_000_000), BigInt(10_000_000_000), BigInt(1_000_000) * BigInt(1_000_000_000), 30);
     assert.equal(fee, BigInt(3_000_000));
     assert.equal(out, (BigInt(1_000_000) * BigInt(1_000_000_000) * BigInt(997_000_000)) / BigInt(10_997_000_000));
@@ -484,13 +484,13 @@ describe("simulation plan (5f-ii-a)", () => {
   });
 
   it("arbitrage: buys in the cheaper pool, sells in the dearer, and leaves the prices about two fees apart", () => {
-    // The tower's screen: TAO/SOL at $0.0059, TAO/USDC at $0.0032 (86% apart), SOL at $150.
+    // The tower's screen: ZIRAN/SOL at $0.0059, ZIRAN/USDC at $0.0032 (86% apart), SOL at $150.
     const sol: PoolView = { tao: 26_810, quote: 1.05, quoteUsd: 150 };
     const usdc: PoolView = { tao: 7_489, quote: 23.76, quoteUsd: 1 };
     assert.approximately(priceGap(poolPriceUsd(sol), poolPriceUsd(usdc)), 0.85, 0.02);
     const plenty = { a: 1e9, b: 1e9 };
     const plan = planArb(sol, usdc, 30, 0.004, plenty)!;
-    assert.equal(plan.buyIn, "b", "TAO is cheaper in TAO/USDC");
+    assert.equal(plan.buyIn, "b", "ZIRAN is cheaper in ZIRAN/USDC");
     assert.isAbove(plan.usdOut, plan.usdIn, "at a profit");
     // After the trade (fees stay in the pools) the prices are within about two fees.
     const after = (p: PoolView, taoIn: number, quoteIn: number): PoolView => ({ ...p, tao: p.tao + taoIn, quote: p.quote + quoteIn });

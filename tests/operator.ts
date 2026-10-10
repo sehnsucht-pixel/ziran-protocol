@@ -59,7 +59,7 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
     // The usual case: this Linux has a private address of its own behind Windows.
     const nat = windowsSteps(8765, "172.28.112.5", "192.168.0.42").join("\n");
     assert.include(nat, "netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8765 connectaddress=172.28.112.5 connectport=8765");
-    assert.include(nat, 'New-NetFirewallRule -DisplayName "TAO indexer 8765" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet');
+    assert.include(nat, 'New-NetFirewallRule -DisplayName "Tao Protocol indexer 8765" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet');
     assert.include(nat, "The address to give keepers is the Windows machine's: 192.168.0.42");
     assert.include(nat, "AS ADMINISTRATOR");
     assert.include(nat, "sudo tao-operator windows", "what to do after a restart changes this Linux's address");

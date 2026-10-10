@@ -2,7 +2,7 @@
 //
 // A wallet whose key is kept in this browser's own storage, for the practice chain only.
 // That is not how a real wallet keeps a key: anything that can read this browser's storage
-// can read it. It is acceptable here because the practice chain's SOL and TAO are play
+// can read it. It is acceptable here because the practice chain's SOL and ZIRAN are play
 // money, and the app offers this wallet only when the results server says the chain is a
 // practice chain. On devnet and mainnet a real wallet (one that keeps its own key) signs.
 //

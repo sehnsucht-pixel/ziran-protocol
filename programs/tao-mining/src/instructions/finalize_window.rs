@@ -133,7 +133,7 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
                 &accounts.mint_authority.to_account_info(),
                 ctx.bumps.mint_authority,
             )?;
-            msg!("All 5,288 windows settled - TAO mint authority destroyed");
+            msg!("All 5,288 windows settled - ZIRAN mint authority destroyed");
         }
         msg!("Window {} had no participants: full reward to treasury", window.window_index);
         notify_settlement(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the TAO daemons on this machine (step 5e; decisions MMMMMM-UUUUUU and
+# Installs the Tao Protocol daemons on this machine (step 5e; decisions MMMMMM-UUUUUU and
 # AAAAAAA-FFFFFFF). Safe to run again: every step checks what's already there.
 #
 #   sudo bash install.sh
@@ -121,7 +121,7 @@ fi
 if [ ! -f $ETC/tao.env ]; then
   CHANNEL="tao-$(head -c 32 /dev/urandom | base64 | tr -dc 'a-zA-Z0-9' | head -c 24)"
   cat > $ETC/tao.env <<ENV
-# TAO daemon settings (read by every TAO service). After editing:  sudo systemctl restart tao.target
+# Tao Protocol daemon settings (read by every Tao Protocol service). After editing:  sudo systemctl restart tao.target
 TAO_HOME=$DATA
 TAO_RPC=http://127.0.0.1:8899
 # The system log keeps the daemons' lines (capped); no separate log files.

@@ -27,7 +27,7 @@ runuser -u tao -- env HOME=$BASE PATH="$TOOLS/node/bin:/usr/local/bin:/usr/bin:/
   echo "9. THE SERVICES"
   echo "=============================================================================="
   printf '  %-34s %-9s %-9s %-10s %-12s %s\n' service state restarts "memory MB" "CPU minutes" "running since"
-  for u in $(systemctl list-units --all --plain --no-legend 'tao-*' 'tao-operator-*' 2>/dev/null | awk '{print $1}' | grep -v '^tao-alert@' | sort -V); do
+  for u in $(systemctl list-units --all --plain --no-legend 'tao-*' 'tao-operator-*' 2>/dev/null | awk '{print $1}' | grep -vE '^tao-(operator-)?alert@' | sort -V); do
     prop() { systemctl show "$u" -p "$1" --value 2>/dev/null; }
     mem=$(prop MemoryCurrent); cpu=$(prop CPUUsageNSec)
     case "$mem" in ''|*[!0-9]*) memmb="-" ;; *) memmb=$((mem / 1048576)) ;; esac
@@ -37,7 +37,7 @@ runuser -u tao -- env HOME=$BASE PATH="$TOOLS/node/bin:/usr/local/bin:/usr/bin:/
   echo
   echo "--- lines in each service's log over the last 24 hours that say something went wrong"
   echo "    (counts by wording, numbers and addresses blanked; then the newest three in full)"
-  for u in $(systemctl list-units --all --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-dashboard*' 'tao-sim@*' 'tao-localnet*' 'tao-operator-*' 2>/dev/null | awk '{print $1}' | sort -V); do
+  for u in $(systemctl list-units --all --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-dashboard*' 'tao-sim@*' 'tao-localnet*' 'tao-operator-keeper@*' 'tao-operator-indexer@*' 2>/dev/null | awk '{print $1}' | sort -V); do
     bad=$(journalctl -u "$u" --since "24 hours ago" --no-pager -o cat 2>/dev/null | grep -E "FAILED|ALERT|WARNING|Error|error:|refused|unreachable|doesn.t answer|NOT BEING READ|NOBODY READ|NONE of the|ACCUSED|STRIKE|SLASHED|NOT COUNTED FOR PAY|timed out|panicked" | grep -v "skipped (" || true)
     total=$(journalctl -u "$u" --since "24 hours ago" --no-pager -o cat 2>/dev/null | wc -l)
     echo; echo "  $u: $(printf '%s' "$bad" | grep -c . ) such lines of $total"

@@ -111,7 +111,7 @@ pub mod tao_amm {
         p.quote_mint = quote_mint;
         (p.tao_vault, p.quote_vault, p.lp_mint, p.protocol_lp) = keys;
         p.bump = bump;
-        msg!("Pool created: TAO/{}", p.quote_mint);
+        msg!("Pool created: ZIRAN/{}", p.quote_mint);
         Ok(())
     }
 
@@ -157,7 +157,7 @@ pub mod tao_amm {
         pay_in(&a.token_program, &a.depositor_tao, &a.tao_vault, &a.depositor, tao_in)?;
         pay_in(&a.token_program, &a.depositor_quote, &a.quote_vault, &a.depositor, quote_in)?;
         mint_lp(&a.token_program, &a.lp_mint, &a.protocol_lp, &a.pool, lp)?;
-        msg!("Protocol liquidity: {} TAO units + {} quote units -> {} LP", tao_in, quote_in, lp);
+        msg!("Protocol liquidity: {} ZIRAN units + {} quote units -> {} LP", tao_in, quote_in, lp);
         emit!(ProtocolLiquidityAdded { pool: ctx.accounts.pool.key(), tao_in, quote_in, lp });
         Ok(())
     }
@@ -362,7 +362,7 @@ pub mod tao_amm {
         )?;
         pay_out(&a.token_program, &a.tao_vault, &a.depositor_tao, &a.pool, t)?;
         pay_out(&a.token_program, &a.quote_vault, &a.depositor_quote, &a.pool, q)?;
-        msg!("Protocol liquidity withdrawn: {} LP -> {} TAO units + {} quote units", lp, t, q);
+        msg!("Protocol liquidity withdrawn: {} LP -> {} ZIRAN units + {} quote units", lp, t, q);
         Ok(())
     }
 
@@ -422,7 +422,7 @@ pub mod tao_amm {
             tao_supply: a.tao_mint.supply,
             backing_micro_usdc_per_tao: backing as u64,
         };
-        msg!("Backing per TAO: {} micro-USDC (assets {} micro-USDC, supply {})", q.backing_micro_usdc_per_tao, q.total_value_micro_usdc, q.tao_supply);
+        msg!("Backing per ZIRAN: {} micro-USDC (assets {} micro-USDC, supply {})", q.backing_micro_usdc_per_tao, q.total_value_micro_usdc, q.tao_supply);
         Ok(q)
     }
 }

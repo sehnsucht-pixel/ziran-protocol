@@ -5,7 +5,7 @@
 # SOL (step 6b-ii-a, daemons/src/relay.ts).
 # Open it from a computer on the home network:  http://<tower-address>:8780
 [Unit]
-Description=TAO app and results view (port 8780)
+Description=Tao Protocol app and results view (port 8780)
 PartOf=tao.target
 Wants=network-online.target
 After=network-online.target tao-localnet.service

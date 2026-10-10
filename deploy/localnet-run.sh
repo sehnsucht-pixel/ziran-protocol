@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the practice chain in the foreground, for tao-localnet.service (DDDDDDD).
-# A new ledger gets the six TAO programs (as built in target/deploy) and the Pyth
+# A new ledger gets the six Tao Protocol programs (as built in target/deploy) and the Pyth
 # SOL/USD stand-in the tests use; an existing ledger is simply resumed, so a restart
 # never loses the chain. deploy/setup-chain.sh wipes it for a fresh start.
 set -euo pipefail

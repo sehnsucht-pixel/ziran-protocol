@@ -16,13 +16,13 @@
 //        landed while a window was open became a confirmed fact - and nothing else did
 //        (window by window, with the right wallet and slot);
 //      - the keepers rejected every lie;
-//      - every window settled, minted exactly its reward; TAO supply exact;
+//      - every window settled, minted exactly its reward; ZIRAN supply exact;
 //      - no facts or participation records left behind for those windows;
 //      - every keeper and the indexer sent heartbeats; every daemon still running.
-//   Step 5c-i: a trader swaps on TAO/SOL once it opens, so the pools earn fees. After
+//   Step 5c-i: a trader swaps on ZIRAN/SOL once it opens, so the pools earn fees. After
 //   windows 0-4 settle, the check waits (up to 5 minutes) for the keepers' treasury
-//   chores and checks: every settlement paired into TAO/SOL; at least one SOL -> USDC
-//   conversion and the TAO/USDC pool opened; the daily stake refresh ran; fees were
+//   chores and checks: every settlement paired into ZIRAN/SOL; at least one SOL -> USDC
+//   conversion and the ZIRAN/USDC pool opened; the daily stake refresh ran; fees were
 //   collected into the operator pools; and at least one payout day paid keepers and
 //   the indexer - to their cold keys - and was closed.
 //   Step 5c-ii (GGGGGG): once window 1 is open, one blessed wallet proposes changing
@@ -55,7 +55,7 @@ const WINDOWS = 5;
 const TIMEOUT_MS = 25 * 60 * 1000;
 const INDEXER_PORT = 8765;
 const LIAR_PORT = 8766;
-/** tao-mining's flat reward per character in base units (12,500,000 / 661 TAO, floored). */
+/** tao-mining's flat reward per character in base units (12,500,000 / 661 ZIRAN, floored). */
 const REWARD = BigInt("18910741301059");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e] ${s}`);
@@ -165,7 +165,7 @@ async function main() {
   for (const w of wallets) fund.add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: w.publicKey, lamports: LAMPORTS_PER_SOL }));
   await sendAndConfirmTransaction(conn, fund, [payer], { commitment: "confirmed" });
 
-  // A trader for the TAO/SOL pool (step 5c-i): wrapped SOL in, TAO out, and back.
+  // A trader for the ZIRAN/SOL pool (step 5c-i): wrapped SOL in, ZIRAN out, and back.
   const trader = Keypair.generate();
   const traderSol = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: trader.publicKey });
   const traderTao = a.taoAccountOf(trader.publicKey);
@@ -257,7 +257,7 @@ async function main() {
         children[0] = launchKeepers(["keeper-1"], true)[0];
       }
 
-      // The trader, once the treasury's first pairing has opened TAO/SOL.
+      // The trader, once the treasury's first pairing has opened ZIRAN/SOL.
       const sp: any = await p.amm.account.pool.fetchNullable(solPool);
       if (sp?.open && Math.random() < 0.5) {
         try {
@@ -397,13 +397,13 @@ async function main() {
     }
     if (rollSeen.some((r) => r.refund !== 5000)) failures.push("a keepers' payout day was opened with a refund other than 5,000 lamports a transaction");
     if (!rollSeen.some((r) => r.work > r.weight)) failures.push("no keeper's protocol work was ever counted beyond its heartbeats");
-    if (cs.settlementsPaired < WINDOWS) failures.push(`only ${cs.settlementsPaired} settlements paired into TAO/SOL`);
+    if (cs.settlementsPaired < WINDOWS) failures.push(`only ${cs.settlementsPaired} settlements paired into ZIRAN/SOL`);
     if (cs.conversionsDone < 1) failures.push("no SOL -> USDC conversion happened");
-    if (!cs.usdcPoolOpen) failures.push("the TAO/USDC pool never opened");
+    if (!cs.usdcPoolOpen) failures.push("the ZIRAN/USDC pool never opened");
     if (cs.lastStakeRefreshDay <= 0) failures.push("the daily stake refresh never ran");
     if (cs.operatorsPaid < 2) failures.push(`only ${cs.operatorsPaid} operators' cold keys were paid`);
     if (cs.staleDays > 0) failures.push(`${cs.staleDays} old payout days were never closed`);
-    if (swaps === 0) failures.push("the trader never swapped (TAO/SOL never opened?)");
+    if (swaps === 0) failures.push("the trader never swapped (ZIRAN/SOL never opened?)");
     // Governance: the keepers finalized and executed the proposal by themselves.
     const fee = await feeNow();
     if (!proposed) failures.push("the governance proposal was never made");
@@ -457,7 +457,7 @@ async function main() {
     if (expected === 0) failures.push("no facts expected - the run produced no traffic");
 
     const supply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
-    if (supply !== mintedAll) failures.push(`TAO supply ${supply} != minted by windows ${mintedAll}`);
+    if (supply !== mintedAll) failures.push(`ZIRAN supply ${supply} != minted by windows ${mintedAll}`);
 
     // Uptime as the programs count it: periods with a heartbeat, out of the last 56
     // periods since registration (test periods are 8 s).
@@ -531,7 +531,7 @@ async function main() {
         const hist = await api("/api/history");
         const al = await api("/api/alerts");
         if (BigInt(st.supply.supply) !== chainSupply) failures.push(`results view: supply ${st.supply.supply}, chain ${chainSupply}`);
-        if (BigInt(st.supply.minted) !== BigInt(cfgNow.taoMinted.toString())) failures.push("results view: TAO minted differs from the chain");
+        if (BigInt(st.supply.minted) !== BigInt(cfgNow.taoMinted.toString())) failures.push("results view: ZIRAN minted differs from the chain");
         if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
         // 16A, 17C: the split and the refund the pages show are the programs' own.
         if (JSON.stringify(st.protocol.opsSplit) !== JSON.stringify({ treasuryPct: 50, keeperPct: 40, indexerPct: 10 }) || st.protocol.opsSharePct !== 40) failures.push(`results view: the operations split reads ${JSON.stringify(st.protocol.opsSplit)} of ${st.protocol.opsSharePct}%`);
@@ -548,7 +548,7 @@ async function main() {
           if (own.strikes !== 0 || own.status !== "active" || !(own.reachedNow || own.reachedBefore)) failures.push(`results view: the honest indexer reads ${JSON.stringify({ strikes: own.strikes, status: own.status, reachedNow: own.reachedNow, reachedBefore: own.reachedBefore, marksNow: own.marksNow })}`);
           if (lying.status !== "slashed" || lying.strikes !== 3 || lying.stake !== "0" || lying.endpoint !== "") failures.push(`results view: the lying indexer reads ${JSON.stringify({ status: lying.status, strikes: lying.strikes, stake: lying.stake, endpoint: lying.endpoint })}`);
         }
-        if (!st.pools.find((x: any) => x.name === "TAO/SOL")?.open) failures.push("results view: TAO/SOL pool not shown open");
+        if (!st.pools.find((x: any) => x.name === "ZIRAN/SOL")?.open) failures.push("results view: ZIRAN/SOL pool not shown open");
         for (let i = 0; i < WINDOWS; i++) {
           const w: any = await p.mining.account.miningWindow.fetch(a.window(i));
           const row = hist.windows.find((r: any) => r.idx === i);
@@ -562,7 +562,7 @@ async function main() {
         // 10,000 / 30 = 334 base units a swap) and, if the trader happens to trade in the
         // snapshot step where governance moves the fee to 0.35%, that step's error (at most
         // 5/35 of its trades; the two largest trades of each kind bound it). In practice the
-        // fee usually changes before TAO/SOL opens, so this checks the steady-fee path end to
+        // fee usually changes before ZIRAN/SOL opens, so this checks the steady-fee path end to
         // end; tests/dashboard-trading.ts covers the arithmetic across a fee change.
         await sleep(12_000); // one more snapshot after the last trade
         const tr = (await api("/api/history")).trading;
@@ -573,16 +573,16 @@ async function main() {
           if (diff > allowed) failures.push(`results view: ${label} ${got}, the trader put in ${want} (off by ${diff}, allowed ${allowed})`);
           return diff;
         };
-        const dBuy = near("TAO/SOL volume bought with SOL", BigInt(tr.totals.solPoolQuoteIn), traded.solIn, traded.buys);
-        const dSell = near("TAO/SOL volume sold as TAO", BigInt(tr.totals.solPoolTaoIn), traded.taoIn, traded.sells);
+        const dBuy = near("ZIRAN/SOL volume bought with SOL", BigInt(tr.totals.solPoolQuoteIn), traded.solIn, traded.buys);
+        const dSell = near("ZIRAN/SOL volume sold as ZIRAN", BigInt(tr.totals.solPoolTaoIn), traded.taoIn, traded.sells);
         if (traded.buys.length === 0) failures.push("results view: no trades to check the volume against");
-        if (BigInt(tr.totals.usdcPoolQuoteIn) !== BigInt(0) || BigInt(tr.totals.usdcPoolTaoIn) !== BigInt(0)) failures.push("results view: TAO/USDC volume where nobody traded");
+        if (BigInt(tr.totals.usdcPoolQuoteIn) !== BigInt(0) || BigInt(tr.totals.usdcPoolTaoIn) !== BigInt(0)) failures.push("results view: ZIRAN/USDC volume where nobody traded");
         const perWindowSol = tr.windows.reduce((x: number, w: any) => x + w.solIn, 0);
         if (perWindowSol > Number(tr.totals.solPoolQuoteIn) / 1e9 + 1e-6) failures.push(`results view: windows' volume ${perWindowSol} SOL exceeds the total`);
         if (!tr.windows.some((w: any) => w.solIn > 0)) failures.push("results view: no window shows trading volume");
-        const sp: any = st.pools.find((x: any) => x.name === "TAO/SOL");
-        if (!(sp.priceUsd > 0) || !(st.solUsd > 0)) failures.push(`results view: no dollar price (TAO/SOL ${sp.priceUsd}, SOL ${st.solUsd})`);
-        log(`results view's trading volume matches the trader: ${traded.buys.length} buys (${Number(traded.solIn) / 1e9} SOL, off by ${dBuy} lamports), ${traded.sells.length} sells (off by ${dSell} TAO units); SOL $${st.solUsd}, TAO $${sp.priceUsd?.toPrecision(4)}`);
+        const sp: any = st.pools.find((x: any) => x.name === "ZIRAN/SOL");
+        if (!(sp.priceUsd > 0) || !(st.solUsd > 0)) failures.push(`results view: no dollar price (ZIRAN/SOL ${sp.priceUsd}, SOL ${st.solUsd})`);
+        log(`results view's trading volume matches the trader: ${traded.buys.length} buys (${Number(traded.solIn) / 1e9} SOL, off by ${dBuy} lamports), ${traded.sells.length} sells (off by ${dSell} ZIRAN units); SOL $${st.solUsd}, ZIRAN $${sp.priceUsd?.toPrecision(4)}`);
         // The app's views (step 6b-i, appviews.ts) must show what the chain shows.
         {
           const appInfo = await api("/api/app");
@@ -599,7 +599,7 @@ async function main() {
           if (appInfo.community.incompleteWindows !== 0) failures.push(`app: ${appInfo.community.incompleteWindows} settled window(s) whose wallet records don't add up to the window's totals`);
           if (appInfo.community.blessed !== Number(cfgA.blessedWalletCount)) failures.push("app: blessed wallets differ from the chain");
           if (appInfo.constants.rewardPerCharacter !== "18910741301059") failures.push(`app: reward per character ${appInfo.constants.rewardPerCharacter}`);
-          // Each wallet's history: these wallets only ever receive TAO as rewards, so what the
+          // Each wallet's history: these wallets only ever receive ZIRAN as rewards, so what the
           // app says each received (worked out window by window) must equal its balance on
           // the chain - to the base unit - once every window it mined in has settled.
           let walletsChecked = 0, guesses = 0;
@@ -615,7 +615,7 @@ async function main() {
               await sleep(3000);
             }
             if (BigInt(v.totals.matured) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} shown as having received ${v.totals.matured}, its balance is ${onChain}`);
-            if (BigInt(v.tao) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} TAO balance ${v.tao}, chain ${onChain}`);
+            if (BigInt(v.tao) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} ZIRAN balance ${v.tao}, chain ${onChain}`);
             if (!v.blessing) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} not shown as blessed`);
             if (!list.wallets.some((x: any) => x.address === w.publicKey.toBase58())) failures.push("app: a blessed wallet is missing from the list of wallets");
             // An attempt's guess, worked out by the server, matches the target exactly when the chain says it won.
@@ -630,8 +630,8 @@ async function main() {
           if (guesses === 0) failures.push("app: no attempt's guess to check");
           const bad = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/wallet?address=not-an-address`);
           if (bad.status !== 400) failures.push(`app: a bad address got HTTP ${bad.status}, expected 400`);
-          if (!(st.backing && st.backing.perTaoUsd > 0)) failures.push(`app: no backing per TAO (${JSON.stringify(st.backing)})`);
-          log(`app views match the chain: ${shown} characters shown, ${walletsChecked} wallets' rewards equal their balances to the base unit, ${guesses} guesses agree with the chain, backing $${st.backing?.perTaoUsd?.toPrecision(4)} per TAO`);
+          if (!(st.backing && st.backing.perTaoUsd > 0)) failures.push(`app: no backing per ZIRAN (${JSON.stringify(st.backing)})`);
+          log(`app views match the chain: ${shown} characters shown, ${walletsChecked} wallets' rewards equal their balances to the base unit, ${guesses} guesses agree with the chain, backing $${st.backing?.perTaoUsd?.toPrecision(4)} per ZIRAN`);
         }
         // The only alerts of a healthy run are about proposals (step 6c): one when the run's
         // proposal opened for voting, saying what it proposes; nothing from a watcher or a keeper.
@@ -811,13 +811,13 @@ async function main() {
                 const FEE = BigInt(SIGNATURE_FEE);
                 const bad: string[] = [];
 
-                // 1. Buy TAO with 0.2 SOL, 1% slippage.
+                // 1. Buy ZIRAN with 0.2 SOL, 1% slippage.
                 const pay = BigInt(200_000_000);
                 let [sol0, tao0] = [await sol(), await tao()];
                 let min = minimumOut(await quote(NATIVE_MINT, pay, false), 100);
-                await expect("buying TAO with SOL", await swap(null, pay, min, false), 200);
+                await expect("buying ZIRAN with SOL", await swap(null, pay, min, false), 200);
                 let [sol1, tao1] = [await sol(), await tao()];
-                if (tao1 - tao0 < min || min <= BigInt(0)) bad.push(`the SOL buy gave ${tao1 - tao0} TAO units, the minimum was ${min}`);
+                if (tao1 - tao0 < min || min <= BigInt(0)) bad.push(`the SOL buy gave ${tao1 - tao0} ZIRAN units, the minimum was ${min}`);
                 if (sol0 - sol1 !== pay + FEE) bad.push(`the SOL buy cost ${sol0 - sol1} lamports, the page states ${pay + FEE}`);
                 if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the buy");
                 const bought = tao1 - tao0;
@@ -831,27 +831,27 @@ async function main() {
                 // 4. Sell half of it for SOL.
                 const half = bought / BigInt(2);
                 min = minimumOut(await quote(NATIVE_MINT, half, true), 100);
-                await expect("selling TAO for SOL", await swap(null, half, min, true), 200);
+                await expect("selling ZIRAN for SOL", await swap(null, half, min, true), 200);
                 let [sol2, tao2] = [await sol(), await tao()];
-                if (tao1 - tao2 !== half) bad.push(`the SOL sale took ${tao1 - tao2} TAO units, not ${half}`);
+                if (tao1 - tao2 !== half) bad.push(`the SOL sale took ${tao1 - tao2} ZIRAN units, not ${half}`);
                 if (sol2 - sol1 + FEE < min) bad.push(`the SOL sale gave ${sol2 - sol1 + FEE} lamports, the minimum was ${min}`);
                 if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the sale");
 
-                // 5. Sell a quarter for USDC (the wallet's first USDC: its account is opened), then buy TAO back with all of it.
+                // 5. Sell a quarter for USDC (the wallet's first USDC: its account is opened), then buy ZIRAN back with all of it.
                 const quarter = bought / BigInt(4);
                 min = minimumOut(await quote(usdcMint, quarter, true), 100);
-                await expect("selling TAO for USDC", await swap(usdcMint, quarter, min, true), 200);
+                await expect("selling ZIRAN for USDC", await swap(usdcMint, quarter, min, true), 200);
                 const [sol3, tao3, usdc3] = [await sol(), await tao(), (await held(usdcAcct)) ?? BigInt(0)];
-                if (tao2 - tao3 !== quarter || usdc3 < min || min <= BigInt(0)) bad.push(`the USDC sale took ${tao2 - tao3} TAO units and gave ${usdc3} USDC units (minimum ${min})`);
+                if (tao2 - tao3 !== quarter || usdc3 < min || min <= BigInt(0)) bad.push(`the USDC sale took ${tao2 - tao3} ZIRAN units and gave ${usdc3} USDC units (minimum ${min})`);
                 if (sol2 - sol3 !== BigInt(TOKEN_ACCOUNT_DEPOSIT) + FEE) bad.push(`the USDC sale cost ${sol2 - sol3} lamports, the page states ${BigInt(TOKEN_ACCOUNT_DEPOSIT) + FEE}`);
                 min = minimumOut(await quote(usdcMint, usdc3, false), 100);
-                await expect("buying TAO with USDC", await swap(usdcMint, usdc3, min, false), 200);
+                await expect("buying ZIRAN with USDC", await swap(usdcMint, usdc3, min, false), 200);
                 const [tao4, usdc4] = [await tao(), (await held(usdcAcct)) ?? BigInt(0)];
-                if (usdc4 !== BigInt(0) || tao4 - tao3 < min) bad.push(`the USDC buy left ${usdc4} USDC units and gave ${tao4 - tao3} TAO units (minimum ${min})`);
+                if (usdc4 !== BigInt(0) || tao4 - tao3 < min) bad.push(`the USDC buy left ${usdc4} USDC units and gave ${tao4 - tao3} ZIRAN units (minimum ${min})`);
 
                 await sleep(2500);
                 const seen = await api(`/api/wallet?address=${address}`);
-                if (seen.wrappedSol !== "0" || seen.tao !== tao4.toString() || !seen.hasTaoAccount || !seen.hasUsdcAccount) bad.push(`the app shows ${JSON.stringify({ wrappedSol: seen.wrappedSol, tao: seen.tao, hasTao: seen.hasTaoAccount, hasUsdc: seen.hasUsdcAccount })}, the chain has ${tao4} TAO units`);
+                if (seen.wrappedSol !== "0" || seen.tao !== tao4.toString() || !seen.hasTaoAccount || !seen.hasUsdcAccount) bad.push(`the app shows ${JSON.stringify({ wrappedSol: seen.wrappedSol, tao: seen.tao, hasTao: seen.hasTaoAccount, hasUsdc: seen.hasUsdcAccount })}, the chain has ${tao4} ZIRAN units`);
 
                 // Liquidity (6b-ii-c): the same wallet adds to both pools and withdraws, with the
                 // transactions the app builds and the app's own arithmetic.
@@ -872,24 +872,24 @@ async function main() {
                   const lpAcct = (lpMint: PublicKey) => anchor.utils.token.associatedAddress({ mint: lpMint, owner: kp.publicKey });
                   const DEP = BigInt(TOKEN_ACCOUNT_DEPOSIT);
 
-                  // TAO/SOL: add with a quarter of the wallet's TAO at 1% slippage.
+                  // ZIRAN/SOL: add with a quarter of the wallet's ZIRAN at 1% slippage.
                   let r = await reserves(NATIVE_MINT);
                   let [solA, taoA] = [await sol(), await tao()];
                   const lp1: bigint = lpFor(taoA / BigInt(4), r.tao, r.supply);
                   const d1 = depositOf(lp1, r.tao, r.quote, r.supply);
                   const [mt, mq] = [maximumIn(d1.tao, 100), maximumIn(d1.quote, 100)];
                   await expect("an add that would cost more than its limit", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, BigInt(1), mq, f.blockhash)), 400, /Nothing was done/);
-                  await expect("adding liquidity to TAO/SOL", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, mt, mq, f.blockhash)), 200);
+                  await expect("adding liquidity to ZIRAN/SOL", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, mt, mq, f.blockhash)), 200);
                   let [solB, taoB] = [await sol(), await tao()];
                   const gotLp = (await held(lpAcct(r.lpMint))) ?? BigInt(0);
                   if (gotLp !== lp1) bad.push(`the add gave ${gotLp} LP units, not ${lp1}`);
                   const [taoIn, solIn] = [taoA - taoB, solA - solB - DEP - FEE]; // the LP account was opened: one deposit
-                  if (taoIn <= BigInt(0) || taoIn > mt || solIn <= BigInt(0) || solIn > mq) bad.push(`the add took ${taoIn} TAO units (at most ${mt}) and ${solIn} lamports (at most ${mq})`);
+                  if (taoIn <= BigInt(0) || taoIn > mt || solIn <= BigInt(0) || solIn > mq) bad.push(`the add took ${taoIn} ZIRAN units (at most ${mt}) and ${solIn} lamports (at most ${mq})`);
                   if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the add");
                   await sleep(2500);
                   let v = await api(`/api/wallet?address=${address}`);
-                  const shownPos = v.lp.find((x: any) => x.pool === "TAO/SOL");
-                  if (!shownPos || shownPos.lp !== lp1.toString() || !v.lpAccounts?.["TAO/SOL"]) bad.push(`the app shows the position as ${JSON.stringify(shownPos)}, the chain has ${lp1} LP units`);
+                  const shownPos = v.lp.find((x: any) => x.pool === "ZIRAN/SOL");
+                  if (!shownPos || shownPos.lp !== lp1.toString() || !v.lpAccounts?.["ZIRAN/SOL"]) bad.push(`the app shows the position as ${JSON.stringify(shownPos)}, the chain has ${lp1} LP units`);
 
                   // Withdraw half, then the rest.
                   for (const part of [lp1 / BigInt(2), lp1 - lp1 / BigInt(2)]) {
@@ -897,38 +897,38 @@ async function main() {
                     const w = withdrawalOf(part, r.tao, r.quote, r.supply);
                     const [nt, nq] = [minimumOut(w.tao, 100), minimumOut(w.quote, 100)];
                     const [s0, t0] = [await sol(), await tao()];
-                    await expect("withdrawing from TAO/SOL", await act((f) => removeLiquidityTransaction(f.programs, me, null, part, nt, nq, f.blockhash)), 200);
+                    await expect("withdrawing from ZIRAN/SOL", await act((f) => removeLiquidityTransaction(f.programs, me, null, part, nt, nq, f.blockhash)), 200);
                     const [s1, t1] = [await sol(), await tao()];
-                    if (t1 - t0 < nt || s1 - s0 + FEE < nq) bad.push(`a withdrawal gave ${t1 - t0} TAO units (at least ${nt}) and ${s1 - s0 + FEE} lamports (at least ${nq})`);
+                    if (t1 - t0 < nt || s1 - s0 + FEE < nq) bad.push(`a withdrawal gave ${t1 - t0} ZIRAN units (at least ${nt}) and ${s1 - s0 + FEE} lamports (at least ${nq})`);
                     if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after a withdrawal");
                   }
                   if (((await held(lpAcct(r.lpMint))) ?? BigInt(1)) !== BigInt(0)) bad.push("LP units were left after withdrawing everything");
 
-                  // TAO/USDC: sell some TAO for USDC, add with most of it, withdraw everything.
+                  // ZIRAN/USDC: sell some ZIRAN for USDC, add with most of it, withdraw everything.
                   const some = (await tao()) / BigInt(4);
-                  await expect("selling TAO for USDC again", await swap(usdcMint, some, minimumOut(await quote(usdcMint, some, true), 100), true), 200);
+                  await expect("selling ZIRAN for USDC again", await swap(usdcMint, some, minimumOut(await quote(usdcMint, some, true), 100), true), 200);
                   const usdcHave = (await held(usdcAcct)) ?? BigInt(0);
                   r = await reserves(usdcMint);
-                  // Sized by whichever the wallet has less of: most of its USDC, or half of its TAO.
+                  // Sized by whichever the wallet has less of: most of its USDC, or half of its ZIRAN.
                   // (The sale just made USDC scarce in this small pool, so the USDC it bought can
-                  // call for more TAO than the wallet has left.)
+                  // call for more ZIRAN than the wallet has left.)
                   const byUsdc: bigint = lpFor((usdcHave * BigInt(9)) / BigInt(10), r.quote, r.supply);
                   const byTao: bigint = lpFor((await tao()) / BigInt(2), r.tao, r.supply);
                   const lp2 = byUsdc < byTao ? byUsdc : byTao;
                   const d2 = depositOf(lp2, r.tao, r.quote, r.supply);
-                  await expect("adding liquidity to TAO/USDC", await act((f) => addLiquidityTransaction(f.programs, me, usdcMint, lp2, maximumIn(d2.tao, 100), maximumIn(d2.quote, 100), f.blockhash)), 200);
+                  await expect("adding liquidity to ZIRAN/USDC", await act((f) => addLiquidityTransaction(f.programs, me, usdcMint, lp2, maximumIn(d2.tao, 100), maximumIn(d2.quote, 100), f.blockhash)), 200);
                   if (((await held(lpAcct(r.lpMint))) ?? BigInt(0)) !== lp2) bad.push(`the USDC add didn't give ${lp2} LP units`);
                   const usdcMid = (await held(usdcAcct)) ?? BigInt(0);
                   if (usdcHave - usdcMid <= BigInt(0) || usdcHave - usdcMid > maximumIn(d2.quote, 100)) bad.push(`the USDC add took ${usdcHave - usdcMid} USDC units (at most ${maximumIn(d2.quote, 100)})`);
                   r = await reserves(usdcMint);
                   const w2 = withdrawalOf(lp2, r.tao, r.quote, r.supply);
-                  await expect("withdrawing from TAO/USDC", await act((f) => removeLiquidityTransaction(f.programs, me, usdcMint, lp2, minimumOut(w2.tao, 100), minimumOut(w2.quote, 100), f.blockhash)), 200);
+                  await expect("withdrawing from ZIRAN/USDC", await act((f) => removeLiquidityTransaction(f.programs, me, usdcMint, lp2, minimumOut(w2.tao, 100), minimumOut(w2.quote, 100), f.blockhash)), 200);
                   const usdcEnd = (await held(usdcAcct)) ?? BigInt(0);
                   if (usdcEnd - usdcMid < minimumOut(w2.quote, 100) || ((await held(lpAcct(r.lpMint))) ?? BigInt(1)) !== BigInt(0)) bad.push(`the USDC withdrawal gave ${usdcEnd - usdcMid} USDC units (at least ${minimumOut(w2.quote, 100)})`);
                   await sleep(2500);
                   v = await api(`/api/wallet?address=${address}`);
-                  if (v.lp.length !== 0 || !v.lpAccounts?.["TAO/USDC"]) bad.push(`after withdrawing everything the app still shows ${JSON.stringify(v.lp)}`);
-                  log(`practice wallet liquidity: added ${lp1} LP units to TAO/SOL (${Number(taoIn) / 1e9} TAO + ${Number(solIn) / 1e9} SOL), withdrew half then the rest; added ${lp2} to TAO/USDC and withdrew it; within the stated limits, no wrapped SOL left behind; 1 more kind of request refused`);
+                  if (v.lp.length !== 0 || !v.lpAccounts?.["ZIRAN/USDC"]) bad.push(`after withdrawing everything the app still shows ${JSON.stringify(v.lp)}`);
+                  log(`practice wallet liquidity: added ${lp1} LP units to ZIRAN/SOL (${Number(taoIn) / 1e9} ZIRAN + ${Number(solIn) / 1e9} SOL), withdrew half then the rest; added ${lp2} to ZIRAN/USDC and withdrew it; within the stated limits, no wrapped SOL left behind; 1 more kind of request refused`);
                 }
 
                 // Voting (6b-ii-d): another blessed wallet makes a proposal now (after the practice
@@ -1028,7 +1028,7 @@ async function main() {
                   }
                 }
                 for (const x of bad) failures.push(`practice wallet swaps: ${x}`);
-                log(`practice wallet swaps: bought ${Number(bought) / 1e9} TAO for 0.2 SOL, sold half for ${Number(sol2 - sol1 + FEE) / 1e9} SOL, a quarter for ${Number(usdc3) / 1e6} USDC and bought back with it; costs as stated, no wrapped SOL left behind; 2 more kinds of request refused`);
+                log(`practice wallet swaps: bought ${Number(bought) / 1e9} ZIRAN for 0.2 SOL, sold half for ${Number(sol2 - sol1 + FEE) / 1e9} SOL, a quarter for ${Number(usdc3) / 1e6} USDC and bought back with it; costs as stated, no wrapped SOL left behind; 2 more kinds of request refused`);
               }
             }
           }

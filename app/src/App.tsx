@@ -1,4 +1,4 @@
-// The TAO app (step 6b-i): the twelve pages of design/ui, reading live from the results
+// The Tao Protocol app (step 6b-i): the twelve pages of design/ui, reading live from the results
 // server, plus the results view (6a) as its own page. Since step 6b-ii-a a practice wallet
 // (wallet.ts, practice chain only) can act: blessing so far. Whatever isn't built yet is
 // shown switched off.
@@ -65,7 +65,7 @@ function Shell() {
   const route = useRoute();
   const page = PAGES.find((p) => p.route === (route[0] ?? "")) ?? PAGES[0];
   const Page = page.page;
-  useEffect(() => { document.title = page.route ? `TAO Protocol · ${page.label}` : "TAO Protocol"; }, [page]);
+  useEffect(() => { document.title = page.route ? `Tao Protocol · ${page.label}` : "Tao Protocol"; }, [page]);
   return (
     <div className="app">
       <div className="look"><Nav current={page.route} label={page.label} /></div>
@@ -107,7 +107,7 @@ function Nav({ current, label }: { current: string; label: string }) {
         <div className="brandw">
           <button className="brand" onClick={() => setMenu((m) => !m)} aria-label="Open the page menu" aria-expanded={menu}>
             <img src="/brand/dao_logo_transparent_128x128.png" alt="" width={34} height={34} />
-            <span className="bt">TAO Protocol</span><span className="bp">/</span><span className="bc">{label}</span><Icon name="chev" size={16} />
+            <span className="bt">Tao Protocol</span><span className="bp">/</span><span className="bc">{label}</span><Icon name="chev" size={16} />
           </button>
           {menu && (
             <nav className="menu" aria-label="Pages">
@@ -125,7 +125,7 @@ function Nav({ current, label }: { current: string; label: string }) {
           {rest && <span className="pill rest" title={`Chapter ${rest.chapter} is complete. Mining rests until the meditation has passed.`}>Meditation</span>}
           <div className="health" title={health[1]}><i className={`dot ${health[0]}`} /><span>{health[1]}</span></div>
           <div className="price">
-            <span className="l">TAO</span>
+            <span className="l">ZIRAN</span>
             <span className="v num">{usd(price)}{change !== null && <> <span className={change >= 0 ? "up" : "down"}>{change >= 0 ? "+" : ""}{pct(change)}</span></>}</span>
           </div>
           <button className={d.watched ? "btn btn-g wbtn" : "btn btn-p wbtn"} onClick={() => d.openSheet(true)}>
@@ -229,7 +229,7 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
       </div>
       {!d.own ? (
         <>
-          <p className="small ink2">A wallet for this practice chain, kept in this browser. Its SOL and TAO are play money. It lets you receive a blessing here as a real wallet will later.</p>
+          <p className="small ink2">A wallet for this practice chain, kept in this browser. Its SOL and ZIRAN are play money. It lets you receive a blessing here as a real wallet will later.</p>
           {restoring ? restoreBox : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button className="btn btn-p" onClick={create}><Icon name="plus" size={16} />Create a practice wallet</button>
@@ -241,7 +241,7 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
         <>
           <div className="num pwa" title="Your practice wallet's address">{d.own}</div>
           <div className="small ink2">
-            {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> TAO · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
+            {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
           </div>
           {restoring ? restoreBox : sending ? sendBox : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -353,7 +353,7 @@ function Foot() {
   return (
     <footer className="foot">
       <div className="wrap">
-        <span>TAO Protocol{s ? ` · ${words(s.protocol.phase)}` : ""}{s && s.protocol.phase === "genesis" && cur ? ` · chapter ${cur.chapter} of 81` : ""}</span>
+        <span>Tao Protocol{s ? ` · ${words(s.protocol.phase)}` : ""}{s && s.protocol.phase === "genesis" && cur ? ` · chapter ${cur.chapter} of 81` : ""}</span>
         <span>No team. No pre-mine. The code is the treasury's only key.</span>
       </div>
     </footer>

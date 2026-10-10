@@ -34,7 +34,7 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
     const logs: string[] = [];
     const a = new Alerter("keeper-3", (m) => logs.push(m), url, () => t, null);
     assert.isTrue(await a.send("pause-1", "PAUSE signalled", "rule 4", "urgent"));
-    assert.deepEqual(got[0], { title: "TAO: PAUSE signalled", priority: "urgent", body: "[keeper-3] rule 4" });
+    assert.deepEqual(got[0], { title: "Tao Protocol: PAUSE signalled", priority: "urgent", body: "[keeper-3] rule 4" });
     t += ALERT_REPEAT_SECS - 1;
     assert.isFalse(await a.send("pause-1", "PAUSE signalled", "rule 4", "urgent"), "repeat within 10 minutes is held back");
     assert.isTrue(await a.send("low-balance", "low balance", "0.01 SOL"), "a different alert still goes out");

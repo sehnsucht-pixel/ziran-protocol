@@ -103,6 +103,6 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     #[cfg(feature = "test-timing")]
     msg!("WARNING: test-timing build - short windows, NOT for deployment");
 
-    msg!("tao-mining protocol initialized; TAO mint {}", config.tao_mint);
+    msg!("tao-mining protocol initialized; ZIRAN mint {}", config.tao_mint);
     Ok(())
 }

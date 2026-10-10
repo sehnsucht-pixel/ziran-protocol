@@ -57,7 +57,7 @@ async function make() {
   try {
     await plan(c, role);
   } catch (e: any) {
-    throw new Error(`can't read the TAO protocol from the node (${process.env.TAO_RPC ?? "no node set"}): ${String(e?.message ?? e).slice(0, 160)}`);
+    throw new Error(`can't read the Tao Protocol from the node (${process.env.TAO_RPC ?? "no node set"}): ${String(e?.message ?? e).slice(0, 160)}`);
   }
   // An indexer's port: the first from 8765 that this machine's operators don't use and
   // that nothing else on the machine is listening on.

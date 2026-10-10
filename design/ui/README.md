@@ -1,10 +1,10 @@
 # The UI look and layout (design reference, 2026-09-30)
 
-The agreed look for the TAO app: the old `tao-ui.jsx`'s 12 pages and their sections, in a sleeker, cleaner style taken from the token design. **Sample data only** — nothing here talks to the chain. Step 6b builds the real pages in `app/` from this reference. Decisions: ARCHITECTURE.md §1.23, "The UI look".
+The agreed look for the Tao Protocol app: the old `tao-ui.jsx`'s 12 pages and their sections, in a sleeker, cleaner style taken from the token design. **Sample data only** — nothing here talks to the chain. Step 6b builds the real pages in `app/` from this reference. Decisions: ARCHITECTURE.md §1.23, "The UI look".
 
 ## Look at it
 
-Open **`preview/index.html`** in a browser (double-click it in the file explorer, or from WSL: `explorer.exe "$(wslpath -w design/ui/preview/index.html)"`). The **道 TAO Protocol** button at the top left opens the page menu; tabs work on Mining, Swap, Liquidity, Community Stats and Governance. The fonts come from Google Fonts, so they need an internet connection (without it the page falls back to system fonts).
+Open **`preview/index.html`** in a browser (double-click it in the file explorer, or from WSL: `explorer.exe "$(wslpath -w design/ui/preview/index.html)"`). The **道 Tao Protocol** button at the top left opens the page menu; tabs work on Mining, Swap, Liquidity, Community Stats and Governance. The fonts come from Google Fonts, so they need an internet connection (without it the page falls back to system fonts).
 
 ## What's here
 
@@ -23,7 +23,7 @@ After changing `build-mockup.py`: `python3 design/ui/build-mockup.py && python3 
 - Geist for text, Geist Mono for numbers, Noto Serif TC for Chinese characters. Thin line icons, no emoji.
 - **Home is the unveiling:** the text runs through the token ring; the hidden character waits inside it, and the ring's outer arc is the window's timer (it fills as the 3-hour window passes). Below: the current chapter with its meaning unfolding, "Your window", recent unveilings, then the stats.
 - **Mining's first tab is "This window":** the ring and countdown, your attempts as they're counted, your odds.
-- **Honest numbers:** no "success rate" (it's always about 1 in 16 by design); instead TAO per SOL spent, the chance of a hash win this window, maturation, TAO per participant.
+- **Honest numbers:** no "success rate" (it's always about 1 in 16 by design); instead ZIRAN per SOL spent, the chance of a hash win this window, maturation, ZIRAN per participant.
 - Works at phone width (checked at 390 px: no sideways scrolling on any page).
 
 ## Changed from the old jsx because the protocol works differently now

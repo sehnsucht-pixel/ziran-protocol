@@ -1,14 +1,14 @@
 // Step 5d: the auto-pause watcher's rules (daemons/src/watcher.ts), checked on
 // made-up snapshots - the real programs can't be made to break them, which is the
 // point. Each rule must fire on the broken case and stay quiet on the healthy ones,
-// including the legitimate things that look odd (a holder burning their own TAO,
+// including the legitimate things that look odd (a holder burning their own ZIRAN,
 // fees piling up in a pool vault, minting retired).
 
 import { Keypair, PublicKey } from "@solana/web3.js";
 import { assert } from "chai";
 import { Snapshot, TOTAL_SUPPLY, rewardFor, violations } from "../daemons/src/watcher";
 
-const T = (n: number) => BigInt(n) * BigInt(1_000_000_000); // TAO -> base units
+const T = (n: number) => BigInt(n) * BigInt(1_000_000_000); // ZIRAN -> base units
 const pda = Keypair.generate().publicKey;
 
 function healthy(): Snapshot {
@@ -21,7 +21,7 @@ function healthy(): Snapshot {
     recordedBurns: BigInt(0),
     chapterBurns: BigInt(0),
     burnFloor: T(10_000_000),
-    pools: [{ name: "TAO/SOL", taoReserve: T(100), quoteReserve: BigInt(5_000_000_000), taoVault: T(100), quoteVault: BigInt(5_000_000_000) }],
+    pools: [{ name: "ZIRAN/SOL", taoReserve: T(100), quoteReserve: BigInt(5_000_000_000), taoVault: T(100), quoteVault: BigInt(5_000_000_000) }],
     pendingSol: BigInt(890_880),
     pendingSolRentFloor: BigInt(890_880),
     settledWindows: [{ index: 0, minted: rewardFor(0), expected: rewardFor(0) }],
@@ -32,7 +32,7 @@ const rules = (s: Snapshot) => violations(s).map((v) => v.rule);
 describe("daemons: the auto-pause watcher's rules (5d)", () => {
   it("a healthy snapshot - and the legitimate oddities - raise nothing", () => {
     assert.deepEqual(rules(healthy()), []);
-    // A holder burned some of their own TAO: supply below minted is fine.
+    // A holder burned some of their own ZIRAN: supply below minted is fine.
     assert.deepEqual(rules({ ...healthy(), supply: T(39_000) }), []);
     // Fees and donations make a vault hold more than its reserve: fine.
     const p = healthy().pools[0];
@@ -46,7 +46,7 @@ describe("daemons: the auto-pause watcher's rules (5d)", () => {
   });
 
   it("each broken rule fires", () => {
-    assert.deepEqual(rules({ ...healthy(), supply: T(40_001) }), [1], "more TAO exists than was minted");
+    assert.deepEqual(rules({ ...healthy(), supply: T(40_001) }), [1], "more ZIRAN exists than was minted");
     assert.include(rules({ ...healthy(), taoMinted: TOTAL_SUPPLY + BigInt(1), supply: BigInt(0) }), 2, "minted past 100M");
     assert.deepEqual(rules({ ...healthy(), mintAuthority: Keypair.generate().publicKey }), [3], "someone else can mint");
     assert.deepEqual(rules({ ...healthy(), settledWindows: [{ index: 7, minted: rewardFor(7) + BigInt(1), expected: rewardFor(7) }] }), [4]);
@@ -60,7 +60,7 @@ describe("daemons: the auto-pause watcher's rules (5d)", () => {
     );
   });
 
-  it("the reward table matches tao-mining: 5,288 characters make exactly 100M TAO", () => {
+  it("the reward table matches tao-mining: 5,288 characters make exactly 100M ZIRAN", () => {
     let total = BigInt(0);
     for (let i = 0; i < 5288; i++) total += rewardFor(i);
     assert.equal(total, TOTAL_SUPPLY);

@@ -15,7 +15,7 @@ export const ASSOCIATED_TOKEN_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiq
 export const BLESS_WALLET = [210, 127, 209, 154, 59, 244, 135, 218];
 
 /** What a blessing costs besides the gift, in lamports. Solana holds a deposit ("rent") for
- *  every account: the wallet's blessing record (82 bytes) and, if it has none yet, its TAO
+ *  every account: the wallet's blessing record (82 bytes) and, if it has none yet, its ZIRAN
  *  account (165 bytes; refundable if the wallet ever closes it). Plus one signature's fee. */
 export const RENT_PER_BYTE = 6960;
 export const BLESSING_RECORD_DEPOSIT = (82 + 128) * RENT_PER_BYTE;
@@ -41,7 +41,7 @@ function u64(n: number): Uint8Array {
 
 const at = (program: PublicKey, ...seeds: Uint8Array[]) => PublicKey.findProgramAddressSync(seeds, program)[0];
 
-/** A wallet's TAO account: its associated token account for the TAO mint. */
+/** A wallet's ZIRAN account: its associated token account for the ZIRAN mint. */
 export function taoAccountOf(wallet: PublicKey, taoMint: PublicKey): PublicKey {
   return at(ASSOCIATED_TOKEN_PROGRAM, wallet.toBytes(), TOKEN_PROGRAM.toBytes(), taoMint.toBytes());
 }
@@ -122,7 +122,7 @@ function unwrap(wallet: PublicKey, account: PublicKey): TransactionInstruction {
   });
 }
 
-/** tao-amm's swap alone: `amountIn` of TAO (a sale) or of the pool's other token (a buy). */
+/** tao-amm's swap alone: `amountIn` of ZIRAN (a sale) or of the pool's other token (a buy). */
 export function swapInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, amountIn: bigint, minOut: bigint, sell: boolean): TransactionInstruction {
   const amm = new PublicKey(programs.amm);
   const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
@@ -159,7 +159,7 @@ export function swapInstruction(programs: Programs, wallet: PublicKey, quoteMint
  *   buy with SOL:   open accounts, move the SOL in and wrap it, swap, unwrap what's left
  *   sell for SOL:   open the wrapped account, swap, unwrap the proceeds
  *   with USDC:      open the account the swap pays into, swap
- * `usdcMint` is null for the TAO/SOL pool.
+ * `usdcMint` is null for the ZIRAN/SOL pool.
  */
 export function swapTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, amountIn: bigint, minOut: bigint, sell: boolean, blockhash: string): Transaction {
   const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
@@ -245,9 +245,9 @@ export function removeLiquidityInstruction(programs: Programs, wallet: PublicKey
 
 /**
  * Adding liquidity as one transaction (ZZZZZZZZZ: the wallet only ever holds SOL).
- *   TAO/SOL:  open the wrapped-SOL and LP accounts, move in the most SOL the add may take
+ *   ZIRAN/SOL:  open the wrapped-SOL and LP accounts, move in the most SOL the add may take
  *             and wrap it, add, unwrap what wasn't needed
- *   TAO/USDC: open the LP account, add
+ *   ZIRAN/USDC: open the LP account, add
  */
 export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, maxTao: bigint, maxQuote: bigint, blockhash: string): Transaction {
   const quoteMint = usdcMint ?? NATIVE_MINT;
@@ -270,8 +270,8 @@ export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, u
 
 /**
  * Withdrawing liquidity as one transaction.
- *   TAO/SOL:  open the wrapped-SOL and TAO accounts, withdraw, unwrap the SOL
- *   TAO/USDC: open the USDC and TAO accounts, withdraw
+ *   ZIRAN/SOL:  open the wrapped-SOL and ZIRAN accounts, withdraw, unwrap the SOL
+ *   ZIRAN/USDC: open the USDC and ZIRAN accounts, withdraw
  */
 export function removeLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, minTao: bigint, minQuote: bigint, blockhash: string): Transaction {
   const quoteMint = usdcMint ?? NATIVE_MINT;

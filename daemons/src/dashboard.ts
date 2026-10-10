@@ -141,22 +141,22 @@ export function tradingFrom(snapshots: any[], windows: any[]) {
   }
   const last = cum.length ? cum[cum.length - 1].v : [BigInt(0), BigInt(0), BigInt(0), BigInt(0)];
   return {
-    // Totals in base units (exact text): TAO/SOL buys (SOL in) and sells (TAO in), TAO/USDC the same.
+    // Totals in base units (exact text): ZIRAN/SOL buys (SOL in) and sells (ZIRAN in), ZIRAN/USDC the same.
     totals: { solPoolQuoteIn: last[0].toString(), solPoolTaoIn: last[1].toString(), usdcPoolQuoteIn: last[2].toString(), usdcPoolTaoIn: last[3].toString() },
     since: cum.length ? cum[0].at : null,
     windows: perWindow,
   };
 }
 
-/** Backing per TAO (the app's Asset Backing page; tao-amm's `quote_backing`, decision V):
+/** Backing per ZIRAN (the app's Asset Backing page; tao-amm's `quote_backing`, decision V):
  *  the treasury's SOL and USDC reserves plus the SOL and USDC side of the protocol's own
- *  pool positions, over all TAO in existence. TAO held anywhere counts for nothing. SOL is
- *  valued as the program values it - by the two pools' own prices - or, until TAO/USDC
+ *  pool positions, over all ZIRAN in existence. ZIRAN held anywhere counts for nothing. SOL is
+ *  valued as the program values it - by the two pools' own prices - or, until ZIRAN/USDC
  *  opens, by the Pyth price the treasury uses (`source` says which). Dollars; display only. */
 export function backingOf(pools: any[], treasury: any, supply: bigint, pythSolUsd: number | null) {
   if (!treasury) return null;
-  const sol = pools.find((x) => x.name === "TAO/SOL");
-  const usdc = pools.find((x) => x.name === "TAO/USDC");
+  const sol = pools.find((x) => x.name === "ZIRAN/SOL");
+  const usdc = pools.find((x) => x.name === "ZIRAN/USDC");
   const share = (p: any) => (p && BigInt(p.lpSupply) > BigInt(0) ? (BigInt(p.quoteReserve) * BigInt(p.protocolLp)) / BigInt(p.lpSupply) : BigInt(0));
   const lpSol = share(sol), lpUsdc = share(usdc);
   const implied = sol?.price && usdc?.price ? usdc.price / sol.price : null; // dollars per SOL, by the pools
@@ -218,7 +218,7 @@ export class Dashboard {
     // Trading (FFFFFFFF/GGGGGGGG): each snapshot also keeps both pools' fee totals (base
     // units, per token), the fee rate then, and SOL's dollar price. Added after the first
     // runs, so older snapshots have them empty (the store keeps its tables across updates).
-    // backing: the protocol's assets per TAO, in dollars (the app's Asset Backing page).
+    // backing: the protocol's assets per ZIRAN, in dollars (the app's Asset Backing page).
     for (const col of ["sol_fees_q TEXT", "sol_fees_t TEXT", "usdc_fees_q TEXT", "usdc_fees_t TEXT", "fee_bps INTEGER", "sol_usd REAL", "backing REAL"]) {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
@@ -390,7 +390,7 @@ export class Dashboard {
   /** What the browser needs to build a transaction itself. */
   private async practiceView() {
     const practice = await this.practice();
-    // The stand-in USDC's address, which the browser needs for the TAO/USDC pool (it never changes).
+    // The stand-in USDC's address, which the browser needs for the ZIRAN/USDC pool (it never changes).
     if (!this.usdcMint) this.usdcMint = ((await this.p.treasury.account.treasury.fetchNullable(this.a.treasury)) as any)?.usdcMint?.toBase58() ?? null;
     return {
       practice,
@@ -600,7 +600,7 @@ export class Dashboard {
     const solUsd = await this.solUsd();
     const feeBps = n(ammCfg?.feeBps);
     const pools: any[] = [];
-    for (const [name, quote, quoteDecimals] of [["TAO/SOL", NATIVE_MINT, 9], ["TAO/USDC", tr?.usdcMint, 6]] as const) {
+    for (const [name, quote, quoteDecimals] of [["ZIRAN/SOL", NATIVE_MINT, 9], ["ZIRAN/USDC", tr?.usdcMint, 6]] as const) {
       if (!quote) continue;
       const pool: any = await p.amm.account.pool.fetchNullable(a.pool(quote));
       if (!pool) continue;
@@ -612,9 +612,9 @@ export class Dashboard {
         price, lpSupply: s(pool.lpSupply),
         // The protocol's own share of the pool (its LP units; the rest belongs to other providers).
         protocolLp: s(await this.tokenAmount(pool.protocolLp)),
-        // TAO's dollar price in this pool (TAO/SOL through SOL's Pyth price).
-        priceUsd: price === null ? null : name === "TAO/SOL" ? (solUsd === null ? null : price * solUsd) : price,
-        // Every swap fee ever charged, by the token paid in: quote = buys, TAO = sells.
+        // ZIRAN's dollar price in this pool (ZIRAN/SOL through SOL's Pyth price).
+        priceUsd: price === null ? null : name === "ZIRAN/SOL" ? (solUsd === null ? null : price * solUsd) : price,
+        // Every swap fee ever charged, by the token paid in: quote = buys, ZIRAN = sells.
         feesQuote: s(pool.quoteFeesTotal), feesTao: s(pool.taoFeesTotal),
         // The protocol's operations share (decision AA), in the quote token: paid out + still owed.
         opsQuote: (BigInt(s(pool.opsSettledQuote)) + BigInt(s(pool.opsOwedQuote))).toString(),
@@ -802,9 +802,9 @@ export class Dashboard {
       this.store.run(
         `INSERT OR REPLACE INTO snapshots (at, supply, minted, burned, sol_price, usdc_price, pending_sol, blessed, windows_settled,
            sol_fees_q, sol_fees_t, usdc_fees_q, usdc_fees_t, fee_bps, sol_usd, backing) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        state.now, state.supply.supply, state.supply.minted, burned.toString(), pool("TAO/SOL")?.price ?? null, pool("TAO/USDC")?.price ?? null,
+        state.now, state.supply.supply, state.supply.minted, burned.toString(), pool("ZIRAN/SOL")?.price ?? null, pool("ZIRAN/USDC")?.price ?? null,
         state.treasury?.pendingSol ?? "0", state.protocol.blessedWallets, state.protocol.windowsSettled,
-        pool("TAO/SOL")?.feesQuote ?? "0", pool("TAO/SOL")?.feesTao ?? "0", pool("TAO/USDC")?.feesQuote ?? "0", pool("TAO/USDC")?.feesTao ?? "0",
+        pool("ZIRAN/SOL")?.feesQuote ?? "0", pool("ZIRAN/SOL")?.feesTao ?? "0", pool("ZIRAN/USDC")?.feesQuote ?? "0", pool("ZIRAN/USDC")?.feesTao ?? "0",
         state.feeBps || null, state.solUsd, state.backing?.perTaoUsd ?? null
       );
     }

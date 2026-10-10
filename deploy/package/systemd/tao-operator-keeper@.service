@@ -1,8 +1,8 @@
-# One TAO keeper set up from the operator download (deploy/package/): the service
+# One Tao Protocol keeper set up from the operator download (deploy/package/): the service
 # `tao-operator join keeper` starts. Until its owner has sent its signing address what
 # registering takes, it waits; then it registers itself and goes to work.
 [Unit]
-Description=TAO keeper %i (operator download)
+Description=Tao Protocol keeper %i (operator download)
 Wants=network-online.target
 After=network-online.target
 StartLimitIntervalSec=600

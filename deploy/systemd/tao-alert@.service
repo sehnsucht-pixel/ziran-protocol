@@ -1,6 +1,6 @@
-# Sends a phone alert when a TAO service stops restarting (OnFailure= of the others).
+# Sends a phone alert when a Tao Protocol service stops restarting (OnFailure= of the others).
 [Unit]
-Description=TAO phone alert for %i
+Description=ZIRAN phone alert for %i
 
 [Service]
 Type=oneshot
