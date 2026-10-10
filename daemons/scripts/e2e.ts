@@ -652,8 +652,20 @@ async function main() {
         // results server - and everything else sent the same way is refused.
         {
           const base = `http://127.0.0.1:${DASHBOARD_PORT}`;
-          const send = (route: string, body: any, headers: Record<string, string> = {}) =>
+          const post = (route: string, body: any, headers: Record<string, string> = {}) =>
             fetch(base + route, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) });
+          // A wallet's sends through the site are limited to 20 a minute (a person never
+          // gets near it; this check's robot can, on a fast run). Told "Too many at once.
+          // Wait a moment", it waits, as a person would - up to a minute, then the answer stands.
+          const send = async (route: string, body: any, headers: Record<string, string> = {}) => {
+            let r = await post(route, body, headers);
+            for (let i = 0; i < 6 && r.status === 429 && route === "/api/send"; i++) {
+              await r.text();
+              await sleep(10_000);
+              r = await post(route, body, headers);
+            }
+            return r;
+          };
           const expect = async (what: string, r: Response, status: number, says?: RegExp) => {
             const text = await r.text();
             if (r.status !== status || (says && !says.test(text))) failures.push(`practice wallet: ${what}: HTTP ${r.status} ${text.slice(0, 160)} (expected ${status}${says ? ` saying ${says}` : ""})`);

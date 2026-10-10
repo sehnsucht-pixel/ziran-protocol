@@ -562,8 +562,11 @@ Daemons send alerts through ntfy to the owner's phone. The same alert goes out a
 - down to one indexer, or none answering;
 - an indexer strike or slashing;
 - the node refusing requests (section 12.5);
+- transactions not landing: five in a row sent and resent for about a minute each without landing (high), and once more when they land again.
 
-On the machine running the site, every alert is also written to an alert log that the site shows.
+On the machine running the site, every alert is also written to an alert log that the site shows. An alert about the protocol itself rather than one operator (a short deposit float, a stall, a broken rule, a pause, too few keepers, Genesis starting) is seen by every keeper; within an hour of the first report it is one line in the site's log, naming everyone who reported it. Each operator's own phone still gets its own.
+
+*How the daemons send:* a transaction is first checked by the node (a refusal comes back at once, with its reason); then the daemon asks the node every 1.5 seconds whether it landed and sends the same signed transaction again every 3 seconds until it lands or its blockhash runs out (about a minute). The same signed transaction can land only once. No push channel (websocket) is used, so one that dies can't make a daemon think its transactions failed.
 
 *Operators installed from the download:* an operator sets its phone channel with `sudo tao-operator alerts <address>` (on the tower it uses the tower's own unless it has one). Each operator also sends its alerts to its site inside the signed reading it posts once a minute; the site lists each once, named by operator. A service that keeps crashing sends an urgent alert to the phone (not to the site: the daemon isn't running).
 

@@ -132,7 +132,7 @@ async function main() {
     const kinds = new Map<string, { all: number; day: number; last: any }>();
     for (const al of alerts) {
       // The same kind of alert for different windows counts as one kind.
-      const kind = `${al.from ?? "?"} | ${String(al.title ?? al.key ?? "?")} | ${String(al.message ?? "").replace(/\d[\d,.]*/g, "#").slice(0, 70)}`;
+      const kind = `${al.from ?? "?"}${al.shared ? " (protocol-wide: one line for all who reported it)" : ""} | ${String(al.title ?? al.key ?? "?")} | ${String(al.message ?? "").replace(/\d[\d,.]*/g, "#").slice(0, 70)}`;
       const k = kinds.get(kind) ?? { all: 0, day: 0, last: al };
       k.all++; if ((al.at ?? 0) > latest - 86_400) k.day++; k.last = al;
       kinds.set(kind, k);

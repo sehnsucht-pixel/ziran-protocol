@@ -35,6 +35,7 @@ import {
 } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode } from "./chain";
 import { Timing } from "./timing";
+import { sendTx } from "./send";
 
 /** Pyth's SOL/USD price account (pinned by the treasury; a stand-in locally). */
 export { PYTH_SOL_USD } from "./route";
@@ -248,7 +249,7 @@ export class Cranks {
         converter: me, treasury: a.treasury, converterUsdc: myUsdc, usdcQueueUsdc: a.usdcQueueUsdc, tokenProgram: TOKEN_PROGRAM_ID,
       }).instruction();
       const tx = new Transaction().add(ataIx(me, me, NATIVE_MINT), ataIx(me, me, usdc), begin, ...swap, finish);
-      return anchor.web3.sendAndConfirmTransaction(c.conn, tx, [c.me], { commitment: "confirmed" });
+      return sendTx(c.conn, tx, [c.me]);
     });
   }
 

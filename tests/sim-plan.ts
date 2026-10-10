@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationsCost, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -553,5 +553,25 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.isFalse(accelerationAllowed(1, 1_000, 1_000 + day3 - 1, day3), "one second short");
     assert.isTrue(accelerationAllowed(1, 1_000, 1_000 + day3, day3), "on the second, as the chain counts it");
     assert.isFalse(accelerationAllowed(2, 5_000, 5_000 + 25_919, 25_920), "10x: 7.2 hours");
+  });
+
+  it("an accelerator doesn't pay to accelerate a wallet already at 100% (27C), by the chain's own rule", () => {
+    const DAY = 86_400, T0 = 1_800_000_000;
+    const rule: MaturationRule = { start: BigInt(500_000_000), one: BigInt(1_000_000_000), periodSecs: 70 * DAY, bonus: BigInt(50_000_000), max: 8 };
+    const pct = BigInt(10_000_000);
+    // The program's own unit-test values (tao-mining maturation.rs).
+    assert.equal(maturationAt(rule, T0, T0, 0), BigInt(50) * pct);
+    assert.equal(maturationAt(rule, T0, T0 + 35 * DAY, 0), BigInt(75) * pct);
+    assert.equal(maturationAt(rule, T0, T0 + 70 * DAY, 0), BigInt(100) * pct);
+    assert.equal(maturationAt(rule, T0, T0 + DAY, 0), BigInt(50) * pct + BigInt(7_142_857));
+    assert.equal(maturationAt(rule, T0, T0 - 10, 0), BigInt(50) * pct);
+    assert.isTrue(worthAccelerating(rule, T0, T0 + 70 * DAY - 1, 0), "a second short of 100%");
+    assert.isFalse(worthAccelerating(rule, T0, T0 + 70 * DAY, 0), "at 100%: the chain refuses (AlreadyFullyMatured)");
+    // 8 boosts are +40%: 60% natural + 40% = 100% at 14 days in.
+    assert.isTrue(worthAccelerating(rule, T0, T0 + 14 * DAY - 1, 8));
+    assert.isFalse(worthAccelerating(rule, T0, T0 + 14 * DAY, 8));
+    // At 10x the period is a tenth: the same rule, read from the chain's genesis record.
+    const fast = { ...rule, periodSecs: 7 * DAY };
+    assert.isFalse(worthAccelerating(fast, T0, T0 + 7 * DAY, 0));
   });
 });

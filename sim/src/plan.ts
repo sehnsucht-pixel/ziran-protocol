@@ -460,3 +460,20 @@ export const median = (xs: number[]) => {
 export function accelerationAllowed(count: number, lastAt: number, now: number, cooldownSecs: number): boolean {
   return count === 0 || now >= lastAt + cooldownSecs;
 }
+
+/** The chain's maturation rule (tao-mining maturation.rs), from its genesis record. */
+export interface MaturationRule { start: bigint; one: bigint; periodSecs: number; bonus: bigint; max: number }
+
+/** 27C: a wallet's maturation at `now` (rule.one = 100%), rounded down as the chain does. */
+export function maturationAt(rule: MaturationRule, blessedAt: number, now: number, accelerations: number): bigint {
+  const elapsed = BigInt(Math.min(Math.max(now - blessedAt, 0), rule.periodSecs));
+  const natural = ((rule.one - rule.start) * elapsed) / BigInt(rule.periodSecs);
+  const bonus = rule.bonus * BigInt(Math.min(accelerations, rule.max));
+  const m = rule.start + natural + bonus;
+  return m < rule.one ? m : rule.one;
+}
+
+/** 27C: whether an acceleration would buy anything - the chain refuses one at 100%. */
+export function worthAccelerating(rule: MaturationRule, blessedAt: number, now: number, accelerations: number): boolean {
+  return maturationAt(rule, blessedAt, now, accelerations) < rule.one;
+}

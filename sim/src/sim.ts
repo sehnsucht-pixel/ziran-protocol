@@ -36,7 +36,6 @@ import {
   SystemProgram,
   Transaction,
   TransactionInstruction,
-  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { execSync } from "child_process";
 import { createHash } from "crypto";
@@ -47,11 +46,12 @@ import { Alerter } from "../../daemons/src/alerts";
 import { holdVote, myWallet, standing } from "../../daemons/src/proposalwatch";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, indexerAddresses, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
 import { readIndexer } from "../../daemons/src/reports";
+import { sendAndConfirmTransaction } from "../../daemons/src/send";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
-  Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationsCost, admit, attemptsInWindow, betterSale,
+  Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationsCost, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
   buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, loadFactor, median, pairAmounts,
   planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
 } from "./plan";
@@ -180,6 +180,8 @@ export class Simulator {
   private canMintUsdc = false;
   /** 22G: the chain's cooldown between accelerations (its genesis record), so a user waits it out as the app shows it. */
   private accelCooldownSecs = 3 * 86_400;
+  /** 27C: the chain's maturation rule (its genesis record), so a fully matured user doesn't pay to accelerate. */
+  private maturationRule: MaturationRule | null = null;
   /** Each pool's price (quote per ZIRAN), averaged over about the last window (UUUUUUUU). */
   private readonly avg: Record<Q, number | null> = { sol: null, usdc: null };
   /** 12Q: the same, averaged over about the last day (a "dip" is measured against it). */
@@ -314,7 +316,13 @@ export class Simulator {
     try { exchange = await this.p.exchange.account.exchange.fetchNullable(this.a.exchange); } catch { /* none on this chain */ }
     this.canMintUsdc = !!exchange && exchange.usdcMint.equals(this.usdcMint!);
     const genesis: any = await this.p.mining.account.genesisRecord.fetchNullable(this.a.genesis);
-    if (genesis) this.accelCooldownSecs = Number(genesis.accelerationCooldownSecs);
+    if (genesis) {
+      this.accelCooldownSecs = Number(genesis.accelerationCooldownSecs);
+      this.maturationRule = {
+        start: BigInt(genesis.maturationStart.toString()), one: BigInt(genesis.maturationOne.toString()),
+        periodSecs: Number(genesis.maturationPeriodSecs), bonus: BigInt(genesis.accelerationBonus.toString()), max: Number(genesis.maxAccelerations),
+      };
+    }
     if (!this.canMintUsdc) this.log("this chain has no practice exchange selling its USDC: users get none, so nobody trades ZIRAN/USDC and there is no arbitrage");
     // Decision D (5f-ii-a follow-up): note each start with the code it runs, so a long
     // run's report can show when a fix went in.
@@ -742,6 +750,8 @@ export class Simulator {
           const count = Number(rec.accelerations);
           // 22G: on cooldown, a user waits (the app shows the button as "On cooldown"), rather than send what the chain will refuse.
           if (!accelerationAllowed(count, Number(rec.lastAccelerationAt), now, this.accelCooldownSecs)) return;
+          // 27C: at 100% there is nothing to buy - the chain would refuse it (AlreadyFullyMatured).
+          if (this.maturationRule && !worthAccelerating(this.maturationRule, Number(rec.blessedAt), now, count)) return;
           const cost = ACCEL_BASE * (BigInt(1) << BigInt(count));
           const accelSig = await this.userSends(u, await this.p.mining.methods.accelerate().accounts({
             wallet: u.kp.publicKey, config: this.a.config, blessingRecord: this.a.blessing(u.kp.publicKey),

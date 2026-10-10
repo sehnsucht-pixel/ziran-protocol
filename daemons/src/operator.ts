@@ -19,7 +19,8 @@
 // these same functions against a real chain.
 
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import { sendAndConfirmTransaction } from "./send";
 import * as fs from "fs";
 import * as path from "path";
 import { costsDir, lastDay } from "./meter";

@@ -58,6 +58,7 @@ import { PYTH_SOL_USD } from "./cranks";
 import { Alerter, type AlertRecord } from "./alerts";
 import { Mine, alertsDue, myWallet, standing } from "./proposalwatch";
 import { Store } from "./store";
+import { alertTables, readAlerts, takeOperatorAlerts } from "./sitealerts";
 import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { MeterFile, checkReading, costsDir } from "./meter";
@@ -224,7 +225,7 @@ export class Dashboard {
     }
     this.store.exec("CREATE TABLE IF NOT EXISTS sent_alerts (key TEXT PRIMARY KEY, at INTEGER)");
     // 23L: operators' alerts, taken with their signed readings - each one once.
-    this.store.exec("CREATE TABLE IF NOT EXISTS operator_alerts (by TEXT, at INTEGER, key TEXT, PRIMARY KEY (by, at, key))");
+    alertTables(this.store);
     // What each operator costs to run (costs.ts): readings of every daemon's own counter,
     // taken about once a minute, and the transactions that landed from each signing key.
     this.store.exec(`CREATE TABLE IF NOT EXISTS cost_samples (at_real INTEGER PRIMARY KEY, at_chain INTEGER, body TEXT);
@@ -259,14 +260,7 @@ export class Dashboard {
   /** 23L: an operator's alerts, from its signed reading, go into this site's own alert
    *  history (what /api/alerts and the readout show), named by operator, each one once. */
   takeOperatorAlerts(by: string, name: string, alerts: AlertRecord[]) {
-    const file = path.join(homeDir(), "alerts.jsonl");
-    for (const a of alerts) {
-      const fresh = this.store.run("INSERT OR IGNORE INTO operator_alerts VALUES (?, ?, ?)", by, a.at, a.key) > 0;
-      if (!fresh) continue;
-      try {
-        fs.appendFileSync(file, JSON.stringify({ at: a.at, from: String(name).slice(0, 64), key: a.key, title: a.title, priority: a.priority, message: a.message, operator: by }) + "\n");
-      } catch { /* the history is best-effort, as the daemons' own */ }
-    }
+    takeOperatorAlerts(this.store, path.join(homeDir(), "alerts.jsonl"), by, name, alerts);
   }
 
   /** The transactions that have landed from a signing key so far: counted from the chain
@@ -817,19 +811,7 @@ export class Dashboard {
   }
 
   alerts(limit = 200) {
-    const f = path.join(homeDir(), "alerts.jsonl");
-    if (!fs.existsSync(f)) return [];
-    const lines = fs.readFileSync(f, "utf8").trim().split("\n").filter(Boolean).slice(-limit);
-    return lines
-      .map((l) => {
-        try {
-          return JSON.parse(l);
-        } catch {
-          return null;
-        }
-      })
-      .filter(Boolean)
-      .reverse();
+    return readAlerts(this.store, path.join(homeDir(), "alerts.jsonl"), limit);
   }
 
   private cached: { at: number; body: string } | null = null;

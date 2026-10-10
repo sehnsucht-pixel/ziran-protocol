@@ -48,6 +48,7 @@ import {
   pdas,
 } from "./chain";
 import { Alerter } from "./alerts";
+import { LandingWatch, sendStats } from "./send";
 import { MOST, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
@@ -166,6 +167,20 @@ export class KeeperDaemon {
   private floatShortfallsSeen: number | null = null;
   private lastAlertAt = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
+  private readonly landing = new LandingWatch();
+
+  /** 27B: one alert when this operator's transactions stop landing, one when they land again. */
+  private landingAlert() {
+    const seen = this.landing.check();
+    if (seen === "lost") {
+      const detail = `${this.name}: its last ${sendStats.neverLandedInARow} transactions were sent and resent for a minute each and never landed - the node may be dropping them, or be down (${sendStats.landed} landed since it started)`;
+      this.log(`ALERT: ${detail}`);
+      void this.alerts.send("not-landing", "transactions not landing", detail, "high");
+    } else if (seen === "back") {
+      this.log("transactions are landing again");
+      void this.alerts.send("landing-again", "transactions landing again", `${this.name}: transactions are landing again`);
+    }
+  }
 
   log(msg: string) {
     const line = `${new Date().toISOString()} [${this.name}] ${msg}`;
@@ -501,6 +516,8 @@ export class KeeperDaemon {
       this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
       void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
     }
+    // 27B: transactions that stop landing (and start again) are said once each.
+    this.landingAlert();
 
     // (Heartbeats: see heartbeatLoop.)
 

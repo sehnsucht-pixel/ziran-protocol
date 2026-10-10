@@ -27,6 +27,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { Alerter } from "./alerts";
+import { LandingWatch, sendStats } from "./send";
 import { chainClock, connect, dataDir, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
 import { SignedReport, healthMessage, signAnswer, signReport, signWith } from "./reports";
@@ -79,6 +80,20 @@ export class IndexerDaemon {
   private testSeen = 0;
   private lastBalanceWarn = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
+  private readonly landing = new LandingWatch();
+
+  /** 27B: one alert when this operator's transactions stop landing, one when they land again. */
+  private landingAlert() {
+    const seen = this.landing.check();
+    if (seen === "lost") {
+      const detail = `${this.name}: its last ${sendStats.neverLandedInARow} transactions were sent and resent for a minute each and never landed - the node may be dropping them, or be down (${sendStats.landed} landed since it started)`;
+      this.log(`ALERT: ${detail}`);
+      void this.alerts.send("not-landing", "transactions not landing", detail, "high");
+    } else if (seen === "back") {
+      this.log("transactions are landing again");
+      void this.alerts.send("landing-again", "transactions landing again", `${this.name}: transactions are landing again`);
+    }
+  }
   /** Counts this indexer's lookups and transactions, for the cost figures (meter.ts). */
   private readonly meter: Meter;
   /** How often its reports were read in the current heartbeat period, and from where
@@ -304,6 +319,8 @@ export class IndexerDaemon {
             this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
             void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
           }
+          // 27B: transactions that stop landing (and start again) are said once each.
+          this.landingAlert();
           const period = periodOf(now, this.timing);
           this.readSummary(period);
           if (!heartbeatDone(op, period)) {

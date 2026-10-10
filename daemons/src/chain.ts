@@ -13,6 +13,7 @@ import {
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { FAILED_WHEN_RAN, SteadyProvider } from "./send";
 
 export const IDL_DIR = path.join(__dirname, "..", "idl");
 
@@ -105,7 +106,8 @@ export const countingFetch = (inner: typeof fetch = fetch): typeof fetch => (asy
 
 export function connect(signer: Keypair): { conn: Connection; provider: anchor.AnchorProvider; programs: Programs } {
   const conn = new Connection(rpcUrl(), { commitment: "confirmed", fetch: countingFetch() as any });
-  const provider = new anchor.AnchorProvider(conn, new anchor.Wallet(signer), {
+  // 27A: every .rpc() is sent until it lands, checked by asking the node (send.ts).
+  const provider = new SteadyProvider(conn, new anchor.Wallet(signer), {
     commitment: "confirmed",
     preflightCommitment: "confirmed",
   });
@@ -218,7 +220,7 @@ export function errorCode(e: any): string {
   if (code) return code;
   // Passed simulation, then failed when it ran: nearly always another daemon did the
   // same thing a moment earlier (a race). The fee for the failed transaction is paid.
-  if (text.includes("Unknown action")) return "lost a race on-chain (failed after passing simulation)";
+  if (text.includes("Unknown action") || text.includes(FAILED_WHEN_RAN)) return "lost a race on-chain (failed after passing simulation)";
   return (
     text.match(/(already in use|Blockhash not found|insufficient (funds|lamports)|AccountNotInitialized)/)?.[1] ??
     text.split("\n").find((l) => l.trim().length > 0)?.slice(0, 160) ??
