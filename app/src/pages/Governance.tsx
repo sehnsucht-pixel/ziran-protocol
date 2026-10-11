@@ -150,7 +150,7 @@ export default function Governance() {
     keeperRefundLamports: t?.keeperRefundLamports,
   };
   const bond = g ? Number(g.bondLamports) / 1e9 : 2;
-  const bounds: [string, string, string][] = [["Swap fee", "0.10–0.50%", "ammFeeBps"], ["Keeper stake rate", "0–0.10%", "keeperStakeRateBps"], ["Indexer stake rate", "0–0.20%", "indexerStakeRateBps"],
+  const bounds: [string, string, string][] = [["Swap fee", "0.10–0.50%", "ammFeeBps"], ["Keeper stake rate", "0–0.20%", "keeperStakeRateBps"], ["Indexer stake rate", "0–0.10%", "indexerStakeRateBps"],
     ["Keeper uptime", "85–99%", "keeperUptimeBps"], ["Indexer uptime", "90–99%", "indexerUptimeBps"], ["Keepers on duty", "3–11", "rotationSize"],
     ["Keeper fee refund", "1,000–50,000 lamports a transaction", "keeperRefundLamports"]];
   const shown = s.proposals.filter((p) => filter === "all" || (filter === "passed" ? p.status === "passed" || p.status === "executed" : p.status === filter));

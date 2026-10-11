@@ -1145,7 +1145,8 @@ async function main() {
     const liarRent = await conn.getMinimumBalanceForRentExemption((await conn.getAccountInfo(a.indexerOperator(liarKey.publicKey)))!.data.length);
     if ((await conn.getBalance(a.indexerOperator(liarKey.publicKey))) !== liarRent) failures.push("the slashed indexer's record still holds more than its own deposit");
     const ixReg: any = await p.indexer.account.indexerRegistry.fetch(a.indexerRegistry);
-    if (ixReg.activeCount !== 1 || Number(ixReg.totalStakedLamports) !== LAMPORTS_PER_SOL) failures.push(`after the slashing the indexer registry counts ${ixReg.activeCount} active with ${Number(ixReg.totalStakedLamports)} lamports staked`);
+    // (The honest indexer's stake is all that is left: 0.5 SOL since 31A.)
+    if (ixReg.activeCount !== 1 || Number(ixReg.totalStakedLamports) !== LAMPORTS_PER_SOL / 2) failures.push(`after the slashing the indexer registry counts ${ixReg.activeCount} active with ${Number(ixReg.totalStakedLamports)} lamports staked`);
     // The honest indexer: never struck, still active, reached by the keepers.
     const honestOp: any = await p.indexer.account.indexerOperator.fetch(a.indexerOperator(new PublicKey(honest)));
     if (honestOp.strikeCount !== 0 || !("active" in honestOp.status) || BigInt(honestOp.reachedBits.toString()) === BigInt(0)) failures.push(`the honest indexer stands as ${JSON.stringify({ status: Object.keys(honestOp.status)[0], strikes: honestOp.strikeCount, reached: honestOp.reachedBits.toString() })}`);

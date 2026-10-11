@@ -214,7 +214,7 @@ Keepers run the protocol:
 - At least 3 active keepers are needed: Genesis can't start, and no new window opens, with fewer. Once 3 keepers are active and an indexer answers them, the keepers start Genesis themselves
 
 **Requirements:**
-- Stake: 0.5 - 2.5 SOL (scales with protocol assets)
+- Stake: 1.0 - 5.0 SOL (scales with protocol assets). The larger of the two stakes, because keepers decide what counts
 - Uptime: 90% of the last 7 days
 - Earn: 16% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it)
 - A keeper caught vouching for the same transaction twice loses its whole stake
@@ -228,7 +228,7 @@ Indexers watch blessed wallets and report their transactions to the keepers:
 - Continuous operation (not rotated)
 
 **Requirements:**
-- Stake: 1.0 - 5.0 SOL (scales with protocol assets)
+- Stake: 0.5 - 2.5 SOL (scales with protocol assets)
 - Uptime: 95% of the last 7 days. A period counts only if the indexer sent its heartbeat **and** more than half of the keepers on duty reached it
 - Earn: 4% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible indexers)
 - Three reports that the keepers on duty find false (an invented transaction, the wrong wallet or the wrong slot) within 7 days cost the whole stake
@@ -271,7 +271,7 @@ ZIRAN uses **time-weighted governance**, not token-weighted:
 Governance can adjust certain parameters within strict bounds:
 
 - AMM swap fee (0.10% - 0.50%)
-- Keeper / indexer stake rate (0-0.10% / 0-0.20% of protocol assets; the SOL floors and caps are fixed)
+- Keeper / indexer stake rate (0-0.20% / 0-0.10% of protocol assets; the SOL floors and caps are fixed)
 - Keeper / indexer uptime requirement (85-99% / 90-99%)
 - Keeper rotation size (3-11 keepers per window)
 - Keepers' fee refund per counted transaction (1,000-50,000 lamports; 5,000 at launch)

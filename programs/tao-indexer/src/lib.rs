@@ -6,7 +6,7 @@
 //! share of the last 56 periods, 95% needed for fee eligibility) and earn fee rewards
 //! (step 4) - keepers remain the only ones who submit facts (dev, 2026-09-22).
 //!
-//! Stake (>= 1.0 SOL floor) is held in the indexer's own IndexerOperator account, owned by
+//! Stake (>= 0.5 SOL floor) is held in the indexer's own IndexerOperator account, owned by
 //! this program. Unstaking takes it off duty immediately; the stake can be withdrawn
 //! 7 days later. Genesis requires at least one Active indexer (tao-mining checks).
 
@@ -15,12 +15,14 @@ use anchor_lang::system_program;
 
 declare_id!("EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a");
 
-/// Minimum indexer stake: 1.0 SOL (ARCHITECTURE.md §1.9).
-pub const INDEXER_STAKE_FLOOR_LAMPORTS: u64 = 1_000_000_000;
+/// Minimum indexer stake: 0.5 SOL. (1.0 SOL until decision 28D/31A, dev 2026-10-11: an
+/// indexer can't forge a fact - keepers check every report against the chain - so its
+/// stake is a bond for honest reports, and the smaller of the two.)
+pub const INDEXER_STAKE_FLOOR_LAMPORTS: u64 = 500_000_000;
 
-/// Stake cap: the variable requirement never exceeds 5.0 SOL (ARCHITECTURE.md
+/// Stake cap: the variable requirement never exceeds 2.5 SOL (5.0 until 31A; ARCHITECTURE.md
 /// §1.9; the requirement itself is pushed by tao-treasury, step 4c-ii-b).
-pub const INDEXER_STAKE_CAP_LAMPORTS: u64 = 5_000_000_000;
+pub const INDEXER_STAKE_CAP_LAMPORTS: u64 = 2_500_000_000;
 
 /// Grace period for an operator whose stake falls below the requirement: 14 days,
 /// then no fee pay until topped up (never slashed - decision LLL/PPP).
@@ -188,7 +190,7 @@ pub mod tao_indexer {
         Ok(())
     }
 
-    /// Registers the signer as an indexer, staking `stake_lamports` (>= 1.0 SOL).
+    /// Registers the signer as an indexer, staking `stake_lamports` (>= 0.5 SOL).
     /// `withdraw_authority` is the operator's cold key (decision JJJJJ): only it can
     /// start an unstake, withdraw the stake, receive daily pay, or name a new cold key.
     /// It must differ from the signing key.
@@ -669,7 +671,7 @@ pub struct CheckStake<'info> {
 
 #[error_code]
 pub enum IndexerError {
-    #[msg("Stake is below the indexer floor (1.0 SOL).")]
+    #[msg("Stake is below the indexer floor (0.5 SOL).")]
     StakeBelowFloor,
     #[msg("This indexer is not active.")]
     NotActive,

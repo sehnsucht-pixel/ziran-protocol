@@ -983,7 +983,7 @@ pub mod tao_treasury {
     /// side of the protocol's LP positions - with Pyth's averaged SOL/USD price, and
     /// pushes the operator stake requirements:
     ///   required = max(floor, min(cap, assets x rate / SOL price))
-    /// (keepers 0.05%, 0.5-2.5 SOL; indexers 0.10%, 1-5 SOL).
+    /// (keepers 0.10%, 1-5 SOL; indexers 0.05%, 0.5-2.5 SOL - 31A).
     /// Only tao-governance (applying a passed proposal, step 4d-i-b): sets an operator
     /// stake rate or uptime threshold, within its bounds (`stake::governed_bounds`).
     /// Takes effect at the next stake refresh / roll call.

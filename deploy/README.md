@@ -133,7 +133,7 @@ simulation runs), or empty for production timing. After changing it, run `update
 and then `setup-chain.sh` (a new speed needs a fresh practice chain).
 
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
-old ones — start a fresh chain with `setup-chain.sh`. The operators installed on this
+old ones — start a fresh chain with `setup-chain.sh`. **A fresh chain stops the simulated users and does not start them again:** if a simulation was running, use `sim-start.sh <scenario>` instead, which does all of it (update, fresh chain, users). The operators installed on this
 machine from the download are brought up to the new download by `update.sh` and
 `setup-chain.sh` themselves (23K); on any other machine, run `sudo tao-operator update`
 there.

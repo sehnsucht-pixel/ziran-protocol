@@ -235,7 +235,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     await expectAnchorError(() => propose(proposerA, 1, PARAM.ammFee, 60), "ValueOutOfBounds");
     await expectAnchorError(() => propose(proposerA, 1, PARAM.ammFee, 9), "ValueOutOfBounds");
     await expectAnchorError(() => propose(proposerA, 1, PARAM.rotationSize, 12), "ValueOutOfBounds");
-    await expectAnchorError(() => propose(proposerA, 1, PARAM.keeperStakeRate, 11), "ValueOutOfBounds");
+    await expectAnchorError(() => propose(proposerA, 1, PARAM.keeperStakeRate, 21), "ValueOutOfBounds");
     await expectAnchorError(() => propose(proposerA, 2, PARAM.ammFee, 25), "ProposalIdMismatch");
 
     // #1: lower the swap fee to 0.25%. The 2 SOL bond moves into the proposal.
@@ -468,7 +468,7 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(t.keeperUptimeBps, 9200);
     assert.equal(t.indexerUptimeBps, 9100);
     assert.equal(t.keeperStakeRateBps, 8);
-    assert.equal(t.indexerStakeRateBps, 10, "untouched");
+    assert.equal(t.indexerStakeRateBps, 5, "untouched");
     assert.equal(t.keeperRefundLamports.toString(), "8000", "the keepers' fee refund, for payout days opened from now on");
     assert.equal((await fetchConfig()).rotationSize, 5);
     const g = await gov.account.governanceConfig.fetch(govConfig);

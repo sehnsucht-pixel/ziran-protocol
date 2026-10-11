@@ -103,11 +103,11 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
   };
 
   const registerKeeper = (kp: Keypair) =>
-    keeperProg.methods.register(new BN(0.5 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
+    keeperProg.methods.register(new BN(1 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
       authority: kp.publicKey, registry: registryOf(keeperProg), keeperList, operator: opPda(keeperProg, kp), systemProgram: SystemProgram.programId,
     }).signers([kp]).rpc();
   const registerIndexer = (kp: Keypair) =>
-    indexerProg.methods.register(new BN(1 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
+    indexerProg.methods.register(new BN(0.5 * LAMPORTS_PER_SOL), coldOf(kp).publicKey).accounts({
       authority: kp.publicKey, registry: registryOf(indexerProg), operator: opPda(indexerProg, kp), systemProgram: SystemProgram.programId,
     }).signers([kp]).rpc();
   const heartbeat = (prog: any, kp: Keypair) =>
@@ -157,7 +157,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     usdcMint = (await treasury.account.treasury.fetch(treasuryState, "processed")).usdcMint;
     const t0 = await treasury.account.treasury.fetch(treasuryState, "processed");
     assert.deepEqual(t0.keeperCommitted.map(String), ["0", "0", "0"]);
-    await fund([A, B, C, D, E, I, J], 3);
+    await fund([A, B, C, D, E, I, J], 7);
 
     // Start in the last period of a day, so the next day is observed whole.
     let now = await chainTime();
@@ -325,7 +325,8 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
         return l < floor ? floor : l;
       };
       const SOL = BigInt(LAMPORTS_PER_SOL);
-      return { assets, keeper: req(BigInt(5), SOL / BigInt(2), (SOL * BigInt(5)) / BigInt(2)), indexer: req(BigInt(10), SOL, SOL * BigInt(5)) };
+      // 31A: keepers 0.10% within 1-5 SOL, indexers 0.05% within 0.5-2.5 SOL.
+      return { assets, keeper: req(BigInt(10), SOL, SOL * BigInt(5)), indexer: req(BigInt(5), SOL / BigInt(2), (SOL * BigInt(5)) / BigInt(2)) };
     };
 
     // Today: the protocol is small, so both requirements sit at their floors.
@@ -334,7 +335,8 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     let t = await treasury.account.treasury.fetch(treasuryState, "processed");
     assert.equal(big(t.protocolAssetsMicroUsdc), want.assets);
     assert.equal(big(t.keeperRequiredStake), want.keeper);
-    assert.equal(big(t.keeperRequiredStake), BigInt(LAMPORTS_PER_SOL / 2), "keeper floor");
+    assert.equal(big(t.keeperRequiredStake), BigInt(LAMPORTS_PER_SOL), "keeper floor: 1 SOL");
+    assert.equal(big(t.indexerRequiredStake), BigInt(LAMPORTS_PER_SOL / 2), "indexer floor: 0.5 SOL");
     assert.equal(big((await keeperProg.account.keeperRegistry.fetch(registryOf(keeperProg), "processed")).requiredStakeLamports), want.keeper);
     assert.equal(big((await indexerProg.account.indexerRegistry.fetch(registryOf(indexerProg), "processed")).requiredStakeLamports), want.indexer);
     await expectAnchorError(() => refresh(), "AlreadyRefreshed");
@@ -359,15 +361,15 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     want = await expected();
     await refresh();
     t = await treasury.account.treasury.fetch(treasuryState, "processed");
-    assert.equal(big(t.keeperRequiredStake), BigInt(2.5 * LAMPORTS_PER_SOL), "keeper cap: 2.5 SOL");
-    assert.equal(big(t.indexerRequiredStake), BigInt(5 * LAMPORTS_PER_SOL), "indexer cap: 5 SOL");
+    assert.equal(big(t.keeperRequiredStake), BigInt(5 * LAMPORTS_PER_SOL), "keeper cap: 5 SOL");
+    assert.equal(big(t.indexerRequiredStake), BigInt(2.5 * LAMPORTS_PER_SOL), "indexer cap: 2.5 SOL");
     assert.equal(big(t.keeperRequiredStake), want.keeper);
 
     // New keepers must meet it.
     const E = Keypair.generate();
     await fund([E], 3);
     await expectAnchorError(() => registerKeeper(E), "StakeBelowRequirement");
-    // A (0.5 SOL) is now short: the crank starts its 14-day grace (10 s in test builds).
+    // A (1 SOL) is now short: the crank starts its 14-day grace (10 s in test builds).
     const checkStake = (kp: Keypair) => keeperProg.methods.checkStake().accounts({ registry: registryOf(keeperProg), operator: opPda(keeperProg, kp) }).rpc();
     await checkStake(A);
     const marked = big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince);
@@ -375,7 +377,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await checkStake(A);
     assert.equal(big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince), marked, "the grace doesn't restart");
     // Topping up clears it.
-    await keeperProg.methods.addStake(new BN(2 * LAMPORTS_PER_SOL)).accounts({
+    await keeperProg.methods.addStake(new BN(4 * LAMPORTS_PER_SOL)).accounts({
       funder: A.publicKey, registry: registryOf(keeperProg), operator: opPda(keeperProg, A), systemProgram: SystemProgram.programId,
     }).signers([A]).rpc();
     assert.equal(big((await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed")).underfundedSince), BigInt(0));

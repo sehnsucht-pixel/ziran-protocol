@@ -24,7 +24,7 @@ The protocol already watches its own books, pauses on a 2/3 keeper vote, slashes
 | --- | --- | --- |
 | Watcher (every keeper) | Checks 7 accounting rules: supply never above minted minus burned; minted never above 100M; only tao-mining can mint; each window minted exactly its reward; pool vaults hold at least their books; pending SOL above its rent floor; burns never below the 10M floor. A rule broken on two checks in a row makes that keeper signal a pause. | Runs inside the keepers, so a keeper majority an attacker controls can stay silent. |
 | Emergency pause | 2/3 of the seasoned keepers stop mining, blessing, swaps and protocol deposits. LP withdrawals never stop. Never resumes on its own; an expired pause (14 days) lets anyone start the emergency wind-down. | Same 2/3 of keepers. |
-| Slashing | A keeper's stake is slashed for signing conflicting reports; an indexer's after 3 false reports (strikes). | Only as strong as the stake: 0.5 SOL a keeper on the practice chain. |
+| Slashing | A keeper's stake is slashed for signing conflicting reports; an indexer's after 3 false reports (strikes). | Only as strong as the stake: 1 SOL a keeper at launch (5 at most). |
 | No admin keys; locked genesis record | Economic constants can't be changed by any key; code changes go through a public patch, a governance vote and a timelock. | The upgrade vote is itself the lever (see Attack surfaces). |
 | Pairing guard | Pairing is refused while a pool's price is more than 5% off its ~30-minute average. | Covers the protocol's own deposits only. |
 | Liveness | Permissionless chores, keeper rotation, absent keepers stood down after a day (30B), stall alarm, re-sending transactions until they land (27A), the not-landing watchdog (27B). | Keeps the protocol running; does not stop theft. |
@@ -37,9 +37,9 @@ Seven ways in, most dangerous first. Each names what an attacker gains, what def
 ### 1. Keeper takeover
 
 - **The attack:** register enough keepers to hold 2/3 of those on duty, then confirm fake facts (minting rewards to the attacker's wallets) while the same majority stays silent instead of pausing.
-- **Today:** keepers stake 0.5 SOL each on the practice chain; rotation picks who is on duty; conflicting reports are slashed.
+- **Today:** keepers stake 1 SOL each at launch (0.5 before 31A); rotation picks who is on duty; conflicting reports are slashed.
 - **The gap:** the cost of a majority is a few SOL, far below what a majority could take. The watcher shares the attacker's majority.
-- **Fix (revised the same day, decisions 28A-28E):** not a bigger stake - a seat stays cheap (0.5-2.5 SOL) so anyone can operate. A takeover is made slow, visible and punishable instead: **seasoning** (a new keeper works 14 days before it can be drawn or count toward a pause; built, 29A-29C, 29E), the **pause counted over seasoned keepers** (built, 28E), **false facts challenged and punished** (28C, to build), and independent sentinels outside the keepers (see Monitor). *An earlier line here proposed stake that scales with the value guarded and called it 13H; 13H is the pay split, and the dev decided against pay-to-play.*
+- **Fix (revised the same day, decisions 28A-28E):** not a bigger stake - a seat stays cheap (1-5 SOL for a keeper since 31A, 0.5-2.5 for an indexer) so anyone can operate. A takeover is made slow, visible and punishable instead: **seasoning** (a new keeper works 14 days before it can be drawn or count toward a pause; built, 29A-29C, 29E), the **pause counted over seasoned keepers** (built, 28E), **false facts challenged and punished** (28C, to build), and independent sentinels outside the keepers (see Monitor). *An earlier line here proposed stake that scales with the value guarded and called it 13H; 13H is the pay split, and the dev decided against pay-to-play.*
 
 ### 2. Upgrade capture
 
@@ -131,7 +131,7 @@ The protocol can heal its own running, but not its own integrity: liveness recov
 Keeper stake, the upgrade lane and the program review come first, because each guards against losing everything at once.
 
 1. **Before devnet**
-   - Seasoning and the pause counted over seasoned keepers (built 2026-10-10); false facts challenged and punished (28C); stake following responsibility (28D); what happens when too few seasoned keepers are present (29D).
+   - Seasoning and the pause counted over seasoned keepers (built 2026-10-10); absent keepers stood down (30B) and stake following responsibility (28D, 31A, 31B), built 2026-10-11; false facts challenged and punished (28C), to build.
    - The stricter upgrade lane and verifiable builds.
    - Program review of all 7 programs against the Solana attack list, including the price-feed checks.
    - The tower's firewall (19G); development tokens revoked; GitHub two-factor and branch protection.

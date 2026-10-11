@@ -201,9 +201,9 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 
 | | Keeper | Indexer |
 |---|---|---|
-| Stake floor | 0.5 SOL | 1.0 SOL |
-| Stake variable rate | 0.05% of protocol assets | 0.10% of protocol assets |
-| Stake cap | 2.5 SOL | 5.0 SOL |
+| Stake floor | 1.0 SOL (0.5 before 31A, 2026-10-11) | 0.5 SOL (1.0 before 31A) |
+| Stake variable rate | 0.10% of protocol assets (0.05% before 31A) | 0.05% of protocol assets (0.10% before 31A) |
+| Stake cap | 5.0 SOL (2.5 before 31A) | 2.5 SOL (5.0 before 31A) |
 | Uptime threshold | 90% (governable 85–99%; stored on `tao-treasury` since 4d-i-b) | 95% (governable 90–99%) |
 | Role | Rotates, 7 per window (governable 3–11, stored in `tao-mining`'s config since 4d-i-b); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
 | Fee share | 16% of the fees earned by protocol-owned liquidity (4% before 16A, 2026-10-07) | 4% of the fees earned by protocol-owned liquidity (16% before 16A) |
@@ -2470,6 +2470,35 @@ What the review of the code found:
   - **Reading every keeper once a period costs each keeper's node one larger lookup per 3 hours.** Not measured against a node provider's limits.
   - **Not rerun for this piece:** the watcher, Eternal Journey, stress and stall checks.
 
+**Stake follows responsibility (2026-10-11; dev: "all recommended").** 28D, as built:
+
+- **31A. The whole formula is turned around, not only the range:** keepers 1-5 SOL at 0.10% of protocol assets, indexers 0.5-2.5 SOL at 0.05%; governance's limits on the two rates swap with them (keepers 0-0.20%, indexers 0-0.10%: still zero to double the launch rate, decision VVV).
+- **31B. A keeper's floor is 1 SOL from launch** (about $200 at SOL $200): still a stake and not a barrier, and the amount 28C will put at risk for a false fact.
+
+**Implemented (28D, 31A, 31B; 2026-10-11).**
+
+- **Constants only; no instruction or record changed.** `tao-keeper` (floor, cap), `tao-indexer` (floor, cap), `tao-treasury` `stake.rs` (launch rates and the governed limits), `tao-governance` `rules.rs` (the same limits, checked there too).
+- With SOL at $200, a keeper's requirement now leaves its floor at $200,000 of protocol assets and reaches its cap at $1,000,000 - the same asset levels as before, twice the SOL. An indexer's: the same levels, half the SOL it was.
+- **The site** reads the requirement from the chain; its two fixed ranges and the governance page's limits are changed. `tao-operator` and the site's quote for joining read the requirement from the chain and needed nothing.
+- **Docs:** User Guide, Tokenomics (table, examples, constants), Technical Architecture, Whitepaper, threat model, READMEs, and §1.9's table above (with the old values kept beside the new).
+- **Tests:** the Rust unit tests state the new floors, caps, rates and limits and that each of a keeper's is twice an indexer's; on a local chain every keeper registers with 1 SOL and every indexer with 0.5, a registration one hundredth of a SOL short of either floor is refused, the daily refresh puts both at their floors on a small protocol and at 5 and 2.5 SOL after $10M lands in the reserve, a keeper at 1 SOL is then marked short and cleared by adding 4, a slashed keeper's whole 1 SOL goes to the protocol's liquidity, and a proposal for a keeper rate of 0.21% is refused where 0.08% passes.
+- **Results in the sandbox:** anchor suite **197 passing**, twice. Rust unit tests: `tao-treasury` 36 (one new: each of a keeper's floor, cap and rate is twice an indexer's, and each rate is governable from zero to double), `tao-keeper` 11, `tao-indexer` 6, `tao-governance` 16. Operator, Genesis and simulator end-to-end checks PASS once each; the main check PASS once on the final code. The daemons and the app type-check.
+- **Fixed before delivery:** the main check's first run failed on a number of its own - after the lying indexer is slashed it expected 1 SOL left staked in the indexer registry, the honest indexer's old floor; it is 0.5 now.
+- **Not broken on purpose this time:** the change is numbers only, and the tests state each number outright (a floor of 1 SOL where the code says 0.5 fails the registration, refresh and slashing checks by itself).
+- **Honest limits:**
+  - **Nothing here makes a keeper's stake matter more than before.** Until 28C is built a false fact still costs a keeper nothing; 28D only sets the amount that will be at risk.
+  - **A keeper now puts up twice the SOL to join** (1 SOL plus about 1.05 SOL of working and running money on the practice chain, as the site quotes).
+  - **Not rerun for this piece:** the watcher, Eternal Journey, stress and stall checks.
+- **The tower:** a change of programs needs a fresh chain, and `setup-chain.sh` stops the simulated users without starting them again - which is why the two patches before this one left the simulation with no users (Claude gave `update.sh` and `setup-chain.sh` as the tower step). The step for a run with users is `sim-start.sh <scenario>`, which updates, starts the fresh chain and then starts the users.
+
+**Why a keeper's signing key runs down (2026-10-11; found reading the pay code after the dev saw it on the tower).** Nothing is miscalculated; three things in the design add up to it:
+
+- **Pay never returns to the signing key.** Fees leave the signing key; the daily pay, fee refund included, goes to the owner's wallet as wrapped SOL and USDC (decision JJJJJ). The signing key's balance can only fall.
+- **Income and cost follow different things.** Keepers earn 16% of the fees on protocol-owned liquidity - swap volume. Their cost follows the number of mining transactions: about 2 keeper transactions (0.00001 SOL) per confirmed fact, which about 0.02 SOL of swaps through the protocol's liquidity pays for. Simulated users make many mining attempts for each swap.
+- **The refund has two holes.** It is capped at half of the day's keeper SOL (17D), so a thin day refunds a fraction. And only `tao-mining`'s work is counted (17A) plus heartbeats: the treasury, pool and governance chores - the price log (576 transactions a day in production), fee collection, pairing, the USDC conversion, the roll call and pay runs, proposals - are paid for by whichever keeper's turn it is and never refunded. Seasoning and standing-down chores (this week's) are uncounted too.
+- Record deposits are not part of it: they return to the key that paid them.
+- **Open, for the dev (32A-32D):** see the next piece.
+
 **Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **28A**. 5f-iii (the simulation panel) is still owed.
 
 ---
@@ -2615,7 +2644,8 @@ Three-tier ladder:
 - [x] **Are burns large enough?** (23A) - answered 2026-10-09: the dev's intent is built (25A-26D): in the Eternal Journey 40% of the ZIRAN fees on protocol-owned liquidity burns.
 - [x] **Operator security, first piece (2026-10-10):** seasoning and the pause counted over seasoned keepers (28B, 28E, 29A-29C, 29E).
 - [x] **Absent keepers (2026-10-10):** stood down after 8 missed periods, back with the next heartbeat, never below 3 on the duty list (30B); nothing fills in for missing seasoned keepers (30A; 29D withdrawn).
-- [ ] **Operator security, still to build:** false facts challenged and punished (28C), and with it whether anyone may fill in for missing seasoned keepers (30A); stake following responsibility - keepers 1-5 SOL, indexers 0.5-2.5 (28D); the site and the Tokenomics doc still to say that a founding keeper serves from day one.
+- [x] **Stake follows responsibility (2026-10-11):** keepers 1-5 SOL at 0.10%, indexers 0.5-2.5 SOL at 0.05% (28D, 31A, 31B).
+- [ ] **Operator security, still to build:** false facts challenged and punished (28C), and with it whether anyone may fill in for missing seasoned keepers (30A); the site and the Tokenomics doc still to say that a founding keeper serves from day one.
 - [ ] **Security (TODO, the dev, 2026-10-09; threat model in `docs/THREAT-MODEL.md`, 2026-10-10):** a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.

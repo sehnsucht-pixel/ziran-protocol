@@ -2,7 +2,7 @@
 //!
 //! Keepers are the consensus layer: they open/close mining windows, vote on mining
 //! facts, finalize windows and crank payouts in tao-mining. To do any of that, a
-//! keeper must be registered here with at least the stake floor (0.5 SOL) and be
+//! keeper must be registered here with at least the stake floor (1.0 SOL) and be
 //! Active. tao-mining reads these accounts directly to check.
 //!
 //! Stake is held in the keeper's own KeeperOperator account, which this program owns,
@@ -28,12 +28,13 @@ use anchor_lang::system_program;
 
 declare_id!("GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk");
 
-/// Minimum keeper stake: 0.5 SOL (ARCHITECTURE.md §1.9).
-pub const KEEPER_STAKE_FLOOR_LAMPORTS: u64 = 500_000_000;
+/// Minimum keeper stake: 1.0 SOL. (0.5 SOL until decision 28D/31A, dev 2026-10-11: stake
+/// follows responsibility - keepers confirm every fact, so theirs is the larger stake.)
+pub const KEEPER_STAKE_FLOOR_LAMPORTS: u64 = 1_000_000_000;
 
-/// Stake cap: the variable requirement never exceeds 2.5 SOL (ARCHITECTURE.md
+/// Stake cap: the variable requirement never exceeds 5.0 SOL (2.5 until 31A; ARCHITECTURE.md
 /// §1.9; the requirement itself is pushed by tao-treasury, step 4c-ii-b).
-pub const KEEPER_STAKE_CAP_LAMPORTS: u64 = 2_500_000_000;
+pub const KEEPER_STAKE_CAP_LAMPORTS: u64 = 5_000_000_000;
 
 /// Grace period for an operator whose stake falls below the requirement: 14 days,
 /// then no fee pay until topped up (never slashed - decision LLL/PPP).
@@ -267,7 +268,7 @@ pub mod tao_keeper {
         Ok(())
     }
 
-    /// Registers the signer as a keeper, staking `stake_lamports` (>= 0.5 SOL), and
+    /// Registers the signer as a keeper, staking `stake_lamports` (>= 1.0 SOL), and
     /// adds it to the keeper list (the signer pays the list's extra 32 bytes of rent).
     /// `withdraw_authority` is the operator's cold key (decision JJJJJ): only it can
     /// start an unstake, withdraw the stake, receive daily pay, or name a new cold key.
@@ -880,7 +881,7 @@ pub struct CheckStake<'info> {
 
 #[error_code]
 pub enum KeeperError {
-    #[msg("Stake is below the keeper floor (0.5 SOL).")]
+    #[msg("Stake is below the keeper floor (1.0 SOL).")]
     StakeBelowFloor,
     #[msg("This keeper is not active.")]
     NotActive,
@@ -945,7 +946,7 @@ mod tests {
         assert_eq!(STAKE_GRACE_SECS, 14 * 24 * 60 * 60);
         assert!(!op.grace_expired(1_000_000 + STAKE_GRACE_SECS - 1));
         assert!(op.grace_expired(1_000_000 + STAKE_GRACE_SECS));
-        assert!(KEEPER_STAKE_CAP_LAMPORTS == 2_500_000_000 && KEEPER_STAKE_FLOOR_LAMPORTS == 500_000_000);
+        assert!(KEEPER_STAKE_CAP_LAMPORTS == 5_000_000_000 && KEEPER_STAKE_FLOOR_LAMPORTS == 1_000_000_000);
     }
 
     #[test]

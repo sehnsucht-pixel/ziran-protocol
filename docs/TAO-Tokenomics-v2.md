@@ -541,6 +541,8 @@ No admin key exists. No instruction pays out the reserves for marketing, grants,
 
 ### Stake
 
+Stake follows responsibility. Keepers decide which transactions count, so theirs is the larger stake. An indexer cannot forge anything (keepers check every report against the chain), so its stake is a bond for honest reports and half the size.
+
 ```
 Required stake = max(floor, min(cap, protocol assets × rate ÷ SOL price))
 
@@ -550,16 +552,16 @@ Protocol assets = SOL/USDC reserves + SOL/USDC side of the protocol's LP,
 
 | | Keeper | Indexer |
 |---|---|---|
-| Floor (fixed) | 0.5 SOL | 1.0 SOL |
-| Rate (launch; governable) | 0.05% (0–0.10%) | 0.10% (0–0.20%) |
-| Cap (fixed) | 2.5 SOL | 5.0 SOL |
+| Floor (fixed) | 1.0 SOL | 0.5 SOL |
+| Rate (launch; governable) | 0.10% (0–0.20%) | 0.05% (0–0.10%) |
+| Cap (fixed) | 5.0 SOL | 2.5 SOL |
 | Uptime threshold for pay (governable) | 90% (85–99%) | 95% (90–99%) |
 | Unstake cooldown | 7 days | 7 days |
 | Grace when the requirement rises above the stake | 14 days, then no pay until topped up | same |
 
 Examples, with SOL at $200:
-- At $100,000 of protocol assets, the keeper requirement is 0.25 SOL, so the floor applies: 0.5 SOL (about $100). The indexer requirement is 0.5 SOL, so its floor applies: 1.0 SOL (about $200).
-- At $10,000,000 of assets, the requirements are 25 SOL and 50 SOL, so the caps apply: 2.5 SOL and 5.0 SOL.
+- At $100,000 of protocol assets, the keeper requirement is 0.5 SOL, so the floor applies: 1.0 SOL (about $200). The indexer requirement is 0.25 SOL, so its floor applies: 0.5 SOL (about $100).
+- At $10,000,000 of assets, the requirements are 50 SOL and 25 SOL, so the caps apply: 5.0 SOL and 2.5 SOL.
 
 Stake is never slashed for downtime; low uptime only costs pay. Each operator has a separate withdrawal (cold) key: only it can unstake and withdraw, and pay goes to it.
 
@@ -801,8 +803,8 @@ FLOAT_TARGET             = 3 × busiest window's record rent, at least 1 SOL
 FLOAT_TOP_UP_LIMIT       = half of the SOL being paired
 
 # Operators
-KEEPER_STAKE             = 0.5 – 2.5 SOL, rate 0.05% (governable 0 – 0.10%)
-INDEXER_STAKE            = 1.0 – 5.0 SOL, rate 0.10% (governable 0 – 0.20%)
+KEEPER_STAKE             = 1.0 – 5.0 SOL, rate 0.10% (governable 0 – 0.20%)
+INDEXER_STAKE            = 0.5 – 2.5 SOL, rate 0.05% (governable 0 – 0.10%)
 KEEPER_UPTIME            = 90% (governable 85 – 99%), over 56 three-hour periods
 INDEXER_UPTIME           = 95% (governable 90 – 99%), over 56 three-hour periods
 KEEPERS_ON_DUTY          = 7 (governable 3 – 11)

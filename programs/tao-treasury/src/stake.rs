@@ -1,15 +1,17 @@
 //! Variable operator stake (step 4c-ii-b, decisions LL, KKK, OOO; ARCHITECTURE.md §1.9):
 //!   required = max(floor, min(cap, protocol assets x rate / SOL price))
 
-/// Keepers: 0.05% of protocol assets; indexers: 0.10% (in basis points) - the launch
+/// Keepers: 0.10% of protocol assets; indexers: 0.05% (in basis points; turned around
+/// by decision 31A, dev 2026-10-11: stake follows responsibility) - the launch
 /// values. The live, governed rates are on the `Treasury` account (step 4d-i-b).
-pub const KEEPER_RATE_BPS: u128 = 5;
-pub const INDEXER_RATE_BPS: u128 = 10;
+pub const KEEPER_RATE_BPS: u128 = 10;
+pub const INDEXER_RATE_BPS: u128 = 5;
 
 /// Settings tao-governance can change here (step 4d-i-b), with the same codes and
 /// bounds as tao-governance's rules.rs (checked again here, so no caller can set a
 /// value outside them):
-/// - stake variable rate: keepers 0-0.10%, indexers 0-0.20% (decision VVV);
+/// - stake variable rate: keepers 0-0.20%, indexers 0-0.10% (decision VVV: up to
+///   double the launch rate; turned around with the rates, 31A);
 /// - uptime threshold: keepers 85-99%, indexers 90-99% (§1.9).
 pub const PARAM_KEEPER_STAKE_RATE_BPS: u8 = 1;
 pub const PARAM_INDEXER_STAKE_RATE_BPS: u8 = 2;
@@ -21,8 +23,8 @@ pub const PARAM_KEEPER_REFUND_LAMPORTS: u8 = 10;
 
 pub fn governed_bounds(param: u8) -> Option<(u64, u64)> {
     match param {
-        PARAM_KEEPER_STAKE_RATE_BPS => Some((0, 10)),
-        PARAM_INDEXER_STAKE_RATE_BPS => Some((0, 20)),
+        PARAM_KEEPER_STAKE_RATE_BPS => Some((0, 20)),
+        PARAM_INDEXER_STAKE_RATE_BPS => Some((0, 10)),
         PARAM_KEEPER_UPTIME_BPS => Some((8_500, 9_900)),
         PARAM_INDEXER_UPTIME_BPS => Some((9_000, 9_900)),
         PARAM_KEEPER_REFUND_LAMPORTS => Some((1_000, 50_000)),
@@ -51,12 +53,25 @@ mod tests {
 
     #[test]
     fn tokenomics_examples() {
-        // $100,000 of assets: keeper 0.25 SOL -> floor 0.5; indexer 0.5 SOL -> floor 1.0.
-        assert_eq!(required_lamports(100_000 * USD, KEEPER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(SOL / 2));
-        assert_eq!(required_lamports(100_000 * USD, INDEXER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(SOL));
-        // $10,000,000: keeper 25 SOL -> cap 2.5; indexer 50 SOL -> cap 5.0.
-        assert_eq!(required_lamports(10_000_000 * USD, KEEPER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(5 * SOL / 2));
-        assert_eq!(required_lamports(10_000_000 * USD, INDEXER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(5 * SOL));
+        // $100,000 of assets: keeper 0.5 SOL -> floor 1.0; indexer 0.25 SOL -> floor 0.5.
+        assert_eq!(required_lamports(100_000 * USD, KEEPER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(SOL));
+        assert_eq!(required_lamports(100_000 * USD, INDEXER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(SOL / 2));
+        // $10,000,000: keeper 50 SOL -> cap 5.0; indexer 25 SOL -> cap 2.5.
+        assert_eq!(required_lamports(10_000_000 * USD, KEEPER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(5 * SOL));
+        assert_eq!(required_lamports(10_000_000 * USD, INDEXER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(5 * SOL / 2));
+    }
+
+    #[test]
+    fn stake_follows_responsibility() {
+        // 31A: the keeper's floor, cap and rate are each twice the indexer's.
+        assert_eq!(tao_keeper::KEEPER_STAKE_FLOOR_LAMPORTS, SOL);
+        assert_eq!(tao_keeper::KEEPER_STAKE_CAP_LAMPORTS, 5 * SOL);
+        assert_eq!(tao_indexer::INDEXER_STAKE_FLOOR_LAMPORTS, SOL / 2);
+        assert_eq!(tao_indexer::INDEXER_STAKE_CAP_LAMPORTS, 5 * SOL / 2);
+        assert_eq!((KEEPER_RATE_BPS, INDEXER_RATE_BPS), (10, 5));
+        // Governance may move each rate from 0 to double its launch value.
+        assert_eq!(governed_bounds(PARAM_KEEPER_STAKE_RATE_BPS), Some((0, 2 * KEEPER_RATE_BPS as u64)));
+        assert_eq!(governed_bounds(PARAM_INDEXER_STAKE_RATE_BPS), Some((0, 2 * INDEXER_RATE_BPS as u64)));
     }
 
     #[test]
@@ -71,14 +86,14 @@ mod tests {
             assert!((lo..=hi).contains(&v), "param {p}");
         }
         // A rate of 0 means the floor always applies.
-        assert_eq!(required_lamports(10_000_000 * USD, 0, PRICE, SOL / 2, 5 * SOL / 2), Some(SOL / 2));
+        assert_eq!(required_lamports(10_000_000 * USD, 0, PRICE, SOL, 5 * SOL), Some(SOL));
     }
 
     #[test]
     fn in_between_it_scales_with_assets() {
-        // $600,000 at $200: keeper 0.05% = $300 = 1.5 SOL; indexer 0.10% = 3 SOL.
-        assert_eq!(required_lamports(600_000 * USD, KEEPER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(3 * SOL / 2));
-        assert_eq!(required_lamports(600_000 * USD, INDEXER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(3 * SOL));
+        // $600,000 at $200: keeper 0.10% = $600 = 3 SOL; indexer 0.05% = 1.5 SOL.
+        assert_eq!(required_lamports(600_000 * USD, KEEPER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(3 * SOL));
+        assert_eq!(required_lamports(600_000 * USD, INDEXER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(3 * SOL / 2));
         assert_eq!(required_lamports(1, KEEPER_RATE_BPS, 0, 1, 2), None);
     }
 }

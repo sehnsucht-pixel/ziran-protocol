@@ -331,8 +331,8 @@ Governance can change bounded settings, start a wind-down, and approve public co
 | Parameter | Default | Floor | Cap | Unit |
 |-----------|---------|-------|-----|------|
 | AMM Swap Fee | 0.30% | 0.10% | 0.50% | % |
-| Keeper Stake Rate | 0.05% | 0% | 0.10% | % of protocol assets |
-| Indexer Stake Rate | 0.10% | 0% | 0.20% | % of protocol assets |
+| Keeper Stake Rate | 0.10% | 0% | 0.20% | % of protocol assets |
+| Indexer Stake Rate | 0.05% | 0% | 0.10% | % of protocol assets |
 | Keeper Uptime | 90% | 85% | 99% | % |
 | Indexer Uptime | 95% | 90% | 99% | % |
 | Rotation Size | 7 | 3 | 11 | keepers/window |
@@ -468,7 +468,7 @@ Pay goes out daily, with no claiming. Each day pays 80% of each pool; 20% rolls 
 Keepers run the protocol. They open and close windows, check every reported transaction against the chain themselves, vote on it, settle windows and pay rewards, and run the treasury, pool and governance chores. Keepers report facts; the program, not the keepers, computes every outcome.
 
 **Requirements:**
-- Stake: Hybrid model (0.5 SOL floor, 0.05% variable, 2.5 SOL cap)
+- Stake: Hybrid model (1.0 SOL floor, 0.10% variable, 5.0 SOL cap)
 - Uptime: 90% minimum
 - Hardware and node costs: to be measured on devnet
 
@@ -486,7 +486,7 @@ Keepers run the protocol. They open and close windows, check every reported tran
 Indexers watch blessed wallets' transactions and report candidate attempts to keepers. Each indexer records its web address on the chain and signs every report it serves. Keepers trust none of it without checking the chain.
 
 **Requirements:**
-- Stake: Hybrid model (1.0 SOL floor, 0.10% variable, 5.0 SOL cap)
+- Stake: Hybrid model (0.5 SOL floor, 0.05% variable, 2.5 SOL cap)
 - Uptime: 95% minimum (stricter than keepers); a period counts only if the indexer sent its heartbeat and more than half of the keepers on duty reached it
 - Hardware and node costs: to be measured on devnet (an indexer's reading grows with the number of blessed wallets)
 

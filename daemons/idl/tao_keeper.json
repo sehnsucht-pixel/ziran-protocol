@@ -505,7 +505,7 @@
     {
       "name": "register",
       "docs": [
-        "Registers the signer as a keeper, staking `stake_lamports` (>= 0.5 SOL), and",
+        "Registers the signer as a keeper, staking `stake_lamports` (>= 1.0 SOL), and",
         "adds it to the keeper list (the signer pays the list's extra 32 bytes of rent).",
         "`withdraw_authority` is the operator's cold key (decision JJJJJ): only it can",
         "start an unstake, withdraw the stake, receive daily pay, or name a new cold key.",
@@ -1424,7 +1424,7 @@
     {
       "code": 6000,
       "name": "StakeBelowFloor",
-      "msg": "Stake is below the keeper floor (0.5 SOL)."
+      "msg": "Stake is below the keeper floor (1.0 SOL)."
     },
     {
       "code": 6001,

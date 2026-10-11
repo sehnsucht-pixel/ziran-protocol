@@ -139,7 +139,7 @@ export function governanceRules(windowSecs: number, testTiming: boolean) {
     bondLamports: "2000000000", quorumBps: 500, bondRefundMinForBps: 2500, windDownBps: 6000,
     votingSecs: short ? 40 : (7 * DAY) / pace, timelockSecs: short ? 10 : (2 * DAY) / pace,
     yearSecs: year, activitySecs: (30 * DAY) / pace,
-    bounds: { ammFeeBps: [10, 50], keeperStakeRateBps: [0, 10], indexerStakeRateBps: [0, 20], keeperUptimeBps: [8500, 9900], indexerUptimeBps: [9000, 9900], rotationSize: [3, 11], keeperRefundLamports: [1000, 50000] },
+    bounds: { ammFeeBps: [10, 50], keeperStakeRateBps: [0, 20], indexerStakeRateBps: [0, 10], keeperUptimeBps: [8500, 9900], indexerUptimeBps: [9000, 9900], rotationSize: [3, 11], keeperRefundLamports: [1000, 50000] },
   };
 }
 

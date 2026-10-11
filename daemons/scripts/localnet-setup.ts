@@ -129,14 +129,14 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   // (No stand-in USDC is handed to the keepers any more - 20E: a keeper converts the
   // treasury's SOL through the practice exchange, mid-transaction, and holds none.)
   for (let i = 0; i < KEEPERS; i++) {
-    log(`register ${names[i]} (0.5 SOL stake)`);
-    await p.keeper.methods.register(new anchor.BN(0.5 * LAMPORTS_PER_SOL), cold[i].publicKey).accounts({
+    log(`register ${names[i]} (1 SOL stake)`);
+    await p.keeper.methods.register(new anchor.BN(LAMPORTS_PER_SOL), cold[i].publicKey).accounts({
       authority: hot[i].publicKey, registry: a.keeperRegistry, keeperList: a.keeperList,
       operator: a.keeperOperator(hot[i].publicKey), systemProgram: SystemProgram.programId,
     }).signers([hot[i]]).rpc();
   }
-  log(`register ${INDEXER_NAME} (1 SOL stake)`);
-  await p.indexer.methods.register(new anchor.BN(LAMPORTS_PER_SOL), cold[KEEPERS].publicKey).accounts({
+  log(`register ${INDEXER_NAME} (0.5 SOL stake)`);
+  await p.indexer.methods.register(new anchor.BN(0.5 * LAMPORTS_PER_SOL), cold[KEEPERS].publicKey).accounts({
     authority: hot[KEEPERS].publicKey, registry: a.indexerRegistry,
     operator: a.indexerOperator(hot[KEEPERS].publicKey), systemProgram: SystemProgram.programId,
   }).signers([hot[KEEPERS]]).rpc();

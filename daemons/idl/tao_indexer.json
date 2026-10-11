@@ -433,7 +433,7 @@
     {
       "name": "register",
       "docs": [
-        "Registers the signer as an indexer, staking `stake_lamports` (>= 1.0 SOL).",
+        "Registers the signer as an indexer, staking `stake_lamports` (>= 0.5 SOL).",
         "`withdraw_authority` is the operator's cold key (decision JJJJJ): only it can",
         "start an unstake, withdraw the stake, receive daily pay, or name a new cold key.",
         "It must differ from the signing key."
@@ -1028,7 +1028,7 @@
     {
       "code": 6000,
       "name": "StakeBelowFloor",
-      "msg": "Stake is below the indexer floor (1.0 SOL)."
+      "msg": "Stake is below the indexer floor (0.5 SOL)."
     },
     {
       "code": 6001,

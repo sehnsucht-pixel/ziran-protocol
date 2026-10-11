@@ -774,7 +774,7 @@ describe("tao-mining", () => {
     const before = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).activeCount;
 
     keepersBefore = before;
-    await fundAll([...keepers, retiredKeeper, leavingKeeper], LAMPORTS_PER_SOL);
+    await fundAll([...keepers, retiredKeeper, leavingKeeper], 2 * LAMPORTS_PER_SOL);
     // keepers[2] joins later, in the next test: until then the third keeper is one that
     // will leave again, so the floor of 3 can be shown on opening a window too.
     const first = [keepers[0], keepers[1], retiredKeeper, leavingKeeper];
@@ -782,7 +782,7 @@ describe("tao-mining", () => {
       // Two keepers aren't enough to start Genesis (13G): with one or two, "2/3 of the
       // keepers" is a single operator's say.
       if (i === 2 && before === 0) await expectAnchorError(() => startGenesis(keepers[0]), "TooFewKeepers");
-      await registerOperator(keeperProgram, keeperRegistry, k, 0.5); // the 0.5 SOL floor
+      await registerOperator(keeperProgram, keeperRegistry, k, 1.0); // the 1.0 SOL floor (31A)
     }
     await unstakeKeeper(retiredKeeper);
     const reg = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
@@ -810,7 +810,7 @@ describe("tao-mining", () => {
       await expectAnchorError(() => startGenesis(keepers[0]), "NoIndexers");
     }
     await fundAll([indexer], 2 * LAMPORTS_PER_SOL);
-    await registerOperator(indexerProgram, indexerRegistry, indexer, 1.0); // the 1.0 SOL floor
+    await registerOperator(indexerProgram, indexerRegistry, indexer, 0.5); // the 0.5 SOL floor (31A)
 
     // Only an active, staked keeper can start it: not a stranger, not a retired keeper.
     await expectAnchorError(() => startGenesis(Keypair.generate()), "AccountNotInitialized");
@@ -867,7 +867,7 @@ describe("tao-mining", () => {
     // nobody can put it on the list before its time (14 days; 24 seconds on this build).
     const s = seasoning(keeperProgram);
     const seasonedBefore = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount;
-    await registerOperator(keeperProgram, keeperRegistry, keepers[2], 0.5);
+    await registerOperator(keeperProgram, keeperRegistry, keepers[2], 1.0);
     let late = await keeperProgram.account.keeperOperator.fetch(keeperOperator(keepers[2]));
     assert.property(late.status, "active");
     assert.equal(late.listIndex, 0xffffffff, "not on the duty list yet");
@@ -880,8 +880,8 @@ describe("tao-mining", () => {
     // The six keepers that serve from window 1 on register now too, and heartbeat from
     // here on as a keeper's software does, so their seasoning is served by then.
     extraKeepers = Array.from({ length: 6 }, () => Keypair.generate());
-    await fundAll(extraKeepers, LAMPORTS_PER_SOL);
-    for (const k of extraKeepers) await registerOperator(keeperProgram, keeperRegistry, k, 0.5);
+    await fundAll(extraKeepers, 2 * LAMPORTS_PER_SOL);
+    for (const k of extraKeepers) await registerOperator(keeperProgram, keeperRegistry, k, 1.0);
     stopExtraBeats = s.keepBeating(extraKeepers);
     // Its heartbeat every period, and after 24 seconds anyone can put it on the list.
     await s.seasonAll([keepers[2]]);
@@ -1770,11 +1770,11 @@ describe("tao-mining", () => {
     await expectAnchorError(() => slash(factA, factA, keepers[0]), "NotDoubleReport");
     await expectAnchorError(() => slash(factA, factB, keepers[2]), "NotDoubleReport");
 
-    // Anyone can submit the proof. The whole 0.5 SOL stake goes to the liquidity vault.
+    // Anyone can submit the proof. The whole 1.0 SOL stake goes to the liquidity vault.
     const vaultBefore = await vaultBalance();
     const activeBefore = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).activeCount;
     await slash(factA, factB, keepers[0]);
-    assert.equal((await vaultBalance()) - vaultBefore, 0.5 * LAMPORTS_PER_SOL);
+    assert.equal((await vaultBalance()) - vaultBefore, 1.0 * LAMPORTS_PER_SOL);
     const op = await keeperProgram.account.keeperOperator.fetch(keeperOperator(keepers[0]));
     assert.property(op.status, "slashed");
     assert.equal(op.stakeLamports.toNumber(), 0);
@@ -1965,7 +1965,7 @@ describe("tao-mining", () => {
     // --- bad facts (13K, 13L) -------------------------------------------------------
     const liar = Keypair.generate();
     await fundAll([liar], 2 * LAMPORTS_PER_SOL);
-    await registerOperator(indexerProgram, indexerRegistry, liar, 1.0);
+    await registerOperator(indexerProgram, indexerRegistry, liar, 1.0); // twice the 0.5 SOL floor: all of it is lost
     await indexerProgram.methods.setEndpoint("http://127.0.0.1:9").accounts({ authority: liar.publicKey, operator: indexerOp(liar.publicKey) }).signers([liar]).rpc();
     const openedAt = async (i: number) => ((await program.account.miningWindow.fetch(windowPdaFor(i))) as any).openedAtSlot.toNumber();
     /** A report that isn't true: a transaction that doesn't exist. */

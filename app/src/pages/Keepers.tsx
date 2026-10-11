@@ -81,9 +81,9 @@ export default function Keepers() {
       {waitingForOperators(s) && <Note icon="alert"><b>Nobody runs the protocol yet.</b> {waitingForOperators(s)} Operators are people's own: join below, on any machine. Genesis then starts by itself.</Note>}
       <div className="g2">
         {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and report them to the keepers, who find each indexer by the address it records on the chain. They stake, send a heartbeat each period, and earn.",
-          "1.0", "5.0", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, `${s.protocol.opsSplit.indexerPct}%`)}
+          "0.5", "2.5", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, `${s.protocol.opsSplit.indexerPct}%`)}
         {card("Keeper", "validation and consensus", `Keepers check indexer reports and vote on each one; ${needed} of the ${s.protocol.rotationSize} on duty must agree. They open and close windows and crank payouts.`,
-          "0.5", "2.5", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, `${s.protocol.opsSplit.keeperPct}%`)}
+          "1.0", "5.0", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, `${s.protocol.opsSplit.keeperPct}%`)}
       </div>
       {table("Keepers running now", s.keepers)}
       {table("Indexers running now", s.indexers)}

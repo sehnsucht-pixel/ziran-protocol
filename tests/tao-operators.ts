@@ -3,7 +3,7 @@
 //   anchor test -- --features test-timing
 // (test-timing shortens the 7-day unstake cooldown to 5 seconds.)
 //
-// Covers: stake floors (0.5 SOL keepers, 1.0 SOL indexers), one registration per
+// Covers: stake floors (1.0 SOL keepers, 0.5 SOL indexers - 31A), one registration per
 // operator, adding stake, unstaking (off duty immediately), the cooldown before
 // withdrawal, withdrawal returning the full stake, and re-registering afterwards.
 // Step 3b: heartbeats (one per 3-hour period - 8 s in test builds - idempotent), and the keeper list -
@@ -73,8 +73,8 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
 
   // The two programs have identical interfaces; only the floor differs.
   for (const [name, kind, floorSol] of [
-    ["TaoKeeper", "keeper", 0.5],
-    ["TaoIndexer", "indexer", 1.0],
+    ["TaoKeeper", "keeper", 1.0],
+    ["TaoIndexer", "indexer", 0.5],
   ] as const) {
     describe(name, () => {
       const prog: any = (anchor.workspace as any)[name];
@@ -302,8 +302,8 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           const [a, b] = [Keypair.generate(), Keypair.generate()];
           await fund(a, 2);
           await fund(b, 2);
-          await register(a, 0.5);
-          await register(b, 0.5);
+          await register(a, 1.0);
+          await register(b, 1.0);
           // After Genesis has started both season first (28B); a goes onto the list
           // before b, so b is last.
           if ((await registryAccount.fetch(registry)).genesisStartedAt.toNumber() > 0) {
@@ -338,7 +338,7 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           // c joins, heartbeats every period and is seasoned onto the duty list.
           const c = Keypair.generate();
           await fund(c, 2);
-          await register(c, 0.5);
+          await register(c, 1.0);
           // A keeper that isn't on the duty list can't be stood down.
           await expectAnchorError(() => s.standDown(c.publicKey), "NotOnDutyList");
           const stop = s.keepBeating([c]);
@@ -369,7 +369,7 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           assert.isTrue(stoodAt > 0, "never stood down");
           let off = await operatorAccount.fetch(operatorOf(c), "processed");
           assert.property(off.status, "active", "still an active keeper");
-          assert.equal(off.stakeLamports.toNumber(), 0.5 * LAMPORTS_PER_SOL, "its stake untouched");
+          assert.equal(off.stakeLamports.toNumber(), 1.0 * LAMPORTS_PER_SOL, "its stake untouched");
           assert.equal(off.listIndex, 0xfffffffe, "marked as stood down, not as still seasoning");
           assert.isFalse((await s.listed()).some((k) => k.equals(c.publicKey)));
           assert.equal((await s.listed()).length, countOn - 1);

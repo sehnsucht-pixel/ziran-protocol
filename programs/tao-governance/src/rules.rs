@@ -37,16 +37,16 @@ pub fn is_code_change(param: u8) -> bool {
 
 /// Inclusive bounds for each governable setting, or None for an unknown one.
 /// - AMM swap fee: 0.10%-0.50% (§1.4).
-/// - Stake variable rate: 0 to double today's rate (decision VVV): keepers 0-0.10%,
-///   indexers 0-0.20%. The SOL floor and cap are not governable.
+/// - Stake variable rate: 0 to double today's rate (decision VVV): keepers 0-0.20%,
+///   indexers 0-0.10% (turned around with the rates, 31A). The SOL floor and cap are not governable.
 /// - Uptime thresholds: keepers 85-99%, indexers 90-99% (§1.9).
 /// - Keeper rotation size: 3-11 (§1.9).
 /// - Keeper fee refund per counted transaction: 1,000-50,000 lamports (decision 17C).
 pub fn bounds(param: u8) -> Option<(u64, u64)> {
     match param {
         PARAM_AMM_FEE_BPS => Some((10, 50)),
-        PARAM_KEEPER_STAKE_RATE_BPS => Some((0, 10)),
-        PARAM_INDEXER_STAKE_RATE_BPS => Some((0, 20)),
+        PARAM_KEEPER_STAKE_RATE_BPS => Some((0, 20)),
+        PARAM_INDEXER_STAKE_RATE_BPS => Some((0, 10)),
         PARAM_KEEPER_UPTIME_BPS => Some((8_500, 9_900)),
         PARAM_INDEXER_UPTIME_BPS => Some((9_000, 9_900)),
         PARAM_ROTATION_SIZE => Some((3, 11)),
@@ -351,8 +351,8 @@ mod tests {
     #[test]
     fn bounds_match_the_spec() {
         assert_eq!(bounds(PARAM_AMM_FEE_BPS), Some((10, 50)));
-        assert_eq!(bounds(PARAM_KEEPER_STAKE_RATE_BPS), Some((0, 10)));
-        assert_eq!(bounds(PARAM_INDEXER_STAKE_RATE_BPS), Some((0, 20)));
+        assert_eq!(bounds(PARAM_KEEPER_STAKE_RATE_BPS), Some((0, 20)));
+        assert_eq!(bounds(PARAM_INDEXER_STAKE_RATE_BPS), Some((0, 10)));
         assert_eq!(bounds(PARAM_KEEPER_UPTIME_BPS), Some((8_500, 9_900)));
         assert_eq!(bounds(PARAM_INDEXER_UPTIME_BPS), Some((9_000, 9_900)));
         assert_eq!(bounds(PARAM_ROTATION_SIZE), Some((3, 11)));

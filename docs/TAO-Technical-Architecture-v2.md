@@ -145,7 +145,7 @@ Each holds a registry (active count, total staked, required stake) and one opera
 
 **Seasoning.** A keeper registered before Genesis starts is a founding keeper and is on the duty list from the first day. A keeper that registers afterwards is active but off the list. `season` puts it on once 14 days have passed since it registered and its uptime over the last 7 days is at 90%; anyone can send it, and a keeper's software sends it for itself. Until then the keeper is not drawn for duty, can't signal a pause or a wind-down, doesn't mark indexers, and isn't paid. A keeper that leaves and registers again starts its 14 days over. **Absence.** A keeper on the duty list whose last heartbeat is more than 8 periods back can be taken off it by anyone (`stand_down`), unless that would leave fewer than 3 on the list. It stays active and keeps its stake. Once its heartbeat for the period under way is on the chain, anyone can put it back (`return_to_duty`); its software does both in one transaction. Nothing fills in for seasoned keepers that are missing: if too few are running for 2/3 of those on duty to agree, the protocol waits.
 
-The purpose of seasoning: a seat is cheap (the stake never exceeds 2.5 SOL), so what makes a takeover hard is that it has to be prepared in the open, two weeks ahead.
+The purpose of seasoning: a seat is cheap (a keeper's stake never exceeds 5 SOL), so what makes a takeover hard is that it has to be prepared in the open, two weeks ahead.
 
 Every operator registers with two keys. The **signing key** is held by its daemon and does the daily work. The **cold key** (the "withdraw authority", the owner's wallet) is the only key that can start an unstake, withdraw the stake, receive pay or name a new cold key. A stolen signing key cannot take any money.
 
@@ -461,8 +461,8 @@ Any blessed wallet votes, with 1-4 votes by time since blessing (under 6 months:
 | Code | Setting | Bounds | Lives in |
 |---|---|---|---|
 | 0 | AMM swap fee | 0.10%-0.50% | `tao-amm` |
-| 1 | Keeper stake rate | 0-0.10% | `tao-treasury` |
-| 2 | Indexer stake rate | 0-0.20% | `tao-treasury` |
+| 1 | Keeper stake rate | 0-0.20% | `tao-treasury` |
+| 2 | Indexer stake rate | 0-0.10% | `tao-treasury` |
 | 3 | Keeper uptime threshold | 85%-99% | `tao-treasury` |
 | 4 | Indexer uptime threshold | 90%-99% | `tao-treasury` |
 | 5 | Keeper rotation size | 3-11 | `tao-mining` |
