@@ -659,6 +659,21 @@ async function main() {
         if (stoodDownAlerts.length !== 1 || stoodDownAlerts[0].from !== "keeper-1") failures.push(`results view: expected one "back on duty" alert, from keeper-1, got ${JSON.stringify(stoodDownAlerts).slice(0, 200)}`);
         const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-") && !String(x.key).startsWith("accused:") && x.key !== "stood-down") : null;
         if (!other || other.length !== 0) failures.push(`results view: expected no alerts but proposal and accusation ones, got ${JSON.stringify(other ?? al).slice(0, 200)}`);
+        // Where every ZIRAN is (2026-10-11): the site's lines add up to the supply exactly,
+        // the queue for the USDC pool is what the chain holds there, and wallets hold the
+        // rest - never less than nothing.
+        {
+          const now2 = await api("/api/state");
+          const w = now2.supply?.where;
+          if (!w) failures.push("results view: no account of where every ZIRAN is");
+          else {
+            const parts = [...w.pools.map((x: any) => x.tao), w.waitingRoom, w.usdcQueue, w.operatorPools, w.burnVault, w.wallets].reduce((x: bigint, v: string) => x + BigInt(v), BigInt(0));
+            if (parts !== BigInt(now2.supply.supply)) failures.push(`results view: where every ZIRAN is adds up to ${parts}, the supply is ${now2.supply.supply}`);
+            if (BigInt(w.wallets) <= BigInt(0)) failures.push(`results view: wallets hold ${w.wallets} ZIRAN - miners were paid in this run`);
+            if (w.pools.length !== 2) failures.push(`results view: ${w.pools.length} pools in the account of where ZIRAN is`);
+            log(`where every ZIRAN is: pools ${w.pools.map((x: any) => `${x.name} ${Number(BigInt(x.tao)) / 1e9}`).join(", ")}; waiting ${Number(BigInt(w.waitingRoom)) / 1e9}; queued for USDC ${Number(BigInt(w.usdcQueue)) / 1e9}; wallets ${Number(BigInt(w.wallets)) / 1e9}; adds up to the supply`);
+          }
+        }
         const opened = (al as any[]).filter((x: any) => x.key === `proposal-opened-${proposalId}`);
         if (opened.length !== 1 || opened[0].from !== "results" || !/Swap fee to 0\.35%/.test(opened[0].message) || !/Voting closes in/.test(opened[0].message))
           failures.push(`results view: expected one alert that proposal ${proposalId} opened, got ${JSON.stringify(opened).slice(0, 300)}`);

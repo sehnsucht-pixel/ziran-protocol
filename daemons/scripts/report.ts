@@ -284,7 +284,7 @@ async function main() {
     say(`  Blessings taken: ${windows.reduce((x, w) => x + (w.blessings ?? 0), 0)} over the run`);
     if (state) {
       const pr = state.protocol;
-      say(`  Now: ${pr.paused ? "PAUSED" : "running"}; pause signals ${pr.pauseSignals}; keepers on duty ${pr.rotationSize}; watchers ${state.keepers.filter((k: any) => k.watcher?.ok).length} clear of ${state.keepers.filter((k: any) => k.watcher).length}`);
+      say(`  Now: ${pr.paused ? "PAUSED" : "running"}; pause signals ${pr.pauseSignals}; keepers drawn per window ${pr.rotationSize} (all of them serve when fewer are on the duty list); watchers ${state.keepers.filter((k: any) => k.watcher?.ok).length} clear of ${state.keepers.filter((k: any) => k.watcher).length}`);
       for (const k of state.keepers.filter((x: any) => x.watcher && !x.watcher.ok)) say(`    ${k.name}'s watcher: ${k.watcher.problems.join("; ")}`);
     }
     sub("the last 30 windows");
@@ -360,7 +360,21 @@ async function main() {
       if (t) say(`  treasury: pending SOL ${sol(t.pendingSol ?? 0)}; settlements paired ${t.settlementsPaired ?? "?"}; conversions ${t.conversionsDone ?? "?"}; keeper stake required ${sol(t.keeperRequiredStake ?? 0)}; indexer ${sol(t.indexerRequiredStake ?? 0)}`);
       if (t?.float) say(`  deposit float: holds ${sol(t.float.balance)}; topped up ${sol(t.float.toppedUp)} in all; paid out for records ${sol(t.float.reimbursed)}; times it couldn't cover a record: ${t.float.shortfalls}`);
       say(`  the treasury, whole: ${JSON.stringify(t)}`);
-      say(`  supply: ${JSON.stringify(state.supply)}`);
+      say(`  supply: ${JSON.stringify({ ...state.supply, where: undefined })}`);
+      // Where every ZIRAN is: the lines add up to the supply.
+      const w = state.supply.where;
+      if (w) {
+        const z = (v: string) => (Number(BigInt(v)) / 1e9).toLocaleString("en-US", { maximumFractionDigits: 3 });
+        const of = (v: string) => pct(Number(BigInt(v)), Number(BigInt(state.supply.supply)));
+        say("  where every ZIRAN is (adds up to the supply):");
+        for (const p of w.pools) say(`    in the ${p.name} pool:                    ${z(p.tao)}  (${of(p.tao)})`);
+        say(`    waiting to be paired (latest window):    ${z(w.waitingRoom)}  (${of(w.waitingRoom)})`);
+        say(`    queued for the ZIRAN/USDC pool:          ${z(w.usdcQueue)}  (${of(w.usdcQueue)})  - waits for SOL from a blessing or acceleration to be converted to USDC`);
+        if (BigInt(w.operatorPools) > BigInt(0)) say(`    in the operator pools:                   ${z(w.operatorPools)}`);
+        if (BigInt(w.burnVault) > BigInt(0)) say(`    waiting to be burned:                    ${z(w.burnVault)}`);
+        say(`    in wallets (mined, bought or withdrawn): ${z(w.wallets)}  (${of(w.wallets)})`);
+        say(`    all ZIRAN in existence:                  ${z(state.supply.supply)}`);
+      }
       say(`  swap fee ${state.feeBps} bps; SOL at $${state.solUsd}; backing ${JSON.stringify(state.backing)}`);
     }
     const gaps = all(sim, "SELECT at, window, sol_usd, usdc_usd, gap FROM gaps ORDER BY at");

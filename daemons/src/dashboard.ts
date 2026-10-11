@@ -144,6 +144,23 @@ export function tradingFrom(snapshots: any[], windows: any[]) {
  *  pool positions, over all ZIRAN in existence. ZIRAN held anywhere counts for nothing. SOL is
  *  valued as the program values it - by the two pools' own prices - or, until ZIRAN/USDC
  *  opens, by the Pyth price the treasury uses (`source` says which). Dollars; display only. */
+/**
+ * Where every ZIRAN in existence is (in base units): the places the protocol holds it,
+ * named, and whatever is left - which is in people's wallets. The parts always add up
+ * to the supply; if the protocol's own places ever held more than the supply, `wallets`
+ * would come out negative, and that is shown, not hidden.
+ */
+export function whereZiranIs(supply: bigint, held: { pools: { name: string; tao: bigint }[]; waitingRoom: bigint; usdcQueue: bigint; operatorPools: bigint; burnVault: bigint }) {
+  const inPools = held.pools.reduce((x, p) => x + p.tao, BigInt(0));
+  const protocol = inPools + held.waitingRoom + held.usdcQueue + held.operatorPools + held.burnVault;
+  return {
+    pools: held.pools.map((p) => ({ name: p.name, tao: p.tao.toString() })),
+    waitingRoom: held.waitingRoom.toString(), usdcQueue: held.usdcQueue.toString(),
+    operatorPools: held.operatorPools.toString(), burnVault: held.burnVault.toString(),
+    wallets: (supply - protocol).toString(),
+  };
+}
+
 export function backingOf(pools: any[], treasury: any, supply: bigint, pythSolUsd: number | null) {
   if (!treasury) return null;
   const sol = pools.find((x) => x.name === "ZIRAN/SOL");
@@ -633,6 +650,17 @@ export class Dashboard {
 
     const backing = backingOf(pools, treasury, supply, solUsd);
 
+    // Where every ZIRAN is (dev, 2026-10-11: the page showed the two pools and the waiting
+    // room, which don't add up to what was minted - the ZIRAN queued for the USDC pool and
+    // what miners hold were nowhere on it).
+    const where = whereZiranIs(supply, {
+      pools: pools.map((x: any) => ({ name: x.name as string, tao: BigInt(x.taoReserve) })),
+      waitingRoom: tr ? await this.tokenAmount(tr.taoAccount) : BigInt(0),
+      usdcQueue: await this.tokenAmount(a.usdcQueueTao),
+      operatorPools: (await this.tokenAmount(a.opPool("keeper_pool", a.taoMint))) + (await this.tokenAmount(a.opPool("indexer_pool", a.taoMint))),
+      burnVault: await this.tokenAmount(a.burnVault),
+    });
+
     // Keepers and indexers: on-chain uptime, fee balance, and each keeper's watcher.
     const onDuty = new Set<string>();
     if (next > 0) {
@@ -726,7 +754,7 @@ export class Dashboard {
         blessingSol: s(cfg.blessingLamportsCollected), accelerationSol: s(cfg.accelerationLamportsCollected),
       },
       current,
-      supply: { supply: s(supply), minted: s(cfg.taoMinted), cap: "100000000000000000", burns },
+      supply: { supply: s(supply), minted: s(cfg.taoMinted), cap: "100000000000000000", burns, where },
       pools, treasury, feeBps, solUsd, backing,
       keepers: keepers.sort(byName), indexers: indexers.sort(byName),
       proposals,

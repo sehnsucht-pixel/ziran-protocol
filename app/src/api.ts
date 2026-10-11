@@ -148,7 +148,13 @@ export interface State {
     character: string;
     characterIndex: number | null;
   };
-  supply: { supply: string; minted: string; cap: string; burns: { chapters: string; protocol: string; claims: string } };
+  supply: {
+    supply: string; minted: string; cap: string; burns: { chapters: string; protocol: string; claims: string };
+    /** Where every ZIRAN in existence is, in base units; the parts add up to `supply`.
+     *  `usdcQueue` is protocol ZIRAN waiting for USDC before it can go into the ZIRAN/USDC
+     *  pool; `wallets` is the rest - what people hold. */
+    where?: { pools: { name: string; tao: string }[]; waitingRoom: string; usdcQueue: string; operatorPools: string; burnVault: string; wallets: string };
+  };
   pools: Pool[];
   treasury: null | {
     pendingSol: string;

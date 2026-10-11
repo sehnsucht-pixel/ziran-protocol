@@ -2499,6 +2499,36 @@ What the review of the code found:
 - Record deposits are not part of it: they return to the key that paid them.
 - **Open, for the dev (32A-32D):** see the next piece.
 
+**The keepers' costs, decided (2026-10-11; dev: "go with recommended but defer on 32D").**
+
+- **32A. The fee refund goes to the signing key,** as plain SOL; the profit share still goes to the owner's wallet. *To build.*
+- **32B. Every chore is counted for the refund,** not only `tao-mining`'s work: the treasury, pool and governance chores, and seasoning and standing down. *To build.*
+- **32C. Refunds come first, up to all of a day's keeper SOL** (17D's cap of half is lifted). *To build.*
+- **32D. Where the money comes from when swap volume is thin: deferred.**
+
+**Correction (2026-10-11): the larger cost is the window record, not transaction fees.** Claude wrote above that record deposits "are not part of it". That is wrong for one record. The dev's readout of a 47-window run showed it:
+
+- Each keeper's signing key held about 0.92 SOL after 51 minutes. Funded as the site quotes, a keeper has 1.05 SOL left once it has staked, so each was down about 0.13 SOL (the starting balance is assumed, not read). Each had landed about 1,180 transactions: about 0.006 SOL of fees. Fees explain a twentieth of it.
+- **`open_window` creates the window's record and the keeper that opens it pays its deposit: 0.00733584 SOL** (926 bytes). Nothing reimburses it - the deposit float covers facts and payout records only - and a window's record is never closed, so the deposit never comes back.
+- 48 windows opened: 0.352 SOL, or 0.117 SOL from each of three keepers. That is the readout's number.
+- **In production:** 5,288 windows in Genesis is 38.8 SOL of deposits paid by keepers and never returned; the Eternal Journey adds 21.4 SOL a year, for ever. Against that, the fee refund is small change: the site's own figure for a keeper's fees is 0.0009 SOL a day at this size.
+- Two thirds of the record is the two lists of up to 11 keepers on duty (704 of 926 bytes).
+- **Open, for the dev (33A-33C):** who pays for a window's record, whether it is closed once it is long settled, and whether it should be smaller.
+
+**Where every ZIRAN is (2026-10-11).** The dev: 700,000+ ZIRAN minted with almost nobody mining, and the liquidity page shows about 60% of it.
+
+- **Nothing is missing; two places weren't shown.** A window nobody mines in still mints its whole reward (18,910.74 ZIRAN), and all of it is the protocol's. 60% is paired into ZIRAN/SOL and 40% is meant for ZIRAN/USDC (decision in §1.14). So the ZIRAN/SOL pool alone holding about 60% is the design, and the other pool holds most of the rest.
+- At the readout: 888,804.841 minted = ZIRAN/SOL 508,150.469 + ZIRAN/USDC 316,074.038 + the waiting room 18,910.743 (window 46, not yet paired) + the two wallets about 28,083 + **about 17,587 queued for the ZIRAN/USDC pool** (by subtraction; not read from the chain).
+- **The queue was on no page and in no readout.** Once the ZIRAN/USDC pool is open, the protocol's 40% goes into it only after a new conversion of SOL to USDC (`pair_usdc_liquidity` requires one), and SOL only arrives with a blessing or an acceleration. With nobody blessing, the 40% of every window waits in the queue. The ZIRAN/SOL side has no such wait: ZIRAN arriving alone is put in whole (decision HH).
+- **Built:** the Results page's "Pools & treasury" card and the readout's money section now end with "Where every ZIRAN is" - each pool, the waiting room, the queue for the USDC pool, the operator pools and burn vault when they hold any, and wallets (the rest) - with each line's share, adding up to the supply. The site's state carries it as `supply.where`.
+- **Also fixed in the readout:** "keepers on duty 7" was the number drawn per window, not the number on duty (3 in that run).
+- **Tests:** a unit test with the readout's own numbers (the lines add up to the supply exactly; more held than exists shows as a negative, not as zero); the main end-to-end check requires the lines to add up to the supply on a live chain, with wallets holding something.
+- **Results in the sandbox:** anchor suite **199 passing** (197 + the 2 new unit tests), once. Main end-to-end check PASS once: on its chain the lines came to ZIRAN/SOL 16,682.93, ZIRAN/USDC 11,346.44, waiting 0.00006, queued 0.00009, wallets 85,435.07, adding up to the supply. Simulator check PASS once. The daemons and the app type-check. No program changed, so no fresh chain is needed. *One run each, not several: the change only reads and displays.*
+- **Honest limits:**
+  - *The pools' lines are their books,* not their vaults. If a vault holds more than its book (the watcher only requires it never holds less), the difference shows under wallets.
+  - *"In wallets" is whatever is left,* not a count of wallets. Counting every holder would cost a large lookup on a real network.
+- **Claude's question, not decided: should the 40% wait at all?** In a quiet stretch it piles up, then lands in the ZIRAN/USDC pool in one piece when the next blessing arrives. The alternative is to put it in alone, as ZIRAN/SOL does. Left for the dev (34A).
+
 **Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **28A**. 5f-iii (the simulation panel) is still owed.
 
 ---

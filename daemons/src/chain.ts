@@ -172,6 +172,8 @@ export function pdas(p: Programs) {
     pairingSol: t(s("pairing_sol")),
     usdcQueueSol: t(s("usdc_queue_sol")),
     usdcQueueTao: t(s("usdc_queue_tao")),
+    /** Where the Eternal Journey's ZIRAN fee share waits to be burned at a chapter's end. */
+    burnVault: t(s("burn_vault")),
     usdcQueueUsdc: t(s("usdc_queue_usdc")),
     opPool: (role: "keeper_pool" | "indexer_pool", mint: PublicKey) => t(s(role), mint.toBuffer()),
     /** The deposit float and its book (tao-treasury, MMMMMMMM), and tao-mining's notifier

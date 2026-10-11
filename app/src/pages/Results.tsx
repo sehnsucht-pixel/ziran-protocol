@@ -434,7 +434,32 @@ function Money({ s }: { s: State }) {
         </>}
         <div><dt>ZIRAN burned</dt><dd>{tao(burned.toString())} ZIRAN</dd></div>
       </dl>
+      {s.supply.where && <WhereZiranIs s={s} />}
     </section>
+  );
+}
+
+/** Every ZIRAN in existence, by where it is: the lines add up to the supply. */
+function WhereZiranIs({ s }: { s: State }) {
+  const w = s.supply.where!;
+  const total = BigInt(s.supply.supply);
+  const share = (v: string) => (total > BigInt(0) ? `${((Number(BigInt(v)) / Number(total)) * 100).toFixed(1)}%` : "—");
+  const rows: [string, string, string?][] = [
+    ...w.pools.map((p): [string, string, string?] => [`In the ${p.name} pool`, p.tao]),
+    ["Waiting to be paired (the latest window's)", w.waitingRoom, "The protocol's ZIRAN from the window that just settled; it goes into the pools with the next pairing."],
+    ["Queued for the ZIRAN/USDC pool", w.usdcQueue, "40% of the protocol's ZIRAN is meant for the ZIRAN/USDC pool. It waits here until SOL from a blessing or an acceleration has been converted to USDC to go in with it."],
+    ...(BigInt(w.operatorPools) > BigInt(0) ? [["In the operator pools", w.operatorPools] as [string, string]] : []),
+    ...(BigInt(w.burnVault) > BigInt(0) ? [["Waiting to be burned", w.burnVault] as [string, string]] : []),
+    ["In wallets (mined, bought or withdrawn)", w.wallets],
+  ];
+  return (
+    <>
+      <header className="card-head" style={{ marginTop: 14 }}><h3>Where every ZIRAN is</h3><span className="small muted">adds up to the supply</span></header>
+      <dl className="kv">
+        {rows.map(([k, v, why]) => <div key={k}><dt title={why}>{k}</dt><dd>{tao(v)} ZIRAN · {share(v)}</dd></div>)}
+        <div><dt><b>All ZIRAN in existence</b></dt><dd><b>{tao(s.supply.supply)} ZIRAN</b></dd></div>
+      </dl>
+    </>
   );
 }
 
