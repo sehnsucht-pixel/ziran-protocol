@@ -2513,7 +2513,7 @@ What the review of the code found:
 - 48 windows opened: 0.352 SOL, or 0.117 SOL from each of three keepers. That is the readout's number.
 - **In production:** 5,288 windows in Genesis is 38.8 SOL of deposits paid by keepers and never returned; the Eternal Journey adds 21.4 SOL a year, for ever. Against that, the fee refund is small change: the site's own figure for a keeper's fees is 0.0009 SOL a day at this size.
 - Two thirds of the record is the two lists of up to 11 keepers on duty (704 of 926 bytes).
-- **Open, for the dev (33A-33C):** who pays for a window's record, whether it is closed once it is long settled, and whether it should be smaller.
+- **Open, for the dev (33A-33C):** who pays for a window's record, whether it is closed once it is long settled, and whether it should be smaller. *Decided and built the same day - see "The window's record" below.*
 
 **Where every ZIRAN is (2026-10-11).** The dev: 700,000+ ZIRAN minted with almost nobody mining, and the liquidity page shows about 60% of it.
 
@@ -2527,7 +2527,45 @@ What the review of the code found:
 - **Honest limits:**
   - *The pools' lines are their books,* not their vaults. If a vault holds more than its book (the watcher only requires it never holds less), the difference shows under wallets.
   - *"In wallets" is whatever is left,* not a count of wallets. Counting every holder would cost a large lookup on a real network.
-- **Claude's question, not decided: should the 40% wait at all?** In a quiet stretch it piles up, then lands in the ZIRAN/USDC pool in one piece when the next blessing arrives. The alternative is to put it in alone, as ZIRAN/SOL does. Left for the dev (34A).
+- **Claude's question, decided 2026-10-11 as 34A (leave it for now): should the 40% wait at all?** In a quiet stretch it piles up, then lands in the ZIRAN/USDC pool in one piece when the next blessing arrives. The alternative is to put it in alone, as ZIRAN/SOL does. Left for the dev (34A).
+
+**The window's record (2026-10-11; dev: "all recommended").**
+
+- **33A. The deposit float pays for a window's record,** as it does for facts and payout records. Keepers front nothing. Not taken: keepers pay and are refunded daily (that depends on fee income that may not be there).
+- **33B. A window's record is closed 56 windows (7 days) after it settles, and its deposit returned.** Otherwise the float drains where the keepers did. The chain then no longer holds an old window's details; the site keeps its own history of each one.
+- **33C. The record is not made smaller for now** (two thirds of it is the two lists of keepers on duty): with 33A and 33B the deposit comes back anyway.
+- **34A. The ZIRAN/USDC pool's 40% goes on waiting for USDC,** for now: it is on the page since the last patch, and changing it is better judged with the simulator's arbitrage running.
+
+**Implemented (33A, 33B; 2026-10-11).**
+
+- **`open_window`:** the keeper that opens the window still puts the deposit up (0.0075864 SOL: the record is 962 bytes with its two new fields); the float gives exactly that back in the same transaction and is written into the record as its payer. If the float can't cover it and keep its reserve - before the first pairing it is empty by design - the keeper stays the payer, and the shortfall is counted as for any record.
+- **The record gains two fields:** `rent_payer`, and `facts_open` - how many of its fact records are still open (a vote that creates a fact adds one; `close_facts` takes them off).
+- **`retire_window` (new; anyone):** closes the record and sends its whole balance to the payer it names, and to nobody else. Allowed when 56 newer windows have opened (`WINDOW_RETENTION_WINDOWS`, windows not time, on every build), the window is settled, and `facts_open` is 0. Counted as a keeper's work when a keeper does it.
+- **Why 56 is safe:** opening a window reads only the window before it; an accusation the last two; closing a fact needs its window, which is what `facts_open` guards.
+- **The keeper's software:** passes the float's accounts when it opens a window; a new step each round retires the oldest windows that are ready, at most four a round, in turn like the other chores, and remembers how far it has got. A window that isn't ready holds the queue.
+- **The watcher:** a window with no record that 56 newer windows have opened after is taken as retired, not as a gap. A gap among the recent ones is still a violation on a production build.
+- **Claude's calls, flagged:**
+  - *"56 windows after it settles" is built as "56 newer windows have opened".* The same thing while windows run; during a long pause nothing is retired, because no new windows open.
+  - *When the float is empty, keepers front the deposits again - but now they come back.* With no blessings arriving the float isn't topped up (it only ever takes from SOL about to be paired). In the dev's 47-window run it held 0.11 SOL: about 14 windows' records. After that the keepers pay, and get each deposit back when that window is retired. What a keeper has out at any time is bounded: at most 57 windows' deposits between all of them (0.43 SOL), not growing for ever.
+  - *The "deposit float short" alert will fire in a long quiet stretch,* once per window record it couldn't cover. It is true, and it is the signal that no SOL is coming in.
+  - *After a restart a keeper's watcher can't re-check windows already retired.* They were checked while they stood by the keepers running then; the running total minted is still checked on every pass.
+  - *The site's history of a retired window lives only in the site's own database.* If that database is lost, an old window's tallies can't be read back from a record; they would have to be rebuilt from the chain's transactions, which isn't built.
+- **A program change:** the window's record changed size, so this goes onto a fresh chain.
+- **Tests:**
+  - *Rust (`tao-mining`, 52 passing):* a window is old enough only once 56 newer ones have opened.
+  - *On a local chain:* each window opened in the mining tests is checked for who paid: the float when it could cover the deposit and keep its reserve - its balance down by exactly the deposit, its book up by the same - and otherwise the opener, with the float untouched; window 2's is paid by the float; window 0 can't be retired while it is recent (`WindowTooRecent`); a window's count of open facts goes down by one when a fact is closed. After the fast-forward past window 5,287: the newest window can't be retired; a window with facts still open can't (`FactsStillOpen`), and its count equals the fact records found on the chain; with its facts closed it can; a stranger's address as the payer is refused (`ConstraintAddress`); each of windows 0-3 is retired to its own payer - the float gets the whole deposit back, to the lamport - and can't be retired twice.
+  - *The Eternal Journey end-to-end check:* after its jumps, a keeper must have retired window 0 within a minute, the newest window's record must stand, and no keeper's watcher may raise an alarm.
+- **Deliberately broken versions,** each caught: retiring at any age (the mining test's first check fails: it expects `WindowTooRecent`); retiring with facts still open ("expected FactsStillOpen, but the transaction succeeded" - 1 test fails, 199 pass); a deposit payable to any address ("expected ConstraintAddress, but the transaction succeeded" - 1 fails, 199 pass); a float that never pays for a window ("window 2: the float could cover its record and should be its payer").
+- **Results in the sandbox:** anchor suite **200 passing**, twice (199 + the retiring test). `tao-mining`'s Rust unit tests 52 passing. End-to-end checks: Eternal Journey PASS (the keepers retired window 0 themselves; no watcher alarm); main PASS on the final code, its float balancing to the lamport with 4 window records among what it holds (0.57281328 SOL + 0.0303456 SOL in records = 0.60315888 SOL put in); operator, Genesis and watcher PASS once each; simulator PASS 1 of 2. The daemons type-check.
+- **Fixed before delivery:**
+  - *The checks' own account of the float* counted facts and payout records but not the windows it now pays for, so it came out exactly four window deposits short. It counts all three kinds now, and balances.
+  - *An old test blessed into window 3* to show nothing starts after a wind-down; the new test had just retired window 3. It uses the newest window now.
+- **Honest limits:**
+  - **The simulator check failed once of two runs,** on its check 5: in one window 3 of 121 transactions were reported, got one vote, and weren't confirmed. Its float balanced in both runs. That is the kind of miss the sandbox has shown before (27A); Claude sees nothing in this change that would cause it, but didn't prove that.
+  - **The simulator check counted about 510-520 records the float couldn't cover,** in both runs. No run without this change was made to compare, so how many of those are new isn't known. By arithmetic the windows' own records are a small part: 8 windows are 0.06 SOL of deposits against 2.1 SOL paid out for records in the run.
+  - **56 real windows were never run:** retiring is tested by the test-only fast-forward and by arithmetic.
+  - **"Not settled" was not shown refusing a retirement on a chain** (the fast-forward needs every window settled first); the rule is three lines, read and unit-level only.
+  - **Not rerun for this piece:** the stress and stall checks.
 
 **Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **28A**. 5f-iii (the simulation panel) is still owed.
 

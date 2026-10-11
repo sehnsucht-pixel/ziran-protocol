@@ -256,6 +256,8 @@ pub fn submit_facts_handler<'info>(
             let (address, bump) = Pubkey::find_program_address(&[b"fact", &index_bytes, &seed], &crate::ID);
             require_keys_eq!(address, fact_info.key(), MiningError::InvalidFactSeed);
             paid += create_record(&payer_info, fact_info, &system_info, fact_space, fact_rent, &[b"fact", &index_bytes, &seed, &[bump]])?;
+            // 33B: the window's record can't be retired while a fact of its is open.
+            window.facts_open = window.facts_open.checked_add(1).ok_or(MiningError::Overflow)?;
             let mut f: Account<MiningFact> = Account::try_from_unchecked(fact_info)?;
             f.initialized = true;
             f.window_index = window_index;

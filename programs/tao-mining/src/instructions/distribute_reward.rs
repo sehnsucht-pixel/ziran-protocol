@@ -268,6 +268,8 @@ mod tests {
             roll_captured: false,
             target_character_index: 0,
             bump: 0,
+            rent_payer: Pubkey::default(),
+            facts_open: 0,
         }
     }
 

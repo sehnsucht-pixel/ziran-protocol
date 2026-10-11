@@ -84,6 +84,8 @@ pub fn test_fast_forward_handler(ctx: Context<TestFastForward>, previous_index: 
         s.rotation_len = on_duty.len() as u8;
         s.rotation_drawn = true;
         s.bump = ctx.bumps.stub;
+        s.rent_payer = a.payer.key();
+        s.facts_open = 0;
 
         let next = stub_index + 1;
         let settled = u32::try_from(next).map_err(|_| MiningError::Overflow)?;

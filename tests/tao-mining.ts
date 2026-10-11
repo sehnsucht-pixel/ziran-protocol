@@ -270,11 +270,43 @@ describe("tao-mining", () => {
         config: configPda,
         previousWindow: Number(index.toString()) > 0 ? windowPdaFor(Number(index.toString()) - 1) : null,
         window: windowPdaFor(index),
+        // 33A: the treasury's deposit float pays for the window's record.
+        treasuryNotifier, depositFloat, floatBook, treasuryProgram: treasuryProgram.programId,
         systemProgram: SystemProgram.programId,
       })
       .signers([keeper])
       .rpc();
   }
+  /** Opens a window and checks who paid for its record (33A): the deposit float when it
+   *  could cover the deposit and keep its reserve - by exactly the deposit, written in
+   *  its book - and otherwise the payer, with the float untouched. Returns which. */
+  async function openWindowChecked(keeper: Keypair, index: number): Promise<boolean> {
+    const FLOAT_RESERVE = BigInt(1_000_000);
+    const book0: any = await treasuryProgram.account.floatBook.fetchNullable(floatBook, "processed");
+    const float0 = await lamports(depositFloat);
+    await openWindow(keeper, index);
+    const w = await program.account.miningWindow.fetch(windowPdaFor(index), "processed");
+    const deposit = await lamports(windowPdaFor(index));
+    const covers = !!book0 && float0 >= FLOAT_RESERVE + deposit;
+    assert.equal(w.factsOpen, 0);
+    if (covers) {
+      assert.isTrue(w.rentPayer.equals(depositFloat), `window ${index}: the float could cover its record and should be its payer`);
+      assert.equal(float0 - (await lamports(depositFloat)), deposit, "the float paid exactly the record's deposit");
+      const book1: any = await treasuryProgram.account.floatBook.fetch(floatBook, "processed");
+      assert.equal(BigInt(book1.reimbursed.toString()) - BigInt(book0.reimbursed.toString()), deposit, "and wrote it in its book");
+    } else {
+      assert.isTrue(w.rentPayer.equals(provider.wallet.publicKey), `window ${index}: the float couldn't cover its record, so whoever opened it is its payer`);
+      assert.equal(await lamports(depositFloat), float0, "the float untouched");
+    }
+    return covers;
+  }
+  /** Retires a window's record (33B; anyone may): its deposit goes to `to`, which must be
+   *  the payer the record names. */
+  const retireWindow = async (index: number, to?: PublicKey) =>
+    program.methods.retireWindow(new BN(index)).accounts({
+      ...NO_WORKER, config: configPda, window: windowPdaFor(index),
+      rentPayer: to ?? (await program.account.miningWindow.fetch(windowPdaFor(index), "processed")).rentPayer,
+    }).rpc();
 
   function closeWindow(keeper: Keypair, index: BN | number) {
     return program.methods
@@ -894,7 +926,9 @@ describe("tao-mining", () => {
     // keeper has been silent - with fewer than 3 on duty, 2/3 would be one operator's say.
     if ((await listedKeepers()).length === 3) await expectAnchorError(() => s.standDown(keepers[0].publicKey), "TooFewOnDuty");
     assert.deepEqual((await listedKeepers()).slice(-3).map((k) => k.toBase58()), keepers.map((k) => k.publicKey.toBase58()));
-    await openWindow(keepers[0], 0);
+    await openWindowChecked(keepers[0], 0);
+    // 33B: a window's record stays for 56 newer windows; nobody can retire it sooner.
+    await expectAnchorError(() => retireWindow(0), "WindowTooRecent");
     windowIndex = new BN(0);
     windowPda = windowPdaFor(0);
 
@@ -1118,7 +1152,7 @@ describe("tao-mining", () => {
     // The next window (character 1) opens right away, by a different keeper.
     // Opened by one of window 0's on-duty keepers, who carry over into window 1
     // until its own rotation is drawn (the handover, §1.9 K).
-    await openWindow(keepers[2], 1);
+    await openWindowChecked(keepers[2], 1);
     const w1 = await program.account.miningWindow.fetch(windowPdaFor(1));
     assert.equal(w1.inheritedLen, 3);
     assert.isFalse(w1.rotationDrawn);
@@ -1465,7 +1499,12 @@ describe("tao-mining", () => {
     const rent = await conn.getBalance(pendingFactPda, "processed");
     assert.isAbove(rent, 4_000_000);
     const payerBefore = await conn.getBalance(provider.wallet.publicKey, "processed");
+    // 33B: the window counts its open fact records - its own record can't be retired
+    // while one is left.
+    const openBefore = (await program.account.miningWindow.fetch(windowPdaFor(0), "processed")).factsOpen;
+    assert.isAbove(openBefore, 0);
     await closeFact(pendingFactPda, 0);
+    assert.equal((await program.account.miningWindow.fetch(windowPdaFor(0), "processed")).factsOpen, openBefore - 1);
     assert.isNull(await conn.getAccountInfo(pendingFactPda, "processed"));
     const payerAfter = await conn.getBalance(provider.wallet.publicKey, "processed");
     // Refund minus the 5000-lamport tx fee, within ±1000 lamports: the test provider
@@ -1750,7 +1789,8 @@ describe("tao-mining", () => {
 
     // Window 2 opens (window 1 closed long ago, so the liveness fallback lets any
     // active keeper open it) and its rotation is drawn: all 7.
-    await openWindow(keepers[0], 2);
+    // (By now pairing has put SOL in the deposit float: it pays for this window's record, 33A.)
+    assert.isTrue(await openWindowChecked(keepers[0], 2), "the float paid for window 2's record");
     const w2 = await program.account.miningWindow.fetch(windowPdaFor(2));
     await waitForSlotAbove(conn, w2.rotationTargetSlot.toNumber());
     await drawRotation(2);
@@ -2180,6 +2220,7 @@ describe("tao-mining", () => {
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
       fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
       ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier, vaultPda, pairLiquidity,
+      retireWindow, depositFloat,
     };
   });
 });

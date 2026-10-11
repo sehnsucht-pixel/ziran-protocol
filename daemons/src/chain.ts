@@ -207,6 +207,10 @@ export function keeperSeasoned(op: any): boolean {
   return !!op && "active" in op.status && Number(op.listIndex) < STOOD_DOWN;
 }
 
+/** tao-mining's WINDOW_RETENTION_WINDOWS (33B): a window's record is retired - closed, its
+ *  deposit returned - once this many newer windows have opened. */
+export const WINDOW_RETENTION_WINDOWS = 56;
+
 /** tao-keeper's STOOD_DOWN: the `list_index` of a keeper taken off the duty list for
  *  absence (30B). One more (0xffffffff) is a keeper not on the list for any other reason. */
 export const STOOD_DOWN = 0xfffffffe;

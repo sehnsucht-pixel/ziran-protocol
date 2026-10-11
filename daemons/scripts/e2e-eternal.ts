@@ -81,6 +81,15 @@ async function main() {
     for (const k of keepers.slice(0, 5)) await signal("signalResume", k);
   };
 
+  /** Whether `cond` comes true within `secs` seconds (never throws). */
+  const waitForQuiet = async (cond: () => Promise<boolean>, secs: number) => {
+    for (let i = 0; i < secs; i++) {
+      if (await cond().catch(() => false)) return true;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    return false;
+  };
+
   log("starting 7 keeper daemons");
   children = launchKeepers(keeperNames(), true);
   try {
@@ -116,6 +125,17 @@ async function main() {
     if (now !== mintedTotal - burned) failures.push(`supply ${now} != minted ${mintedTotal} - burned ${burned}`);
     if (now < TEST_FLOOR) failures.push(`supply ${now} fell below the floor ${TEST_FLOOR}`);
     if (vault !== BigInt(0)) failures.push(`burn vault still holds ${vault}`);
+    // 33B: window 0 is thousands of windows old after the jumps - a keeper has retired
+    // its record, and the deposit went back to whoever paid it. The windows of the last
+    // 56 are all still there.
+    {
+      const next = (await cfg()).nextWindowIndex.toNumber();
+      const gone = await waitForQuiet(async () => (await p.mining.account.miningWindow.fetchNullable(a.window(0))) === null, 60);
+      if (!gone) failures.push("window 0's record was never retired by the keepers, a minute after it could be");
+      const newest: any = await p.mining.account.miningWindow.fetchNullable(a.window(next - 1));
+      if (!newest) failures.push(`the newest window (${next - 1}) has no record`);
+      log(`retiring (33B): window 0's record is ${gone ? "retired" : "STILL THERE"}; the newest window's record stands`);
+    }
     // The auto-pause watcher (5d) must not mistake the Eternal Journey, retired
     // minting, burns or the test's fast-forward stubs for impossible states.
     for (const n of keeperNames()) {

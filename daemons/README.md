@@ -49,6 +49,7 @@ daemons/scripts/stop-localnet.sh
 Every few seconds (2 locally, 10 in production), it reads the chain and does whatever is due:
 
 - a heartbeat once per period;
+- retiring old windows (33B): once 56 newer windows have opened, a settled window's record is closed and its deposit returned to whoever paid it - oldest first, at most four a round;
 - standing down (30B): once a period it stands down any keeper on the duty list that has missed 8 heartbeat periods in a row (never below 3 on the list); a keeper that finds itself stood down goes back on with its next heartbeat and says so;
 - seasoning (28B): a keeper that registered after Genesis started says once when it will join the duty list (14 days after registering), and puts itself on it as soon as the program accepts; until then it doesn't mark indexers or signal a pause;
 - opening the next window, drawing its rotation, closing it;
@@ -80,7 +81,7 @@ Each keeper also watches for the clock stopping and sends a **high** phone alert
 
 ## The deposit float (MMMMMMMM-QQQQQQQQ)
 
-Keepers no longer pay for the records they create while voting. When a vote creates a fact (one per confirmed transaction) or a wallet's payout record (one per wallet per window), the keeper puts the rent up inside its transaction and the treasury's deposit float pays it back in the same instruction; the record's refund returns to the float when it closes. Pairing tops the float up from blessing SOL, to three times the busiest window's record rent (at least 1 SOL; 0.5 in test builds), taking at most half of what is about to be paired so the pools always get some. If the float can't cover a record, the keeper pays as before and gets that refund itself, and the stall check sends a **high** "deposit float short" alert when the treasury's shortfall count rises. The results page shows the float's balance, top-ups, payouts and shortfalls; the main and simulator checks confirm its books balance exactly (balance + the open records it paid for = everything topped up).
+Keepers no longer pay for the records they create while voting, nor (since 33A, 2026-10-11) for the record of each window they open; a keeper retires a window's record 56 windows after it settles, and the deposit goes back to the float (33B). When a vote creates a fact (one per confirmed transaction) or a wallet's payout record (one per wallet per window), the keeper puts the rent up inside its transaction and the treasury's deposit float pays it back in the same instruction; the record's refund returns to the float when it closes. Pairing tops the float up from blessing SOL, to three times the busiest window's record rent (at least 1 SOL; 0.5 in test builds), taking at most half of what is about to be paired so the pools always get some. If the float can't cover a record, the keeper pays as before and gets that refund itself, and the stall check sends a **high** "deposit float short" alert when the treasury's shortfall count rises. The results page shows the float's balance, top-ups, payouts and shortfalls; the main and simulator checks confirm its books balance exactly (balance + the open records it paid for = everything topped up).
 
 ## Governance and Eternal Journey chores (5c-ii)
 

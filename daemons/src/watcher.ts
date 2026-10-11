@@ -25,7 +25,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Connection, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
-import { NATIVE_MINT, Pdas, Programs, homeDir } from "./chain";
+import { NATIVE_MINT, Pdas, Programs, WINDOW_RETENTION_WINDOWS, homeDir } from "./chain";
 
 export const TOTAL_SUPPLY = BigInt(100_000_000) * BigInt(1_000_000_000);
 const TOTAL_CHARACTERS = 5288;
@@ -184,9 +184,13 @@ export class Watcher {
       for (let k = 0; k < idx.length; k++) {
         const info = infos[k];
         if (!info) {
-          // No such window: skipped by the test-only fast-forward. Production builds
-          // can't skip windows, so a gap there is itself a violation.
-          if (!this.testBuild) out.push({ index: idx[k], minted: BigInt(-1), expected: BigInt(0) });
+          // No such window. One that 56 newer windows have opened after has been retired
+          // (33B: its record closed, its deposit returned) - it was checked while it
+          // stood, by the keepers running then. Otherwise: skipped by the test-only
+          // fast-forward; production builds can't skip windows, so a gap among the
+          // recent ones is itself a violation.
+          const retired = idx[k] + WINDOW_RETENTION_WINDOWS < next;
+          if (!this.testBuild && !retired) out.push({ index: idx[k], minted: BigInt(-1), expected: BigInt(0) });
           this.checkedUpTo = idx[k];
           continue;
         }

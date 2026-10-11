@@ -261,6 +261,13 @@ pub struct MiningWindow {
     pub target_character_index: u32,
 
     pub bump: u8,
+    /// Who paid this record's deposit and gets it back when the record is retired
+    /// (decisions 33A, 33B, dev 2026-10-11): the treasury's deposit float, or - when the
+    /// float couldn't cover it - the keeper that opened the window.
+    pub rent_payer: Pubkey,
+    /// Fact records of this window still open. The window's record can't be retired
+    /// until they are all closed: closing a fact needs its window.
+    pub facts_open: u32,
 }
 
 /// A single reported mining fact awaiting/holding keeper consensus, and - once

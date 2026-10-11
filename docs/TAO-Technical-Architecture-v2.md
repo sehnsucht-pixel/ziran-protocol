@@ -101,6 +101,7 @@ The heart of the protocol. It owns the ZIRAN mint.
 | Wallets | `bless_wallet`, `accelerate` |
 | The clock | `start_genesis`, `open_window`, `draw_rotation`, `close_window` |
 | Facts and outcomes | `submit_facts` (batched votes), `capture_outcome_roll`, `resolve_outcomes` (batched), `close_facts` (batched) |
+| Old windows | `retire_window` (anyone): closes a window's record 56 windows after it settles and returns its deposit |
 | Settlement | `finalize_window`, `draw_lottery`, `distribute_reward` |
 | Keeper work counting | `open_keeper_work`, `close_keeper_work` |
 | Indexer accountability | `mark_indexers`, `accuse_indexer`, `vote_accusation`, `close_accusation` |
@@ -277,6 +278,7 @@ Settlement runs after close and never blocks the next window.
 5. `draw_lottery` (anyone) from the first produced slot at least 32 slots later (re-arms if that hash ages out).
 6. `distribute_reward` (anyone; keepers crank it) per wallet: the matured share to the wallet, the unmatured share to the treasury. Each participation record is closed and its rent refunded. The last payout sends rounding dust to the treasury, so each window mints exactly its reward.
 7. `close_facts` returns each fact's rent.
+8. `retire_window`, once 56 newer windows have opened: the window's own record is closed and its deposit (0.0076 SOL) goes back to whoever paid it, normally the deposit float. From then on the chain holds that window's transactions but not its record; the site keeps its own history of every window.
 8. When the window has fully settled, `tao-mining` tells the treasury (`record_settlement`), which allows one pairing (section 6).
 
 ---
@@ -380,7 +382,7 @@ The keeper/indexer figures are `OPS_KEEPER_PCT = 40` and `OPS_INDEXER_PCT = 10` 
 
 ### 6.5 The deposit float
 
-Each confirmed transaction creates a fact record, and each wallet a payout record per window. Solana requires a deposit (rent) to create a record, and the keeper creating it must put the deposit up. Instead of keepers carrying this, the treasury's **deposit float** pays the keeper back in the same instruction. When the record closes, its deposit returns to the float.
+Each window has a record of its own, each confirmed transaction creates a fact record, and each wallet a payout record per window. Solana requires a deposit (rent) to create a record, and the keeper creating it must put the deposit up. Instead of keepers carrying this, the treasury's **deposit float** pays the keeper back in the same instruction. When the record closes, its deposit returns to the float. Facts and payout records close when their window has settled; a window's own record (the largest, 0.0076 SOL) closes 56 windows later.
 
 - The float's target is 3 times the busiest window's record deposits, at least 1 SOL; a 0.001 SOL reserve always stays.
 - Pairing tops it up first, never with more than half of the SOL being paired, so every pairing still adds SOL to the pools and they open at the first one; early pairings just add less. That SOL isn't spent; it comes back as records close.

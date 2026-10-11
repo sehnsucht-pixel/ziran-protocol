@@ -43,6 +43,7 @@ import {
   indexerAddresses,
   keeperSeasoned,
   keeperStoodDown,
+  WINDOW_RETENTION_WINDOWS,
   listedKeepers,
   logFilesEnabled,
   logsDir,
@@ -293,6 +294,33 @@ export class KeeperDaemon {
         this.log(`heartbeat check failed: ${errorCode(e)}`);
       }
       await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
+    }
+  }
+
+  /**
+   * Retiring (33B): a window's record is closed, and its deposit returned to whoever
+   * paid it (the treasury's float, or the keeper that opened the window when the float
+   * couldn't), once 56 newer windows have opened, it is settled and its facts are
+   * closed. Oldest first, a few a round; where it has got to is kept in this keeper's
+   * own database. A window that isn't ready (still settling, facts open) is looked at
+   * again next round - nothing newer is retired before it.
+   */
+  private async retireWindows(next: number, now: number, listed: PublicKey[]) {
+    const a = this.a;
+    let from = Number(this.store.get("lowestUnretired") ?? "0");
+    for (let done = 0; done < 4 && from + WINDOW_RETENTION_WINDOWS < next; done++) {
+      const i = from;
+      const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
+      if (w) {
+        if (!("settled" in w.status) || Number(w.factsOpen) > 0) return;
+        if (!this.myTurn(`retire:${i}`, now, i, listed, now)) return;
+        const ok = await this.attempt(`retire:${i}`, now, () =>
+          this.p.mining.methods.retireWindow(new anchor.BN(i)).accounts({ ...this.worker(), config: a.config, window: a.window(i), rentPayer: w.rentPayer }).rpc());
+        if (ok === false) return;
+      }
+      // Retired (by this keeper or another), or never there (a test build's skipped windows).
+      from = i + 1;
+      this.store.set("lowestUnretired", from);
     }
   }
 
@@ -655,6 +683,8 @@ export class KeeperDaemon {
           m.openWindow().accounts({
             payer: this.hot.publicKey, ...this.keeperAccounts(), keeperRegistry: a.keeperRegistry, config: a.config,
             previousWindow: next > 0 ? a.window(next - 1) : null, window: a.window(next),
+            // 33A: the treasury's deposit float pays for the window's record.
+            treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook, treasuryProgram: this.p.treasury.programId,
             systemProgram: SystemProgram.programId,
           }).rpc()
         );
@@ -672,6 +702,13 @@ export class KeeperDaemon {
         lowest = i + 1;
         this.store.set("lowestUnsettled", lowest);
       }
+    }
+
+    // --- retiring long-settled windows (33B): their deposits go back to whoever paid them
+    try {
+      await this.retireWindows(next, now, listed);
+    } catch (e: any) {
+      this.log(`retiring old windows failed: ${errorCode(e)}`);
     }
 
     // --- treasury and AMM chores (step 5c-i): after the window work, never blocking it

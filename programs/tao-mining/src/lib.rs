@@ -215,6 +215,16 @@ pub mod tao_mining {
         instructions::retire_mint_authority_handler(ctx)
     }
 
+    /// Permissionless: closes a long-settled window's record and returns its deposit to
+    /// whoever paid it (decision 33B).
+    pub fn retire_window(ctx: Context<RetireWindow>, window_index: u64) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
+        instructions::retire_window_handler(ctx, window_index)
+    }
+
     pub fn capture_outcome_roll(ctx: Context<CaptureOutcomeRoll>) -> Result<()> {
         {
             let a = &mut *ctx.accounts;

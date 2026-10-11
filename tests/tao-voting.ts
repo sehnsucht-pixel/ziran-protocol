@@ -588,6 +588,66 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     }).signers([wallet]).rpc(), "AccelerationEnded");
   });
 
+  it("retiring (33B): once 56 newer windows have opened, a settled window with no open facts is closed and its deposit goes back to whoever paid it", async () => {
+    // The chain is now past window 5,287: windows 0-3 are thousands of windows old.
+    const writable = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
+    const windowAt = (i: number) => program.account.miningWindow.fetchNullable(m.windowPdaFor(i), "processed");
+    const c = await fetchConfig();
+    const newest = c.nextWindowIndex.toNumber() - 1;
+
+    // Not the recent ones, however settled: the newest, and the stub 56 windows back from it.
+    await expectAnchorError(() => m.retireWindow(newest), "WindowTooRecent");
+    assert.isNotNull(await windowAt(newest));
+
+    // A window with fact records still open can't go: closing a fact needs its window.
+    const facts: any[] = await program.account.miningFact.all();
+    const byWindow = new Map<number, any[]>();
+    for (const f of facts) byWindow.set(f.account.windowIndex.toNumber(), [...(byWindow.get(f.account.windowIndex.toNumber()) ?? []), f]);
+    const withFacts = [0, 1, 2, 3].find((i) => (byWindow.get(i) ?? []).length > 0);
+    assert.isDefined(withFacts, "the mining tests leave facts open in an early window");
+    const stuck = (await windowAt(withFacts!))!;
+    assert.equal(stuck.factsOpen, byWindow.get(withFacts!)!.length, "the window's count is the number of its fact records on the chain");
+    await expectAnchorError(() => m.retireWindow(withFacts!), "FactsStillOpen");
+    // Close them (their own deposits go back to whoever paid those), and it can.
+    for (const f of byWindow.get(withFacts!)!) {
+      await program.methods.closeFacts(new BN(withFacts!)).accounts({ worker: null, work: null, window: m.windowPdaFor(withFacts!) })
+        .remainingAccounts([writable(f.publicKey), writable(f.account.rentPayer)]).rpc();
+    }
+    assert.equal((await windowAt(withFacts!))!.factsOpen, 0);
+
+    // Every early window, each to its own payer and nobody else: the deposit float for
+    // those it paid for (33A), the opener for those it couldn't.
+    let toFloat = 0;
+    for (const i of [0, 1, 2, 3]) {
+      const w = await windowAt(i);
+      if (!w) continue;
+      for (const f of byWindow.get(i) ?? []) {
+        if (i === withFacts) break;
+        await program.methods.closeFacts(new BN(i)).accounts({ worker: null, work: null, window: m.windowPdaFor(i) })
+          .remainingAccounts([writable(f.publicKey), writable(f.account.rentPayer)]).rpc();
+      }
+      const payer: PublicKey = w.rentPayer;
+      const stranger = Keypair.generate().publicKey;
+      await expectAnchorError(() => m.retireWindow(i, stranger), "ConstraintAddress");
+      const held = await lamports(m.windowPdaFor(i));
+      const before = await lamports(payer);
+      await m.retireWindow(i);
+      assert.isNull(await conn.getAccountInfo(m.windowPdaFor(i), "processed"), `window ${i}'s record is gone`);
+      const got = (await lamports(payer)) - before;
+      if (payer.equals(m.depositFloat)) {
+        toFloat++;
+        assert.equal(got, held, `window ${i}: the whole deposit is back in the float`);
+      } else {
+        // The opener here is the test's own wallet, which also paid this transaction's fee.
+        assert.isTrue(got > held - BigInt(20_000) && got <= held, `window ${i}: the deposit is back with whoever opened it (${got} of ${held})`);
+      }
+      // Gone for good: not twice.
+      await expectAnchorError(() => m.retireWindow(i, payer), "AccountNotInitialized");
+    }
+    assert.isAbove(toFloat, 0, "at least one early window's record was paid for by the float");
+    // The protocol goes on without them: the next test opens and settles windows as before.
+  });
+
   it("the Eternal Journey: windows cycle the text from character 1 again, ceremonially - nothing minted, nobody blessed - and each chapter's end is reported to the treasury", async () => {
     // Skip to the last character of chapter 1, second time round (index 58).
     await fastForward(5287, 5345);
@@ -934,7 +994,8 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     // Final: nothing new starts, and the pause machinery can't lift the AMM's pause.
     const late = Keypair.generate();
     await fundAll([late], LAMPORTS_PER_SOL);
-    await expectAnchorError(() => bless(late, 3), "WoundDown");
+    // (Any window that still has a record: the early ones were retired above, 33B.)
+    await expectAnchorError(async () => bless(late, (await fetchConfig()).nextWindowIndex.toNumber() - 1), "WoundDown");
     await expectAnchorError(() => propose(proposerB, 13, PARAM.ammFee, 30), "WoundDown");
     // Decision TTTT: code changes are still allowed while winding down - here they
     // get past the wind-down check and stop only because the programs were frozen.

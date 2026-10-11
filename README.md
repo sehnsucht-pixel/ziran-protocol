@@ -161,6 +161,8 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 
 **Stall alarm and pairing fix (after the tower's stress run stalled):** each keeper sends a "protocol stalled" phone alert when windows stop closing or settling, or pairing waits too long; a stress run stops and reports when the chain stops moving; and the pairing guard compares the price with the last 30 minutes' average (from a new per-pool price log), so a trending market can no longer lock pairing up.
 
+**Window records are paid for by the protocol and given back (2026-10-11, decisions 33A, 33B):** opening a window used to cost the keeper that did it a deposit of 0.0073 SOL that never came back - 38.8 SOL over Genesis. The deposit float pays it now, and a window's record is retired 56 windows after it settles, its deposit returned.
+
 **The protocol fronts the record deposits:** the rent for the records keepers create while mining (one per confirmed transaction, one per wallet per window) now comes from a treasury-owned deposit float, filled from blessing SOL at each pairing, and every record's refund goes back to it. Keepers pay only transaction fees. Only the mining program can pay out of the float, only for records it has just created, and the float's books balance exactly, so no operator can take float SOL for themselves. The results view shows the float, and keepers alert when it runs short.
 
 **Batch voting:** keepers vote on, resolve and close many facts per transaction - about 2 keeper transactions per confirmed transaction where it was 7 - with the records and consensus rules unchanged. The deposit float now aims for three windows' worth of record rent and takes at most half of each pairing's SOL.

@@ -496,7 +496,7 @@ The price must be no older than 60 seconds, with a confidence band within 1%. Th
 
 ### The Deposit Float
 
-Keepers create two kinds of records as a window runs: one per confirmed transaction, and one payout record per wallet per window. Each needs a small rent deposit. The treasury's **deposit float** fronts that rent, and gets it back when each record closes after its window settles.
+Keepers create three kinds of records: one for each window itself, one per confirmed transaction, and one payout record per wallet per window. Each needs a small rent deposit. The treasury's **deposit float** fronts that rent, and gets it back when each record closes - facts and payout records after their window settles, the window's own record 56 windows (7 days) later.
 
 - **Target:** three times the busiest window's record rent so far, at least 1 SOL.
 - **Topped up at pairing,** from pending SOL, before the 60/40 split, taking at most half of what is about to be paired. The other half (at least) is paired at once, so the pools open at the first pairing; early on they simply get less SOL until the float has filled.

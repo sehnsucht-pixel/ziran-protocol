@@ -881,6 +881,7 @@
       "accounts": [
         {
           "name": "window",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -2696,6 +2697,165 @@
           }
         },
         {
+          "name": "treasury_notifier",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "deposit_float",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "float_book",
+          "docs": [
+            "then the keeper pays, and gets the deposit back when the record is retired)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury_program",
+          "address": "C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD"
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -2888,6 +3048,91 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "retire_window",
+      "docs": [
+        "Permissionless: closes a long-settled window's record and returns its deposit to",
+        "whoever paid it (decision 33B)."
+      ],
+      "discriminator": [
+        217,
+        126,
+        247,
+        188,
+        110,
+        114,
+        180,
+        87
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "window",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "window_index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_payer",
+          "writable": true
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (decision 17A), both or neither: a keeper that signs as `worker`",
+            "and passes its own work record has this transaction counted toward its fee",
+            "refund. Anyone else leaves both out and the step runs just the same."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "set_rotation_size",
@@ -5683,6 +5928,16 @@
       "code": 6071,
       "name": "KeeperNotSeasoned",
       "msg": "This keeper is still seasoning: 14 days after registering it joins the duty list, and only then can it signal."
+    },
+    {
+      "code": 6072,
+      "name": "WindowTooRecent",
+      "msg": "This window can't be retired yet: 56 newer windows must have opened."
+    },
+    {
+      "code": 6073,
+      "name": "FactsStillOpen",
+      "msg": "This window still has open fact records: close them first."
     }
   ],
   "types": [
@@ -6838,6 +7093,23 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "rent_payer",
+            "docs": [
+              "Who paid this record's deposit and gets it back when the record is retired",
+              "(decisions 33A, 33B, dev 2026-10-11): the treasury's deposit float, or - when the",
+              "float couldn't cover it - the keeper that opened the window."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "facts_open",
+            "docs": [
+              "Fact records of this window still open. The window's record can't be retired",
+              "until they are all closed: closing a fact needs its window."
+            ],
+            "type": "u32"
           }
         ]
       }

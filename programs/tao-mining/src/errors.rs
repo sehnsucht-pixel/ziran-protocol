@@ -217,4 +217,9 @@ pub enum MiningError {
 
     #[msg("This keeper is still seasoning: 14 days after registering it joins the duty list, and only then can it signal.")]
     KeeperNotSeasoned,
+
+    #[msg("This window can't be retired yet: 56 newer windows must have opened.")]
+    WindowTooRecent,
+    #[msg("This window still has open fact records: close them first.")]
+    FactsStillOpen,
 }

@@ -224,6 +224,12 @@ pub const LIVENESS_FALLBACK_SECS: i64 = 30 * 60 / 10;
 // Emergency pause (ARCHITECTURE.md §1.9 decision J).
 // ---------------------------------------------------------------------------------
 
+/// A window's record is retired - closed, its deposit returned - once this many newer
+/// windows have opened and it is settled with every fact closed (decision 33B, dev
+/// 2026-10-11): 56 windows, 7 days. Windows, not time, on every build. Nothing in the
+/// protocol reads a window that old; the site keeps its own history of each one.
+pub const WINDOW_RETENTION_WINDOWS: u64 = 56;
+
 /// A pause that hasn't been lifted after this long is "expired": anyone can then start
 /// the emergency wind-down. The protocol must never sit paused forever. 14 days (dev,
 /// 2026-09-26, decision EEEE; was 7) so a public bug fix - a 7-day vote plus a 2-day

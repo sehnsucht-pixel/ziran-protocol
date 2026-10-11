@@ -19,6 +19,7 @@ use crate::state::{MiningFact, MiningWindow, WindowStatus};
 #[instruction(window_index: u64)]
 pub struct CloseFacts<'info> {
     #[account(
+        mut,
         seeds = [b"window", window_index.to_le_bytes().as_ref()],
         bump = window.bump,
     )]
@@ -56,6 +57,9 @@ pub fn close_facts_handler<'info>(
         closed += 1;
     }
     require!(closed > 0, MiningError::NothingToClose);
+    // 33B: once this reaches zero the window's own record can be retired.
+    let window = &mut ctx.accounts.window;
+    window.facts_open = window.facts_open.saturating_sub(closed);
     msg!("Window {}: closed {} fact(s), rent refunded to whoever paid it", window_index, closed);
     Ok(())
 }
