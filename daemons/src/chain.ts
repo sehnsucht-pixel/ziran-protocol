@@ -202,7 +202,20 @@ export async function chainClock(conn: Connection): Promise<{ slot: number; now:
 /** Whether a keeper's registration is on the duty list (28B): a founding keeper, or one
  *  that has served its seasoning. The program's `is_seasoned` (its stake aside). */
 export function keeperSeasoned(op: any): boolean {
-  return !!op && "active" in op.status && Number(op.listIndex) !== 0xffffffff;
+  return !!op && "active" in op.status && Number(op.listIndex) < STOOD_DOWN;
+}
+
+/** tao-keeper's STOOD_DOWN: the `list_index` of a keeper taken off the duty list for
+ *  absence (30B). One more (0xffffffff) is a keeper not on the list for any other reason. */
+export const STOOD_DOWN = 0xfffffffe;
+/** tao-keeper's STAND_DOWN_PERIODS: heartbeat periods missed in a row before a keeper on
+ *  the duty list can be stood down; and MIN_ON_DUTY, the fewest the list is left with. */
+export const STAND_DOWN_PERIODS = 8;
+export const MIN_ON_DUTY = 3;
+
+/** Whether a keeper was taken off the duty list for absence and hasn't come back (30B). */
+export function keeperStoodDown(op: any): boolean {
+  return !!op && "active" in op.status && Number(op.listIndex) === STOOD_DOWN;
 }
 
 /** The duty list's entries - the seasoned keepers (raw layout: 16-byte header, then 32-byte keys). */

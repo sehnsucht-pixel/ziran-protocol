@@ -210,6 +210,7 @@ Keepers run the protocol:
 - Run the treasury and pool chores, and watch the protocol's books (signaling a pause if a rule is broken)
 - 7 keepers are drawn at random to be on duty for each window
 - **Seasoning:** a keeper that joins after Genesis has started works for 14 days before it can be drawn for duty, count toward a pause, or be paid. It must be running in that time (90% uptime over the last 7 days). The keepers registered when Genesis starts are the founding keepers and serve from the first day. Leaving and joining again starts the 14 days over. Time can't be bought, so nobody can take seats today and control the protocol tomorrow
+- **Absence:** a keeper that sends no heartbeat for a whole day (8 periods in a row) is taken off duty, so a switched-off machine isn't counted on. It loses nothing else, and is back on duty with its next heartbeat. Nobody is taken off if that would leave fewer than 3 on duty
 - At least 3 active keepers are needed: Genesis can't start, and no new window opens, with fewer. Once 3 keepers are active and an indexer answers them, the keepers start Genesis themselves
 
 **Requirements:**

@@ -135,6 +135,7 @@ Each holds a registry (active count, total staked, required stake) and one opera
 | Setup | `initialize_registry` | `initialize_registry` |
 | Joining and leaving | `register`, `add_stake`, `begin_unstake`, `withdraw`, `set_withdraw_authority` | the same |
 | Seasoning | `season` (anyone), `mark_genesis_started` (`tao-mining` only) | - |
+| Absence | `stand_down`, `return_to_duty` (anyone) | - |
 | Presence | `heartbeat` | `heartbeat` |
 | Stake requirement | `set_required_stake` (treasury only), `check_stake` (anyone) | the same |
 | Address | - | `set_endpoint` (its own web address, up to 128 characters) |
@@ -142,7 +143,9 @@ Each holds a registry (active count, total staked, required stake) and one opera
 
 `tao-keeper` also keeps the `KeeperList` (`[b"keeper_list"]`), the **duty list**: up to 1,000 seasoned keepers, from which each window's rotation is drawn.
 
-**Seasoning.** A keeper registered before Genesis starts is a founding keeper and is on the duty list from the first day. A keeper that registers afterwards is active but off the list. `season` puts it on once 14 days have passed since it registered and its uptime over the last 7 days is at 90%; anyone can send it, and a keeper's software sends it for itself. Until then the keeper is not drawn for duty, can't signal a pause or a wind-down, doesn't mark indexers, and isn't paid. A keeper that leaves and registers again starts its 14 days over. The purpose: a seat is cheap (the stake never exceeds 2.5 SOL), so what makes a takeover hard is that it has to be prepared in the open, two weeks ahead.
+**Seasoning.** A keeper registered before Genesis starts is a founding keeper and is on the duty list from the first day. A keeper that registers afterwards is active but off the list. `season` puts it on once 14 days have passed since it registered and its uptime over the last 7 days is at 90%; anyone can send it, and a keeper's software sends it for itself. Until then the keeper is not drawn for duty, can't signal a pause or a wind-down, doesn't mark indexers, and isn't paid. A keeper that leaves and registers again starts its 14 days over. **Absence.** A keeper on the duty list whose last heartbeat is more than 8 periods back can be taken off it by anyone (`stand_down`), unless that would leave fewer than 3 on the list. It stays active and keeps its stake. Once its heartbeat for the period under way is on the chain, anyone can put it back (`return_to_duty`); its software does both in one transaction. Nothing fills in for seasoned keepers that are missing: if too few are running for 2/3 of those on duty to agree, the protocol waits.
+
+The purpose of seasoning: a seat is cheap (the stake never exceeds 2.5 SOL), so what makes a takeover hard is that it has to be prepared in the open, two weeks ahead.
 
 Every operator registers with two keys. The **signing key** is held by its daemon and does the daily work. The **cold key** (the "withdraw authority", the owner's wallet) is the only key that can start an unstake, withdraw the stake, receive pay or name a new cold key. A stolen signing key cannot take any money.
 

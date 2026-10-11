@@ -33,7 +33,7 @@ import * as anchor from "@coral-xyz/anchor";
 import {
   Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, SYSVAR_INSTRUCTIONS_PUBKEY, SYSVAR_RENT_PUBKEY, Transaction, TransactionInstruction,
 } from "@solana/web3.js";
-import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode, keeperSeasoned } from "./chain";
+import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode, keeperSeasoned, listedKeepers, MIN_ON_DUTY, STAND_DOWN_PERIODS } from "./chain";
 import { Timing } from "./timing";
 import { sendTx } from "./send";
 
@@ -49,6 +49,7 @@ export const CRANK_BENIGN = [
   "NoNewSettlement", "NothingToCollect", "NothingToConvert", "NothingToPair", "SolPoolNotReady", "AlreadyRefreshed",
   "NotRollCall", "RollCallOver", "RollCallNotOver", "NotEligible", "NotSeasoned", "NotPresent", "PayoutsPending", "PoolNotOpen",
   "already in use", "AccountNotInitialized", "ConversionActive", "Paused", "PriceDeviates",
+  "NotAbsent", "TooFewOnDuty", "NotOnDutyList",
   "NotVoting", "VotingStillOpen", "NotPassed", "TimelockNotOver", "NothingToRoute", "NoChapterToBurn", "NotEternalJourney",
 ];
 
@@ -122,6 +123,7 @@ export class Cranks {
       ["payouts", 6, () => this.payouts(c)],
       ["governance", 8, () => this.governance(c)],
       ["eternal", 9, () => this.eternal(c)],
+      ["absent", 10, () => this.absent(c)],
     ];
     for (const [name, offset, fn] of cranks) {
       if (!this.allowed(name, c.now)) continue;
@@ -297,6 +299,46 @@ export class Cranks {
       );
     }
     return true;
+  }
+
+  /** The heartbeat period in which the duty list was last gone through and nobody on it
+   *  was found absent (the list is read once a period: a keeper can only become
+   *  stand-down-able when a period ends). */
+  private absentCheckedIn = -1;
+  /**
+   * Standing down (30B): a keeper on the duty list that has sent no heartbeat for 8
+   * periods in a row - a day - is taken off it, so a switched-off machine stops being
+   * drawn. Never below 3 on the list (the program refuses). It loses nothing else, and
+   * goes back on with its next heartbeat.
+   */
+  private async absent(c: Ctx): Promise<boolean | "benign"> {
+    const period = Math.floor(c.now / c.timing.heartbeatPeriodSecs);
+    if (period === this.absentCheckedIn) return "benign";
+    const gone = (await c.p.keeper.account.keeperOperator.all())
+      .filter((op: any) => keeperSeasoned(op.account) && period - Number(op.account.lastHeartbeatPeriod) > STAND_DOWN_PERIODS);
+    if (gone.length === 0) {
+      this.absentCheckedIn = period;
+      return "benign";
+    }
+    let result: boolean | "benign" = "benign";
+    for (const op of gone) {
+      // Read afresh each time: standing one down moves the list's last keeper into its place.
+      const listed = await listedKeepers(c.conn, c.p, c.a.keeperList);
+      if (listed.length <= MIN_ON_DUTY) break;
+      const auth: PublicKey = (op.account as any).authority;
+      if (!listed.some((k) => k.equals(auth))) continue;
+      const last = listed[listed.length - 1];
+      const missed = period - Number((op.account as any).lastHeartbeatPeriod) - 1;
+      const r = await this.chore(c, `stand-down:${auth.toBase58().slice(0, 8)}:${(op.account as any).lastHeartbeatPeriod}`, 10, () =>
+        c.p.keeper.methods.standDown().accounts({
+          registry: c.a.keeperRegistry, keeperList: c.a.keeperList, operator: op.publicKey,
+          movedOperator: last.equals(auth) ? null : c.a.keeperOperator(last),
+        }).rpc()
+      );
+      if (r === true) c.log(`stood down keeper ${auth.toBase58().slice(0, 4)}..${auth.toBase58().slice(-4)}: no heartbeat for ${missed} periods in a row; it is off the duty list until its next heartbeat`);
+      if (r === false) result = false;
+    }
+    return result;
   }
 
   private async payouts(c: Ctx) {

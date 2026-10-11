@@ -6306,8 +6306,9 @@
           {
             "name": "list_index",
             "docs": [
-              "Position in the KeeperList (the duty list). u32::MAX while the keeper is still",
-              "seasoning, and once it is unstaking or slashed."
+              "Position in the KeeperList (the duty list). NOT_LISTED while the keeper is still",
+              "seasoning, and once it is unstaking or slashed; STOOD_DOWN while it is off the",
+              "list for absence (30B)."
             ],
             "type": "u32"
           },

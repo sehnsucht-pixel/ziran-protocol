@@ -75,6 +75,22 @@ pub const SEASONING_SECS: i64 = 24;
 #[cfg(feature = "sim-timing")]
 pub const SEASONING_SECS: i64 = 14 * 24 * 60 * 60 / 10;
 
+/// Standing down (decision 30B, dev 2026-10-10): a keeper on the duty list that has
+/// missed this many heartbeat periods in a row - a whole day - can be taken off the list
+/// by anyone, so a switched-off machine stops being drawn for duty. It goes back on with
+/// its next heartbeat (`return_to_duty`); its seasoning is not served again.
+pub const STAND_DOWN_PERIODS: i64 = 8;
+/// Never below this many keepers on the duty list by standing one down (Claude's call,
+/// from decision 13G: with fewer than 3 on duty, 2/3 is one operator's say). When more
+/// are absent than that, the absent stay on the list and votes simply don't reach 2/3 -
+/// the protocol waits, which is 30A: nothing fills in for them.
+pub const MIN_ON_DUTY: u32 = 3;
+
+/// `list_index` of a keeper that isn't on the duty list: still seasoning (or unstaking,
+/// or slashed), and - told apart from those - stood down for absence.
+pub const NOT_LISTED: u32 = u32::MAX;
+pub const STOOD_DOWN: u32 = u32::MAX - 1;
+
 /// Heartbeat period: 3 hours of on-chain time (one window's length).
 #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
 pub const HEARTBEAT_PERIOD_SECS: i64 = 3 * 60 * 60;
@@ -139,6 +155,13 @@ fn write_list_entry(data: &mut [u8], index: u32, key: &Pubkey) -> Result<()> {
 /// seat doesn't season).
 pub fn seasoning_served(registered_at: i64, now: i64, uptime: u32) -> bool {
     now >= registered_at.saturating_add(SEASONING_SECS) && uptime >= KEEPER_UPTIME_THRESHOLD_BPS
+}
+
+/// Whether a keeper whose last heartbeat was in `last_period` has missed
+/// STAND_DOWN_PERIODS whole periods in a row by `now_period` (30B). The period under way
+/// doesn't count as missed: its heartbeat can still come.
+pub fn absent_long_enough(last_period: i64, now_period: i64) -> bool {
+    now_period.saturating_sub(last_period) > STAND_DOWN_PERIODS
 }
 
 /// The 3-hour period `unix_timestamp` falls in.
@@ -289,7 +312,7 @@ pub mod tao_keeper {
             ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
             index
         } else {
-            u32::MAX
+            NOT_LISTED
         };
 
         let now = Clock::get()?.unix_timestamp;
@@ -341,7 +364,7 @@ pub mod tao_keeper {
         let now = Clock::get()?.unix_timestamp;
         let operator = &ctx.accounts.operator;
         require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
-        require!(operator.list_index == u32::MAX, KeeperError::AlreadySeasoned);
+        require!(operator.list_index == NOT_LISTED, KeeperError::AlreadySeasoned);
         require!(
             seasoning_served(operator.registered_at, now, operator.uptime_bps(now)),
             KeeperError::NotYetSeasoned
@@ -356,6 +379,60 @@ pub mod tao_keeper {
         ctx.accounts.operator.list_index = index;
         ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
         msg!("Keeper {} is seasoned: on the duty list ({} keepers)", key, index + 1);
+        Ok(())
+    }
+
+    /// Takes an absent keeper off the duty list (30B): one that has missed
+    /// STAND_DOWN_PERIODS heartbeat periods in a row. Anyone can run this. It is never
+    /// slashed and loses nothing but its place in the draw; it stays active and keeps its
+    /// stake. Refused if it would leave fewer than MIN_ON_DUTY keepers on the list. If
+    /// the keeper isn't the list's last entry, the last entry moves into its slot: pass
+    /// that keeper's KeeperOperator as `moved_operator`.
+    pub fn stand_down(ctx: Context<StandDown>) -> Result<()> {
+        let operator = &mut ctx.accounts.operator;
+        require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
+        require!(operator.list_index < STOOD_DOWN, KeeperError::NotOnDutyList);
+        require!(ctx.accounts.keeper_list.count > MIN_ON_DUTY, KeeperError::TooFewOnDuty);
+        let now_period = period_of(Clock::get()?.unix_timestamp);
+        require!(
+            absent_long_enough(operator.last_heartbeat_period, now_period),
+            KeeperError::NotAbsent
+        );
+        remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
+        operator.list_index = STOOD_DOWN;
+        ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+        msg!(
+            "Keeper {} stood down: no heartbeat since period {} (now {}); {} keepers on the duty list",
+            operator.authority,
+            operator.last_heartbeat_period,
+            now_period,
+            ctx.accounts.keeper_list.count
+        );
+        Ok(())
+    }
+
+    /// Puts a stood-down keeper back on the duty list (30B) once its heartbeat for the
+    /// period under way is on the chain. Anyone can run this; a keeper's software sends
+    /// it with that heartbeat. Its seasoning isn't served again.
+    pub fn return_to_duty(ctx: Context<Season>) -> Result<()> {
+        let operator = &ctx.accounts.operator;
+        require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
+        require!(operator.list_index == STOOD_DOWN, KeeperError::NotStoodDown);
+        let now_period = period_of(Clock::get()?.unix_timestamp);
+        require!(
+            operator.last_heartbeat_period == now_period && operator.presence_bits & 1 == 1,
+            KeeperError::NoHeartbeatThisPeriod
+        );
+        let key = operator.authority;
+        let index = append_to_list(
+            &mut ctx.accounts.keeper_list,
+            &key,
+            &ctx.accounts.payer.to_account_info(),
+            &ctx.accounts.system_program.to_account_info(),
+        )?;
+        ctx.accounts.operator.list_index = index;
+        ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+        msg!("Keeper {} is back on the duty list ({} keepers)", key, index + 1);
         Ok(())
     }
 
@@ -450,13 +527,13 @@ pub mod tao_keeper {
         require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
 
         // Off the duty list, if it was on it (a keeper still seasoning isn't).
-        if operator.list_index != u32::MAX {
+        if operator.list_index < STOOD_DOWN {
             remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
             ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
         }
 
         operator.status = KeeperStatus::Unstaking;
-        operator.list_index = u32::MAX;
+        operator.list_index = NOT_LISTED;
         operator.unstake_unlocks_at = Clock::get()?
             .unix_timestamp
             .checked_add(UNSTAKE_COOLDOWN_SECS)
@@ -477,7 +554,7 @@ pub mod tao_keeper {
 
         if operator.status == KeeperStatus::Active {
             // Off the duty list, exactly as begin_unstake does.
-            if operator.list_index != u32::MAX {
+            if operator.list_index < STOOD_DOWN {
                 remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
                 ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
             }
@@ -496,7 +573,7 @@ pub mod tao_keeper {
 
         operator.stake_lamports = 0;
         operator.status = KeeperStatus::Slashed;
-        operator.list_index = u32::MAX;
+        operator.list_index = NOT_LISTED;
         msg!("Keeper {} slashed: {} lamports to the treasury's pending SOL", operator.authority, stake);
         Ok(())
     }
@@ -572,8 +649,9 @@ pub struct KeeperOperator {
     pub registered_at: i64,
     /// When the stake can be withdrawn (0 unless unstaking).
     pub unstake_unlocks_at: i64,
-    /// Position in the KeeperList (the duty list). u32::MAX while the keeper is still
-    /// seasoning, and once it is unstaking or slashed.
+    /// Position in the KeeperList (the duty list). NOT_LISTED while the keeper is still
+    /// seasoning, and once it is unstaking or slashed; STOOD_DOWN while it is off the
+    /// list for absence (30B).
     pub list_index: u32,
     /// Heartbeat period of registration, and presence bitmap (bit 0 = the period
     /// `last_heartbeat_period`, bit k = k periods earlier).
@@ -600,7 +678,13 @@ impl KeeperOperator {
     /// Whether this keeper is on the duty list: active, and a founding keeper or one
     /// that has served its seasoning (28B).
     pub fn is_seasoned(&self) -> bool {
-        self.is_active() && self.list_index != u32::MAX
+        self.is_active() && self.list_index < STOOD_DOWN
+    }
+
+    /// Whether this keeper was taken off the duty list for absence (30B) and hasn't
+    /// come back yet.
+    pub fn is_stood_down(&self) -> bool {
+        self.status == KeeperStatus::Active && self.list_index == STOOD_DOWN
     }
 
     /// Uptime (basis points) over the last 7 days of heartbeat periods.
@@ -665,6 +749,21 @@ pub struct Season<'info> {
     #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
     pub operator: Account<'info, KeeperOperator>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct StandDown<'info> {
+    #[account(mut, seeds = [REGISTRY_SEED], bump = registry.bump)]
+    pub registry: Account<'info, KeeperRegistry>,
+    #[account(mut, seeds = [KEEPER_LIST_SEED], bump = keeper_list.bump)]
+    pub keeper_list: Account<'info, KeeperList>,
+    /// The absent keeper.
+    #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
+    pub operator: Account<'info, KeeperOperator>,
+    /// The keeper currently last in the list (see begin_unstake). Not needed if the
+    /// absent keeper is last.
+    #[account(mut)]
+    pub moved_operator: Option<Account<'info, KeeperOperator>>,
 }
 
 #[derive(Accounts)]
@@ -807,6 +906,16 @@ pub enum KeeperError {
     AlreadySeasoned,
     #[msg("Not seasoned yet: 14 days since registering, with uptime at the threshold over the last 7.")]
     NotYetSeasoned,
+    #[msg("This keeper isn't on the duty list.")]
+    NotOnDutyList,
+    #[msg("Standing this keeper down would leave fewer than 3 on the duty list.")]
+    TooFewOnDuty,
+    #[msg("This keeper hasn't missed 8 heartbeat periods in a row.")]
+    NotAbsent,
+    #[msg("This keeper wasn't stood down.")]
+    NotStoodDown,
+    #[msg("This keeper's heartbeat for the period under way isn't on the chain yet.")]
+    NoHeartbeatThisPeriod,
 }
 
 #[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
@@ -936,6 +1045,43 @@ mod tests {
     }
 
     #[test]
+    fn stood_down_after_8_whole_missed_periods() {
+        assert_eq!(STAND_DOWN_PERIODS, 8);
+        // Last heartbeat in period P. Periods P+1..P+8 missed whole: only once P+9 is
+        // under way (the 8th missed period has ended) can it be stood down.
+        assert!(!absent_long_enough(P, P));
+        assert!(!absent_long_enough(P, P + 1));
+        assert!(!absent_long_enough(P, P + 8), "the 8th period isn't over: its heartbeat can still come");
+        assert!(absent_long_enough(P, P + 9));
+        assert!(absent_long_enough(P, P + 500));
+        assert!(!absent_long_enough(P + 3, P), "a clock oddity never stands anyone down");
+        assert_eq!(MIN_ON_DUTY, 3);
+    }
+
+    #[test]
+    fn a_stood_down_keeper_is_neither_on_the_list_nor_seasoning() {
+        let mut op = KeeperOperator {
+            authority: Pubkey::default(),
+            withdraw_authority: Pubkey::default(),
+            stake_lamports: KEEPER_STAKE_FLOOR_LAMPORTS,
+            status: KeeperStatus::Active,
+            registered_at: 0,
+            unstake_unlocks_at: 0,
+            list_index: STOOD_DOWN,
+            registered_period: 0,
+            presence_bits: 0,
+            last_heartbeat_period: 0,
+            underfunded_since: 0,
+            bump: 0,
+        };
+        assert!(op.is_active() && !op.is_seasoned() && op.is_stood_down());
+        op.list_index = NOT_LISTED;
+        assert!(!op.is_seasoned() && !op.is_stood_down(), "still seasoning");
+        op.list_index = MAX_LISTED_KEEPERS - 1;
+        assert!(op.is_seasoned() && !op.is_stood_down(), "the last place on a full list is a real place");
+    }
+
+    #[test]
     fn list_layout() {
         let mut data = vec![0u8; keeper_list_len_for(3)];
         let k = Pubkey::new_unique();
@@ -955,5 +1101,6 @@ mod sim_timing_values {
         assert_eq!(STAKE_GRACE_SECS, 14 * 86_400 / 10);
         assert_eq!(SEASONING_SECS, 14 * 86_400 / 10);
         assert_eq!(UPTIME_PERIODS, 56); // periods, not time
+        assert_eq!(STAND_DOWN_PERIODS, 8); // periods, not time
     }
 }

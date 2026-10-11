@@ -144,6 +144,7 @@ async function status() {
     say(`  on the chain     ${s.status}, stake ${sol(s.stake)} (required today: ${sol(s.required)})`);
     say(`  heartbeat        ${s.heartbeat ? `last one ${span(s.heartbeatAgoSecs!)} ago` : "none yet"}`);
     if (r.role === "keeper") {
+      if (s.stoodDown) say("  STOOD DOWN       off the duty list: no heartbeat for 8 periods in a row. Not drawn for duty or paid until its daemon runs again - it goes back on with its next heartbeat");
       if (!s.seasoned && s.seasonsAt !== null) say(`  seasoning        ${s.seasonsAt > s.now ? `joins the duty list ${when(s.seasonsAt)} (14 days after registering), if its uptime is at 90% then` : "14 days served; joins the duty list once its uptime over the last 7 days is at 90%"} - not drawn for duty or paid until then`);
       say(`  duty             ${s.onDuty ? `on duty for window ${s.window}` : `not on duty for window ${s.window}`}; ${s.landed}${s.landed >= 1000 ? "+" : ""} transactions landed`);
       // 17A: what the daily fee refund is worked out from.

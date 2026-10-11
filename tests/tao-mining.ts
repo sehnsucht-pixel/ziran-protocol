@@ -890,6 +890,9 @@ describe("tao-mining", () => {
     assert.isTrue((await chainTime(conn)) >= late.registeredAt.toNumber() + 24, "not before its 24 seconds were served");
     assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, seasonedBefore + 1);
     await expectAnchorError(() => s.season(keepers[2].publicKey), "AlreadySeasoned");
+    // 30B's floor: with 3 keepers on the duty list nobody is stood down, however long a
+    // keeper has been silent - with fewer than 3 on duty, 2/3 would be one operator's say.
+    if ((await listedKeepers()).length === 3) await expectAnchorError(() => s.standDown(keepers[0].publicKey), "TooFewOnDuty");
     assert.deepEqual((await listedKeepers()).slice(-3).map((k) => k.toBase58()), keepers.map((k) => k.publicKey.toBase58()));
     await openWindow(keepers[0], 0);
     windowIndex = new BN(0);

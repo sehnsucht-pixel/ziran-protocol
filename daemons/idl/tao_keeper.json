@@ -614,6 +614,110 @@
       ]
     },
     {
+      "name": "return_to_duty",
+      "docs": [
+        "Puts a stood-down keeper back on the duty list (30B) once its heartbeat for the",
+        "period under way is on the chain. Anyone can run this; a keeper's software sends",
+        "it with that heartbeat. Its seasoning isn't served again."
+      ],
+      "discriminator": [
+        98,
+        249,
+        150,
+        47,
+        218,
+        185,
+        72,
+        4
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "docs": [
+            "Whoever runs this - anyone. Pays the list's extra 32 bytes of rent."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "keeper_list",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  108,
+                  105,
+                  115,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "KeeperOperator"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "season",
       "docs": [
         "Puts a keeper that has served its seasoning onto the duty list (28B, 29B, 29C):",
@@ -1090,6 +1194,113 @@
       "args": []
     },
     {
+      "name": "stand_down",
+      "docs": [
+        "Takes an absent keeper off the duty list (30B): one that has missed",
+        "STAND_DOWN_PERIODS heartbeat periods in a row. Anyone can run this. It is never",
+        "slashed and loses nothing but its place in the draw; it stays active and keeps its",
+        "stake. Refused if it would leave fewer than MIN_ON_DUTY keepers on the list. If",
+        "the keeper isn't the list's last entry, the last entry moves into its slot: pass",
+        "that keeper's KeeperOperator as `moved_operator`."
+      ],
+      "discriminator": [
+        2,
+        249,
+        17,
+        57,
+        122,
+        166,
+        150,
+        91
+      ],
+      "accounts": [
+        {
+          "name": "registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "keeper_list",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  108,
+                  105,
+                  115,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator",
+          "docs": [
+            "The absent keeper."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "KeeperOperator"
+              }
+            ]
+          }
+        },
+        {
+          "name": "moved_operator",
+          "docs": [
+            "The keeper currently last in the list (see begin_unstake). Not needed if the",
+            "absent keeper is last."
+          ],
+          "writable": true,
+          "optional": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "withdraw",
       "docs": [
         "After the cooldown: closes the KeeperOperator account, returning the stake (and",
@@ -1274,6 +1485,31 @@
       "code": 6012,
       "name": "NotYetSeasoned",
       "msg": "Not seasoned yet: 14 days since registering, with uptime at the threshold over the last 7."
+    },
+    {
+      "code": 6013,
+      "name": "NotOnDutyList",
+      "msg": "This keeper isn't on the duty list."
+    },
+    {
+      "code": 6014,
+      "name": "TooFewOnDuty",
+      "msg": "Standing this keeper down would leave fewer than 3 on the duty list."
+    },
+    {
+      "code": 6015,
+      "name": "NotAbsent",
+      "msg": "This keeper hasn't missed 8 heartbeat periods in a row."
+    },
+    {
+      "code": 6016,
+      "name": "NotStoodDown",
+      "msg": "This keeper wasn't stood down."
+    },
+    {
+      "code": 6017,
+      "name": "NoHeartbeatThisPeriod",
+      "msg": "This keeper's heartbeat for the period under way isn't on the chain yet."
     }
   ],
   "types": [
@@ -1347,8 +1583,9 @@
           {
             "name": "list_index",
             "docs": [
-              "Position in the KeeperList (the duty list). u32::MAX while the keeper is still",
-              "seasoning, and once it is unstaking or slashed."
+              "Position in the KeeperList (the duty list). NOT_LISTED while the keeper is still",
+              "seasoning, and once it is unstaking or slashed; STOOD_DOWN while it is off the",
+              "list for absence (30B)."
             ],
             "type": "u32"
           },

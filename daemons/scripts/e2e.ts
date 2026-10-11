@@ -493,6 +493,20 @@ async function main() {
     });
     if (indexer.exitCode !== null) failures.push("the indexer is not running");
     if (!(keeper1Stopped && keeper1Restarted)) failures.push("keeper-1 was not stopped and restarted as planned");
+    // 30B: keeper-1 was off for about two windows - more than 8 heartbeat periods on this
+    // build - so another keeper took it off the duty list, and it put itself back on with
+    // its first heartbeat after the restart. It ends the run on the list.
+    {
+      const said = (n: string) => fs.readFileSync(path.join(homeDir(), "logs", `${n}.log`), "utf8");
+      const k1 = keyFile(keysDir(), "keeper-1").publicKey;
+      const stoodBy = keeperNames().filter((n) => n !== "keeper-1" && new RegExp(`stood down keeper ${k1.toBase58().slice(0, 4)}`).test(said(n)));
+      const op1: any = await p.keeper.account.keeperOperator.fetch(a.keeperOperator(k1));
+      if (stoodBy.length !== 1) failures.push(`keeper-1 was absent for more than 8 periods: exactly one keeper should have stood it down, ${stoodBy.length} say they did`);
+      if (!/STOOD DOWN: this keeper sent no heartbeat/.test(said("keeper-1")) || !/BACK ON DUTY/.test(said("keeper-1"))) failures.push("keeper-1's log doesn't say it was stood down and came back on duty");
+      if (Number(op1.listIndex) >= 0xfffffffe) failures.push("keeper-1 is not back on the duty list at the end");
+      if ((await p.keeper.account.keeperRegistry.fetch(a.keeperRegistry) as any).seasonedCount !== keeperNames().length) failures.push("the duty list doesn't hold every keeper at the end");
+      log(`standing down (30B): keeper-1 was stood down by ${stoodBy.join(", ") || "nobody"} and is ${Number(op1.listIndex) < 0xfffffffe ? "back on the duty list" : "NOT back on the duty list"}`);
+    }
     // The auto-pause watcher (5d) must stay quiet through a healthy run.
     const watcherAlerts: string[] = [];
     for (const n of keeperNames()) {
@@ -639,7 +653,11 @@ async function main() {
         // the chain says so - and in this run only ever about the lying indexer.
         const accusedAlerts = Array.isArray(al) ? al.filter((x: any) => String(x.key).startsWith("accused:")) : [];
         if (accusedAlerts.some((x: any) => !String(x.key).startsWith(`accused:${liarKey.publicKey.toBase58()}:`) || x.priority !== "high")) failures.push(`results view: an accusation alert that isn't about the lying indexer: ${JSON.stringify(accusedAlerts).slice(0, 200)}`);
-        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-") && !String(x.key).startsWith("accused:")) : null;
+        // And since 30B one more: keeper-1, stopped on purpose for more than 8 periods, says
+        // once that it had been stood down and is back - it and nobody else.
+        const stoodDownAlerts = Array.isArray(al) ? al.filter((x: any) => x.key === "stood-down") : [];
+        if (stoodDownAlerts.length !== 1 || stoodDownAlerts[0].from !== "keeper-1") failures.push(`results view: expected one "back on duty" alert, from keeper-1, got ${JSON.stringify(stoodDownAlerts).slice(0, 200)}`);
+        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-") && !String(x.key).startsWith("accused:") && x.key !== "stood-down") : null;
         if (!other || other.length !== 0) failures.push(`results view: expected no alerts but proposal and accusation ones, got ${JSON.stringify(other ?? al).slice(0, 200)}`);
         const opened = (al as any[]).filter((x: any) => x.key === `proposal-opened-${proposalId}`);
         if (opened.length !== 1 || opened[0].from !== "results" || !/Swap fee to 0\.35%/.test(opened[0].message) || !/Voting closes in/.test(opened[0].message))

@@ -208,6 +208,7 @@ Both use the same hybrid stake formula: `stake = max(floor, min(cap, protocol_as
 | Role | Rotates, 7 per window (governable 3–11, stored in `tao-mining`'s config since 4d-i-b); votes 2/3 consensus on mining facts (§1.3) | Continuous (not rotated); serves protocol state/API |
 | Fee share | 16% of the fees earned by protocol-owned liquidity (4% before 16A, 2026-10-07) | 4% of the fees earned by protocol-owned liquidity (16% before 16A) |
 | Seasoning (28B, 29A-29E, 2026-10-10) | Founding keepers (registered when Genesis starts): none. Later: 14 days and 90% uptime before duty, pause signals or pay | None |
+| Absence (30B, 2026-10-10) | 8 heartbeat periods missed in a row (a day): off the duty list until its next heartbeat; never below 3 on the list | Nothing (its pay already needs it reached) |
 | Grace period (underfunded stake) | 14 days (112 windows) | 14 days (112 windows) |
 | Unstake cooldown | 7 days (56 windows) | 7 days (56 windows) |
 
@@ -2395,7 +2396,7 @@ What the review of the code found:
 - **29A. Founding keepers:** every keeper registered when Genesis starts is seasoned from the first day.
 - **29B. A flat 14 days** for every keeper that registers after Genesis has started. Not taken: a ramp (half the protocol's age, up to 14 days) - the reward per window is the same from window 1, so the first weeks are not a small prize.
 - **29C. Seasoned means 14 days since registering and the uptime threshold met over the last 7 days.** A seat that was parked and never ran doesn't season.
-- **29D. Too few seasoned keepers present: unseasoned ones fill the gap, up to 3.** *Not built - see below.*
+- **29D. Too few seasoned keepers present: unseasoned ones fill the gap, up to 3.** *Not built - see below. Withdrawn the same day: 30A.*
 - **29E. Leaving resets the clock:** a keeper that unstakes and registers again starts over.
 
 **Implemented (28B, 28E, 29A-29C, 29E; 2026-10-10).**
@@ -2432,6 +2433,42 @@ What the review of the code found:
   - **The "2/3 of seasoned keepers" count was not broken on its own:** the broken version above failed at its first check (an unseasoned keeper's signal went through) and stopped there. The voting test does reach a pause with unseasoned keepers registered, which the old count could not have.
   - **Not rerun for this piece:** the stress and stall checks (their code is untouched).
   - **The first two weeks belong to the founding keepers alone.** Nobody else can be drawn, and nothing replaces a founding keeper that is switched off (29D, open). On the tower that is three keepers on one machine and one on another.
+
+**Absent keepers (2026-10-10; dev: "all recommended").** What Claude brought back on 29D: the draw can't see that a keeper is switched off, and the claim that "one newcomer among three can't confirm anything alone" holds only while two seasoned keepers are present - with all of them absent, three cheap seats would be the whole duty.
+
+- **30A. Nothing fills in for missing seasoned keepers.** Windows wait until a seasoned keeper is back. This replaces 29D, which is withdrawn. The price: for the first 14 days the founding keepers are the only ones that can serve, so they should run on at least two machines in two places. Looked at again together with 28C (punishing false facts is what would make a fill-in safe). Not taken: fill-ins as 29D said; fill-ins only from keepers halfway through their seasoning, at most one for every two seasoned keepers present.
+- **30B. An absent keeper is stood down:** a seasoned keeper that misses 8 heartbeats in a row (one day) comes off the duty list, and goes back on with its next heartbeat, with no seasoning served again.
+
+**Implemented (30B; 2026-10-10).**
+
+- **`tao-keeper`:**
+  - `stand_down` (anyone): for a keeper on the duty list whose last heartbeat is more than 8 periods back - 8 whole periods missed, the one under way not counted. It comes off the list (the list's last keeper moves into its place, as when a keeper leaves) and is marked stood down. It stays active, keeps its stake, and is never slashed for this.
+  - `return_to_duty` (anyone): for a stood-down keeper whose heartbeat for the period under way is on the chain. Back onto the list, in its last place.
+  - A keeper's place on the list now tells three things apart: a real place (on duty), "not listed" (still seasoning, unstaking or slashed), and "stood down". No record changed size.
+  - Stood down, a keeper is not drawn, can't signal a pause or a wind-down, doesn't count toward their 2/3, and isn't paid - the same as a keeper still seasoning.
+- **The keeper's software:**
+  - A new chore, taken in turn like the others: once a heartbeat period it reads the keepers, and stands down any on the duty list that has missed 8 periods. It says so in its log.
+  - A keeper that finds itself stood down sends its heartbeat and `return_to_duty` in one transaction, says "STOOD DOWN" and "BACK ON DUTY" in its log, and sends one phone alert that it had been off the list.
+- **The site and `tao-operator status`** show "Stood down" for such a keeper.
+- **Claude's calls, flagged:**
+  - **The floor: nobody is stood down if that would leave fewer than 3 on the duty list.** Not asked for, and it matters. Without it, standing down the absent hands the whole duty to whoever is left: with four founding keepers and three of them off, the fourth alone would confirm every fact and could pause the protocol by itself. With the floor, the absent stay on the list, votes don't reach 2/3, and the protocol waits - which is 30A. It follows 13G (with fewer than 3, a 2/3 vote is one operator's say).
+  - *Even above the floor, standing down shifts weight to those who remain.* With 7 on the list and 4 stood down, the 3 left are the duty, and 2 of them confirm a fact. That is the price of not stalling whenever a few machines are off; the floor is where it stops.
+  - *8 periods on every build* (a day in production, 2.4 hours at 10x, 64 seconds on the test build): periods, like the uptime rule.
+  - *Returning needs no uptime.* One heartbeat and it is back; its 7-day uptime still decides its pay, as before.
+- **Tests:**
+  - *Rust (`tao-keeper`, 11 passing):* stood down only once the 8th missed period has ended; a stood-down keeper is neither on the list nor still seasoning.
+  - *On a local chain:* with 3 on the duty list, standing a keeper down is refused (`TooFewOnDuty`); a keeper not on the list can't be stood down (`NotOnDutyList`); one that heartbeated is refused (`NotAbsent`) until 8 whole periods have passed, and then anyone stands it down; it stays active with its stake, off the list and out of the seasoned count, and the keeper moved into its place knows its new place; it can't be stood down twice, seasoned again (`AlreadySeasoned`), or brought back without a heartbeat in the period under way (`NoHeartbeatThisPeriod`); one heartbeat and it is back, the same registration, and can't be brought back twice (`NotStoodDown`).
+  - *The main end-to-end check* stops keeper-1 for about two windows (15 periods): exactly one other keeper must stand it down, and after the restart keeper-1 must say so, put itself back, and end the run on the list with every other keeper.
+- **Deliberately broken versions,** each caught: no floor ("expected TooFewOnDuty, but the transaction succeeded"); a keeper stood down without having been absent ("expected NotAbsent, but the transaction succeeded"); a keeper brought back with no heartbeat ("expected NoHeartbeatThisPeriod, but the transaction succeeded").
+- **Results in the sandbox:** anchor suite **197 passing**, twice (196 + the standing-down test). `tao-keeper`'s Rust unit tests 11 passing. The main end-to-end check PASS twice on the final code: both times keeper-1 was stood down by keeper-7 while it was off, put itself back on the list with its first heartbeat after the restart, and sent its one alert. Operator, Genesis and simulator checks PASS once each. The daemons and the app type-check.
+- **Fixed before delivery:**
+  - *The main check's first run failed on a rule of its own,* not on the protocol: it allows no alerts but proposals and accusations, and keeper-1's new "back on duty" alert is a third kind. The check now expects exactly that one, from keeper-1.
+  - *A fault in the seasoning patch's tests (already pushed), found while breaking things on purpose:* if a test failed while test keepers were still heartbeating in the background, the test run printed its failures and then never ended. Those heartbeats no longer hold the run open.
+- **Honest limits:**
+  - **A real day of absence was not waited out:** 64 seconds on the test build, and arithmetic at production values.
+  - **The floor is tested where the list holds exactly 3,** in the first minutes of the test chain. Above the floor, the shift of weight to the keepers that remain (Claude's second call above) is by design and not something a test can pass or fail.
+  - **Reading every keeper once a period costs each keeper's node one larger lookup per 3 hours.** Not measured against a node provider's limits.
+  - **Not rerun for this piece:** the watcher, Eternal Journey, stress and stall checks.
 
 **Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **28A**. 5f-iii (the simulation panel) is still owed.
 
@@ -2577,7 +2614,8 @@ Three-tier ladder:
 - [x] **4e-ii:** the 50/50 split, the burn vault, chapter burns, the 10M floor (2026-09-27, §1.22). **Step 4 complete.**
 - [x] **Are burns large enough?** (23A) - answered 2026-10-09: the dev's intent is built (25A-26D): in the Eternal Journey 40% of the ZIRAN fees on protocol-owned liquidity burns.
 - [x] **Operator security, first piece (2026-10-10):** seasoning and the pause counted over seasoned keepers (28B, 28E, 29A-29C, 29E).
-- [ ] **Operator security, still to build:** false facts challenged and punished (28C); stake following responsibility - keepers 1-5 SOL, indexers 0.5-2.5 (28D); too few seasoned keepers present, which needs a rule for standing an absent keeper down (29D); the site and the Tokenomics doc still to say that a founding keeper serves from day one.
+- [x] **Absent keepers (2026-10-10):** stood down after 8 missed periods, back with the next heartbeat, never below 3 on the duty list (30B); nothing fills in for missing seasoned keepers (30A; 29D withdrawn).
+- [ ] **Operator security, still to build:** false facts challenged and punished (28C), and with it whether anyone may fill in for missing seasoned keepers (30A); stake following responsibility - keepers 1-5 SOL, indexers 0.5-2.5 (28D); the site and the Tokenomics doc still to say that a founding keeper serves from day one.
 - [ ] **Security (TODO, the dev, 2026-10-09; threat model in `docs/THREAT-MODEL.md`, 2026-10-10):** a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.

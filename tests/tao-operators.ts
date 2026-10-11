@@ -329,6 +329,76 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           assert.equal((await operatorAccount.fetch(operatorOf(b))).listIndex, aIndex);
           assert.isFalse(after.some((k) => k.equals(a.publicKey)));
         });
+
+        it("standing down (30B): a keeper on the duty list that misses 8 heartbeat periods in a row is taken off it, and goes back on with its next heartbeat", async function () {
+          if ((await registryAccount.fetch(registry)).genesisStartedAt.toNumber() === 0) return this.skip();
+          const s = seasoning(prog);
+          const PERIOD = 8; // HEARTBEAT_PERIOD_SECS on the test build
+          const now = async () => (await conn.getBlockTime(await conn.getSlot("confirmed")))!;
+          // c joins, heartbeats every period and is seasoned onto the duty list.
+          const c = Keypair.generate();
+          await fund(c, 2);
+          await register(c, 0.5);
+          // A keeper that isn't on the duty list can't be stood down.
+          await expectAnchorError(() => s.standDown(c.publicKey), "NotOnDutyList");
+          const stop = s.keepBeating([c]);
+          await s.seasonAll([c]);
+          stop();
+          await new Promise((r) => setTimeout(r, 3_000)); // let a heartbeat in flight land
+          const on = await operatorAccount.fetch(operatorOf(c), "processed");
+          const countOn = (await s.listed()).length;
+          const active0 = await activeCount();
+          assert.isTrue(countOn > 3 && on.listIndex < 0xfffffffe);
+          const lastBeat = on.lastHeartbeatPeriod.toNumber();
+
+          // Its machine goes dark. While fewer than 8 whole periods have been missed, nobody
+          // can stand it down; once the 8th has ended, anybody can.
+          await expectAnchorError(() => s.standDown(c.publicKey), "NotAbsent");
+          let stoodAt = 0;
+          for (let i = 0; i < 80 && !stoodAt; i++) {
+            const before = Math.floor((await now()) / PERIOD);
+            const done = await s.standDown(c.publicKey).then(() => true, (e: any) => { if (!/NotAbsent/.test(String(e))) throw e; return false; });
+            if (done) {
+              stoodAt = Math.floor((await now()) / PERIOD);
+              assert.isTrue(stoodAt - lastBeat > 8, `stood down in period ${stoodAt}, last heartbeat in ${lastBeat}`);
+            } else {
+              assert.isTrue(before - lastBeat <= 9, `still refused in period ${before}, last heartbeat in ${lastBeat}`);
+              await new Promise((r) => setTimeout(r, 2_000));
+            }
+          }
+          assert.isTrue(stoodAt > 0, "never stood down");
+          let off = await operatorAccount.fetch(operatorOf(c), "processed");
+          assert.property(off.status, "active", "still an active keeper");
+          assert.equal(off.stakeLamports.toNumber(), 0.5 * LAMPORTS_PER_SOL, "its stake untouched");
+          assert.equal(off.listIndex, 0xfffffffe, "marked as stood down, not as still seasoning");
+          assert.isFalse((await s.listed()).some((k) => k.equals(c.publicKey)));
+          assert.equal((await s.listed()).length, countOn - 1);
+          const reg = await registryAccount.fetch(registry);
+          assert.equal(reg.seasonedCount, countOn - 1, "no longer counted toward a pause");
+          assert.equal(reg.activeCount, active0);
+          // The keeper that was last on the list moved into its place, and knows it.
+          for (const [i, k] of (await s.listed()).entries()) assert.equal((await operatorAccount.fetch(operatorOf(k), "processed")).listIndex, i);
+
+          // Not twice; not seasoned again; and not back without a heartbeat in the period under way.
+          await expectAnchorError(() => s.standDown(c.publicKey), "NotOnDutyList");
+          await expectAnchorError(() => s.season(c.publicKey), "AlreadySeasoned");
+          await expectAnchorError(() => s.returnToDuty(c.publicKey), "NoHeartbeatThisPeriod");
+
+          // Its machine comes back: one heartbeat, and it is on the list again at once.
+          let back = false;
+          for (let i = 0; i < 5 && !back; i++) {
+            await s.beat(c);
+            // (If the period turns over between the two, the heartbeat is the last period's: again.)
+            back = await s.returnToDuty(c.publicKey).then(() => true, (e: any) => { if (!/NoHeartbeatThisPeriod/.test(String(e))) throw e; return false; });
+          }
+          assert.isTrue(back, "never returned to duty");
+          off = await operatorAccount.fetch(operatorOf(c), "processed");
+          assert.equal(off.listIndex, countOn - 1, "back on the list, in its last place");
+          assert.isTrue((await s.listed())[countOn - 1].equals(c.publicKey));
+          assert.equal((await registryAccount.fetch(registry)).seasonedCount, countOn);
+          assert.isTrue(off.registeredAt.toNumber() === on.registeredAt.toNumber(), "the same registration: nothing served again");
+          await expectAnchorError(() => s.returnToDuty(c.publicKey), "NotStoodDown");
+        });
       }
     });
   }

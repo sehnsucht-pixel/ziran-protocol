@@ -49,7 +49,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { readableAt } from "./reports";
-import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, keeperSeasoned, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, keeperSeasoned, keeperStoodDown, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin,
@@ -671,7 +671,9 @@ export class Dashboard {
         // they are, and it joins once its uptime is at 90%).
         ...(kind === "keeper" ? {
           seasoned: keeperSeasoned(o),
-          seasonsIn: keeperSeasoned(o) ? 0 : Math.max(0, n(o.registeredAt) + timingFor(windowSecs).seasoningSecs - now),
+          // 30B: taken off the duty list after a day without heartbeats; back on with its next one.
+          stoodDown: keeperStoodDown(o),
+          seasonsIn: keeperSeasoned(o) || keeperStoodDown(o) ? 0 : Math.max(0, n(o.registeredAt) + timingFor(windowSecs).seasoningSecs - now),
         } : {}),
         // An indexer: where keepers read it (its own record on the chain), and whether it
         // answers there when this site asks (13C). Null until first asked.

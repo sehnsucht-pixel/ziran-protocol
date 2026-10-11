@@ -42,14 +42,16 @@ export function seasoning(keeperProgram: any) {
       payer: keeperProgram.provider.publicKey, registry, keeperList, operator: operator(k), systemProgram: SystemProgram.programId,
     }).rpc();
   const isSeasoned = async (k: PublicKey) =>
-    (await keeperProgram.account.keeperOperator.fetch(operator(k), "processed")).listIndex !== 0xffffffff;
+    (await keeperProgram.account.keeperOperator.fetch(operator(k), "processed")).listIndex < 0xfffffffe;
   /** Sends these keepers' heartbeats every 2.5 seconds until the returned function is called. */
   function keepBeating(kps: Keypair[]): () => void {
     let stopped = false;
     void (async () => {
       while (!stopped) {
         for (const kp of kps) await beat(kp).catch(() => undefined);
-        await new Promise((r) => setTimeout(r, 2_500));
+        // (unref: if a test fails before it stops these heartbeats, they must not keep
+        // the test run from ending.)
+        await new Promise((r) => setTimeout(r, 2_500).unref());
       }
     })();
     return () => { stopped = true; };
@@ -73,5 +75,26 @@ export function seasoning(keeperProgram: any) {
       await new Promise((r) => setTimeout(r, 2_000));
     }
   }
-  return { registry, keeperList, operator, beat, season, isSeasoned, keepBeating, seasonAll };
+  /** The duty list's entries (raw layout: 16-byte header, then 32-byte keys). */
+  async function listed(): Promise<PublicKey[]> {
+    const info = await keeperProgram.provider.connection.getAccountInfo(keeperList, "processed");
+    const count = info!.data.readUInt32LE(8);
+    return Array.from({ length: count }, (_, i) => new PublicKey(info!.data.subarray(16 + 32 * i, 48 + 32 * i)));
+  }
+  /** `stand_down` for an absent keeper (30B; anyone may run it). `moved` is the list's
+   *  last keeper, worked out here unless a test passes one to get it wrong on purpose. */
+  async function standDown(k: PublicKey, moved?: PublicKey | null) {
+    if (moved === undefined) {
+      const l = await listed();
+      const last = l[l.length - 1];
+      moved = last && !last.equals(k) ? last : null;
+    }
+    return keeperProgram.methods.standDown().accounts({ registry, keeperList, operator: operator(k), movedOperator: moved ? operator(moved) : null }).rpc();
+  }
+  /** `return_to_duty` for a stood-down keeper (30B; anyone may run it). */
+  const returnToDuty = (k: PublicKey) =>
+    keeperProgram.methods.returnToDuty().accounts({
+      payer: keeperProgram.provider.publicKey, registry, keeperList, operator: operator(k), systemProgram: SystemProgram.programId,
+    }).rpc();
+  return { registry, keeperList, operator, beat, season, isSeasoned, keepBeating, seasonAll, listed, standDown, returnToDuty };
 }

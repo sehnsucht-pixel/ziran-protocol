@@ -27,7 +27,7 @@ The protocol already watches its own books, pauses on a 2/3 keeper vote, slashes
 | Slashing | A keeper's stake is slashed for signing conflicting reports; an indexer's after 3 false reports (strikes). | Only as strong as the stake: 0.5 SOL a keeper on the practice chain. |
 | No admin keys; locked genesis record | Economic constants can't be changed by any key; code changes go through a public patch, a governance vote and a timelock. | The upgrade vote is itself the lever (see Attack surfaces). |
 | Pairing guard | Pairing is refused while a pool's price is more than 5% off its ~30-minute average. | Covers the protocol's own deposits only. |
-| Liveness | Permissionless chores, keeper rotation, stall alarm, re-sending transactions until they land (27A), the not-landing watchdog (27B). | Keeps the protocol running; does not stop theft. |
+| Liveness | Permissionless chores, keeper rotation, absent keepers stood down after a day (30B), stall alarm, re-sending transactions until they land (27A), the not-landing watchdog (27B). | Keeps the protocol running; does not stop theft. |
 | Fact consensus | A user's transaction counts only when 2/3 of the keepers on duty vote for it, checked against indexers' signed reports. The main check confirms 0 of 308 planted lies. | Assumes honest keepers are the majority on duty. |
 
 ## Attack surfaces

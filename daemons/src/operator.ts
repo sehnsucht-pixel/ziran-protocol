@@ -24,7 +24,7 @@ import { sendAndConfirmTransaction } from "./send";
 import * as fs from "fs";
 import * as path from "path";
 import { costsDir, lastDay } from "./meter";
-import { connect, dataDir, errorCode, homeDir, keeperSeasoned, keysDir, pdas, rpcUrl } from "./chain";
+import { connect, dataDir, errorCode, homeDir, keeperSeasoned, keeperStoodDown, keysDir, pdas, rpcUrl } from "./chain";
 import { isPracticeChain } from "./relay";
 import { presentIn, timingFor } from "./timing";
 
@@ -361,6 +361,9 @@ export interface Standing {
    *  served its seasoning - and, if it isn't yet, when its 14 days are up (chain time). */
   seasoned: boolean;
   seasonsAt: number | null;
+  /** A keeper (30B): taken off the duty list after 8 heartbeat periods missed in a row;
+   *  it goes back on with its next heartbeat. */
+  stoodDown: boolean;
   /** Transactions its signing key has landed (up to 1,000 counted). */
   landed: number;
   /** When its stake can be withdrawn (unstaking only), and the chain's time now. */
@@ -417,7 +420,8 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
     heartbeat: beats, heartbeatAgoSecs: beats ? Math.max(0, now - n(op.lastHeartbeatPeriod) * period) : null,
     onDuty, window,
     seasoned: role === "keeper" && keeperSeasoned(op),
-    seasonsAt: role === "keeper" && op && !keeperSeasoned(op) ? n(op.registeredAt) + timingFor(n(cfg.windowDurationSecs)).seasoningSecs : null,
+    stoodDown: role === "keeper" && keeperStoodDown(op),
+    seasonsAt: role === "keeper" && op && !keeperSeasoned(op) && !keeperStoodDown(op) ? n(op.registeredAt) + timingFor(n(cfg.windowDurationSecs)).seasoningSecs : null,
     landed: (await c.conn.getSignaturesForAddress(signing, { limit: 1000 }, "confirmed")).length,
     unlocksAt: op && n(op.unstakeUnlocksAt) > 0 ? n(op.unstakeUnlocksAt) : null, now,
     endpoint: op && role === "indexer" ? String(op.endpoint ?? "") : null,

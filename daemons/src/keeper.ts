@@ -42,6 +42,7 @@ import {
   IndexerAddress,
   indexerAddresses,
   keeperSeasoned,
+  keeperStoodDown,
   listedKeepers,
   logFilesEnabled,
   logsDir,
@@ -307,6 +308,25 @@ export class KeeperDaemon {
    */
   private async seasoning(op: any, now: number, period: number) {
     this.seasoned = keeperSeasoned(op);
+    // Stood down (30B): this keeper missed 8 heartbeat periods in a row - a day - and
+    // was taken off the duty list. It goes back on with this period's heartbeat, in one
+    // transaction; nothing is served again.
+    if (keeperStoodDown(op)) {
+      if (this.seasoningSaid !== "stood-down") this.log("STOOD DOWN: this keeper sent no heartbeat for 8 periods in a row and was taken off the duty list; going back on with this period's heartbeat");
+      this.seasoningSaid = "stood-down";
+      const k = this.hot.publicKey;
+      const back = await this.p.keeper.methods.returnToDuty().accounts({
+        payer: k, registry: this.a.keeperRegistry, keeperList: this.a.keeperList, operator: this.a.keeperOperator(k), systemProgram: SystemProgram.programId,
+      }).instruction();
+      if (await this.act(`return-to-duty:${period}`, now, () =>
+        this.p.keeper.methods.heartbeat().accounts({ authority: k, operator: this.a.keeperOperator(k) }).postInstructions([back]).rpc())) {
+        this.seasoned = true;
+        this.seasoningSaid = "done";
+        this.log("BACK ON DUTY: on the duty list again - this keeper can be drawn for duty from the next window");
+        void this.alerts.send("stood-down", "back on duty after an absence", `${this.name} had been taken off the duty list after 8 heartbeat periods in a row with no heartbeat (it wasn't drawn for duty or paid in that time). It is on the list again.`);
+      }
+      return;
+    }
     if (this.seasoned) {
       if (this.seasoningSaid && this.seasoningSaid !== "done") this.log("SEASONED: on the duty list - this keeper can now be drawn for duty and is paid for the days it works");
       this.seasoningSaid = "done";

@@ -16,6 +16,9 @@ export interface Operator {
    *  it joins once its uptime is at 90%). */
   seasoned?: boolean;
   seasonsIn?: number;
+  /** A keeper (30B): taken off the duty list after a day without heartbeats; it goes
+   *  back on with its next one. */
+  stoodDown?: boolean;
   watcher: { ok: boolean; problems: string[]; checkedAt: number; windowsCheckedUpTo: number } | null;
   /** The wallet named as its withdrawal address: the only one that can leave and withdraw. */
   owner: string;
