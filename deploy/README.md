@@ -236,7 +236,7 @@ again later.
 
 **What `status` shows**, per operator: whether it is registered and active, its stake
 (and what is required today) and its balance, its heartbeat, whether it is on duty; for a keeper, the transactions of protocol work
-counted for it today and the day before (their fees are refunded with its pay); for an
+counted for it today and the day before (their fees are refunded each day, straight to its signing key); for an
 indexer, where keepers read it (or `NOT BEING READ BY KEEPERS` and why), whether the
 keepers on duty `reached` it this period and the last, and any `STRIKES`. For both, a
 `node lookups` line: requests to the Solana node in the last 24 hours and what that comes

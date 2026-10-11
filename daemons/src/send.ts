@@ -18,7 +18,7 @@
 // a row never did, which is what the daemons' watchdog alert reads (27B).
 
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, SendTransactionError, Signer, Transaction, TransactionSignature } from "@solana/web3.js";
+import { Connection, PublicKey, SendTransactionError, Signer, Transaction, TransactionInstruction, TransactionSignature } from "@solana/web3.js";
 
 /** How often the node is asked, how often the same bytes go again, when the block height
  *  starts being checked, and a hard stop whatever the node says. Tests shorten them. */
@@ -107,12 +107,45 @@ export async function sendRawUntilLanded(
   }
 }
 
+// Every chore counts (32B). A keeper's fee refund is worked out from its counted
+// transactions. tao-mining counts its own work; for the chores in the other programs
+// (pairing, fee collection, conversions, price readings, the payouts, governance steps,
+// seasoning and standing down) the treasury keeps a second tally, and a transaction is
+// counted by carrying one extra instruction - the count - beside the chore. That is
+// added here, where every transaction the keeper sends passes, so no chore is forgotten.
+
+/** A keeper's count instruction and what makes an instruction a chore; null = don't count. */
+let choreCount: { keeper: PublicKey; count: TransactionInstruction; isChore: (ix: TransactionInstruction) => boolean } | null = null;
+export function setChoreCount(c: typeof choreCount) {
+  choreCount = c;
+}
+/** A legacy transaction's size limit on the wire. */
+const MAX_TX_BYTES = 1232;
+
+/** Adds the keeper's count to a transaction it pays for, if it holds a chore and has no
+ *  count yet - unless the count would make it too big to send (then it goes uncounted). */
+export function withChoreCount(tx: Transaction, payer: PublicKey): Transaction {
+  const c = choreCount;
+  if (!c || !payer.equals(c.keeper) || !tx.instructions.some(c.isChore)) return tx;
+  if (tx.instructions.some((ix) => ix.programId.equals(c.count.programId) && ix.data.equals(c.count.data))) return tx;
+  tx.add(c.count);
+  try {
+    const probe = new Transaction({ feePayer: payer, recentBlockhash: tx.recentBlockhash ?? PublicKey.default.toBase58() }).add(...tx.instructions);
+    const message = probe.compileMessage();
+    if (message.serialize().length + 1 + 64 * message.header.numRequiredSignatures > MAX_TX_BYTES) tx.instructions.pop();
+  } catch {
+    tx.instructions.pop();
+  }
+  return tx;
+}
+
 /** Signs a legacy transaction with a fresh blockhash and sends it until it lands. The
  *  first signer pays the fee unless the transaction names a fee payer already. */
 export async function sendTx(conn: Connection, tx: Transaction, signers: Signer[], opts: { skipPreflight?: boolean } = {}): Promise<TransactionSignature> {
   const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
   tx.recentBlockhash = blockhash;
   tx.feePayer ??= signers[0].publicKey;
+  withChoreCount(tx, tx.feePayer);
   tx.sign(...signers);
   return sendRawUntilLanded(conn, tx.serialize(), lastValidBlockHeight, opts);
 }
@@ -133,6 +166,8 @@ export class SteadyProvider extends anchor.AnchorProvider {
     const { blockhash, lastValidBlockHeight } = await this.connection.getLatestBlockhash("confirmed");
     tx.feePayer ??= this.wallet.publicKey;
     tx.recentBlockhash = blockhash;
+    // Only this wallet's own transactions: the count needs the keeper's signature.
+    if (tx.feePayer.equals(this.wallet.publicKey)) withChoreCount(tx, tx.feePayer);
     for (const s of signers ?? []) tx.partialSign(s);
     const signed = await this.wallet.signTransaction(tx);
     return sendRawUntilLanded(this.connection, signed.serialize(), lastValidBlockHeight, { skipPreflight: opts?.skipPreflight ?? this.opts.skipPreflight });

@@ -580,7 +580,7 @@ A payout day is 8 periods of 3 hours. After each day, keepers crank a roll call 
 - To be paid for a day, an operator must be active, meet its uptime threshold over the last 56 periods, be present in at least one of the day's periods, and not be past its stake grace.
 - Pay is shared by **periods present** (1–8 of the day's 8).
 - An indexer counts as present in a period only if it heartbeated *and* more than half of the keepers on duty marked that they reached it.
-- **Keeper fee refund:** out of the keepers' SOL for the day, each keeper is first paid back 5,000 lamports for each counted transaction of protocol work (governable 1,000–50,000), never more than half of the day's SOL. If the day can't cover all refunds, every keeper gets the same fraction. The rest of the SOL, and all the USDC, is shared by periods present.
+- **Keeper fee refund:** out of the keepers' SOL for the day, each keeper is first paid back 5,000 lamports for each counted transaction of protocol work (governable 1,000–50,000) - window work and the treasury, pool and governance chores alike - up to all of the day's SOL. The refund goes to the keeper's signing key, which paid the fees. If the day can't cover all refunds, every keeper gets the same fraction. The rest of the SOL, and all the USDC, is shared by periods present.
 
 ### Revenue Estimates
 
@@ -598,7 +598,7 @@ These are inflows. Each day pays 80% of the pool, so the pay settles at about th
 
 ### Costs
 
-An operator's costs are its node provider's plan (the chain lookups it needs) and transaction fees; keepers carry most of both. The fee refund covers counted transaction fees, within its cap. It doesn't cover lookups. Real break-even figures will be measured on devnet; none are claimed here.
+An operator's costs are its node provider's plan (the chain lookups it needs) and transaction fees; keepers carry most of both. The fee refund covers counted transaction fees, as far as the day's keeper SOL reaches. It doesn't cover lookups. Real break-even figures will be measured on devnet; none are claimed here.
 
 ---
 

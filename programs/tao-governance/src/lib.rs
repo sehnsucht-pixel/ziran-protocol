@@ -718,6 +718,22 @@ mod id_tests {
         assert_eq!(super::GOVERNANCE_AUTHORITY_SEED, tao_amm::GOVERNANCE_AUTHORITY_SEED);
     }
 
+    /// tao-treasury counts three of this program's steps as keeper chores (32B) and
+    /// knows them only by these hardcoded tags.
+    #[test]
+    fn the_treasury_knows_the_steps_keepers_crank_here() {
+        use anchor_lang::Discriminator;
+        use tao_treasury::payouts::*;
+        assert_eq!(super::ID, TAO_GOVERNANCE_ID);
+        assert_eq!(super::instruction::FinalizeProposal::DISCRIMINATOR, GOV_FINALIZE_PROPOSAL);
+        assert_eq!(super::instruction::ExecuteProposal::DISCRIMINATOR, GOV_EXECUTE_PROPOSAL);
+        assert_eq!(super::instruction::CloseVote::DISCRIMINATOR, GOV_CLOSE_VOTE);
+        for d in [GOV_FINALIZE_PROPOSAL, GOV_EXECUTE_PROPOSAL, GOV_CLOSE_VOTE] {
+            assert_eq!(tao_treasury::chore_kind(&super::ID, &d), Some(true));
+        }
+        assert_eq!(tao_treasury::chore_kind(&super::ID, super::instruction::CastVote::DISCRIMINATOR), None);
+    }
+
     #[test]
     fn setting_codes_and_bounds_match_the_owning_programs() {
         use super::rules::*;

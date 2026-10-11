@@ -27,7 +27,7 @@
 import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
-import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY } from "@solana/web3.js";
 import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
@@ -36,6 +36,7 @@ import {
   SystemProgram,
   TOKEN_PROGRAM_ID,
   chainClock,
+  choreMatcher,
   connect,
   dataDir,
   errorCode,
@@ -51,7 +52,7 @@ import {
   pdas,
 } from "./chain";
 import { Alerter } from "./alerts";
-import { LandingWatch, sendStats } from "./send";
+import { LandingWatch, sendStats, setChoreCount } from "./send";
 import { MOST, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
@@ -243,6 +244,19 @@ export class KeeperDaemon {
             this.counted = !!(await this.conn.getAccountInfo(at)) || await this.act("open work record", now, () =>
               this.p.mining.methods.openKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at, systemProgram: SystemProgram.programId }).rpc());
           }
+          // Every chore counts (32B): the same for its chore tally in the treasury. Once
+          // it exists, every chore transaction this keeper sends carries its count.
+          if (!this.choresCounted) {
+            const at = a.choreTally(this.hot.publicKey);
+            this.choresCounted = !!(await this.conn.getAccountInfo(at)) || await this.act("open chore tally", now, () =>
+              this.p.treasury.methods.openChoreTally().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), tally: at, systemProgram: SystemProgram.programId }).rpc());
+            if (this.choresCounted) {
+              setChoreCount({
+                keeper: this.hot.publicKey, isChore: choreMatcher(this.p),
+                count: await this.p.treasury.methods.countChore().accounts({ keeper: this.hot.publicKey, tally: at, instructions: SYSVAR_INSTRUCTIONS_PUBKEY }).instruction(),
+              });
+            }
+          }
           // Reached (13M): the indexers that answered properly, marked once a period -
           // with the heartbeat when it is due, alone otherwise (an indexer that joins or
           // comes back in the middle of a period isn't kept waiting for the next).
@@ -282,13 +296,18 @@ export class KeeperDaemon {
           } else if (marks.length) {
             if (await this.act(`marks:${period}:${mark.length}`, now, () => this.p.mining.provider.sendAndConfirm(new anchor.web3.Transaction().add(...marks)))) await took();
           }
-        } else if (this.counted) {
+        } else if (this.counted || this.choresCounted) {
           // No longer an active keeper (it left, or was slashed): the work record's deposit
           // comes back to this key. (A key whose daemon was stopped first gets it back
           // when the operator is removed from the machine.)
           const at = a.keeperWork(this.hot.publicKey);
           if (!(await this.conn.getAccountInfo(at)) || await this.act("close work record", now, () =>
             this.p.mining.methods.closeKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at }).rpc())) this.counted = false;
+          // ... and the chore tally's.
+          const tally = a.choreTally(this.hot.publicKey);
+          setChoreCount(null);
+          if (!(await this.conn.getAccountInfo(tally)) || await this.act("close chore tally", now, () =>
+            this.p.treasury.methods.closeChoreTally().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), tally }).rpc())) this.choresCounted = false;
         }
       } catch (e: any) {
         this.log(`heartbeat check failed: ${errorCode(e)}`);
@@ -579,6 +598,8 @@ export class KeeperDaemon {
 
   /** Whether this keeper's work record exists on the chain (decision 17A). */
   private counted = false;
+  /** Its chore tally in the treasury is open (32B). */
+  private choresCounted = false;
 
   /** Passed with the steps anyone may run (decision 17A): signing as the worker has the
    *  transaction counted toward this keeper's fee refund. */

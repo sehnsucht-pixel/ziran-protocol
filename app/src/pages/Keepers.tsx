@@ -36,7 +36,7 @@ export default function Keepers() {
       <div><div className="sec" style={{ fontSize: 12, marginBottom: 4 }}>Reward pool</div><div className="rows">
         <Row k="Share of protocol operations fees">{share}</Row>
         <Row k="Paid">{name === "Keeper" ? "Daily: transaction fees given back first, the rest by periods present" : "Daily, by periods present"}</Row>
-        {name === "Keeper" && <Row k="Fee refund">{t ? `${t.keeperRefundLamports.toLocaleString("en-US")} lamports for each transaction of protocol work, up to half of the day's SOL` : "—"}</Row>}
+        {name === "Keeper" && <Row k="Fee refund">{t ? `${t.keeperRefundLamports.toLocaleString("en-US")} lamports for each transaction of protocol work, paid first out of the day's SOL, to the keeper's signing key` : "—"}</Row>}
       </div></div>
       <Note>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.
         {name === "Indexer"

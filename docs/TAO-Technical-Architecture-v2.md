@@ -120,7 +120,7 @@ Key accounts (PDA seeds):
 | `MiningWindow` | `[b"window", index]` | timing, rotation, tallies, the outcome roll |
 | `MiningFact` | `[b"fact", index, sha256(signature)]` | one reported transaction, its votes and outcome |
 | `Participation` | `[b"participation", index, wallet]` | a wallet's attempts, win flag and maturation in one window |
-| `KeeperWork` | `[b"work", keeper]` | a keeper's counted transactions, this payout day and the last |
+| `KeeperWork` | `[b"work", keeper]` | a keeper's counted transactions, this payout day and the last (the chores it does in other programs are counted in `tao-treasury`'s `ChoreTally`, `[b"chores", keeper]`) |
 | Accusation | `[b"accusation", indexer, sha256(report)]` | an open accusation against an indexer |
 | Pause / wind-down signals | `[b"pause_signal", keeper]`, `[b"wind_down_signal", ...]` | one signal per keeper per round |
 | Genesis record | `[b"genesis"]` | the fixed economics; written once, never changed |
@@ -437,9 +437,10 @@ If nobody opens a day during its roll call, that day pays nothing and the funds 
 
 Keepers pay a transaction fee for every piece of protocol work.
 
-- **Counting.** `tao-mining` counts a keeper's work transactions in its `KeeperWork` record, in the same transaction that does the work: voting on facts, opening, closing and finalizing a window, capturing the roll, resolving outcomes, drawing the lottery and the rotation, paying a reward, closing facts, accusing an indexer and voting on an accusation. Each period present adds one for its heartbeat. A transaction that fails counts nothing. Treasury and governance chores, and marks sent between heartbeats, are not counted.
-- **Refund.** 5,000 lamports per counted transaction, a governed setting (1,000-50,000). Refunds come first out of the keepers' SOL for the day, but never take more than half of it; if the day can't cover them all, every keeper gets the same fraction of what it is owed. The rest of the SOL, and all USDC and ZIRAN, is shared by periods present.
-- The refund arrives with the pay, at the owner's wallet; the owner still tops up the signing key.
+- **Counting.** `tao-mining` counts a keeper's work transactions in its `KeeperWork` record, in the same transaction that does the work: voting on facts, opening, closing and finalizing a window, capturing the roll, resolving outcomes, drawing the lottery and the rotation, paying a reward, closing facts, accusing an indexer and voting on an accusation. Each period present adds one for its heartbeat. A transaction that fails counts nothing.
+- **Chores in the other programs.** `tao-treasury` keeps a second tally per keeper, `ChoreTally` at `[b"chores", keeper]`. A keeper adds `count_chore` to a transaction that holds one of these, and the transaction counts once: pairing (both pools), the USDC conversion, a price reading, opening a payout day, the roll call, paying an operator, closing the day, the daily stake refresh, routing and burning in the Eternal Journey (`tao-treasury`); collecting the protocol's fees (`tao-amm`); finalizing and executing a proposal and closing a vote receipt (`tao-governance`); seasoning, standing down and returning a keeper (`tao-keeper`). Each of these fails when it has nothing to do, and the count fails with it. A count with no chore beside it, or a second count in one transaction, is refused. The roll call adds the two tallies. Not counted: marks sent between heartbeats, and marking operators below their stake.
+- **Refund.** 5,000 lamports per counted transaction, a governed setting (1,000-50,000). Refunds come first out of the keepers' SOL for the day and may take all of it; if the day can't cover them all, every keeper gets the same fraction of what it is owed. The rest of the SOL, and all USDC and ZIRAN, is shared by periods present.
+- The refund is paid to the keeper's **signing key**, the key that paid the fees, as plain SOL (`pay_operator` unwraps it on the way). The share of the rest goes to the owner's wallet as wrapped SOL, with the USDC.
 - At 5,000 lamports, splitting work into more transactions doesn't pay: each one costs its sender what it gets back.
 
 The refund moves SOL toward the keepers who did the work; it adds no new money. Whether pay covers an operator's real costs, including the node provider's bill (not refunded), can only be measured on devnet.

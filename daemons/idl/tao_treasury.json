@@ -471,6 +471,60 @@
       ]
     },
     {
+      "name": "close_chore_tally",
+      "docs": [
+        "A keeper that has left (or been slashed) closes its chore tally and takes the",
+        "deposit back to its signing key. Refused while it is still an active keeper."
+      ],
+      "discriminator": [
+        163,
+        124,
+        76,
+        206,
+        188,
+        203,
+        168,
+        56
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "docs": [
+            "may no longer exist. If it does, it must not be active."
+          ]
+        },
+        {
+          "name": "tally",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "close_payout_day",
       "docs": [
         "Permissionless, once every entry is settled: closes the day, returning its",
@@ -554,6 +608,60 @@
           "type": "i64"
         }
       ]
+    },
+    {
+      "name": "count_chore",
+      "docs": [
+        "Counts one transaction of chores for the keeper that signs it (32B). It stands",
+        "only in a transaction that also holds at least one chore from the list",
+        "(`chore_kind`) - each of which fails when it has nothing to do, taking this",
+        "count down with it - and only once per transaction: one fee, one count. Who is",
+        "paid for the count is settled at the roll call (active, seasoned keepers only)."
+      ],
+      "discriminator": [
+        205,
+        206,
+        45,
+        103,
+        106,
+        223,
+        230,
+        114
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true
+        },
+        {
+          "name": "tally",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": []
     },
     {
       "name": "finish_usdc_conversion",
@@ -1586,6 +1694,61 @@
               {
                 "kind": "account",
                 "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_chore_tally",
+      "docs": [
+        "A registered keeper opens its chore tally, once (32B, 35B; it pays the record's",
+        "deposit, and has it back when it closes the record after leaving)."
+      ],
+      "discriminator": [
+        87,
+        167,
+        18,
+        227,
+        246,
+        86,
+        231,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator"
+        },
+        {
+          "name": "tally",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
               }
             ]
           }
@@ -2639,8 +2802,10 @@
         "Step 3 (permissionless crank, after the roll call): pays one operator its",
         "share - weight / total weight of each set-aside token - straight to the token",
         "accounts of its cold key (decision JJJJJ, J3), read from its registration at",
-        "payment time. If it's no longer active, nothing is paid and its share stays",
-        "in the pool for future days (JJJ). The entry is closed, refunding its rent."
+        "payment time. A keeper's fee refund goes instead to its signing key - the key",
+        "that paid the fees - as plain SOL (32A, 35A). If it's no longer active, nothing",
+        "is paid and its share stays in the pool for future days (JJJ). The entry is",
+        "closed, refunding its rent."
       ],
       "discriminator": [
         36,
@@ -2780,6 +2945,39 @@
           "docs": [
             "into. Checked in the handler against the registration's `withdraw_authority`."
           ]
+        },
+        {
+          "name": "signing_key",
+          "docs": [
+            "SOL (32A). Pinned to the entry."
+          ],
+          "writable": true
+        },
+        {
+          "name": "unwrap",
+          "docs": [
+            "and closed inside this instruction, only when there is a refund to pay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  110,
+                  119,
+                  114,
+                  97,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "entry"
+              }
+            ]
+          }
         },
         {
           "name": "pool_sol",
@@ -4250,6 +4448,31 @@
           }
         },
         {
+          "name": "chores",
+          "docs": [
+            "it may not exist, and for an indexer it is not read."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator_authority"
+              }
+            ]
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -4838,6 +5061,19 @@
       ]
     },
     {
+      "name": "ChoreTally",
+      "discriminator": [
+        9,
+        204,
+        157,
+        56,
+        231,
+        242,
+        241,
+        192
+      ]
+    },
+    {
       "name": "FloatBook",
       "discriminator": [
         127,
@@ -5157,6 +5393,21 @@
       "code": 6039,
       "name": "NotSeasoned",
       "msg": "This keeper is still seasoning: it is paid once it is on the duty list"
+    },
+    {
+      "code": 6040,
+      "name": "StillAKeeper",
+      "msg": "Still an active keeper: its chore tally stays open"
+    },
+    {
+      "code": 6041,
+      "name": "NoChoreToCount",
+      "msg": "A chore count needs a chore in the same transaction"
+    },
+    {
+      "code": 6042,
+      "name": "ChoreCountedTwice",
+      "msg": "One count per transaction"
     }
   ],
   "types": [
@@ -5214,6 +5465,38 @@
           {
             "name": "returned_to_pools",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChoreTally",
+      "docs": [
+        "PDA [b\"chores\", keeper]: the keeper's counted chore transactions in the current",
+        "payout day and the one before (the same two-day shape as tao-mining's record)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "day",
+            "type": "i64"
+          },
+          {
+            "name": "now",
+            "type": "u32"
+          },
+          {
+            "name": "prev",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }
@@ -5945,7 +6228,7 @@
             "name": "keeper_refund_lamports",
             "docs": [
               "Governed (decision 17C): lamports refunded to a keeper per counted transaction",
-              "of protocol work, out of the keepers' daily SOL (at most half of it - 17D)."
+              "of protocol work, out of the keepers' daily SOL (first, up to all of it - 32C)."
             ],
             "type": "u64"
           }

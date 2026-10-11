@@ -434,10 +434,14 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
       };
     })() : { reachedNow: false, reachedBefore: false, marksNow: 0, strikes: 0 }),
     counted: role === "keeper" ? await (async () => {
+      // Two tallies, added together at the roll call: tao-mining's (17A) and the
+      // treasury's count of the chores done in the other programs (32B).
       const rec: any = await c.p.mining.account.keeperWork.fetchNullable(c.a.keeperWork(signing));
-      if (!rec) return null;
-      const day = Math.floor(Math.floor(now / period) / 8), at = (d: number) => (d === n(rec.day) ? n(rec.now) : d === n(rec.day) - 1 ? n(rec.prev) : 0);
-      return { today: at(day), before: at(day - 1) };
+      const chores: any = await c.p.treasury.account.choreTally.fetchNullable(c.a.choreTally(signing));
+      if (!rec && !chores) return null;
+      const day = Math.floor(Math.floor(now / period) / 8);
+      const at = (r: any, d: number) => (!r ? 0 : d === n(r.day) ? n(r.now) : d === n(r.day) - 1 ? n(r.prev) : 0);
+      return { today: at(rec, day) + at(chores, day), before: at(rec, day - 1) + at(chores, day - 1) };
     })() : null,
   };
 }
@@ -493,18 +497,28 @@ export async function owedBack(c: Chain, signing: PublicKey): Promise<{ records:
   return { records: keys.length, lamports };
 }
 
-/** Closes a keeper's work record (17A) if one is still open, returning its deposit to the
- *  signing key. Its daemon does this itself once the keeper has left; this is for a key
- *  whose daemon was stopped first. Does nothing while the keeper is still active. */
-export async function closeWorkRecord(c: Chain, signing: Keypair): Promise<boolean> {
-  const work = c.a.keeperWork(signing.publicKey);
-  if (!(await c.conn.getAccountInfo(work, "confirmed"))) return false;
-  try {
-    await c.p.mining.methods.closeKeeperWork().accounts({ keeper: signing.publicKey, keeperOperator: c.a.keeperOperator(signing.publicKey), work }).signers([signing]).rpc();
-    return true;
-  } catch {
-    return false;
+/** Closes a keeper's work record (17A) and chore tally (32B) if still open, returning their
+ *  deposits to the signing key. Its daemon does this itself once the keeper has left; this
+ *  is for a key whose daemon was stopped first. Does nothing while the keeper is still
+ *  active. Returns how many it closed. */
+export async function closeWorkRecord(c: Chain, signing: Keypair): Promise<number> {
+  const keeper = signing.publicKey, keeperOperator = c.a.keeperOperator(keeper);
+  let closed = 0;
+  const work = c.a.keeperWork(keeper);
+  if (await c.conn.getAccountInfo(work, "confirmed")) {
+    try {
+      await c.p.mining.methods.closeKeeperWork().accounts({ keeper, keeperOperator, work }).signers([signing]).rpc();
+      closed++;
+    } catch { /* still an active keeper */ }
   }
+  const tally = c.a.choreTally(keeper);
+  if (await c.conn.getAccountInfo(tally, "confirmed")) {
+    try {
+      await c.p.treasury.methods.closeChoreTally().accounts({ keeper, keeperOperator, tally }).signers([signing]).rpc();
+      closed++;
+    } catch { /* still an active keeper */ }
+  }
+  return closed;
 }
 
 /** Sends everything `from` holds to `to`, less the one transaction's fee. Returns what was

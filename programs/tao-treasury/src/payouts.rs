@@ -18,9 +18,10 @@ use anchor_lang::prelude::*;
 
 /// A payout day is 8 heartbeat periods: 24 hours in production.
 pub const PAYOUT_DAY_PERIODS: i64 = 8;
-/// Fee refunds (decision 17D) never take more than this share of a day's SOL set-aside
-/// for keepers; the rest is shared by periods present, as before.
-pub const REFUND_CAP_PCT: u64 = 50;
+/// Fee refunds come first (decision 32C, replacing 17D's half): they may take up to this
+/// share of a day's SOL set-aside for keepers - all of it. What is left after them is
+/// shared by periods present, as before.
+pub const REFUND_CAP_PCT: u64 = 100;
 /// The refund per counted transaction at launch (decision 17C): Solana's base fee for
 /// a one-signature transaction, in lamports. Governed, within `stake::governed_bounds`.
 pub const KEEPER_REFUND_LAMPORTS: u64 = 5_000;
@@ -136,8 +137,8 @@ pub fn read_work(data: &[u8], keeper: &Pubkey, day: i64) -> u32 {
 }
 
 /// SOL a keeper day gives back as fee refunds (decisions 17C, 17D): the refund per
-/// counted transaction times the day's counted transactions, but never more than half
-/// of the day's SOL set-aside.
+/// counted transaction times the day's counted transactions, up to the whole of the
+/// day's SOL set-aside (32C).
 pub fn refund_pool(available_sol: u64, work_total: u64, refund_lamports: u64) -> u64 {
     let owed = u128::from(work_total) * u128::from(refund_lamports);
     owed.min(u128::from(available_sol) * u128::from(REFUND_CAP_PCT) / 100) as u64
@@ -147,9 +148,78 @@ pub fn refund_pool(available_sol: u64, work_total: u64, refund_lamports: u64) ->
 /// in full when the day can afford it, the same fraction for everyone when it can't),
 /// plus its share, by periods present, of what is left. Rounded down.
 pub fn keeper_sol_share(available_sol: u64, weight: u8, total_weight: u32, work: u32, work_total: u64, refund_lamports: u64) -> u64 {
+    let (refund, rest) = keeper_sol_parts(available_sol, weight, total_weight, work, work_total, refund_lamports);
+    refund + rest
+}
+
+/// The same, as its two parts: (fee refund, share of the rest). They go to different
+/// places (32A): the refund to the keeper's signing key, which paid the fees, as plain
+/// SOL; the share to its owner's wallet.
+pub fn keeper_sol_parts(available_sol: u64, weight: u8, total_weight: u32, work: u32, work_total: u64, refund_lamports: u64) -> (u64, u64) {
     let pool = refund_pool(available_sol, work_total, refund_lamports);
     let refund = if work_total == 0 { 0 } else { (u128::from(pool) * u128::from(work) / u128::from(work_total)) as u64 };
-    refund + share(available_sol - pool, weight, total_weight)
+    (refund, share(available_sol - pool, weight, total_weight))
+}
+
+// ---------------------------------------------------------------------------------
+// Every chore counts (decision 32B, 35B). tao-mining's tally can only see tao-mining's
+// own work. The chores a keeper runs in the other programs - pairing, fee collection,
+// conversions, price readings, the daily payouts, governance steps, seasoning and
+// standing down - are counted here instead, in a second small record per keeper that
+// the treasury keeps itself: `ChoreTally`, at [b"chores", keeper]. The roll call adds
+// the two tallies together.
+// ---------------------------------------------------------------------------------
+pub const CHORES_SEED: &[u8] = b"chores";
+
+/// PDA [b"chores", keeper]: the keeper's counted chore transactions in the current
+/// payout day and the one before (the same two-day shape as tao-mining's record).
+#[account]
+#[derive(InitSpace)]
+pub struct ChoreTally {
+    pub keeper: Pubkey,
+    pub day: i64,
+    pub now: u32,
+    pub prev: u32,
+    pub bump: u8,
+}
+
+/// tao-governance's program id and the three steps keepers crank there. Hardcoded
+/// (tao-governance depends on this crate, not the other way round); a tao-governance
+/// unit test holds them to the real ones.
+pub const TAO_GOVERNANCE_ID: Pubkey = pubkey!("FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF");
+pub const GOV_FINALIZE_PROPOSAL: [u8; 8] = [23, 68, 51, 167, 109, 173, 187, 164];
+pub const GOV_EXECUTE_PROPOSAL: [u8; 8] = [186, 60, 116, 133, 108, 128, 111, 28];
+pub const GOV_CLOSE_VOTE: [u8; 8] = [137, 152, 87, 249, 170, 239, 133, 59];
+
+/// What one transaction holds, as far as counting a chore goes.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum ChoreCheck {
+    /// One count, alongside at least one chore: counted.
+    Counted,
+    /// A count with no chore beside it.
+    NoChore,
+    /// More than one count in the transaction (it would count the same fee twice).
+    CountedTwice,
+}
+
+/// Decides whether a transaction's count stands. `kinds` says, for each top-level
+/// instruction: Some(true) = a chore on the list, Some(false) = a count, None = neither.
+pub fn chore_check<I: Iterator<Item = Option<bool>>>(kinds: I) -> ChoreCheck {
+    let (mut chores, mut counts) = (0u32, 0u32);
+    for k in kinds {
+        match k {
+            Some(true) => chores += 1,
+            Some(false) => counts += 1,
+            None => {}
+        }
+    }
+    if counts != 1 {
+        ChoreCheck::CountedTwice
+    } else if chores == 0 {
+        ChoreCheck::NoChore
+    } else {
+        ChoreCheck::Counted
+    }
 }
 
 /// One role's payout day. PDA [b"payout_day", role, day (i64 LE)].
@@ -241,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn fee_refunds_come_first_and_never_take_more_than_half() {
+    fn fee_refunds_come_first_and_may_take_the_whole_day() {
         assert_eq!(PAYOUT_DAY_PERIODS, 8);
         // A day with 1 SOL set aside; three keepers, all present 8 periods; 300 counted
         // transactions (100 / 150 / 50) at 5,000 lamports: 1,500,000 owed, paid in full.
@@ -253,14 +323,20 @@ mod tests {
         let rest = (sol - 1_500_000) / 3;
         assert_eq!((a, b, c), (500_000 + rest, 750_000 + rest, 250_000 + rest));
         assert!(a + b + c <= sol);
-        // A thin day: 1,000,000 lamports set aside, 1,500,000 owed -> refunds stop at
-        // half (500,000), each keeper getting the same third of what it is owed.
-        assert_eq!(refund_pool(1_000_000, 300, 5_000), 500_000);
-        let a = keeper_sol_share(1_000_000, 8, 24, 100, 300, 5_000);
-        let b = keeper_sol_share(1_000_000, 8, 24, 150, 300, 5_000);
-        let c = keeper_sol_share(1_000_000, 8, 24, 50, 300, 5_000);
-        assert_eq!((a, b, c), (166_666 + 166_666, 250_000 + 166_666, 83_333 + 166_666));
-        assert!(a + b + c <= 1_000_000);
+        assert_eq!(keeper_sol_parts(sol, 8, 24, 100, 300, 5_000), (500_000, rest));
+        // A thin day (32C): 1,000,000 lamports set aside, 1,500,000 owed -> refunds take
+        // all of it, each keeper getting the same two thirds of what it is owed, and
+        // nothing is left to share by periods present.
+        assert_eq!(REFUND_CAP_PCT, 100);
+        assert_eq!(refund_pool(1_000_000, 300, 5_000), 1_000_000);
+        let a = keeper_sol_parts(1_000_000, 8, 24, 100, 300, 5_000);
+        let b = keeper_sol_parts(1_000_000, 8, 24, 150, 300, 5_000);
+        let c = keeper_sol_parts(1_000_000, 8, 24, 50, 300, 5_000);
+        assert_eq!((a, b, c), ((333_333, 0), (500_000, 0), (166_666, 0)));
+        assert!(a.0 + b.0 + c.0 <= 1_000_000);
+        // A day that can just afford them: 2,000,000 set aside -> 1,500,000 refunded in
+        // full, the other 500,000 shared.
+        assert_eq!(keeper_sol_parts(2_000_000, 8, 24, 100, 300, 5_000), (500_000, 166_666));
         // No counted work, or a refund of nothing: exactly the old split.
         assert_eq!(keeper_sol_share(900, 8, 24, 0, 0, 5_000), share(900, 8, 24));
         assert_eq!(keeper_sol_share(900, 6, 14, 10, 30, 0), share(900, 6, 14));
@@ -268,6 +344,18 @@ mod tests {
         assert_eq!(keeper_sol_share(0, 8, 8, 1_000, 1_000, 5_000), 0);
         // Largest numbers don't overflow.
         assert!(keeper_sol_share(u64::MAX, 8, 8, u32::MAX, u64::from(u32::MAX), 50_000) <= u64::MAX);
+    }
+
+    #[test]
+    fn a_count_stands_only_once_and_only_beside_a_chore() {
+        use ChoreCheck::*;
+        let (chore, count, other) = (Some(true), Some(false), None);
+        assert_eq!(chore_check([chore, count].into_iter()), Counted);
+        assert_eq!(chore_check([count, other, chore, chore].into_iter()), Counted, "several chores, one fee: one count");
+        assert_eq!(chore_check([count].into_iter()), NoChore);
+        assert_eq!(chore_check([other, count, other].into_iter()), NoChore);
+        assert_eq!(chore_check([chore, count, count].into_iter()), CountedTwice);
+        assert_eq!(chore_check([chore].into_iter()), CountedTwice, "never reached from a real count");
     }
 
     #[test]

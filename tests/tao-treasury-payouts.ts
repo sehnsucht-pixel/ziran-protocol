@@ -14,7 +14,7 @@
 
 import * as anchor from "@coral-xyz/anchor";
 import BN from "bn.js";
-import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
 import { shared, seasoning } from "./shared";
@@ -121,8 +121,26 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     const pd = payoutDay(role, day);
     return treasury.methods.rollCall(role, new BN(day.toString())).accounts({
       payer: payer.publicKey, treasury: treasuryState, payoutDay: pd, operatorAuthority: kp.publicKey,
-      operator: opPda(role === 0 ? keeperProg : indexerProg, kp), entry: entryOf(pd, kp), systemProgram: SystemProgram.programId,
+      operator: opPda(role === 0 ? keeperProg : indexerProg, kp), entry: entryOf(pd, kp),
+      work: PublicKey.findProgramAddressSync([Buffer.from("work"), kp.publicKey.toBuffer()], miningId)[0], chores: choreTally(kp),
+      systemProgram: SystemProgram.programId,
     }).rpc();
+  };
+  // Every chore counts (32B): a keeper's chore tally in the treasury, and a transaction
+  // the keeper signs and pays for itself, as its software does.
+  const choreTally = (kp: Keypair) => tpda(Buffer.from("chores"), kp.publicKey.toBuffer());
+  const countIx = (kp: Keypair) =>
+    treasury.methods.countChore().accounts({ keeper: kp.publicKey, tally: choreTally(kp), instructions: SYSVAR_INSTRUCTIONS_PUBKEY }).instruction();
+  const seasonIx = (kp: Keypair) =>
+    keeperProg.methods.season().accounts({ payer: kp.publicKey, registry: registryOf(keeperProg), keeperList, operator: opPda(keeperProg, kp), systemProgram: SystemProgram.programId }).instruction();
+  const sendAs = async (kp: Keypair, ixs: TransactionInstruction[]) => {
+    const tx = new Transaction().add(...ixs);
+    tx.feePayer = kp.publicKey;
+    try {
+      return await sendAndConfirmTransaction(conn, tx, [kp], { commitment: "processed" });
+    } catch (e: any) {
+      throw anchor.AnchorError.parse(e.logs ?? e.transactionLogs ?? []) ?? e;
+    }
   };
   // Pay goes to the operator's cold key (decision JJJJJ); `payee` overrides it to
   // check that nobody else can be paid.
@@ -131,7 +149,8 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     return treasury.methods.payOperator(role, new BN(day.toString())).accounts({
       payer: payer.publicKey, treasury: treasuryState, authority: tpda(Buffer.from("authority")), payoutDay: pd,
       entry: entryOf(pd, kp), rentPayer: payer.publicKey, operator: opPda(role === 0 ? keeperProg : indexerProg, kp),
-      payee: payee.publicKey, ...pools(role), nativeMint: NATIVE_MINT, usdcMint, taoMint,
+      payee: payee.publicKey, signingKey: kp.publicKey, unwrap: tpda(Buffer.from("unwrap"), entryOf(pd, kp).toBuffer()),
+      ...pools(role), nativeMint: NATIVE_MINT, usdcMint, taoMint,
       destSol: ata(NATIVE_MINT, payee.publicKey), destUsdc: ata(usdcMint, payee.publicKey), destTao: ata(taoMint, payee.publicKey),
       tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
@@ -186,7 +205,38 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       await Promise.all(beats);
       // A and C registered more than 24 seconds ago (14 days in production) and have
       // sent every heartbeat: they go onto the duty list (28B). Pay follows duty.
-      if (k === 4) await seasoning(keeperProg).seasonAll([A, C]);
+      if (k === 4) {
+        // Every chore counts (32B). A opens its chore tally; only a keeper can.
+        const stranger = Keypair.generate();
+        await fund([stranger], 1);
+        const openTally = (kp: Keypair) => treasury.methods.openChoreTally().accounts({
+          keeper: kp.publicKey, keeperOperator: opPda(keeperProg, kp), tally: choreTally(kp), systemProgram: SystemProgram.programId,
+        }).signers([kp]).rpc();
+        await expectAnchorError(() => openTally(stranger), "NotEligible");
+        await openTally(A);
+        // A count stands only beside a chore: not alone, not beside a heartbeat (which
+        // is counted by presence already), and only once in a transaction.
+        await expectAnchorError(async () => sendAs(A, [await countIx(A)]), "NoChoreToCount");
+        const beatIx = await keeperProg.methods.heartbeat().accounts({ authority: A.publicKey, operator: opPda(keeperProg, A) }).instruction();
+        await expectAnchorError(async () => sendAs(A, [beatIx, await countIx(A)]), "NoChoreToCount");
+        // (the second count differs by one harmless extra account, or the two would be
+        // the same instruction twice - which the chain itself would also run twice)
+        const again = await countIx(A);
+        again.keys.push({ pubkey: SystemProgram.programId, isSigner: false, isWritable: false });
+        await expectAnchorError(async () => sendAs(A, [await seasonIx(A), await countIx(A), again]), "ChoreCountedTwice");
+        // A puts ITSELF on the duty list (anyone may run `season`) and counts that chore.
+        const key0 = await conn.getBalance(A.publicKey, "processed");
+        await sendAs(A, [await seasonIx(A), await countIx(A)]);
+        const t1 = await treasury.account.choreTally.fetch(choreTally(A), "processed");
+        assert.deepEqual([big(t1.day), t1.now, t1.prev], [day, 1, 0], "one transaction of chores counted, in this payout day");
+        assert.isBelow(await conn.getBalance(A.publicKey, "processed"), key0, "paid for by A's signing key");
+        // The same chore again has nothing to do (A is on the list): it fails, and the count with it.
+        await expectAnchorError(async () => sendAs(A, [await seasonIx(A), await countIx(A)]), "AlreadySeasoned");
+        assert.equal((await treasury.account.choreTally.fetch(choreTally(A), "processed")).now, 1);
+        // The tally stays open while A is a keeper.
+        await expectAnchorError(() => treasury.methods.closeChoreTally().accounts({ keeper: A.publicKey, keeperOperator: opPda(keeperProg, A), tally: choreTally(A) }).signers([A]).rpc(), "StillAKeeper");
+        await seasoning(keeperProg).seasonAll([C]);
+      }
     }
     const a = await keeperProg.account.keeperOperator.fetch(opPda(keeperProg, A), "processed");
     assert.equal(big(a.lastHeartbeatPeriod), day * BigInt(DAY_PERIODS) + BigInt(7), "heartbeats landed in the day's periods");
@@ -228,13 +278,14 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     const weights = await Promise.all([A, B, C].map(async (k) => (await treasury.account.payoutEntry.fetch(entryOf(payoutDay(0, day), k), "processed")).weight));
     assert.deepEqual(weights, [8, 5, 8]);
     assert.equal((await treasury.account.payoutDay.fetch(payoutDay(0, day), "processed")).totalWeight, 21);
-    // Counted work (17A-17D): these keepers only sent heartbeats (none has a work record
-    // in tao-mining), so each one's counted transactions are its periods' heartbeats; the
-    // day was opened with the refund at its launch value.
+    // Counted work (17A, 32B): none of these keepers has a work record in tao-mining, so
+    // B's and C's counted transactions are their periods' heartbeats; A's are its 8
+    // heartbeats and the one chore transaction in its chore tally. The day was opened
+    // with the refund at its launch value.
     const works = await Promise.all([A, B, C].map(async (k) => (await treasury.account.payoutEntry.fetch(entryOf(payoutDay(0, day), k), "processed")).work));
-    assert.deepEqual(works, [8, 5, 8]);
+    assert.deepEqual(works, [9, 5, 8]);
     const rolled = await treasury.account.payoutDay.fetch(payoutDay(0, day), "processed");
-    assert.equal(rolled.workTotal.toString(), "21");
+    assert.equal(rolled.workTotal.toString(), "22");
     assert.equal(rolled.refundLamports.toString(), "5000");
     assert.equal((await treasury.account.treasury.fetch(treasuryState, "processed")).keeperRefundLamports.toString(), "5000");
     // An indexer's day has no refunds.
@@ -248,13 +299,18 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     await waitForTime((Number(day) + 1) * DAY_PERIODS * PERIOD + ROLL_CALL);
     await expectAnchorError(() => rollCall(0, day, D), "NotRollCall");
 
-    // SOL: the fees come back first - 5,000 lamports a counted transaction, never more
-    // than half of the day's SOL - and the rest is shared by periods present. USDC and
-    // ZIRAN: by periods present, as before.
-    const owed = BigInt(21 * 5000), half = want[0] / BigInt(2);
-    const refunds = owed < half ? owed : half;
-    const shareOf = (w: number) => want.map((v, i) => i === 0 ? (refunds * BigInt(w)) / BigInt(21) + ((v - refunds) * BigInt(w)) / BigInt(21) : (v * BigInt(w)) / BigInt(21));
+    // SOL: the fees come back first - 5,000 lamports a counted transaction, up to all of
+    // the day's SOL (32C) - and go to the SIGNING key as plain SOL (32A, 35A); the rest
+    // is shared by periods present and goes to the cold key, as do USDC and ZIRAN.
+    const owed = BigInt(22 * 5000);
+    const refunds = owed < want[0] ? owed : want[0];
+    const refundOf = (work: number) => (refunds * BigInt(work)) / BigInt(22);
+    const shareOf = (w: number) => want.map((v, i) => ((i === 0 ? v - refunds : v) * BigInt(w)) / BigInt(21));
     console.log(`      keepers' SOL set aside ${Number(want[0]) / 1e9}; fee refunds ${Number(refunds) / 1e9} of ${Number(owed) / 1e9} owed`);
+    const keys0 = await Promise.all([A, B, C].map((k) => conn.getBalance(k.publicKey, "processed")));
+    const payer0 = await conn.getBalance(payer.publicKey, "processed");
+    let newAtas = 0;
+    for (const kp of [A, B, C]) for (const mint of [NATIVE_MINT, usdcMint, taoMint]) if (!(await conn.getAccountInfo(ata(mint, coldOf(kp).publicKey), "processed"))) newAtas++;
     // Pay goes only to the cold key (JJJJJ): not to the signing key, not to anyone else.
     await expectAnchorError(() => pay(0, day, A, A), "WrongPayee");
     await expectAnchorError(() => pay(0, day, A, B), "WrongPayee");
@@ -266,9 +322,22 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       const got = [await balance(ata(NATIVE_MINT, c)), await balance(ata(usdcMint, c)), await balance(ata(taoMint, c))];
       assert.deepEqual(got.map(String), shareOf(w).map(String), `keeper paid ${w}/21 of each token`);
     }
+    // The fee refunds arrived at the signing keys, as plain SOL, to the lamport: A's for
+    // 9 counted transactions (its chore among them), B's for 5. Nothing is left behind
+    // of the accounts they passed through, and whoever ran the payouts is out only the
+    // transactions' own fees and the cold keys' new token accounts - never the refunds.
+    const keys1 = await Promise.all([A, B, C].map((k) => conn.getBalance(k.publicKey, "processed")));
+    assert.deepEqual([keys1[0] - keys0[0], keys1[1] - keys0[1], keys1[2] - keys0[2]].map(String), [refundOf(9), refundOf(5), BigInt(0)].map(String), "refunds, to the signing keys");
+    assert.isTrue(refundOf(9) === BigInt(45000) && refundOf(5) === BigInt(25000), "every fee, in full");
+    for (const kp of [A, B, C]) assert.isNull(await conn.getAccountInfo(tpda(Buffer.from("unwrap"), entryOf(payoutDay(0, day), kp).toBuffer()), "processed"));
+    const ataRent = await conn.getMinimumBalanceForRentExemption(165), entryRent = await conn.getMinimumBalanceForRentExemption(8 + 32 + 32 + 1 + 32 + 1 + 4);
+    // (The test wallet holds so much SOL that its balance, as a JavaScript number, is only
+    // good to the nearest 64 lamports: hence "within 200". The refunds were 70,000.)
+    const cost = payer0 - (await conn.getBalance(payer.publicKey, "processed"));
+    assert.approximately(cost, 3 * 5000 + newAtas * ataRent - 3 * entryRent, 200, "the cranker lent the refunds nothing it didn't get back");
     // C was inactive at payout: paid nothing; its share stayed in the pool.
     assert.equal(await balance(ata(taoMint, coldOf(C).publicKey)), BigInt(0));
-    const paid = [0, 1, 2].map((i) => shareOf(8)[i] + shareOf(5)[i]);
+    const paid = [0, 1, 2].map((i) => shareOf(8)[i] + shareOf(5)[i] + (i === 0 ? refundOf(9) + refundOf(5) : BigInt(0)));
     const after = await balances(0);
     assert.deepEqual(after.map(String), keeperPool0.map((b, i) => b - paid[i]).map(String));
     // Entries are closed (rent refunded to whoever ran the roll call).

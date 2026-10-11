@@ -76,7 +76,7 @@ async function main() {
 
   // --- counted work (17A): each keeper's place on a payout day's roll, looked at while
   // it exists (from the roll call until it is paid), beside its own work record.
-  const rollSeen: { keeper: string; day: number; weight: number; work: number; tallied: number | null; refund: number }[] = [];
+  const rollSeen: { keeper: string; day: number; weight: number; work: number; tallied: number | null; chores: number; refund: number }[] = [];
   const rollKeys = new Set<string>();
   const watchRolls = setInterval(async () => {
     try {
@@ -89,11 +89,13 @@ async function main() {
           const e: any = await p.treasury.account.payoutEntry.fetchNullable(entry);
           if (!e) continue;
           const rec: any = await p.mining.account.keeperWork.fetchNullable(a.keeperWork(k.publicKey));
+          const tally: any = await p.treasury.account.choreTally.fetchNullable(a.choreTally(k.publicKey));
           const day = d.account.day.toNumber();
           // A finished day's count is final: it is the record's own day, or the day before it.
-          const tallied = !rec ? null : rec.day.toNumber() === day ? rec.now : rec.day.toNumber() === day + 1 ? rec.prev : 0;
+          const inDay = (r: any) => (r.day.toNumber() === day ? r.now : r.day.toNumber() === day + 1 ? r.prev : 0);
+          const tallied = !rec || !tally ? null : inDay(rec) + inDay(tally);
           rollKeys.add(id);
-          rollSeen.push({ keeper: k.publicKey.toBase58().slice(0, 8), day, weight: e.weight, work: e.work, tallied, refund: d.account.refundLamports.toNumber() });
+          rollSeen.push({ keeper: k.publicKey.toBase58().slice(0, 8), day, weight: e.weight, work: e.work, tallied, chores: tally ? inDay(tally) : 0, refund: d.account.refundLamports.toNumber() });
         }
       }
     } catch { /* looked at again in a moment */ }
@@ -388,12 +390,17 @@ async function main() {
     clearInterval(watchRolls);
     for (const k of keepers) {
       if (!(await p.mining.account.keeperWork.fetchNullable(a.keeperWork(k.publicKey)))) failures.push(`keeper ${k.publicKey.toBase58().slice(0, 8)} never opened its work record`);
+      if (!(await p.treasury.account.choreTally.fetchNullable(a.choreTally(k.publicKey)))) failures.push(`keeper ${k.publicKey.toBase58().slice(0, 8)} never opened its chore tally`);
     }
+    // Every chore counts (32B): the chores in the other programs were counted too, and
+    // the refunds reached the signing keys as plain SOL (32A) - the payouts' logs say so.
+    if (!rollSeen.some((r) => r.chores > 0)) failures.push("no keeper's chores outside tao-mining were ever counted");
+    log(`chores counted in the treasury's tallies, by day and keeper: ${rollSeen.filter((r) => r.chores > 0).map((r) => `${r.day}:${r.keeper}=${r.chores}`).join(" ") || "none"}`);
     const judged = rollSeen.filter((r) => r.tallied !== null);
     log(`counted work: ${rollSeen.length} places on keepers' payout rolls seen, ${judged.length} beside a final tally; most counted in a day ${Math.max(0, ...rollSeen.map((r) => r.work))}`);
     if (judged.length === 0) failures.push("no keeper's place on a payout roll was seen beside its final work tally");
     for (const r of judged) {
-      if (r.work !== r.tallied! + r.weight) failures.push(`keeper ${r.keeper} day ${r.day}: ${r.work} transactions counted for its refund, but it tallied ${r.tallied} + ${r.weight} heartbeats`);
+      if (r.work !== r.tallied! + r.weight) failures.push(`keeper ${r.keeper} day ${r.day}: ${r.work} transactions counted for its refund, but its two tallies hold ${r.tallied} + ${r.weight} heartbeats`);
     }
     if (rollSeen.some((r) => r.refund !== 5000)) failures.push("a keepers' payout day was opened with a refund other than 5,000 lamports a transaction");
     if (!rollSeen.some((r) => r.work > r.weight)) failures.push("no keeper's protocol work was ever counted beyond its heartbeats");

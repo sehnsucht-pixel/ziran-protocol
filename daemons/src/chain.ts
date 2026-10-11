@@ -125,6 +125,30 @@ export function connect(signer: Keypair): { conn: Connection; provider: anchor.A
   return { conn, provider, programs };
 }
 
+/** The chores the treasury counts toward a keeper's fee refund (32B) - the same list as
+ *  the program's `chore_kind`, which is the one that decides. */
+export const COUNTED_CHORES: Record<"treasury" | "amm" | "keeper" | "governance", string[]> = {
+  treasury: ["pairLiquidity", "beginUsdcConversion", "pairUsdcLiquidity", "observePrice", "openPayoutDay", "rollCall", "payOperator", "closePayoutDay", "refreshStakeRequirements", "routeEternalTao", "burnChapter"],
+  amm: ["collectProtocolFees"],
+  keeper: ["season", "standDown", "returnToDuty"],
+  governance: ["finalizeProposal", "executeProposal", "closeVote"],
+};
+
+/** Says whether an instruction is one of the counted chores, by its program and tag. */
+export function choreMatcher(p: Programs): (ix: { programId: PublicKey; data: Buffer }) => boolean {
+  const flat = (name: string) => name.replace(/_/g, "").toLowerCase();
+  const tags = new Set<string>();
+  for (const [prog, names] of Object.entries(COUNTED_CHORES)) {
+    const program = (p as any)[prog];
+    for (const name of names) {
+      const ix = program.idl.instructions.find((i: any) => flat(i.name) === flat(name));
+      if (!ix) throw new Error(`no instruction ${name} in ${prog}`);
+      tags.add(`${program.programId.toBase58()}:${Buffer.from(ix.discriminator).toString("hex")}`);
+    }
+  }
+  return (ix) => tags.has(`${ix.programId.toBase58()}:${Buffer.from(ix.data.subarray(0, 8)).toString("hex")}`);
+}
+
 export function u64Le(n: number | bigint | anchor.BN): Buffer {
   const b = Buffer.alloc(8);
   b.writeBigUInt64LE(BigInt(n.toString()));
@@ -153,6 +177,10 @@ export function pdas(p: Programs) {
     exchangeSolVault: at(p.exchange, s("sol_vault")),
     /** A keeper's work record (decision 17A). */
     keeperWork: (k: PublicKey) => m(s("work"), k.toBuffer()),
+    /** A keeper's chore tally in the treasury (32B), and the account a fee refund is
+     *  unwrapped through during one payout (35A). */
+    choreTally: (k: PublicKey) => t(s("chores"), k.toBuffer()),
+    unwrap: (entry: PublicKey) => t(s("unwrap"), entry.toBuffer()),
     window: (i: number | bigint) => m(s("window"), u64Le(i)),
     blessing: (w: PublicKey) => m(s("blessing"), w.toBuffer()),
     participation: (i: number | bigint, w: PublicKey) => m(s("participation"), u64Le(i), w.toBuffer()),

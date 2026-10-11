@@ -34,7 +34,7 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
-use anchor_spl::token::{self, Burn, CloseAccount, Mint, SyncNative, Token, TokenAccount, Transfer};
+use anchor_spl::token::{self, Burn, CloseAccount, InitializeAccount3, Mint, SyncNative, Token, TokenAccount, Transfer};
 use tao_amm::program::TaoAmm;
 
 pub mod payouts;
@@ -46,7 +46,7 @@ pub mod prices;
 pub mod float;
 
 use anchor_spl::associated_token::AssociatedToken;
-use payouts::{PayoutDay, PayoutEntry, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
+use payouts::{ChoreTally, PayoutDay, PayoutEntry, CHORES_SEED, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
 
 declare_id!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
 
@@ -73,6 +73,9 @@ pub const USDC_QUEUE_SOL_SEED: &[u8] = b"usdc_queue_sol";
 pub const USDC_QUEUE_TAO_SEED: &[u8] = b"usdc_queue_tao";
 pub const USDC_QUEUE_USDC_SEED: &[u8] = b"usdc_queue_usdc";
 pub const KEEPER_POOL_SEED: &[u8] = b"keeper_pool";
+/// The wrapped-SOL account a keeper's fee refund passes through for the length of one
+/// payout, to arrive as plain SOL (35A). PDA [b"unwrap", payout entry].
+pub const UNWRAP_SEED: &[u8] = b"unwrap";
 /// The Eternal Journey's chapter burn vault (TAO; step 4e-ii).
 pub const BURN_VAULT_SEED: &[u8] = b"burn_vault";
 pub const INDEXER_POOL_SEED: &[u8] = b"indexer_pool";
@@ -895,12 +898,13 @@ pub mod tao_treasury {
         e.weight = weight;
         e.rent_payer = payer;
         e.bump = ctx.bumps.entry;
-        // Decision 17A: a keeper's counted transactions in the day, for its fee refund -
-        // what tao-mining tallied for it, plus one for each period's heartbeat.
+        // Decisions 17A, 32B: a keeper's counted transactions in the day, for its fee
+        // refund - what tao-mining tallied for it, the chores tallied here, and one for
+        // each period's heartbeat.
         e.work = if role == KEEPER_ROLE {
             let w = &ctx.accounts.work;
             let tallied = if *w.owner == TAO_MINING_ID { payouts::read_work(&w.try_borrow_data()?, &authority, day) } else { 0 };
-            tallied.saturating_add(u32::from(weight))
+            tallied.saturating_add(chores_in_day(&ctx.accounts.chores, &authority, day)).saturating_add(u32::from(weight))
         } else {
             0
         };
@@ -915,8 +919,10 @@ pub mod tao_treasury {
     /// Step 3 (permissionless crank, after the roll call): pays one operator its
     /// share - weight / total weight of each set-aside token - straight to the token
     /// accounts of its cold key (decision JJJJJ, J3), read from its registration at
-    /// payment time. If it's no longer active, nothing is paid and its share stays
-    /// in the pool for future days (JJJ). The entry is closed, refunding its rent.
+    /// payment time. A keeper's fee refund goes instead to its signing key - the key
+    /// that paid the fees - as plain SOL (32A, 35A). If it's no longer active, nothing
+    /// is paid and its share stays in the pool for future days (JJJ). The entry is
+    /// closed, refunding its rent.
     pub fn pay_operator(ctx: Context<PayOperator>, role: u8, day: i64) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         require!(now >= day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallNotOver);
@@ -929,12 +935,54 @@ pub mod tao_treasury {
         let active = op.map(|o| o.active).unwrap_or(false);
         let (w, total) = (a.entry.weight, a.payout_day.total_weight);
         let mut shares: Vec<u64> = (0..3).map(|i| payouts::share(a.payout_day.available[i], w, total)).collect();
-        // Decisions 17C/17D: a keeper's SOL is its fee refund first, then its share of the rest.
+        // Decisions 17C/32C: a keeper's SOL is its fee refund first, then its share of the rest.
         let pd = &a.payout_day;
-        shares[0] = payouts::keeper_sol_share(pd.available[0], w, total, a.entry.work, pd.work_total, pd.refund_lamports);
+        let (refund, rest) = payouts::keeper_sol_parts(pd.available[0], w, total, a.entry.work, pd.work_total, pd.refund_lamports);
+        shares[0] = rest;
 
         if active {
             let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
+            if refund > 0 {
+                // 32A/35A: the refund leaves the pool as wrapped SOL into an account that
+                // exists only for this payout; closing it turns it into plain SOL, which
+                // goes on to the signing key. The cranker lends that account's deposit
+                // and has it back before this instruction ends.
+                let entry_key = a.entry.key();
+                let unwrap_seeds: &[&[u8]] = &[UNWRAP_SEED, entry_key.as_ref(), &[ctx.bumps.unwrap]];
+                system_program::create_account(
+                    CpiContext::new_with_signer(
+                        a.system_program.to_account_info(),
+                        system_program::CreateAccount { from: a.payer.to_account_info(), to: a.unwrap.to_account_info() },
+                        &[unwrap_seeds],
+                    ),
+                    Rent::get()?.minimum_balance(TokenAccount::LEN),
+                    TokenAccount::LEN as u64,
+                    &token::ID,
+                )?;
+                token::initialize_account3(CpiContext::new(
+                    a.token_program.to_account_info(),
+                    InitializeAccount3 { account: a.unwrap.to_account_info(), mint: a.native_mint.to_account_info(), authority: a.authority.to_account_info() },
+                ))?;
+                token::transfer(
+                    CpiContext::new_with_signer(
+                        a.token_program.to_account_info(),
+                        Transfer { from: a.pool_sol.to_account_info(), to: a.unwrap.to_account_info(), authority: a.authority.to_account_info() },
+                        &[auth_seeds],
+                    ),
+                    refund,
+                )?;
+                token::close_account(CpiContext::new_with_signer(
+                    a.token_program.to_account_info(),
+                    CloseAccount { account: a.unwrap.to_account_info(), destination: a.payer.to_account_info(), authority: a.authority.to_account_info() },
+                    &[auth_seeds],
+                ))?;
+                if a.payer.key() != a.signing_key.key() {
+                    system_program::transfer(
+                        CpiContext::new(a.system_program.to_account_info(), system_program::Transfer { from: a.payer.to_account_info(), to: a.signing_key.to_account_info() }),
+                        refund,
+                    )?;
+                }
+            }
             let pairs = [(&a.pool_sol, &a.dest_sol), (&a.pool_usdc, &a.dest_usdc), (&a.pool_tao, &a.dest_tao)];
             for (i, (from, to)) in pairs.into_iter().enumerate() {
                 if shares[i] == 0 {
@@ -954,11 +1002,63 @@ pub mod tao_treasury {
         let committed = if role == KEEPER_ROLE { &mut t.keeper_committed } else { &mut t.indexer_committed };
         let pd = &mut ctx.accounts.payout_day;
         for i in 0..3 {
-            committed[i] = committed[i].saturating_sub(shares[i]);
-            pd.settled[i] += shares[i];
+            let settled = shares[i] + if i == 0 { refund } else { 0 };
+            committed[i] = committed[i].saturating_sub(settled);
+            pd.settled[i] += settled;
         }
         pd.entries_settled += 1;
-        msg!("Payout day {}: {} {} [SOL, USDC, ZIRAN units] {:?}", day, authority, if active { "paid" } else { "inactive, share kept in pool:" }, shares);
+        msg!("Payout day {}: {} {} [SOL, USDC, ZIRAN units] {:?} + fee refund {} lamports to its signing key", day, authority, if active { "paid" } else { "inactive, share kept in pool:" }, shares, refund);
+        Ok(())
+    }
+
+    /// A registered keeper opens its chore tally, once (32B, 35B; it pays the record's
+    /// deposit, and has it back when it closes the record after leaving).
+    pub fn open_chore_tally(ctx: Context<OpenChoreTally>) -> Result<()> {
+        let keeper = ctx.accounts.keeper.key();
+        let op = operator_state(KEEPER_ROLE, &ctx.accounts.keeper_operator.to_account_info(), &keeper, 0).ok_or(TreasuryError::NotEligible)?;
+        require!(op.active, TreasuryError::NotEligible);
+        let t = &mut ctx.accounts.tally;
+        t.keeper = keeper;
+        t.day = 0;
+        t.now = 0;
+        t.prev = 0;
+        t.bump = ctx.bumps.tally;
+        Ok(())
+    }
+
+    /// A keeper that has left (or been slashed) closes its chore tally and takes the
+    /// deposit back to its signing key. Refused while it is still an active keeper.
+    pub fn close_chore_tally(ctx: Context<CloseChoreTally>) -> Result<()> {
+        let keeper = ctx.accounts.keeper.key();
+        let active = operator_state(KEEPER_ROLE, &ctx.accounts.keeper_operator.to_account_info(), &keeper, 0).map(|o| o.active).unwrap_or(false);
+        require!(!active, TreasuryError::StillAKeeper);
+        Ok(())
+    }
+
+    /// Counts one transaction of chores for the keeper that signs it (32B). It stands
+    /// only in a transaction that also holds at least one chore from the list
+    /// (`chore_kind`) - each of which fails when it has nothing to do, taking this
+    /// count down with it - and only once per transaction: one fee, one count. Who is
+    /// paid for the count is settled at the roll call (active, seasoned keepers only).
+    pub fn count_chore(ctx: Context<CountChore>) -> Result<()> {
+        let ix_sysvar = ctx.accounts.instructions.to_account_info();
+        let mut kinds = Vec::new();
+        let mut i = 0;
+        while let Ok(ix) = solana_instructions_sysvar::load_instruction_at_checked(i, &ix_sysvar) {
+            kinds.push(chore_kind(&ix.program_id, &ix.data));
+            i += 1;
+        }
+        match payouts::chore_check(kinds.into_iter()) {
+            payouts::ChoreCheck::Counted => {}
+            payouts::ChoreCheck::NoChore => return err!(TreasuryError::NoChoreToCount),
+            payouts::ChoreCheck::CountedTwice => return err!(TreasuryError::ChoreCountedTwice),
+        }
+        let period = tao_keeper::period_of(Clock::get()?.unix_timestamp);
+        let t = &mut ctx.accounts.tally;
+        let (day, now, prev) = payouts::work_add(t.day, t.now, t.prev, period, 1);
+        t.day = day;
+        t.now = now;
+        t.prev = prev;
         Ok(())
     }
 
@@ -1112,6 +1212,64 @@ fn operator_state(role: u8, info: &AccountInfo, authority: &Pubkey, day_end: i64
     }
 }
 
+/// A keeper's counted chore transactions in `day`, from its chore tally; 0 if the
+/// account isn't that keeper's tally (it may never have opened one).
+fn chores_in_day(info: &AccountInfo, keeper: &Pubkey, day: i64) -> u32 {
+    if *info.owner != crate::ID {
+        return 0;
+    }
+    let Ok(data) = info.try_borrow_data() else { return 0 };
+    match ChoreTally::try_deserialize(&mut &data[..]) {
+        Ok(t) if t.keeper == *keeper => payouts::work_in_day(t.day, t.now, t.prev, day),
+        _ => 0,
+    }
+}
+
+/// The chores that count toward a keeper's fee refund (32B): Some(true) for one of
+/// them, Some(false) for the count itself, None for anything else. Each chore here
+/// fails when it has nothing to do. tao-mining's work is counted by tao-mining, and
+/// heartbeats by presence, so neither is on this list; nor are steps that succeed
+/// whether or not they changed anything (marking operators below their stake).
+pub fn chore_kind(program: &Pubkey, data: &[u8]) -> Option<bool> {
+    use anchor_lang::Discriminator;
+    let tag = data.get(..8)?;
+    let any = |list: &[&[u8]]| list.iter().any(|d| *d == tag);
+    if *program == crate::ID {
+        if tag == instruction::CountChore::DISCRIMINATOR {
+            return Some(false);
+        }
+        return any(&[
+            instruction::PairLiquidity::DISCRIMINATOR,
+            instruction::BeginUsdcConversion::DISCRIMINATOR,
+            instruction::PairUsdcLiquidity::DISCRIMINATOR,
+            instruction::ObservePrice::DISCRIMINATOR,
+            instruction::OpenPayoutDay::DISCRIMINATOR,
+            instruction::RollCall::DISCRIMINATOR,
+            instruction::PayOperator::DISCRIMINATOR,
+            instruction::ClosePayoutDay::DISCRIMINATOR,
+            instruction::RefreshStakeRequirements::DISCRIMINATOR,
+            instruction::RouteEternalTao::DISCRIMINATOR,
+            instruction::BurnChapter::DISCRIMINATOR,
+        ])
+        .then_some(true);
+    }
+    if *program == tao_amm::ID {
+        return any(&[tao_amm::instruction::CollectProtocolFees::DISCRIMINATOR]).then_some(true);
+    }
+    if *program == tao_keeper::ID {
+        return any(&[
+            tao_keeper::instruction::Season::DISCRIMINATOR,
+            tao_keeper::instruction::StandDown::DISCRIMINATOR,
+            tao_keeper::instruction::ReturnToDuty::DISCRIMINATOR,
+        ])
+        .then_some(true);
+    }
+    if *program == payouts::TAO_GOVERNANCE_ID {
+        return any(&[&payouts::GOV_FINALIZE_PROPOSAL, &payouts::GOV_EXECUTE_PROPOSAL, &payouts::GOV_CLOSE_VOTE]).then_some(true);
+    }
+    None
+}
+
 fn role_pool_seed(role: u8) -> &'static [u8] {
     if role == KEEPER_ROLE { KEEPER_POOL_SEED } else { INDEXER_POOL_SEED }
 }
@@ -1239,7 +1397,7 @@ pub struct Treasury {
     pub tao_to_burn_vault: u64,
     pub tao_burned_chapters: u64,
     /// Governed (decision 17C): lamports refunded to a keeper per counted transaction
-    /// of protocol work, out of the keepers' daily SOL (at most half of it - 17D).
+    /// of protocol work, out of the keepers' daily SOL (first, up to all of it - 32C).
     pub keeper_refund_lamports: u64,
 }
 
@@ -1588,7 +1746,43 @@ pub struct RollCall<'info> {
     /// tallied), and for an indexer it is not read.
     #[account(seeds = [payouts::WORK_SEED, operator_authority.key().as_ref()], bump, seeds::program = TAO_MINING_ID)]
     pub work: UncheckedAccount<'info>,
+    /// CHECK: the keeper's chore tally here (32B) - pinned to its address the same way;
+    /// it may not exist, and for an indexer it is not read.
+    #[account(seeds = [CHORES_SEED, operator_authority.key().as_ref()], bump)]
+    pub chores: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct OpenChoreTally<'info> {
+    #[account(mut)]
+    pub keeper: Signer<'info>,
+    /// CHECK: the keeper's registration in tao-keeper; checked in `operator_state`.
+    pub keeper_operator: UncheckedAccount<'info>,
+    #[account(init, payer = keeper, space = 8 + ChoreTally::INIT_SPACE, seeds = [CHORES_SEED, keeper.key().as_ref()], bump)]
+    pub tally: Account<'info, ChoreTally>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct CloseChoreTally<'info> {
+    #[account(mut)]
+    pub keeper: Signer<'info>,
+    /// CHECK: the keeper's registration in tao-keeper (checked in `operator_state`); it
+    /// may no longer exist. If it does, it must not be active.
+    pub keeper_operator: UncheckedAccount<'info>,
+    #[account(mut, close = keeper, seeds = [CHORES_SEED, keeper.key().as_ref()], bump = tally.bump)]
+    pub tally: Account<'info, ChoreTally>,
+}
+
+#[derive(Accounts)]
+pub struct CountChore<'info> {
+    pub keeper: Signer<'info>,
+    #[account(mut, seeds = [CHORES_SEED, keeper.key().as_ref()], bump = tally.bump)]
+    pub tally: Account<'info, ChoreTally>,
+    /// CHECK: the instructions sysvar (address-checked).
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -1614,6 +1808,14 @@ pub struct PayOperator<'info> {
     /// CHECK: the operator's cold key (decision JJJJJ) - owner of the accounts paid
     /// into. Checked in the handler against the registration's `withdraw_authority`.
     pub payee: UncheckedAccount<'info>,
+    /// CHECK: the operator's signing key - where a keeper's fee refund goes, as plain
+    /// SOL (32A). Pinned to the entry.
+    #[account(mut, address = entry.authority)]
+    pub signing_key: UncheckedAccount<'info>,
+    /// CHECK: the wrapped-SOL account the refund passes through (35A): created, filled
+    /// and closed inside this instruction, only when there is a refund to pay.
+    #[account(mut, seeds = [UNWRAP_SEED, entry.key().as_ref()], bump)]
+    pub unwrap: UncheckedAccount<'info>,
     #[account(mut, seeds = [role_pool_seed(role), NATIVE_MINT.as_ref()], bump)]
     pub pool_sol: Box<Account<'info, TokenAccount>>,
     #[account(mut, seeds = [role_pool_seed(role), treasury.usdc_mint.as_ref()], bump)]
@@ -1971,6 +2173,12 @@ pub enum TreasuryError {
     FloatShort,
     #[msg("This keeper is still seasoning: it is paid once it is on the duty list")]
     NotSeasoned,
+    #[msg("Still an active keeper: its chore tally stays open")]
+    StillAKeeper,
+    #[msg("A chore count needs a chore in the same transaction")]
+    NoChoreToCount,
+    #[msg("One count per transaction")]
+    ChoreCountedTwice,
 }
 
 #[cfg(test)]

@@ -763,13 +763,15 @@ describe("tao-mining", () => {
     // and the deposit float (MMMMMMMM): `reimburse_deposit` pays a record's rent from the float
     // and `tell_amm_eternal` (26B; moves nothing - it tells the pools the Eternal Journey began)
     // only when tao-mining's notifier PDA signs, and the record's refund returns to the float.
+    // And a keeper's chore tally (32B): opened, counted on and closed by the keeper itself;
+    // it moves nothing but the tally's own deposit, to and from the keeper.
     // (The TS client camel-cases IDL names; normalise to snake_case either way.)
     const snake = (n: string) => n.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
     const ixs = treasuryProgram.idl.instructions.map((i: any) => snake(i.name)).sort();
     assert.deepEqual(ixs, [
-      "begin_usdc_conversion", "burn_chapter", "burn_to_claim", "close_payout_day", "finish_usdc_conversion", "initialize",
+      "begin_usdc_conversion", "burn_chapter", "burn_to_claim", "close_chore_tally", "close_payout_day", "count_chore", "finish_usdc_conversion", "initialize",
       "initialize_burn_vault", "initialize_deposit_float", "initialize_operator_pools",
-      "initialize_pairing_accounts", "observe_price", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
+      "initialize_pairing_accounts", "observe_price", "open_chore_tally", "open_claims", "open_payout_day", "pair_liquidity", "pair_usdc_liquidity", "pay_operator",
       "record_chapter_end", "record_eternal_journey", "record_float_shortfall", "record_settlement", "record_wind_down", "refresh_stake_requirements", "reimburse_deposit",
       "roll_call", "route_eternal_tao", "set_governed_param", "sweep", "tell_amm_eternal", "withdraw_protocol_lp",
     ]);

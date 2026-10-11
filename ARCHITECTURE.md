@@ -2501,9 +2501,9 @@ What the review of the code found:
 
 **The keepers' costs, decided (2026-10-11; dev: "go with recommended but defer on 32D").**
 
-- **32A. The fee refund goes to the signing key,** as plain SOL; the profit share still goes to the owner's wallet. *To build.*
-- **32B. Every chore is counted for the refund,** not only `tao-mining`'s work: the treasury, pool and governance chores, and seasoning and standing down. *To build.*
-- **32C. Refunds come first, up to all of a day's keeper SOL** (17D's cap of half is lifted). *To build.*
+- **32A. The fee refund goes to the signing key,** as plain SOL; the profit share still goes to the owner's wallet. *Built 2026-10-11, below.*
+- **32B. Every chore is counted for the refund,** not only `tao-mining`'s work: the treasury, pool and governance chores, and seasoning and standing down. *Built 2026-10-11, below.*
+- **32C. Refunds come first, up to all of a day's keeper SOL** (17D's cap of half is lifted). *Built 2026-10-11, below.*
 - **32D. Where the money comes from when swap volume is thin: deferred.**
 
 **Correction (2026-10-11): the larger cost is the window record, not transaction fees.** Claude wrote above that record deposits "are not part of it". That is wrong for one record. The dev's readout of a 47-window run showed it:
@@ -2566,6 +2566,45 @@ What the review of the code found:
   - **56 real windows were never run:** retiring is tested by the test-only fast-forward and by arithmetic.
   - **"Not settled" was not shown refusing a retirement on a chain** (the fast-forward needs every window settled first); the rule is three lines, read and unit-level only.
   - **Not rerun for this piece:** the stress and stall checks.
+
+**The keepers' fee refund, how it is built: decided (2026-10-11; dev: "with decisions 35A&B: all recommended").**
+
+- **35A. The refund is unwrapped inside the payout,** so plain SOL arrives at the signing key. Not taken: sending wrapped SOL to the signing key (the key pays fees in plain SOL; someone would have to unwrap it by hand).
+- **35B. The treasury keeps its own tally of each keeper's chores,** and the payout adds it to `tao-mining`'s. Not taken: every program reporting into `tao-mining`'s one record (four programs changed, and `tao-mining` is the fullest already).
+
+**Implemented (32A-32C, 35A, 35B; 2026-10-11).**
+
+- **32C, refunds first, up to all of the day's SOL:** `REFUND_CAP_PCT` is 100 (was 50). On a day that can't cover every fee, each keeper gets the same fraction of what it is owed and nothing is left to share by periods present.
+- **32A/35A, to the signing key as plain SOL (`pay_operator`):** a keeper's SOL for the day is now two parts. The fee refund leaves the keepers' pool as wrapped SOL into an account that exists only inside that one instruction (`[b"unwrap", payout entry]`), which is closed at once - that is what turns wrapped SOL into plain SOL - and the same amount goes on to the keeper's signing key, pinned to the payout entry. Whoever runs the payout lends that account's deposit and has it back before the instruction ends. The share of what is left, and the USDC, go to the owner's wallet as before.
+- **32B/35B, every chore counts:**
+  - *A second record per keeper,* `ChoreTally` at `[b"chores", keeper]` in `tao-treasury`: the count for the payout day under way and the day before, the same shape as `tao-mining`'s. `open_chore_tally` (an active keeper only; it pays the deposit), `close_chore_tally` (only once it is no longer an active keeper; the deposit returns to its signing key).
+  - *`count_chore`:* the keeper adds this one instruction to a transaction that does a chore. The program reads the transaction's own list of instructions and counts **one** for the transaction - only if at least one chore from the list is in it, and only if it is the only count in it. One fee, one count.
+  - *The list* (`chore_kind`): `tao-treasury` - pairing into both pools, the USDC conversion, a price reading, opening a payout day, the roll call, paying an operator, closing the day, the daily stake refresh, routing and the chapter burn; `tao-amm` - collecting the protocol's fees; `tao-governance` - finalizing a proposal, executing one, closing a vote receipt; `tao-keeper` - seasoning, standing a keeper down, returning one to duty. Every one of these fails when it has nothing to do, and a failed transaction counts nothing.
+  - *Not on the list:* `tao-mining`'s work (it counts its own) and heartbeats (counted by presence), so nothing is counted twice; marking operators below their stake (`check_stake` succeeds whether or not it changed anything, so it could be repeated for nothing); the two once-only Eternal Journey set-up steps.
+  - *The roll call* reads both tallies: counted transactions = `tao-mining`'s tally + the chore tally + one per period present.
+  - *Who is paid for a count is not decided at the count.* Anyone with a tally can count; only an active, seasoned keeper gets onto the day's roll, and a tally can only be opened by an active keeper.
+- **The keeper's software:** opens its chore tally beside its work record, and closes both once it has left. Where every transaction it sends passes (`send.ts`), a chore transaction gets the count added automatically - so no chore can be forgotten, and a new chore only needs adding to one list. If the count would make a transaction too big to send, it goes uncounted rather than not at all. The operator kit's `status` adds the two tallies together and says the refund is paid to the signing key; removing an operator closes both records.
+- **`tao-governance`** is known to the treasury only by its address and three instruction tags, written into the treasury (governance depends on the treasury, not the other way round). A `tao-governance` unit test holds them to the real ones.
+- **Claude's calls, flagged:**
+  - *A count needs no proof that the keeper itself signed the chore instruction,* only that it signed the transaction. Both are true of every transaction a keeper's software sends.
+  - *At 5,000 lamports a count gives back exactly what the transaction cost,* so padding out counts gains nothing - but it can take from the other keepers on a thin day, when refunds are shared out by counts. A price reading while a pool is still closed succeeds without doing anything and is on the list (it is real work from the pool's opening on). **If governance ever raises the refund above the real fee, counting cheap chores would pay;** that setting's upper limit (50,000) is ten times the fee. Worth a look when 28C's punishments are designed.
+  - *The refund still comes only from the keepers' share of the pools' fees (32D is deferred).* When that is thin, refunds are a fraction; when it is nothing, they are nothing.
+  - *The owner no longer has to top the signing key up for fees* as long as fee income covers them; deposits it fronts while the float is short still come back only when those records close.
+- **A program change** (`tao-treasury`: two new records' worth of instructions, and `pay_operator` and `roll_call` take new accounts): this goes onto a fresh chain.
+- **Tests:**
+  - *Rust (`tao-treasury`, 37 passing):* a day that can afford the refunds pays them in full and shares the rest; a thin day (1,000,000 set aside, 1,500,000 owed) gives everything to refunds, two thirds of each keeper's fees, nothing shared; a count stands only once and only beside a chore. *(`tao-governance`, 17 passing):* its three steps carry the tags the treasury knows them by.
+  - *On a local chain (the payouts test):* a wallet that isn't a keeper can't open a tally; a count alone is refused (`NoChoreToCount`), so is a count beside a heartbeat, so are two counts in one transaction (`ChoreCountedTwice`); keeper A seasons itself and counts it - its tally reads 1 for the day; the same chore again fails (`AlreadySeasoned`) and the tally still reads 1; A can't close its tally while it is a keeper (`StillAKeeper`). At the roll call A's counted transactions are 9 (8 heartbeats and the chore), B's 5, C's 8. At the payout **A's signing key rises by exactly 45,000 lamports and B's by 25,000, in plain SOL**; C, inactive by then, gets nothing; the owners' wallets get exactly their shares of what is left; the pass-through accounts are gone; the wallet that ran the payouts is out only its fees and the new token accounts; the pool is down by exactly the total.
+  - *The main end-to-end check* (the real keeper software): every keeper opened its chore tally; each keeper's place on a payout roll equals its two tallies plus its heartbeats, in all 11 places seen; chores were counted for every keeper (up to 16 in a day).
+- **Deliberately broken versions,** each run against the whole suite: a count that stands with no chore beside it ("expected NoChoreToCount, but the transaction succeeded" - 2 tests fail, 198 pass); a roll call that ignores the chore tally (A's counted transactions come out 8, not 9 - 1 fails, 199 pass); a refund sent to the owner's wallet with the rest (A's owner gets 907,492 lamports where 862,492 was its share - 1 fails, 199 pass). The cap put back to half is caught by the Rust test.
+- **Results in the sandbox:** anchor suite **200 passing**, twice. Rust unit tests: `tao-treasury` 37, `tao-governance` 17. End-to-end checks, once each, all PASS: main, operator (joining, leaving and removal with both records closed and every lamport accounted for), Genesis, Eternal Journey, simulator (its float balanced; 502 records the float couldn't cover, against 510-520 before this change). The daemons and the site type-check.
+- **Fixed before delivery:**
+  - *Claude's own new test* compared the test wallet's balance to the lamport. That wallet holds so much SOL that JavaScript can only read its balance to the nearest 64 lamports, so the check was out by 40 in one run and 24 in another. It allows 200 now, against refunds of 70,000; the signing keys' and pools' balances are still checked exactly.
+  - *A test that pins the treasury's full list of instructions* (so nothing that moves money is added unnoticed) now names the three new ones.
+- **Honest limits:**
+  - **A thin day was not produced on a chain,** only in the Rust test: in the chain test the day's SOL (2,374,043 lamports) covered the 110,000 owed twenty times over.
+  - **Whether refunds now keep a signing key level was not measured.** That needs the dev's speed run on the tower: the readout's signing-key balances, before and after a stretch with trading.
+  - **Governance and Eternal Journey chores were counted only by the list** - the end-to-end checks ran them with the count attached and passed, but no check reads off that those particular transactions raised a tally.
+  - **Not rerun for this piece:** the stress, stall and watcher checks.
 
 **Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **28A**. 5f-iii (the simulation panel) is still owed.
 
@@ -2713,6 +2752,7 @@ Three-tier ladder:
 - [x] **Operator security, first piece (2026-10-10):** seasoning and the pause counted over seasoned keepers (28B, 28E, 29A-29C, 29E).
 - [x] **Absent keepers (2026-10-10):** stood down after 8 missed periods, back with the next heartbeat, never below 3 on the duty list (30B); nothing fills in for missing seasoned keepers (30A; 29D withdrawn).
 - [x] **Stake follows responsibility (2026-10-11):** keepers 1-5 SOL at 0.10%, indexers 0.5-2.5 SOL at 0.05% (28D, 31A, 31B).
+- [x] **Keepers' fee refund (2026-10-11):** to the signing key as plain SOL, every chore counted, refunds first up to all of the day's keeper SOL (32A-32C, 35A, 35B). Where the money comes from when swap volume is thin (32D) is deferred.
 - [ ] **Operator security, still to build:** false facts challenged and punished (28C), and with it whether anyone may fill in for missing seasoned keepers (30A); the site and the Tokenomics doc still to say that a founding keeper serves from day one.
 - [ ] **Security (TODO, the dev, 2026-10-09; threat model in `docs/THREAT-MODEL.md`, 2026-10-10):** a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).

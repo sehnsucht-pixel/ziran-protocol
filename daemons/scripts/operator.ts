@@ -148,7 +148,7 @@ async function status() {
       if (!s.seasoned && s.seasonsAt !== null) say(`  seasoning        ${s.seasonsAt > s.now ? `joins the duty list ${when(s.seasonsAt)} (14 days after registering), if its uptime is at 90% then` : "14 days served; joins the duty list once its uptime over the last 7 days is at 90%"} - not drawn for duty or paid until then`);
       say(`  duty             ${s.onDuty ? `on duty for window ${s.window}` : `not on duty for window ${s.window}`}; ${s.landed}${s.landed >= 1000 ? "+" : ""} transactions landed`);
       // 17A: what the daily fee refund is worked out from.
-      say(`  fee refund       ${s.counted ? `${s.counted.today} transactions of protocol work counted so far today, ${s.counted.before} the day before (plus one for each period's heartbeat)` : "no work record on the chain yet - its daemon opens one when it starts; until then nothing is counted"}`);
+      say(`  fee refund       ${s.counted ? `${s.counted.today} transactions of protocol work counted so far today, ${s.counted.before} the day before (plus one for each period's heartbeat); refunds are paid to this signing key` : "no work record on the chain yet - its daemon opens one when it starts; until then nothing is counted"}`);
     } else {
       say(`  its daemon       ${r.port && (await indexerHealth(r.port)) ? `answers on port ${r.port}` : "doesn't answer"}`);
       // 13C: is it being read? Keepers find it by the address in its own record on the chain.

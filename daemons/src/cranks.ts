@@ -507,7 +507,7 @@ export class Cranks {
           note(await this.chore(c, `rollcall:${role}:${d}:${auth.toBase58().slice(0, 8)}`, 6 + role, () =>
             c.p.treasury.methods.rollCall(role, new anchor.BN(d)).accounts({
               payer: c.me.publicKey, treasury: a.treasury, payoutDay: pd, operatorAuthority: auth, operator: opPda(auth),
-              entry, systemProgram: SystemProgram.programId,
+              entry, work: a.keeperWork(auth), chores: a.choreTally(auth), systemProgram: SystemProgram.programId,
             }).rpc()
           ));
         }
@@ -529,7 +529,7 @@ export class Cranks {
         note(await this.chore(c, `pay:${role}:${dn}:${auth.toBase58().slice(0, 8)}`, 6 + role, () =>
           c.p.treasury.methods.payOperator(role, new anchor.BN(dn)).accounts({
             payer: c.me.publicKey, treasury: a.treasury, authority: a.treasuryAuthority, payoutDay: pdAcc.publicKey,
-            entry: e.publicKey, rentPayer: (e.account as any).rentPayer, operator: opPda(auth), payee, ...pools,
+            entry: e.publicKey, rentPayer: (e.account as any).rentPayer, operator: opPda(auth), payee, signingKey: auth, unwrap: a.unwrap(e.publicKey), ...pools,
             nativeMint: NATIVE_MINT, usdcMint: t.usdcMint, taoMint: a.taoMint,
             destSol: anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: payee }),
             destUsdc: anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: payee }),

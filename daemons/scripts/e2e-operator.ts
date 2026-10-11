@@ -424,11 +424,13 @@ async function main() {
       // A keeper's work record (17A) is closed by now - by its own daemon when it left -
       // so its deposit is in what the key holds (or `sweep` closes it first, if the
       // daemon never got to it: either way the owner gets it).
-      const workLeft = j.role === "keeper" ? (await conn.getAccountInfo(a.keeperWork(j.signing), "confirmed"))?.lamports ?? 0 : 0;
-      if (workLeft > 0) log(`${j.name}: its work record was still open at removal; the kit closes it`);
+      const recordsOf = j.role === "keeper" ? [a.keeperWork(j.signing), a.choreTally(j.signing)] : [];
+      const open = (await Promise.all(recordsOf.map((r) => conn.getAccountInfo(r, "confirmed")))).filter((r) => r);
+      const workLeft = open.reduce((x, r) => x + r!.lamports, 0);
+      if (workLeft > 0) log(`${j.name}: ${open.length} of its work record and chore tally still open at removal; the kit closes them`);
       const swept = await sweep(key, owner.publicKey);
-      if (j.role === "keeper" && (await conn.getAccountInfo(a.keeperWork(j.signing), "confirmed"))) failures.push(`${j.name}: its work record is still open after it was removed - its deposit is stranded`);
-      if (swept !== left + workLeft - (workLeft > 0 ? 10000 : 5000) || (await conn.getBalance(j.signing, "confirmed")) !== 0 || (await conn.getBalance(owner.publicKey, "confirmed")) - ownerBefore !== swept) failures.push(`${j.name}: its signing key held ${left}; ${swept} was sent to the owner and ${await conn.getBalance(j.signing, "confirmed")} is left`);
+      for (const r of recordsOf) if (await conn.getAccountInfo(r, "confirmed")) failures.push(`${j.name}: its work record or chore tally is still open after it was removed - its deposit is stranded`);
+      if (swept !== left + workLeft - 5000 * (1 + open.length) || (await conn.getBalance(j.signing, "confirmed")) !== 0 || (await conn.getBalance(owner.publicKey, "confirmed")) - ownerBefore !== swept) failures.push(`${j.name}: its signing key held ${left}; ${swept} was sent to the owner and ${await conn.getBalance(j.signing, "confirmed")} is left`);
       emptied.push({ name: j.name, key: j.signing });
       log(`${j.name}: the owner left and withdrew ${got} lamports (stake + record deposit - fee); ${owedAtWithdrawal} records were still owed to its key then; once none were, its remaining ${swept} went to the owner; 5 kinds of request refused`);
     }
