@@ -106,6 +106,7 @@ The heart of the protocol. It owns the ZIRAN mint.
 | Keeper work counting | `open_keeper_work`, `close_keeper_work` |
 | Indexer accountability | `mark_indexers`, `accuse_indexer`, `vote_accusation`, `close_accusation` |
 | Safety | `signal_pause`, `signal_resume`, `slash_double_report` |
+| False facts | `challenge_fact` (anyone, with a bond), `vote_challenge` (seasoned keepers that didn't vouch), `slash_false_voucher` (anyone, once upheld), `close_challenge`, `close_jury_vote` |
 | Wind-down | `wind_down_by_governance`, `signal_wind_down`, `wind_down_expired_pause`, `retire_mint_authority` |
 | Governed setting | `set_rotation_size` |
 | Test builds only | `test_fast_forward` (always refused in a production build) |
@@ -122,6 +123,8 @@ Key accounts (PDA seeds):
 | `Participation` | `[b"participation", index, wallet]` | a wallet's attempts, win flag and maturation in one window |
 | `KeeperWork` | `[b"work", keeper]` | a keeper's counted transactions, this payout day and the last (the chores it does in other programs are counted in `tao-treasury`'s `ChoreTally`, `[b"chores", keeper]`) |
 | Accusation | `[b"accusation", indexer, sha256(report)]` | an open accusation against an indexer |
+| `Challenge` | `[b"challenge", fact record]` | a confirmed fact challenged as false: what it said, who vouched, the jury's count, the challenger's bond |
+| `JuryVote` | `[b"jury_vote", challenge, keeper]` | one juror's vote (what stops a second) |
 | Pause / wind-down signals | `[b"pause_signal", keeper]`, `[b"wind_down_signal", ...]` | one signal per keeper per round |
 | Genesis record | `[b"genesis"]` | the fixed economics; written once, never changed |
 
@@ -277,7 +280,7 @@ Settlement runs after close and never blocks the next window.
 4. `finalize_window` (a keeper) - only after the deadline and only when every confirmed fact is resolved. It locks the reward pools and mints the treasury's 10%.
 5. `draw_lottery` (anyone) from the first produced slot at least 32 slots later (re-arms if that hash ages out).
 6. `distribute_reward` (anyone; keepers crank it) per wallet: the matured share to the wallet, the unmatured share to the treasury. Each participation record is closed and its rent refunded. The last payout sends rounding dust to the treasury, so each window mints exactly its reward.
-7. `close_facts` returns each fact's rent.
+7. `close_facts` returns each fact's rent - not before one window's length after the window's scheduled end (3 hours), so that a fact can still be challenged (section 7.5).
 8. `retire_window`, once 56 newer windows have opened: the window's own record is closed and its deposit (0.0076 SOL) goes back to whoever paid it, normally the deposit float. From then on the chain holds that window's transactions but not its record; the site keeps its own history of every window.
 8. When the window has fully settled, `tao-mining` tells the treasury (`record_settlement`), which allows one pairing (section 6).
 
@@ -448,6 +451,7 @@ The refund moves SOL toward the keepers who did the work; it adds no new money. 
 ### 7.5 Penalties
 
 - **Keepers: double-reporting.** `slash_double_report` (anyone) takes two fact records for the same transaction signature that both carry a keeper's vote. A transaction lands once, so both can't be true. The keeper's whole stake goes to pending SOL (protocol liquidity) and it is barred for good. No reward to the reporter.
+- **Keepers: false facts.** The chain can't see whether a transaction exists, so a confirmed fact that isn't true (no such transaction, another wallet's, another slot) is judged by keepers. Anyone may challenge a confirmed fact while its record stands (`challenge_fact`), with a bond of 0.05 SOL. The jury is every seasoned keeper on the duty list except the keepers who vouched; a challenge is refused if that leaves fewer than 3. Each juror that finds the fact false says so (`vote_challenge`). At 2/3 of the jury the bond is returned and each keeper that vouched can be slashed (`slash_false_voucher`, anyone): whole stake to pending SOL, barred for good. A challenge not upheld within the window it was opened in and the two after lapses, and its bond goes to pending SOL. Nothing is undone: the fact stays counted and its reward stays paid, and windows settle without waiting. Nothing is checked or voted while every fact is true.
 - **Indexers: inventions.** Indexers sign every report. A keeper on duty can put a signed report on the chain as false (`accuse_indexer`) only for an invention: no such transaction, the wrong wallet, or the wrong slot. It accuses only from a node that holds that slot as final, after two looks a minute apart. The keepers on duty judge; 2/3 upholds it. An accusation can be voted on in the window it was opened in and the two after; not decided by then, it lapses. At most one strike per indexer per window; **three strikes within 56 periods** take its whole stake to pending SOL and bar it. Leaving transactions out can't be proven this way; it only costs the indexer pay when no keeper reaches it.
 - Downtime is never slashed; it only costs pay.
 

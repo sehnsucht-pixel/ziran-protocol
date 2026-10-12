@@ -567,7 +567,7 @@ Stake is never slashed for downtime; low uptime only costs pay. Each operator ha
 
 ### Slashing
 
-- **Keeper:** the whole stake, for provable double-reporting (vouching for two versions of one transaction).
+- **Keeper:** the whole stake, for provable double-reporting (vouching for two versions of one transaction), or for vouching for a fact that a challenge finds false (2/3 of the seasoned keepers who didn't vouch; anyone may challenge, with a 0.05 SOL bond that returns if they are right).
 - **Indexer:** the whole stake, after 3 upheld "bad facts" within 56 three-hour periods, at most one per window. A bad fact is a signed report that 2/3 of the keepers on duty vote is invented: no such transaction, the wrong wallet, or the wrong slot.
 
 Slashed stake goes to the treasury's pending SOL and is paired into the pools. Nobody is paid for catching it.

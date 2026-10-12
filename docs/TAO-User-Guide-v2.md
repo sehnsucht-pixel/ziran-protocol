@@ -217,7 +217,7 @@ Keepers run the protocol:
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets). The larger of the two stakes, because keepers decide what counts
 - Uptime: 90% of the last 7 days
 - Earn: 16% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it)
-- A keeper caught vouching for the same transaction twice loses its whole stake
+- A keeper caught vouching for the same transaction twice loses its whole stake; so does one that vouched for a transaction other keepers find was never on the chain
 
 ### Indexers
 

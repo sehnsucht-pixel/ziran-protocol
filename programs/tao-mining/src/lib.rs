@@ -154,6 +154,34 @@ pub mod tao_mining {
         instructions::vote_accusation_handler(ctx)
     }
 
+    /// Anyone, with a bond: challenges a confirmed fact as false (28C, 36A, 36B).
+    pub fn challenge_fact(ctx: Context<ChallengeFact>) -> Result<()> {
+        instructions::challenge_fact_handler(ctx)
+    }
+
+    /// A seasoned keeper that didn't vouch for the fact finds it false; at 2/3 of
+    /// those keepers the challenge is upheld and the bond returned (36D, 36E).
+    pub fn vote_challenge(ctx: Context<VoteChallenge>) -> Result<()> {
+        instructions::count_signed(&ctx.accounts.work)?;
+        instructions::vote_challenge_handler(ctx)
+    }
+
+    /// Permissionless, once a challenge is upheld: one keeper that vouched for the
+    /// false fact loses its stake and is barred (36F).
+    pub fn slash_false_voucher(ctx: Context<SlashFalseVoucher>) -> Result<()> {
+        instructions::slash_false_voucher_handler(ctx)
+    }
+
+    /// Permissionless: closes a finished challenge (a lapsed one's bond is forfeit).
+    pub fn close_challenge(ctx: Context<CloseChallenge>) -> Result<()> {
+        instructions::close_challenge_handler(ctx)
+    }
+
+    /// A juror takes back its vote receipt's deposit once the challenge is finished.
+    pub fn close_jury_vote(ctx: Context<CloseJuryVote>) -> Result<()> {
+        instructions::close_jury_vote_handler(ctx)
+    }
+
     /// Permissionless: closes a decided or lapsed accusation, returning its deposit.
     pub fn close_accusation(ctx: Context<CloseAccusation>) -> Result<()> {
         instructions::close_accusation_handler(ctx)

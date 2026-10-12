@@ -98,6 +98,25 @@ pub const MIN_ACTIVE_KEEPERS: u32 = 3;
 /// lapses and nothing happens to anyone.
 pub const ACCUSATION_OPEN_WINDOWS: u64 = 2;
 
+/// False facts (28C, 36A-36I). The bond a challenger puts up (36B): returned if the
+/// challenge is upheld, forfeit to the treasury's pending SOL if it isn't.
+pub const CHALLENGE_BOND_LAMPORTS: u64 = 50_000_000;
+/// A challenge can be voted on in the window it was opened in and the two after, as an
+/// accusation against an indexer can.
+pub const CHALLENGE_OPEN_WINDOWS: u64 = 2;
+/// The fewest keepers that may judge a challenge (the duty list less the keepers who
+/// vouched). With fewer, a challenge is refused: one or two keepers must never be able
+/// to take the others' stakes.
+pub const MIN_JURY: u32 = 3;
+/// How long a fact's record stands after its window's scheduled end before it can be
+/// closed - the time anyone has to challenge it: one window's length.
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const FACT_CHALLENGE_SECS: i64 = 3 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const FACT_CHALLENGE_SECS: i64 = 45;
+#[cfg(feature = "sim-timing")]
+pub const FACT_CHALLENGE_SECS: i64 = 3 * 60 * 60 / 10;
+
 /// Maximum keeper votes stored on one fact: the largest keeper rotation (governable
 /// 3-11, ARCHITECTURE.md §1.9). With rotation (step 3b) only a window's rotation
 /// keepers vote. Until then consensus is 2/3 of all active keepers, which fits here

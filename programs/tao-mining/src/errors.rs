@@ -222,4 +222,26 @@ pub enum MiningError {
     WindowTooRecent,
     #[msg("This window still has open fact records: close them first.")]
     FactsStillOpen,
+    #[msg("Only a confirmed fact can be challenged.")]
+    FactNotConfirmed,
+    #[msg("Too few keepers besides the ones who vouched to judge a challenge: at least 3 are needed.")]
+    TooFewToJudge,
+    #[msg("This challenge is already upheld.")]
+    ChallengeSettled,
+    #[msg("This challenge wasn't upheld in time and has lapsed.")]
+    ChallengeLapsed,
+    #[msg("A keeper that vouched for the fact doesn't judge it.")]
+    VouchedForIt,
+    #[msg("This challenge hasn't been upheld.")]
+    ChallengeNotUpheld,
+    #[msg("This keeper didn't vouch for the challenged fact.")]
+    DidNotVouch,
+    #[msg("This keeper has already been dealt with for this challenge.")]
+    AlreadyHandled,
+    #[msg("Keepers that vouched for the false fact still have to be dealt with before the challenge closes.")]
+    VouchersNotHandled,
+    #[msg("This challenge is still open: it closes once it is upheld or has lapsed.")]
+    ChallengeStillOpen,
+    #[msg("This window's fact records can't be closed yet: they stand for one window's length after the window, so they can be challenged.")]
+    FactsTooRecent,
 }

@@ -815,6 +815,148 @@
       "args": []
     },
     {
+      "name": "challenge_fact",
+      "docs": [
+        "Anyone, with a bond: challenges a confirmed fact as false (28C, 36A, 36B)."
+      ],
+      "discriminator": [
+        15,
+        16,
+        248,
+        4,
+        239,
+        98,
+        238,
+        121
+      ],
+      "accounts": [
+        {
+          "name": "challenger",
+          "docs": [
+            "Anyone (36A). Pays the record's deposit and the bond; both are in the record",
+            "until it is decided."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "fact",
+          "docs": [
+            "The confirmed fact said to be false. (Only this program makes fact records.)"
+          ]
+        },
+        {
+          "name": "keeper_registry",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "challenge",
+          "docs": [
+            "One challenge per fact."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "fact"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "close_accusation",
       "docs": [
         "Permissionless: closes a decided or lapsed accusation, returning its deposit."
@@ -858,6 +1000,138 @@
           "relations": [
             "accusation"
           ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_challenge",
+      "docs": [
+        "Permissionless: closes a finished challenge (a lapsed one's bond is forfeit)."
+      ],
+      "discriminator": [
+        29,
+        156,
+        109,
+        17,
+        41,
+        99,
+        71,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "challenge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "challenge.fact",
+                "account": "Challenge"
+              }
+            ]
+          }
+        },
+        {
+          "name": "challenger",
+          "writable": true,
+          "relations": [
+            "challenge"
+          ]
+        },
+        {
+          "name": "pending_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
         }
       ],
       "args": []
@@ -924,6 +1198,87 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "close_jury_vote",
+      "docs": [
+        "A juror takes back its vote receipt's deposit once the challenge is finished."
+      ],
+      "discriminator": [
+        208,
+        124,
+        167,
+        42,
+        235,
+        166,
+        132,
+        13
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "receipt"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  106,
+                  117,
+                  114,
+                  121,
+                  95,
+                  118,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "challenge"
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "challenge",
+          "relations": [
+            "receipt"
+          ]
+        }
+      ],
+      "args": []
     },
     {
       "name": "close_keeper_work",
@@ -4167,6 +4522,215 @@
       "args": []
     },
     {
+      "name": "slash_false_voucher",
+      "docs": [
+        "Permissionless, once a challenge is upheld: one keeper that vouched for the",
+        "false fact loses its stake and is barred (36F)."
+      ],
+      "discriminator": [
+        142,
+        176,
+        213,
+        159,
+        22,
+        102,
+        194,
+        190
+      ],
+      "accounts": [
+        {
+          "name": "challenge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "challenge.fact",
+                "account": "Challenge"
+              }
+            ]
+          }
+        },
+        {
+          "name": "keeper"
+        },
+        {
+          "name": "keeper_operator",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "keeper_registry",
+          "writable": true
+        },
+        {
+          "name": "keeper_list",
+          "writable": true
+        },
+        {
+          "name": "moved_operator",
+          "writable": true,
+          "optional": true
+        },
+        {
+          "name": "slasher",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                164,
+                165,
+                216,
+                149,
+                183,
+                244,
+                99,
+                28,
+                102,
+                13,
+                97,
+                64,
+                118,
+                69,
+                45,
+                227,
+                34,
+                58,
+                54,
+                240,
+                32,
+                62,
+                151,
+                231,
+                13,
+                103,
+                181,
+                90,
+                94,
+                181,
+                35,
+                150
+              ]
+            }
+          }
+        },
+        {
+          "name": "tao_keeper_program",
+          "address": "GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "start_genesis",
       "docs": [
         "Pre-Genesis -> Genesis: starts the 24h countdown. Keeper-triggered."
@@ -5088,6 +5652,203 @@
       "args": []
     },
     {
+      "name": "vote_challenge",
+      "docs": [
+        "A seasoned keeper that didn't vouch for the fact finds it false; at 2/3 of",
+        "those keepers the challenge is upheld and the bond returned (36D, 36E)."
+      ],
+      "discriminator": [
+        198,
+        76,
+        44,
+        76,
+        134,
+        76,
+        143,
+        98
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "docs": [
+            "A seasoned keeper that didn't vouch for the fact. Pays the small deposit of its",
+            "vote's receipt (what stops it voting twice), which it takes back afterwards."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "challenge",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "challenge.fact",
+                "account": "Challenge"
+              }
+            ]
+          }
+        },
+        {
+          "name": "receipt",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  106,
+                  117,
+                  114,
+                  121,
+                  95,
+                  118,
+                  111,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "challenge"
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "challenger",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "wind_down_by_governance",
       "docs": [
         "Only tao-governance: a passed wind-down vote begins the wind-down (step 4d-ii-a)."
@@ -5399,6 +6160,19 @@
       ]
     },
     {
+      "name": "Challenge",
+      "discriminator": [
+        119,
+        250,
+        161,
+        121,
+        119,
+        81,
+        22,
+        208
+      ]
+    },
+    {
       "name": "GenesisRecord",
       "discriminator": [
         22,
@@ -5435,6 +6209,19 @@
         158,
         129,
         2
+      ]
+    },
+    {
+      "name": "JuryVote",
+      "discriminator": [
+        159,
+        194,
+        187,
+        0,
+        163,
+        47,
+        176,
+        94
       ]
     },
     {
@@ -5938,6 +6725,61 @@
       "code": 6073,
       "name": "FactsStillOpen",
       "msg": "This window still has open fact records: close them first."
+    },
+    {
+      "code": 6074,
+      "name": "FactNotConfirmed",
+      "msg": "Only a confirmed fact can be challenged."
+    },
+    {
+      "code": 6075,
+      "name": "TooFewToJudge",
+      "msg": "Too few keepers besides the ones who vouched to judge a challenge: at least 3 are needed."
+    },
+    {
+      "code": 6076,
+      "name": "ChallengeSettled",
+      "msg": "This challenge is already upheld."
+    },
+    {
+      "code": 6077,
+      "name": "ChallengeLapsed",
+      "msg": "This challenge wasn't upheld in time and has lapsed."
+    },
+    {
+      "code": 6078,
+      "name": "VouchedForIt",
+      "msg": "A keeper that vouched for the fact doesn't judge it."
+    },
+    {
+      "code": 6079,
+      "name": "ChallengeNotUpheld",
+      "msg": "This challenge hasn't been upheld."
+    },
+    {
+      "code": 6080,
+      "name": "DidNotVouch",
+      "msg": "This keeper didn't vouch for the challenged fact."
+    },
+    {
+      "code": 6081,
+      "name": "AlreadyHandled",
+      "msg": "This keeper has already been dealt with for this challenge."
+    },
+    {
+      "code": 6082,
+      "name": "VouchersNotHandled",
+      "msg": "Keepers that vouched for the false fact still have to be dealt with before the challenge closes."
+    },
+    {
+      "code": 6083,
+      "name": "ChallengeStillOpen",
+      "msg": "This challenge is still open: it closes once it is upheld or has lapsed."
+    },
+    {
+      "code": 6084,
+      "name": "FactsTooRecent",
+      "msg": "This window's fact records can't be closed yet: they stand for one window's length after the window, so they can be challenged."
     }
   ],
   "types": [
@@ -6098,6 +6940,116 @@
               "activity vote: mined in the last 30 days (step 4d-i, decision RRR)."
             ],
             "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Challenge",
+      "docs": [
+        "A confirmed fact challenged as false (28C, 36A-36I). PDA at seeds = [b\"challenge\",",
+        "fact record]. It carries what the fact said and who vouched for it, so it stands on",
+        "its own once the fact's record is closed. It also holds the challenger's bond."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "fact",
+            "type": "pubkey"
+          },
+          {
+            "name": "challenger",
+            "docs": [
+              "Who opened it: paid the record's deposit and the bond."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "window_index",
+            "docs": [
+              "What the fact said."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "tx_signature",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "landing_slot",
+            "type": "u64"
+          },
+          {
+            "name": "opened_in_window",
+            "docs": [
+              "The newest window when it was opened: it lapses CHALLENGE_OPEN_WINDOWS later."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "vouchers",
+            "docs": [
+              "The keepers who vouched for the fact - who lose their stake if it is upheld."
+            ],
+            "type": {
+              "array": [
+                "pubkey",
+                11
+              ]
+            }
+          },
+          {
+            "name": "vouchers_len",
+            "type": "u8"
+          },
+          {
+            "name": "handled",
+            "docs": [
+              "One bit per keeper in `vouchers`: dealt with (slashed, or found already gone)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "jury",
+            "docs": [
+              "How many keepers judge it: the seasoned keepers when it was opened, less the vouchers."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "votes",
+            "docs": [
+              "How many of them have found the fact false."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "upheld",
+            "docs": [
+              "2/3 of the jury found it false."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bond",
+            "docs": [
+              "The bond still held in this record (0 once returned or forfeited)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }
@@ -6487,6 +7439,30 @@
           },
           {
             "name": "Slashed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "JuryVote",
+      "docs": [
+        "One juror's vote on a challenge: its existence is what stops a second vote. PDA at",
+        "seeds = [b\"jury_vote\", challenge, keeper]. The juror closes it afterwards."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "challenge",
+            "type": "pubkey"
+          },
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }

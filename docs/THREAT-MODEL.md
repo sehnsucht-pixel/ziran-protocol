@@ -39,7 +39,7 @@ Seven ways in, most dangerous first. Each names what an attacker gains, what def
 - **The attack:** register enough keepers to hold 2/3 of those on duty, then confirm fake facts (minting rewards to the attacker's wallets) while the same majority stays silent instead of pausing.
 - **Today:** keepers stake 1 SOL each at launch (0.5 before 31A); rotation picks who is on duty; conflicting reports are slashed.
 - **The gap:** the cost of a majority is a few SOL, far below what a majority could take. The watcher shares the attacker's majority.
-- **Fix (revised the same day, decisions 28A-28E):** not a bigger stake - a seat stays cheap (1-5 SOL for a keeper since 31A, 0.5-2.5 for an indexer) so anyone can operate. A takeover is made slow, visible and punishable instead: **seasoning** (a new keeper works 14 days before it can be drawn or count toward a pause; built, 29A-29C, 29E), the **pause counted over seasoned keepers** (built, 28E), **false facts challenged and punished** (28C, to build), and independent sentinels outside the keepers (see Monitor). *An earlier line here proposed stake that scales with the value guarded and called it 13H; 13H is the pay split, and the dev decided against pay-to-play.*
+- **Fix (revised the same day, decisions 28A-28E):** not a bigger stake - a seat stays cheap (1-5 SOL for a keeper since 31A, 0.5-2.5 for an indexer) so anyone can operate. A takeover is made slow, visible and punishable instead: **seasoning** (a new keeper works 14 days before it can be drawn or count toward a pause; built, 29A-29C, 29E), the **pause counted over seasoned keepers** (built, 28E), **false facts challenged and punished** (28C; programs built, 36A-36I), and independent sentinels outside the keepers (see Monitor). *An earlier line here proposed stake that scales with the value guarded and called it 13H; 13H is the pay split, and the dev decided against pay-to-play.*
 
 ### 2. Upgrade capture
 
@@ -105,7 +105,7 @@ Two principles: make an attack cost more than it can take, and cap what a succes
 | Protection | What it does | Defends against |
 | --- | --- | --- |
 | Seasoning (built) | A new keeper works 14 days before it can be drawn for duty, signal a pause or be paid; seats bought today control nothing for two weeks, in plain sight | Keeper takeover |
-| False facts challenged (28C, to build) | A confirmed fact can be challenged; seasoned keepers re-check it; keepers that vouched for a transaction that isn't on the chain lose their stake | Keeper takeover |
+| False facts challenged (28C; programs built 2026-10-11, the keepers' and indexers' software to follow) | Anyone can challenge a confirmed fact with a bond; the seasoned keepers who didn't vouch judge it; at 2/3 the keepers that vouched lose their stake. It deters and punishes; it doesn't undo the fact or its reward (36C, 36E) | Keeper takeover |
 | Stricter upgrade lane | Higher quorum, long timelock, verifiable builds for code changes only | Upgrade capture |
 | Outflow circuit breakers | A daily cap on what can leave the treasury and operator pools; going over pauses that outflow, not the protocol | Program bugs, key theft |
 | Price-feed checks | Refuse stale prices and wide confidence bands; bound each conversion to the pools' own price | Price feed |
@@ -131,7 +131,7 @@ The protocol can heal its own running, but not its own integrity: liveness recov
 Keeper stake, the upgrade lane and the program review come first, because each guards against losing everything at once.
 
 1. **Before devnet**
-   - Seasoning and the pause counted over seasoned keepers (built 2026-10-10); absent keepers stood down (30B) and stake following responsibility (28D, 31A, 31B), built 2026-10-11; false facts challenged and punished (28C), to build.
+   - Seasoning and the pause counted over seasoned keepers (built 2026-10-10); absent keepers stood down (30B) and stake following responsibility (28D, 31A, 31B), built 2026-10-11; false facts challenged and punished (28C): the programs built 2026-10-11 in the lean form of 36A-36I, the software that raises and judges challenges by itself still to build.
    - The stricter upgrade lane and verifiable builds.
    - Program review of all 7 programs against the Solana attack list, including the price-feed checks.
    - The tower's firewall (19G); development tokens revoked; GitHub two-factor and branch protection.

@@ -419,6 +419,48 @@ pub struct Accusation {
     pub bump: u8,
 }
 
+/// A confirmed fact challenged as false (28C, 36A-36I). PDA at seeds = [b"challenge",
+/// fact record]. It carries what the fact said and who vouched for it, so it stands on
+/// its own once the fact's record is closed. It also holds the challenger's bond.
+#[account]
+#[derive(InitSpace)]
+pub struct Challenge {
+    pub fact: Pubkey,
+    /// Who opened it: paid the record's deposit and the bond.
+    pub challenger: Pubkey,
+    /// What the fact said.
+    pub window_index: u64,
+    pub wallet: Pubkey,
+    pub tx_signature: [u8; 64],
+    pub landing_slot: u64,
+    /// The newest window when it was opened: it lapses CHALLENGE_OPEN_WINDOWS later.
+    pub opened_in_window: u64,
+    /// The keepers who vouched for the fact - who lose their stake if it is upheld.
+    pub vouchers: [Pubkey; MAX_FACT_VOTES],
+    pub vouchers_len: u8,
+    /// One bit per keeper in `vouchers`: dealt with (slashed, or found already gone).
+    pub handled: u16,
+    /// How many keepers judge it: the seasoned keepers when it was opened, less the vouchers.
+    pub jury: u32,
+    /// How many of them have found the fact false.
+    pub votes: u32,
+    /// 2/3 of the jury found it false.
+    pub upheld: bool,
+    /// The bond still held in this record (0 once returned or forfeited).
+    pub bond: u64,
+    pub bump: u8,
+}
+
+/// One juror's vote on a challenge: its existence is what stops a second vote. PDA at
+/// seeds = [b"jury_vote", challenge, keeper]. The juror closes it afterwards.
+#[account]
+#[derive(InitSpace)]
+pub struct JuryVote {
+    pub challenge: Pubkey,
+    pub keeper: Pubkey,
+    pub bump: u8,
+}
+
 /// One keeper's pause/resume signal. PDA at seeds = [b"pause_signal", keeper].
 /// A signal counts only for the epoch it was cast in (see ProtocolConfig).
 #[account]

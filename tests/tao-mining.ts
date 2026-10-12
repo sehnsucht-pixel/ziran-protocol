@@ -1296,6 +1296,19 @@ describe("tao-mining", () => {
       .accounts({ ...NO_WORKER, window: windowPdaFor(index) })
       .remainingAccounts([writable(factPda), writable((await program.account.miningFact.fetch(factPda, "processed")).rentPayer)])
       .rpc();
+  let tooRecentSeen = 0;
+  /** 28C: a window's fact records stand for 45 seconds (one window's length in production)
+   *  after its scheduled end, so they can be challenged. Shows the refusal if it is still
+   *  that early, then waits until they may be closed. */
+  const untilFactsMayClose = async (factPda: PublicKey, index: number) => {
+    const closesAt = (await program.account.miningWindow.fetch(windowPdaFor(index), "processed")).closesAt.toNumber();
+    if ((await chainTime(conn)) < closesAt + 42) {
+      await expectAnchorError(() => closeFact(factPda, index), "FactsTooRecent");
+      tooRecentSeen++;
+      console.log(`      window ${index}: settled, but its facts can't be closed yet - they stand to be challenged (FactsTooRecent)`);
+    }
+    await waitForChainTime(conn, closesAt + 45);
+  };
   const drawLottery = (index: BN | number) =>
     program.methods.drawLottery().accounts({ ...NO_WORKER, window: windowPdaFor(index) }).rpc();
   async function distribute(index: BN | number, w: PublicKey) {
@@ -1505,6 +1518,7 @@ describe("tao-mining", () => {
     // while one is left.
     const openBefore = (await program.account.miningWindow.fetch(windowPdaFor(0), "processed")).factsOpen;
     assert.isAbove(openBefore, 0);
+    await untilFactsMayClose(pendingFactPda, 0);
     await closeFact(pendingFactPda, 0);
     assert.equal((await program.account.miningWindow.fetch(windowPdaFor(0), "processed")).factsOpen, openBefore - 1);
     assert.isNull(await conn.getAccountInfo(pendingFactPda, "processed"));
@@ -1694,6 +1708,8 @@ describe("tao-mining", () => {
     // Its fact never reached consensus, but it's still closed and refunded.
     const lonelyFact = factPdaFor(1, sha256(tx.sigBytes));
     const floatBeforeClose = await lamports(depositFloat);
+    await untilFactsMayClose(lonelyFact, 1);
+    assert.isAbove(tooRecentSeen, 0, "a settled window's facts were refused closing while they could still be challenged");
     // (3) steering a record's refund elsewhere: only its recorded payer can receive it.
     await expectAnchorError(
       () => program.methods.closeFacts(new BN(1)).accounts({ ...NO_WORKER, window: windowPdaFor(1) })
@@ -2213,6 +2229,203 @@ describe("tao-mining", () => {
     assert.isNotNull(await conn.getAccountInfo(blessingPdaFor(newcomer.publicKey), "processed"));
   });
 
+  // --- False facts (28C, 36A-36I) ------------------------------------------------------
+  // The chain can't tell a true fact from a false one, so these facts are simply
+  // invented: transactions that never happened, vouched for by five of window 2's keepers.
+  const challengePda = (fact: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("challenge"), fact.toBuffer()], program.programId)[0];
+  const juryVotePda = (challenge: PublicKey, k: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("jury_vote"), challenge.toBuffer(), k.toBuffer()], program.programId)[0];
+  const challengeFact = (by: Keypair, fact: PublicKey) =>
+    program.methods.challengeFact().accounts({
+      challenger: by.publicKey, config: configPda, fact, keeperRegistry, challenge: challengePda(fact), systemProgram: SystemProgram.programId,
+    }).signers([by]).rpc();
+  const voteChallenge = async (k: Keypair, fact: PublicKey) => {
+    const challenge = challengePda(fact);
+    const c = await program.account.challenge.fetch(challenge, "processed");
+    return program.methods.voteChallenge().accounts({
+      keeper: k.publicKey, keeperOperator: keeperOperator(k), work: workPda(k), config: configPda, challenge,
+      receipt: juryVotePda(challenge, k.publicKey), challenger: c.challenger, systemProgram: SystemProgram.programId,
+    }).signers([k]).rpc();
+  };
+  const slashVoucher = async (fact: PublicKey, accused: PublicKey) => {
+    const list = await listedKeepers();
+    const last = list[list.length - 1];
+    return program.methods.slashFalseVoucher().accounts({
+      challenge: challengePda(fact), keeper: accused, keeperOperator: operatorPda(keeperProgram, accused), keeperRegistry, keeperList,
+      movedOperator: last.equals(accused) ? null : operatorPda(keeperProgram, last),
+      slasher: PublicKey.findProgramAddressSync([Buffer.from("slasher")], program.programId)[0], pendingSol: vaultPda, taoKeeperProgram: keeperProgram.programId,
+    }).rpc();
+  };
+  const closeChallenge = async (fact: PublicKey) => {
+    const challenge = challengePda(fact);
+    const c = await program.account.challenge.fetch(challenge, "processed");
+    return program.methods.closeChallenge().accounts({ config: configPda, challenge, challenger: c.challenger, pendingSol: vaultPda }).rpc();
+  };
+  let falseFacts: PublicKey[] = [];
+  let outsider: Keypair;
+
+  it("false facts (28C, 36A-36I): anyone challenges a confirmed fact with a bond; the seasoned keepers who didn't vouch judge it; at 2/3 a keeper that vouched loses its stake", async () => {
+    const s = seasoning(keeperProgram);
+    const BOND = 50_000_000;
+    // Window 2's keepers are the seven of the slashing test; six are left. Five of them
+    // vouch for two transactions that never happened: both facts are confirmed.
+    const vouchers = [keepers[1], keepers[2], extraKeepers[0], extraKeepers[1], extraKeepers[3]];
+    const honest = extraKeepers[2];
+    const invented = [0, 1].map(() => Buffer.from(Keypair.generate().secretKey));
+    const landing = await conn.getSlot("processed");
+    for (const sig of invented) for (const k of vouchers) await submitFact(k, wallet.publicKey, sig, landing, undefined, 2);
+    falseFacts = invented.map((sig) => factPdaFor(2, sha256(sig)));
+    const [factA, factB] = falseFacts;
+    const fa = await program.account.miningFact.fetch(factA, "processed");
+    assert.isTrue(fa.consensusFinalized);
+    assert.equal(fa.votes.length, 5);
+
+    // Anyone may challenge (36A) - here a wallet that is nothing to the protocol.
+    outsider = Keypair.generate();
+    await fundAll([outsider], LAMPORTS_PER_SOL);
+    // Only a confirmed fact: one with a single vote can't be challenged.
+    const loneSig = Buffer.from(Keypair.generate().secretKey);
+    await submitFact(honest, wallet.publicKey, loneSig, landing, undefined, 2);
+    await expectAnchorError(() => challengeFact(outsider, factPdaFor(2, sha256(loneSig))), "FactNotConfirmed");
+    // Six seasoned keepers, five of them vouched: one is left - never a jury of one or two.
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, 6);
+    const heldBefore = await conn.getBalance(outsider.publicKey, "processed");
+    await expectAnchorError(() => challengeFact(outsider, factA), "TooFewToJudge");
+    assert.equal(await conn.getBalance(outsider.publicKey, "processed"), heldBefore, "refused: no bond taken");
+
+    // Three more keepers join and serve their seasoning; a fourth registers and doesn't.
+    const jurors = [Keypair.generate(), Keypair.generate(), Keypair.generate()];
+    const unseasoned = Keypair.generate();
+    await fundAll([...jurors, unseasoned], 3 * LAMPORTS_PER_SOL);
+    for (const k of jurors) await registerOperator(keeperProgram, keeperRegistry, k, 1.0);
+    await s.seasonAll(jurors);
+    await registerOperator(keeperProgram, keeperRegistry, unseasoned, 1.0);
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, 9);
+
+    // The challenge: the record's deposit and the 0.05 SOL bond leave the challenger.
+    await challengeFact(outsider, factA);
+    const challengeA = challengePda(factA);
+    let c = await program.account.challenge.fetch(challengeA, "processed");
+    const recordDeposit = (await conn.getAccountInfo(challengeA, "processed"))!.lamports - BOND;
+    assert.equal(heldBefore - (await conn.getBalance(outsider.publicKey, "processed")), recordDeposit + BOND);
+    assert.equal(c.bond.toNumber(), BOND);
+    assert.equal(c.jury, 4, "nine seasoned keepers less the five who vouched");
+    assert.deepEqual(c.vouchers.slice(0, c.vouchersLen).map(String), vouchers.map((k) => k.publicKey.toBase58()));
+    assert.equal(c.windowIndex.toNumber(), 2);
+    assert.deepEqual(Buffer.from(c.txSignature), invented[0]);
+    // One challenge per fact.
+    await expectAnchorError(() => challengeFact(outsider, factA), "already in use");
+
+    // Who judges: not a keeper that vouched, not one still seasoning, not a stranger.
+    await expectAnchorError(() => voteChallenge(vouchers[0], factA), "VouchedForIt");
+    await expectAnchorError(() => voteChallenge(unseasoned, factA), "KeeperNotSeasoned");
+    await expectAnchorError(() => voteChallenge(outsider, factA), "AccountNotInitialized");
+    // Nothing happens to anyone before it is upheld.
+    await expectAnchorError(() => slashVoucher(factA, extraKeepers[3].publicKey), "ChallengeNotUpheld");
+    await expectAnchorError(() => closeChallenge(factA), "ChallengeStillOpen");
+
+    // Two of the four find it false: not yet 2/3. A juror votes once.
+    await voteChallenge(jurors[0], factA);
+    await expectAnchorError(() => voteChallenge(jurors[0], factA), "already in use");
+    await voteChallenge(honest, factA);
+    c = await program.account.challenge.fetch(challengeA, "processed");
+    assert.equal(c.votes, 2);
+    assert.isFalse(c.upheld);
+    await expectAnchorError(
+      () => program.methods.closeJuryVote().accounts({ keeper: honest.publicKey, config: configPda, receipt: juryVotePda(challengeA, honest.publicKey), challenge: challengeA }).signers([honest]).rpc(),
+      "ChallengeStillOpen"
+    );
+
+    // The third does: upheld, and the bond is back with the challenger, to the lamport.
+    const beforeDeciding = await conn.getBalance(outsider.publicKey, "processed");
+    await voteChallenge(jurors[1], factA);
+    c = await program.account.challenge.fetch(challengeA, "processed");
+    assert.isTrue(c.upheld);
+    assert.equal(c.bond.toNumber(), 0);
+    assert.equal((await conn.getBalance(outsider.publicKey, "processed")) - beforeDeciding, BOND);
+    assert.equal((await conn.getAccountInfo(challengeA, "processed"))!.lamports, recordDeposit, "only the record's own deposit is left in it");
+    await expectAnchorError(() => voteChallenge(jurors[2], factA), "ChallengeSettled");
+
+    // The punishment: a keeper that vouched loses its whole stake to the treasury's
+    // pending SOL and is barred for good. Nobody who didn't vouch can be touched.
+    await expectAnchorError(() => slashVoucher(factA, honest.publicKey), "DidNotVouch");
+    await expectAnchorError(() => slashVoucher(factA, jurors[0].publicKey), "DidNotVouch");
+    const liar = extraKeepers[3];
+    const vaultBefore = await vaultBalance();
+    const reg0 = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
+    await slashVoucher(factA, liar.publicKey);
+    assert.equal((await vaultBalance()) - vaultBefore, 1.0 * LAMPORTS_PER_SOL);
+    const op = await keeperProgram.account.keeperOperator.fetch(keeperOperator(liar));
+    assert.property(op.status, "slashed");
+    assert.equal(op.stakeLamports.toNumber(), 0);
+    const reg1 = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
+    assert.equal(reg1.activeCount, reg0.activeCount - 1);
+    assert.equal(reg1.seasonedCount, reg0.seasonedCount - 1);
+    assert.isFalse((await listedKeepers()).some((k) => k.equals(liar.publicKey)));
+    await expectAnchorError(() => signal("signalPause", liar), "NotAKeeper");
+    await expectAnchorError(() => slashVoucher(factA, liar.publicKey), "AlreadyHandled");
+    // The other four are owed the same (left standing here: the tests after this file
+    // need them). Until every one is dealt with the challenge stays open.
+    await expectAnchorError(() => closeChallenge(factA), "VouchersNotHandled");
+    // Nothing is undone (36E): the fact is still on the books as confirmed.
+    assert.isTrue((await program.account.miningFact.fetch(factA, "processed")).consensusFinalized);
+
+    // A juror takes its receipt's deposit back now that it is decided.
+    const receipt = juryVotePda(challengeA, honest.publicKey);
+    const receiptDeposit = (await conn.getAccountInfo(receipt, "processed"))!.lamports;
+    const honestBefore = await conn.getBalance(honest.publicKey, "processed");
+    await program.methods.closeJuryVote().accounts({ keeper: honest.publicKey, config: configPda, receipt, challenge: challengeA })
+      .signers([honest]).rpc();
+    assert.isNull(await conn.getAccountInfo(receipt, "processed"));
+    assert.isAtLeast((await conn.getBalance(honest.publicKey, "processed")) - honestBefore, receiptDeposit - 5000);
+
+    // A second challenge that nobody votes on: it stays open for now (closed, and its
+    // bond forfeited, in tests/tao-voting.ts once two more windows have opened).
+    await challengeFact(outsider, factB);
+    await expectAnchorError(() => closeChallenge(factB), "ChallengeStillOpen");
+
+    // Leave the keepers as the next files expect them: six seasoned, all standing. One
+    // juror takes the slashed keeper's place; the others leave.
+    await unstakeKeeper(jurors[1]);
+    await unstakeKeeper(jurors[2]);
+    await unstakeKeeper(unseasoned);
+    extraKeepers[3] = jurors[0];
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, 6);
+    console.log(`      a false fact: 5 vouched, 4 judged, 3 found it false; 1.0 SOL of stake taken; bond ${BOND / 1e9} SOL returned`);
+  });
+
+  /** Window 2 has one participant now (the wallet the false facts were made up for):
+   *  nothing is undone, so it settles like any window with attempts. Called by
+   *  tests/tao-voting.ts once window 2 is closed. */
+  async function settleChallengedWindow(keeper: Keypair) {
+    let w = await program.account.miningWindow.fetch(windowPdaFor(2), "processed");
+    assert.equal(w.participants, 1);
+    await waitForSlotAbove(conn, w.rollTargetSlot.toNumber() + 33);
+    await captureRoll(2);
+    w = await program.account.miningWindow.fetch(windowPdaFor(2), "processed");
+    if (!w.rollCaptured) {
+      // Aged out uncaptured (more than 512 blocks since the deadline): it re-armed.
+      await waitForSlotAbove(conn, w.rollTargetSlot.toNumber() + 33);
+      await captureRoll(2);
+    }
+    for (const f of falseFacts) await resolveFact(f, wallet.publicKey, 2);
+    await finalizeWindow(keeper, 2);
+    w = await program.account.miningWindow.fetch(windowPdaFor(2), "processed");
+    await waitForSlotAbove(conn, w.lotteryTargetSlot.toNumber());
+    await drawLottery(2);
+    await distribute(2, wallet.publicKey);
+    assert.property((await program.account.miningWindow.fetch(windowPdaFor(2), "processed")).status, "settled");
+  }
+  /** The unvoted challenge has lapsed (two more windows have opened): its bond is forfeit. */
+  async function closeLapsedChallenge() {
+    const challenge = challengePda(falseFacts[1]);
+    const deposit = (await conn.getAccountInfo(challenge, "processed"))!.lamports - 50_000_000;
+    const [vault0, held0] = [await vaultBalance(), await conn.getBalance(outsider.publicKey, "processed")];
+    await closeChallenge(falseFacts[1]);
+    assert.isNull(await conn.getAccountInfo(challenge, "processed"));
+    assert.equal((await vaultBalance()) - vault0, 50_000_000, "the bond went to the treasury's pending SOL");
+    assert.equal((await conn.getBalance(outsider.publicKey, "processed")) - held0, deposit, "the challenger has only the record's deposit back");
+  }
+
   // Shared with tests/tao-voting.ts (tao-governance, step 4d-i), which runs last so
   // the settings it changes don't disturb the other files' tests. Mocha runs every
   // file in one process, so the blessed wallets and helpers are handed over here.
@@ -2222,7 +2435,7 @@ describe("tao-mining", () => {
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
       fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
       ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier, vaultPda, pairLiquidity,
-      retireWindow, depositFloat,
+      retireWindow, depositFloat, settleChallengedWindow, closeLapsedChallenge,
     };
   });
 });

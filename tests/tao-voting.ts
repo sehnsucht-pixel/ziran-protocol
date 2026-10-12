@@ -533,18 +533,24 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
   const mintAuthorityGone = async () => (await conn.getAccountInfo(m.taoMint, "processed"))!.data.readUInt32LE(0) === 0;
 
   it("the end of Genesis: the 5,288th window closes into a meditation, the Eternal Journey begins, and once it settles ZIRAN minting ends for good", async () => {
-    // Window 3 (open since the rotation test) closes; windows 2 and 3 had no confirmed
-    // attempts, so each settles at finalize.
+    // Window 3 (open since the rotation test) closes; it had no confirmed attempts, so
+    // it settles at finalize.
     await closeWhenDue(3);
-    for (const i of [2, 3]) assert.equal((await windowOf(i)).participants, 0);
+    // (Window 2 has one participant: the wallet the mining tests' false facts were made
+    // up for. A challenge undoes nothing - 36E - so it settles like any window with
+    // attempts.)
+    assert.equal((await windowOf(3)).participants, 0);
     await waitForChainTime(conn, (await windowOf(3)).closedAt.toNumber() + 23);
-    await m.finalizeWindow(keepers[1], 2);
+    await m.settleChallengedWindow(keepers[1]);
     await m.finalizeWindow(keepers[1], 3);
     let c = await fetchConfig();
     assert.equal(c.windowsSettled, c.nextWindowIndex.toNumber());
 
     // Skip to the very last character (index 5,287), leaving that window to run for real.
     await fastForward(3, 5286);
+    // 28C: the mining tests' second challenge was never voted on. Windows have moved on
+    // by more than two, so it has lapsed: anyone closes it, and its bond is forfeit.
+    await m.closeLapsedChallenge();
     c = await fetchConfig();
     assert.equal(c.nextWindowIndex.toNumber(), 5287);
     assert.equal(c.charactersRevealed, 5287);

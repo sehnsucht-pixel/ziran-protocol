@@ -10,6 +10,9 @@ use crate::state::{MiningFact, MiningWindow, WindowStatus};
 /// paid for it - the treasury's deposit float, or the keeper that first reported it when
 /// the float couldn't.
 ///
+/// Not before one window's length after the window's scheduled end (28C): until then a
+/// fact can be challenged as false (fact_challenge.rs).
+///
 /// Permissionless: after settlement a fact has no further use (its outcome is already
 /// counted in the paid-out window), and the refund can only ever go to the recorded
 /// payer, so anyone may crank it. `remaining_accounts` holds two writable accounts per
@@ -43,6 +46,12 @@ pub fn close_facts_handler<'info>(
     require!(
         ctx.accounts.window.status == WindowStatus::Settled,
         MiningError::WindowNotSettled
+    );
+    // 28C: a fact's record stands for one window's length after its window, so that it
+    // can be challenged - nobody can clear the evidence away first.
+    require!(
+        crate::instructions::fact_challenge::facts_closable(Clock::get()?.unix_timestamp, ctx.accounts.window.closes_at),
+        MiningError::FactsTooRecent
     );
     let mut closed = 0u32;
     for pair in rem.chunks(2) {

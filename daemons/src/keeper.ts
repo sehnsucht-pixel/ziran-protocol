@@ -86,7 +86,7 @@ const BENIGN = [
   "OutcomeAlreadyResolved", "WindowNotClosed", "WindowAlreadyFinalized", "FinalizeNotYetDue",
   "OutcomesPending", "LotteryNotPending", "LotteryNotYetDue", "AlreadyPaid", "AccountNotInitialized",
   "WindowNotSettled", "NotOnDuty", "ProtocolPaused",
-  "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn", "NothingToClose",
+  "FactsTooRecent", "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn", "NothingToClose",
   "lost a race on-chain",
 ];
 
@@ -597,6 +597,8 @@ export class KeeperDaemon {
   }
 
   /** Whether this keeper's work record exists on the chain (decision 17A). */
+  /** Settled windows whose facts can't be closed yet (28C), and from when they can. */
+  private readonly factsStandUntil = new Map<number, number>();
   private counted = false;
   /** Its chore tally in the treasury is open (32B). */
   private choresCounted = false;
@@ -751,6 +753,16 @@ export class KeeperDaemon {
   private async settle(i: number, slot: number, now: number, cfg: any, listed: PublicKey[]): Promise<boolean> {
     const a = this.a;
     const m = this.p.mining.methods;
+    // 28C: a settled window's facts stand until they can no longer be challenged. Until
+    // then there is nothing to do for it, and nothing is read for it.
+    const standUntil = this.factsStandUntil.get(i);
+    if (standUntil !== undefined) {
+      if (now < standUntil) {
+        this.due((standUntil - now) * 1000);
+        return false;
+      }
+      this.factsStandUntil.delete(i);
+    }
     const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
     if (!w) return true; // (fast-forwarded test stubs aside, every index has a window)
     const duty = this.onDuty(w).length ? this.onDuty(w) : listed;
@@ -820,7 +832,14 @@ export class KeeperDaemon {
       }
       return false;
     }
-    // Settled: close its facts, refunding their rent to whoever paid it.
+    // Settled: close its facts, refunding their rent to whoever paid it - once they may
+    // be (28C: one window's length after the window's scheduled end).
+    const mayClose = w.closesAt.toNumber() + this.timing.factChallengeSecs;
+    if (now < mayClose) {
+      this.factsStandUntil.set(i, mayClose);
+      this.due((mayClose - now) * 1000);
+      return false;
+    }
     const facts = await this.facts(i);
     if (facts.length === 0) return true;
     if (this.myTurn(`closefacts:${i}`, now, i, duty, now)) {
