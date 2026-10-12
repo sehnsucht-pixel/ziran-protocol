@@ -105,7 +105,7 @@ Two principles: make an attack cost more than it can take, and cap what a succes
 | Protection | What it does | Defends against |
 | --- | --- | --- |
 | Seasoning (built) | A new keeper works 14 days before it can be drawn for duty, signal a pause or be paid; seats bought today control nothing for two weeks, in plain sight | Keeper takeover |
-| False facts challenged (28C; programs built 2026-10-11, the keepers' and indexers' software to follow) | Anyone can challenge a confirmed fact with a bond; the seasoned keepers who didn't vouch judge it; at 2/3 the keepers that vouched lose their stake. It deters and punishes; it doesn't undo the fact or its reward (36C, 36E) | Keeper takeover |
+| False facts challenged (28C; built 2026-10-11/12, 36A-36I, 37A-37H) | Anyone can challenge a confirmed fact with a bond; the seasoned keepers who didn't vouch judge it; at 2/3 the keepers that vouched lose their stake. It deters and punishes; it doesn't undo the fact or its reward (36C, 36E) | Keeper takeover |
 | Stricter upgrade lane | Higher quorum, long timelock, verifiable builds for code changes only | Upgrade capture |
 | Outflow circuit breakers | A daily cap on what can leave the treasury and operator pools; going over pauses that outflow, not the protocol | Program bugs, key theft |
 | Price-feed checks | Refuse stale prices and wide confidence bands; bound each conversion to the pools' own price | Price feed |
@@ -131,7 +131,7 @@ The protocol can heal its own running, but not its own integrity: liveness recov
 Keeper stake, the upgrade lane and the program review come first, because each guards against losing everything at once.
 
 1. **Before devnet**
-   - Seasoning and the pause counted over seasoned keepers (built 2026-10-10); absent keepers stood down (30B) and stake following responsibility (28D, 31A, 31B), built 2026-10-11; false facts challenged and punished (28C): the programs built 2026-10-11 in the lean form of 36A-36I, the software that raises and judges challenges by itself still to build.
+   - Seasoning and the pause counted over seasoned keepers (built 2026-10-10); absent keepers stood down (30B) and stake following responsibility (28D, 31A, 31B), built 2026-10-11; false facts challenged and punished (28C): built 2026-10-11/12 in the lean form of 36A-36I and 37A-37H (the software notices, challenges, judges and slashes by itself).
    - The stricter upgrade lane and verifiable builds.
    - Program review of all 7 programs against the Solana attack list, including the price-feed checks.
    - The tower's firewall (19G); development tokens revoked; GitHub two-factor and branch protection.

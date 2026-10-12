@@ -319,6 +319,12 @@ always:
   new window opens until another joins.
 - **urgent**: an indexer got a **strike** for a false report, or was **slashed** (the
   third strike within 56 periods).
+- **high**: a keeper or indexer **challenged a false fact** (a confirmed fact that isn't on
+  the chain as recorded; 0.05 SOL bond from its signing key), or found one and **can't
+  afford the bond** (anyone can still challenge it for one window); a challenge it raised
+  or judged was **upheld** (the keepers that vouched lose their stakes); or a challenge is
+  of a fact that is **true** - no honest keeper votes for it, and it may be an attempt on
+  honest keepers' stakes.
 - **high**: a keeper's watcher sees an **impossible state** (each keeper that sees it
   sends its own).
 - **high**: the **protocol stalled** — a window overdue to close or open, a closed window

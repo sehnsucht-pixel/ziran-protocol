@@ -29,7 +29,9 @@ import {
 } from "../src/chain";
 import { ataIx } from "../src/cranks";
 
-export const KEEPERS = 7;
+/** How many keepers the local setup registers: 7, or TAO_KEEPERS (checks only - the
+ *  false-facts check needs more keepers than a window's rotation, 28C). */
+export const KEEPERS = Number(process.env.TAO_KEEPERS ?? 7);
 export const keeperNames = () => Array.from({ length: KEEPERS }, (_, i) => `keeper-${i + 1}`);
 export const INDEXER_NAME = "indexer-1";
 

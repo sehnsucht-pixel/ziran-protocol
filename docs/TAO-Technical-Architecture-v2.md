@@ -575,7 +575,8 @@ Daemons send alerts through ntfy to the owner's phone. The same alert goes out a
 - down to one indexer, or none answering;
 - an indexer strike or slashing;
 - the node refusing requests (section 12.5);
-- transactions not landing: five in a row sent and resent for about a minute each without landing (high), and once more when they land again.
+- transactions not landing: five in a row sent and resent for about a minute each without landing (high), and once more when they land again;
+- false facts: this operator challenged one (or found one and couldn't afford the bond), a challenge it raised or judged was upheld, or a challenge is of a fact that is true (all high).
 
 On the machine running the site, every alert is also written to an alert log that the site shows. An alert about the protocol itself rather than one operator (a short deposit float, a stall, a broken rule, a pause, too few keepers, Genesis starting) is seen by every keeper; within an hour of the first report it is one line in the site's log, naming everyone who reported it. Each operator's own phone still gets its own.
 
@@ -625,6 +626,8 @@ One keeper per process, holding one signing key. Each round it:
 - runs the settlement sequence for each closed window, in order;
 - runs the chores in `cranks.ts`: pairing, the USDC conversion through the chain's route (`route.ts`), ZIRAN/USDC pairing, fee collection, price readings, stake refreshes, payout days, finalizing and applying proposals, closing finished vote receipts, and the Eternal Journey's routing and burns;
 - judges reports and accuses or votes on accusations (`conduct.ts`);
+- **false facts** (`challenges.ts`, section 7.5): after the reporting deadline of a window it was on duty for, compares the window's count of confirmed facts with the facts it checked itself; only if there are more does it read the window's facts and look up the ones it never checked, challenging any that is false on two looks (bond from its signing key). While the settings record counts an open challenge it judges each one it may by its own lookup, slashes the keepers of an upheld one that vouched, closes finished ones and takes back its vote receipts;
+- vouches only for **finalized** transactions on the production and 10x builds (one not yet final is looked at again, not rejected); the 60-second test build stays at confirmed;
 - runs the watcher and the stall check.
 
 **Who does a chore.** Each chore has one lead among the keepers on duty, picked by window number. Back-ups step in one at a time after a delay (2 minutes in production); off-duty keepers come last, and only where the program allows. Every item is re-read just before acting, and "someone already did it" counts as done. A crank that keeps failing is retried with growing delays (up to an hour) and never holds up window work.
@@ -639,6 +642,7 @@ One keeper per process, holding one signing key. Each round it:
 - Signs each report: 142 bytes covering the window, the window's opening slot (which ties it to this chain), the wallet, the signature and the slot. Each answer is also signed as a whole.
 - Serves `GET /facts?window=N` and `GET /health` on port 8765 (8766 for a second indexer on the same machine), and records its own address on the chain with `set_endpoint`.
 - Logs `NOT BEING READ BY KEEPERS`, with the reason, when nobody reads it, and `NOT COUNTED FOR PAY` for a period it heartbeated without being reached.
+- Once a window's reporting deadline has passed, reads its confirmed facts (one read a window) and looks up any it never found itself; one that is false on two looks it challenges, with the bond from its signing key (section 7.5).
 
 ### 12.3 The site (`dashboard.ts`)
 

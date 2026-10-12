@@ -110,6 +110,10 @@ pub struct ProtocolConfig {
     pub genesis_windows_settled: u32,
     /// When the Eternal Journey began (the 5,288th window's close); 0 before.
     pub eternal_journey_at: i64,
+    /// Challenges of facts not yet closed (28C, 37C). Keepers read this record every
+    /// round anyway, so this is how they learn there is a challenge to judge - without
+    /// looking for one while there is none.
+    pub open_challenges: u32,
 }
 
 /// ARCHITECTURE.md §1.8. The countdown is `Genesis` with `now < genesis_starts_at`.

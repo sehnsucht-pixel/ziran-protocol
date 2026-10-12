@@ -56,6 +56,7 @@ import { LandingWatch, sendStats, setChoreCount } from "./send";
 import { MOST, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
+import { ChallengeCtx, Jury, Suspicions } from "./challenges";
 import { SignedReport, readIndexer } from "./reports";
 import { Store } from "./store";
 import { Violation, Watcher } from "./watcher";
@@ -74,6 +75,11 @@ interface Candidate { wallet: string; signature: string; slot: number; from: { i
 const MOST_FACT_BYTES = 64 * 1024 * 1024;
 
 /** What `verify` says when a report names something that may not be on the chain at all. */
+/** TAO_TEST_NO_CHALLENGES=1 (the false-facts check only): this keeper neither checks
+ *  confirmed facts nor judges challenges - it plays one of the keepers in on a lie. */
+const NO_CHALLENGES = process.env.TAO_TEST_NO_CHALLENGES === "1";
+/** verify(): the node has the transaction, but it isn't finalized yet (37G). */
+const NOT_FINAL = "not final yet";
 const INVENTION_LIKE = ["no such transaction", "landed at slot", "wallet didn't pay the fee"];
 
 /** Answers that only mean "nothing to do right now": not worth a log line each try (13D). */
@@ -116,6 +122,10 @@ export class KeeperDaemon {
     this.store = new Store(path.join(dataDir(), `${name}.sqlite`));
     this.store.exec(`CREATE TABLE IF NOT EXISTS votes (
       fact TEXT PRIMARY KEY, window INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL)`);
+    // 28C (37A): the fact records this keeper checked against the chain and found true -
+    // so that, once a window's reporting is over, a confirmed fact it never checked
+    // stands out without its reading anything.
+    this.store.exec(`CREATE TABLE IF NOT EXISTS checked (fact TEXT PRIMARY KEY, window INTEGER NOT NULL)`);
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
     this.conduct = new Conduct({
@@ -597,6 +607,55 @@ export class KeeperDaemon {
   }
 
   /** Whether this keeper's work record exists on the chain (decision 17A). */
+  // --- false facts (28C, 37A-37H; challenges.ts) ----------------------------------------
+  private readonly suspicions = new Suspicions();
+  private readonly jury = new Jury(() => this.timing.stepInSecs);
+  private juryLookedAt = 0;
+  private challengeCtx(): ChallengeCtx {
+    return {
+      conn: this.conn, p: this.p, a: this.a, me: this.hot, name: this.name, commitment: this.timing.vouchAt,
+      recheckSecs: this.timing.recheckSecs, log: (t) => this.log(t),
+      tell: (key, title, message) => void this.alerts.send(key, title, message, "high"),
+      act: (chore, fn) => this.attempt(chore, Math.floor(Date.now() / 1000), fn),
+    };
+  }
+  private audited(i: number) {
+    return this.store.get(`audited:${i}`) !== undefined;
+  }
+  /**
+   * 37A: after window `i`'s reporting deadline, a keeper that was on duty for it checks
+   * that every confirmed fact is one it checked itself. The window record says how many
+   * were confirmed; only if that is more than this keeper knows does it read the
+   * window's facts, and only the ones it never checked are looked up. Done once a window;
+   * given up once the window's facts may be closed (nothing could be challenged then).
+   */
+  private async audit(i: number, w: any, slot: number, now: number, cfg: any) {
+    if (NO_CHALLENGES || this.audited(i) || "open" in w.status) return;
+    const done = (why: string) => this.store.set(`audited:${i}`, why);
+    if (!this.onDuty(w).some((k) => k.equals(this.hot.publicKey))) return done("not on duty");
+    const deadline = w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber();
+    if (slot <= deadline) return this.due((deadline + 1 - slot) * 400);
+    if (now >= w.closesAt.toNumber() + this.timing.factChallengeSecs) return done("too late");
+    const known = Number(this.store.all("SELECT COUNT(*) n FROM checked WHERE window = ?", i)[0]?.n ?? 0);
+    if (w.factsConfirmed <= known) return done("all known");
+    const strangers = (await this.facts(i)).filter((f: any) => f.account.consensusFinalized && !this.store.all("SELECT 1 FROM checked WHERE fact = ?", f.publicKey.toBase58()).length);
+    let pending = 0;
+    for (const f of strangers) {
+      const r = await this.suspicions.consider(this.challengeCtx(), f.publicKey, f.account, now);
+      if (r === "true") this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", f.publicKey.toBase58(), i);
+      else if (r === "pending") pending++;
+    }
+    if (pending === 0) done(`${strangers.length} looked at`);
+    else this.due(this.timing.recheckSecs * 1000);
+  }
+  /** 37C: only while the settings record counts an open challenge, at most once per quiet interval. */
+  private async judge(cfg: any, now: number, listed: PublicKey[]) {
+    if (NO_CHALLENGES || (!cfg.openChallenges && !this.jury.holdsReceipts()) || Date.now() - this.juryLookedAt < Math.max(this.timing.pollMs, Math.min(this.timing.quietMs, this.timing.recheckSecs * 1000))) return;
+    this.juryLookedAt = Date.now();
+    const seasoned = listed.some((k) => k.equals(this.hot.publicKey));
+    await this.jury.tick(this.challengeCtx(), now, cfg.nextWindowIndex.toNumber() - 1, seasoned, listed);
+    this.due(this.timing.recheckSecs * 1000);
+  }
   /** Settled windows whose facts can't be closed yet (28C), and from when they can. */
   private readonly factsStandUntil = new Map<number, number>();
   private counted = false;
@@ -663,6 +722,13 @@ export class KeeperDaemon {
         this.log(`looking into indexers' reports failed: ${errorCode(e)}`);
       }
     } else this.newestWindow = null;
+
+    // --- challenges of false facts (28C, 37C-37F; challenges.ts) -----------------
+    try {
+      await this.judge(cfg, now, listed);
+    } catch (e: any) {
+      this.log(`judging challenges failed: ${errorCode(e)}`);
+    }
 
     // --- before Genesis: the keepers start it themselves (13N, 19B) ---------------
     if ("preGenesis" in cfg.phase) await this.startGenesisWhenReady(now, listed);
@@ -767,6 +833,11 @@ export class KeeperDaemon {
     if (!w) return true; // (fast-forwarded test stubs aside, every index has a window)
     const duty = this.onDuty(w).length ? this.onDuty(w) : listed;
     const status = Object.keys(w.status)[0];
+    try {
+      await this.audit(i, w, slot, now, cfg);
+    } catch (e: any) {
+      this.log(`checking window ${i}'s confirmed facts failed: ${errorCode(e)}`);
+    }
 
     if (status === "closed") {
       // (21B) Slot-timed steps: the round wakes when their slot comes (about 0.4 s a slot).
@@ -836,7 +907,8 @@ export class KeeperDaemon {
     // be (28C: one window's length after the window's scheduled end).
     const mayClose = w.closesAt.toNumber() + this.timing.factChallengeSecs;
     if (now < mayClose) {
-      this.factsStandUntil.set(i, mayClose);
+      // (Not parked while its audit is unfinished: that is looked at every round.)
+      if (this.audited(i)) this.factsStandUntil.set(i, mayClose);
       this.due((mayClose - now) * 1000);
       return false;
     }
@@ -1023,8 +1095,14 @@ export class KeeperDaemon {
     } catch {
       return "bad wallet address";
     }
-    const tx = await this.conn.getTransaction(c.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
-    if (!tx) return "no such transaction";
+    // 37G: on the production and 10x builds, only a finalized transaction is vouched
+    // for. One the node knows but hasn't finalized yet is looked at again later - not
+    // rejected, and not held against the indexer that reported it.
+    const tx = await this.conn.getTransaction(c.signature, { commitment: this.timing.vouchAt, maxSupportedTransactionVersion: 0 });
+    if (!tx) {
+      if (this.timing.vouchAt === "finalized" && (await this.conn.getTransaction(c.signature, { commitment: "confirmed", maxSupportedTransactionVersion: 0 }))) return NOT_FINAL;
+      return "no such transaction";
+    }
     if (tx.meta?.err) return "transaction failed";
     if (!tx.transaction.message.staticAccountKeys[0].equals(wallet)) return "wallet didn't pay the fee";
     if (tx.slot !== c.slot) return `landed at slot ${tx.slot}, not ${c.slot}`;
@@ -1090,6 +1168,7 @@ export class KeeperDaemon {
       // written, so the record must say exactly what the chain says.
       const why = (await this.verify(c, w)) ??
         (fact && (fact.wallet.toBase58() !== c.wallet || fact.landingSlot.toNumber() !== c.slot) ? "its on-chain record gives a different wallet or slot" : null);
+      if (why === NOT_FINAL) continue; // looked at again next time round
       if (why) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, `rejected: ${why}`, now);
         this.store.record(now, `reject:${i}:${c.signature.slice(0, 8)}`, true, why);
@@ -1099,6 +1178,8 @@ export class KeeperDaemon {
         if (INVENTION_LIKE.some((x) => why.startsWith(x))) for (const f of c.from) this.conduct.suspect(f.indexer, i, openedAtSlot, f.report);
         continue;
       }
+      // Checked and true: remembered, so the audit after the window (28C) knows it.
+      this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", factPda.toBase58(), i);
       ballots.push({
         claim, label: c.signature.slice(0, 8), wallet: new PublicKey(c.wallet), fact: factPda,
         report: fact ? null : { txSignature: Array.from(sig), landingSlot: new anchor.BN(c.slot) },

@@ -841,6 +841,7 @@
         },
         {
           "name": "config",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -1022,6 +1023,7 @@
       "accounts": [
         {
           "name": "config",
+          "writable": true,
           "pda": {
             "seeds": [
               {
@@ -8443,6 +8445,15 @@
               "When the Eternal Journey began (the 5,288th window's close); 0 before."
             ],
             "type": "i64"
+          },
+          {
+            "name": "open_challenges",
+            "docs": [
+              "Challenges of facts not yet closed (28C, 37C). Keepers read this record every",
+              "round anyway, so this is how they learn there is a challenge to judge - without",
+              "looking for one while there is none."
+            ],
+            "type": "u32"
           }
         ]
       }

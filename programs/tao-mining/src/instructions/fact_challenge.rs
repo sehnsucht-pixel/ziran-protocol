@@ -72,7 +72,7 @@ pub struct ChallengeFact<'info> {
     #[account(mut)]
     pub challenger: Signer<'info>,
 
-    #[account(seeds = [b"config"], bump = config.bump)]
+    #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, ProtocolConfig>>,
 
     /// The confirmed fact said to be false. (Only this program makes fact records.)
@@ -122,6 +122,9 @@ pub fn challenge_fact_handler(ctx: Context<ChallengeFact>) -> Result<()> {
     c.upheld = false;
     c.bond = CHALLENGE_BOND_LAMPORTS;
     c.bump = ctx.bumps.challenge;
+    let config = &mut ctx.accounts.config;
+    config.open_challenges = config.open_challenges.saturating_add(1);
+    let c = &ctx.accounts.challenge;
     msg!("Fact {} (window {}) challenged by {}: {} keepers vouched, {} judge", c.fact, c.window_index, c.challenger, c.vouchers_len, jury);
     Ok(())
 }
@@ -263,7 +266,7 @@ pub fn slash_false_voucher_handler(ctx: Context<SlashFalseVoucher>) -> Result<()
 /// or lapsed - and then the bond goes to the treasury's pending SOL.
 #[derive(Accounts)]
 pub struct CloseChallenge<'info> {
-    #[account(seeds = [b"config"], bump = config.bump)]
+    #[account(mut, seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, ProtocolConfig>>,
 
     #[account(mut, close = challenger, has_one = challenger, seeds = [CHALLENGE_SEED, challenge.fact.as_ref()], bump = challenge.bump)]
@@ -290,6 +293,8 @@ pub fn close_challenge_handler(ctx: Context<CloseChallenge>) -> Result<()> {
         ctx.accounts.pending_sol.add_lamports(bond)?;
         msg!("Challenge of fact {} lapsed: the bond of {} lamports goes to the treasury's pending SOL", c.fact, bond);
     }
+    let config = &mut ctx.accounts.config;
+    config.open_challenges = config.open_challenges.saturating_sub(1);
     Ok(())
 }
 

@@ -197,6 +197,8 @@ export function pdas(p: Programs) {
     solReserve: t(s("sol_reserve")),
     usdcReserve: t(s("usdc_reserve")),
     pendingSol: t(s("pending_sol")),
+    /** tao-mining's PDA that signs slashes (double reports, false facts - 28C). */
+    slasher: m(s("slasher")),
     pairingSol: t(s("pairing_sol")),
     usdcQueueSol: t(s("usdc_queue_sol")),
     usdcQueueTao: t(s("usdc_queue_tao")),

@@ -28,8 +28,9 @@ import * as http from "http";
 import * as path from "path";
 import { Alerter } from "./alerts";
 import { LandingWatch, sendStats } from "./send";
-import { chainClock, connect, dataDir, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
+import { chainClock, connect, dataDir, u64Le, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
+import { CHALLENGE_OPEN_WINDOWS, ChallengeCtx, Suspicions, challengePda } from "./challenges";
 import { SignedReport, healthMessage, signAnswer, signReport, signWith } from "./reports";
 import { ListedSignature, ScanChain, scanWallet } from "./scan";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
@@ -47,6 +48,8 @@ interface WindowSpan {
   index: number;
   openedAtSlot: number;
   closedAtSlot: number | null; // null while open
+  /** The window's scheduled end (unix seconds): its facts may be closed one window later. */
+  closesAt: number;
 }
 
 const SKIP_EVERY = Number(process.env.TAO_TEST_INDEXER_SKIP_EVERY ?? 0);
@@ -354,6 +357,13 @@ export class IndexerDaemon {
       this.lastWalletRefresh = now;
     }
     await this.refreshSpans();
+    try {
+      await this.audit(now);
+      const newest = this.spans[this.spans.length - 1]?.index ?? 0;
+      await this.followUp(newest);
+    } catch (e: any) {
+      this.log(`checking confirmed facts failed: ${errorCode(e)}`);
+    }
     this.finalizedSlot = await this.conn.getSlot("finalized");
     for (const [sig, slot] of this.handled) if (slot < this.finalizedSlot - 1000) this.handled.delete(sig);
     if (this.wallets.length === 0) return;
@@ -365,6 +375,84 @@ export class IndexerDaemon {
       const w = this.wallets[this.cursor % this.wallets.length];
       this.cursor = (this.cursor + 1) % this.wallets.length;
       await this.scanWallet(w.wallet, w.blessedAtSlot);
+    }
+  }
+
+  // --- false facts (28C, 37A; challenges.ts) ---------------------------------------
+  private graceSlots = 0;
+  /** Challenges this indexer raised, by fact, with the window it was opened in (37H: its
+   *  owner is told when one is upheld). */
+  private readonly raised = new Map<string, number>();
+  private raisedLookedAt = 0;
+  private async followUp(newestWindow: number) {
+    if (this.raised.size === 0 || Date.now() - this.raisedLookedAt < Math.max(this.timing.pollMs, Math.min(this.timing.quietMs, this.timing.recheckSecs * 1000))) return;
+    this.raisedLookedAt = Date.now();
+    for (const [fact, openedIn] of [...this.raised]) {
+      const ch: any = await this.p.mining.account.challenge.fetchNullable(challengePda(this.p.mining.programId, new PublicKey(fact)));
+      const lapsed = newestWindow > openedIn + CHALLENGE_OPEN_WINDOWS;
+      if (ch && !ch.upheld && !lapsed) continue;
+      this.raised.delete(fact);
+      if ((ch && ch.upheld) || (!ch && !lapsed)) {
+        this.log(`the challenge of fact ${fact.slice(0, 8)} was upheld: the bond is back`);
+        void this.alerts.send(`upheld-${fact}`, "challenge upheld", `A challenge ${this.name} raised was upheld: the keepers that vouched for a false fact lose their stakes, and the 0.05 SOL bond is back.`, "high");
+      } else {
+        this.log(`the challenge of fact ${fact.slice(0, 8)} lapsed without being upheld: the bond went to the treasury`);
+        void this.alerts.send(`lapsed-${fact}`, "challenge lapsed", `A challenge ${this.name} raised was not upheld in time: the 0.05 SOL bond went to the treasury.`, "high");
+      }
+    }
+  }
+  private readonly suspicions = new Suspicions();
+  /**
+   * Once a window's reporting deadline has passed: are all its confirmed facts among the
+   * transactions this indexer found? One read of the window's facts, once a window. A
+   * confirmed fact it never found is looked up, and challenged if it isn't on the chain
+   * as recorded. Windows from before this indexer started aren't checked - it didn't
+   * watch them whole.
+   */
+  private async audit(now: number) {
+    const slot = this.spansSlot;
+    let from = Number(this.store.get("auditFrom") ?? NaN);
+    if (!Number.isFinite(from)) {
+      const open = this.spans.find((s) => s.closedAtSlot === null);
+      from = open ? open.index + 1 : (this.spans[this.spans.length - 1]?.index ?? -1) + 1;
+      this.store.set("auditFrom", from);
+    }
+    const ctx: ChallengeCtx = {
+      conn: this.conn, p: this.p, a: this.a, me: this.hot, name: this.name, commitment: this.timing.vouchAt,
+      recheckSecs: this.timing.recheckSecs, log: (t) => this.log(t),
+      tell: (key, title, message) => void this.alerts.send(key, title, message, "high"),
+      act: async (chore, fn) => {
+        try {
+          await fn();
+          return true;
+        } catch (e: any) {
+          const code = errorCode(e);
+          if (code.includes("already in use")) return "benign";
+          this.log(`${chore}: FAILED (${code})`);
+          return false;
+        }
+      },
+    };
+    for (const s of this.spans) {
+      if (s.index < from || s.closedAtSlot === null || slot <= s.closedAtSlot + this.graceSlots) continue;
+      if (this.store.get(`audited:${s.index}`) !== undefined) continue;
+      if (now >= s.closesAt + this.timing.factChallengeSecs) {
+        this.store.set(`audited:${s.index}`, "too late");
+        continue;
+      }
+      const facts = await this.p.mining.account.miningFact.all([{ memcmp: { offset: 9, bytes: anchor.utils.bytes.bs58.encode(u64Le(s.index)) } }]);
+      let pending = 0, strangers = 0;
+      for (const f of facts as any[]) {
+        if (!f.account.consensusFinalized) continue;
+        if (this.raised.has(f.publicKey.toBase58())) continue;
+        const sig = anchor.utils.bytes.bs58.encode(Buffer.from(f.account.txSignature));
+        if (this.store.all("SELECT 1 FROM candidates WHERE signature = ?", sig).length) continue;
+        strangers++;
+        const r = await this.suspicions.consider(ctx, f.publicKey, f.account, now);
+        if (r === "pending") pending++;
+        if (r === "challenged") this.raised.set(f.publicKey.toBase58(), s.index);
+      }
+      if (pending === 0) this.store.set(`audited:${s.index}`, `${strangers} looked at`);
     }
   }
 
@@ -383,8 +471,10 @@ export class IndexerDaemon {
         index: i,
         openedAtSlot: w.openedAtSlot.toNumber(),
         closedAtSlot: "open" in w.status ? null : w.closedAtSlot.toNumber(),
+        closesAt: w.closesAt.toNumber(),
       });
     }
+    this.graceSlots = cfg.reportingGraceSlots.toNumber();
     this.spans = [...known.values()].sort((x, y) => x.index - y.index).slice(-64);
   }
 

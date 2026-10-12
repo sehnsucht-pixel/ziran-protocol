@@ -40,6 +40,10 @@ export interface Timing {
   /** tao-mining FACT_CHALLENGE_SECS (28C): how long after a window's scheduled end its fact
    *  records stand before they can be closed - the time anyone has to challenge one. */
   factChallengeSecs: number;
+  /** 37G: how final a transaction must be before a keeper vouches for it, or judges a
+   *  challenge by it. Production and the 10x build: finalized. The 60-second test build:
+   *  confirmed - its 6-second reporting deadline is shorter than finality takes. */
+  vouchAt: "confirmed" | "finalized";
 }
 
 /** The 10x sim build's window length (5f-i): 3 hours / 10. */
@@ -55,12 +59,16 @@ export function timingFor(windowDurationSecs: number): Timing {
  *  step-in time. */
 function withQuiet(t: Timing): Timing {
   const q = Number(process.env.TAO_QUIET_MS ?? "");
+  // TAO_VOUCH_AT (checks only): runs the test build's keepers at "finalized", as the
+  // production and 10x builds run (37G), to see that path work on a local chain.
+  const v = process.env.TAO_VOUCH_AT;
+  if (v === "finalized" || v === "confirmed") t = { ...t, vouchAt: v };
   return Number.isFinite(q) && q > t.pollMs && q < t.stepInSecs * 1000 ? { ...t, quietMs: q } : t;
 }
 
 function timingFrom(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24, factChallengeSecs: 45 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24, factChallengeSecs: 45, vouchAt: "confirmed" };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
@@ -68,13 +76,13 @@ function timingFrom(windowDurationSecs: number): Timing {
     return {
       heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 2 * 60,
       stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
-      seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10,
+      seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10, vouchAt: "finalized",
     };
   }
   return {
     heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, quietMs: 60_000, indexerPassSecs: 20 * 60,
     stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
-    seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60,
+    seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60, vouchAt: "finalized",
   };
 }
 

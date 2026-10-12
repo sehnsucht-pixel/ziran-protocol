@@ -2309,6 +2309,8 @@ describe("tao-mining", () => {
     assert.equal(heldBefore - (await conn.getBalance(outsider.publicKey, "processed")), recordDeposit + BOND);
     assert.equal(c.bond.toNumber(), BOND);
     assert.equal(c.jury, 4, "nine seasoned keepers less the five who vouched");
+    // 37C: the settings record counts it, which is how keepers learn there is one to judge.
+    assert.equal((await fetchConfig()).openChallenges, 1);
     assert.deepEqual(c.vouchers.slice(0, c.vouchersLen).map(String), vouchers.map((k) => k.publicKey.toBase58()));
     assert.equal(c.windowIndex.toNumber(), 2);
     assert.deepEqual(Buffer.from(c.txSignature), invented[0]);
@@ -2382,6 +2384,7 @@ describe("tao-mining", () => {
     // bond forfeited, in tests/tao-voting.ts once two more windows have opened).
     await challengeFact(outsider, factB);
     await expectAnchorError(() => closeChallenge(factB), "ChallengeStillOpen");
+    assert.equal((await fetchConfig()).openChallenges, 2, "both stay counted until closed - the upheld one still has keepers to deal with");
 
     // Leave the keepers as the next files expect them: six seasoned, all standing. One
     // juror takes the slashed keeper's place; the others leave.
@@ -2420,8 +2423,10 @@ describe("tao-mining", () => {
     const challenge = challengePda(falseFacts[1]);
     const deposit = (await conn.getAccountInfo(challenge, "processed"))!.lamports - 50_000_000;
     const [vault0, held0] = [await vaultBalance(), await conn.getBalance(outsider.publicKey, "processed")];
+    const before = (await fetchConfig()).openChallenges;
     await closeChallenge(falseFacts[1]);
     assert.isNull(await conn.getAccountInfo(challenge, "processed"));
+    assert.equal((await fetchConfig()).openChallenges, before - 1, "closed: no longer counted");
     assert.equal((await vaultBalance()) - vault0, 50_000_000, "the bond went to the treasury's pending SOL");
     assert.equal((await conn.getBalance(outsider.publicKey, "processed")) - held0, deposit, "the challenger has only the record's deposit back");
   }
