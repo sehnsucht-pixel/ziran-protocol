@@ -853,6 +853,68 @@ describe("tao-mining", () => {
     assert.equal((await fetchConfig()).blessedWalletCount, 0);
   });
 
+  // --- Lying indexers (13K, 13L, 39O) ---------------------------------------------------
+  // A false report an indexer signed, put on the chain by a keeper on duty and judged by
+  // the keepers on duty in the newest window. A strike counts against the window the
+  // accusation is upheld in (39O), and strikes stand for 56 periods (under 8 minutes in
+  // test builds) - so the first liar is struck in windows 0, 1 and 2, as they come.
+  const slasherPda = PublicKey.findProgramAddressSync([Buffer.from("slasher")], program.programId)[0];
+  const indexerOpOf = (k: PublicKey) => operatorPda(indexerProgram, k);
+  async function makeLiar() {
+    const liar = Keypair.generate();
+    await fundAll([liar], 2 * LAMPORTS_PER_SOL);
+    await registerOperator(indexerProgram, indexerRegistry, liar, 1.0); // twice the 0.5 SOL floor: all of it is lost
+    await indexerProgram.methods.setEndpoint("http://127.0.0.1:9").accounts({ authority: liar.publicKey, operator: indexerOpOf(liar.publicKey) }).signers([liar]).rpc();
+    const openedAt = async (i: number) => ((await program.account.miningWindow.fetch(windowPdaFor(i))) as any).openedAtSlot.toNumber();
+    /** A report that isn't true: a transaction that doesn't exist. */
+    const invent = async (window: number, signer: Keypair = liar) => {
+      const report = { wallet: wallet.publicKey.toBase58(), signature: anchor.utils.bytes.bs58.encode(Keypair.generate().secretKey), slot: 1_000 + Math.floor(Math.random() * 1e6) };
+      const message = reportMessage(window, await openedAt(window), report);
+      return { window, report, message, sig: signWith(signer, message), hash: sha256(message) };
+    };
+    type Invented = Awaited<ReturnType<typeof invent>>;
+    const accusationOf = (c: Invented, accused: PublicKey = liar.publicKey) =>
+      PublicKey.findProgramAddressSync([Buffer.from("accusation"), accused.toBuffer(), c.hash], program.programId)[0];
+    const strikeAccounts = (accused: PublicKey) => ({ indexerOperator: indexerOpOf(accused), indexerRegistry, pendingSol, slasher: slasherPda, taoIndexerProgram: indexerProgram.programId });
+    /** Judged by the keepers on duty in `duty` (default: the newest window). */
+    const accuse = async (keeper: Keypair, c: Invented, o2: { proof?: any | null; hash?: Buffer; accused?: PublicKey; duty?: number } = {}) => {
+      const accused = o2.accused ?? liar.publicKey;
+      const duty = o2.duty ?? (await fetchConfig()).nextWindowIndex.toNumber() - 1;
+      const proof = o2.proof === undefined ? Ed25519Program.createInstructionWithPublicKey({ publicKey: accused.toBytes(), message: c.message, signature: c.sig }) : o2.proof;
+      return program.methods
+        .accuseIndexer(wallet.publicKey, Array.from(signatureBytes(c.report.signature)!), new BN(c.report.slot), Array.from(o2.hash ?? c.hash))
+        .accounts({
+          keeper: keeper.publicKey, keeperOperator: keeperOperator(keeper), config: configPda, reportWindow: windowPdaFor(c.window), dutyWindow: windowPdaFor(duty),
+          accusation: PublicKey.findProgramAddressSync([Buffer.from("accusation"), accused.toBuffer(), o2.hash ?? c.hash], program.programId)[0],
+          ...strikeAccounts(accused), instructions: anchor.web3.SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram: SystemProgram.programId,
+        })
+        .preInstructions(proof ? [proof] : [])
+        .signers([keeper])
+        .rpc();
+    };
+    const agree = (keeper: Keypair, c: Invented, accused: PublicKey = liar.publicKey) =>
+      program.methods.voteAccusation().accounts({ keeper: keeper.publicKey, keeperOperator: keeperOperator(keeper), config: configPda, accusation: accusationOf(c, accused), ...strikeAccounts(accused) }).signers([keeper]).rpc();
+    const close = (c: Invented, to: Keypair) =>
+      program.methods.closeAccusation().accounts({ config: configPda, accusation: accusationOf(c), accuser: to.publicKey }).rpc();
+    const rec = () => indexerProgram.account.indexerOperator.fetch(indexerOpOf(liar.publicKey), "processed");
+    /** The first judge accuses; the others agree until 2/3 of the keepers on duty have; closed. */
+    const uphold = async (judges: Keypair[], c: Invented) => {
+      await accuse(judges[0], c);
+      for (const k of judges.slice(1)) {
+        if (((await program.account.accusation.fetch(accusationOf(c), "processed")) as any).upheld) break;
+        await agree(k, c);
+      }
+      assert.isTrue(((await program.account.accusation.fetch(accusationOf(c), "processed")) as any).upheld, "upheld");
+      await close(c, judges[0]);
+    };
+    return { liar, invent, accusationOf, accuse, agree, close, rec, uphold };
+  }
+  type Liar = Awaited<ReturnType<typeof makeLiar>>;
+  /** Struck in windows 0, 1 and 2 (39O); slashed in window 2. */
+  let liar1: Liar;
+  /** Struck only in window 2, by reports about windows 2, 1 and 0 (39O): one strike. */
+  let liarKit: any;
+
   it("genesis: countdown gates the first window; windows can't overlap", async () => {
     // A transaction the blessed wallet sends before any window exists.
     earlyTx = await sendOrdinaryTx(wallet);
@@ -1021,6 +1083,14 @@ describe("tao-mining", () => {
     // 3 active keepers (7 or fewer): all of them serve; the retired one doesn't.
     const duty = w0.rotation.slice(0, w0.rotationLen).map((k: PublicKey) => k.toBase58()).sort();
     assert.deepEqual(duty, keepers.map((k) => k.publicKey.toBase58()).sort());
+
+    // 39O: an indexer's false report, upheld in window 0 - its first strike, counted
+    // against window 0 (2 of the 3 keepers on duty agree).
+    liar1 = await makeLiar();
+    await liar1.uphold(keepers, await liar1.invent(0));
+    const r = await liar1.rec();
+    assert.equal(r.strikeCount, 1);
+    assert.deepEqual(r.strikeWindows.slice(0, 1).map((x: BN) => x.toNumber()), [0]);
   });
 
   it("win/loss engine: passive tx -> submit_fact -> resolve_outcome", async () => {
@@ -1185,6 +1255,25 @@ describe("tao-mining", () => {
     config = await fetchConfig();
     assert.isTrue(config.windowOpen);
     assert.equal(config.nextWindowIndex.toNumber(), 2);
+
+    // Six more keepers join (9 active): window 1's rotation will be 7 of them. (They
+    // registered before window 0 and have heartbeated since; their seasoning is served,
+    // so they go onto the duty list now - 28B. Done here, early in window 1, so that
+    // window 1's draw is done well before it closes.)
+    const extra = extraKeepers;
+    for (const k of extra) assert.isFalse((await listedKeepers()).some((x) => x.equals(k.publicKey)), "not on the duty list until seasoned");
+    await seasoning(keeperProgram).seasonAll(extra);
+    stopExtraBeats();
+    // 39G: the duty list changed after window 1 opened (six keepers seasoned just now),
+    // so the first draw doesn't use it: it re-arms on a later slot and notes the list as
+    // it is now. Only a draw from that noted list sticks (in the settlement test below).
+    const version = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry, "processed")).listVersion.toNumber();
+    assert.notEqual(w1.listVersion.toNumber(), version, "the list changed since the window opened");
+    await waitForSlotAbove(conn, w1.rotationTargetSlot.toNumber());
+    await drawRotation(1);
+    const rearmed = await program.account.miningWindow.fetch(windowPdaFor(1), "processed");
+    assert.isFalse(rearmed.rotationDrawn, "not drawn from a list that changed after the window opened");
+    assert.isAbove(rearmed.rotationTargetSlot.toNumber(), w1.rotationTargetSlot.toNumber(), "re-armed on a later slot");
   });
 
   it("blessing slots: a chapter-1 window takes exactly 81, then refuses", async () => {
@@ -1659,23 +1748,13 @@ describe("tao-mining", () => {
     await expectAnchorError(() => submitFact(keepers[0], lonely.publicKey, tx3.sigBytes, tx3.landingSlot, undefined, 1), "DuplicateVote");
     // (3) steering a record's refund elsewhere is tried below, once the window has settled
     //     (closing is refused outright before that).
-    // Six more keepers join (9 active): window 1's rotation is 7 of them.
-    // (They registered before window 0 and have heartbeated since; their seasoning is
-    // served, so they go onto the duty list now - 28B.)
+    // The six keepers seasoned after window 1 opened (in the close_window test, 39G);
+    // its first draw re-armed there. Now it is drawn from the list as noted then.
     const extra = extraKeepers;
-    for (const k of extra) assert.isFalse((await listedKeepers()).some((x) => x.equals(k.publicKey)), "not on the duty list until seasoned");
-    await seasoning(keeperProgram).seasonAll(extra);
-    stopExtraBeats();
     const everyone = [...keepers, ...extra];
-    // 39G: the duty list changed after window 1 opened (six keepers seasoned just now),
-    // so the first draw doesn't use it: it re-arms on a later slot and notes the list as
-    // it is now. Only a draw from that noted list sticks.
-    const opened1 = await program.account.miningWindow.fetch(windowPdaFor(1));
     const version = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry, "processed")).listVersion.toNumber();
-    assert.notEqual(opened1.listVersion.toNumber(), version, "the list changed since the window opened");
-    await drawRotation(1);
     let rearmed = await program.account.miningWindow.fetch(windowPdaFor(1), "processed");
-    assert.isFalse(rearmed.rotationDrawn, "not drawn from a list that changed after the window opened");
+    assert.isFalse(rearmed.rotationDrawn, "re-armed, not yet drawn");
     for (let i = 0; i < 5 && !rearmed.rotationDrawn; i++) {
       await waitForSlotAbove(conn, rearmed.rotationTargetSlot.toNumber());
       await drawRotation(1);
@@ -1715,6 +1794,17 @@ describe("tao-mining", () => {
     await waitForChainTime(conn, win1.closesAt.toNumber() + 8); // test-timing fallback
     await closeWindow(offDuty[0], 1);
     await expectAnchorError(() => finalizeWindow(keepers[0], 1), "FinalizeNotYetDue");
+
+    // 39O: window 1 is still the newest once closed. The first liar's report is upheld
+    // by its keepers on duty - its second strike, counted against window 1. A report
+    // about window 0 upheld now is still window 1's one strike (15C).
+    await liar1.uphold(onDutyKp, await liar1.invent(1));
+    await liar1.uphold(onDutyKp, await liar1.invent(0));
+    {
+      const r = await liar1.rec();
+      assert.equal(r.strikeCount, 2, "one strike per window");
+      assert.deepEqual(r.strikeWindows.slice(0, 2).map((x: BN) => x.toNumber()), [0, 1]);
+    }
 
     const closed = await program.account.miningWindow.fetch(windowPdaFor(1));
     await waitForChainTime(conn, closed.closedAt.toNumber() + 22);
@@ -2031,7 +2121,7 @@ describe("tao-mining", () => {
     );
   });
 
-  it("indexers held to account: marked as reached by the keepers on duty; a false report they signed is put on the chain, judged, and three strikes take the stake (13K-13M, 15A-15G)", async () => {
+  it("indexers held to account: marked as reached by the keepers on duty; a false report they signed is put on the chain and judged; one strike per window, in the window it is upheld in (13K-13M, 15A-15G, 39O)", async () => {
     const slasher = PublicKey.findProgramAddressSync([Buffer.from("slasher")], program.programId)[0];
     const indexerOp = (k: PublicKey) => operatorPda(indexerProgram, k);
     // Window 2 is the newest; its 7 keepers on duty include these six active ones
@@ -2083,41 +2173,13 @@ describe("tao-mining", () => {
     await expectAnchorError(() => indexerProgram.methods.markReached(judges[0].publicKey, 1).accounts({ slasher: nobody.publicKey, operator: honestRec }).signers([nobody]).rpc(), "ConstraintSeeds");
     await expectAnchorError(() => indexerProgram.methods.strike(new BN(2)).accounts({ slasher: nobody.publicKey, registry: indexerRegistry, operator: honestRec, pendingSol }).signers([nobody]).rpc(), "ConstraintSeeds");
 
-    // --- bad facts (13K, 13L) -------------------------------------------------------
-    const liar = Keypair.generate();
-    await fundAll([liar], 2 * LAMPORTS_PER_SOL);
-    await registerOperator(indexerProgram, indexerRegistry, liar, 1.0); // twice the 0.5 SOL floor: all of it is lost
-    await indexerProgram.methods.setEndpoint("http://127.0.0.1:9").accounts({ authority: liar.publicKey, operator: indexerOp(liar.publicKey) }).signers([liar]).rpc();
-    const openedAt = async (i: number) => ((await program.account.miningWindow.fetch(windowPdaFor(i))) as any).openedAtSlot.toNumber();
-    /** A report that isn't true: a transaction that doesn't exist. */
-    const invent = async (window: number, signer: Keypair = liar) => {
-      const report = { wallet: wallet.publicKey.toBase58(), signature: anchor.utils.bytes.bs58.encode(Keypair.generate().secretKey), slot: 1_000 + Math.floor(Math.random() * 1e6) };
-      const message = reportMessage(window, await openedAt(window), report);
-      return { window, report, message, sig: signWith(signer, message), hash: sha256(message) };
-    };
+    // --- bad facts (13K, 13L, 39O) ----------------------------------------------------
+    // A second liar, struck only here in window 2 (the first, struck in windows 0 and 1,
+    // comes after).
+    const L = await makeLiar();
+    const { liar, invent, accusationOf, accuse, agree, close } = L;
     type Invented = Awaited<ReturnType<typeof invent>>;
-    const accusationOf = (c: Invented, accused: PublicKey = liar.publicKey) =>
-      PublicKey.findProgramAddressSync([Buffer.from("accusation"), accused.toBuffer(), c.hash], program.programId)[0];
-    const strikeAccounts = (accused: PublicKey) => ({ indexerOperator: indexerOp(accused), indexerRegistry, pendingSol, slasher, taoIndexerProgram: indexerProgram.programId });
-    const accuse = (keeper: Keypair, c: Invented, o2: { proof?: any | null; hash?: Buffer; accused?: PublicKey } = {}) => {
-      const accused = o2.accused ?? liar.publicKey;
-      const proof = o2.proof === undefined ? Ed25519Program.createInstructionWithPublicKey({ publicKey: accused.toBytes(), message: c.message, signature: c.sig }) : o2.proof;
-      return program.methods
-        .accuseIndexer(wallet.publicKey, Array.from(signatureBytes(c.report.signature)!), new BN(c.report.slot), Array.from(o2.hash ?? c.hash))
-        .accounts({
-          keeper: keeper.publicKey, keeperOperator: keeperOperator(keeper), config: configPda, reportWindow: windowPdaFor(c.window), dutyWindow: windowPdaFor(2),
-          accusation: PublicKey.findProgramAddressSync([Buffer.from("accusation"), accused.toBuffer(), o2.hash ?? c.hash], program.programId)[0],
-          ...strikeAccounts(accused), instructions: anchor.web3.SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram: SystemProgram.programId,
-        })
-        .preInstructions(proof ? [proof] : [])
-        .signers([keeper])
-        .rpc();
-    };
-    const agree = (keeper: Keypair, c: Invented, accused: PublicKey = liar.publicKey) =>
-      program.methods.voteAccusation().accounts({ keeper: keeper.publicKey, keeperOperator: keeperOperator(keeper), config: configPda, accusation: accusationOf(c, accused), ...strikeAccounts(accused) }).signers([keeper]).rpc();
-    const close = (c: Invented, to: Keypair) =>
-      program.methods.closeAccusation().accounts({ config: configPda, accusation: accusationOf(c), accuser: to.publicKey }).rpc();
-    const liarRec = () => indexerProgram.account.indexerOperator.fetch(indexerOp(liar.publicKey));
+    const liarRec = L.rec;
 
     // An indexer can only be accused of what it signed.
     const first = await invent(2);
@@ -2175,43 +2237,51 @@ describe("tao-mining", () => {
     assert.isNull(await conn.getAccountInfo(accusationOf(first)));
 
     // A second false report in the same window is the same strike (15C).
-    const uphold = async (c: Invented) => { await accuse(judges[0], c); for (const k of judges.slice(1, 5)) await agree(k, c); await close(c, judges[0]); };
+    const uphold = (c: Invented) => L.uphold(judges, c);
     await uphold(await invent(2));
     assert.equal((await liarRec()).strikeCount, 1, "at most one strike per window");
-
-    // A false report in another window is a second strike; a third takes the stake (13L).
+    // 39O: so are reports about windows 1 and 0 upheld here - the strike counts against
+    // the window the accusation is upheld in, not the one the report is about. (39N: a
+    // report about the window two back, 0, can still be accused.) Three strikes take
+    // three windows.
     await uphold(await invent(1));
+    await uphold(await invent(0));
     l = await liarRec();
-    assert.equal(l.strikeCount, 2);
+    assert.equal(l.strikeCount, 1, "reports about other windows, upheld in window 2: still one strike");
     assert.property(l.status, "active");
-    const vaultBefore = await vaultBalance();
-    const activeBefore = (await indexerProgram.account.indexerRegistry.fetch(indexerRegistry)).activeCount;
-    const stakedBefore = (await indexerProgram.account.indexerRegistry.fetch(indexerRegistry)).totalStakedLamports.toNumber();
-    const third = await invent(0);
-    await accuse(judges[0], third);
-    for (const k of judges.slice(1, 5)) await agree(k, third);
-    l = await liarRec();
-    assert.property(l.status, "slashed");
-    assert.equal(l.strikeCount, 3);
-    assert.deepEqual(l.strikeWindows.map((x: BN) => x.toNumber()), [2, 1, 0]);
-    assert.equal(l.stakeLamports.toNumber(), 0);
-    assert.equal(l.endpoint, "", "its address is cleared: nobody reads it");
-    assert.equal((await vaultBalance()) - vaultBefore, LAMPORTS_PER_SOL, "the whole stake goes to the protocol's liquidity");
-    const reg = await indexerProgram.account.indexerRegistry.fetch(indexerRegistry);
-    assert.equal(reg.activeCount, activeBefore - 1);
-    assert.equal(reg.totalStakedLamports.toNumber(), stakedBefore - LAMPORTS_PER_SOL);
-    await close(third, judges[0]);
+    // It leaves (its cold key starts the unstake), so the files after see one indexer as before.
+    await indexerProgram.methods.beginUnstake().accounts({ withdrawAuthority: coldOf(liar).publicKey, registry: indexerRegistry, operator: indexerOp(liar.publicKey) }).signers([coldOf(liar)]).rpc();
+    liarKit = { accuse, invent, liar };
 
-    // Barred for good: no more accusations, no heartbeat, no new address, no leaving with the stake.
-    await expectAnchorError(async () => accuse(judges[0], await invent(2)), "IndexerAlreadySlashed");
-    const asLiar = { authority: liar.publicKey, operator: indexerOp(liar.publicKey) };
-    await expectAnchorError(() => indexerProgram.methods.heartbeat().accounts(asLiar).signers([liar]).rpc(), "NotActive");
-    await expectAnchorError(() => indexerProgram.methods.setEndpoint("http://127.0.0.1:9").accounts(asLiar).signers([liar]).rpc(), "NotActive");
-    await expectAnchorError(() => indexerProgram.methods.beginUnstake().accounts({ withdrawAuthority: coldOf(liar).publicKey, registry: indexerRegistry, operator: indexerOp(liar.publicKey) }).signers([coldOf(liar)]).rpc(), "NotActive");
-    await expectAnchorError(() => indexerProgram.methods.withdraw().accounts({ withdrawAuthority: coldOf(liar).publicKey, registry: indexerRegistry, operator: indexerOp(liar.publicKey) }).signers([coldOf(liar)]).rpc(), "NotUnstaking");
-    // Marking it does nothing now.
-    await sendAll(await Promise.all(judges.slice(0, 4).map((k) => markIx(k, [indexerOp(liar.publicKey)]))), judges.slice(0, 4));
-    assert.isTrue((await liarRec()).reachedBits.eqn(0));
+    // The first liar - struck in windows 0 and 1 - is struck in window 2: its third
+    // strike takes the whole stake (13L).
+    {
+      const vaultBefore = await vaultBalance();
+      const reg0 = await indexerProgram.account.indexerRegistry.fetch(indexerRegistry);
+      assert.equal((await liar1.rec()).strikeCount, 2);
+      await liar1.uphold(judges, await liar1.invent(2));
+      const r: any = await liar1.rec();
+      assert.property(r.status, "slashed");
+      assert.equal(r.strikeCount, 3);
+      assert.deepEqual(r.strikeWindows.map((x: BN) => x.toNumber()), [0, 1, 2]);
+      assert.equal(r.stakeLamports.toNumber(), 0);
+      assert.equal(r.endpoint, "", "its address is cleared: nobody reads it");
+      assert.equal((await vaultBalance()) - vaultBefore, LAMPORTS_PER_SOL, "the whole stake goes to the protocol's liquidity");
+      const reg = await indexerProgram.account.indexerRegistry.fetch(indexerRegistry);
+      assert.equal(reg.activeCount, reg0.activeCount - 1);
+      assert.equal(reg.totalStakedLamports.toNumber(), reg0.totalStakedLamports.toNumber() - LAMPORTS_PER_SOL);
+      // Barred for good: no more accusations, no heartbeat, no new address, no leaving with the stake.
+      const bad = liar1.liar;
+      await expectAnchorError(async () => liar1.accuse(judges[0], await liar1.invent(2)), "IndexerAlreadySlashed");
+      const asLiar = { authority: bad.publicKey, operator: indexerOp(bad.publicKey) };
+      await expectAnchorError(() => indexerProgram.methods.heartbeat().accounts(asLiar).signers([bad]).rpc(), "NotActive");
+      await expectAnchorError(() => indexerProgram.methods.setEndpoint("http://127.0.0.1:9").accounts(asLiar).signers([bad]).rpc(), "NotActive");
+      await expectAnchorError(() => indexerProgram.methods.beginUnstake().accounts({ withdrawAuthority: coldOf(bad).publicKey, registry: indexerRegistry, operator: indexerOp(bad.publicKey) }).signers([coldOf(bad)]).rpc(), "NotActive");
+      await expectAnchorError(() => indexerProgram.methods.withdraw().accounts({ withdrawAuthority: coldOf(bad).publicKey, registry: indexerRegistry, operator: indexerOp(bad.publicKey) }).signers([coldOf(bad)]).rpc(), "NotUnstaking");
+      // Marking it does nothing now.
+      await sendAll(await Promise.all(judges.slice(0, 4).map((k) => markIx(k, [indexerOp(bad.publicKey)]))), judges.slice(0, 4));
+      assert.isTrue((await liar1.rec()).reachedBits.eqn(0));
+    }
     // The honest indexer: untouched throughout.
     o = await read();
     assert.equal(o.strikeCount, 0);
@@ -2239,7 +2309,18 @@ describe("tao-mining", () => {
     assert.equal(config.pauseSignals, 3);
     await expectAnchorError(() => signal("signalPause", keepers[1]), "AlreadySignalled");
 
+    // 39K: a round lasts SIGNAL_ROUND_SECS (60 s in test builds) from its first signal.
+    // Once it is over, the three earlier signals no longer count: the fourth starts a
+    // new round alone, and the keepers who want the pause signal again.
+    await waitForChainTime(conn, config.pauseRoundStartedAt.toNumber() + 60);
     await signal("signalPause", signallers[3]);
+    config = await fetchConfig();
+    assert.isFalse(config.paused, "three stale signals and a fresh one: not 4 of 6");
+    assert.equal(config.pauseSignals, 1);
+    for (const k of signallers.slice(0, 2)) await signal("signalPause", k);
+    assert.isFalse((await fetchConfig()).paused);
+    await expectAnchorError(() => signal("signalPause", signallers[3]), "AlreadySignalled");
+    await signal("signalPause", signallers[2]);
     config = await fetchConfig();
     assert.isTrue(config.paused);
     assert.isAbove(config.pausedAt.toNumber(), 0);
@@ -2297,10 +2378,15 @@ describe("tao-mining", () => {
   // invented: transactions that never happened, vouched for by five of window 2's keepers.
   const challengePda = (fact: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("challenge"), fact.toBuffer()], program.programId)[0];
   const juryVotePda = (challenge: PublicKey, k: PublicKey) => PublicKey.findProgramAddressSync([Buffer.from("jury_vote"), challenge.toBuffer(), k.toBuffer()], program.programId)[0];
-  const challengeFact = (by: Keypair, fact: PublicKey) =>
-    program.methods.challengeFact().accounts({
+  // Item 14: every voucher's registration goes with it, in order (`records` overrides).
+  const challengeFact = async (by: Keypair, fact: PublicKey, records?: PublicKey[]) => {
+    const f = await program.account.miningFact.fetchNullable(fact, "processed");
+    const votes: PublicKey[] = f ? (f.votes as PublicKey[]) : [];
+    const recs = records ?? votes.map((v) => operatorPda(keeperProgram, v));
+    return program.methods.challengeFact().accounts({
       challenger: by.publicKey, config: configPda, fact, keeperRegistry, challenge: challengePda(fact), systemProgram: SystemProgram.programId,
-    }).signers([by]).rpc();
+    }).remainingAccounts(recs.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }))).signers([by]).rpc();
+  };
   const voteChallenge = async (k: Keypair, fact: PublicKey) => {
     const challenge = challengePda(fact);
     const c = await program.account.challenge.fetch(challenge, "processed");
@@ -2451,7 +2537,17 @@ describe("tao-mining", () => {
 
     // A second challenge that nobody votes on: it stays open for now (closed, and its
     // bond forfeited, in tests/tao-voting.ts once two more windows have opened).
+    // Item 14: every voucher's registration goes with the challenge, in order.
+    {
+      const recs = vouchers.map((k) => keeperOperator(k));
+      await expectAnchorError(() => challengeFact(outsider, factB, recs.slice(1)), "VoucherRecordsMismatch");
+      await expectAnchorError(() => challengeFact(outsider, factB, [recs[1], recs[0], ...recs.slice(2)]), "VoucherRecordsMismatch");
+    }
     await challengeFact(outsider, factB);
+    // Item 14: the slashed voucher is off the duty list - it can't judge, so it no longer
+    // comes off the jury: eight seasoned keepers less the four vouchers still on it.
+    assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, 8);
+    assert.equal((await program.account.challenge.fetch(challengePda(factB), "processed")).jury, 4, "8 - 4, not 8 - 5");
     await expectAnchorError(() => closeChallenge(factB), "ChallengeStillOpen");
     assert.equal((await fetchConfig()).openChallenges, 2, "both stay counted until closed - the upheld one still has keepers to deal with");
 
@@ -2514,9 +2610,19 @@ describe("tao-mining", () => {
     await setOwner(other, wallet.publicKey); // handed back, for the tests after
     assert.property((await program.account.miningWindow.fetch(windowPdaFor(2), "processed")).status, "settled");
   }
-  /** The unvoted challenge has lapsed (two more windows have opened): its bond is forfeit. */
-  async function closeLapsedChallenge() {
+  /** The unvoted challenge has lapsed: its bond is forfeit. `byTime` (39L): it lapsed
+   *  JUDGING_MAX_SECS after it was opened, not by windows - waits for that if need be. */
+  async function closeLapsedChallenge(byTime = false) {
     const challenge = challengePda(falseFacts[1]);
+    if (byTime) {
+      const ch = await program.account.challenge.fetch(challenge, "processed");
+      const newest = (await fetchConfig()).nextWindowIndex.toNumber() - 1;
+      assert.isAtMost(newest, ch.openedInWindow.toNumber() + 2, "not lapsed by windows");
+      const due = ch.openedAt.toNumber() + 15 * 60;
+      const at = await chainTime(conn);
+      if (at < due) console.log(`      waiting ${due - at} s for the challenge's 15 minutes`);
+      await waitForChainTime(conn, due);
+    }
     const deposit = (await conn.getAccountInfo(challenge, "processed"))!.lamports - 50_000_000;
     const [vault0, held0] = [await vaultBalance(), await conn.getBalance(outsider.publicKey, "processed")];
     const before = (await fetchConfig()).openChallenges;
@@ -2536,7 +2642,7 @@ describe("tao-mining", () => {
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
       fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
       ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier, vaultPda, pairLiquidity,
-      retireWindow, depositFloat, settleChallengedWindow, closeLapsedChallenge, distribute,
+      retireWindow, depositFloat, settleChallengedWindow, closeLapsedChallenge, distribute, liarKit,
     };
   });
 });

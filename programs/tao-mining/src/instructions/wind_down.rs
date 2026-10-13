@@ -20,7 +20,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token};
 
-use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR};
+use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR, SIGNAL_ROUND_SECS};
 use crate::errors::MiningError;
 use crate::instructions::emergency_pause::{pause_expired, AMM_PAUSER_SEED};
 use crate::keepers::require_seasoned_keeper;
@@ -166,14 +166,21 @@ pub fn signal_wind_down_handler(ctx: Context<SignalWindDown>) -> Result<()> {
     require!(a.config.wound_down_at == 0, MiningError::WoundDown);
     require!(a.config.paused, MiningError::NotPaused);
 
-    let this_pause = a.config.pause_epoch.checked_add(1).ok_or(MiningError::Overflow)?;
+    // 39K: as for the pause - a round lasts at most SIGNAL_ROUND_SECS from its first
+    // signal, so signals from keepers that have since left can't pile up.
+    let now = Clock::get()?.unix_timestamp;
+    let config = &mut a.config;
+    if crate::state::round_over(config.wind_down_signals, config.wind_down_round_started_at, now, SIGNAL_ROUND_SECS) {
+        config.wind_down_round = config.wind_down_round.checked_add(1).ok_or(MiningError::Overflow)?;
+        config.wind_down_round_started_at = now;
+        config.wind_down_signals = 0;
+    }
     let signal = &mut a.signal;
-    require!(signal.signalled_pause_plus_one != this_pause, MiningError::AlreadySignalled);
+    require!(signal.signalled_pause_plus_one != config.wind_down_round, MiningError::AlreadySignalled);
     signal.keeper = a.keeper.key();
-    signal.signalled_pause_plus_one = this_pause;
+    signal.signalled_pause_plus_one = config.wind_down_round;
     signal.bump = ctx.bumps.signal;
 
-    let config = &mut a.config;
     config.wind_down_signals = config.wind_down_signals.checked_add(1).ok_or(MiningError::Overflow)?;
     let active = u64::from(a.keeper_registry.seasoned_count);
     msg!("Wind-down signal {}/{} seasoned keepers", config.wind_down_signals, active);

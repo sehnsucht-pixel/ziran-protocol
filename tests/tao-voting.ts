@@ -487,11 +487,16 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     );
   });
 
-  it("rotation size 5 takes effect at the next draw: window 3 gets 5 keepers", async () => {
+  it("rotation size 5 takes effect at the next draw: window 3 gets 5 keepers (and 39N: a report about window 0 is now too old to accuse)", async () => {
     // Window 2 has been open since the mining tests; its on-duty keepers close it and
     // open window 3, whose rotation is then drawn with the new size.
     await m.closeWindow(keepers[1], 2);
     await m.openWindow(keepers[1], 3);
+    // 39N: with window 3 the newest, a report about window 0 is too old to accuse (only
+    // the current window or the two before) - a report judged once can't come back
+    // after its strike has aged out.
+    const k = m.liarKit;
+    await expectAnchorError(async () => k.accuse(keepers[1], await k.invent(0), { duty: 3 }), "ReportTooOld");
     const w3 = await program.account.miningWindow.fetch(m.windowPdaFor(3), "processed");
     await waitForSlotAbove(conn, w3.rotationTargetSlot.toNumber());
     await m.drawRotation(3);
@@ -546,11 +551,14 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     let c = await fetchConfig();
     assert.equal(c.windowsSettled, c.nextWindowIndex.toNumber());
 
+    // 28C, 39L: the mining tests' second challenge was never voted on. It was opened in
+    // window 2 and window 3 is the newest - by windows it is still open - but more than
+    // JUDGING_MAX_SECS (15 minutes in test builds) have passed since: it has lapsed, and
+    // anyone closes it; its bond is forfeit.
+    await m.closeLapsedChallenge(true);
+
     // Skip to the very last character (index 5,287), leaving that window to run for real.
     await fastForward(3, 5286);
-    // 28C: the mining tests' second challenge was never voted on. Windows have moved on
-    // by more than two, so it has lapsed: anyone closes it, and its bond is forfeit.
-    await m.closeLapsedChallenge();
     c = await fetchConfig();
     assert.equal(c.nextWindowIndex.toNumber(), 5287);
     assert.equal(c.charactersRevealed, 5287);

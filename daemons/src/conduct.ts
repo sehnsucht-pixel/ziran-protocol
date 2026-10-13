@@ -104,6 +104,7 @@ export class TwoLooks {
 }
 
 const ACCUSATION_OPEN_WINDOWS = 2; // tao-mining's constant (15E)
+const ACCUSE_WITHIN_WINDOWS = 2; // tao-mining's constant (39N)
 const MAX_MARKS_PER_TX = 12; // with the heartbeat alongside, well inside one transaction
 const short = (k: string) => `${k.slice(0, 4)}..${k.slice(-4)}`;
 
@@ -118,6 +119,8 @@ export interface ConductDeps {
   alert: (key: string, title: string, message: string) => void;
   /** How long between the two looks (15D), and how fresh a good answer must be to mark. */
   recheckSecs: () => number;
+  /** tao-mining JUDGING_MAX_SECS for this build (39L). */
+  judgingMaxSecs: () => number;
   freshMs: () => number;
   /** Staggers keepers so they don't all open the same accusation at once. */
   stepSecs: () => number;
@@ -206,7 +209,8 @@ export class Conduct {
     const { p, a, hot } = this.d;
     const me = hot.publicKey;
     const all: any[] = await p.mining.account.accusation.all();
-    const lapsed = (x: any) => !x.upheld && newestWindow > Number(x.openedInWindow) + ACCUSATION_OPEN_WINDOWS;
+    const nowSecs = Math.floor(Date.now() / 1000);
+    const lapsed = (x: any) => !x.upheld && (newestWindow > Number(x.openedInWindow) + ACCUSATION_OPEN_WINDOWS || nowSecs >= Number(x.openedAt) + this.d.judgingMaxSecs());
     const strike = (x: any) => ({
       indexerOperator: a.indexerOperator(x.indexer as PublicKey), indexerRegistry: a.indexerRegistry, pendingSol: a.pendingSol,
       slasher: this.slasher, taoIndexerProgram: p.indexer.programId,
@@ -253,8 +257,8 @@ export class Conduct {
     const pos = onDuty.findIndex((k) => k.equals(me));
     for (const [key, s] of [...this.suspects]) {
       const drop = () => { this.suspects.delete(key); this.twoLooks.forget(`open:${key}`); };
-      // Too old to be worth judging (its window is long settled): let it go.
-      if (newestWindow > s.window + 8) { drop(); continue; }
+      // 39N: only a report about the current window or the two before can be accused.
+      if (newestWindow > s.window + ACCUSE_WITHIN_WINDOWS) { drop(); continue; }
       if (all.some((acc) => acc.account.indexer.toBase58() === s.indexer && Number(acc.account.windowIndex) === s.window)) { drop(); continue; }
       let verdict: Verdict;
       try { verdict = await judge(this.view, s.report); } catch (e: any) { verdict = { verdict: "unsure", why: errorCode(e) }; }
@@ -263,7 +267,10 @@ export class Conduct {
       // Only a keeper on duty can open one; the others wait their turn, a step apart.
       if (pos < 0 || Date.now() - s.since < (this.d.recheckSecs() + pos * this.d.stepSecs()) * 1000) continue;
       const op: any = await p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(new PublicKey(s.indexer)));
-      if (!op || "slashed" in op.status || (op.strikeWindows as any[]).slice(0, op.strikeCount).some((w) => Number(w) === s.window)) { drop(); continue; }
+      if (!op || "slashed" in op.status) { drop(); continue; }
+      // 39O: a strike counts against the window it is upheld in. This window has already
+      // cost the indexer one: try again in the next (while the report is still recent).
+      if ((op.strikeWindows as any[]).slice(0, op.strikeCount).some((w) => Number(w) === newestWindow)) continue;
       // The evidence: the indexer's own signature over exactly this report.
       if (!reportSignedBy(s.indexer, s.window, s.openedAtSlot, s.report)) {
         this.once(`indexer ${short(s.indexer)} gave a false report for window ${s.window} whose own signature isn't good: it can't be put on the chain as evidence`);

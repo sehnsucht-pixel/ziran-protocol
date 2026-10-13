@@ -44,7 +44,7 @@ pub fn facts_closable(now: i64, window_closes_at: i64) -> bool {
 }
 
 /// How many keepers judge a challenge: the seasoned keepers on the duty list, less the
-/// keepers who vouched for the fact (they don't judge their own vote).
+/// keepers who vouched for the fact and are still on it (they don't judge their own vote).
 pub fn jury_size(seasoned: u32, vouchers: usize) -> u32 {
     seasoned.saturating_sub(vouchers as u32)
 }
@@ -54,8 +54,13 @@ impl Challenge {
         &self.vouchers[..self.vouchers_len as usize]
     }
     /// Not upheld in time: opened more than CHALLENGE_OPEN_WINDOWS windows ago.
-    pub fn lapsed(&self, newest_window: u64) -> bool {
-        !self.upheld && newest_window > self.opened_in_window.saturating_add(CHALLENGE_OPEN_WINDOWS)
+    /// 39L: or JUDGING_MAX_SECS after it was opened, whichever comes first - no
+    /// windows open during a pause or after a wind-down, so a window count alone could
+    /// leave it open for good.
+    pub fn lapsed(&self, newest_window: u64, now: i64) -> bool {
+        !self.upheld
+            && (newest_window > self.opened_in_window.saturating_add(CHALLENGE_OPEN_WINDOWS)
+                || now >= self.opened_at.saturating_add(crate::constants::JUDGING_MAX_SECS))
     }
     /// Every keeper that vouched has been dealt with (slashed, or found already gone).
     pub fn all_handled(&self) -> bool {
@@ -88,10 +93,34 @@ pub struct ChallengeFact<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn challenge_fact_handler(ctx: Context<ChallengeFact>) -> Result<()> {
+/// Item 14 (36D as meant): how many of the fact's vouchers are still on the duty list.
+/// `records` are their registrations, one per voucher in order, each at its address; a
+/// registration that no longer exists (the keeper has left) counts as off the list.
+/// A voucher that has left can't judge anyway, so only those still on the list come off
+/// the jury - otherwise the jury shrank by keepers who weren't in it.
+pub fn seasoned_vouchers(vouchers: &[Pubkey], records: &[AccountInfo]) -> Result<usize> {
+    require!(records.len() == vouchers.len(), MiningError::VoucherRecordsMismatch);
+    let mut n = 0;
+    for (voucher, record) in vouchers.iter().zip(records) {
+        let (address, _) = Pubkey::find_program_address(&[tao_keeper::OPERATOR_SEED, voucher.as_ref()], &tao_keeper::ID);
+        require_keys_eq!(record.key(), address, MiningError::VoucherRecordsMismatch);
+        if *record.owner != tao_keeper::ID || record.data_is_empty() {
+            continue;
+        }
+        let data = record.try_borrow_data()?;
+        let op = tao_keeper::KeeperOperator::try_deserialize(&mut &data[..])?;
+        if op.is_seasoned() {
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+pub fn challenge_fact_handler<'info>(ctx: Context<'_, '_, 'info, 'info, ChallengeFact<'info>>) -> Result<()> {
     let fact = &ctx.accounts.fact;
     require!(fact.initialized && fact.consensus_finalized, MiningError::FactNotConfirmed);
-    let jury = jury_size(ctx.accounts.keeper_registry.seasoned_count, fact.votes.len());
+    let on_list = seasoned_vouchers(&fact.votes, ctx.remaining_accounts)?;
+    let jury = jury_size(ctx.accounts.keeper_registry.seasoned_count, on_list);
     // With too few other keepers to judge, a challenge could never be decided (or one
     // keeper alone could take the others' stakes): refused, and no bond is taken.
     require!(jury >= MIN_JURY, MiningError::TooFewToJudge);
@@ -114,6 +143,7 @@ pub fn challenge_fact_handler(ctx: Context<ChallengeFact>) -> Result<()> {
     c.tx_signature = fact.tx_signature;
     c.landing_slot = fact.landing_slot;
     c.opened_in_window = ctx.accounts.config.next_window_index.saturating_sub(1);
+    c.opened_at = Clock::get()?.unix_timestamp;
     c.vouchers = vouchers;
     c.vouchers_len = fact.votes.len() as u8;
     c.handled = 0;
@@ -167,7 +197,7 @@ pub fn vote_challenge_handler(ctx: Context<VoteChallenge>) -> Result<()> {
     let newest = ctx.accounts.config.next_window_index.saturating_sub(1);
     let c = &mut ctx.accounts.challenge;
     require!(!c.upheld, MiningError::ChallengeSettled);
-    require!(!c.lapsed(newest), MiningError::ChallengeLapsed);
+    require!(!c.lapsed(newest, Clock::get()?.unix_timestamp), MiningError::ChallengeLapsed);
     require!(!c.vouchers().contains(&keeper), MiningError::VouchedForIt);
     c.votes = c.votes.checked_add(1).ok_or(MiningError::Overflow)?;
 
@@ -286,7 +316,7 @@ pub fn close_challenge_handler(ctx: Context<CloseChallenge>) -> Result<()> {
     if c.upheld {
         require!(c.all_handled(), MiningError::VouchersNotHandled);
     } else {
-        require!(c.lapsed(newest), MiningError::ChallengeStillOpen);
+        require!(c.lapsed(newest, Clock::get()?.unix_timestamp), MiningError::ChallengeStillOpen);
         let bond = c.bond;
         c.bond = 0;
         c.sub_lamports(bond)?;
@@ -321,7 +351,7 @@ pub fn close_jury_vote_handler(ctx: Context<CloseJuryVote>) -> Result<()> {
         let data = info.try_borrow_data()?;
         let c = Challenge::try_deserialize(&mut &data[..])?;
         let newest = ctx.accounts.config.next_window_index.saturating_sub(1);
-        require!(c.upheld || c.lapsed(newest), MiningError::ChallengeStillOpen);
+        require!(c.upheld || c.lapsed(newest, Clock::get()?.unix_timestamp), MiningError::ChallengeStillOpen);
     }
     Ok(())
 }
@@ -360,12 +390,16 @@ mod tests {
     fn a_challenge_lapses_two_windows_after_it_was_opened_and_closes_when_everyone_is_dealt_with() {
         let mut c = Challenge {
             fact: Pubkey::default(), challenger: Pubkey::default(), window_index: 9, wallet: Pubkey::default(),
-            tx_signature: [0; 64], landing_slot: 0, opened_in_window: 10, vouchers: [Pubkey::default(); MAX_FACT_VOTES],
+            tx_signature: [0; 64], landing_slot: 0, opened_in_window: 10, opened_at: 1_000, vouchers: [Pubkey::default(); MAX_FACT_VOTES],
             vouchers_len: 5, handled: 0, jury: 15, votes: 0, upheld: false, bond: CHALLENGE_BOND_LAMPORTS, bump: 0,
         };
-        assert!(!c.lapsed(10) && !c.lapsed(12) && c.lapsed(13));
+        let t = 1_000;
+        assert!(!c.lapsed(10, t) && !c.lapsed(12, t) && c.lapsed(13, t));
+        // 39L: or once JUDGING_MAX_SECS have passed, windows or not (a pause, a wind-down).
+        assert!(!c.lapsed(10, t + crate::constants::JUDGING_MAX_SECS - 1));
+        assert!(c.lapsed(10, t + crate::constants::JUDGING_MAX_SECS));
         c.upheld = true;
-        assert!(!c.lapsed(99), "an upheld challenge never lapses");
+        assert!(!c.lapsed(99, i64::MAX), "an upheld challenge never lapses");
         assert!(!c.all_handled());
         c.handled = 0b01111;
         assert!(!c.all_handled());

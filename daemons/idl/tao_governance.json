@@ -1760,6 +1760,30 @@
               "looking for one while there is none."
             ],
             "type": "u32"
+          },
+          {
+            "name": "pause_round",
+            "docs": [
+              "39K: the round pause/resume signals count in, and when its first signal came. A",
+              "round ends when the state flips or SIGNAL_ROUND_SECS after its first signal; a",
+              "keeper signals at most once a round."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "pause_round_started_at",
+            "type": "i64"
+          },
+          {
+            "name": "wind_down_round",
+            "docs": [
+              "39K: the same for the emergency wind-down's signals (always within one pause)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "wind_down_round_started_at",
+            "type": "i64"
           }
         ]
       }

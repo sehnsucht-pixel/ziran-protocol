@@ -260,6 +260,32 @@ pub const PAUSE_MAX_SECS: i64 = 20;
 #[cfg(feature = "sim-timing")]
 pub const PAUSE_MAX_SECS: i64 = 14 * 24 * 60 * 60 / 10;
 
+/// 39K: a round of pause, resume or wind-down signals lasts at most this long from its
+/// first signal; after that the signals no longer count and a new round starts. 1 day:
+/// the watcher signals within minutes; seats recycled to keep old signals counting take
+/// 14 days of seasoning each.
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const SIGNAL_ROUND_SECS: i64 = 24 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const SIGNAL_ROUND_SECS: i64 = 60;
+#[cfg(feature = "sim-timing")]
+pub const SIGNAL_ROUND_SECS: i64 = 24 * 60 * 60 / 10;
+
+/// 39L: a challenge or an accusation not decided this long after it was opened has
+/// lapsed, even if no new windows open (a pause, a wind-down). 24 hours: longer than the
+/// three windows it normally has, across a 12-hour meditation too. (15 minutes in test
+/// builds, longer than any challenge in the suite takes to decide.)
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const JUDGING_MAX_SECS: i64 = 24 * 60 * 60;
+#[cfg(feature = "test-timing")]
+pub const JUDGING_MAX_SECS: i64 = 15 * 60;
+#[cfg(feature = "sim-timing")]
+pub const JUDGING_MAX_SECS: i64 = 24 * 60 * 60 / 10;
+
+/// 39N: an indexer's report can be accused only if it is about the newest window or one of
+/// the two before it.
+pub const ACCUSE_WITHIN_WINDOWS: u64 = 2;
+
 #[cfg(all(test, feature = "sim-timing"))]
 mod sim_timing_values {
     use super::*;
@@ -274,6 +300,8 @@ mod sim_timing_values {
         assert_eq!(ACCELERATION_COOLDOWN_SECS, 3 * 86_400 / 10);
         assert_eq!(LIVENESS_FALLBACK_SECS, 30 * 60 / 10);
         assert_eq!(PAUSE_MAX_SECS, 14 * 86_400 / 10);
+        assert_eq!(SIGNAL_ROUND_SECS, 86_400 / 10);
+        assert_eq!(JUDGING_MAX_SECS, 86_400 / 10);
         assert_eq!(FACT_REPORTING_GRACE_SLOTS, 4_500 / 10);
     }
     #[test]

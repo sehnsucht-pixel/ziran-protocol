@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR, PAUSE_MAX_SECS};
+use crate::constants::{KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR, PAUSE_MAX_SECS, SIGNAL_ROUND_SECS};
 use crate::errors::MiningError;
 use crate::keepers::require_seasoned_keeper;
 use crate::state::{PauseSignal, ProtocolConfig};
@@ -88,12 +88,21 @@ fn signal(ctx: Context<SignalPause>, want_paused_now: bool) -> Result<()> {
         require!(config.paused, MiningError::NotPaused);
     }
 
+    // 39K: a round lasts at most SIGNAL_ROUND_SECS from its first signal. Older signals
+    // stop counting - signals from keepers that have since left can't pile up into a
+    // pause nobody on duty now wants.
+    let now = Clock::get()?.unix_timestamp;
+    if crate::state::round_over(config.pause_signals, config.pause_round_started_at, now, SIGNAL_ROUND_SECS) {
+        config.pause_round = config.pause_round.checked_add(1).ok_or(MiningError::Overflow)?;
+        config.pause_round_started_at = now;
+        config.pause_signals = 0;
+    }
     let signal = &mut ctx.accounts.signal;
     signal.keeper = ctx.accounts.keeper.key();
     signal.bump = ctx.bumps.signal;
     let this_round = config.pause_epoch.checked_add(1).ok_or(MiningError::Overflow)?;
-    require!(signal.signalled_epoch_plus_one != this_round, MiningError::AlreadySignalled);
-    signal.signalled_epoch_plus_one = this_round;
+    require!(signal.signalled_epoch_plus_one != config.pause_round, MiningError::AlreadySignalled);
+    signal.signalled_epoch_plus_one = config.pause_round;
 
     config.pause_signals = config.pause_signals.checked_add(1).ok_or(MiningError::Overflow)?;
     let active = u64::from(ctx.accounts.keeper_registry.seasoned_count);

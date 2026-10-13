@@ -78,6 +78,8 @@ export interface ChallengeCtx {
   commitment: "confirmed" | "finalized";
   /** Seconds between the two looks before calling a fact false. */
   recheckSecs: number;
+  /** tao-mining JUDGING_MAX_SECS for this build (39L). */
+  judgingMaxSecs: number;
   log: (s: string) => void;
   tell: Tell;
   /** Sends a transaction-making step and says whether it went through; "benign" = not
@@ -123,7 +125,11 @@ export class Suspicions {
       c.p.mining.methods.challengeFact().accounts({
         challenger: c.me.publicKey, config: c.a.config, fact: factKey, keeperRegistry: c.a.keeperRegistry,
         challenge, systemProgram: SystemProgram.programId,
-      }).rpc()
+      })
+        // Item 14: every voucher's registration, in order - only those still on the
+        // duty list come off the jury.
+        .remainingAccounts((fact.votes as PublicKey[]).map((v) => ({ pubkey: c.a.keeperOperator(v), isSigner: false, isWritable: false })))
+        .rpc()
     );
     if (ok === true) {
       c.log(`CHALLENGED fact ${id} in window ${fact.windowIndex}: ${truth.why} (0.05 SOL bond)`);
@@ -164,7 +170,7 @@ export class Jury {
       const id = key.toBase58();
       const short = id.slice(0, 8);
       const vouchers: PublicKey[] = ch.vouchers.slice(0, ch.vouchersLen);
-      const lapsed = !ch.upheld && newestWindow > ch.openedInWindow.toNumber() + CHALLENGE_OPEN_WINDOWS;
+      const lapsed = !ch.upheld && (newestWindow > ch.openedInWindow.toNumber() + CHALLENGE_OPEN_WINDOWS || now >= ch.openedAt.toNumber() + c.judgingMaxSecs);
       const mine = ch.challenger.equals(me);
       const mayStepIn = (since: number) => mine || now >= since + this.stepInSecs();
 
@@ -249,7 +255,7 @@ export class Jury {
     for (const id of [...this.receipts]) {
       const key = new PublicKey(id);
       const info = open.has(id) ? await c.p.mining.account.challenge.fetchNullable(key) : null;
-      const finished = !info || info.upheld || newestWindow > info.openedInWindow.toNumber() + CHALLENGE_OPEN_WINDOWS;
+      const finished = !info || info.upheld || newestWindow > info.openedInWindow.toNumber() + CHALLENGE_OPEN_WINDOWS || now >= info.openedAt.toNumber() + c.judgingMaxSecs;
       if (!finished) continue;
       // Upheld - perhaps by this very keeper's vote a moment ago, or closed before it looked
       // again (gone before it could lapse, so it was upheld): its owner hears it before the

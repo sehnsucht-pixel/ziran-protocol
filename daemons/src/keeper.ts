@@ -63,7 +63,7 @@ import { stalls } from "./stall";
 import { SEASONING_UPTIME_PERCENT, Timing, heartbeatDone, nextLookMs, periodOf, timingFor, uptimePercent } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
-/** tao-mining's MIN_ACTIVE_KEEPERS (13G): below this no window opens. */
+/** tao-mining's MIN_ACTIVE_KEEPERS (13G, 39M): with fewer keepers on the duty list no window opens. */
 const MIN_ACTIVE_KEEPERS = 3;
 
 /** One claim read from the indexers, and who signed it. */
@@ -131,6 +131,7 @@ export class KeeperDaemon {
       conn, p: programs, a: this.a, hot, log: (t) => this.log(t),
       alert: (key, title, message) => void this.alerts.send(key, title, message, "high"),
       recheckSecs: () => this.timing.recheckSecs,
+      judgingMaxSecs: () => this.timing.judgingMaxSecs,
       // A good answer counts toward a mark for half a minute - or one heartbeat period, if shorter.
       freshMs: () => Math.min(30_000, this.timing.heartbeatPeriodSecs * 1000),
       stepSecs: () => Math.min(this.timing.stepInSecs, 10),
@@ -613,7 +614,7 @@ export class KeeperDaemon {
   private challengeCtx(): ChallengeCtx {
     return {
       conn: this.conn, p: this.p, a: this.a, me: this.hot, name: this.name, commitment: this.timing.vouchAt,
-      recheckSecs: this.timing.recheckSecs, log: (t) => this.log(t),
+      recheckSecs: this.timing.recheckSecs, judgingMaxSecs: this.timing.judgingMaxSecs, log: (t) => this.log(t),
       tell: (key, title, message) => void this.alerts.send(key, title, message, "high"),
       act: (chore, fn) => this.attempt(chore, Math.floor(Date.now() / 1000), fn),
     };
@@ -762,8 +763,9 @@ export class KeeperDaemon {
       if (listed.length < MIN_ACTIVE_KEEPERS) {
         if (!this.tooFewSaid) {
           this.tooFewSaid = true;
-          this.log(`only ${listed.length} keeper${listed.length === 1 ? " is" : "s are"} active: no new window can open until there are ${MIN_ACTIVE_KEEPERS} (windows already open still settle and pay)`);
-          void this.alerts.send("too-few-keepers", "mining is waiting for a keeper", `only ${listed.length} of the ${MIN_ACTIVE_KEEPERS} keepers needed are active - no new window opens until another joins`, "urgent");
+          // 39M: the floor counts keepers on the duty list - one still seasoning doesn't count.
+          this.log(`only ${listed.length} keeper${listed.length === 1 ? " is" : "s are"} on the duty list: no new window can open until there are ${MIN_ACTIVE_KEEPERS} (windows already open still settle and pay)`);
+          void this.alerts.send("too-few-keepers", "mining is waiting for a keeper", `only ${listed.length} of the ${MIN_ACTIVE_KEEPERS} keepers needed are on the duty list - no new window opens until another has served its seasoning`, "urgent");
         }
       } else if (this.myTurn(`open:${next}`, now, next, duty, next === 0 ? now : due + this.timing.livenessFallbackSecs)) {
         this.tooFewSaid = false;

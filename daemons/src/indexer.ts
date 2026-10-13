@@ -382,14 +382,15 @@ export class IndexerDaemon {
   private graceSlots = 0;
   /** Challenges this indexer raised, by fact, with the window it was opened in (37H: its
    *  owner is told when one is upheld). */
-  private readonly raised = new Map<string, number>();
+  private readonly raised = new Map<string, { openedIn: number; at: number }>();
   private raisedLookedAt = 0;
   private async followUp(newestWindow: number) {
     if (this.raised.size === 0 || Date.now() - this.raisedLookedAt < Math.max(this.timing.pollMs, Math.min(this.timing.quietMs, this.timing.recheckSecs * 1000))) return;
     this.raisedLookedAt = Date.now();
-    for (const [fact, openedIn] of [...this.raised]) {
+    for (const [fact, { openedIn, at }] of [...this.raised]) {
       const ch: any = await this.p.mining.account.challenge.fetchNullable(challengePda(this.p.mining.programId, new PublicKey(fact)));
-      const lapsed = newestWindow > openedIn + CHALLENGE_OPEN_WINDOWS;
+      // 39L: or a day after it was opened (`at` is when this indexer raised it, a moment before).
+      const lapsed = newestWindow > openedIn + CHALLENGE_OPEN_WINDOWS || Date.now() / 1000 >= at + this.timing.judgingMaxSecs + 60;
       if (ch && !ch.upheld && !lapsed) continue;
       this.raised.delete(fact);
       if ((ch && ch.upheld) || (!ch && !lapsed)) {
@@ -419,7 +420,7 @@ export class IndexerDaemon {
     }
     const ctx: ChallengeCtx = {
       conn: this.conn, p: this.p, a: this.a, me: this.hot, name: this.name, commitment: this.timing.vouchAt,
-      recheckSecs: this.timing.recheckSecs, log: (t) => this.log(t),
+      recheckSecs: this.timing.recheckSecs, judgingMaxSecs: this.timing.judgingMaxSecs, log: (t) => this.log(t),
       tell: (key, title, message) => void this.alerts.send(key, title, message, "high"),
       act: async (chore, fn) => {
         try {
@@ -450,7 +451,7 @@ export class IndexerDaemon {
         strangers++;
         const r = await this.suspicions.consider(ctx, f.publicKey, f.account, now);
         if (r === "pending") pending++;
-        if (r === "challenged") this.raised.set(f.publicKey.toBase58(), s.index);
+        if (r === "challenged") this.raised.set(f.publicKey.toBase58(), { openedIn: s.index, at: Date.now() / 1000 });
       }
       if (pending === 0) this.store.set(`audited:${s.index}`, `${strangers} looked at`);
     }

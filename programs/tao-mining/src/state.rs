@@ -115,6 +115,19 @@ pub struct ProtocolConfig {
     /// round anyway, so this is how they learn there is a challenge to judge - without
     /// looking for one while there is none.
     pub open_challenges: u32,
+    /// 39K: the round pause/resume signals count in, and when its first signal came. A
+    /// round ends when the state flips or SIGNAL_ROUND_SECS after its first signal; a
+    /// keeper signals at most once a round.
+    pub pause_round: u32,
+    pub pause_round_started_at: i64,
+    /// 39K: the same for the emergency wind-down's signals (always within one pause).
+    pub wind_down_round: u32,
+    pub wind_down_round_started_at: i64,
+}
+
+/// 39K: a signal round is over (or never started): the next signal starts a new one.
+pub fn round_over(signals: u32, started_at: i64, now: i64, round_secs: i64) -> bool {
+    signals == 0 || now >= started_at.saturating_add(round_secs)
 }
 
 /// ARCHITECTURE.md §1.8. The countdown is `Genesis` with `now < genesis_starts_at`.
@@ -430,6 +443,8 @@ pub struct Accusation {
     pub landing_slot: u64,
     /// The newest window when it was opened: it lapses ACCUSATION_OPEN_WINDOWS later.
     pub opened_in_window: u64,
+    /// When it was opened: it also lapses JUDGING_MAX_SECS later (39L).
+    pub opened_at: i64,
     /// The keepers who judge it (those on duty when it was opened).
     pub committee: [Pubkey; MAX_FACT_VOTES],
     pub committee_len: u8,
@@ -457,6 +472,8 @@ pub struct Challenge {
     pub landing_slot: u64,
     /// The newest window when it was opened: it lapses CHALLENGE_OPEN_WINDOWS later.
     pub opened_in_window: u64,
+    /// When it was opened: it also lapses JUDGING_MAX_SECS later (39L).
+    pub opened_at: i64,
     /// The keepers who vouched for the fact - who lose their stake if it is upheld.
     pub vouchers: [Pubkey; MAX_FACT_VOTES],
     pub vouchers_len: u8,
@@ -489,7 +506,7 @@ pub struct JuryVote {
 #[derive(InitSpace)]
 pub struct PauseSignal {
     pub keeper: Pubkey,
-    /// `pause_epoch + 1` of the epoch signalled in (0 = never signalled).
+    /// The `pause_round` signalled in (0 = never signalled; 39K).
     pub signalled_epoch_plus_one: u32,
     pub bump: u8,
 }
@@ -500,7 +517,7 @@ pub struct PauseSignal {
 #[derive(InitSpace)]
 pub struct WindDownSignal {
     pub keeper: Pubkey,
-    /// `pause_epoch + 1` of the pause signalled in (0 = never signalled).
+    /// The `wind_down_round` signalled in (0 = never signalled; 39K).
     pub signalled_pause_plus_one: u32,
     pub bump: u8,
 }
@@ -546,4 +563,19 @@ pub struct GenesisRecord {
     pub text_sha256: [u8; 32],
     pub character_hex_sha256: [u8; 32],
     pub bump: u8,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_signal_round_ends_when_the_state_flips_or_a_round_length_after_its_first_signal() {
+        // 39K: no signals yet (or the state just flipped): the next signal starts a round.
+        assert!(round_over(0, 0, 1_000, 100));
+        // Signals in a round that started at 1_000 count until 1_099.
+        assert!(!round_over(3, 1_000, 1_099, 100));
+        // From 1_100 they no longer do: the next signal starts a new round.
+        assert!(round_over(3, 1_000, 1_100, 100));
+    }
 }

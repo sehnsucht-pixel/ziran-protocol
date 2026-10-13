@@ -262,13 +262,13 @@ Window *i* mines character *i*. All timings use Solana's on-chain clock.
 
 ### 4.1 Opening and closing
 
-1. **`start_genesis`** - sent by a keeper, once. The program requires at least 3 active keepers and at least 1 active indexer. Keeper software also waits until an indexer has answered it with signed reports in the last 30 seconds, so Genesis never starts with nobody able to read the chain. The 24-hour countdown then runs.
-2. **`open_window`** - needs at least 3 active keepers. Sent by the previous window's keepers on duty (any active keeper for window 0). It copies the previous window's keepers on duty into the new window, so somebody is always on duty, and sets the rotation draw 32 slots ahead.
+1. **`start_genesis`** - sent by a keeper, once. The program requires at least 3 keepers on the duty list (before Genesis, every registered keeper is a founding keeper on it) and at least 1 active indexer. Keeper software also waits until an indexer has answered it with signed reports in the last 30 seconds, so Genesis never starts with nobody able to read the chain. The 24-hour countdown then runs.
+2. **`open_window`** - needs at least 3 keepers on the duty list (a keeper still seasoning doesn't count). Sent by the previous window's keepers on duty (any active keeper for window 0). It copies the previous window's keepers on duty into the new window, so somebody is always on duty, and sets the rotation draw 32 slots ahead.
 3. **`draw_rotation`** (anyone) - picks up to 7 distinct keepers (the rotation size, governable 3-11) from the duty list (seasoned keepers only) using a slot hash that did not exist when the window opened. It draws only from the list as it stood when the window opened: if a keeper has joined, left or been stood down since, the draw waits about 32 more slots and uses the list as it is then (39G), so nobody can change the list after seeing the hash. With fewer seasoned keepers, all serve. Each fact is judged by the group on duty when its first vote arrived.
 4. Blessings are open during the window, up to `82 − chapter` new wallets per window. Slots not used are gone.
 5. **`close_window`** - by the keepers on duty, after 3 hours. It reveals the character, fixes the roll position, and if this was a chapter's last character, starts the 12-hour meditation (no mining, no blessing) before the next window may open.
 
-If the keepers on duty fail to open or close a window, any active keeper may do it once it is **30 minutes overdue**. Below 3 active keepers no new window opens; windows already open still close, settle and pay. A keeper can always leave, even if that stops mining until another joins.
+If the keepers on duty fail to open or close a window, any active keeper may do it once it is **30 minutes overdue**. Below 3 keepers on the duty list no new window opens; windows already open still close, settle and pay. A keeper can always leave, even if that stops mining until another joins.
 
 ### 4.2 Settlement, in order
 
@@ -451,8 +451,8 @@ The refund moves SOL toward the keepers who did the work; it adds no new money. 
 ### 7.5 Penalties
 
 - **Keepers: double-reporting.** `slash_double_report` (anyone) takes two fact records for the same transaction signature that both carry a keeper's vote. A transaction lands once, so both can't be true. The keeper's whole stake goes to pending SOL (protocol liquidity) and it is barred for good. No reward to the reporter.
-- **Keepers: false facts.** The chain can't see whether a transaction exists, so a confirmed fact that isn't true (no such transaction, another wallet's, another slot) is judged by keepers. Anyone may challenge a confirmed fact while its record stands (`challenge_fact`), with a bond of 0.05 SOL. The jury is every seasoned keeper on the duty list except the keepers who vouched; a challenge is refused if that leaves fewer than 3. Each juror that finds the fact false says so (`vote_challenge`). At 2/3 of the jury the bond is returned and each keeper that vouched can be slashed (`slash_false_voucher`, anyone): whole stake to pending SOL, barred for good. A challenge not upheld within the window it was opened in and the two after lapses, and its bond goes to pending SOL. Nothing is undone: the fact stays counted and its reward stays paid, and windows settle without waiting. Nothing is checked or voted while every fact is true.
-- **Indexers: inventions.** Indexers sign every report. A keeper on duty can put a signed report on the chain as false (`accuse_indexer`) only for an invention: no such transaction, the wrong wallet, or the wrong slot. It accuses only from a node that holds that slot as final, after two looks a minute apart. The keepers on duty judge; 2/3 upholds it. An accusation can be voted on in the window it was opened in and the two after; not decided by then, it lapses. At most one strike per indexer per window; **three strikes within 56 periods** take its whole stake to pending SOL and bar it. Leaving transactions out can't be proven this way; it only costs the indexer pay when no keeper reaches it.
+- **Keepers: false facts.** The chain can't see whether a transaction exists, so a confirmed fact that isn't true (no such transaction, another wallet's, another slot) is judged by keepers. Anyone may challenge a confirmed fact while its record stands (`challenge_fact`), with a bond of 0.05 SOL. The jury is every seasoned keeper on the duty list except the keepers who vouched and are still on it (the challenge passes each voucher's registration to show which are); a challenge is refused if that leaves fewer than 3. Each juror that finds the fact false says so (`vote_challenge`). At 2/3 of the jury the bond is returned and each keeper that vouched can be slashed (`slash_false_voucher`, anyone): whole stake to pending SOL, barred for good. A challenge not upheld within the window it was opened in and the two after, or within 24 hours of opening if that comes first (no windows open during a pause or after a wind-down), lapses, and its bond goes to pending SOL. Nothing is undone: the fact stays counted and its reward stays paid, and windows settle without waiting. Nothing is checked or voted while every fact is true.
+- **Indexers: inventions.** Indexers sign every report. A keeper on duty can put a signed report on the chain as false (`accuse_indexer`) only for an invention: no such transaction, the wrong wallet, or the wrong slot. It accuses only from a node that holds that slot as final, after two looks a minute apart. The keepers on duty judge; 2/3 upholds it. Only a report about the current window or the two before can be accused. An accusation can be voted on in the window it was opened in and the two after, and for at most 24 hours; not decided by then, it lapses. At most one strike per indexer per window, counted against the window the accusation is upheld in, so three strikes take three windows; **three strikes within 56 periods** take its whole stake to pending SOL and bar it. Leaving transactions out can't be proven this way; it only costs the indexer pay when no keeper reaches it.
 - Downtime is never slashed; it only costs pay.
 
 ---
@@ -539,7 +539,7 @@ ZIRAN burned per day (in ZIRAN)   = that ÷ ZIRAN price
 
 ### 10.1 The emergency pause
 
-When 2/3 of the seasoned keepers (those on the duty list) send `signal_pause` (one signal per keeper per round), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
+When 2/3 of the seasoned keepers (those on the duty list) send `signal_pause` (one signal per keeper per round; a round ends when the state flips or a day after its first signal, so old signals stop counting), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
 
 The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. A pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever.
 
@@ -571,7 +571,7 @@ Daemons send alerts through ntfy to the owner's phone. The same alert goes out a
 - a pause signal (urgent) and a watcher violation (high);
 - stalls;
 - a low signing-key balance (below 0.02 SOL);
-- fewer than 3 active keepers;
+- fewer than 3 keepers on the duty list;
 - down to one indexer, or none answering;
 - an indexer strike or slashing;
 - the node refusing requests (section 12.5);
@@ -590,7 +590,7 @@ On the machine running the site, every alert is also written to an alert log tha
 
 **Starting a wind-down** (any one of):
 - **By vote:** a wind-down proposal (2 SOL bond, 7-day vote, only wallets blessed before it opened, one wallet one vote) passes when wallets voting FOR reach **60% of all eligible wallets**. No timelock.
-- **By the keepers:** during a pause, 2/3 of active keepers send `signal_wind_down`. Signals count only within that pause.
+- **By the keepers:** during a pause, 2/3 of the seasoned keepers send `signal_wind_down`. Signals count only within that pause, and only for a day after the round's first signal.
 - **By an expired pause:** anyone, once a pause has lasted 14 days.
 
 **What stops:** new blessings, accelerations, window openings, swaps, new liquidity and setting proposals. The AMM's pause can no longer be lifted.

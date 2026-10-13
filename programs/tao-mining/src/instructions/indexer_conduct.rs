@@ -21,7 +21,7 @@ use solana_sha256_hasher::hashv;
 use tao_indexer::program::TaoIndexer;
 
 use crate::constants::{
-    ACCUSATION_OPEN_WINDOWS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR, MAX_FACT_VOTES,
+    ACCUSATION_OPEN_WINDOWS, ACCUSE_WITHIN_WINDOWS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR, MAX_FACT_VOTES,
 };
 use crate::errors::MiningError;
 use crate::instructions::slash_double_report::SLASHER_SEED;
@@ -144,7 +144,7 @@ pub fn mark_indexers_handler<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndex
         msg!("Not a seasoned keeper: nothing marked");
         return Ok(());
     }
-    let all_keepers = ctx.accounts.keeper_registry.seasoned_count.min(255) as u8;
+    let all_keepers = before_the_draw(ctx.accounts.keeper_registry.seasoned_count);
     let newest = ctx.accounts.config.next_window_index.checked_sub(1);
     let count = match ctx.accounts.window.as_ref() {
         // Not the newest window any more (one opened meanwhile): nothing marked.
@@ -194,6 +194,13 @@ pub fn mark_indexers_handler<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndex
     }
     msg!("Keeper {} marked {} indexers reached", keeper, marked);
     Ok(())
+}
+
+/// 39P: how many keepers count as "on duty" before window 0's rotation is drawn - every
+/// seasoned keeper, but at most MAX_MARKS: an indexer's record holds at most that many
+/// marks, so with 22 or more founding keepers "more than half" could never be reached.
+pub fn before_the_draw(seasoned: u32) -> u8 {
+    seasoned.min(tao_indexer::MAX_MARKS as u32) as u8
 }
 
 // --- bad facts -------------------------------------------------------------------------
@@ -314,6 +321,12 @@ pub fn accuse_indexer_handler(
 
     // The report, exactly as the indexer would have signed it - and proof that it did.
     let report = &ctx.accounts.report_window;
+    // 39N: only a report about the current window or the two before - a report judged
+    // once can't be brought back once its strike has aged out.
+    require!(
+        report.window_index.saturating_add(ACCUSE_WITHIN_WINDOWS) >= ctx.accounts.duty_window.window_index,
+        MiningError::ReportTooOld
+    );
     let message = report_message(report.window_index, report.opened_at_slot, &wallet, &tx_signature, landing_slot);
     require!(hashv(&[&message]).to_bytes() == report_hash, MiningError::ReportHashMismatch);
     let ix_sysvar = ctx.accounts.instructions.to_account_info();
@@ -345,6 +358,7 @@ pub fn accuse_indexer_handler(
     a.tx_signature = tx_signature;
     a.landing_slot = landing_slot;
     a.opened_in_window = opened_in_window;
+    a.opened_at = Clock::get()?.unix_timestamp;
     a.committee = committee;
     a.committee_len = committee_len;
     a.votes = vec![keeper];
@@ -354,7 +368,9 @@ pub fn accuse_indexer_handler(
 
     if two_thirds(1, committee_len as usize) {
         a.upheld = true;
-        let window = a.window_index;
+        // 39O: the strike counts against the window it is upheld in (15C), so three
+        // strikes take three windows whatever the reports were about.
+        let window = opened_in_window;
         strike!(ctx, window)?;
     }
     Ok(())
@@ -411,7 +427,7 @@ pub fn vote_accusation_handler(ctx: Context<VoteAccusation>) -> Result<()> {
     let newest = ctx.accounts.config.next_window_index.saturating_sub(1);
     let a = &mut ctx.accounts.accusation;
     require!(!a.upheld, MiningError::AccusationSettled);
-    require!(!a.lapsed(newest), MiningError::AccusationLapsed);
+    require!(!a.lapsed(newest, Clock::get()?.unix_timestamp), MiningError::AccusationLapsed);
     require!(a.committee().contains(&keeper), MiningError::NotInRotation);
     require!(!a.votes.contains(&keeper), MiningError::DuplicateVote);
     require!(a.votes.len() < MAX_FACT_VOTES, MiningError::TooManyVotes);
@@ -419,7 +435,8 @@ pub fn vote_accusation_handler(ctx: Context<VoteAccusation>) -> Result<()> {
 
     if two_thirds(a.votes.len(), a.committee_len as usize) {
         a.upheld = true;
-        let window = a.window_index;
+        // 39O: against the window it is upheld in, the newest.
+        let window = newest;
         msg!("Accusation upheld: {} of {} keepers found indexer {}'s report false", a.votes.len(), a.committee_len, a.indexer);
         strike!(ctx, window)?;
     }
@@ -445,7 +462,7 @@ pub struct CloseAccusation<'info> {
 pub fn close_accusation_handler(ctx: Context<CloseAccusation>) -> Result<()> {
     let newest = ctx.accounts.config.next_window_index.saturating_sub(1);
     let a = &ctx.accounts.accusation;
-    require!(a.upheld || a.lapsed(newest), MiningError::AccusationStillOpen);
+    require!(a.upheld || a.lapsed(newest, Clock::get()?.unix_timestamp), MiningError::AccusationStillOpen);
     Ok(())
 }
 
@@ -454,14 +471,30 @@ impl Accusation {
         &self.committee[..self.committee_len as usize]
     }
     /// Not decided in time: it was opened more than ACCUSATION_OPEN_WINDOWS windows ago.
-    pub fn lapsed(&self, newest_window: u64) -> bool {
-        !self.upheld && newest_window > self.opened_in_window.saturating_add(ACCUSATION_OPEN_WINDOWS)
+    /// 39L: or JUDGING_MAX_SECS after it was opened, whichever comes first - no
+    /// windows open during a pause or after a wind-down, so a window count alone could
+    /// leave it open for good.
+    pub fn lapsed(&self, newest_window: u64, now: i64) -> bool {
+        !self.upheld
+            && (newest_window > self.opened_in_window.saturating_add(ACCUSATION_OPEN_WINDOWS)
+                || now >= self.opened_at.saturating_add(crate::constants::JUDGING_MAX_SECS))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn before_the_draw_more_than_half_is_always_within_reach() {
+        // 39P: the marks needed (more than half) never exceed the marks a record holds.
+        for seasoned in 0..300u32 {
+            let on_duty = before_the_draw(seasoned) as usize;
+            assert!(on_duty / 2 + 1 <= tao_indexer::MAX_MARKS);
+        }
+        assert_eq!(before_the_draw(6), 6);
+        assert_eq!(before_the_draw(30), 11);
+    }
 
     #[test]
     fn the_report_an_indexer_signs() {
@@ -525,6 +558,7 @@ mod tests {
             tx_signature: [0; 64],
             landing_slot: 0,
             opened_in_window: 10,
+            opened_at: 1_000,
             committee: [Pubkey::default(); MAX_FACT_VOTES],
             committee_len: 7,
             votes: vec![],
@@ -532,13 +566,17 @@ mod tests {
             bump: 0,
         };
         // Open in the window it was opened in and the two after (15E); lapsed from the third.
-        assert!(!a.lapsed(10));
-        assert!(!a.lapsed(11));
-        assert!(!a.lapsed(12));
-        assert!(a.lapsed(13));
+        let t = 1_000;
+        assert!(!a.lapsed(10, t));
+        assert!(!a.lapsed(11, t));
+        assert!(!a.lapsed(12, t));
+        assert!(a.lapsed(13, t));
+        // 39L: or once JUDGING_MAX_SECS have passed, windows or not.
+        assert!(!a.lapsed(10, t + crate::constants::JUDGING_MAX_SECS - 1));
+        assert!(a.lapsed(10, t + crate::constants::JUDGING_MAX_SECS));
         // Once upheld it never lapses: it is decided.
         a.upheld = true;
-        assert!(!a.lapsed(99));
+        assert!(!a.lapsed(99, i64::MAX));
         assert_eq!(a.committee().len(), 7);
     }
 

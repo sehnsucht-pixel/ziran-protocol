@@ -17,7 +17,7 @@ use crate::timing::{blessing_slots_for_chapter, chapter_position, window_target}
 ///   then pass the mantle;
 /// - liveness fallback: once the window is 30 minutes overdue, any active keeper.
 ///
-/// Not while fewer than MIN_ACTIVE_KEEPERS (3) keepers are active (decisions 13G, 14D):
+/// Not while fewer than MIN_ACTIVE_KEEPERS (3) keepers are on the duty list (decisions 13G, 14D, 39M):
 /// with one or two, "2/3 of the keepers" is a single operator's say. Windows already
 /// open still close, settle and pay - only opening a new one waits for a third keeper.
 ///
@@ -89,7 +89,9 @@ pub struct OpenWindow<'info> {
 pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     require_active_keeper(&ctx.accounts.keeper_operator)?;
     require!(
-        ctx.accounts.keeper_registry.active_count >= MIN_ACTIVE_KEEPERS,
+        // 39M: keepers on the duty list, not merely registered - those still seasoning
+        // (and the stood-down) don't judge, so they can't make up the floor.
+        ctx.accounts.keeper_registry.seasoned_count >= MIN_ACTIVE_KEEPERS,
         MiningError::TooFewKeepers
     );
     let config = &mut ctx.accounts.config;

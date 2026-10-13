@@ -475,7 +475,7 @@ Keepers run the protocol. They open and close windows, check every reported tran
 **Operations:**
 - Random rotation per window (7 keepers on duty; all of them if fewer are active)
 - 2/3 of the keepers on duty confirm each attempt
-- At least 3 active keepers are needed to start Genesis or open any window
+- At least 3 keepers on the duty list are needed to start Genesis or open any window
 - Grace period: 14 days for underfunded stake
 - Slashing: only for provable dishonesty (vouching for two different versions of the same transaction), never for downtime; the whole stake goes to the protocol's liquidity
 
@@ -495,7 +495,7 @@ Indexers watch blessed wallets' transactions and report candidate attempts to ke
 - Scan blessed wallets and serve signed reports
 - One indexer is enough to run; more is better
 
-**Accountability:** a report that 2/3 of the keepers on duty vote false (no such transaction, the wrong wallet or the wrong slot) is a strike, at most one per window. Three strikes within 7 days: the whole stake goes to the protocol's liquidity and the indexer is barred for good. Leaving transactions out can't be proven this way; it costs pay instead.
+**Accountability:** a report that 2/3 of the keepers on duty vote false (no such transaction, the wrong wallet or the wrong slot) is a strike, at most one per window it is upheld in, so three strikes take three windows. Only a report about the current window or the two before can be accused. Three strikes within 7 days: the whole stake goes to the protocol's liquidity and the indexer is barred for good. Leaving transactions out can't be proven this way; it costs pay instead.
 
 **Rewards:** 4% of the SOL/USDC trading fees earned by protocol-owned liquidity (10% of the operations share), paid in SOL/USDC.
 

@@ -155,7 +155,7 @@ pub mod tao_mining {
     }
 
     /// Anyone, with a bond: challenges a confirmed fact as false (28C, 36A, 36B).
-    pub fn challenge_fact(ctx: Context<ChallengeFact>) -> Result<()> {
+    pub fn challenge_fact<'info>(ctx: Context<'_, '_, 'info, 'info, ChallengeFact<'info>>) -> Result<()> {
         instructions::challenge_fact_handler(ctx)
     }
 

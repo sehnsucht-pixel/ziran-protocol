@@ -211,7 +211,7 @@ Keepers run the protocol:
 - 7 keepers are drawn at random to be on duty for each window
 - **Seasoning:** a keeper that joins after Genesis has started works for 14 days before it can be drawn for duty, count toward a pause, or be paid. It must be running in that time (90% uptime over the last 7 days). The keepers registered when Genesis starts are the founding keepers and serve from the first day. Leaving and joining again starts the 14 days over. Time can't be bought, so nobody can take seats today and control the protocol tomorrow
 - **Absence:** a keeper that sends no heartbeat for a whole day (8 periods in a row) is taken off duty, so a switched-off machine isn't counted on. It loses nothing else, and is back on duty with its next heartbeat. Nobody is taken off if that would leave fewer than 3 on duty
-- At least 3 active keepers are needed: Genesis can't start, and no new window opens, with fewer. Once 3 keepers are active and an indexer answers them, the keepers start Genesis themselves
+- At least 3 keepers on the duty list are needed (every keeper registered before Genesis is on it; later ones after their seasoning): Genesis can't start, and no new window opens, with fewer. Once 3 keepers are active and an indexer answers them, the keepers start Genesis themselves
 
 **Requirements:**
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets). The larger of the two stakes, because keepers decide what counts
@@ -380,7 +380,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 | Full Maturation | 70 days |
 | AMM Fee | 0.30% (governable 0.10%-0.50%) |
 | Burn Floor | 10,000,000 ZIRAN |
-| Minimum Active Keepers | 3 |
+| Minimum Keepers on the Duty List | 3 |
 | Wind-Down Threshold | 60% of blessed wallets |
 | Emergency Threshold | 67% of keepers |
 

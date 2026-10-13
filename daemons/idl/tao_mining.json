@@ -6650,7 +6650,7 @@
     {
       "code": 6062,
       "name": "TooFewKeepers",
-      "msg": "Fewer than 3 keepers are active: Genesis can't start and no new window can open until a third keeper has joined."
+      "msg": "Fewer than 3 keepers are on the duty list: Genesis can't start and no new window can open until a third keeper is on it."
     },
     {
       "code": 6063,
@@ -6766,6 +6766,16 @@
       "code": 6085,
       "name": "WrongTokenAccount",
       "msg": "Not the wallet's own ZIRAN account (its associated token account)."
+    },
+    {
+      "code": 6086,
+      "name": "ReportTooOld",
+      "msg": "This report is too old to accuse: only reports about the current window or the two before can be (39N)."
+    },
+    {
+      "code": 6087,
+      "name": "VoucherRecordsMismatch",
+      "msg": "Pass the registration of every keeper who vouched for the fact, in order, each at its own address."
     }
   ],
   "types": [
@@ -6824,6 +6834,13 @@
               "The newest window when it was opened: it lapses ACCUSATION_OPEN_WINDOWS later."
             ],
             "type": "u64"
+          },
+          {
+            "name": "opened_at",
+            "docs": [
+              "When it was opened: it also lapses JUDGING_MAX_SECS later (39L)."
+            ],
+            "type": "i64"
           },
           {
             "name": "committee",
@@ -6981,6 +6998,13 @@
               "The newest window when it was opened: it lapses CHALLENGE_OPEN_WINDOWS later."
             ],
             "type": "u64"
+          },
+          {
+            "name": "opened_at",
+            "docs": [
+              "When it was opened: it also lapses JUDGING_MAX_SECS later (39L)."
+            ],
+            "type": "i64"
           },
           {
             "name": "vouchers",
@@ -8176,7 +8200,7 @@
           {
             "name": "signalled_epoch_plus_one",
             "docs": [
-              "`pause_epoch + 1` of the epoch signalled in (0 = never signalled)."
+              "The `pause_round` signalled in (0 = never signalled; 39K)."
             ],
             "type": "u32"
           },
@@ -8455,6 +8479,30 @@
               "looking for one while there is none."
             ],
             "type": "u32"
+          },
+          {
+            "name": "pause_round",
+            "docs": [
+              "39K: the round pause/resume signals count in, and when its first signal came. A",
+              "round ends when the state flips or SIGNAL_ROUND_SECS after its first signal; a",
+              "keeper signals at most once a round."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "pause_round_started_at",
+            "type": "i64"
+          },
+          {
+            "name": "wind_down_round",
+            "docs": [
+              "39K: the same for the emergency wind-down's signals (always within one pause)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "wind_down_round_started_at",
+            "type": "i64"
           }
         ]
       }
@@ -8495,7 +8543,7 @@
           {
             "name": "signalled_pause_plus_one",
             "docs": [
-              "`pause_epoch + 1` of the pause signalled in (0 = never signalled)."
+              "The `wind_down_round` signalled in (0 = never signalled; 39K)."
             ],
             "type": "u32"
           },

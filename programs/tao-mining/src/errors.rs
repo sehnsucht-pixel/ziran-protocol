@@ -188,7 +188,7 @@ pub enum MiningError {
     #[msg("Every fact in this batch is already closed.")]
     NothingToClose,
 
-    #[msg("Fewer than 3 keepers are active: Genesis can't start and no new window can open until a third keeper has joined.")]
+    #[msg("Fewer than 3 keepers are on the duty list: Genesis can't start and no new window can open until a third keeper is on it.")]
     TooFewKeepers,
 
     #[msg("This transaction doesn't carry the indexer's own signature over exactly this report: an indexer can only be accused of what it signed.")]
@@ -246,4 +246,8 @@ pub enum MiningError {
     FactsTooRecent,
     #[msg("Not the wallet's own ZIRAN account (its associated token account).")]
     WrongTokenAccount,
+    #[msg("This report is too old to accuse: only reports about the current window or the two before can be (39N).")]
+    ReportTooOld,
+    #[msg("Pass the registration of every keeper who vouched for the fact, in order, each at its own address.")]
+    VoucherRecordsMismatch,
 }

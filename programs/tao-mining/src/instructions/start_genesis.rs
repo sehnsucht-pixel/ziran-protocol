@@ -7,7 +7,7 @@ use crate::state::{ProtocolConfig, ProtocolPhase};
 
 /// Pre-Genesis -> Genesis (ARCHITECTURE.md §1.8): starts the 24h countdown, after
 /// which the first mining window may open. Requires at least MIN_ACTIVE_KEEPERS (3)
-/// active, staked keepers (decision 13G: with fewer, a 2/3 vote is one operator's say)
+/// keepers on the duty list - the founding keepers (decisions 13G, 39M: with fewer, a 2/3 vote is one operator's say)
 /// and one active, staked indexer, and must be triggered by a keeper.
 ///
 /// It also tells tao-keeper that Genesis has started (decision 29A): the keepers
@@ -54,7 +54,9 @@ pub fn start_genesis_handler(ctx: Context<StartGenesis>) -> Result<()> {
     let config = &mut ctx.accounts.config;
     require!(config.phase == ProtocolPhase::PreGenesis, MiningError::GenesisAlreadyStarted);
     require!(
-        ctx.accounts.keeper_registry.active_count >= MIN_ACTIVE_KEEPERS,
+        // 39M: keepers on the duty list, not merely registered - those still seasoning
+        // (and the stood-down) don't judge, so they can't make up the floor.
+        ctx.accounts.keeper_registry.seasoned_count >= MIN_ACTIVE_KEEPERS,
         MiningError::TooFewKeepers
     );
     require!(ctx.accounts.indexer_registry.active_count >= 1, MiningError::NoIndexers);
