@@ -217,7 +217,7 @@ describe("tao-mining", () => {
   }
   /** Permissionless: draw a window's keeper rotation once its future slot exists. */
   const drawRotation = (index: BN | number) =>
-    program.methods.drawRotation().accounts({ ...NO_WORKER, window: windowPdaFor(index), keeperList, config: configPda }).rpc();
+    program.methods.drawRotation().accounts({ ...NO_WORKER, window: windowPdaFor(index), keeperList, keeperRegistry, config: configPda }).rpc();
 
   const [configPda] = PublicKey.findProgramAddressSync(
     [Buffer.from("config")],
@@ -1636,7 +1636,22 @@ describe("tao-mining", () => {
     await seasoning(keeperProgram).seasonAll(extra);
     stopExtraBeats();
     const everyone = [...keepers, ...extra];
+    // 39G: the duty list changed after window 1 opened (six keepers seasoned just now),
+    // so the first draw doesn't use it: it re-arms on a later slot and notes the list as
+    // it is now. Only a draw from that noted list sticks.
+    const opened1 = await program.account.miningWindow.fetch(windowPdaFor(1));
+    const version = (await keeperProgram.account.keeperRegistry.fetch(keeperRegistry, "processed")).listVersion.toNumber();
+    assert.notEqual(opened1.listVersion.toNumber(), version, "the list changed since the window opened");
     await drawRotation(1);
+    let rearmed = await program.account.miningWindow.fetch(windowPdaFor(1), "processed");
+    assert.isFalse(rearmed.rotationDrawn, "not drawn from a list that changed after the window opened");
+    for (let i = 0; i < 5 && !rearmed.rotationDrawn; i++) {
+      await waitForSlotAbove(conn, rearmed.rotationTargetSlot.toNumber());
+      await drawRotation(1);
+      rearmed = await program.account.miningWindow.fetch(windowPdaFor(1), "processed");
+    }
+    assert.isTrue(rearmed.rotationDrawn);
+    assert.equal(rearmed.listVersion.toNumber(), version, "drawn from the list as noted after the change");
     let win1 = await program.account.miningWindow.fetch(windowPdaFor(1));
     const onDuty: string[] = win1.rotation.slice(0, win1.rotationLen).map((k: PublicKey) => k.toBase58());
     assert.equal(onDuty.length, 7);
@@ -2246,12 +2261,12 @@ describe("tao-mining", () => {
       receipt: juryVotePda(challenge, k.publicKey), challenger: c.challenger, systemProgram: SystemProgram.programId,
     }).signers([k]).rpc();
   };
-  const slashVoucher = async (fact: PublicKey, accused: PublicKey) => {
+  const slashVoucher = async (fact: PublicKey, accused: PublicKey, moved?: PublicKey) => {
     const list = await listedKeepers();
     const last = list[list.length - 1];
     return program.methods.slashFalseVoucher().accounts({
       challenge: challengePda(fact), keeper: accused, keeperOperator: operatorPda(keeperProgram, accused), keeperRegistry, keeperList,
-      movedOperator: last.equals(accused) ? null : operatorPda(keeperProgram, last),
+      movedOperator: moved ? operatorPda(keeperProgram, moved) : last.equals(accused) ? null : operatorPda(keeperProgram, last),
       slasher: PublicKey.findProgramAddressSync([Buffer.from("slasher")], program.programId)[0], pendingSol: vaultPda, taoKeeperProgram: keeperProgram.programId,
     }).rpc();
   };
@@ -2354,6 +2369,12 @@ describe("tao-mining", () => {
     const liar = extraKeepers[3];
     const vaultBefore = await vaultBalance();
     const reg0 = await keeperProgram.account.keeperRegistry.fetch(keeperRegistry);
+    // The review: the keeper's own record can't also be passed as the moved one (it
+    // would undo the slash).
+    {
+      const r = await slashVoucher(factA, liar.publicKey, liar.publicKey).then(() => "accepted", (e: any) => String(e) + (e?.logs ?? e?.transactionLogs ?? []).join("\n"));
+      assert.include(r, "MovedOperatorMismatch", "the same record twice is refused");
+    }
     await slashVoucher(factA, liar.publicKey);
     assert.equal((await vaultBalance()) - vaultBefore, 1.0 * LAMPORTS_PER_SOL);
     const op = await keeperProgram.account.keeperOperator.fetch(keeperOperator(liar));

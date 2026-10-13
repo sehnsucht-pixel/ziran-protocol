@@ -2051,6 +2051,66 @@
           }
         },
         {
+          "name": "keeper_registry",
+          "docs": [
+            "tao-keeper's registry, for the duty list's version (39G)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                227,
+                2,
+                223,
+                135,
+                108,
+                144,
+                154,
+                59,
+                204,
+                124,
+                242,
+                237,
+                44,
+                23,
+                122,
+                35,
+                63,
+                251,
+                133,
+                152,
+                124,
+                187,
+                43,
+                58,
+                88,
+                123,
+                202,
+                101,
+                61,
+                104,
+                8,
+                223
+              ]
+            }
+          }
+        },
+        {
           "name": "config",
           "docs": [
             "For the governed rotation size (step 4d-i-b)."
@@ -7623,6 +7683,16 @@
               "before this is a founding keeper (29A)."
             ],
             "type": "i64"
+          },
+          {
+            "name": "list_version",
+            "docs": [
+              "Goes up by one at every change to the duty list - a keeper added, stood down,",
+              "returned, unstaking or slashed (39G). A window notes it when it opens; its",
+              "rotation is drawn only from the list as it stood then, so nobody can change the",
+              "list after seeing the draw's slot hash and steer who is picked."
+            ],
+            "type": "u64"
           }
         ]
       }
@@ -7914,6 +7984,14 @@
           },
           {
             "name": "rotation_target_slot",
+            "type": "u64"
+          },
+          {
+            "name": "list_version",
+            "docs": [
+              "tao-keeper's duty-list version when this window opened, or when its draw last",
+              "re-armed (39G). The rotation is drawn only from a list still at this version."
+            ],
             "type": "u64"
           },
           {

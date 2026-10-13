@@ -205,6 +205,9 @@ pub struct MiningWindow {
     pub rotation_len: u8,
     pub rotation_drawn: bool,
     pub rotation_target_slot: u64,
+    /// tao-keeper's duty-list version when this window opened, or when its draw last
+    /// re-armed (39G). The rotation is drawn only from a list still at this version.
+    pub list_version: u64,
 
     // --- Running tallies, updated as facts reach consensus and resolve (§1.6). ---
     /// Distinct wallets with at least one consensus-confirmed attempt. Each gets a

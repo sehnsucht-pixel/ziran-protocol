@@ -258,6 +258,7 @@ mod tests {
             rotation_len: 0,
             rotation_drawn: false,
             rotation_target_slot: 0,
+            list_version: 0,
             closed_at_slot: 0,
             closed_at: 0,
             facts_confirmed: 0,

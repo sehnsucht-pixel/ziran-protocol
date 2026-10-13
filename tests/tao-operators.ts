@@ -357,6 +357,12 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           let stoodAt = 0;
           for (let i = 0; i < 80 && !stoodAt; i++) {
             const before = Math.floor((await now()) / PERIOD);
+            // The program review (2026-10-12): c is the list's last keeper, so its own
+            // record could also be passed as the "moved" one - and the second, unchanged
+            // copy undid the stand-down. Refused now, absent or not.
+            const dup = await s.standDown(c.publicKey, c.publicKey).then(() => "accepted", (e: any) => String(e?.error?.errorCode?.code ?? e));
+            if (dup === "accepted") assert.fail("stand_down took the keeper's own record as the moved one");
+            if (!/NotAbsent/.test(dup)) assert.include(dup, "MovedOperatorMismatch");
             const done = await s.standDown(c.publicKey).then(() => true, (e: any) => { if (!/NotAbsent/.test(String(e))) throw e; return false; });
             if (done) {
               stoodAt = Math.floor((await now()) / PERIOD);
@@ -398,6 +404,11 @@ describe("operator registries (tao-keeper, tao-indexer)", () => {
           assert.equal((await registryAccount.fetch(registry)).seasonedCount, countOn);
           assert.isTrue(off.registeredAt.toNumber() === on.registeredAt.toNumber(), "the same registration: nothing served again");
           await expectAnchorError(() => s.returnToDuty(c.publicKey), "NotStoodDown");
+          // Last on the list again: its own record passed as the moved one too is refused
+          // (it used to leave a "ghost" - unstaking, yet still counted as on the duty list).
+          await expectAnchorError(() => unstake(c, c.publicKey), "MovedOperatorMismatch");
+          assert.property((await operatorAccount.fetch(operatorOf(c), "processed")).status, "active");
+          assert.isTrue((await s.listed())[countOn - 1].equals(c.publicKey), "still on the list, as it was");
         });
       }
     });

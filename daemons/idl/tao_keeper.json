@@ -1116,9 +1116,32 @@
         {
           "name": "operator",
           "docs": [
-            "The keeper being slashed."
+            "The keeper being slashed, at its own address (the review: tao-keeper checks this",
+            "itself rather than relying on its caller)."
           ],
-          "writable": true
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator.authority",
+                "account": "KeeperOperator"
+              }
+            ]
+          }
         },
         {
           "name": "moved_operator",
@@ -1667,6 +1690,16 @@
               "before this is a founding keeper (29A)."
             ],
             "type": "i64"
+          },
+          {
+            "name": "list_version",
+            "docs": [
+              "Goes up by one at every change to the duty list - a keeper added, stood down,",
+              "returned, unstaking or slashed (39G). A window notes it when it opens; its",
+              "rotation is drawn only from the list as it stood then, so nobody can change the",
+              "list after seeing the draw's slot hash and steer who is picked."
+            ],
+            "type": "u64"
           }
         ]
       }

@@ -158,6 +158,8 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
         .slot
         .checked_add(ROTATION_DELAY_SLOTS)
         .ok_or(MiningError::Overflow)?;
+    // 39G: the duty list as it stands now is the one the rotation is drawn from.
+    window.list_version = ctx.accounts.keeper_registry.list_version;
     // Snapshot the mining target now - see MiningWindow::target_character_index.
     window.target_character_index = target;
     window.bump = ctx.bumps.window;

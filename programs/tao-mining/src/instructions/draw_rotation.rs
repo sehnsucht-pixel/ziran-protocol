@@ -33,6 +33,14 @@ pub struct DrawRotation<'info> {
     )]
     pub keeper_list: Box<Account<'info, tao_keeper::KeeperList>>,
 
+    /// tao-keeper's registry, for the duty list's version (39G).
+    #[account(
+        seeds = [tao_keeper::REGISTRY_SEED],
+        bump = keeper_registry.bump,
+        seeds::program = tao_keeper::ID,
+    )]
+    pub keeper_registry: Box<Account<'info, tao_keeper::KeeperRegistry>>,
+
     /// For the governed rotation size (step 4d-i-b).
     #[account(seeds = [b"config"], bump = config.bump)]
     pub config: Box<Account<'info, ProtocolConfig>>,
@@ -50,6 +58,26 @@ pub fn draw_rotation_handler(ctx: Context<DrawRotation>) -> Result<()> {
     require!(!window.rotation_drawn, MiningError::RotationAlreadyDrawn);
     let clock = Clock::get()?;
     require!(clock.slot > window.rotation_target_slot, MiningError::RotationNotYetDue);
+
+    // 39G: the list must be the one the window noted. If it changed since - a keeper
+    // seasoned, stood down, returned, unstaking or slashed - nobody may draw from it once
+    // the slot hash is known (so this comes before the hash is looked at): the draw
+    // re-arms on a future slot and notes the list as it is now. The keepers on duty keep
+    // serving meanwhile.
+    let version = ctx.accounts.keeper_registry.list_version;
+    if version != window.list_version {
+        window.list_version = version;
+        window.rotation_target_slot = clock
+            .slot
+            .checked_add(ROTATION_DELAY_SLOTS)
+            .ok_or(MiningError::Overflow)?;
+        msg!(
+            "Window {} duty list changed since it was noted - draw re-armed for slot >= {}",
+            window.window_index,
+            window.rotation_target_slot
+        );
+        return Ok(());
+    }
 
     let pod = PodSlotHashes::fetch().map_err(|_| error!(MiningError::SlotHashesUnavailable))?;
     let entries = pod

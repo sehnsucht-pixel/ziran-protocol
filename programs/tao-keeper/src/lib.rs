@@ -227,6 +227,13 @@ fn append_to_list<'info>(
     Ok(count)
 }
 
+/// After any change to the duty list: the seasoned count follows the list, and the list's
+/// version goes up (39G).
+fn list_changed(registry: &mut Account<KeeperRegistry>, list: &Account<KeeperList>) {
+    registry.seasoned_count = list.count;
+    registry.list_version = registry.list_version.wrapping_add(1);
+}
+
 /// Removes the entry at `removed` from the duty list by moving the last entry into its
 /// place; `moved` is that last keeper's registration (not needed if `removed` is last).
 fn remove_from_list<'info>(
@@ -260,6 +267,7 @@ pub mod tao_keeper {
         registry.total_staked_lamports = 0;
         registry.required_stake_lamports = KEEPER_STAKE_FLOOR_LAMPORTS;
         registry.seasoned_count = 0;
+        registry.list_version = 0;
         registry.genesis_started_at = 0;
         registry.bump = ctx.bumps.registry;
         let list = &mut ctx.accounts.keeper_list;
@@ -310,7 +318,7 @@ pub mod tao_keeper {
                 &ctx.accounts.authority.to_account_info(),
                 &ctx.accounts.system_program.to_account_info(),
             )?;
-            ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+            list_changed(&mut ctx.accounts.registry, &ctx.accounts.keeper_list);
             index
         } else {
             NOT_LISTED
@@ -378,7 +386,7 @@ pub mod tao_keeper {
             &ctx.accounts.system_program.to_account_info(),
         )?;
         ctx.accounts.operator.list_index = index;
-        ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+        list_changed(&mut ctx.accounts.registry, &ctx.accounts.keeper_list);
         msg!("Keeper {} is seasoned: on the duty list ({} keepers)", key, index + 1);
         Ok(())
     }
@@ -390,6 +398,12 @@ pub mod tao_keeper {
     /// the keeper isn't the list's last entry, the last entry moves into its slot: pass
     /// that keeper's KeeperOperator as `moved_operator`.
     pub fn stand_down(ctx: Context<StandDown>) -> Result<()> {
+        // The program review (2026-10-12): the keeper's own record can't also be passed as
+        // the moved one. Anchor writes the two back one after the other, so the second,
+        // unchanged copy would undo everything done to the first.
+        if let Some(m) = &ctx.accounts.moved_operator {
+            require_keys_neq!(m.key(), ctx.accounts.operator.key(), KeeperError::MovedOperatorMismatch);
+        }
         let operator = &mut ctx.accounts.operator;
         require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
         require!(operator.list_index < STOOD_DOWN, KeeperError::NotOnDutyList);
@@ -401,7 +415,7 @@ pub mod tao_keeper {
         );
         remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
         operator.list_index = STOOD_DOWN;
-        ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+        list_changed(&mut ctx.accounts.registry, &ctx.accounts.keeper_list);
         msg!(
             "Keeper {} stood down: no heartbeat since period {} (now {}); {} keepers on the duty list",
             operator.authority,
@@ -432,7 +446,7 @@ pub mod tao_keeper {
             &ctx.accounts.system_program.to_account_info(),
         )?;
         ctx.accounts.operator.list_index = index;
-        ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+        list_changed(&mut ctx.accounts.registry, &ctx.accounts.keeper_list);
         msg!("Keeper {} is back on the duty list ({} keepers)", key, index + 1);
         Ok(())
     }
@@ -524,13 +538,19 @@ pub mod tao_keeper {
     /// key can't knock the keeper off duty. If it isn't the list's last entry, the last entry
     /// moves into its slot: pass that keeper's KeeperOperator as `moved_operator`.
     pub fn begin_unstake(ctx: Context<BeginUnstake>) -> Result<()> {
+        // The program review (2026-10-12): the keeper's own record can't also be passed as
+        // the moved one. Anchor writes the two back one after the other, so the second,
+        // unchanged copy would undo everything done to the first.
+        if let Some(m) = &ctx.accounts.moved_operator {
+            require_keys_neq!(m.key(), ctx.accounts.operator.key(), KeeperError::MovedOperatorMismatch);
+        }
         let operator = &mut ctx.accounts.operator;
         require!(operator.status == KeeperStatus::Active, KeeperError::NotActive);
 
         // Off the duty list, if it was on it (a keeper still seasoning isn't).
         if operator.list_index < STOOD_DOWN {
             remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
-            ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+            list_changed(&mut ctx.accounts.registry, &ctx.accounts.keeper_list);
         }
 
         operator.status = KeeperStatus::Unstaking;
@@ -550,6 +570,12 @@ pub mod tao_keeper {
     /// stake goes to tao-treasury's pending SOL; the keeper is removed from duty
     /// for good (status Slashed: it can never act or withdraw again).
     pub fn slash(ctx: Context<Slash>) -> Result<()> {
+        // The program review (2026-10-12): the keeper's own record can't also be passed as
+        // the moved one. Anchor writes the two back one after the other, so the second,
+        // unchanged copy would undo everything done to the first.
+        if let Some(m) = &ctx.accounts.moved_operator {
+            require_keys_neq!(m.key(), ctx.accounts.operator.key(), KeeperError::MovedOperatorMismatch);
+        }
         let operator = &mut ctx.accounts.operator;
         require!(operator.status != KeeperStatus::Slashed, KeeperError::AlreadySlashed);
 
@@ -557,7 +583,7 @@ pub mod tao_keeper {
             // Off the duty list, exactly as begin_unstake does.
             if operator.list_index < STOOD_DOWN {
                 remove_from_list(&mut ctx.accounts.keeper_list, operator.list_index, ctx.accounts.moved_operator.as_mut())?;
-                ctx.accounts.registry.seasoned_count = ctx.accounts.keeper_list.count;
+                list_changed(&mut ctx.accounts.registry, &ctx.accounts.keeper_list);
             }
             let registry = &mut ctx.accounts.registry;
             registry.active_count = registry.active_count.checked_sub(1).ok_or(KeeperError::Overflow)?;
@@ -616,6 +642,11 @@ pub struct KeeperRegistry {
     /// When Genesis started (0 before): set once by tao-mining. A keeper registered
     /// before this is a founding keeper (29A).
     pub genesis_started_at: i64,
+    /// Goes up by one at every change to the duty list - a keeper added, stood down,
+    /// returned, unstaking or slashed (39G). A window notes it when it opens; its
+    /// rotation is drawn only from the list as it stood then, so nobody can change the
+    /// list after seeing the draw's slot hash and steer who is picked.
+    pub list_version: u64,
 }
 
 /// Header of the keeper list; the entries follow as raw bytes (see LIST_ENTRIES_OFFSET).
@@ -833,8 +864,9 @@ pub struct Slash<'info> {
     pub registry: Account<'info, KeeperRegistry>,
     #[account(mut, seeds = [KEEPER_LIST_SEED], bump = keeper_list.bump)]
     pub keeper_list: Account<'info, KeeperList>,
-    /// The keeper being slashed.
-    #[account(mut)]
+    /// The keeper being slashed, at its own address (the review: tao-keeper checks this
+    /// itself rather than relying on its caller).
+    #[account(mut, seeds = [OPERATOR_SEED, operator.authority.as_ref()], bump = operator.bump)]
     pub operator: Account<'info, KeeperOperator>,
     /// The keeper currently last in the list (see begin_unstake). Not needed if the
     /// slashed keeper is last, or already unstaking.

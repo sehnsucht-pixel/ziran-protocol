@@ -742,7 +742,7 @@ export class KeeperDaemon {
         const group = duty.length ? duty : listed;
         if (this.myTurn(`rotation:${i}`, now, i, group, now)) {
           await this.act(`rotation:${i}`, now, () =>
-            m.drawRotation().accounts({ ...this.worker(), window: a.window(i), keeperList: a.keeperList, config: a.config }).rpc()
+            m.drawRotation().accounts({ ...this.worker(), window: a.window(i), keeperList: a.keeperList, keeperRegistry: a.keeperRegistry, config: a.config }).rpc()
           );
         }
       }
