@@ -43,6 +43,25 @@ pub fn required_lamports(assets_micro_usdc: u128, rate_bps: u128, sol_micro_usdc
     Some((lamports.min(u128::from(cap)) as u64).max(floor))
 }
 
+/// The SOL/USDC side of `lp` protocol LP units in `pool` (39E). At an average price
+/// (Q64.64 quote units per ZIRAN unit) the pool's quote side is sqrt(k x price), with k
+/// the product of its reserves - which a swap can't move (it only grows by fees) - so a
+/// swap just before the refresh can't nudge the result. With no settled average yet (a
+/// pool just opened, or its log never read), the spot quote reserve stands in. Rounds down.
+pub fn lp_quote_side(pool: &tao_amm::Pool, lp: u64, avg_q64: Option<u128>) -> Option<u128> {
+    if !pool.open || pool.lp_supply == 0 {
+        return Some(0);
+    }
+    let side = match avg_q64 {
+        Some(p) => {
+            let k = u128::from(pool.tao_reserve) * u128::from(pool.quote_reserve);
+            tao_amm::math::isqrt(tao_amm::math::mul_div(k, p, 1u128 << 64)?)
+        }
+        None => u128::from(pool.quote_reserve),
+    };
+    tao_amm::math::mul_div(side, u128::from(lp), u128::from(pool.lp_supply))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,5 +114,29 @@ mod tests {
         assert_eq!(required_lamports(600_000 * USD, KEEPER_RATE_BPS, PRICE, SOL, 5 * SOL), Some(3 * SOL));
         assert_eq!(required_lamports(600_000 * USD, INDEXER_RATE_BPS, PRICE, SOL / 2, 5 * SOL / 2), Some(3 * SOL / 2));
         assert_eq!(required_lamports(1, KEEPER_RATE_BPS, 0, 1, 2), None);
+    }
+
+    fn pool(tao: u64, quote: u64) -> tao_amm::Pool {
+        let mut p = tao_amm::Pool::default();
+        p.open = true;
+        p.tao_reserve = tao;
+        p.quote_reserve = quote;
+        p.lp_supply = 1_000_000;
+        p
+    }
+
+    #[test]
+    fn lp_is_valued_at_the_average_price_not_spot() {
+        // 39E. A pool of 1,000,000 ZIRAN units and 1,000 SOL units: price 1/1000.
+        let fair = pool(1_000_000, 1_000);
+        let avg = (1u128 << 64) / 1_000;
+        let half = lp_quote_side(&fair, 500_000, Some(avg)).unwrap();
+        assert!((499..=500).contains(&half), "half the LP: half the SOL side, rounded down: {half}");
+        // Someone buys hard just before: the SOL side jumps 4x (k unchanged, fees aside).
+        let pushed = pool(250_000, 4_000);
+        assert_eq!(lp_quote_side(&pushed, 500_000, None), Some(2_000), "at spot the push counts in full");
+        let at_avg = lp_quote_side(&pushed, 500_000, Some(avg)).unwrap();
+        assert!((499..=500).contains(&at_avg), "at the average the push counts for nothing: {at_avg}");
+        assert_eq!(lp_quote_side(&tao_amm::Pool::default(), 5, Some(avg)), Some(0), "a closed pool: nothing");
     }
 }

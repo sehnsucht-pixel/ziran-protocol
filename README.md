@@ -1,6 +1,6 @@
 # Tao Protocol
 
-*Last updated 2026-10-11.*
+*Last updated 2026-10-12.*
 
 A Solana protocol that reveals the Tao Te Ching one character at a time through passive crypto mining. No team allocation, no VC funding, 100M ZIRAN total supply.
 
@@ -161,7 +161,9 @@ See ARCHITECTURE.md §4 for the repo layout and §5 for the build order. In shor
 
 **Stall alarm and pairing fix (after the tower's stress run stalled):** each keeper sends a "protocol stalled" phone alert when windows stop closing or settling, or pairing waits too long; a stress run stops and reports when the chain stops moving; and the pairing guard compares the price with the last 30 minutes' average (from a new per-pool price log), so a trending market can no longer lock pairing up.
 
-**Next: an independent review of the on-chain programs (2026-10-12, decisions 38A-38E).** A fresh chat, told to read only this repository, reviews all six production programs against a written checklist, with one separate reviewer per program, and writes `docs/PROGRAM-REVIEW.md` before any code changes. Its brief is `docs/SESSION-HANDOFF-2026-10-12-REVIEW.md`. Recorded for after it: the overnight speed run's keeper-throughput findings (keepers racing each other, batches topping out at about 4 facts, and an indexer fee refund).
+**The program review is done (2026-10-12):** its fix list is in `ARCHITECTURE.md`, and the fixes go program by program. **tao-treasury done (39A-39F):** the ZIRAN/USDC opening priced from ZIRAN/SOL's 30-minute price log and its first pairings waiting for its own; an operator's pay can't be forfeited by passing a wrong account, nor blocked by SOL sent ahead to the refund's address; chores that do nothing aren't counted; the stake refresh values the protocol's LP at the averaged price; the 10x build takes only the practice exchange's stand-in USDC.
+
+**Earlier: an independent review of the on-chain programs (2026-10-12, decisions 38A-38E).** A fresh chat, told to read only this repository, reviews all six production programs against a written checklist, with one separate reviewer per program, and writes `docs/PROGRAM-REVIEW.md` before any code changes. Its brief is `docs/SESSION-HANDOFF-2026-10-12-REVIEW.md`. Recorded for after it: the overnight speed run's keeper-throughput findings (keepers racing each other, batches topping out at about 4 facts, and an indexer fee refund).
 
 **False facts can be challenged and punished - the programs (2026-10-11, decisions 28C, 36A-36I):** until now a keeper that vouched for a transaction that never happened lost nothing. Anyone can now challenge a confirmed fact with a 0.05 SOL bond; the seasoned keepers who didn't vouch for it judge; at two thirds the keepers that vouched lose their whole stake and are barred, and the bond comes back. Built lean on purpose: nothing is checked, voted or paid for while every fact is true, windows settle as before, and a false fact's reward is not undone. The one standing change: a window's fact records stay one window longer before they can be closed, so they can be challenged. **Since 2026-10-12 the software does it by itself (37A-37H):** a keeper that was on duty, or an indexer, notices a confirmed fact it never saw and that isn't on the chain, and challenges it; keepers judge by their own lookup and slash; nothing is read or sent while every fact is true; keepers vouch only for finalized transactions on the production and 10x builds. A new end-to-end check runs it with five keepers that really lie. `ARCHITECTURE.md` has the details and limits.
 

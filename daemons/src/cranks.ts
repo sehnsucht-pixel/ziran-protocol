@@ -51,6 +51,8 @@ export const CRANK_BENIGN = [
   "already in use", "AccountNotInitialized", "ConversionActive", "Paused", "PriceDeviates",
   "NotAbsent", "TooFewOnDuty", "NotOnDutyList",
   "NotVoting", "VotingStillOpen", "NotPassed", "TimelockNotOver", "NothingToRoute", "NoChapterToBurn", "NotEternalJourney",
+  // 39A, 39D: a ZIRAN/USDC opening or pairing waits for a price reading about 30 minutes old.
+  "NoSettledPrice",
 ];
 
 /** The upgradeable loader, and the six programs in tao-governance's PROGRAM_IDS order. */
@@ -265,7 +267,8 @@ export class Cranks {
         treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueUsdc: a.usdcQueueUsdc, usdcQueueTao: a.usdcQueueTao,
         ammConfig: a.ammConfig, usdcPool, pool: usdcPool, taoVault: a.poolAcct("tao_vault", usdcPool),
         quoteVault: a.poolAcct("quote_vault", usdcPool), lpMint: a.poolAcct("lp_mint", usdcPool),
-        protocolLp: a.poolAcct("protocol_lp", usdcPool), usdcPriceLog: a.priceLog(usdcPool), solPool: a.pool(NATIVE_MINT), pythSolUsd: PYTH_SOL_USD,
+        protocolLp: a.poolAcct("protocol_lp", usdcPool), usdcPriceLog: a.priceLog(usdcPool), solPool: a.pool(NATIVE_MINT),
+        solPriceLog: a.priceLog(a.pool(NATIVE_MINT)), pythSolUsd: PYTH_SOL_USD,
         ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
       }).rpc()
     );
@@ -282,7 +285,7 @@ export class Cranks {
       c.p.treasury.methods.refreshStakeRequirements().accounts({
         treasury: a.treasury, authority: a.treasuryAuthority, solReserve: a.solReserve, usdcReserve: a.usdcReserve,
         solPool, usdcPool, solProtocolLp: a.poolAcct("protocol_lp", solPool), usdcProtocolLp: a.poolAcct("protocol_lp", usdcPool),
-        pythSolUsd: PYTH_SOL_USD, keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry,
+        solPriceLog: a.priceLog(solPool), usdcPriceLog: a.priceLog(usdcPool), pythSolUsd: PYTH_SOL_USD, keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry,
         keeperProgram: c.p.keeper.programId, indexerProgram: c.p.indexer.programId,
       }).rpc()
     );
@@ -449,7 +452,8 @@ export class Cranks {
     }
     // Route ZIRAN that reached the waiting room since the last routing (to the pools, 26C).
     const waiting = await tokenBalance(c.conn, a.treasuryTao);
-    if (waiting > BigInt(t.ejTaoForPools.toString())) {
+    // 39C: the program routes only once a whole ZIRAN has arrived.
+    if (waiting >= BigInt(t.ejTaoForPools.toString()) + BigInt(1_000_000_000)) {
       const r = await this.chore(c, `route:${waiting}`, 9, () =>
         c.p.treasury.methods.routeEternalTao().accounts({ ...common, waitingRoom: a.treasuryTao }).rpc()
       );

@@ -4,7 +4,7 @@
 > "The Tao is like a well: used but never used up.
 > It is like the eternal void: filled with infinite possibilities."
 
-**Last updated:** 2026-10-09
+**Last updated:** 2026-10-12
 
 ---
 
@@ -360,7 +360,7 @@ Pyth checks: the sponsored SOL/USD account at `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmw
 
 **The route.** On practice chains and devnet, keepers swap through `tao-practice-exchange`. On mainnet the route is Jupiter, which **is not built yet**; until it is, a mainnet keeper leaves the conversion alone and says why.
 
-`pair_usdc_liquidity` then deposits converted USDC with queued ZIRAN. The pool's first deposit is priced at ZIRAN/SOL's time-weighted price (since the last ZIRAN/SOL pairing) × Pyth's SOL/USD, so the two pools open in line. Later deposits follow each completed conversion.
+`pair_usdc_liquidity` then deposits converted USDC with queued ZIRAN. The pool's first deposit is priced at ZIRAN/SOL's time-weighted price × Pyth's SOL/USD, so the two pools open in line. That average comes from ZIRAN/SOL's price log, from its newest reading at least 30 minutes old - never the spot price - and ZIRAN/SOL's spot must be within 5% of it; until the log has such a reading, the opening waits (39A). Later deposits follow each completed conversion, once ZIRAN/USDC's own log has a reading that old (39D). A conversion takes the whole queue or at least 0.1 SOL (39C).
 
 ### 6.4 Fees
 
@@ -414,7 +414,7 @@ required stake = max(floor, min(cap, protocol assets × rate ÷ SOL price))
 | Cap | 2.5 SOL | 5.0 SOL |
 | Uptime threshold (governable) | 90% (85-99%) | 95% (90-99%) |
 
-- Protocol assets are counted as for backing, with SOL valued at Pyth's averaged (EMA) price.
+- Protocol assets are counted as for backing, with SOL valued at Pyth's averaged (EMA) price. The protocol's LP is valued at each pool's average price over about the last 30 minutes from its price log, not at spot, so a swap just before the refresh can't move the requirement (39E).
 - `refresh_stake_requirements` (anyone; keepers run it once a day) recomputes the requirement and pushes it to both registries. New registrations must meet it.
 - `check_stake` marks an operator that has fallen short; it then has a 14-day grace, after which it gets no pay until it tops up. It is never slashed for this.
 - `begin_unstake` (cold key) takes the operator off duty at once; `withdraw` (cold key) returns stake and deposit after 7 days.
@@ -441,7 +441,7 @@ If nobody opens a day during its roll call, that day pays nothing and the funds 
 Keepers pay a transaction fee for every piece of protocol work.
 
 - **Counting.** `tao-mining` counts a keeper's work transactions in its `KeeperWork` record, in the same transaction that does the work: voting on facts, opening, closing and finalizing a window, capturing the roll, resolving outcomes, drawing the lottery and the rotation, paying a reward, closing facts, accusing an indexer and voting on an accusation. Each period present adds one for its heartbeat. A transaction that fails counts nothing.
-- **Chores in the other programs.** `tao-treasury` keeps a second tally per keeper, `ChoreTally` at `[b"chores", keeper]`. A keeper adds `count_chore` to a transaction that holds one of these, and the transaction counts once: pairing (both pools), the USDC conversion, a price reading, opening a payout day, the roll call, paying an operator, closing the day, the daily stake refresh, routing and burning in the Eternal Journey (`tao-treasury`); collecting the protocol's fees (`tao-amm`); finalizing and executing a proposal and closing a vote receipt (`tao-governance`); seasoning, standing down and returning a keeper (`tao-keeper`). Each of these fails when it has nothing to do, and the count fails with it. A count with no chore beside it, or a second count in one transaction, is refused. The roll call adds the two tallies. Not counted: marks sent between heartbeats, and marking operators below their stake.
+- **Chores in the other programs.** `tao-treasury` keeps a second tally per keeper, `ChoreTally` at `[b"chores", keeper]`. A keeper adds `count_chore` to a transaction that holds one of these, and the transaction counts once: pairing (both pools), the USDC conversion, a price reading, opening a payout day, the roll call, paying an operator, closing the day, the daily stake refresh, routing and burning in the Eternal Journey (`tao-treasury`); collecting the protocol's fees (`tao-amm`); finalizing and executing a proposal and closing a vote receipt (`tao-governance`); seasoning, standing down and returning a keeper (`tao-keeper`). Each of these fails when it has nothing to do, and the count fails with it: a price reading of a pool that isn't open, a conversion smaller than both the whole queue and 0.1 SOL, and routing less than one whole ZIRAN are refused (39C). A count with no chore beside it, or a second count in one transaction, is refused. The roll call adds the two tallies. Not counted: marks sent between heartbeats, and marking operators below their stake.
 - **Refund.** 5,000 lamports per counted transaction, a governed setting (1,000-50,000). Refunds come first out of the keepers' SOL for the day and may take all of it; if the day can't cover them all, every keeper gets the same fraction of what it is owed. The rest of the SOL, and all USDC and ZIRAN, is shared by periods present.
 - The refund is paid to the keeper's **signing key**, the key that paid the fees, as plain SOL (`pay_operator` unwraps it on the way). The share of the rest goes to the owner's wallet as wrapped SOL, with the USDC.
 - At 5,000 lamports, splitting work into more transactions doesn't pay: each one costs its sender what it gets back.

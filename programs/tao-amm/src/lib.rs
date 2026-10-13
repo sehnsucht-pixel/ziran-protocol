@@ -45,6 +45,10 @@ pub const TAO_GOVERNANCE_ID: Pubkey = pubkey!("FcRV921q2L1dWh9fgkbLanNVKBmLKu1ft
 /// Wrapped SOL (the SPL Token native mint) and Circle's mainnet USDC.
 pub const NATIVE_MINT: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
 pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+/// tao-practice-exchange (practice chains and devnet only): its stand-in USDC mint is its
+/// PDA `[b"usdc"]`, the only quote mint besides SOL a 10x practice build accepts (39F).
+/// Held equal to tao-treasury's copy by a unit test there.
+pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq");
 pub const TAO_DECIMALS: u8 = 9;
 pub const USDC_DECIMALS: u8 = 6;
 
@@ -97,10 +101,13 @@ pub mod tao_amm {
     pub fn create_pool(ctx: Context<CreatePool>) -> Result<()> {
         let q = &ctx.accounts.quote_mint;
         let allowed = q.key() == NATIVE_MINT || q.key() == USDC_MINT;
-        // Test builds: a local validator has no real USDC, so any 6-decimal mint
-        // stands in for it (the same rule as tao-treasury's USDC reserve).
-        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
+        // The 60-second test build: a local validator has no real USDC, so any 6-decimal
+        // mint stands in for it (the same rule as tao-treasury's USDC reserve).
+        #[cfg(feature = "test-timing")]
         let allowed = allowed || q.decimals == USDC_DECIMALS;
+        // 39F: the 10x practice build takes only the practice exchange's stand-in.
+        #[cfg(feature = "sim-timing")]
+        let allowed = allowed || q.key() == Pubkey::find_program_address(&[b"usdc"], &PRACTICE_EXCHANGE_ID).0;
         require!(allowed, AmmError::WrongMint);
 
         let quote_mint = q.key();
@@ -556,7 +563,7 @@ pub struct AmmConfig {
 /// One pool, PDA `[b"pool", quote_mint]`. It is the authority of its vaults, LP
 /// mint, the protocol's LP account and its fee vaults.
 #[account]
-#[derive(InitSpace)]
+#[derive(InitSpace, Default)]
 pub struct Pool {
     pub quote_mint: Pubkey,
     pub tao_vault: Pubkey,

@@ -59,7 +59,7 @@ Seven ways in, most dangerous first. Each names what an attacker gains, what def
 
 - **The attack:** feed a stale or wrong SOL/USD price into USDC conversion so the protocol trades at a bad rate.
 - **Today:** Pyth's SOL/USD account is read for conversions.
-- **The gap:** not yet confirmed that a stale price or a low-confidence reading is refused. *To check in the program review.*
+- **The gap:** ~~not yet confirmed that a stale price or a low-confidence reading is refused.~~ *Checked in the program review (2026-10-12): the reading checks its pinned address and owner, the feed, full verification, 60-second freshness, a 1% confidence band and a sane exponent. The review found the pool price, not Pyth, was the weak point at the ZIRAN/USDC opening; fixed by 39A.*
 - **Fix:** refuse prices older than a set age and readings whose confidence band is too wide; a bound on how far one conversion's price can stray from the pools' own.
 
 ### 5. The website and app

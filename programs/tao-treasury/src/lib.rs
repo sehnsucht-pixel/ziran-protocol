@@ -58,6 +58,18 @@ pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDv
 /// ever hold this USDC. Only a `test-timing` build (local tests, never deployed)
 /// accepts a stand-in mint, because a local validator has no real USDC.
 pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+/// tao-practice-exchange (practice chains and devnet only, 13Q). Its stand-in USDC mint
+/// is its PDA `[b"usdc"]`; the 10x practice build accepts only that mint (39F). Held
+/// equal to the exchange's own id by a unit test in tao-practice-exchange.
+pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq");
+/// The practice exchange's stand-in USDC mint (39F).
+pub fn practice_usdc_mint() -> Pubkey {
+    Pubkey::find_program_address(&[b"usdc"], &PRACTICE_EXCHANGE_ID).0
+}
+/// 39C: a USDC conversion takes the whole queue or at least this much (0.1 SOL).
+pub const MIN_CONVERSION_LAMPORTS: u64 = 100_000_000;
+/// 39C: Eternal Journey routing needs at least one whole ZIRAN waiting.
+pub const MIN_ROUTE_UNITS: u64 = 1_000_000_000;
 pub const USDC_DECIMALS: u8 = 6;
 /// Wrapped SOL (the SPL Token native mint).
 pub const NATIVE_MINT: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
@@ -106,6 +118,12 @@ pub mod tao_treasury {
         // Practice chains (test and 10x sim builds) have no real USDC: a stand-in mint.
         #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
         require_keys_eq!(usdc_mint.key(), USDC_MINT, TreasuryError::NotUsdc);
+        // 39F: the 10x practice build takes only the practice exchange's stand-in, so on a
+        // chain others can reach, whoever initializes first can't name a mint they own.
+        // (The 60-second test build still takes any 6-decimal mint: the test suite mints
+        // its own, on a local validator nobody else reaches.)
+        #[cfg(feature = "sim-timing")]
+        require_keys_eq!(usdc_mint.key(), practice_usdc_mint(), TreasuryError::NotUsdc);
 
         // Pending SOL is a plain system account owned by a PDA of this program, so
         // wallets can pay blessing gifts into it directly. It is opened with the
@@ -244,7 +262,8 @@ pub mod tao_treasury {
         require!(a.treasury.eternal_journey_at != 0, TreasuryError::NotEternalJourney);
         require!(a.treasury.wound_down_at == 0, TreasuryError::TerminalState);
         let new_tao = a.waiting_room.amount.saturating_sub(a.treasury.ej_tao_for_pools);
-        require!(new_tao > 0, TreasuryError::NothingToRoute);
+        // 39C: at least one whole ZIRAN, so a dust donation can't make a counted chore.
+        require!(new_tao >= MIN_ROUTE_UNITS, TreasuryError::NothingToRoute);
         let (to_burn, to_pools) = eternal::split_route(new_tao, a.tao_mint.supply, eternal::BURN_FLOOR_UNITS);
         if to_burn > 0 {
             let auth_seeds: &[&[u8]] = &[AUTHORITY_SEED, &[a.treasury.authority_bump]];
@@ -655,6 +674,9 @@ pub mod tao_treasury {
         require!(!a.amm_config.paused, TreasuryError::Paused);
         require!(!a.treasury.conversion_active, TreasuryError::ConversionActive);
         require!(amount > 0 && amount <= a.usdc_queue_sol.amount, TreasuryError::NothingToConvert);
+        // 39C: the whole queue, or at least MIN_CONVERSION_LAMPORTS - a token conversion
+        // can't stand as a counted chore or unlock a ZIRAN/USDC pairing (39D).
+        require!(amount == a.usdc_queue_sol.amount || amount >= MIN_CONVERSION_LAMPORTS, TreasuryError::ConversionTooSmall);
 
         // The finishing step must be a later top-level instruction of this program.
         let ix_sysvar = a.instructions.to_account_info();
@@ -740,17 +762,17 @@ pub mod tao_treasury {
         let opens = !a.usdc_pool.open;
         if opens {
             require!(usdc_in > 0 && tao_in > 0, TreasuryError::NothingToPair);
-            // TAO/SOL time-weighted price (lamports per TAO unit, Q64.64) since the
-            // treasury's last TAO/SOL pairing - spot if no time has passed.
+            // 39A: ZIRAN/SOL's time-weighted price (lamports per ZIRAN unit, Q64.64) over
+            // its price log's settled reference - at least LOOKBACK_SECS (30 minutes in
+            // production) - never spot, and never "since the last pairing", whose length
+            // the caller controls. No such reading yet: the opening waits. ZIRAN/SOL's
+            // spot must also be within 5% of that average at this moment.
             let sp = &a.sol_pool;
-            require!(sp.open && a.treasury.observed_at > 0, TreasuryError::SolPoolNotReady);
+            require!(sp.open, TreasuryError::SolPoolNotReady);
+            let sol_log = prices::load(&a.sol_price_log.to_account_info(), &crate::ID)?;
+            let sol_per_tao = prices::settled_average(sp, &sol_log, now).ok_or(TreasuryError::NoSettledPrice)?;
             let spot = tao_amm::math::price_q64(sp.quote_reserve, sp.tao_reserve).ok_or(TreasuryError::Overflow)?;
-            let sol_per_tao = if now > a.treasury.observed_at {
-                let cum_now = sp.price_cumulative_q64.wrapping_add(spot.wrapping_mul((now - sp.last_update).max(0) as u128));
-                cum_now.wrapping_sub(a.treasury.observed_cumulative) / ((now - a.treasury.observed_at) as u128)
-            } else {
-                spot
-            };
+            require!(within_deviation(spot, sol_per_tao), TreasuryError::PriceDeviates);
             let data = a.pyth_sol_usd.try_borrow_data()?;
             let sol_usd = pyth::read_sol_usd(&data, now).map_err(|r| {
                 msg!("Pyth price refused: {:?}", r);
@@ -765,6 +787,10 @@ pub mod tao_treasury {
         } else {
             require!(a.treasury.conversions_done > a.treasury.conversions_paired, TreasuryError::NothingToPair);
             require!(usdc_in > 0 || tao_in > 0, TreasuryError::NothingToPair);
+            // 39D: right after the opening the log has nothing to compare with; until it
+            // holds a reading at least LOOKBACK_SECS old, pairings into ZIRAN/USDC wait.
+            let usdc_log = prices::load(&a.usdc_price_log.to_account_info(), &crate::ID)?;
+            require!(usdc_log.settled_reference(now).is_some(), TreasuryError::NoSettledPrice);
             recent_price_guard(&a.usdc_pool, &a.usdc_price_log.to_account_info(), now)?;
         }
 
@@ -819,9 +845,9 @@ pub mod tao_treasury {
             log.pool = pool.key();
             log.bump = ctx.bumps.price_log;
         }
-        if !pool.open {
-            return Ok(()); // nothing to read yet
-        }
+        // 39C: a pool that isn't open has nothing to read, and a reading that does nothing
+        // must not stand as a counted chore.
+        require!(pool.open, TreasuryError::PoolNotOpen);
         let cum = prices::cumulative_now(pool, now).ok_or(TreasuryError::Overflow)?;
         require!(log.record(now, cum), TreasuryError::TooSoon);
         Ok(())
@@ -928,6 +954,13 @@ pub mod tao_treasury {
         require!(now >= day_end(day) + payouts::ROLL_CALL_SECS, TreasuryError::RollCallNotOver);
         let a = &ctx.accounts;
         let authority = a.entry.authority;
+        // The program review (2026-10-12): the registration passed must be this operator's
+        // own. Any other account read as "no registration", and the operator's whole day
+        // was forfeit (JJJ) on a stranger's say-so. Now only its real address will do;
+        // "gone" means that address holds no registration.
+        let role_program = if role == KEEPER_ROLE { tao_keeper::ID } else { tao_indexer::ID };
+        let (expected, _) = Pubkey::find_program_address(&[tao_keeper::OPERATOR_SEED, authority.as_ref()], &role_program);
+        require_keys_eq!(a.operator.key(), expected, TreasuryError::WrongOperator);
         let op = operator_state(role, &a.operator.to_account_info(), &authority, now);
         if let Some(o) = &op {
             require_keys_eq!(a.payee.key(), o.withdraw_authority, TreasuryError::WrongPayee);
@@ -949,15 +982,19 @@ pub mod tao_treasury {
                 // and has it back before this instruction ends.
                 let entry_key = a.entry.key();
                 let unwrap_seeds: &[&[u8]] = &[UNWRAP_SEED, entry_key.as_ref(), &[ctx.bumps.unwrap]];
-                system_program::create_account(
-                    CpiContext::new_with_signer(
-                        a.system_program.to_account_info(),
-                        system_program::CreateAccount { from: a.payer.to_account_info(), to: a.unwrap.to_account_info() },
-                        &[unwrap_seeds],
-                    ),
+                // 39B: made even if someone already sent SOL to its address (a plain
+                // `create_account` refuses an address that holds any, which blocked the
+                // payment and the day's close for good). Top up to the deposit, then
+                // allocate and assign it; whatever was there leaves with the deposit, to
+                // whoever runs the payout.
+                create_or_adopt(
+                    &a.payer.to_account_info(),
+                    &a.unwrap.to_account_info(),
+                    &a.system_program.to_account_info(),
                     Rent::get()?.minimum_balance(TokenAccount::LEN),
                     TokenAccount::LEN as u64,
                     &token::ID,
+                    unwrap_seeds,
                 )?;
                 token::initialize_account3(CpiContext::new(
                     a.token_program.to_account_info(),
@@ -1115,14 +1152,14 @@ pub mod tao_treasury {
         })?;
         drop(data);
         let sol_micro = pyth::micro_usdc_per_sol(&ema).ok_or(TreasuryError::Overflow)?;
-        let lp_side = |pool: &tao_amm::Pool, lp: u64| -> u128 {
-            if !pool.open || pool.lp_supply == 0 {
-                return 0;
-            }
-            u128::from(pool.quote_reserve) * u128::from(lp) / u128::from(pool.lp_supply)
-        };
-        let sol_total = u128::from(a.sol_reserve.amount) + lp_side(&a.sol_pool, a.sol_protocol_lp.amount);
-        let usdc_total = u128::from(a.usdc_reserve.amount) + lp_side(&a.usdc_pool, a.usdc_protocol_lp.amount);
+        // 39E: the protocol's LP is valued at each pool's settled average price, not at
+        // spot, so a swap just before the refresh can't move the requirement.
+        let sol_log = prices::load(&a.sol_price_log.to_account_info(), &crate::ID)?;
+        let usdc_log = prices::load(&a.usdc_price_log.to_account_info(), &crate::ID)?;
+        let sol_side = stake::lp_quote_side(&a.sol_pool, a.sol_protocol_lp.amount, prices::settled_average(&a.sol_pool, &sol_log, now)).ok_or(TreasuryError::Overflow)?;
+        let usdc_side = stake::lp_quote_side(&a.usdc_pool, a.usdc_protocol_lp.amount, prices::settled_average(&a.usdc_pool, &usdc_log, now)).ok_or(TreasuryError::Overflow)?;
+        let sol_total = u128::from(a.sol_reserve.amount) + sol_side;
+        let usdc_total = u128::from(a.usdc_reserve.amount) + usdc_side;
         let assets = usdc_total + tao_amm::math::mul_div(sol_total, sol_micro, 1_000_000_000).ok_or(TreasuryError::Overflow)?;
 
         let keeper_req = stake::required_lamports(assets, u128::from(a.treasury.keeper_stake_rate_bps), sol_micro, tao_keeper::KEEPER_STAKE_FLOOR_LAMPORTS, tao_keeper::KEEPER_STAKE_CAP_LAMPORTS)
@@ -1155,6 +1192,45 @@ pub mod tao_treasury {
         msg!("Protocol assets {} micro-USDC at SOL {} micro-USDC: keeper stake {} lamports, indexer {}", assets, sol_micro, keeper_req, indexer_req);
         Ok(())
     }
+}
+
+/// Creates a program-derived account, or adopts it if someone already sent SOL to its
+/// address (39B): a plain `create_account` refuses any address holding lamports, so a
+/// stranger's transfer could block it for good. Tops the balance up to `lamports`, then
+/// allocates and assigns it; only this program can sign for the address, so nothing
+/// else about it can have been set.
+fn create_or_adopt<'info>(
+    payer: &AccountInfo<'info>,
+    target: &AccountInfo<'info>,
+    system: &AccountInfo<'info>,
+    lamports: u64,
+    space: u64,
+    owner: &Pubkey,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    let have = target.lamports();
+    if have == 0 {
+        return system_program::create_account(
+            CpiContext::new_with_signer(system.clone(), system_program::CreateAccount { from: payer.clone(), to: target.clone() }, &[seeds]),
+            lamports,
+            space,
+            owner,
+        );
+    }
+    if have < lamports {
+        system_program::transfer(
+            CpiContext::new(system.clone(), system_program::Transfer { from: payer.clone(), to: target.clone() }),
+            lamports - have,
+        )?;
+    }
+    system_program::allocate(
+        CpiContext::new_with_signer(system.clone(), system_program::Allocate { account_to_allocate: target.clone() }, &[seeds]),
+        space,
+    )?;
+    system_program::assign(
+        CpiContext::new_with_signer(system.clone(), system_program::Assign { account_to_assign: target.clone() }, &[seeds]),
+        owner,
+    )
 }
 
 /// When payout `day` ends, in on-chain seconds.
@@ -1687,6 +1763,10 @@ pub struct PairUsdcLiquidity<'info> {
     /// The TAO/SOL pool, read for its time-weighted price when TAO/USDC opens.
     #[account(seeds = [tao_amm::POOL_SEED, NATIVE_MINT.as_ref()], bump = sol_pool.bump, seeds::program = tao_amm::ID)]
     pub sol_pool: Box<Account<'info, tao_amm::Pool>>,
+    /// CHECK: the TAO/SOL pool's price log, pinned by seeds; the opening price comes
+    /// from it (39A). May not exist yet (then the opening waits).
+    #[account(seeds = [prices::PRICE_LOG_SEED, sol_pool.key().as_ref()], bump)]
+    pub sol_price_log: UncheckedAccount<'info>,
     /// CHECK: Pyth's sponsored SOL/USD price account (pinned address and owner).
     #[account(address = pyth::SOL_USD_PRICE_ACCOUNT, owner = pyth::PYTH_RECEIVER_ID)]
     pub pyth_sol_usd: UncheckedAccount<'info>,
@@ -2078,6 +2158,12 @@ pub struct RefreshStakeRequirements<'info> {
     pub sol_protocol_lp: Box<Account<'info, TokenAccount>>,
     #[account(address = usdc_pool.protocol_lp)]
     pub usdc_protocol_lp: Box<Account<'info, TokenAccount>>,
+    /// CHECK: the two pools' price logs (39E), pinned by seeds; may not exist yet.
+    #[account(seeds = [prices::PRICE_LOG_SEED, sol_pool.key().as_ref()], bump)]
+    pub sol_price_log: UncheckedAccount<'info>,
+    /// CHECK: as above.
+    #[account(seeds = [prices::PRICE_LOG_SEED, usdc_pool.key().as_ref()], bump)]
+    pub usdc_price_log: UncheckedAccount<'info>,
     /// CHECK: Pyth's sponsored SOL/USD price account (pinned address and owner).
     #[account(address = pyth::SOL_USD_PRICE_ACCOUNT, owner = pyth::PYTH_RECEIVER_ID)]
     pub pyth_sol_usd: UncheckedAccount<'info>,
@@ -2179,11 +2265,25 @@ pub enum TreasuryError {
     NoChoreToCount,
     #[msg("One count per transaction")]
     ChoreCountedTwice,
+    #[msg("The pool's price log has no reading old enough yet (about 30 minutes): this waits")]
+    NoSettledPrice,
+    #[msg("Not this operator's registration")]
+    WrongOperator,
+    #[msg("A conversion takes the whole queue or at least 0.1 SOL")]
+    ConversionTooSmall,
+    #[msg("The pool isn't open: nothing to read")]
+    PoolNotOpen,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_pools_and_the_treasury_name_the_same_practice_exchange() {
+        // 39F: both hold its address (tao-amm can't depend on the exchange crate).
+        assert_eq!(tao_amm::PRACTICE_EXCHANGE_ID, PRACTICE_EXCHANGE_ID);
+    }
 
     #[test]
     fn usdc_mint_is_circles_mainnet_mint() {

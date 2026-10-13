@@ -250,6 +250,15 @@ mod tests {
     const MICRO_150: u128 = 150_000_000; // SOL at $150.00
 
     #[test]
+    fn the_treasury_and_pools_know_this_exchange_and_its_mint() {
+        // 39F: the 10x practice builds of tao-treasury and tao-amm accept only this
+        // exchange's stand-in USDC; their copies of its address must be this one.
+        assert_eq!(tao_treasury::PRACTICE_EXCHANGE_ID, crate::ID);
+        let (mint, _) = Pubkey::find_program_address(&[USDC_MINT_SEED], &crate::ID);
+        assert_eq!(tao_treasury::practice_usdc_mint(), mint);
+    }
+
+    #[test]
     fn the_price_is_pyths_less_30_hundredths_of_a_percent() {
         // 1 SOL at $150: $149.55.
         assert_eq!(usdc_for(1_000_000_000, MICRO_150), Some(149_550_000));

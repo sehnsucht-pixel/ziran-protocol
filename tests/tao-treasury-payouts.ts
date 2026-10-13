@@ -144,11 +144,11 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
   };
   // Pay goes to the operator's cold key (decision JJJJJ); `payee` overrides it to
   // check that nobody else can be paid.
-  const pay = (role: number, day: bigint, kp: Keypair, payee: Keypair = coldOf(kp)) => {
+  const pay = (role: number, day: bigint, kp: Keypair, payee: Keypair = coldOf(kp), operator?: PublicKey) => {
     const pd = payoutDay(role, day);
     return treasury.methods.payOperator(role, new BN(day.toString())).accounts({
       payer: payer.publicKey, treasury: treasuryState, authority: tpda(Buffer.from("authority")), payoutDay: pd,
-      entry: entryOf(pd, kp), rentPayer: payer.publicKey, operator: opPda(role === 0 ? keeperProg : indexerProg, kp),
+      entry: entryOf(pd, kp), rentPayer: payer.publicKey, operator: operator ?? opPda(role === 0 ? keeperProg : indexerProg, kp),
       payee: payee.publicKey, signingKey: kp.publicKey, unwrap: tpda(Buffer.from("unwrap"), entryOf(pd, kp).toBuffer()),
       ...pools(role), nativeMint: NATIVE_MINT, usdcMint, taoMint,
       destSol: ata(NATIVE_MINT, payee.publicKey), destUsdc: ata(usdcMint, payee.publicKey), destTao: ata(taoMint, payee.publicKey),
@@ -307,6 +307,16 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     const refundOf = (work: number) => (refunds * BigInt(work)) / BigInt(22);
     const shareOf = (w: number) => want.map((v, i) => ((i === 0 ? v - refunds : v) * BigInt(w)) / BigInt(21));
     console.log(`      keepers' SOL set aside ${Number(want[0]) / 1e9}; fee refunds ${Number(refunds) / 1e9} of ${Number(owed) / 1e9} owed`);
+    // The program review (2026-10-12): the registration passed must be the operator's own.
+    // Before, any other account read as "no registration" and forfeited the whole day.
+    await expectAnchorError(() => pay(0, day, A, coldOf(A), SystemProgram.programId), "WrongOperator");
+    await expectAnchorError(() => pay(0, day, A, coldOf(A), opPda(keeperProg, B)), "WrongOperator");
+    // 39B: someone sends SOL to B's refund pass-through address before it is made. A plain
+    // create_account refused such an address for good; now it is adopted, and the stray
+    // SOL ends up with whoever runs the payout.
+    const STRAY = BigInt(1_000_000);
+    const unwrapB = tpda(Buffer.from("unwrap"), entryOf(payoutDay(0, day), B).toBuffer());
+    await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: unwrapB, lamports: Number(STRAY) })), [payer], { commitment: "processed" });
     const keys0 = await Promise.all([A, B, C].map((k) => conn.getBalance(k.publicKey, "processed")));
     const payer0 = await conn.getBalance(payer.publicKey, "processed");
     let newAtas = 0;
@@ -334,7 +344,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     // (The test wallet holds so much SOL that its balance, as a JavaScript number, is only
     // good to the nearest 64 lamports: hence "within 200". The refunds were 70,000.)
     const cost = payer0 - (await conn.getBalance(payer.publicKey, "processed"));
-    assert.approximately(cost, 3 * 5000 + newAtas * ataRent - 3 * entryRent, 200, "the cranker lent the refunds nothing it didn't get back");
+    assert.approximately(cost, 3 * 5000 + newAtas * ataRent - 3 * entryRent - Number(STRAY), 200, "the cranker lent the refunds nothing it didn't get back (and kept the stray SOL)");
     // C was inactive at payout: paid nothing; its share stayed in the pool.
     assert.equal(await balance(ata(taoMint, coldOf(C).publicKey)), BigInt(0));
     const paid = [0, 1, 2].map((i) => shareOf(8)[i] + shareOf(5)[i] + (i === 0 ? refundOf(9) + refundOf(5) : BigInt(0)));
@@ -371,6 +381,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
           solReserve: tpda(Buffer.from("sol_reserve")), usdcReserve: tpda(Buffer.from("usdc_reserve")),
           solPool, usdcPool,
           solProtocolLp: apda(Buffer.from("protocol_lp"), solPool.toBuffer()), usdcProtocolLp: apda(Buffer.from("protocol_lp"), usdcPool.toBuffer()),
+          solPriceLog: tpda(Buffer.from("price_log"), solPool.toBuffer()), usdcPriceLog: tpda(Buffer.from("price_log"), usdcPool.toBuffer()),
           pythSolUsd: new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"),
           keeperRegistry: registryOf(keeperProg), indexerRegistry: registryOf(indexerProg),
           keeperProgram: keeperProg.programId, indexerProgram: indexerProg.programId,
@@ -380,13 +391,39 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     const { amm, acc } = await accounts();
     const refresh = () => treasury.methods.refreshStakeRequirements().accounts(acc).rpc();
     // Off-chain replica: assets (micro-USDC) = USDC side + SOL side x $150 (fixture EMA).
-    const expected = async () => {
-      const side = async (pool: PublicKey, lp: PublicKey) => {
-        const p = await amm.account.pool.fetch(pool, "processed");
-        return p.open ? (big(p.quoteReserve) * (await balance(lp))) / big(p.lpSupply) : BigInt(0);
+    // 39E: the protocol's LP is valued at each pool's settled average price - sqrt(k x
+    // average) for its quote side - or at spot while its log has no reading old enough.
+    // The average depends on the second the refresh lands, so `expected` takes it.
+    const Q64 = BigInt(1) << BigInt(64), U128 = BigInt(1) << BigInt(128), LOOKBACK = 12;
+    const isqrt = (n: bigint) => { if (n < BigInt(2)) return n; let x = n, y = (x + BigInt(1)) / BigInt(2); while (y < x) { x = y; y = (x + n / x) / BigInt(2); } return x; };
+    const snapshot = async () => {
+      const one = async (pool: PublicKey, log: PublicKey, lp: PublicKey) => ({
+        p: await amm.account.pool.fetch(pool, "processed"),
+        log: await treasury.account.priceLog.fetchNullable(log, "processed"),
+        lp: await balance(lp),
+      });
+      return {
+        sol: await one(acc.solPool, acc.solPriceLog, acc.solProtocolLp), usdc: await one(acc.usdcPool, acc.usdcPriceLog, acc.usdcProtocolLp),
+        solReserve: await balance(acc.solReserve), usdcReserve: await balance(acc.usdcReserve),
       };
-      const sol = (await balance(acc.solReserve)) + (await side(acc.solPool, acc.solProtocolLp));
-      const usdc = (await balance(acc.usdcReserve)) + (await side(acc.usdcPool, acc.usdcProtocolLp));
+    };
+    const sideAt = (x: any, now: number) => {
+      const p = x.p;
+      if (!p.open || big(p.lpSupply) === BigInt(0)) return BigInt(0);
+      const readings = x.log ? (x.log.obs as any[]).slice(0, x.log.count).map((o) => ({ at: Number(o.at), cum: big(o.cumulative) })) : [];
+      const ref = readings.filter((o) => now - o.at >= LOOKBACK).sort((a, b) => b.at - a.at)[0];
+      let side = big(p.quoteReserve);
+      if (ref) {
+        const spot = (big(p.quoteReserve) * Q64) / big(p.taoReserve);
+        const cum = (big(p.priceCumulativeQ64) + spot * BigInt(Math.max(0, now - Number(p.lastUpdate)))) % U128;
+        const avg = ((cum - ref.cum + U128) % U128) / BigInt(now - ref.at);
+        side = isqrt((big(p.taoReserve) * big(p.quoteReserve) * avg) / Q64);
+      }
+      return (side * x.lp) / big(p.lpSupply);
+    };
+    const expectedAt = (snap: any, now: number) => {
+      const sol = snap.solReserve + sideAt(snap.sol, now);
+      const usdc = snap.usdcReserve + sideAt(snap.usdc, now);
       const assets = usdc + (sol * BigInt(150_000_000)) / BigInt(1_000_000_000);
       const req = (rate: bigint, floor: bigint, cap: bigint) => {
         let l = (assets * rate * BigInt(1_000_000_000)) / (BigInt(150_000_000) * BigInt(10_000));
@@ -397,10 +434,24 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       // 31A: keepers 0.10% within 1-5 SOL, indexers 0.05% within 0.5-2.5 SOL.
       return { assets, keeper: req(BigInt(10), SOL, SOL * BigInt(5)), indexer: req(BigInt(5), SOL / BigInt(2), (SOL * BigInt(5)) / BigInt(2)) };
     };
+    /** Refreshes, and works out what it should have computed, for the second it landed. */
+    const refreshAndExpect = async () => {
+      const snap = await snapshot();
+      const sig = await refresh();
+      let tx: any = null;
+      for (let i = 0; i < 60 && !tx; i++) {
+        tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+        if (!tx) await new Promise((r) => setTimeout(r, 500));
+      }
+      const got = big((await treasury.account.treasury.fetch(treasuryState, "processed")).protocolAssetsMicroUsdc);
+      const options = [-2, -1, 0, 1, 2].map((d) => expectedAt(snap, tx.blockTime + d));
+      const match = options.find((o) => o.assets === got);
+      assert.ok(match, `protocol assets ${got} match the replica (39E) for one of ${options.map((o) => o.assets).join(", ")}`);
+      return match!;
+    };
 
     // Today: the protocol is small, so both requirements sit at their floors.
-    let want = await expected();
-    await refresh();
+    let want = await refreshAndExpect();
     let t = await treasury.account.treasury.fetch(treasuryState, "processed");
     assert.equal(big(t.protocolAssetsMicroUsdc), want.assets);
     assert.equal(big(t.keeperRequiredStake), want.keeper);
@@ -427,8 +478,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
     })), [payer], { commitment: "processed" });
     const today = Math.floor(Math.floor((await chainTime()) / PERIOD) / DAY_PERIODS);
     await waitForTime((today + 1) * DAY_PERIODS * PERIOD);
-    want = await expected();
-    await refresh();
+    want = await refreshAndExpect();
     t = await treasury.account.treasury.fetch(treasuryState, "processed");
     assert.equal(big(t.keeperRequiredStake), BigInt(5 * LAMPORTS_PER_SOL), "keeper cap: 5 SOL");
     assert.equal(big(t.indexerRequiredStake), BigInt(2.5 * LAMPORTS_PER_SOL), "indexer cap: 2.5 SOL");

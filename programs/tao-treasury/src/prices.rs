@@ -88,6 +88,27 @@ impl PriceLog {
         }
         valid().filter(|o| now - o.at >= OBS_INTERVAL_SECS).last()
     }
+
+    /// The newest reading at least `LOOKBACK_SECS` old, and nothing younger (39A, 39D):
+    /// for the moments when a price is set or a guard must have something real to
+    /// compare with - the ZIRAN/USDC opening, and its pairings right after.
+    pub fn settled_reference(&self, now: i64) -> Option<Obs> {
+        (0..self.count as usize)
+            .map(|k| self.obs[(self.next as usize + PRICE_LOG_LEN - 1 - k) % PRICE_LOG_LEN])
+            .find(|o| now - o.at >= LOOKBACK_SECS)
+    }
+}
+
+/// A pool's time-weighted price (Q64.64 quote units per ZIRAN unit) from the log's
+/// settled reference to `now` (39A, 39E). None if the log has no reading that old yet.
+pub fn settled_average(pool: &tao_amm::Pool, log: &PriceLog, now: i64) -> Option<u128> {
+    let o = log.settled_reference(now)?;
+    let span = now - o.at;
+    if span <= 0 {
+        return None;
+    }
+    let cum_now = cumulative_now(pool, now)?;
+    Some(cum_now.wrapping_sub(o.cumulative) / span as u128)
 }
 
 /// The pool's running price sum brought up to `now` (as the AMM would at its next update).
@@ -181,6 +202,23 @@ mod tests {
         // The old guard: the average since the last pairing (8 hours ago here).
         let since_last_pairing = cum_now / (now - start) as u128;
         assert!(!crate::within_deviation(spot, since_last_pairing), "the old guard refuses the same moment");
+    }
+
+    #[test]
+    fn the_settled_reference_is_never_younger_than_the_lookback() {
+        // 39A, 39D: unlike `reference`, no fallback to a merely interval-old reading.
+        let now = 100_000;
+        let mut young = PriceLog::default();
+        young.record(now - LOOKBACK_SECS + 1, 0);
+        young.record(now - OBS_INTERVAL_SECS, 0);
+        assert!(young.reference(now).is_some(), "the guard's reference falls back to a young reading");
+        assert_eq!(young.settled_reference(now), None, "the settled one doesn't");
+        let mut old = PriceLog::default();
+        old.record(now - LOOKBACK_SECS - 2 * OBS_INTERVAL_SECS, 1);
+        old.record(now - LOOKBACK_SECS, 2);
+        old.record(now - OBS_INTERVAL_SECS, 3);
+        assert_eq!(old.settled_reference(now).unwrap().at, now - LOOKBACK_SECS, "the newest one at least the lookback old");
+        assert_eq!(PriceLog::default().settled_reference(now), None);
     }
 
     #[test]

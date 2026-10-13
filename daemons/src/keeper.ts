@@ -83,7 +83,7 @@ const NOT_FINAL = "not final yet";
 const INVENTION_LIKE = ["no such transaction", "landed at slot", "wallet didn't pay the fee"];
 
 /** Answers that only mean "nothing to do right now": not worth a log line each try (13D). */
-const QUIET = ["NothingToCollect", "NothingToConvert", "NothingToPair", "NoNewSettlement", "NothingToRoute", "NoChapterToBurn", "AlreadyRefreshed"];
+const QUIET = ["NothingToCollect", "NothingToConvert", "NothingToPair", "NoNewSettlement", "NothingToRoute", "NoChapterToBurn", "AlreadyRefreshed", "NoSettledPrice"];
 
 const BENIGN = [
   "GenesisAlreadyStarted",

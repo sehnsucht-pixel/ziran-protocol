@@ -705,6 +705,21 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(await tokenAmount(burnVault), BigInt(0), "the waiting room's ZIRAN isn't burned");
     assert.equal(BigInt((await fetchTreasury()).ejTaoForPools.toString()), w, "all of it earmarked for the pools");
     await expectAnchorError(route, "NothingToRoute");
+    // 39C: a dust donation to the waiting room can't make routing a counted chore - it
+    // needs a whole ZIRAN.
+    {
+      const data = Buffer.alloc(9);
+      data.writeUInt8(3, 0); // SPL Token Transfer
+      data.writeBigUInt64LE(BigInt(1), 1);
+      const src = taoAta(wallet.publicKey);
+      assert.isTrue((await tokenAmount(src)) > BigInt(0), "the test wallet holds ZIRAN to donate");
+      await anchor.web3.sendAndConfirmTransaction(conn, new anchor.web3.Transaction().add(new anchor.web3.TransactionInstruction({
+        programId: TOKEN_PROGRAM,
+        keys: [{ pubkey: src, isSigner: false, isWritable: true }, { pubkey: t0.taoAccount, isSigner: false, isWritable: true }, { pubkey: wallet.publicKey, isSigner: true, isWritable: false }],
+        data,
+      })), [wallet], { commitment: "processed" });
+      await expectAnchorError(route, "NothingToRoute");
+    }
 
     // The pools learn the Eternal Journey has begun - from the treasury only (26B).
     const tell = () => treasuryProgram.methods.tellAmmEternal().accounts({ treasury: treasuryState, authority: treasuryAuthority, ammConfig, ammProgram: amm.programId }).rpc();

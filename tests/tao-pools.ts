@@ -59,6 +59,12 @@ const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112")
 const SOL = BigInt(1_000_000_000);
 const USDC = BigInt(1_000_000);
 const Q64 = BigInt(1) << BigInt(64);
+/** 39C: a conversion takes the whole queue or at least 0.1 SOL. */
+const MIN_CONVERSION = BigInt(100_000_000);
+/** Left in the USDC queue by the first conversion, for the 39D check after the opening. */
+const KEEP_QUEUED = BigInt(500_000_000);
+/** Test-timing price log: a reading at most every 3 s; the settled reference is 12 s old. */
+const OBS_INTERVAL = 3, LOOKBACK = 12;
 const U128 = BigInt(1) << BigInt(128);
 
 const big = (x: any): bigint => BigInt(x.toString());
@@ -384,36 +390,75 @@ describe("tao-amm: the protocol's ZIRAN/SOL and ZIRAN/USDC pools", () => {
     assert.equal(await balance(queueSol), L, "the loan was undone with the transaction");
     assert.equal(await balance(convSol), BigInt(0));
 
+    // 39C: a conversion takes the whole queue or at least 0.1 SOL - a token one can't
+    // stand as a counted chore, or unlock a ZIRAN/USDC pairing (39D).
+    await expectTxError(async () => send([await begin(BigInt(14)).instruction(), await finish().instruction()], [payer, conv]), "ConversionTooSmall");
+    await expectTxError(async () => send([await begin(MIN_CONVERSION - BigInt(1)).instruction(), await finish().instruction()], [payer, conv]), "ConversionTooSmall");
+
     // Success. (Locally, "the Jupiter swap" is the converter already holding USDC -
-    // the program never calls Jupiter, it only checks what comes back.)
-    await mintTo(usdcMint, convUsdc, minUsdc + BigInt(1_000_000)); // $1 more than due
-    await send([await begin(L).instruction(), await finish().instruction()], [payer, conv]);
-    assert.equal(await balance(queueSol), BigInt(0));
-    assert.equal(await balance(convSol), L, "the SOL went to the converter");
-    assert.equal(await balance(queueUsdc), minUsdc, "exactly the minimum came back");
+    // the program never calls Jupiter, it only checks what comes back.) Half a SOL stays
+    // queued, converted after the opening (39D, below).
+    const part = L - KEEP_QUEUED;
+    const minPart = (((part * BigInt(15_000_000_000)) / BigInt(100_000_000_000)) * BigInt(9_900)) / BigInt(10_000);
+    await mintTo(usdcMint, convUsdc, minPart + BigInt(1_000_000)); // $1 more than due
+    await send([await begin(part).instruction(), await finish().instruction()], [payer, conv]);
+    assert.equal(await balance(queueSol), KEEP_QUEUED);
+    assert.equal(await balance(convSol), part, "the SOL went to the converter");
+    assert.equal(await balance(queueUsdc), minPart, "exactly the minimum came back");
     assert.equal(await balance(convUsdc), BigInt(1_000_000), "any surplus is the converter's pay");
     const t = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
     assert.isFalse(t.conversionActive);
-    assert.equal(big(t.solConverted), L);
-    assert.equal(big(t.usdcReceived), minUsdc);
-    console.log(`      converted ${Number(L) / 1e9} SOL -> ${Number(minUsdc) / 1e6} USDC (99% of $150/SOL)`);
+    assert.equal(big(t.solConverted), part);
+    assert.equal(big(t.usdcReceived), minPart);
+    console.log(`      converted ${Number(part) / 1e9} SOL -> ${Number(minPart) / 1e6} USDC (99% of $150/SOL); ${Number(KEEP_QUEUED) / 1e9} SOL stays queued`);
+    assert.isTrue(minUsdc > minPart);
   });
 
-  it("pair_usdc_liquidity opens ZIRAN/USDC at ZIRAN/SOL's time-weighted price x Pyth (decision FFF); the rest waits", async () => {
+  it("pair_usdc_liquidity opens ZIRAN/USDC at ZIRAN/SOL's settled time-weighted price x Pyth (FFF, 39A); its pairings after wait for a settled reading of their own (39D)", async () => {
+    const queueSol = tpda(Buffer.from("usdc_queue_sol"));
     const queueUsdc = tpda(Buffer.from("usdc_queue_usdc"));
     const queueTao = tpda(Buffer.from("usdc_queue_tao"));
+    const priceLog = (pool: PublicKey) => tpda(Buffer.from("price_log"), pool.toBuffer());
     const [U, T] = [await balance(queueUsdc), await balance(queueTao)];
     const pair = () => treasuryProgram.methods.pairUsdcLiquidity().accounts({
       treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")), usdcQueueUsdc: queueUsdc, usdcQueueTao: queueTao,
-      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), usdcPriceLog: tpda(Buffer.from("price_log"), usdcPool.toBuffer()), solPool, pythSolUsd: PYTH_SOL_USD,
-      ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
+      ammConfig: config, usdcPool, ...poolAccounts(usdcPool), usdcPriceLog: priceLog(usdcPool), solPool, solPriceLog: priceLog(solPool),
+      pythSolUsd: PYTH_SOL_USD, ammProgram: amm.programId, tokenProgram: TOKEN_PROGRAM_ID,
     }).rpc();
+    const observe = (pool: PublicKey) => treasuryProgram.methods.observePrice().accounts({
+      payer: payer.publicKey, treasury: tpda(Buffer.from("treasury")), pool, priceLog: priceLog(pool), systemProgram: SystemProgram.programId,
+    }).rpc();
+    const chainNow = async () => (await conn.getBlockTime(await conn.getSlot("processed")))!;
+    /** Price readings of `pool` for `secs` seconds of chain time, one per interval. */
+    const readFor = async (pool: PublicKey, secs: number) => {
+      const end = (await chainNow()) + secs;
+      while ((await chainNow()) < end) {
+        try { await observe(pool); } catch (e: any) { if (!String(e?.error?.errorCode?.code ?? e).includes("TooSoon")) throw e; }
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    };
+
+    // 39C: a pool that isn't open has nothing to read - no reading, so no counted chore.
+    await expectAnchorError(() => observe(usdcPool), "PoolNotOpen");
+    // 39A: with no ZIRAN/SOL reading at least the lookback old, the opening waits - it
+    // never falls back to spot, nor to "since the last pairing".
+    await expectAnchorError(pair, "NoSettledPrice");
+    await readFor(solPool, LOOKBACK + 2 * OBS_INTERVAL);
+    // A push on ZIRAN/SOL just before the opening: refused (more than 5% off the average).
+    const tao0 = await balance(acc.trTao);
+    await swap(solPool, trader, (SOL * BigInt(3)) / BigInt(2), BigInt(0), false, acc.trSol, acc.trTao);
+    await expectAnchorError(pair, "PriceDeviates");
+    await swap(solPool, trader, (await balance(acc.trTao)) - tao0, BigInt(0), true, acc.trTao, acc.trSol);
+    // Readings carry on until the settled reference is past the push.
+    await readFor(solPool, LOOKBACK + 2 * OBS_INTERVAL);
+
     const sp = await fetchPool(solPool);
-    const tr = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
+    const log = await treasuryProgram.account.priceLog.fetch(priceLog(solPool), "processed");
     const sig = await pair();
 
-    // Re-derive the opening price for the transaction's on-chain time: ZIRAN/SOL's
-    // average price since the treasury's last ZIRAN/SOL pairing x $150 (Pyth fixture).
+    // Re-derive the opening price for the transaction's on-chain time: ZIRAN/SOL's average
+    // from its log's settled reference (the newest reading at least the lookback old) x
+    // $150 (Pyth fixture).
     let txInfo: any = null;
     for (let i = 0; i < 60 && !txInfo; i++) {
       txInfo = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
@@ -423,14 +468,16 @@ describe("tao-amm: the protocol's ZIRAN/SOL and ZIRAN/USDC pools", () => {
     assert.ok(logged, "opening price logged");
     const target = BigInt(logged![1]);
     const spot = (big(sp.quoteReserve) * Q64) / big(sp.taoReserve);
+    const readings = (log.obs as any[]).slice(0, log.count).map((o) => ({ at: Number(o.at), cum: big(o.cumulative) }));
     const expectedAt = (now: bigint) => {
+      const ref = readings.filter((o) => Number(now) - o.at >= LOOKBACK).sort((x, y) => y.at - x.at)[0];
       const cum = (big(sp.priceCumulativeQ64) + spot * (now - big(sp.lastUpdate))) % U128;
-      const twap = ((cum - big(tr.observedCumulative) + U128) % U128) / (now - big(tr.observedAt));
+      const twap = ((cum - ref.cum + U128) % U128) / (now - BigInt(ref.at));
       return (twap * BigInt(15_000_000_000)) / BigInt(100_000_000_000);
     };
     const bt = BigInt(txInfo!.blockTime!);
     const candidates = [BigInt(-2), BigInt(-1), BigInt(0), BigInt(1), BigInt(2)].map((d) => expectedAt(bt + d));
-    assert.include(candidates.map(String), target.toString(), "opening price = ZIRAN/SOL time-weighted price x Pyth");
+    assert.include(candidates.map(String), target.toString(), "opening price = ZIRAN/SOL's settled average x Pyth");
 
     // Only what fits that price went in; the other side's remainder waits.
     const taoForAllUsdc = (U * Q64) / target;
@@ -446,6 +493,31 @@ describe("tao-amm: the protocol's ZIRAN/SOL and ZIRAN/USDC pools", () => {
     await expectAnchorError(() => pair(), "NothingToPair");
     const usdcPerTao = Number((target * BigInt(1_000_000_000)) / Q64) / 1e6;
     console.log(`      opened ZIRAN/USDC at $${usdcPerTao.toFixed(6)} per ZIRAN: ${Number(t) / 1e9} ZIRAN + ${Number(u) / 1e6} USDC; ${Number(T - t) / 1e9} ZIRAN waits`);
+
+    // 39D: the next conversion (the half SOL left queued) can't be paired at once - the
+    // new pool's own log has nothing old enough to compare with yet.
+    const conv = Keypair.generate();
+    await send([SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: conv.publicKey, lamports: LAMPORTS_PER_SOL })], [payer]);
+    const convSol = await tokenAccount(NATIVE_MINT, conv.publicKey);
+    const convUsdc = await tokenAccount(usdcMint, conv.publicKey);
+    const L2 = await balance(queueSol);
+    assert.equal(L2, KEEP_QUEUED);
+    const min2 = (((L2 * BigInt(15_000_000_000)) / BigInt(100_000_000_000)) * BigInt(9_900)) / BigInt(10_000);
+    await mintTo(usdcMint, convUsdc, min2);
+    await send([
+      await treasuryProgram.methods.beginUsdcConversion(bn(L2)).accounts({
+        converter: conv.publicKey, treasury: tpda(Buffer.from("treasury")), authority: tpda(Buffer.from("authority")),
+        usdcQueueSol: queueSol, converterSol: convSol, pythSolUsd: PYTH_SOL_USD, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, ammConfig: config, tokenProgram: TOKEN_PROGRAM_ID,
+      }).instruction(),
+      await treasuryProgram.methods.finishUsdcConversion().accounts({
+        converter: conv.publicKey, treasury: tpda(Buffer.from("treasury")), converterUsdc: convUsdc, usdcQueueUsdc: queueUsdc, tokenProgram: TOKEN_PROGRAM_ID,
+      }).instruction(),
+    ], [payer, conv]);
+    await expectAnchorError(pair, "NoSettledPrice");
+    await readFor(usdcPool, LOOKBACK + 2 * OBS_INTERVAL);
+    await pair();
+    const tr = await treasuryProgram.account.treasury.fetch(tpda(Buffer.from("treasury")), "processed");
+    assert.equal(tr.conversionsPaired, tr.conversionsDone, "paired once the new pool's reading was old enough");
   });
 
   it("the fee can only be changed by tao-governance", async () => {
