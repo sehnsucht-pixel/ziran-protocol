@@ -220,7 +220,7 @@ pub enum MiningError {
 
     #[msg("This window can't be retired yet: 56 newer windows must have opened.")]
     WindowTooRecent,
-    #[msg("This window still has open fact records: close them first.")]
+    #[msg("This window still has open fact or payout records: close them first.")]
     FactsStillOpen,
     #[msg("Only a confirmed fact can be challenged.")]
     FactNotConfirmed,
@@ -244,4 +244,6 @@ pub enum MiningError {
     ChallengeStillOpen,
     #[msg("This window's fact records can't be closed yet: they stand for one window's length after the window, so they can be challenged.")]
     FactsTooRecent,
+    #[msg("Not the wallet's own ZIRAN account (its associated token account).")]
+    WrongTokenAccount,
 }

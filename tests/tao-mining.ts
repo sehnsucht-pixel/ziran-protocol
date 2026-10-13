@@ -532,6 +532,18 @@ describe("tao-mining", () => {
       [Buffer.from("fact"), u64Le(index), seed],
       program.programId
     )[0];
+  /** 39I: a fact's seed is the hash of its signature, wallet and landing slot together. */
+  const factSeedOf = (sigBytes: Buffer, w: PublicKey, landingSlot: number) =>
+    sha256(Buffer.concat([sigBytes, w.toBuffer(), u64Le(landingSlot)]));
+  const factAt = (index: BN | number, sigBytes: Buffer, w: PublicKey, landingSlot: number) =>
+    factPdaFor(index, factSeedOf(sigBytes, w, landingSlot));
+  /** The record a transaction was last reported to in a window, by this test's keepers. */
+  const reported = new Map<string, PublicKey>();
+  const factOf = (index: BN | number, sigBytes: Buffer) => {
+    const at = reported.get(`${index.toString()}:${sigBytes.toString("hex")}`);
+    if (!at) throw new Error(`no report of that transaction in window ${index.toString()} yet`);
+    return at;
+  };
 
   /** One fact in a vote batch: with `report` it carries its details (a first report);
    *  without, the keeper agrees with the record as written (YYYYYYYY). */
@@ -542,6 +554,15 @@ describe("tao-mining", () => {
   function submitFacts(keeper: Keypair, ballots: Ballot[], index: BN | number = windowIndex) {
     const idx = new BN(index.toString());
     const ordered = [...ballots.filter((b) => !b.agree), ...ballots.filter((b) => b.agree)];
+    // A first report's record is at its details' address (39I); an agreeing vote goes to
+    // the record the transaction was reported to; a test may pass its own seed.
+    const addressOf = (b: Ballot) => {
+      if (b.seed) return factPdaFor(idx, b.seed);
+      if (b.agree) return b.landingSlot !== undefined ? factAt(idx, b.sigBytes, b.wallet, b.landingSlot) : factOf(idx, b.sigBytes);
+      const at = factAt(idx, b.sigBytes, b.wallet, b.landingSlot!);
+      reported.set(`${idx.toString()}:${b.sigBytes.toString("hex")}`, at);
+      return at;
+    };
     return program.methods
       .submitFacts(idx, ordered.filter((b) => !b.agree).map((b) => ({ txSignature: Array.from(b.sigBytes), landingSlot: new BN(b.landingSlot!) })))
       .accounts({
@@ -554,7 +575,7 @@ describe("tao-mining", () => {
         depositFloat, floatBook, treasuryProgram: treasuryProgram.programId,
         systemProgram: SystemProgram.programId,
       })
-      .remainingAccounts(ordered.flatMap((b) => [factPdaFor(idx, b.seed ?? sha256(b.sigBytes)), participationPdaFor(idx, b.wallet), blessingPdaFor(b.wallet)].map(writable)))
+      .remainingAccounts(ordered.flatMap((b) => [addressOf(b), participationPdaFor(idx, b.wallet), blessingPdaFor(b.wallet)].map(writable)))
       .signers([keeper])
       .rpc();
   }
@@ -565,7 +586,7 @@ describe("tao-mining", () => {
     w: PublicKey,
     sigBytes: Buffer,
     landingSlot: number,
-    seed: Buffer = sha256(sigBytes),
+    seed?: Buffer,
     index: BN | number = windowIndex
   ) {
     return submitFacts(keeper, [{ wallet: w, sigBytes, landingSlot, seed }], index);
@@ -1011,7 +1032,7 @@ describe("tao-mining", () => {
     minedSigBytes = sigBytes;
 
     // What an indexer observes and keepers attest to: (wallet, signature, slot).
-    const factPda = factPdaFor(windowIndex, sha256(sigBytes));
+    const factPda = factAt(windowIndex, sigBytes, wallet.publicKey, landingSlot);
     const vote = (keeper: Keypair, seed?: Buffer) =>
       submitFact(keeper, wallet.publicKey, sigBytes, landingSlot, seed);
     const resolve = () => resolveFact(factPda, wallet.publicKey);
@@ -1084,7 +1105,7 @@ describe("tao-mining", () => {
     const next = await sendOrdinaryTx(late);
     await submitFact(keepers[0], late.publicKey, next.sigBytes, next.landingSlot);
     const fact = await program.account.miningFact.fetch(
-      factPdaFor(windowIndex, sha256(next.sigBytes))
+      factOf(windowIndex, next.sigBytes)
     );
     assert.isTrue(fact.wallet.equals(late.publicKey));
     pendingFact = { wallet: late.publicKey, ...next };
@@ -1135,7 +1156,7 @@ describe("tao-mining", () => {
     // (keepers report with a lag)...
     await submitFact(keepers[1], pendingFact.wallet, pendingFact.sigBytes, pendingFact.landingSlot);
     const fact = await program.account.miningFact.fetch(
-      factPdaFor(windowIndex, sha256(pendingFact.sigBytes))
+      factOf(windowIndex, pendingFact.sigBytes)
     );
     assert.isTrue(fact.consensusFinalized);
 
@@ -1355,7 +1376,7 @@ describe("tao-mining", () => {
     await waitForSlotAbove(conn, deadline + 1);
     // After the deadline no vote of any kind is accepted - not even one completing a
     // fact started earlier - so no fact can be picked once the roll can be known.
-    const ripeFact = await program.account.miningFact.fetch(factPdaFor(0, sha256(ripeTx.sigBytes)));
+    const ripeFact = await program.account.miningFact.fetch(factOf(0, ripeTx.sigBytes));
     assert.equal(ripeFact.votes.length, 2);
     await expectAnchorError(
       () => submitFact(keepers[1], ripe.publicKey, ripeTx.sigBytes, ripeTx.landingSlot),
@@ -1400,14 +1421,24 @@ describe("tao-mining", () => {
     await expectAnchorError(() => openWork(retiredKeeper), "NotAKeeper");
     await openWork(keepers[0]);
     const mine = { worker: keepers[0], work: workPda(keepers[0]) };
-    const first = factPdaFor(0, sha256(confirmed[0].sig));
+    const first = factOf(0, confirmed[0].sig);
     await expectAnchorError(() => resolveFact(first, confirmed[0].w, 0, { worker: keepers[1], work: workPda(keepers[0]) }), "NotYourWorkRecord");
     await expectAnchorError(() => resolveFact(first, confirmed[0].w, 0, { worker: keepers[0], work: null }), "NotYourWorkRecord");
+    // 39J (17E): ONE transaction holding two resolve_outcomes instructions, keepers[0]
+    // signing as the worker in both: counted once - one fee, one count. (Counted twice
+    // before the program review.)
+    {
+      const ix = async (c: any) => program.methods.resolveOutcomes(new BN(0))
+        .accounts({ worker: keepers[0].publicKey, work: workPda(keepers[0]), window: windowPdaFor(0) })
+        .remainingAccounts([writable(factOf(0, c.sig)), writable(participationPdaFor(0, c.w))]).instruction();
+      const tx = new anchor.web3.Transaction().add(await ix(confirmed[0]), await ix(confirmed[1]));
+      assert.equal(await counted(keepers[0], () => provider.sendAndConfirm(tx, [keepers[0]], { commitment: "processed" })), 1, "one transaction, counted once");
+    }
     for (const c of confirmed) {
-      const pda = factPdaFor(0, sha256(c.sig));
-      // The first is resolved by keepers[0] signing as the worker: one transaction counted.
-      // The others by nobody in particular: the step runs the same, and counts for no one.
-      assert.equal(await counted(keepers[0], () => resolveFact(pda, c.w, 0, c === confirmed[0] ? mine : undefined)), c === confirmed[0] ? 1 : 0);
+      const pda = factOf(0, c.sig);
+      // The first two were resolved above, in one transaction, counted once. The others
+      // by nobody in particular: the step runs the same, and counts for no one.
+      if (c !== confirmed[0] && c !== confirmed[1]) assert.equal(await counted(keepers[0], () => resolveFact(pda, c.w, 0)), 0);
       const f = await program.account.miningFact.fetch(pda);
       assert.isTrue(f.outcomeResolved);
       assert.equal(f.outcomeSlot.toNumber(), win.rollFirstSlot.toNumber());
@@ -1451,12 +1482,12 @@ describe("tao-mining", () => {
       "WindowAlreadyFinalized"
     );
     await expectAnchorError(
-      () => resolveFact(factPdaFor(0, sha256(pendingFact.sigBytes)), pendingFact.wallet, 0),
+      () => resolveFact(factOf(0, pendingFact.sigBytes), pendingFact.wallet, 0),
       "WindowAlreadyFinalized"
     );
     await expectAnchorError(() => finalizeWindow(keepers[0], 0), "WindowNotClosed");
     // Facts can't be closed for their rent until the window is fully paid out.
-    const pendingFactPda = factPdaFor(0, sha256(pendingFact.sigBytes));
+    const pendingFactPda = factOf(0, pendingFact.sigBytes);
     await expectAnchorError(() => closeFact(pendingFactPda, 0), "WindowNotSettled");
 
     // Lottery: drawn from a slot that didn't exist yet at finalization.
@@ -1578,14 +1609,14 @@ describe("tao-mining", () => {
     const floatBefore = await lamports(depositFloat);
     const reimbursedBefore = BigInt((await treasuryProgram.account.floatBook.fetch(floatBook, "processed")).reimbursed.toString());
     const lonelySig = await submitFact(keepers[0], lonely.publicKey, tx.sigBytes, tx.landingSlot, undefined, 1);
-    const lonelyFactRec = await program.account.miningFact.fetch(factPdaFor(1, sha256(tx.sigBytes)));
+    const lonelyFactRec = await program.account.miningFact.fetch(factOf(1, tx.sigBytes));
     assert.property(lonelyFactRec.committee, "inherited");
 
     // MMMMMMMM: the deposit float paid for the two records this first vote created - the
     // fact and the wallet's payout record for window 1 - exactly their rent, and both are
     // marked as paid by the float, so their refunds return to it. The payer (who fronted
     // the rent inside the transaction) is back where it was, less the transaction fee.
-    const factInfo = (await conn.getAccountInfo(factPdaFor(1, sha256(tx.sigBytes)), "processed"))!;
+    const factInfo = (await conn.getAccountInfo(factOf(1, tx.sigBytes), "processed"))!;
     const partInfo = (await conn.getAccountInfo(participationPdaFor(1, lonely.publicKey), "processed"))!;
     const rentOf = async (n: number) => BigInt(await conn.getMinimumBalanceForRentExemption(n));
     const deposit = (await rentOf(factInfo.data.length)) + (await rentOf(partInfo.data.length));
@@ -1623,7 +1654,7 @@ describe("tao-mining", () => {
     const floatMid = await lamports(depositFloat);
     const tx3 = await sendOrdinaryTx(lonely);
     await submitFact(keepers[0], lonely.publicKey, tx3.sigBytes, tx3.landingSlot, undefined, 1);
-    const fact3 = (await conn.getAccountInfo(factPdaFor(1, sha256(tx3.sigBytes)), "processed"))!;
+    const fact3 = (await conn.getAccountInfo(factOf(1, tx3.sigBytes), "processed"))!;
     assert.equal(floatMid - (await lamports(depositFloat)), await rentOf(fact3.data.length), "only the new fact's rent");
     await expectAnchorError(() => submitFact(keepers[0], lonely.publicKey, tx3.sigBytes, tx3.landingSlot, undefined, 1), "DuplicateVote");
     // (3) steering a record's refund elsewhere is tried below, once the window has settled
@@ -1674,7 +1705,7 @@ describe("tao-mining", () => {
       "NotInRotation"
     );
     await submitFact(onDutyKp[0], other.publicKey, tx2.sigBytes, tx2.landingSlot, undefined, 1);
-    const otherFact = await program.account.miningFact.fetch(factPdaFor(1, sha256(tx2.sigBytes)));
+    const otherFact = await program.account.miningFact.fetch(factOf(1, tx2.sigBytes));
     assert.property(otherFact.committee, "drawn");
     assert.isFalse(otherFact.consensusFinalized); // 1 of 7: needs 5
 
@@ -1714,14 +1745,18 @@ describe("tao-mining", () => {
     assert.isTrue(BigInt(cfg.treasuryTaoUnmatured.toString()) > BigInt(0), "window 0's under-matured wallet sent some ZIRAN to the treasury");
     assert.equal((await fetchConfig()).windowsSettled, 2);
 
-    // The unconfirmed attempt's record earns nothing; closing it refunds its rent.
+    // The unconfirmed attempt's record earns nothing; closing it refunds its rent. The
+    // window counts it as open until then, and can't be retired before (the review).
+    // (Two here: this wallet's, and the other wallet's whose fact got one vote above.)
+    assert.equal((await program.account.miningWindow.fetch(windowPdaFor(1), "processed")).participationsOpen, 2);
     const before = await taoBalance(taoAccountOf(lonely.publicKey));
     await distribute(1, lonely.publicKey);
+    assert.equal((await program.account.miningWindow.fetch(windowPdaFor(1), "processed")).participationsOpen, 1);
     assert.equal(await taoBalance(taoAccountOf(lonely.publicKey)), before);
     assert.isNull(await conn.getAccountInfo(participationPdaFor(1, lonely.publicKey), "processed"));
 
     // Its fact never reached consensus, but it's still closed and refunded.
-    const lonelyFact = factPdaFor(1, sha256(tx.sigBytes));
+    const lonelyFact = factOf(1, tx.sigBytes);
     const floatBeforeClose = await lamports(depositFloat);
     await untilFactsMayClose(lonelyFact, 1);
     assert.isAbove(tooRecentSeen, 0, "a settled window's facts were refused closing while they could still be challenged");
@@ -1832,8 +1867,8 @@ describe("tao-mining", () => {
     // landed during window 2. It already vouched for its true landing in window 0.
     const fakeLanding = await conn.getSlot("processed");
     await submitFact(keepers[0], wallet.publicKey, minedSigBytes, fakeLanding, undefined, 2);
-    const factA = factPdaFor(0, sha256(minedSigBytes));
-    const factB = factPdaFor(2, sha256(minedSigBytes));
+    const factA = factOf(0, minedSigBytes);
+    const factB = factOf(2, minedSigBytes);
     const a = await program.account.miningFact.fetch(factA);
     const b = await program.account.miningFact.fetch(factB);
     assert.deepEqual(Buffer.from(a.txSignature), Buffer.from(b.txSignature));
@@ -1872,11 +1907,11 @@ describe("tao-mining", () => {
     const late = await sendOrdinaryTx(freshlyBlessed[5]);
     await waitForSlotAbove(conn, late.landingSlot + 60);
     await submitFact(reporter, freshlyBlessed[5].publicKey, late.sigBytes, late.landingSlot, undefined, 2);
-    const f = await program.account.miningFact.fetch(factPdaFor(2, sha256(late.sigBytes)));
+    const f = await program.account.miningFact.fetch(factOf(2, late.sigBytes));
     assert.isTrue(f.initialized);
     // Its outcome still waits for the window's roll.
     await expectAnchorError(
-      () => resolveFact(factPdaFor(2, sha256(late.sigBytes)), freshlyBlessed[5].publicKey, 2),
+      () => resolveFact(factOf(2, late.sigBytes), freshlyBlessed[5].publicKey, 2),
       "ConsensusNotReached"
     );
   });
@@ -1887,9 +1922,9 @@ describe("tao-mining", () => {
     const owner = [C, C, A, B];
     const txs = [];
     for (const o of owner) txs.push(await sendOrdinaryTx(o));
-    const fact = (k: number) => factPdaFor(2, sha256(txs[k].sigBytes));
+    const fact = (k: number) => factAt(2, txs[k].sigBytes, owner[k].publicKey, txs[k].landingSlot);
     const report = (k: number): Ballot => ({ wallet: owner[k].publicKey, sigBytes: txs[k].sigBytes, landingSlot: txs[k].landingSlot });
-    const agree = (k: number): Ballot => ({ wallet: owner[k].publicKey, sigBytes: txs[k].sigBytes, agree: true });
+    const agree = (k: number): Ballot => ({ wallet: owner[k].publicKey, sigBytes: txs[k].sigBytes, landingSlot: txs[k].landingSlot, agree: true });
     const all = [0, 1, 2, 3];
     const votesOn = async (k: number) => (await program.account.miningFact.fetch(fact(k), "processed")).votes.length;
     const units = async (sig: string) => {
@@ -1946,15 +1981,28 @@ describe("tao-mining", () => {
     for (const k of all) assert.equal(await votesOn(k), 2);
     console.log(`      one transaction: 4 first reports used ${await units(sig4)} compute units, 4 agreeing votes ${await units(sigAgree)}`);
 
-    // A vote can't rewrite a record: details that differ from it, or another wallet's
-    // records passed with it, are refused.
-    await expectAnchorError(() => submitFacts(voters[2], [{ ...report(0), landingSlot: txs[0].landingSlot + 1 }], 2), "WindowMismatch");
-    await expectAnchorError(() => submitFacts(voters[2], [{ ...agree(0), wallet: B.publicKey }], 2), "WindowMismatch");
+    // A vote can't rewrite a record. 39I: other details are another version, at another
+    // address - here a second record for the same transaction with another landing slot,
+    // which leaves the true one exactly as it was (a keeper voting for both versions is
+    // slashable by slash_double_report). Another wallet's records passed with a record
+    // are skipped as the wrong version.
+    const otherVersion = factAt(2, txs[0].sigBytes, C.publicKey, txs[0].landingSlot + 1);
+    assert.notEqual(otherVersion.toBase58(), fact(0).toBase58());
+    await submitFacts(voters[3] ?? voters[2], [{ ...report(0), landingSlot: txs[0].landingSlot + 1 }], 2);
+    const other = await program.account.miningFact.fetch(otherVersion, "processed");
+    assert.equal(other.landingSlot.toNumber(), txs[0].landingSlot + 1);
+    assert.equal(other.votes.length, 1);
+    assert.equal(await votesOn(0), 2, "the true version is untouched");
+    reported.set(`2:${txs[0].sigBytes.toString("hex")}`, fact(0));
+    await expectAnchorError(
+      () => submitFacts(voters[2], [{ ...agree(0), wallet: B.publicKey, seed: factSeedOf(txs[0].sigBytes, C.publicKey, txs[0].landingSlot) }], 2),
+      "WindowMismatch"
+    );
 
     // AAAAAAAAA: a fact this keeper already voted on is skipped and the rest of the batch
     // goes through; a batch with nothing left to vote on fails with the reason (no fee).
     const extra = await sendOrdinaryTx(A);
-    const extraFact = factPdaFor(2, sha256(extra.sigBytes));
+    const extraFact = factAt(2, extra.sigBytes, A.publicKey, extra.landingSlot);
     await submitFacts(voters[0], [report(0), { wallet: A.publicKey, sigBytes: extra.sigBytes, landingSlot: extra.landingSlot }, agree(1)], 2);
     assert.equal(await votesOn(0), 2, "no second vote from the same keeper");
     assert.equal(await votesOn(1), 2);
@@ -2288,7 +2336,7 @@ describe("tao-mining", () => {
     const invented = [0, 1].map(() => Buffer.from(Keypair.generate().secretKey));
     const landing = await conn.getSlot("processed");
     for (const sig of invented) for (const k of vouchers) await submitFact(k, wallet.publicKey, sig, landing, undefined, 2);
-    falseFacts = invented.map((sig) => factPdaFor(2, sha256(sig)));
+    falseFacts = invented.map((sig) => factOf(2, sig));
     const [factA, factB] = falseFacts;
     const fa = await program.account.miningFact.fetch(factA, "processed");
     assert.isTrue(fa.consensusFinalized);
@@ -2300,7 +2348,7 @@ describe("tao-mining", () => {
     // Only a confirmed fact: one with a single vote can't be challenged.
     const loneSig = Buffer.from(Keypair.generate().secretKey);
     await submitFact(honest, wallet.publicKey, loneSig, landing, undefined, 2);
-    await expectAnchorError(() => challengeFact(outsider, factPdaFor(2, sha256(loneSig))), "FactNotConfirmed");
+    await expectAnchorError(() => challengeFact(outsider, factOf(2, loneSig)), "FactNotConfirmed");
     // Six seasoned keepers, five of them vouched: one is left - never a jury of one or two.
     assert.equal((await keeperProgram.account.keeperRegistry.fetch(keeperRegistry)).seasonedCount, 6);
     const heldBefore = await conn.getBalance(outsider.publicKey, "processed");
@@ -2436,7 +2484,34 @@ describe("tao-mining", () => {
     w = await program.account.miningWindow.fetch(windowPdaFor(2), "processed");
     await waitForSlotAbove(conn, w.lotteryTargetSlot.toNumber());
     await drawLottery(2);
+    // 39H: the wallet has handed its ZIRAN account to someone else (classic SPL Token
+    // allows a token account's owner to change). It can't be paid there: its matured
+    // share is unclaimed, minted to the treasury, and the window still settles. (Before
+    // the program review every payout to it failed, and the window never settled.)
+    const ata = taoAccountOf(wallet.publicKey);
+    const other = Keypair.generate();
+    await fundAll([other], LAMPORTS_PER_SOL / 100);
+    const setOwner = (from: Keypair, to: PublicKey) => {
+      const data = Buffer.alloc(35);
+      data.writeUInt8(6, 0); // SetAuthority
+      data.writeUInt8(2, 1); // AccountOwner
+      data.writeUInt8(1, 2);
+      to.toBuffer().copy(data, 3);
+      return anchor.web3.sendAndConfirmTransaction(conn, new anchor.web3.Transaction().add(new anchor.web3.TransactionInstruction({
+        programId: TOKEN_PROGRAM_ID,
+        keys: [{ pubkey: ata, isSigner: false, isWritable: true }, { pubkey: from.publicKey, isSigner: true, isWritable: false }],
+        data,
+      })), [from], { commitment: "processed" });
+    };
+    await setOwner(wallet, other.publicKey);
+    const [held0, treasury0, unclaimed0] = [await taoBalance(ata), await taoBalance(treasuryTao), BigInt((await fetchConfig()).treasuryTaoUnclaimed.toString())];
+    const rec = await program.account.participation.fetch(participationPdaFor(2, wallet.publicKey));
     await distribute(2, wallet.publicKey);
+    const unclaimed = BigInt((await fetchConfig()).treasuryTaoUnclaimed.toString()) - unclaimed0;
+    assert.equal(await taoBalance(ata), held0, "nothing paid into an account that isn't the wallet's any more");
+    assert.isTrue(unclaimed > BigInt(0) && (await taoBalance(treasuryTao)) - treasury0 >= unclaimed, "the matured share went to the treasury, as unclaimed");
+    assert.isTrue(BigInt(rec.maturation.toString()) > BigInt(0));
+    await setOwner(other, wallet.publicKey); // handed back, for the tests after
     assert.property((await program.account.miningWindow.fetch(windowPdaFor(2), "processed")).status, "settled");
   }
   /** The unvoted challenge has lapsed (two more windows have opened): its bond is forfeit. */
@@ -2461,7 +2536,7 @@ describe("tao-mining", () => {
       bless, openWindow, closeWindow, drawRotation, fundAll, blessingPdaFor, windowPdaFor,
       fetchConfig, lamports, signal, ammConfig, finalizeWindow, taoMint, keeperOperator, keeperRegistry,
       ammPauser: pda("amm_pauser"), ammProgramId: amm.programId, treasuryNotifier, vaultPda, pairLiquidity,
-      retireWindow, depositFloat, settleChallengedWindow, closeLapsedChallenge,
+      retireWindow, depositFloat, settleChallengedWindow, closeLapsedChallenge, distribute,
     };
   });
 });

@@ -164,6 +164,7 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     window.target_character_index = target;
     window.bump = ctx.bumps.window;
     window.facts_open = 0;
+    window.participations_open = 0;
 
     config.window_open = true;
     config.next_window_index = config

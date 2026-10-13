@@ -38,7 +38,6 @@ import {
   TransactionInstruction,
 } from "@solana/web3.js";
 import { execSync } from "child_process";
-import { createHash } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -1418,7 +1417,7 @@ export class Simulator {
 
   /** The indexer's list for window `i` (signature and when it found each), or null if
    *  it doesn't answer (three tries: it may be restarting). */
-  private async indexerList(i: number): Promise<Map<string, { found: number | null; wallet: string }> | null> {
+  private async indexerList(i: number): Promise<Map<string, { found: number | null; wallet: string; slot: number }> | null> {
     // The indexers' own addresses, from the chain (13A); the first that answers is used.
     let urls: { url: string; signing: string }[] = [];
     try { urls = await indexerAddresses(this.p); } catch { /* none readable */ }
@@ -1428,7 +1427,7 @@ export class Simulator {
         for (const url of urls) {
           try {
             const { facts } = await readIndexer(url.url, url.signing, i);
-            return new Map(facts.map((c) => [c.signature, { found: c.found_at ?? null, wallet: c.wallet }]));
+            return new Map(facts.map((c) => [c.signature, { found: c.found_at ?? null, wallet: c.wallet, slot: c.slot }]));
           } catch { /* try the next one */ }
         }
         throw new Error("none answered");
@@ -1443,14 +1442,14 @@ export class Simulator {
    *  run: the indexer lists every blessed wallet's transactions, and each listed one from
    *  such a wallet is looked up on the chain. Null = can't be told (the indexer didn't
    *  answer; or the window has settled, when the chain has closed those records). */
-  private async outsideFacts(i: number, w: any, listed: Map<string, { found: number | null; wallet: string }> | null): Promise<number | null> {
+  private async outsideFacts(i: number, w: any, listed: Map<string, { found: number | null; wallet: string; slot: number }> | null): Promise<number | null> {
     if (!listed) return null;
-    const theirs = [...listed.entries()].filter(([, c]) => !this.pubkeys.has(c.wallet)).map(([sig]) => sig);
+    const theirs = [...listed.entries()].filter(([, c]) => !this.pubkeys.has(c.wallet));
     if (!theirs.length) return 0;
     if ("settled" in w.status) return null;
     let n = 0;
     for (let k = 0; k < theirs.length; k += 100) {
-      const keys = theirs.slice(k, k + 100).map((sig) => this.a.fact(i, createHash("sha256").update(Buffer.from(anchor.utils.bytes.bs58.decode(sig))).digest()));
+      const keys = theirs.slice(k, k + 100).map(([sig, c]) => this.a.fact(i, Buffer.from(anchor.utils.bytes.bs58.decode(sig)), new PublicKey(c.wallet), c.slot));
       for (const f of await this.p.mining.account.miningFact.fetchMultiple(keys)) if ((f as any)?.consensusFinalized) n++;
     }
     return n;
@@ -1480,7 +1479,7 @@ export class Simulator {
   }
 
   /** Decision D: one row per window once its voting has closed. */
-  private async recordWindowStats(i: number, w: any, counted: number, confirmed: number, listed: Map<string, { found: number | null; wallet: string }> | null, outside: number) {
+  private async recordWindowStats(i: number, w: any, counted: number, confirmed: number, listed: Map<string, { found: number | null; wallet: string; slot: number }> | null, outside: number) {
     const plan = this.store.all("SELECT planned, users FROM window_plan WHERE window = ?", i)[0];
     const sent = Number(this.store.all("SELECT COALESCE(SUM(sent), 0) n FROM attempts WHERE window = ?", i)[0].n);
     const late = Number(this.store.all("SELECT COUNT(*) n FROM sim_actions WHERE detail = ?", `too late for window ${i} - skipped`)[0].n);
@@ -1545,7 +1544,7 @@ export class Simulator {
     void this.alerts.send("sim-stress-done", "stress run finished", `${reason}. Busiest window with nothing missed: ${ceiling} transactions.`);
   }
 
-  private async explainMissedFacts(i: number, w: any, listed: Map<string, { found: number | null; wallet: string }> | null): Promise<string[]> {
+  private async explainMissedFacts(i: number, w: any, listed: Map<string, { found: number | null; wallet: string; slot: number }> | null): Promise<string[]> {
     // Once a window settles, the chain closes its per-transaction records, so which one
     // was missed can't be told any more (a look back after an update hits this).
     if ("settled" in w.status) {
@@ -1557,8 +1556,7 @@ export class Simulator {
       w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber());
     const out: string[] = [];
     for (const t of txs) {
-      const hash = createHash("sha256").update(Buffer.from(anchor.utils.bytes.bs58.decode(t.sig))).digest();
-      const fact: any = await this.p.mining.account.miningFact.fetchNullable(this.a.fact(i, hash));
+      const fact: any = await this.p.mining.account.miningFact.fetchNullable(this.a.fact(i, Buffer.from(anchor.utils.bytes.bs58.decode(t.sig)), new PublicKey(t.pubkey), t.slot));
       if (fact?.consensusFinalized) continue;
       const votes = fact ? `${fact.votes.length} vote(s), not confirmed` : "no votes";
       const indexer = listed === null ? "unknown (the indexer didn't answer)" : listed.has(t.sig) ? "reported" : "never reported";

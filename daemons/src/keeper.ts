@@ -28,7 +28,6 @@ import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY } from "@solana/web3.js";
-import { createHash } from "crypto";
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -903,6 +902,24 @@ export class KeeperDaemon {
       }
       return false;
     }
+    // Settled: payout records that never reached consensus are closed first, their
+    // deposit back to whoever paid it (the window can't be retired before - the review,
+    // item 16). Counted ones were closed as they were paid.
+    if (w.participationsOpen > 0 && this.myTurn(`uncounted:${i}`, now, i, duty, now)) {
+      const parts = await this.p.mining.account.participation.all([
+        { memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
+      ]);
+      for (const pr of parts) {
+        await this.act(`uncounted:${i}:${pr.account.wallet.toBase58().slice(0, 8)}`, now, () =>
+          m.distributeReward().accounts({
+            payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
+            rentPayer: pr.account.rentPayer, wallet: pr.account.wallet, walletTao: a.taoAccountOf(pr.account.wallet), taoMint: a.taoMint,
+            treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
+          }).rpc()
+        );
+      }
+    }
     // Settled: close its facts, refunding their rent to whoever paid it - once they may
     // be (28C: one window's length after the window's scheduled end).
     const mayClose = w.closesAt.toNumber() + this.timing.factChallengeSecs;
@@ -1149,8 +1166,13 @@ export class KeeperDaemon {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "rejected: bad signature", now);
         continue;
       }
-      const seed = createHash("sha256").update(sig).digest();
-      const factPda = a.fact(i, seed);
+      let factPda: PublicKey;
+      try {
+        factPda = a.fact(i, sig, new PublicKey(c.wallet), c.slot);
+      } catch {
+        this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "rejected: bad wallet address", now);
+        continue;
+      }
       const fact: any = await this.p.mining.account.miningFact.fetchNullable(factPda);
       if (fact?.consensusFinalized) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "confirmed without me", now);

@@ -119,7 +119,7 @@ Key accounts (PDA seeds):
 | ZIRAN mint | `[b"tao_mint"]` | classic SPL Token, no freeze authority; mint authority `[b"mint_authority"]` |
 | `BlessingRecord` | `[b"blessing", wallet]` | blessing slot and time, accelerations, last mined |
 | `MiningWindow` | `[b"window", index]` | timing, rotation, tallies, the outcome roll |
-| `MiningFact` | `[b"fact", index, sha256(signature)]` | one reported transaction, its votes and outcome |
+| `MiningFact` | `[b"fact", index, sha256(signature, wallet, landing slot)]` | one reported version of a transaction, its votes and outcome; another version sits at another address (39I) |
 | `Participation` | `[b"participation", index, wallet]` | a wallet's attempts, win flag and maturation in one window |
 | `KeeperWork` | `[b"work", keeper]` | a keeper's counted transactions, this payout day and the last (the chores it does in other programs are counted in `tao-treasury`'s `ChoreTally`, `[b"chores", keeper]`) |
 | Accusation | `[b"accusation", indexer, sha256(report)]` | an open accusation against an indexer |
@@ -279,9 +279,9 @@ Settlement runs after close and never blocks the next window.
 3. `resolve_outcomes` for every confirmed fact.
 4. `finalize_window` (a keeper) - only after the deadline and only when every confirmed fact is resolved. It locks the reward pools and mints the treasury's 10%.
 5. `draw_lottery` (anyone) from the first produced slot at least 32 slots later (re-arms if that hash ages out).
-6. `distribute_reward` (anyone; keepers crank it) per wallet: the matured share to the wallet, the unmatured share to the treasury. Each participation record is closed and its rent refunded. The last payout sends rounding dust to the treasury, so each window mints exactly its reward.
+6. `distribute_reward` (anyone; keepers crank it) per wallet: the matured share to the wallet's own ZIRAN account (if the wallet has handed that account to another owner, the matured share goes to the treasury as unclaimed, 39H), the unmatured share to the treasury. Each participation record is closed and its rent refunded. The last payout sends rounding dust to the treasury, so each window mints exactly its reward.
 7. `close_facts` returns each fact's rent - not before one window's length after the window's scheduled end (3 hours), so that a fact can still be challenged (section 7.5).
-8. `retire_window`, once 56 newer windows have opened: the window's own record is closed and its deposit (0.0076 SOL) goes back to whoever paid it, normally the deposit float. From then on the chain holds that window's transactions but not its record; the site keeps its own history of every window.
+8. `retire_window`, once 56 newer windows have opened and its payout records that never reached consensus have been closed: the window's own record is closed and its deposit (0.0076 SOL) goes back to whoever paid it, normally the deposit float. From then on the chain holds that window's transactions but not its record; the site keeps its own history of every window.
 8. When the window has fully settled, `tao-mining` tells the treasury (`record_settlement`), which allows one pairing (section 6).
 
 ---
@@ -440,7 +440,7 @@ If nobody opens a day during its roll call, that day pays nothing and the funds 
 
 Keepers pay a transaction fee for every piece of protocol work.
 
-- **Counting.** `tao-mining` counts a keeper's work transactions in its `KeeperWork` record, in the same transaction that does the work: voting on facts, opening, closing and finalizing a window, capturing the roll, resolving outcomes, drawing the lottery and the rotation, paying a reward, closing facts, accusing an indexer and voting on an accusation. Each period present adds one for its heartbeat. A transaction that fails counts nothing.
+- **Counting.** `tao-mining` counts a keeper's work transactions in its `KeeperWork` record, in the same transaction that does the work: voting on facts, opening, closing and finalizing a window, capturing the roll, resolving outcomes, drawing the lottery and the rotation, paying a reward, closing facts, accusing an indexer and voting on an accusation. Each period present adds one for its heartbeat. A transaction that fails counts nothing, and a transaction holding several of these counts once (39J).
 - **Chores in the other programs.** `tao-treasury` keeps a second tally per keeper, `ChoreTally` at `[b"chores", keeper]`. A keeper adds `count_chore` to a transaction that holds one of these, and the transaction counts once: pairing (both pools), the USDC conversion, a price reading, opening a payout day, the roll call, paying an operator, closing the day, the daily stake refresh, routing and burning in the Eternal Journey (`tao-treasury`); collecting the protocol's fees (`tao-amm`); finalizing and executing a proposal and closing a vote receipt (`tao-governance`); seasoning, standing down and returning a keeper (`tao-keeper`). Each of these fails when it has nothing to do, and the count fails with it: a price reading of a pool that isn't open, a conversion smaller than both the whole queue and 0.1 SOL, and routing less than one whole ZIRAN are refused (39C). A count with no chore beside it, or a second count in one transaction, is refused. The roll call adds the two tallies. Not counted: marks sent between heartbeats, and marking operators below their stake.
 - **Refund.** 5,000 lamports per counted transaction, a governed setting (1,000-50,000). Refunds come first out of the keepers' SOL for the day and may take all of it; if the day can't cover them all, every keeper gets the same fraction of what it is owed. The rest of the SOL, and all USDC and ZIRAN, is shared by periods present.
 - The refund is paid to the keeper's **signing key**, the key that paid the fees, as plain SOL (`pay_operator` unwraps it on the way). The share of the rest goes to the owner's wallet as wrapped SOL, with the USDC.

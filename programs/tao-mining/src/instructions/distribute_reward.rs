@@ -66,13 +66,12 @@ pub struct DistributeReward<'info> {
     #[account(address = participation.wallet)]
     pub wallet: UncheckedAccount<'info>,
 
-    #[account(
-        init_if_needed,
-        payer = payer,
-        associated_token::mint = tao_mint,
-        associated_token::authority = wallet,
-    )]
-    pub wallet_tao: Box<Account<'info, TokenAccount>>,
+    /// CHECK: the wallet's own ZIRAN account - its associated token account, checked by
+    /// address in the handler. Made if the wallet closed it. If the wallet has handed it
+    /// to another owner (classic SPL Token allows that), it can't be paid there: its
+    /// matured share goes to the treasury instead, and the window still settles (39H).
+    #[account(mut)]
+    pub wallet_tao: UncheckedAccount<'info>,
 
     #[account(mut, address = config.tao_mint)]
     pub tao_mint: Box<Account<'info, Mint>>,
@@ -123,6 +122,8 @@ pub(crate) fn gross_reward(window: &MiningWindow, p: &Participation) -> Result<u
 
 pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
     let accounts = ctx.accounts;
+    // The record closes here, counted or not (item 16 of the review).
+    accounts.window.participations_open = accounts.window.participations_open.saturating_sub(1);
     let window = &mut accounts.window;
     let participation = &accounts.participation;
 
@@ -143,6 +144,32 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
         MiningError::WindowNotDistributing
     );
 
+    // 39H: the wallet's own ZIRAN account, made if it isn't there; if it now belongs to
+    // someone else, the wallet can't be paid, and its matured share is unclaimed.
+    let wallet_tao = accounts.wallet_tao.to_account_info();
+    require_keys_eq!(
+        wallet_tao.key(),
+        anchor_spl::associated_token::get_associated_token_address(&accounts.wallet.key(), &accounts.tao_mint.key()),
+        MiningError::WrongTokenAccount
+    );
+    if wallet_tao.owner != &anchor_spl::token::ID || wallet_tao.data_is_empty() {
+        anchor_spl::associated_token::create_idempotent(CpiContext::new(
+            accounts.associated_token_program.to_account_info(),
+            anchor_spl::associated_token::Create {
+                payer: accounts.payer.to_account_info(),
+                associated_token: wallet_tao.clone(),
+                authority: accounts.wallet.to_account_info(),
+                mint: accounts.tao_mint.to_account_info(),
+                system_program: accounts.system_program.to_account_info(),
+                token_program: accounts.token_program.to_account_info(),
+            },
+        ))?;
+    }
+    let payable = {
+        let data = wallet_tao.try_borrow_data()?;
+        TokenAccount::try_deserialize(&mut &data[..]).map(|t| t.owner == accounts.wallet.key()).unwrap_or(false)
+    };
+
     let gross = gross_reward(window, participation)?;
     let matured = u64::try_from(
         u128::from(gross) * u128::from(participation.maturation.min(MATURATION_ONE))
@@ -158,7 +185,13 @@ pub fn distribute_reward_handler(ctx: Context<DistributeReward>) -> Result<()> {
     let treasury = accounts.treasury_tao.to_account_info();
     let bump = ctx.bumps.mint_authority;
 
-    mint_tao(config, &token_program, &mint, &accounts.wallet_tao.to_account_info(), &authority, bump, matured)?;
+    if payable {
+        mint_tao(config, &token_program, &mint, &wallet_tao, &authority, bump, matured)?;
+    } else {
+        mint_tao(config, &token_program, &mint, &treasury, &authority, bump, matured)?;
+        config.treasury_tao_unclaimed = config.treasury_tao_unclaimed.checked_add(matured).ok_or(MiningError::Overflow)?;
+        msg!("Window {}: {}'s ZIRAN account belongs to someone else - its {} matured units are unclaimed", window.window_index, participation.wallet, matured);
+    }
     mint_tao(config, &token_program, &mint, &treasury, &authority, bump, unmatured)?;
     config.treasury_tao_unmatured = config
         .treasury_tao_unmatured
@@ -271,6 +304,7 @@ mod tests {
             bump: 0,
             rent_payer: Pubkey::default(),
             facts_open: 0,
+            participations_open: 0,
         }
     }
 

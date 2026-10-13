@@ -1,6 +1,5 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
-use solana_sha256_hasher::hash;
 
 use crate::constants::{
     FACT_REPORTING_GRACE_SLOTS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
@@ -250,9 +249,10 @@ pub fn submit_facts_handler<'info>(
             // a transaction from before its blessing is not a mining attempt. Strictly
             // before: a blessing and a transaction in the same slot can't be ordered here.
             require!(record.blessed_at_slot < r.landing_slot, MiningError::NotBlessedAtLandingSlot);
-            // One record per transaction: its address comes from the window and the
-            // signature's hash (the canonical address, so there is exactly one).
-            let seed = hash(&r.tx_signature).to_bytes();
+            // One record per version of a transaction: its address comes from the window
+            // and the hash of the signature, the wallet and the landing slot (39I), so a
+            // false version can't take the true one's place.
+            let seed = crate::state::fact_seed(&r.tx_signature, &wallet, r.landing_slot);
             let (address, bump) = Pubkey::find_program_address(&[b"fact", &index_bytes, &seed], &crate::ID);
             require_keys_eq!(address, fact_info.key(), MiningError::InvalidFactSeed);
             paid += create_record(&payer_info, fact_info, &system_info, fact_space, fact_rent, &[b"fact", &index_bytes, &seed, &[bump]])?;
@@ -278,12 +278,15 @@ pub fn submit_facts_handler<'info>(
             let f: Account<MiningFact> = Account::try_from(fact_info)?;
             require!(f.initialized, MiningError::WindowMismatch);
             require_eq!(f.window_index, window_index, MiningError::WindowMismatch);
-            require_keys_eq!(f.wallet, wallet, MiningError::WindowMismatch);
-            if let Some(r) = report {
-                require!(f.tx_signature == r.tx_signature, MiningError::InvalidFactSeed);
-                require_eq!(f.landing_slot, r.landing_slot, MiningError::WindowMismatch);
-            }
             require!(in_window(f.landing_slot), MiningError::FactOutsideWindow);
+            // 39I: a record that isn't the version this vote is for - another wallet, or
+            // other details than those reported - is skipped; the rest of the batch goes on.
+            let differs = f.wallet != wallet
+                || report.is_some_and(|r| f.tx_signature != r.tx_signature || f.landing_slot != r.landing_slot);
+            if differs {
+                skipped = Some(MiningError::WindowMismatch);
+                continue;
+            }
             f
         };
 
@@ -303,6 +306,7 @@ pub fn submit_facts_handler<'info>(
             let (address, bump) = Pubkey::find_program_address(&[b"participation", &index_bytes, wallet.as_ref()], &crate::ID);
             require_keys_eq!(address, part_info.key(), MiningError::WindowMismatch);
             paid += create_record(&payer_info, part_info, &system_info, part_space, part_rent, &[b"participation", &index_bytes, wallet.as_ref(), &[bump]])?;
+            window.participations_open = window.participations_open.checked_add(1).ok_or(MiningError::Overflow)?;
             let mut p: Account<Participation> = Account::try_from_unchecked(part_info)?;
             p.wallet = wallet;
             p.window_index = window_index;

@@ -59,7 +59,8 @@ pub struct ProtocolConfig {
     pub treasury_tao_allocation: u64,
     /// The unmatured part of wallets' payouts (maturation below 100%).
     pub treasury_tao_unmatured: u64,
-    /// Pools with nobody eligible to receive them (e.g. no participants at all).
+    /// Pools with nobody eligible to receive them (e.g. no participants at all), and the
+    /// matured share of a wallet whose ZIRAN account belongs to someone else (39H).
     pub treasury_tao_unclaimed: u64,
     /// Rounding remainders, so each window mints exactly its reward.
     pub treasury_tao_dust: u64,
@@ -275,18 +276,32 @@ pub struct MiningWindow {
     /// Fact records of this window still open. The window's record can't be retired
     /// until they are all closed: closing a fact needs its window.
     pub facts_open: u32,
+    /// Payout (participation) records of this window still open, counted or not (the
+    /// program review, 2026-10-12): one that never reached consensus is closed by
+    /// `distribute_reward` once the window has settled, and the window can't be retired
+    /// before - closing one needs its window, so it would otherwise hold its deposit for good.
+    pub participations_open: u32,
 }
 
 /// A single reported mining fact awaiting/holding keeper consensus, and - once
 /// consensus is reached - the on-chain-computed outcome.
 ///
-/// PDA at seeds = [b"fact", window_index.to_le_bytes(), sha256(tx_signature)].
+/// PDA at seeds = [b"fact", window_index.to_le_bytes(), fact_seed(...)]: the hash of the
+/// signature, the wallet and the landing slot together (39I). A version with other
+/// details sits at another address, so the first report can't fix false details at the
+/// only address a transaction has; only the version 2/3 of the keepers agree with is
+/// confirmed, and a keeper that votes for two versions is slashable (`slash_double_report`).
 ///
 /// CRITICAL (ARCHITECTURE.md §1.3): the payload keepers vote on is strictly the fact
 /// `(wallet, signature, landing_slot)`. No indexer or keeper ever submits or votes on
 /// a win/loss result or a precomputed outcome hash - the program computes the outcome
 /// itself, after consensus, by reading SlotHashes directly. This split is the entire
 /// point of the anti-grinding fix; do not collapse it for convenience.
+/// The fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian).
+pub fn fact_seed(tx_signature: &[u8; 64], wallet: &Pubkey, landing_slot: u64) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[tx_signature, wallet.as_ref(), &landing_slot.to_le_bytes()]).to_bytes()
+}
+
 #[account]
 #[derive(InitSpace)]
 pub struct MiningFact {

@@ -62,6 +62,9 @@ pub fn retire_window_handler(ctx: Context<RetireWindow>, window_index: u64) -> R
     );
     require!(window.status == WindowStatus::Settled, MiningError::WindowNotSettled);
     require!(window.facts_open == 0, MiningError::FactsStillOpen);
+    // The review: a payout record that never reached consensus is closed first, so its
+    // deposit goes back to whoever paid it (it can't be closed once the window is gone).
+    require!(window.participations_open == 0, MiningError::FactsStillOpen);
     msg!(
         "Window {} retired: its record is closed and its deposit returned to {}",
         window_index,

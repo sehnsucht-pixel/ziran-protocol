@@ -1623,7 +1623,8 @@
           {
             "name": "treasury_tao_unclaimed",
             "docs": [
-              "Pools with nobody eligible to receive them (e.g. no participants at all)."
+              "Pools with nobody eligible to receive them (e.g. no participants at all), and the",
+              "matured share of a wallet whose ZIRAN account belongs to someone else (39H)."
             ],
             "type": "u64"
           },

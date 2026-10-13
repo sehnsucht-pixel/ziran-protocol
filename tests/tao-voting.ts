@@ -632,6 +632,17 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
         await program.methods.closeFacts(new BN(i)).accounts({ worker: null, work: null, window: m.windowPdaFor(i) })
           .remainingAccounts([writable(f.publicKey), writable(f.account.rentPayer)]).rpc();
       }
+      // Payout records that never reached consensus are closed first (the review, item
+      // 16): until they are, the window can't be retired.
+      const uncounted = (await program.account.participation.all()).filter((r: any) => r.account.windowIndex.toNumber() === i);
+      if (uncounted.length) {
+        assert.equal(w.participationsOpen, uncounted.length, "the window counts its open payout records");
+        // Its facts are all closed by now: only the payout records hold it back.
+        assert.equal((await windowAt(i))!.factsOpen, 0);
+        await expectAnchorError(() => m.retireWindow(i), "FactsStillOpen");
+        for (const r of uncounted) await m.distribute(i, r.account.wallet);
+      }
+      assert.equal((await windowAt(i))!.participationsOpen, 0);
       const payer: PublicKey = w.rentPayer;
       const stranger = Keypair.generate().publicKey;
       await expectAnchorError(() => m.retireWindow(i, stranger), "ConstraintAddress");

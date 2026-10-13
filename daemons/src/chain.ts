@@ -10,6 +10,7 @@ import {
   SYSVAR_CLOCK_PUBKEY,
   SystemProgram,
 } from "@solana/web3.js";
+import { createHash } from "crypto";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
@@ -149,6 +150,12 @@ export function choreMatcher(p: Programs): (ix: { programId: PublicKey; data: Bu
   return (ix) => tags.has(`${ix.programId.toBase58()}:${Buffer.from(ix.data.subarray(0, 8)).toString("hex")}`);
 }
 
+/** A fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian),
+ *  as tao-mining's `fact_seed`. */
+export function factSeed(sig: Buffer, wallet: PublicKey, slot: number | bigint): Buffer {
+  return createHash("sha256").update(sig).update(wallet.toBuffer()).update(u64Le(slot)).digest();
+}
+
 export function u64Le(n: number | bigint | anchor.BN): Buffer {
   const b = Buffer.alloc(8);
   b.writeBigUInt64LE(BigInt(n.toString()));
@@ -184,7 +191,8 @@ export function pdas(p: Programs) {
     window: (i: number | bigint) => m(s("window"), u64Le(i)),
     blessing: (w: PublicKey) => m(s("blessing"), w.toBuffer()),
     participation: (i: number | bigint, w: PublicKey) => m(s("participation"), u64Le(i), w.toBuffer()),
-    fact: (i: number | bigint, sigHash: Buffer) => m(s("fact"), u64Le(i), sigHash),
+    /** A fact record (39I): its address includes the wallet and the landing slot. */
+    fact: (i: number | bigint, sig: Buffer, wallet: PublicKey, slot: number | bigint) => m(s("fact"), u64Le(i), factSeed(sig, wallet, slot)),
     keeperRegistry: at(p.keeper, s("registry")),
     keeperList: at(p.keeper, s("keeper_list")),
     /** tao-mining's PDA that tells tao-keeper Genesis has started (29A). */

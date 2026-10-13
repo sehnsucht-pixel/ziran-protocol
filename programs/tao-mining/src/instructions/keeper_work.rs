@@ -92,11 +92,52 @@ pub fn close_keeper_work_handler(ctx: Context<CloseKeeperWork>) -> Result<()> {
     Ok(())
 }
 
+/// The instructions whose transactions are counted as keeper work (17A).
+fn is_counted(data: &[u8]) -> bool {
+    use anchor_lang::Discriminator;
+    use crate::instruction as ix;
+    let Some(tag) = data.get(..8) else { return false };
+    [
+        ix::OpenWindow::DISCRIMINATOR, ix::CloseWindow::DISCRIMINATOR, ix::FinalizeWindow::DISCRIMINATOR,
+        ix::SubmitFacts::DISCRIMINATOR, ix::AccuseIndexer::DISCRIMINATOR, ix::VoteAccusation::DISCRIMINATOR,
+        ix::VoteChallenge::DISCRIMINATOR, ix::DrawRotation::DISCRIMINATOR, ix::DrawLottery::DISCRIMINATOR,
+        ix::DistributeReward::DISCRIMINATOR, ix::CaptureOutcomeRoll::DISCRIMINATOR, ix::ResolveOutcomes::DISCRIMINATOR,
+        ix::CloseFacts::DISCRIMINATOR, ix::RetireWindow::DISCRIMINATOR,
+    ]
+    .iter()
+    .any(|d| *d == tag)
+}
+
+/// 39J (17E): a transaction is counted once, whatever it holds. True only for an
+/// instruction the transaction itself sends (not one called from inside another program,
+/// which could repeat it), and only if no earlier instruction in the transaction was a
+/// counted one of this program's. One fee, one count. Read with Solana's own record of
+/// the instructions already run in this transaction, so no extra account is needed (an
+/// account here cost every vote batch a fact: 4 first reports to 3, 7 agreeing votes to 6).
+pub fn first_count_in_transaction() -> bool {
+    use solana_instruction::{syscalls::{get_processed_sibling_instruction, get_stack_height}, TRANSACTION_LEVEL_STACK_HEIGHT};
+    if get_stack_height() != TRANSACTION_LEVEL_STACK_HEIGHT {
+        return false;
+    }
+    let mut k = 0;
+    while let Some(earlier) = get_processed_sibling_instruction(k) {
+        if earlier.program_id == crate::ID && is_counted(&earlier.data) {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
 /// Counts one transaction for the keeper that signed an instruction only keepers can
 /// send. `work` is the account at that keeper's work address (Anchor checked the
-/// address); if the keeper never opened its record, nothing is counted.
+/// address); if the keeper never opened its record, nothing is counted. Only once per
+/// transaction (39J).
 pub fn count_signed(work: &AccountInfo) -> Result<()> {
     if *work.owner != crate::ID || work.data_is_empty() {
+        return Ok(());
+    }
+    if !first_count_in_transaction() {
         return Ok(());
     }
     let mut record = {
@@ -115,6 +156,9 @@ pub fn count_worker<'info>(worker: &Option<Signer<'info>>, work: &mut Option<Acc
     match (worker, work) {
         (Some(worker), Some(work)) => {
             require_keys_eq!(work.keeper, worker.key(), MiningError::NotYourWorkRecord);
+            if !first_count_in_transaction() {
+                return Ok(()); // 39J: this transaction is already counted
+            }
             work.add_one()
         }
         (None, None) => Ok(()),
@@ -152,5 +196,31 @@ mod tests {
         assert_eq!(read_work(&data, &keeper, 126), 4);
         assert_eq!(read_work(&data, &keeper, 125), 5);
         assert_eq!(read_work(&data, &Pubkey::new_unique(), 126), 0);
+    }
+
+    #[test]
+    fn the_counted_instructions_are_the_work_of_17a() {
+        use anchor_lang::Discriminator;
+        use crate::instruction as ix;
+        assert!(is_counted(ix::SubmitFacts::DISCRIMINATOR));
+        assert!(is_counted(ix::DistributeReward::DISCRIMINATOR));
+        assert!(is_counted(ix::RetireWindow::DISCRIMINATOR));
+        assert!(!is_counted(ix::BlessWallet::DISCRIMINATOR), "a wallet's own step isn't keeper work");
+        assert!(!is_counted(ix::SignalPause::DISCRIMINATOR));
+        assert!(!is_counted(&[1, 2, 3]));
+    }
+
+    #[test]
+    fn a_facts_address_depends_on_all_its_details() {
+        // 39I: another wallet or another landing slot is another record.
+        let sig = [7u8; 64];
+        let (w1, w2) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let a = crate::state::fact_seed(&sig, &w1, 100);
+        assert_eq!(a, crate::state::fact_seed(&sig, &w1, 100));
+        assert_ne!(a, crate::state::fact_seed(&sig, &w2, 100));
+        assert_ne!(a, crate::state::fact_seed(&sig, &w1, 101));
+        let mut other = sig;
+        other[0] = 8;
+        assert_ne!(a, crate::state::fact_seed(&other, &w1, 100));
     }
 }
