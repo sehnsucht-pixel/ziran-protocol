@@ -31,7 +31,7 @@ pub mod rules;
 use anchor_lang::solana_program::program::invoke_signed;
 use rules::*;
 
-declare_id!("FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF");
+declare_id!("7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3");
 
 pub const CONFIG_SEED: &[u8] = b"governance";
 pub const PROPOSAL_SEED: &[u8] = b"proposal";

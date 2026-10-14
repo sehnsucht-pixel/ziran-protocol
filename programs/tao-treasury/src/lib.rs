@@ -48,11 +48,11 @@ pub mod float;
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{ChoreTally, PayoutDay, PayoutEntry, CHORES_SEED, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
 
-declare_id!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
+declare_id!("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
 
 /// tao-mining's program ID, hardcoded (tao-mining depends on this crate, so the
 /// reverse dependency would be a cycle - same pattern as tao-keeper).
-pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
+pub const TAO_MINING_ID: Pubkey = pubkey!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
 
 /// The real USDC mint on Solana mainnet (Circle). Decision R: the treasury can only
 /// ever hold this USDC. Only a `test-timing` build (local tests, never deployed)
@@ -61,7 +61,7 @@ pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTD
 /// tao-practice-exchange (practice chains and devnet only, 13Q). Its stand-in USDC mint
 /// is its PDA `[b"usdc"]`; the 10x practice build accepts only that mint (39F). Held
 /// equal to the exchange's own id by a unit test in tao-practice-exchange.
-pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq");
+pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn");
 /// The practice exchange's stand-in USDC mint (39F).
 pub fn practice_usdc_mint() -> Pubkey {
     Pubkey::find_program_address(&[b"usdc"], &PRACTICE_EXCHANGE_ID).0
@@ -2293,7 +2293,7 @@ mod tests {
 
     #[test]
     fn mining_id_matches_tao_mining() {
-        assert_eq!(TAO_MINING_ID.to_string(), "6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
+        assert_eq!(TAO_MINING_ID.to_string(), "5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
     }
 
     #[test]

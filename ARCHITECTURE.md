@@ -2869,7 +2869,24 @@ What the review of the code found:
 - **Docs:** README, the User Guide, the Whitepaper, the Tokenomics (cost table, fastest path, summaries) and the Technical Architecture.
 - **Tests (in the sandbox):** `cargo test --lib` tao-mining 61 (one new: the ladder anyone works out from the genesis record is what `accelerate` charges), three runs; tao-governance 17; tao-mining at 10x 55. The simulator and results-server unit tests 34 (new: the 7-step ladder to the lamport, totals for 3, 4, 7 and more than 7, a chain priced by its own record, the fastest path's 97.86% on day 18 and 100% on day 21). The daemons, simulator and app type-check. The two hand-edited interface files were checked against what the program crates generate (`__anchor_private_print_idl`): every type and the error list match. *Not run here:* the anchor suite and `e2e.sh` (no Solana tools in this sandbox) - the dev runs them. In the suite: the genesis record shows 0.1 SOL, 3/2 and 7; the test wallet is topped up by 0.3 SOL before accelerating (the crowd is funded for its blessing only) and pays 0.1 then 0.15 SOL.
 
-**Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **40E**. 5f-iii (the simulation panel) is still owed.
+**Decisions of 2026-10-14, devnet: the program addresses (41C).** *Labels:* the devnet plan was first put to the dev as 39Z and 40A-40F; 40A-40D then went to the acceleration price above, so the devnet set is 39Z and **41A-41F** (same content, new letters).
+
+- **41C. Program addresses:** the dev made seven program keys on his laptop and sent only the public addresses; the key files never left his laptop. They are the programs' addresses everywhere - practice chain, tests and devnet. Mainnet gets a fresh set at the very end. Not taken: separate devnet addresses chosen by a build option (two sets to keep in step).
+
+  | Program | Address |
+  |---|---|
+  | tao-mining | `5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa` |
+  | tao-keeper | `FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn` |
+  | tao-indexer | `7VUJHPvhZZVj8Ykv2mgjGE2tMhcJxitUjG9X2PbQHRG5` |
+  | tao-treasury | `4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr` |
+  | tao-amm | `8NHVvtgFFyi4Ht6KtU4Xjp9Qjc3Fd7MyqC7Z8Nxgm25G` |
+  | tao-governance | `7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3` |
+  | tao-practice-exchange | `DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn` |
+
+**Implemented (2026-10-14): the new program addresses (41C).** Each program's `declare_id!`, every program's copy of another's address (tao-amm, tao-indexer, tao-keeper, tao-treasury, governance's list of upgradeable programs and the payouts check), `Anchor.toml`, and the seven interface files in `daemons/idl/` - there both as text and as the 32-byte lists Anchor writes into PDA definitions (77 of those). No old address is left anywhere in the repository. The practice chain and the test chain load the programs at the `Anchor.toml` addresses, so neither needs the key files.
+- **Tests (in the sandbox):** `cargo test --lib` for all seven programs, twice (mining 61, treasury 40, governance 17, amm 17, keeper 11, indexer 7 and 6 - all passing); the simulator and results-server tests 34; the daemons, simulator and app type-check. The interface files were checked two ways: undoing the swap gives back exactly the files of the last commit, and every instruction matches what the programs generate apart from the PDA details only the Anchor CLI adds. *Not run here:* the anchor suite and `e2e.sh`. The tower's next `sim-start.sh` builds and runs on the new addresses.
+
+**Next:** the threat model's open questions and its before-devnet fixes (from 28A); then back to grassroots at 10x while the devnet piece is built: a devnet build that takes stand-in USDC, program keys and addresses, production timing, token metadata (24F: Tao Protocol / ZIRAN / the 道 logo), a day of idle production-speed lookups, whether Jupiter runs on devnet, the stranger's walkthrough. Security is a TODO (§7). The two-machine direction not yet seen - keepers on the tower reading an indexer on the laptop through WSL - waits for another day. Open: 19G (the tower's firewall, before devnet); the numbers for 13H (set on devnet); the keeper's kept USDC to be swept to its owner (with Jupiter); hardware figures; 12K. The next new label is **42A** (39Z and 41A, 41B, 41D-41F still to be answered). 5f-iii (the simulation panel) is still owed.
 
 ---
 

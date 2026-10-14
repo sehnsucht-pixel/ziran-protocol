@@ -13,7 +13,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
-declare_id!("EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a");
+declare_id!("7VUJHPvhZZVj8Ykv2mgjGE2tMhcJxitUjG9X2PbQHRG5");
 
 /// Minimum indexer stake: 0.5 SOL. (1.0 SOL until decision 28D/31A, dev 2026-10-11: an
 /// indexer can't forge a fact - keepers check every report against the chain - so its
@@ -35,7 +35,7 @@ pub const STAKE_GRACE_SECS: i64 = 14 * 24 * 60 * 60 / 10;
 
 /// tao-treasury's program ID and authority seed: only its authority PDA may set the
 /// stake requirement (step 4c-ii-b). A constant, since tao-treasury depends on this crate.
-pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
+pub const TAO_TREASURY_ID: Pubkey = pubkey!("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
 pub const TREASURY_AUTHORITY_SEED: &[u8] = b"authority";
 /// Where a slashed indexer's stake goes: tao-treasury's pending SOL (protocol-owned
 /// liquidity), as a slashed keeper's does (decision 15F).
@@ -44,7 +44,7 @@ pub const PENDING_SOL_SEED: &[u8] = b"pending_sol";
 /// tao-mining's program ID and the PDA it signs with. Only tao-mining - which knows who
 /// is on duty and holds the keepers' votes - may mark an indexer as reached or give it
 /// a strike (decisions 13K-13M). A constant, since tao-mining depends on this crate.
-pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
+pub const TAO_MINING_ID: Pubkey = pubkey!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
 pub const SLASHER_SEED: &[u8] = b"slasher";
 
 /// The most keepers whose marks are kept for one period: the largest rotation (11).

@@ -29,7 +29,7 @@ use anchor_lang::system_program;
 use anchor_spl::token::{self, Mint, MintTo, SyncNative, Token, TokenAccount, Transfer};
 use tao_treasury::pyth;
 
-declare_id!("5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq");
+declare_id!("DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn");
 
 pub const EXCHANGE_SEED: &[u8] = b"exchange";
 pub const USDC_MINT_SEED: &[u8] = b"usdc";

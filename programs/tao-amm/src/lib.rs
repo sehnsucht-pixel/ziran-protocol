@@ -34,13 +34,13 @@ pub mod math;
 
 use math::*;
 
-declare_id!("BhiNjDQaazzFftdtB7rRHWSPSSVPocLPEPWJ6EDoSd1h");
+declare_id!("8NHVvtgFFyi4Ht6KtU4Xjp9Qjc3Fd7MyqC7Z8Nxgm25G");
 
 /// Program IDs this AMM trusts, hardcoded (tao-treasury will depend on this crate in
 /// 4c, so depending back on it would be a cycle - same pattern as tao-keeper).
-pub const TAO_MINING_ID: Pubkey = pubkey!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
-pub const TAO_TREASURY_ID: Pubkey = pubkey!("C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
-pub const TAO_GOVERNANCE_ID: Pubkey = pubkey!("FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF");
+pub const TAO_MINING_ID: Pubkey = pubkey!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
+pub const TAO_TREASURY_ID: Pubkey = pubkey!("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
+pub const TAO_GOVERNANCE_ID: Pubkey = pubkey!("7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3");
 
 /// Wrapped SOL (the SPL Token native mint) and Circle's mainnet USDC.
 pub const NATIVE_MINT: Pubkey = pubkey!("So11111111111111111111111111111111111111112");
@@ -48,7 +48,7 @@ pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTD
 /// tao-practice-exchange (practice chains and devnet only): its stand-in USDC mint is its
 /// PDA `[b"usdc"]`, the only quote mint besides SOL a 10x practice build accepts (39F).
 /// Held equal to tao-treasury's copy by a unit test there.
-pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq");
+pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn");
 pub const TAO_DECIMALS: u8 = 9;
 pub const USDC_DECIMALS: u8 = 6;
 
@@ -871,9 +871,9 @@ mod tests {
 
     #[test]
     fn hardcoded_ids_match_anchor_toml() {
-        assert_eq!(TAO_MINING_ID.to_string(), "6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
-        assert_eq!(TAO_TREASURY_ID.to_string(), "C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD");
-        assert_eq!(TAO_GOVERNANCE_ID.to_string(), "FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF");
+        assert_eq!(TAO_MINING_ID.to_string(), "5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
+        assert_eq!(TAO_TREASURY_ID.to_string(), "4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
+        assert_eq!(TAO_GOVERNANCE_ID.to_string(), "7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3");
         assert_eq!(USDC_MINT.to_string(), "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
         assert_eq!(NATIVE_MINT.to_string(), "So11111111111111111111111111111111111111112");
     }

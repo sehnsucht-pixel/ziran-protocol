@@ -6,14 +6,14 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-tao_mining = "6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK"
-tao_keeper = "GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk"
-tao_indexer = "EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a"
-tao_treasury = "C5iYBAyKZpgoMdVpnkFV7cRZK28EoAeHBf4zH4VS6cYD"
-tao_amm = "BhiNjDQaazzFftdtB7rRHWSPSSVPocLPEPWJ6EDoSd1h"
-tao_governance = "FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF"
+tao_mining = "5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa"
+tao_keeper = "FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn"
+tao_indexer = "7VUJHPvhZZVj8Ykv2mgjGE2tMhcJxitUjG9X2PbQHRG5"
+tao_treasury = "4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr"
+tao_amm = "8NHVvtgFFyi4Ht6KtU4Xjp9Qjc3Fd7MyqC7Z8Nxgm25G"
+tao_governance = "7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3"
 # Practice chains and devnet only - never mainnet (decision 13Q).
-tao_practice_exchange = "5HqwsmqKeHNaVjKQo8wNGUSgCWVRhfhdXdheLV8YuKDq"
+tao_practice_exchange = "DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn"
 
 [registry]
 url = "https://api.apr.dev"

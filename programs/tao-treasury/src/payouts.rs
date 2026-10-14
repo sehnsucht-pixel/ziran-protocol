@@ -186,7 +186,7 @@ pub struct ChoreTally {
 /// tao-governance's program id and the three steps keepers crank there. Hardcoded
 /// (tao-governance depends on this crate, not the other way round); a tao-governance
 /// unit test holds them to the real ones.
-pub const TAO_GOVERNANCE_ID: Pubkey = pubkey!("FcRV921q2L1dWh9fgkbLanNVKBmLKu1ftEMU6SXdeAiF");
+pub const TAO_GOVERNANCE_ID: Pubkey = pubkey!("7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3");
 pub const GOV_FINALIZE_PROPOSAL: [u8; 8] = [23, 68, 51, 167, 109, 173, 187, 164];
 pub const GOV_EXECUTE_PROPOSAL: [u8; 8] = [186, 60, 116, 133, 108, 128, 111, 28];
 pub const GOV_CLOSE_VOTE: [u8; 8] = [137, 152, 87, 249, 170, 239, 133, 59];

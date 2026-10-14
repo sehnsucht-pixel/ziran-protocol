@@ -12,8 +12,8 @@ pub const LOADER_ID: Pubkey = pubkey!("BPFLoaderUpgradeab1e111111111111111111111
 /// The six programs governance can upgrade or freeze, by index (a proposal's value).
 pub const PROGRAM_IDS: [Pubkey; 6] = [
     tao_mining::ID,
-    pubkey!("GHA68Ubpe1gryhdkD4NGGDR8zrVQVhp1zqTBUBpKG4Rk"), // tao-keeper
-    pubkey!("EZoyP6pCsYt44YPXS9Hh5CG4wYk1gLqLTxsTQtQ1AM6a"), // tao-indexer
+    pubkey!("FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn"), // tao-keeper
+    pubkey!("7VUJHPvhZZVj8Ykv2mgjGE2tMhcJxitUjG9X2PbQHRG5"), // tao-indexer
     tao_treasury::ID,
     tao_amm::ID,
     crate::ID,

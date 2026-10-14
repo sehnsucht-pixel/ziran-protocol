@@ -24,7 +24,7 @@ pub mod token;
 
 use instructions::*;
 
-declare_id!("6pj1z6JmSLa4zFujiv532MgEAd9vc8KWRCoDviA3BQWK");
+declare_id!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
 
 #[program]
 pub mod tao_mining {
