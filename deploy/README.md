@@ -395,3 +395,26 @@ registers itself again. Its records of the old chain (which windows it settled, 
 transactions it read) would be wrong on the new one, so each daemon notes which chain
 its records are from and sets them aside by itself when it finds itself on another
 (they are kept, in `/var/lib/tao-operator/data/another-chain-…`).
+
+## Deploying to devnet (from your laptop, never the tower)
+
+`deploy/devnet-deploy.sh` (41E, 41F) runs on your laptop, in WSL, from the repository. It
+uses your keys: the seven program key files and a deploying wallet in `~/tao-keys/devnet`.
+The deploying wallet pays and holds the seven upgrade keys (41D), so it never goes near
+the tower.
+
+**You need once:** the Solana tools (you have them), Docker Desktop with WSL integration
+on, and `solana-verify` (`cargo install solana-verify`). Plus the deploying wallet, with
+devnet SOL in it.
+
+| Step | Run | What it does |
+|---|---|---|
+| 1 | `deploy/devnet-deploy.sh check` | Spends nothing. Checks the node is devnet, the key files are the addresses in the code, the wallet's balance, and how fresh Pyth's SOL/USD price is on devnet. |
+| 2 | `deploy/devnet-deploy.sh build` | The verifiable devnet build of a clean commit, inside Docker, and each program's hash (`deploy/devnet/build-hashes.txt`). Slow the first time. |
+| 3 | `deploy/devnet-deploy.sh deploy` | Checks again, works out the SOL it needs and stops if short, deploys the seven programs (or upgrades any that changed), confirms each deployed program's hash is the build's, runs the one-time setup (no operators; your founding keepers start Genesis), checks the genesis record says production timing and "not mainnet", and writes `deploy/devnet/deployment.json`. Safe to run again: what's already there is left alone. |
+
+Commit `deploy/devnet/` after step 3, not before: the deploy checks its build is of the
+commit you're on. Anyone can then rebuild that commit with `solana-verify` and compare.
+
+Settings, if yours differ: `TAO_KEYS` (the key folder), `TAO_DEPLOYER` (the wallet's key
+file), `TAO_RPC` (a devnet node; the public one by default).

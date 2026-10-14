@@ -7178,7 +7178,8 @@
           {
             "name": "test_timing_build",
             "docs": [
-              "True only for a `test-timing` build - which must never be deployed."
+              "True for any build that isn't mainnet's - test timing, 10x sim timing or devnet",
+              "(41B). A mainnet genesis record must say false."
             ],
             "type": "bool"
           },

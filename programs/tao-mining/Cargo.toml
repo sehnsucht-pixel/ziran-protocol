@@ -22,6 +22,10 @@ test-timing = ["tao-keeper/test-timing"]
 # Every duration 10x faster (production / 10) for long simulation runs on a practice
 # chain (step 5f-i). Like test-timing: NEVER deploy a build with this feature.
 sim-timing = ["tao-keeper/sim-timing"]
+# 41B: the devnet build - production timing, with only the practice exchange's stand-in
+# USDC accepted where the real USDC would be. Never with a test timing (won't compile),
+# and never deployed to mainnet (deploy/devnet-deploy.sh refuses).
+devnet = []
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }

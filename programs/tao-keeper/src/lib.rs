@@ -28,6 +28,11 @@ use anchor_lang::system_program;
 
 declare_id!("FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn");
 
+// 41B: a devnet build has production timing; a test timing on top of it would be a
+// test build that looks deployable.
+#[cfg(all(feature = "devnet", any(feature = "test-timing", feature = "sim-timing")))]
+compile_error!("the `devnet` build has production timing: build it without `test-timing` or `sim-timing`");
+
 /// Minimum keeper stake: 1.0 SOL. (0.5 SOL until decision 28D/31A, dev 2026-10-11: stake
 /// follows responsibility - keepers confirm every fact, so theirs is the larger stake.)
 pub const KEEPER_STAKE_FLOOR_LAMPORTS: u64 = 1_000_000_000;

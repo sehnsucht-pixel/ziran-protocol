@@ -15,6 +15,11 @@ use anchor_lang::system_program;
 
 declare_id!("7VUJHPvhZZVj8Ykv2mgjGE2tMhcJxitUjG9X2PbQHRG5");
 
+// 41B: a devnet build has production timing; a test timing on top of it would be a
+// test build that looks deployable.
+#[cfg(all(feature = "devnet", any(feature = "test-timing", feature = "sim-timing")))]
+compile_error!("the `devnet` build has production timing: build it without `test-timing` or `sim-timing`");
+
 /// Minimum indexer stake: 0.5 SOL. (1.0 SOL until decision 28D/31A, dev 2026-10-11: an
 /// indexer can't forge a fact - keepers check every report against the chain - so its
 /// stake is a bond for honest reports, and the smaller of the two.)

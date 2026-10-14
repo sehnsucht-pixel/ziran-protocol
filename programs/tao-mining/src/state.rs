@@ -535,7 +535,8 @@ pub struct WindDownSignal {
 pub struct GenesisRecord {
     pub version: u8,
     pub created_at: i64,
-    /// True only for a `test-timing` build - which must never be deployed.
+    /// True for any build that isn't mainnet's - test timing, 10x sim timing or devnet
+    /// (41B). A mainnet genesis record must say false.
     pub test_timing_build: bool,
     pub total_supply_units: u64,
     pub tao_decimals: u8,

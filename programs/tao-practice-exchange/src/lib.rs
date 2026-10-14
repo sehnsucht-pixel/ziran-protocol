@@ -31,6 +31,11 @@ use tao_treasury::pyth;
 
 declare_id!("DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn");
 
+// 41B: a devnet build has production timing; a test timing on top of it would be a
+// test build that looks deployable.
+#[cfg(all(feature = "devnet", any(feature = "test-timing", feature = "sim-timing")))]
+compile_error!("the `devnet` build has production timing: build it without `test-timing` or `sim-timing`");
+
 pub const EXCHANGE_SEED: &[u8] = b"exchange";
 pub const USDC_MINT_SEED: &[u8] = b"usdc";
 pub const SOL_VAULT_SEED: &[u8] = b"sol_vault";

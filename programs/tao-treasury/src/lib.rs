@@ -50,6 +50,11 @@ use payouts::{ChoreTally, PayoutDay, PayoutEntry, CHORES_SEED, INDEXER_ROLE, KEE
 
 declare_id!("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
 
+// 41B: a devnet build has production timing; a test timing on top of it would be a
+// test build that looks deployable.
+#[cfg(all(feature = "devnet", any(feature = "test-timing", feature = "sim-timing")))]
+compile_error!("the `devnet` build has production timing: build it without `test-timing` or `sim-timing`");
+
 /// tao-mining's program ID, hardcoded (tao-mining depends on this crate, so the
 /// reverse dependency would be a cycle - same pattern as tao-keeper).
 pub const TAO_MINING_ID: Pubkey = pubkey!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
@@ -115,14 +120,15 @@ pub mod tao_treasury {
     pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
         let usdc_mint = &ctx.accounts.usdc_mint;
         require!(usdc_mint.decimals == USDC_DECIMALS, TreasuryError::NotUsdc);
-        // Practice chains (test and 10x sim builds) have no real USDC: a stand-in mint.
-        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        // Practice chains (test and 10x sim builds) and devnet have no real USDC: a stand-in mint.
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing", feature = "devnet")))]
         require_keys_eq!(usdc_mint.key(), USDC_MINT, TreasuryError::NotUsdc);
         // 39F: the 10x practice build takes only the practice exchange's stand-in, so on a
         // chain others can reach, whoever initializes first can't name a mint they own.
         // (The 60-second test build still takes any 6-decimal mint: the test suite mints
         // its own, on a local validator nobody else reaches.)
-        #[cfg(feature = "sim-timing")]
+        // 41B: devnet is reachable by anyone too, so the devnet build carries the same pin.
+        #[cfg(any(feature = "sim-timing", feature = "devnet"))]
         require_keys_eq!(usdc_mint.key(), practice_usdc_mint(), TreasuryError::NotUsdc);
 
         // Pending SOL is a plain system account owned by a PDA of this program, so

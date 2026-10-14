@@ -19,6 +19,10 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build", "tao-treasury/idl-
 # builds everything. This program has no timing of its own.
 test-timing = ["tao-treasury/test-timing"]
 sim-timing = ["tao-treasury/sim-timing"]
+# 41B: the devnet build - production timing, with only the practice exchange's stand-in
+# USDC accepted where the real USDC would be. Never with a test timing (won't compile),
+# and never deployed to mainnet (deploy/devnet-deploy.sh refuses).
+devnet = []
 
 [dependencies]
 anchor-lang = "0.32.1"

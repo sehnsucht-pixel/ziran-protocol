@@ -32,8 +32,9 @@ pub fn record_genesis_handler(ctx: Context<RecordGenesis>) -> Result<()> {
     let g = &mut ctx.accounts.genesis;
     g.version = 1;
     g.created_at = Clock::get()?.unix_timestamp;
-    // True for any non-production build: test timing or the 10x sim timing (5f-i).
-    g.test_timing_build = cfg!(any(feature = "test-timing", feature = "sim-timing"));
+    // True for any build that isn't mainnet's: test timing, the 10x sim timing (5f-i), or
+    // devnet (41B: production timing, but the practice exchange's stand-in USDC).
+    g.test_timing_build = cfg!(any(feature = "test-timing", feature = "sim-timing", feature = "devnet"));
     g.total_supply_units = TAO_TOTAL_SUPPLY_UNITS;
     g.tao_decimals = TAO_DECIMALS;
     g.total_characters = TOTAL_CHARACTERS;
@@ -111,6 +112,19 @@ mod tests {
         assert_eq!(ACCELERATION_BASE_COST_LAMPORTS, 100_000_000);
         assert_eq!((ACCELERATION_COST_STEP_NUMERATOR, ACCELERATION_COST_STEP_DENOMINATOR), (3, 2));
         assert_eq!(MAX_ACCELERATIONS, 7);
+    }
+
+    /// 41B: a devnet build has production timing, and its genesis record still says it
+    /// isn't a mainnet build (it takes the practice exchange's stand-in USDC).
+    #[cfg(feature = "devnet")]
+    #[test]
+    fn a_devnet_build_has_production_timing_and_says_it_isnt_mainnet() {
+        assert!(cfg!(any(feature = "test-timing", feature = "sim-timing", feature = "devnet")));
+        assert_eq!(WINDOW_DURATION_SECS, 3 * 60 * 60);
+        assert_eq!(GENESIS_COUNTDOWN_SECS, 24 * 60 * 60);
+        assert_eq!(MEDITATION_DURATION_SECS, 12 * 60 * 60);
+        assert_eq!(MATURATION_PERIOD_SECS, 70 * 24 * 60 * 60);
+        assert_eq!(ACCELERATION_COOLDOWN_SECS, 3 * 24 * 60 * 60);
     }
 
     /// 40B: the ladder anyone can work out from the recorded base and step is exactly

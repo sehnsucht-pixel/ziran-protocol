@@ -26,6 +26,11 @@ use instructions::*;
 
 declare_id!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
 
+// 41B: a devnet build has production timing; a test timing on top of it would be a
+// test build that looks deployable.
+#[cfg(all(feature = "devnet", any(feature = "test-timing", feature = "sim-timing")))]
+compile_error!("the `devnet` build has production timing: build it without `test-timing` or `sim-timing`");
+
 #[program]
 pub mod tao_mining {
     use super::*;

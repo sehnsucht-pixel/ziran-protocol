@@ -28,6 +28,7 @@ import {
   NATIVE_MINT, SystemProgram, TOKEN_PROGRAM_ID, coldDir, connect, homeDir, keyFile, keysDir, loadKeypair, pdas,
 } from "../src/chain";
 import { ataIx } from "../src/cranks";
+import { PUBLIC_CLUSTERS } from "../src/relay";
 
 /** How many keepers the local setup registers: 7, or TAO_KEEPERS (checks only - the
  *  false-facts check needs more keepers than a window's rotation, 28C). */
@@ -41,11 +42,19 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   const a = pdas(p);
   const me = payer.publicKey;
 
+  // 41F: also the devnet deploy's one-time setup (deploy/devnet-deploy.sh, operators: none).
+  // Never mainnet: this setup names the practice exchange's stand-in USDC.
+  const cluster = PUBLIC_CLUSTERS[await conn.getGenesisHash()];
+  if (cluster === "mainnet") throw new Error("this setup is for practice chains and devnet only - never mainnet");
+  if (cluster && operators) throw new Error(`on ${cluster} the setup registers no operators (TAO_OPERATORS=none): people's own keepers start Genesis`);
   if (await conn.getAccountInfo(a.config)) {
     throw new Error("this chain is already set up - start a fresh validator (daemons/scripts/start-localnet.sh)");
   }
-  if ((await conn.getBalance(me)) < 100 * LAMPORTS_PER_SOL) {
-    throw new Error(`payer ${me.toBase58()} needs at least 100 SOL on this chain`);
+  // A local validator funds the payer generously; on devnet the setup itself costs well
+  // under 1 SOL of rent, so the deploy script asks for TAO_SETUP_MIN_SOL=2.
+  const minSol = Number(process.env.TAO_SETUP_MIN_SOL ?? 100);
+  if ((await conn.getBalance(me)) < minSol * LAMPORTS_PER_SOL) {
+    throw new Error(`payer ${me.toBase58()} needs at least ${minSol} SOL on this chain`);
   }
 
   log("tao-mining: initialize + genesis record");
