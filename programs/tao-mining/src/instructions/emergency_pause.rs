@@ -17,10 +17,11 @@ use crate::state::{PauseSignal, ProtocolConfig};
 ///   and pairing; LP withdrawals and fee collection always keep working.
 /// - A pause still in force after 14 days is "expired" (`pause_expired`): anyone can
 ///   then start the emergency wind-down (step 4d-ii-a, decision EEEE; the limit was 7
-///   days until then). It must never sit paused forever.
+///   days until then) - after the first 12 months after Genesis starts (39U). In
+///   them an expired pause just continues until the keepers resume.
 ///
-/// Each keeper signals at most once per round; a round ends when the state flips, and
-/// signals from an earlier round no longer count.
+/// Each keeper signals at most once per round; a round ends when the state flips or a
+/// day after its first signal (39K), and signals from an earlier round no longer count.
 #[derive(Accounts)]
 pub struct SignalPause<'info> {
     #[account(mut)]

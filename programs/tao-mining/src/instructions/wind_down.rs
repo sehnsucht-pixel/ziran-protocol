@@ -98,6 +98,8 @@ pub struct WindDownByGovernance<'info> {
 
 pub fn wind_down_by_governance_handler(ctx: Context<WindDownByGovernance>) -> Result<()> {
     let a = ctx.accounts;
+    // 39U: tao-governance refuses the proposal in the first year; checked here as well.
+    require!(!crate::state::in_first_year(a.config.genesis_starts_at, Clock::get()?.unix_timestamp), MiningError::FirstYear);
     start_wind_down(
         &mut a.config,
         WIND_DOWN_BY_VOTE,
@@ -165,6 +167,8 @@ pub fn signal_wind_down_handler(ctx: Context<SignalWindDown>) -> Result<()> {
     let a = ctx.accounts;
     require!(a.config.wound_down_at == 0, MiningError::WoundDown);
     require!(a.config.paused, MiningError::NotPaused);
+    // 39U (D1): not in the first 12 months after Genesis starts.
+    require!(!crate::state::in_first_year(a.config.genesis_starts_at, Clock::get()?.unix_timestamp), MiningError::FirstYear);
 
     // 39K: as for the pause - a round lasts at most SIGNAL_ROUND_SECS from its first
     // signal, so signals from keepers that have since left can't pile up.
@@ -230,7 +234,11 @@ pub struct WindDownExpiredPause<'info> {
 pub fn wind_down_expired_pause_handler(ctx: Context<WindDownExpiredPause>) -> Result<()> {
     let a = ctx.accounts;
     require!(a.config.wound_down_at == 0, MiningError::WoundDown);
-    require!(pause_expired(&a.config, Clock::get()?.unix_timestamp), MiningError::PauseNotExpired);
+    let now = Clock::get()?.unix_timestamp;
+    require!(pause_expired(&a.config, now), MiningError::PauseNotExpired);
+    // 39U (D1): in the first 12 months an expired pause just continues until the
+    // keepers resume.
+    require!(!crate::state::in_first_year(a.config.genesis_starts_at, now), MiningError::FirstYear);
     start_wind_down(
         &mut a.config,
         WIND_DOWN_EXPIRED_PAUSE,

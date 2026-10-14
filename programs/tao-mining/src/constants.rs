@@ -249,8 +249,16 @@ pub const LIVENESS_FALLBACK_SECS: i64 = 30 * 60 / 10;
 /// protocol reads a window that old; the site keeps its own history of each one.
 pub const WINDOW_RETENTION_WINDOWS: u64 = 56;
 
+/// 39U (D1): no wind-down, by any of the three ways in, for this long after Genesis
+/// starts (nor before it). The same 12 months as tao-governance's emergency lane.
+#[cfg(not(feature = "sim-timing"))]
+pub const FIRST_YEAR_SECS: i64 = 365 * 24 * 60 * 60;
+#[cfg(feature = "sim-timing")]
+pub const FIRST_YEAR_SECS: i64 = 365 * 24 * 60 * 60 / 10;
+
 /// A pause that hasn't been lifted after this long is "expired": anyone can then start
-/// the emergency wind-down. The protocol must never sit paused forever. 14 days (dev,
+/// the emergency wind-down - after the first 12 months (39U); in them it just continues
+/// until the keepers resume. 14 days (dev,
 /// 2026-09-26, decision EEEE; was 7) so a public bug fix - a 7-day vote plus a 2-day
 /// timelock - can land before the pause runs out.
 #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]

@@ -221,6 +221,12 @@ pub mod tao_mining {
         instructions::test_fast_forward_handler(ctx, previous_index, stub_index)
     }
 
+    /// TEST BUILDS ONLY (39U): moves Genesis' start back a year. Always fails in a
+    /// production build.
+    pub fn test_end_first_year(ctx: Context<TestEndFirstYear>) -> Result<()> {
+        instructions::test_end_first_year_handler(ctx)
+    }
+
     /// Only tao-governance: a passed wind-down vote begins the wind-down (step 4d-ii-a).
     pub fn wind_down_by_governance(ctx: Context<WindDownByGovernance>) -> Result<()> {
         instructions::wind_down_by_governance_handler(ctx)

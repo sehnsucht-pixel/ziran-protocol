@@ -5304,6 +5304,49 @@
       ]
     },
     {
+      "name": "test_end_first_year",
+      "docs": [
+        "TEST BUILDS ONLY (39U): moves Genesis' start back a year. Always fails in a",
+        "production build."
+      ],
+      "discriminator": [
+        134,
+        255,
+        233,
+        248,
+        207,
+        197,
+        145,
+        63
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "test_fast_forward",
       "docs": [
         "TEST BUILDS ONLY: jump the window counter forward (step 4e-i). Always fails",
@@ -6776,6 +6819,11 @@
       "code": 6087,
       "name": "VoucherRecordsMismatch",
       "msg": "Pass the registration of every keeper who vouched for the fact, in order, each at its own address."
+    },
+    {
+      "code": 6088,
+      "name": "FirstYear",
+      "msg": "No wind-down in the first 12 months after Genesis starts (D1, 39U)."
     }
   ],
   "types": [

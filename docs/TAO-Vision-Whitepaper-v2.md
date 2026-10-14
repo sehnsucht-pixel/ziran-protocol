@@ -358,20 +358,20 @@ These are written into the genesis record at launch, and no setting or vote chan
 There are no team keys and no admin. At launch, every program's upgrade key is handed to the governance program, and no person holds one after that. Anyone may submit a fix, and the vote is on exactly that code.
 
 - **Normal upgrade:** 2/3 of weighted votes FOR, a 10% quorum of blessed wallets, at least 100 wallets voting, a 7-day vote, then a 2-day timelock.
-- **Emergency lane:** for the first 12 months only, and only while keepers have the protocol paused or it is winding down. The same 2/3 and 10% quorum but no 100-voter minimum, a 2-day vote and a 1-day timelock.
+- **Emergency lane:** for the first 12 months only, and only while keepers have the protocol paused, both when proposed and when installed. The same 2/3 and 10% quorum but no 100-voter minimum, a 2-day vote and a 1-day timelock.
 - **Freeze:** with the same bar as a normal upgrade, a freeze vote removes every upgrade key for good. After that the code can never change.
 
 The honest caveat: the genesis record binds only code that honours it. The real protection is the public patch, the vote and the timelock, which give everyone time to read the code and leave.
 
 ### Proposal Process
 
-1. Any blessed wallet can create a proposal, posting a 2 SOL bond (one open proposal per wallet, and per setting)
+1. Any blessed wallet can create a proposal, posting a 2 SOL bond (one open proposal per wallet, and per setting; code upgrades can be open side by side, and only an upload's own uploader can propose it)
 2. Voting runs 7 days; only wallets blessed before the proposal opened can vote, once and finally
 3. Setting changes need a simple majority of weighted votes (a tie fails), with a quorum of 5% of blessed wallets
 4. The bond is returned if quorum is reached and at least 25% vote FOR; otherwise it goes to the protocol's liquidity
-5. A wind-down needs 60% of all blessed wallets voting FOR, one wallet one vote
+5. A wind-down needs 60% of all blessed wallets voting FOR, one wallet one vote - and none is possible in the first 12 months after Genesis starts
 6. 2/3 (67%) of active keepers can start an emergency wind-down during a pause
-7. A passed setting change waits a 2-day timelock, then anyone can apply it (keepers do it automatically). A wind-down has no timelock: its 7-day LP withdrawal period is the time to react
+7. A passed setting change waits a 2-day timelock, then anyone can apply it (keepers do it automatically); if it isn't applied within 30 days it can be closed, bond returned. A wind-down has no timelock: its 7-day LP withdrawal period is the time to react
 
 Proposing and voting keep working while keepers have mining paused.
 
@@ -540,7 +540,7 @@ When 2/3 of active keepers signal, the protocol pauses at once. A pause stops ne
 **Emergency Wind-Down (Keeper Initiated):**
 - Requires 2/3 (67%) of active keepers signaling, during an emergency pause
 - For critical failures only (exploits, unrecoverable bugs)
-- A pause still in force after 14 days also lets anyone start it: the protocol never sits paused forever
+- A pause still in force after 14 days also lets anyone start it, so the protocol never sits paused forever - after the first 12 months, when no wind-down of any kind is possible; in them a pause continues until the keepers resume
 - Immediate protection for users
 
 Once a wind-down begins, new blessings, accelerations, windows, swaps and new liquidity stop for good. LP withdrawals always work. Minting ends once every opened window has settled. Code fixes can still be proposed.

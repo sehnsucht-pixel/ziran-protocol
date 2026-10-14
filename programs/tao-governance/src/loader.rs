@@ -80,6 +80,20 @@ pub fn freeze_ix(programdata: Pubkey, authority: Pubkey) -> Instruction {
     }
 }
 
+/// Loader `SetAuthority` (instruction 4) on a buffer: `current` (signing) hands its
+/// write authority to `new` (39Q: governance pins an upload itself).
+pub fn set_buffer_authority_ix(buffer: Pubkey, current: Pubkey, new: Pubkey) -> Instruction {
+    Instruction {
+        program_id: LOADER_ID,
+        accounts: vec![
+            AccountMeta::new(buffer, false),
+            AccountMeta::new_readonly(current, true),
+            AccountMeta::new_readonly(new, false),
+        ],
+        data: vec![4, 0, 0, 0],
+    }
+}
+
 /// Loader `Close` (instruction 5) on a buffer: its lamports go to `recipient`.
 pub fn close_buffer_ix(buffer: Pubkey, recipient: Pubkey, authority: Pubkey) -> Instruction {
     Instruction {

@@ -228,12 +228,14 @@
         "A blessed wallet proposes setting `param` to `value`, posting a 2 SOL bond.",
         "`proposal_id` must be the next id (it addresses the new account).",
         "",
-        "Code changes (step 4d-iii-b) pass two remaining accounts:",
+        "Code changes (step 4d-iii-b) pass remaining accounts:",
         "- upgrade / emergency upgrade (value = program index): the buffer holding the",
-        "new program, whose write authority must already be governance's signer PDA -",
-        "so from here on nobody but governance can change or close it, and the vote is",
-        "on exactly those bytes - then the target program's ProgramData account, whose",
-        "upgrade authority must be governance's signer PDA;",
+        "new program (writable), whose write authority must still be the proposer's own:",
+        "governance takes it here, with the proposer signing (39Q) - so from here on",
+        "nobody but governance can change or close it, and the vote is on exactly those",
+        "bytes; then the target program's ProgramData account, whose upgrade authority",
+        "must be governance's signer PDA; then the loader program, and governance's",
+        "signer PDA (the upload's new authority);",
         "- freeze: nothing extra.",
         "An emergency upgrade is only accepted while the protocol is stopped - a keeper",
         "pause, or a wind-down - within 12 months of Genesis (SSSS, TTTT). Normal upgrades",
@@ -629,6 +631,207 @@
           "docs": [
             "handler); must be executable."
           ]
+        },
+        {
+          "name": "mining_config",
+          "docs": [
+            "tao-mining's config: an emergency upgrade installs only while the protocol is",
+            "still stopped (39T)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                86,
+                132,
+                61,
+                204,
+                86,
+                175,
+                104,
+                159,
+                21,
+                106,
+                72,
+                164,
+                252,
+                147,
+                222,
+                120,
+                80,
+                123,
+                206,
+                30,
+                5,
+                116,
+                172,
+                123,
+                105,
+                193,
+                179,
+                71,
+                142,
+                196,
+                55,
+                240
+              ]
+            }
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "proposal_id",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "expire_proposal",
+      "docs": [
+        "Permissionless (39R, amends AAAA): a passed proposal not applied within",
+        "EXECUTION_WINDOW_SECS (30 days) after its timelock ended - one that can't be",
+        "applied any more, say an upgrade after the freeze, or an emergency upgrade after",
+        "the pause lifted - is closed: its setting is free again, bond and rent go back",
+        "to the proposer, and an upgrade's upload is returned to it (pass the buffer and",
+        "the loader program as remaining accounts)."
+      ],
+      "discriminator": [
+        21,
+        237,
+        43,
+        176,
+        1,
+        202,
+        146,
+        144
+      ],
+      "accounts": [
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  111,
+                  118,
+                  101,
+                  114,
+                  110,
+                  97,
+                  110,
+                  99,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "proposal",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  112,
+                  111,
+                  115,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "proposal_id"
+              }
+            ]
+          }
+        },
+        {
+          "name": "proposer_state",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  112,
+                  111,
+                  115,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "proposal.proposer",
+                "account": "Proposal"
+              }
+            ]
+          }
+        },
+        {
+          "name": "proposer",
+          "docs": [
+            "Receives the bond, the rent and any upload's SOL."
+          ],
+          "writable": true
+        },
+        {
+          "name": "governance_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  111,
+                  118,
+                  101,
+                  114,
+                  110,
+                  97,
+                  110,
+                  99,
+                  101,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -1137,6 +1340,21 @@
       "code": 6020,
       "name": "EmergencyLaneClosed",
       "msg": "The emergency lane closed 12 months after Genesis"
+    },
+    {
+      "code": 6021,
+      "name": "FirstYear",
+      "msg": "No wind-down vote in the first 12 months after Genesis starts (D1, 39U)"
+    },
+    {
+      "code": 6022,
+      "name": "NotYourUpload",
+      "msg": "The upload must still be yours: its write authority must be the proposer, who hands it to governance by proposing (39Q)"
+    },
+    {
+      "code": 6023,
+      "name": "NotExpired",
+      "msg": "Not expired: a passed proposal can be closed unapplied only 30 days after its timelock ended (39R)"
     }
   ],
   "types": [

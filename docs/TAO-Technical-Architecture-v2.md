@@ -478,10 +478,10 @@ Any blessed wallet votes, with 1-4 votes by time since blessing (under 6 months:
 The stake floors and caps are fixed, not governable. Fixed in code with no governance path: supply, the blessing gift, the reward and its split, maturation, the 1-in-16 odds, the text, and the burn floor.
 
 A setting change:
-- Any blessed wallet proposes it, with a 2 SOL bond; one open proposal per wallet and per setting.
+- Any blessed wallet proposes it, with a 2 SOL bond; one open proposal per wallet and per setting (upgrades excepted: several can be open side by side).
 - Voting lasts 7 days. Only wallets blessed before the proposal opened may vote, once, finally.
 - It passes with a simple majority of weighted votes (a tie fails) and a quorum of 5% of blessed wallets.
-- After a 2-day timelock, anyone applies it with `execute_proposal`; the owning program re-checks the bounds.
+- After a 2-day timelock, anyone applies it with `execute_proposal`; the owning program re-checks the bounds. A passed proposal not applied within 30 days after its timelock can be closed by anyone (`expire_proposal`): its setting is free again and the bond comes back.
 - The bond is refunded if quorum is reached with at least 25% FOR; otherwise it goes to pending SOL.
 - Proposing, voting and applying keep working during a pause.
 
@@ -489,10 +489,10 @@ A setting change:
 
 The economic constants are fixed, in the genesis record and in each program's code. **Program code can still be upgraded, but only through governance.** At launch each program's upgrade authority is handed to governance's PDA; from then on no person holds it. There are no team keys and no admin.
 
-- **Upgrade (code 7):** anyone uploads a patched program as a buffer whose write authority is governance's PDA, so its bytes can't change; the vote is on exactly that buffer. It needs 2/3 of weighted votes FOR, a 10% quorum, and at least 100 wallets voting. Voting lasts 7 days, with a 2-day timelock. Anyone can dump the buffer and check it.
-- **Emergency upgrade (code 8):** only in the first 12 months after Genesis starts, and only while keepers have the protocol paused or it is winding down. Same 2/3 and 10% bar (no 100-voter minimum); 2-day vote, 1-day timelock.
+- **Upgrade (code 7):** anyone uploads a patched program as a buffer; its uploader proposes it, and proposing hands the buffer's write authority to governance's PDA, so its bytes can't change and no second proposal can use it. The vote is on exactly that buffer. Several upgrades can be open at once. It needs 2/3 of weighted votes FOR, a 10% quorum, and at least 100 wallets voting. Voting lasts 7 days, with a 2-day timelock. Anyone can dump the buffer and check it.
+- **Emergency upgrade (code 8):** only in the first 12 months after Genesis starts, and only while keepers have the protocol paused (no wind-down is possible in those months) - when it is proposed and again when it is installed. Same 2/3 and 10% bar (no 100-voter minimum); 2-day vote, 1-day timelock.
 - **Freeze (code 9):** same bar as an upgrade. It removes all six upgrade keys for good; no code change can ever be proposed again.
-- A rejected upgrade's buffer is closed and its SOL returned to the proposer.
+- A rejected or expired upgrade's buffer is closed and its SOL returned to the proposer.
 
 The six upgradable programs are indexed 0 mining, 1 keeper, 2 indexer, 3 treasury, 4 AMM, 5 governance. The genesis record binds only code that honours it; the real protection is the public patch, the vote and the timelock, which give everyone time to read the code and leave.
 
@@ -541,7 +541,7 @@ ZIRAN burned per day (in ZIRAN)   = that ÷ ZIRAN price
 
 When 2/3 of the seasoned keepers (those on the duty list) send `signal_pause` (one signal per keeper per round; a round ends when the state flips or a day after its first signal, so old signals stop counting), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
 
-The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. A pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever.
+The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. A pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever - after the first 12 months; in them it continues until the keepers resume (LP withdrawals and fee collection work throughout).
 
 ### 10.2 The auto-pause watcher
 
@@ -588,10 +588,10 @@ On the machine running the site, every alert is also written to an alert log tha
 
 ## 11. Wind-Down and the Terminal State
 
-**Starting a wind-down** (any one of):
+**Starting a wind-down** (any one of; none in the first 12 months after Genesis starts):
 - **By vote:** a wind-down proposal (2 SOL bond, 7-day vote, only wallets blessed before it opened, one wallet one vote) passes when wallets voting FOR reach **60% of all eligible wallets**. No timelock.
 - **By the keepers:** during a pause, 2/3 of the seasoned keepers send `signal_wind_down`. Signals count only within that pause, and only for a day after the round's first signal.
-- **By an expired pause:** anyone, once a pause has lasted 14 days.
+- **By an expired pause:** anyone, once a pause has lasted 14 days. In the first 12 months an expired pause just continues until the keepers resume.
 
 **What stops:** new blessings, accelerations, window openings, swaps, new liquidity and setting proposals. The AMM's pause can no longer be lifted.
 

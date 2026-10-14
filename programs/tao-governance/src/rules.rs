@@ -141,6 +141,32 @@ pub fn emergency_lane_open(genesis_starts_at: i64, now: i64) -> bool {
     genesis_starts_at == 0 || now < genesis_starts_at.saturating_add(EMERGENCY_LANE_SECS)
 }
 
+/// 39U (D1): no wind-down vote in the first 12 months after Genesis starts (nor
+/// before it) - the same 12 months as the emergency lane.
+pub fn wind_down_allowed(genesis_starts_at: i64, now: i64) -> bool {
+    !emergency_lane_open(genesis_starts_at, now)
+}
+
+/// 39S: settings, the freeze and the wind-down are one open proposal at a time (XXX);
+/// upgrades and emergency upgrades aren't - each pins its own upload, so a junk one
+/// can't hold the way for a real fix.
+pub fn one_at_a_time(param: u8) -> bool {
+    !matches!(param, PARAM_UPGRADE | PARAM_EMERGENCY_UPGRADE)
+}
+
+/// 39R: a passed proposal not applied within this long after its timelock ends can be
+/// closed by anyone (amends AAAA). 30 days; 20 seconds in test builds.
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const EXECUTION_WINDOW_SECS: i64 = 30 * DAY;
+#[cfg(feature = "test-timing")]
+pub const EXECUTION_WINDOW_SECS: i64 = 20;
+#[cfg(feature = "sim-timing")]
+pub const EXECUTION_WINDOW_SECS: i64 = 30 * DAY / 10;
+
+pub fn expired(executable_at: i64, now: i64) -> bool {
+    now >= executable_at.saturating_add(EXECUTION_WINDOW_SECS)
+}
+
 /// Normal upgrades and the freeze also need at least this many wallets voting
 /// (decision UUUU): just after launch 10% is only a handful of wallets. The emergency
 /// lane is exempt, so an early bug can still be fixed while paused. (8 in test builds,
@@ -394,5 +420,20 @@ mod sim_timing_values {
         assert_eq!(ACTIVITY_WINDOW_SECS, 30 * DAY / 10);
         assert_eq!(EMERGENCY_LANE_SECS, 365 * DAY / 10);
         assert_eq!(MIN_CODE_CHANGE_VOTERS, 100); // a count, not time
+    }
+
+    #[test]
+    fn review_fixes_39r_39s_39u() {
+        // 39S: upgrades aren't one at a time; everything else is.
+        for p in 0..PARAM_COUNT as u8 {
+            assert_eq!(one_at_a_time(p), p != PARAM_UPGRADE && p != PARAM_EMERGENCY_UPGRADE, "{p}");
+        }
+        // 39R: expires EXECUTION_WINDOW_SECS after its timelock ends.
+        assert!(!expired(1_000, 1_000 + EXECUTION_WINDOW_SECS - 1));
+        assert!(expired(1_000, 1_000 + EXECUTION_WINDOW_SECS));
+        // 39U: no wind-down vote before Genesis or in its first 12 months.
+        assert!(!wind_down_allowed(0, 10_000));
+        assert!(!wind_down_allowed(1_000, 1_000 + EMERGENCY_LANE_SECS - 1));
+        assert!(wind_down_allowed(1_000, 1_000 + EMERGENCY_LANE_SECS));
     }
 }

@@ -250,4 +250,6 @@ pub enum MiningError {
     ReportTooOld,
     #[msg("Pass the registration of every keeper who vouched for the fact, in order, each at its own address.")]
     VoucherRecordsMismatch,
+    #[msg("No wind-down in the first 12 months after Genesis starts (D1, 39U).")]
+    FirstYear,
 }

@@ -378,6 +378,19 @@ export class Cranks {
             ] : []).rpc()
         );
         if (r === false) result = false;
+      } else if ("passed" in p.status && c.now >= p.executableAt.toNumber() + c.timing.executionWindowSecs) {
+        // 39R: passed but not applied within its 30 days (an upgrade after the freeze,
+        // an emergency upgrade after the pause lifted): closed, the bond back to its
+        // proposer, an upload returned.
+        const r = await this.chore(c, `expire-proposal:${id}`, 8, () =>
+          g.methods.expireProposal(new anchor.BN(id)).accounts({
+            config, proposal: pr.publicKey, proposerState: common.proposerState, proposer: p.proposer, governanceAuthority: authority,
+          }).remainingAccounts(hasBuffer ? [
+            { pubkey: p.buffer, isWritable: true, isSigner: false }, { pubkey: LOADER, isWritable: false, isSigner: false },
+          ] : []).rpc()
+        );
+        if (r === true) c.log(`proposal ${id} passed but wasn't applied within its window: closed, bond back to its proposer`);
+        if (r === false) result = false;
       } else if ("passed" in p.status && c.now >= p.executableAt.toNumber()) {
         const plan = this.executionPlan(c, p, ids);
         if (!plan) {
@@ -385,7 +398,7 @@ export class Cranks {
           continue;
         }
         const r = await this.chore(c, `execute-proposal:${id}`, 8, () =>
-          g.methods.executeProposal(new anchor.BN(id)).accounts({ ...common, target: plan.target, targetProgram: plan.program })
+          g.methods.executeProposal(new anchor.BN(id)).accounts({ ...common, target: plan.target, targetProgram: plan.program, miningConfig: c.a.config })
             .remainingAccounts(plan.remaining.map(([pubkey, isWritable]) => ({ pubkey, isWritable, isSigner: false }))).rpc()
         );
         if (r === false) result = false;

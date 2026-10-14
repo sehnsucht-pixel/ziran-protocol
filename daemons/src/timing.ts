@@ -43,6 +43,9 @@ export interface Timing {
   /** tao-mining JUDGING_MAX_SECS (39L): a challenge or accusation also lapses this long
    *  after it was opened, windows or not (none open during a pause or after a wind-down). */
   judgingMaxSecs: number;
+  /** tao-governance EXECUTION_WINDOW_SECS (39R): a passed proposal not applied this long
+   *  after its timelock ends can be closed by anyone. */
+  executionWindowSecs: number;
   /** 37G: how final a transaction must be before a keeper vouches for it, or judges a
    *  challenge by it. Production and the 10x build: finalized. The 60-second test build:
    *  confirmed - its 6-second reporting deadline is shorter than finality takes. */
@@ -71,7 +74,7 @@ function withQuiet(t: Timing): Timing {
 
 function timingFrom(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24, factChallengeSecs: 45, judgingMaxSecs: 15 * 60, vouchAt: "confirmed" };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24, factChallengeSecs: 45, judgingMaxSecs: 15 * 60, executionWindowSecs: 20, vouchAt: "confirmed" };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
@@ -79,13 +82,13 @@ function timingFrom(windowDurationSecs: number): Timing {
     return {
       heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 2 * 60,
       stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
-      seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10, judgingMaxSecs: 24 * 60 * 60 / 10, vouchAt: "finalized",
+      seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10, judgingMaxSecs: 24 * 60 * 60 / 10, executionWindowSecs: 30 * 24 * 60 * 60 / 10, vouchAt: "finalized",
     };
   }
   return {
     heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, quietMs: 60_000, indexerPassSecs: 20 * 60,
     stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
-    seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60, judgingMaxSecs: 24 * 60 * 60, vouchAt: "finalized",
+    seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60, judgingMaxSecs: 24 * 60 * 60, executionWindowSecs: 30 * 24 * 60 * 60, vouchAt: "finalized",
   };
 }
 

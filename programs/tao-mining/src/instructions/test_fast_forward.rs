@@ -101,3 +101,30 @@ pub fn test_fast_forward_handler(ctx: Context<TestFastForward>, previous_index: 
         Ok(())
     }
 }
+
+/// TEST BUILDS ONLY (39U; Claude's call, flagged): moves Genesis' start back by the
+/// first year, so the suite can test what comes after it (the wind-down's three ways
+/// in; tao-governance's emergency lane closes with it). In a production build it always
+/// fails (`TestOnly`).
+#[derive(Accounts)]
+pub struct TestEndFirstYear<'info> {
+    pub payer: Signer<'info>,
+    #[account(mut, seeds = [b"config"], bump = config.bump)]
+    pub config: Box<Account<'info, ProtocolConfig>>,
+}
+
+pub fn test_end_first_year_handler(ctx: Context<TestEndFirstYear>) -> Result<()> {
+    #[cfg(not(feature = "test-timing"))]
+    {
+        let _ = ctx;
+        return err!(MiningError::TestOnly);
+    }
+    #[cfg(feature = "test-timing")]
+    {
+        let config = &mut ctx.accounts.config;
+        require!(config.genesis_starts_at != 0, MiningError::NotInGenesis);
+        config.genesis_starts_at = config.genesis_starts_at.saturating_sub(crate::constants::FIRST_YEAR_SECS);
+        msg!("TEST BUILD: Genesis' start moved back a year, to {}", config.genesis_starts_at);
+        Ok(())
+    }
+}

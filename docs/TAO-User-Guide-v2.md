@@ -280,7 +280,7 @@ Program upgrades and the freeze are also proposals (see "How do I know this is s
 
 How a proposal works:
 
-- Any blessed wallet can propose one change, posting a **2 SOL bond**. A wallet can have one open proposal at a time, and each setting can have one open proposal at a time
+- Any blessed wallet can propose one change, posting a **2 SOL bond**. A wallet can have one open proposal at a time, and each setting can have one open proposal at a time (code upgrades can be open side by side). A passed change not applied within 30 days can be closed and its bond returned
 - Voting lasts **7 days**. A proposal passes with a simple majority of weighted votes, as long as at least **5% of blessed wallets** vote (the quorum)
 - A passed change takes effect after a **2-day timelock**, applied automatically
 - The bond comes back if the proposal reaches quorum and at least 25% of the vote is FOR, whether it passes or not. Otherwise (nobody showed up, or more than 75% voted against) the bond goes to the protocol's liquidity
@@ -299,7 +299,7 @@ These are fixed in the protocol's genesis record:
 
 ### Wind-Down
 
-If the community decides to end the protocol:
+If the community decides to end the protocol. No wind-down of any kind is possible in the first 12 months after Genesis starts.
 
 **Voluntary Wind-Down:**
 - Requires 60% of all blessed wallets voting FOR (one wallet, one vote; wallets that don't vote count as no), during a 7-day vote with a 2 SOL bond
@@ -309,7 +309,7 @@ If the community decides to end the protocol:
 **Emergency Wind-Down:**
 - Requires 2/3 (67%) of active keepers signaling, during an emergency pause
 - For critical failures only (exploits, unrecoverable bugs)
-- A pause still in force after 14 days lets anyone start it: the protocol never sits paused forever
+- A pause still in force after 14 days lets anyone start it, so the protocol never sits paused forever - after the first 12 months; in them a pause continues until the keepers resume
 
 ### Terminal State
 

@@ -125,6 +125,11 @@ pub struct ProtocolConfig {
     pub wind_down_round_started_at: i64,
 }
 
+/// 39U (D1): within the first 12 months after Genesis starts, or before it: no wind-down.
+pub fn in_first_year(genesis_starts_at: i64, now: i64) -> bool {
+    genesis_starts_at == 0 || now < genesis_starts_at.saturating_add(crate::constants::FIRST_YEAR_SECS)
+}
+
 /// 39K: a signal round is over (or never started): the next signal starts a new one.
 pub fn round_over(signals: u32, started_at: i64, now: i64, round_secs: i64) -> bool {
     signals == 0 || now >= started_at.saturating_add(round_secs)
@@ -577,5 +582,14 @@ mod tests {
         assert!(!round_over(3, 1_000, 1_099, 100));
         // From 1_100 they no longer do: the next signal starts a new round.
         assert!(round_over(3, 1_000, 1_100, 100));
+    }
+
+    #[test]
+    fn no_wind_down_in_the_first_year() {
+        // 39U: before Genesis, and for 12 months after it starts.
+        let year = crate::constants::FIRST_YEAR_SECS;
+        assert!(in_first_year(0, 5_000));
+        assert!(in_first_year(1_000, 1_000 + year - 1));
+        assert!(!in_first_year(1_000, 1_000 + year));
     }
 }
