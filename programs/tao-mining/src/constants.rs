@@ -174,11 +174,20 @@ pub const MATURATION_ONE: u64 = 1_000_000_000;
 pub const MATURATION_START: u64 = MATURATION_ONE / 2;
 /// Each acceleration adds 5% instantly.
 pub const ACCELERATION_BONUS: u64 = MATURATION_ONE / 20;
-/// At most 8 accelerations per wallet.
-pub const MAX_ACCELERATIONS: u8 = 8;
-/// First acceleration costs 0.01 SOL; each one after costs double the last
-/// (0.01, 0.02, 0.04 ... 1.28 SOL; 2.55 SOL for all 8).
-pub const ACCELERATION_BASE_COST_LAMPORTS: u64 = 10_000_000;
+/// At most 7 accelerations per wallet (dev, 2026-10-14, 40A: was 8). Seven boosts as
+/// fast as the cooldown allows (days 0, 3 ... 18) leave a wallet at 97.86% on day 18,
+/// and time alone fills the rest by day 21 - the day an 8th boost would have reached.
+/// An 8th only ever took SOL for maturation time was about to give anyway.
+pub const MAX_ACCELERATIONS: u8 = 7;
+/// First acceleration costs 0.1 SOL; each one after costs 1.5x the last (dev,
+/// 2026-10-14, 40A: was 0.01 SOL doubling): 0.1, 0.15, 0.225, 0.3375, 0.50625,
+/// 0.759375, 1.1390625 SOL - about 3.217 SOL for all 7. Every step is a whole number
+/// of lamports (100,000,000 divides by 2^7), so nothing is rounded.
+pub const ACCELERATION_BASE_COST_LAMPORTS: u64 = 100_000_000;
+/// Each acceleration costs (numerator / denominator) times the one before: 3/2 = 1.5x.
+/// Recorded in the genesis record (40B) so the whole ladder can be checked on-chain.
+pub const ACCELERATION_COST_STEP_NUMERATOR: u64 = 3;
+pub const ACCELERATION_COST_STEP_DENOMINATOR: u64 = 2;
 
 /// Natural maturation: 50% -> 100% linearly over exactly 70 days (dev, 2026-09-22:
 /// exactly 50%/70 days, not the docs' rounded 0.714%/day, which only reaches 99.98%).

@@ -119,6 +119,12 @@ export function maturationAt(g: { start: bigint; one: bigint; periodSecs: number
 }
 
 /** An attempt's guess: the last hex digit of sha256(signature || the window's roll). */
+/** 40A: what acceleration number `done + 1` costs, in lamports: base x num^done / den^done
+ *  in one division, as tao-mining's `step_cost` works it out (0.1 SOL, then 1.5x each). */
+export function accelerationStepCost(p: { baseCostLamports: string; stepNum: string; stepDen: string }, done: number): bigint {
+  return (BigInt(p.baseCostLamports) * BigInt(p.stepNum) ** BigInt(done)) / BigInt(p.stepDen) ** BigInt(done);
+}
+
 export function outcomeNibble(signature: Buffer, roll: Buffer): number {
   return crypto.createHash("sha256").update(Buffer.concat([signature, roll])).digest()[31] & 0x0f;
 }
@@ -399,8 +405,10 @@ export class AppViews {
   private maturationRules(g: any) {
     return {
       start: s(g?.maturationStart ?? 500_000_000), one: s(g?.maturationOne ?? 1_000_000_000), periodSecs: n(g?.maturationPeriodSecs ?? 70 * 86_400),
-      bonus: s(g?.accelerationBonus ?? 50_000_000), baseCostLamports: s(g?.accelerationBaseCostLamports ?? 10_000_000),
-      max: n(g?.maxAccelerations ?? 8), cooldownSecs: n(g?.accelerationCooldownSecs ?? 3 * 86_400),
+      bonus: s(g?.accelerationBonus ?? 50_000_000), baseCostLamports: s(g?.accelerationBaseCostLamports ?? 100_000_000),
+      // 40B: each acceleration costs stepNum / stepDen times the one before (3 / 2).
+      stepNum: s(g?.accelerationCostStepNumerator ?? 3), stepDen: s(g?.accelerationCostStepDenominator ?? 2),
+      max: n(g?.maxAccelerations ?? 7), cooldownSecs: n(g?.accelerationCooldownSecs ?? 3 * 86_400),
     };
   }
 
@@ -488,14 +496,17 @@ export class AppViews {
       // Fully matured (without further accelerations) when the natural curve fills the rest.
       const missing = m.one - m.start - m.bonus * BigInt(Math.min(acc, m.max));
       const fullAt = missing <= BigInt(0) ? blessedAt : blessedAt + Number((missing * BigInt(rules.periodSecs) + (m.one - m.start) - BigInt(1)) / (m.one - m.start));
-      // SOL given to the protocol: the blessing gift and each acceleration (the cost doubles).
-      const given = big(g?.blessingCostLamports ?? 100_000_000) + BigInt(rules.baseCostLamports) * ((BigInt(1) << BigInt(acc)) - BigInt(1));
+      // 40A: acceleration number done + 1 costs base x num^done / den^done, as tao-mining's step_cost works it out.
+      const stepCost = (done: number) => accelerationStepCost(rules, done);
+      // SOL given to the protocol: the blessing gift and each acceleration.
+      let given = big(g?.blessingCostLamports ?? 100_000_000);
+      for (let k = 0; k < Math.min(acc, rules.max); k++) given += stepCost(k);
       blessing = {
         blessedAt, blessedAtSlot: n(b.blessedAtSlot), blessedInWindow: n(b.blessedInWindow), accelerations: acc, lastAccelerationAt: lastAcc, lastMinedAt: n(b.lastMinedAt),
         maturation: Number(mat) / Number(m.one), fullyMaturedAt: fullAt,
         nextAcceleration: acc >= rules.max ? { available: false, why: "all used" } : full ? { available: false, why: "fully matured" }
           : { available: acc === 0 || now >= lastAcc + rules.cooldownSecs, at: acc === 0 ? now : lastAcc + rules.cooldownSecs,
-              costLamports: (BigInt(rules.baseCostLamports) << BigInt(acc)).toString() },
+              costLamports: stepCost(acc).toString(), ...(acc + 1 < rules.max ? { afterLamports: stepCost(acc + 1).toString() } : {}) },
         solGiven: given.toString(), voteWeight: voteWeight(gov, blessedAt, n(b.lastMinedAt), now),
       };
     }

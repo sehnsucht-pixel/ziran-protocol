@@ -18,7 +18,7 @@
 // refused on-chain; windows can't open during the countdown, overlap, or close
 // early. Blessing (step 2b): the wallet signs and pays exactly 0.1 SOL into the
 // liquidity vault, only while a window is open, up to the window's 82 - chapter
-// slots. Acceleration (step 2c): the wallet pays 0.01 SOL doubling each time into
+// slots. Acceleration (step 2c; 40A): the wallet pays 0.1 SOL, then 1.5x each time, into
 // the same vault, no cooldown before the first, cooldown after, refused at 100%.
 // (Under test-timing, maturation takes 30 s instead of 70 days and the cooldown is
 // 4 s instead of 3 days; the production values are unit-tested in maturation.rs.)
@@ -686,6 +686,11 @@ describe("tao-mining", () => {
     assert.deepEqual(g.rewardSplitBps, [1000, 5400, 3150, 450]);
     assert.equal(g.blessingCostLamports.toNumber(), BLESSING_COST);
     assert.equal(g.miningOddsDenominator, 16);
+    // 40A/40B: accelerations 0.1 SOL, each 3/2 of the one before, at most 7 - all on record.
+    assert.equal(g.accelerationBaseCostLamports.toNumber(), 100_000_000);
+    assert.equal(g.accelerationCostStepNumerator.toNumber(), 3);
+    assert.equal(g.accelerationCostStepDenominator.toNumber(), 2);
+    assert.equal(g.maxAccelerations, 7);
     // 10M ZIRAN in production; test builds use 1,000 ZIRAN so a test chain's small supply
     // can exercise the Eternal Journey's burns (step 4e-ii).
     assert.equal(g.burnFloorUnits.toString(), "1000000000000");
@@ -1304,7 +1309,7 @@ describe("tao-mining", () => {
     );
   });
 
-  it("accelerate: 0.01 SOL doubling, no wait for the first, cooldown after, refused at 100%", async () => {
+  it("accelerate: 0.1 SOL then 1.5x, no wait for the first, cooldown after, refused at 100%", async () => {
     function accelerate(kp: Keypair, recordOwner: PublicKey = kp.publicKey) {
       return program.methods
         .accelerate()
@@ -1329,14 +1334,16 @@ describe("tao-mining", () => {
     await expectAnchorError(() => accelerate(wallet), "AlreadyFullyMatured");
 
     const kp = freshlyBlessed[0];
+    // The crowd was funded for its blessing only; the first two accelerations take 0.25 SOL.
+    await fundAll([kp], 0.3 * LAMPORTS_PER_SOL);
     const vault0 = await vaultBalance();
     const cfg0 = await fetchConfig();
 
-    // First acceleration: immediately, 0.01 SOL.
+    // First acceleration: immediately, 0.1 SOL.
     await accelerate(kp);
     let rec = await program.account.blessingRecord.fetch(blessingPdaFor(kp.publicKey));
     assert.equal(rec.accelerations, 1);
-    assert.equal((await vaultBalance()) - vault0, 10_000_000);
+    assert.equal((await vaultBalance()) - vault0, 100_000_000);
 
     // Second one right away: cooldown.
     await expectAnchorError(() => accelerate(kp), "AccelerationCooldown");
@@ -1344,17 +1351,17 @@ describe("tao-mining", () => {
     // A wallet can only accelerate its own blessing.
     await expectAnchorError(() => accelerate(freshlyBlessed[1], kp.publicKey), "ConstraintSeeds");
 
-    // After the cooldown: second acceleration costs double, 0.02 SOL.
+    // After the cooldown: second acceleration costs 1.5x, 0.15 SOL.
     await waitForChainTime(conn, rec.lastAccelerationAt.toNumber() + 4);
     await accelerate(kp);
     rec = await program.account.blessingRecord.fetch(blessingPdaFor(kp.publicKey));
     assert.equal(rec.accelerations, 2);
-    assert.equal((await vaultBalance()) - vault0, 30_000_000);
+    assert.equal((await vaultBalance()) - vault0, 250_000_000);
 
     const cfg1 = await fetchConfig();
     assert.equal(
       cfg1.accelerationLamportsCollected.toNumber() - cfg0.accelerationLamportsCollected.toNumber(),
-      30_000_000
+      250_000_000
     );
     // Blessing money and acceleration money are tracked separately.
     assert.equal(

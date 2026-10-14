@@ -6503,7 +6503,7 @@
     {
       "code": 6024,
       "name": "MaxAccelerationsReached",
-      "msg": "This wallet has already used all 8 accelerations."
+      "msg": "This wallet has already used all 7 accelerations."
     },
     {
       "code": 6025,
@@ -6967,7 +6967,7 @@
           {
             "name": "accelerations",
             "docs": [
-              "Number of acceleration purchases applied (0..=8, ARCHITECTURE.md §1.7)."
+              "Number of acceleration purchases applied (0..=7, ARCHITECTURE.md §1.7)."
             ],
             "type": "u8"
           },
@@ -7247,6 +7247,17 @@
           },
           {
             "name": "acceleration_base_cost_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "acceleration_cost_step_numerator",
+            "docs": [
+              "Each acceleration costs numerator / denominator times the one before (3 / 2; 40B)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "acceleration_cost_step_denominator",
             "type": "u64"
           },
           {

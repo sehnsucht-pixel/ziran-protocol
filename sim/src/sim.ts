@@ -50,7 +50,7 @@ import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
-  Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationsCost, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
+  Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationCost, accelerationsCost, ACCELERATION_PRICE, AccelerationPrice, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
   buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, loadFactor, median, pairAmounts,
   planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
 } from "./plan";
@@ -58,8 +58,6 @@ import { Rng, randomSeed } from "./rng";
 import { Scenario, UserType, loadScenario } from "./scenario";
 
 const BLESSING_LAMPORTS = BigInt(100_000_000); // 0.1 SOL - tao-mining's BLESSING_COST_LAMPORTS
-const ACCEL_BASE = BigInt(10_000_000); // 0.01 SOL, doubling - ACCELERATION_BASE_COST_LAMPORTS
-const MAX_ACCELERATIONS = 8;
 const TX_FEE = BigInt(5000); // lamports a user pays per transaction
 const ATTEMPT_LAMPORTS = BigInt(1000); // what a mining attempt's transfer sends away
 const FIRST_WINDOW_SLOTS = 81; // chapter 1: 82 - chapter blessing slots a window
@@ -181,6 +179,8 @@ export class Simulator {
   private accelCooldownSecs = 3 * 86_400;
   /** 27C: the chain's maturation rule (its genesis record), so a fully matured user doesn't pay to accelerate. */
   private maturationRule: MaturationRule | null = null;
+  /** 40A/40B: the chain's acceleration price (its genesis record): base, step and most allowed. */
+  private accelPrice: AccelerationPrice = ACCELERATION_PRICE;
   /** Each pool's price (quote per ZIRAN), averaged over about the last window (UUUUUUUU). */
   private readonly avg: Record<Q, number | null> = { sol: null, usdc: null };
   /** 12Q: the same, averaged over about the last day (a "dip" is measured against it). */
@@ -306,7 +306,6 @@ export class Simulator {
     const cfg0: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     const windowSecs = cfg0.windowDurationSecs.toNumber();
     const pollMs = Math.min(timingFor(windowSecs).pollMs, 3000);
-    await this.restoreAccelerationTotals();
     // Stand-in USDC (13Q, 20D): nobody can hand it out any more. It is bought, with SOL, at
     // the practice exchange - by this wallet, for its users (the outside world's money, as
     // far as the protocol can tell).
@@ -321,7 +320,13 @@ export class Simulator {
         start: BigInt(genesis.maturationStart.toString()), one: BigInt(genesis.maturationOne.toString()),
         periodSecs: Number(genesis.maturationPeriodSecs), bonus: BigInt(genesis.accelerationBonus.toString()), max: Number(genesis.maxAccelerations),
       };
+      this.accelPrice = {
+        base: BigInt(genesis.accelerationBaseCostLamports.toString()), num: BigInt(genesis.accelerationCostStepNumerator.toString()),
+        den: BigInt(genesis.accelerationCostStepDenominator.toString()), max: Number(genesis.maxAccelerations),
+      };
     }
+    // After the genesis record: what users already paid is priced by the chain's own rule.
+    await this.restoreAccelerationTotals();
     if (!this.canMintUsdc) this.log("this chain has no practice exchange selling its USDC: users get none, so nobody trades ZIRAN/USDC and there is no arbitrage");
     // Decision D (5f-ii-a follow-up): note each start with the code it runs, so a long
     // run's report can show when a fix went in.
@@ -653,7 +658,7 @@ export class Simulator {
         const n = attemptsInWindow(this.scenario, this.rng, u, i, day, load);
         for (let k = 0; k < n; k++) this.due.push({ at: when(), user: u.id, kind: "attempt", window: i });
         planned += n;
-        if (t.accelerates && u.accelerations < MAX_ACCELERATIONS) this.due.push({ at: when(), user: u.id, kind: "accelerate", window: i });
+        if (t.accelerates && u.accelerations < this.accelPrice.max) this.due.push({ at: when(), user: u.id, kind: "accelerate", window: i });
         if (t.votes) {
           this.due.push({ at: when(), user: u.id, kind: "vote", window: i });
           if (firstOfDay && r.chance(t.proposeChancePerDay ?? 0)) this.due.push({ at: when(), user: u.id, kind: "propose", window: i });
@@ -751,7 +756,7 @@ export class Simulator {
           if (!accelerationAllowed(count, Number(rec.lastAccelerationAt), now, this.accelCooldownSecs)) return;
           // 27C: at 100% there is nothing to buy - the chain would refuse it (AlreadyFullyMatured).
           if (this.maturationRule && !worthAccelerating(this.maturationRule, Number(rec.blessedAt), now, count)) return;
-          const cost = ACCEL_BASE * (BigInt(1) << BigInt(count));
+          const cost = accelerationCost(count, this.accelPrice);
           const accelSig = await this.userSends(u, await this.p.mining.methods.accelerate().accounts({
             wallet: u.kp.publicKey, config: this.a.config, blessingRecord: this.a.blessing(u.kp.publicKey),
             pendingSol: this.a.pendingSol, systemProgram: SystemProgram.programId,
@@ -1304,9 +1309,9 @@ export class Simulator {
   }
 
   private async restoreAccelerationTotals() {
-    // On resume: what the users paid for accelerations (0.01 SOL doubling per user).
+    // On resume: what the users paid for accelerations (the chain's price, 40A).
     let total = BigInt(0);
-    for (const u of this.users) for (let k = 0; k < u.accelerations; k++) total += ACCEL_BASE * (BigInt(1) << BigInt(k));
+    for (const u of this.users) total += accelerationsCost(u.accelerations, this.accelPrice);
     this.paidByUsers.acceleration = total;
     for (const u of this.users) if (u.blessedWindow !== null) u.tao = await this.taoOf(u);
   }
@@ -1342,7 +1347,7 @@ export class Simulator {
         if (this.pubkeys.has(rec.wallet.toBase58())) continue;
         others.wallets++;
         others.blessing += BLESSING_LAMPORTS;
-        others.acceleration += accelerationsCost(Number(rec.accelerations), ACCEL_BASE);
+        others.acceleration += accelerationsCost(Number(rec.accelerations), this.accelPrice);
       }
       if (others.wallets !== this.paidByOthers.wallets) this.log(`${others.wallets} blessed wallet(s) the simulator doesn't run: their gifts and accelerations are left out of check 4, their facts out of check 5`);
       this.paidByOthers = others;

@@ -154,10 +154,25 @@ export function giftsUnexplained(chain: bigint, simUsers: bigint, outside: bigin
   return chain - simUsers - outside;
 }
 
-/** What `n` accelerations cost in all: 0.01 SOL, doubling each time. */
-export function accelerationsCost(n: number, base: bigint): bigint {
+/** The chain's acceleration price (tao-mining maturation.rs, from its genesis record):
+ *  the first costs `base` lamports, each one after `num / den` times the one before. */
+export interface AccelerationPrice { base: bigint; num: bigint; den: bigint; max: number }
+
+/** 40A (dev, 2026-10-14): 0.1 SOL, then 1.5x each time, at most 7 - used when a chain's
+ *  genesis record can't be read. */
+export const ACCELERATION_PRICE: AccelerationPrice = { base: BigInt(100_000_000), num: BigInt(3), den: BigInt(2), max: 7 };
+
+/** What a wallet's next acceleration costs after `done` of them: base x num^done / den^done,
+ *  in one division, exactly as the chain works it out. */
+export function accelerationCost(done: number, p: AccelerationPrice = ACCELERATION_PRICE): bigint {
+  const k = BigInt(Math.min(done, p.max));
+  return (p.base * p.num ** k) / p.den ** k;
+}
+
+/** What `n` accelerations cost in all. */
+export function accelerationsCost(n: number, p: AccelerationPrice = ACCELERATION_PRICE): bigint {
   let total = BigInt(0);
-  for (let k = 0; k < n; k++) total += base * (BigInt(1) << BigInt(k));
+  for (let k = 0; k < Math.min(n, p.max); k++) total += accelerationCost(k, p);
   return total;
 }
 

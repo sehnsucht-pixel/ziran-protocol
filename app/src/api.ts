@@ -304,7 +304,7 @@ export interface AppInfo {
     splitBps: { treasury: number; hash: number; participation: number; lottery: number };
     blessingLamports: string;
     maxBlessedWallets: number;
-    maturation: { start: string; one: string; periodSecs: number; bonus: string; baseCostLamports: string; max: number; cooldownSecs: number };
+    maturation: { start: string; one: string; periodSecs: number; bonus: string; baseCostLamports: string; stepNum: string; stepDen: string; max: number; cooldownSecs: number };
     oddsDenominator: number;
     windowSecs: number;
     meditationSecs: number;
@@ -369,7 +369,8 @@ export interface WalletView {
     /** 0.5 to 1. */
     maturation: number;
     fullyMaturedAt: number;
-    nextAcceleration: { available: boolean; why?: string; at?: number; costLamports?: string };
+    /** `afterLamports`: what the one after this would cost (left out when this is the last). */
+    nextAcceleration: { available: boolean; why?: string; at?: number; costLamports?: string; afterLamports?: string };
     solGiven: string;
     voteWeight: number;
   };

@@ -102,10 +102,10 @@ Newly blessed wallets start at **50% maturation**. Over the 70 days after your b
 
 Don't want to wait 70 days? You can accelerate (Mining → Blessing):
 
-- Up to 8 accelerations available
+- Up to 7 accelerations available
 - Each adds +5% maturation instantly
 - 3-day cooldown between accelerations (none before the first)
-- Cost doubles each time: 0.01 → 0.02 → 0.04 → 0.08 → 0.16 → 0.32 → 0.64 → 1.28 SOL
+- Each costs 1.5 times the one before: 0.1 → 0.15 → 0.225 → 0.3375 → 0.50625 → 0.759375 → 1.1390625 SOL (about 3.22 SOL for all 7)
 - Not available once you are at 100%
 
 ### Reward Rate

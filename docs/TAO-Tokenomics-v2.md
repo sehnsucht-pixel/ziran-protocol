@@ -234,8 +234,8 @@ Time is measured from on-chain timestamps, to the second. The rate is exactly 50
 
 ### Acceleration
 
-- Up to 8 accelerations per wallet, each adding +5% at once.
-- The first costs 0.01 SOL; each one after costs double the last.
+- Up to 7 accelerations per wallet, each adding +5% at once.
+- The first costs 0.1 SOL; each one after costs 1.5 times the last.
 - At least 3 days between accelerations; no wait before the first.
 - A boost that would pass 100% is capped at 100%. A wallet already at 100% can't buy one.
 - Acceleration SOL goes to the treasury's pending SOL and from there into the protocol's pools, like blessing gifts.
@@ -243,14 +243,13 @@ Time is measured from on-chain timestamps, to the second. The rate is exactly 50
 
 | Acceleration | Cost (SOL) | Cumulative Cost | Total Bonus |
 |--------------|------------|-----------------|-------------|
-| 1 | 0.01 | 0.01 | +5% |
-| 2 | 0.02 | 0.03 | +10% |
-| 3 | 0.04 | 0.07 | +15% |
-| 4 | 0.08 | 0.15 | +20% |
-| 5 | 0.16 | 0.31 | +25% |
-| 6 | 0.32 | 0.63 | +30% |
-| 7 | 0.64 | 1.27 | +35% |
-| 8 | 1.28 | 2.55 | +40% |
+| 1 | 0.1 | 0.1 | +5% |
+| 2 | 0.15 | 0.25 | +10% |
+| 3 | 0.225 | 0.475 | +15% |
+| 4 | 0.3375 | 0.8125 | +20% |
+| 5 | 0.50625 | 1.31875 | +25% |
+| 6 | 0.759375 | 2.078125 | +30% |
+| 7 | 1.1390625 | 3.2171875 | +35% |
 
 **Fastest path, starting at blessing (day 0):**
 
@@ -263,9 +262,9 @@ Time is measured from on-chain timestamps, to the second. The rate is exactly 50
 | 12 | 5th | 58.6% + 25% = 83.6% |
 | 15 | 6th | 60.7% + 30% = 90.7% |
 | 18 | 7th | 62.9% + 35% = 97.9% |
-| 21 | — | 65.0% + 35% = 100% (an 8th is refused: already 100%) |
+| 21 | — | 65.0% + 35% = 100% |
 
-Full maturation takes about 21 days at the fastest, for 1.27 SOL. The 8th acceleration only helps a wallet that started accelerating later.
+Full maturation takes about 21 days at the fastest, for about 3.22 SOL. There is no 8th acceleration: after the 7th, time alone closes the last 2.1% in 3 days, the same day an 8th would have reached.
 
 ### Unmatured Rewards
 
@@ -717,7 +716,7 @@ These are recorded once at launch, with no instruction to change them. Code upgr
 | Reward Split | Treasury 10%, hash winners 54%, participation 31.5%, lottery 4.5% |
 | Mining Odds | 1/16 |
 | Maturation | Starts at 50%, 100% at 70 days |
-| Acceleration | 8 × 5%, from 0.01 SOL doubling, 3 days apart |
+| Acceleration | 7 × 5%, from 0.1 SOL rising 1.5x, 3 days apart |
 | Timing | 3-hour windows, 12-hour meditations, 24-hour countdown |
 | Burn Floor | 10M ZIRAN (chapter burns only) |
 | The Text | 81 chapters, 5,288 characters, its hash recorded |
@@ -782,7 +781,7 @@ MIN_ACTIVE_KEEPERS       = 3
 # Maturation
 START                    = 50%
 FULL                     = 100% at 70 days (exactly 50% / 70 days)
-ACCELERATIONS            = 8 × 5%, 0.01 SOL doubling (2.55 SOL for all 8), 3 days apart
+ACCELERATIONS            = 7 × 5%, 0.1 SOL rising 1.5x (about 3.217 SOL for all 7), 3 days apart
 
 # Blessing
 BLESSING_GIFT            = 0.1 SOL

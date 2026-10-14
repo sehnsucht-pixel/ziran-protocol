@@ -7,8 +7,8 @@ use crate::state::{BlessingRecord, ProtocolConfig, ProtocolPhase};
 
 /// A blessed wallet buys +5% maturation instantly (ARCHITECTURE.md §1.7).
 ///
-/// - The wallet itself signs and pays: 0.01 SOL for the first acceleration, doubling
-///   each time (up to 8; 2.55 SOL for all of them).
+/// - The wallet itself signs and pays: 0.1 SOL for the first acceleration, each one
+///   after 1.5x the last (up to 7; about 3.217 SOL for all of them - 40A).
 /// - No wait before the first; 3 days between each one after.
 /// - Refused once the wallet is at 100%. A boost that would cross 100% is allowed
 ///   and simply capped there (maturation never exceeds 100%).
@@ -84,9 +84,10 @@ pub fn accelerate_handler(ctx: Context<Accelerate>) -> Result<()> {
         .ok_or(MiningError::Overflow)?;
 
     msg!(
-        "Wallet {} acceleration {}/8 for {} lamports; maturation now {} (1e9 = 100%)",
+        "Wallet {} acceleration {}/{} for {} lamports; maturation now {} (1e9 = 100%)",
         record.wallet,
         record.accelerations,
+        crate::constants::MAX_ACCELERATIONS,
         cost,
         maturation(record.blessed_at, now, record.accelerations)
     );

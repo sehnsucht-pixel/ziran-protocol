@@ -208,7 +208,7 @@ function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
 function Blessing() {
   const { app, own } = useData();
   const [asking, ask] = useState(false);
-  // An acceleration's figures, fixed when its sheet opens (the cost doubles the moment it lands).
+  // An acceleration's figures, fixed when its sheet opens (the cost rises the moment it lands).
   const [boost, setBoost] = useState<null | Boost>(null);
   return (
     <>
@@ -221,9 +221,9 @@ function Blessing() {
           ]}
           arrives={[
             ["Maturation, at once", `${pct(boost.from)} → ${pct(Math.min(1, boost.from + boost.bonus))}`],
-            ["The next acceleration", boost.number >= boost.max ? "none: this is the last one" : Math.min(1, boost.from + boost.bonus) >= 1 ? "none: the wallet is then fully matured" : `${amount((Number(boost.cost) * 2) / 1e9)} SOL, after a ${span(boost.cooldownSecs)} cooldown`],
+            ["The next acceleration", boost.number >= boost.max || boost.after === null ? "none: this is the last one" : Math.min(1, boost.from + boost.bonus) >= 1 ? "none: the wallet is then fully matured" : `${amount(Number(boost.after) / 1e9)} SOL, after a ${span(boost.cooldownSecs)} cooldown`],
           ]}
-          note={<>Each acceleration costs twice the one before. It isn't refundable. Maturation also rises by itself with time; this only brings it forward.</>}
+          note={<>Each acceleration costs {boost.step} the one before. It isn't refundable. Maturation also rises by itself with time; this only brings it forward.</>}
           done="Accelerated."
           run={() => signAndSend((info) => transactionOf(accelerateInstruction(info.programs, new PublicKey(own)), new PublicKey(own), info.blockhash))} />
       )}
@@ -232,7 +232,13 @@ function Blessing() {
   );
 }
 
-interface Boost { cost: bigint; number: number; max: number; from: number; bonus: number; cooldownSecs: number }
+interface Boost { cost: bigint; after: bigint | null; step: string; number: number; max: number; from: number; bonus: number; cooldownSecs: number }
+
+/** 40A: how much more each acceleration costs than the last, in words ("1.5 times"), from the chain's genesis record. */
+const stepWords = (m?: { stepNum: string; stepDen: string }) => {
+  const x = m ? Number(m.stepNum) / Number(m.stepDen) : 1.5;
+  return x === 2 ? "twice" : `${x.toLocaleString("en-US", { maximumFractionDigits: 3 })} times`;
+};
 
 function BlessingBody({ onAsk, onBoost }: { onAsk: () => void; onBoost: (b: Boost) => void }) {
   const { s, wallet, watched, isOwn, app, now } = useData();
@@ -289,10 +295,10 @@ function BlessingBody({ onAsk, onBoost }: { onAsk: () => void; onBoost: (b: Boos
       <section className="card col" style={{ gap: 18 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}><span className="chipc"><Icon name="bolt" /></span><h3 style={{ fontSize: 17, fontWeight: 500 }}>Maturation acceleration</h3></div>
         <div className="g2" style={{ gap: 14 }}>
-          <Stat card={false} big={false} label="Accelerations used" value={`${b.accelerations} / ${m?.max ?? 8}`} />
+          <Stat card={false} big={false} label="Accelerations used" value={`${b.accelerations} / ${m?.max ?? 7}`} />
           <Stat card={false} big={false} label="Next cost" value={next.costLamports ? `${amount(units(next.costLamports, 9))} SOL` : "—"} />
         </div>
-        <p className="small ink2">Each acceleration adds {m ? pct(Number(m.bonus) / Number(m.one), 0) : "5%"} maturation at once. The cost doubles each time, and there's a {m ? span(m.cooldownSecs) : "3-day"} cooldown between them.</p>
+        <p className="small ink2">Each acceleration adds {m ? pct(Number(m.bonus) / Number(m.one), 0) : "5%"} maturation at once. Each costs {stepWords(m)} the one before, and there's a {m ? span(m.cooldownSecs) : "3-day"} cooldown between them.</p>
         {next.costLamports && !next.available && next.at !== undefined && (
           <div className="timer"><span className="small muted">Next acceleration available in</span><span className="num" style={{ fontSize: 22 }}>{span(next.at - now)}</span></div>
         )}
@@ -303,7 +309,8 @@ function BlessingBody({ onAsk, onBoost }: { onAsk: () => void; onBoost: (b: Boos
           : (
             <Gate what="accelerate" needs={BigInt(next.costLamports) + BigInt(SIGNATURE_FEE)}>
               <button className="btn btn-p block lg" onClick={() => onBoost({
-                cost: BigInt(next.costLamports!), number: b.accelerations + 1, max: m?.max ?? 8, from: b.maturation,
+                cost: BigInt(next.costLamports!), after: next.afterLamports ? BigInt(next.afterLamports) : null, step: stepWords(m),
+                number: b.accelerations + 1, max: m?.max ?? 7, from: b.maturation,
                 bonus: m ? Number(m.bonus) / Number(m.one) : 0.05, cooldownSecs: m?.cooldownSecs ?? 0,
               })}><Icon name="bolt" size={16} />Accelerate for {amount(units(next.costLamports, 9))} SOL</button>
             </Gate>

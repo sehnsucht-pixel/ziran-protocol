@@ -48,6 +48,8 @@ pub fn record_genesis_handler(ctx: Context<RecordGenesis>) -> Result<()> {
     g.maturation_period_secs = MATURATION_PERIOD_SECS;
     g.acceleration_bonus = ACCELERATION_BONUS;
     g.acceleration_base_cost_lamports = ACCELERATION_BASE_COST_LAMPORTS;
+    g.acceleration_cost_step_numerator = ACCELERATION_COST_STEP_NUMERATOR;
+    g.acceleration_cost_step_denominator = ACCELERATION_COST_STEP_DENOMINATOR;
     g.max_accelerations = MAX_ACCELERATIONS;
     g.acceleration_cooldown_secs = ACCELERATION_COOLDOWN_SECS;
     g.mining_odds_denominator = MINING_ODDS_DENOMINATOR;
@@ -105,5 +107,21 @@ mod tests {
         assert_eq!(MINING_ODDS_DENOMINATOR, 16);
         assert!(CHARACTER_HEX.iter().all(|&n| n < MINING_ODDS_DENOMINATOR));
         assert_eq!(BLESSING_COST_LAMPORTS, 100_000_000);
+        // 40A (dev, 2026-10-14): accelerations start at 0.1 SOL, rise 1.5x each, at most 7.
+        assert_eq!(ACCELERATION_BASE_COST_LAMPORTS, 100_000_000);
+        assert_eq!((ACCELERATION_COST_STEP_NUMERATOR, ACCELERATION_COST_STEP_DENOMINATOR), (3, 2));
+        assert_eq!(MAX_ACCELERATIONS, 7);
+    }
+
+    /// 40B: the ladder anyone can work out from the recorded base and step is exactly
+    /// what `accelerate` charges.
+    #[test]
+    fn recorded_acceleration_ladder_is_what_the_program_charges() {
+        for done in 0..MAX_ACCELERATIONS {
+            let n = u32::from(done);
+            let from_record = ACCELERATION_BASE_COST_LAMPORTS * ACCELERATION_COST_STEP_NUMERATOR.pow(n)
+                / ACCELERATION_COST_STEP_DENOMINATOR.pow(n);
+            assert_eq!(from_record, crate::maturation::step_cost(done));
+        }
     }
 }

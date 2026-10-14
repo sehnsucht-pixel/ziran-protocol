@@ -324,7 +324,7 @@ maturation = min(100%, 50% + 50% × (seconds since blessing ÷ 70 days) + 5% × 
 - A window's payout uses the wallet's maturation read when its latest attempt in that window is confirmed (`submit_facts`, up to the reporting deadline 30 minutes after the close). A boost bought between the close and that confirmation still counts for the window; one bought after doesn't.
 - Maturation belongs to the wallet, not the tokens.
 
-**Acceleration** (`accelerate`): up to 8 boosts of +5% each. The n-th costs `0.01 SOL × 2^(n-1)`: 0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28 SOL (2.55 SOL for all 8). There is a 3-day cooldown between boosts, none before the first. A boost is capped at 100%, and a wallet already at 100% is refused. The SOL goes to the treasury's pending SOL, like a blessing gift. The fastest route to 100% is 21 days.
+**Acceleration** (`accelerate`): up to 7 boosts of +5% each. The n-th costs `0.1 SOL × 1.5^(n-1)`, worked as `0.1 SOL × 3^(n-1) ÷ 2^(n-1)` so every step is a whole number of lamports: 0.1, 0.15, 0.225, 0.3375, 0.50625, 0.759375, 1.1390625 SOL (about 3.217 SOL for all 7). The base, the 3/2 step and the maximum are all in the genesis record. There is a 3-day cooldown between boosts, none before the first. A boost is capped at 100%, and a wallet already at 100% is refused. The SOL goes to the treasury's pending SOL, like a blessing gift. The fastest route to 100% is 21 days.
 
 ---
 
@@ -735,7 +735,7 @@ Mining odds             = 1/16 per counted transaction
 Outcome                 = last nibble of SHA256(tx_signature ‖ window_roll)
 Participation weight    = attempts^0.7          (non-winners only)
 Maturation              = min(100%, 50% + 50% × t/70 days + 5% × boosts)
-Acceleration cost (n)   = 0.01 SOL × 2^(n−1),  n = 1..8
+Acceleration cost (n)   = 0.1 SOL × 3^(n−1) ÷ 2^(n−1),  n = 1..7
 Required stake          = max(floor, min(cap, assets × rate ÷ SOL price))
 Ops share per swap      = 40% × fee × protocol LP ÷ all LP   (SOL/USDC-in swaps; paid as SOL/USDC)
 Burn carve-out per swap = 40% × fee × protocol LP ÷ all LP   (ZIRAN-in swaps, Eternal Journey only)

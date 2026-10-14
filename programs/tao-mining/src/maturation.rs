@@ -10,7 +10,8 @@
 
 use crate::constants::{
     ACCELERATION_BASE_COST_LAMPORTS, ACCELERATION_BONUS, ACCELERATION_COOLDOWN_SECS,
-    MATURATION_ONE, MATURATION_PERIOD_SECS, MATURATION_START, MAX_ACCELERATIONS,
+    ACCELERATION_COST_STEP_DENOMINATOR, ACCELERATION_COST_STEP_NUMERATOR, MATURATION_ONE,
+    MATURATION_PERIOD_SECS, MATURATION_START, MAX_ACCELERATIONS,
 };
 
 /// Maturation (MATURATION_ONE = 100%) of a wallet blessed at `blessed_at` with
@@ -26,7 +27,7 @@ pub fn maturation(blessed_at: i64, now: i64, accelerations: u8) -> u64 {
 /// Why an acceleration is refused.
 #[derive(Debug, PartialEq, Eq)]
 pub enum AccelerationRefusal {
-    /// All 8 accelerations already used.
+    /// All 7 accelerations already used.
     MaxReached,
     /// Less than 3 days since the previous acceleration.
     CooldownActive,
@@ -52,7 +53,18 @@ pub fn acceleration_cost(
     if maturation(blessed_at, now, accelerations) >= MATURATION_ONE {
         return Err(AccelerationRefusal::FullyMatured);
     }
-    Ok(ACCELERATION_BASE_COST_LAMPORTS << accelerations)
+    Ok(step_cost(accelerations))
+}
+
+/// The cost of a wallet's acceleration number `done + 1` (`done` = how many it has
+/// already used): base x (3/2)^done, in lamports (40A). Worked as base x 3^done / 2^done
+/// in one division, so it is exact whenever the base divides by 2^done - and at 0.1 SOL
+/// it does for every step up to the 7th.
+pub fn step_cost(done: u8) -> u64 {
+    let n = u32::from(done.min(MAX_ACCELERATIONS));
+    let num = u128::from(ACCELERATION_COST_STEP_NUMERATOR).pow(n);
+    let den = u128::from(ACCELERATION_COST_STEP_DENOMINATOR).pow(n);
+    (u128::from(ACCELERATION_BASE_COST_LAMPORTS) * num / den) as u64
 }
 
 #[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
@@ -79,21 +91,29 @@ mod tests {
     #[test]
     fn accelerations_add_5_percent_each_and_cap_at_100() {
         assert_eq!(maturation(T0, T0, 1), 55 * PCT);
-        assert_eq!(maturation(T0, T0, 8), 90 * PCT);
-        assert_eq!(maturation(T0, T0 + 35 * DAY, 8), 100 * PCT); // 75% + 40% capped
+        assert_eq!(maturation(T0, T0, 7), 85 * PCT);
+        assert_eq!(maturation(T0, T0 + 35 * DAY, 7), 100 * PCT); // 75% + 35% capped
+        // A count above the maximum (impossible on-chain) is held to 7 boosts' worth.
+        assert_eq!(maturation(T0, T0, 9), 85 * PCT);
     }
 
     #[test]
-    fn costs_double_from_0_01_sol_and_total_2_55_sol() {
-        let costs: Vec<u64> = (0..8).map(|n| ACCELERATION_BASE_COST_LAMPORTS << n).collect();
-        assert_eq!(costs[0], 10_000_000); // 0.01 SOL
-        assert_eq!(costs[7], 1_280_000_000); // 1.28 SOL
-        assert_eq!(costs.iter().sum::<u64>(), 2_550_000_000); // 2.55 SOL
+    fn costs_start_at_0_1_sol_rise_1_5x_and_total_about_3_217_sol() {
+        let costs: Vec<u64> = (0..MAX_ACCELERATIONS).map(step_cost).collect();
+        assert_eq!(
+            costs,
+            vec![100_000_000, 150_000_000, 225_000_000, 337_500_000, 506_250_000, 759_375_000, 1_139_062_500]
+        );
+        assert_eq!(costs.iter().sum::<u64>(), 3_217_187_500); // 3.2171875 SOL for all 7
+        // Exact: each step is precisely 1.5x the one before, nothing rounded.
+        for k in 1..costs.len() {
+            assert_eq!(costs[k] * 2, costs[k - 1] * 3);
+        }
     }
 
     #[test]
     fn first_acceleration_has_no_cooldown() {
-        assert_eq!(acceleration_cost(T0, 0, 0, T0), Ok(10_000_000));
+        assert_eq!(acceleration_cost(T0, 0, 0, T0), Ok(100_000_000));
     }
 
     #[test]
@@ -103,13 +123,16 @@ mod tests {
             acceleration_cost(T0, 1, last, last + 3 * DAY - 1),
             Err(AccelerationRefusal::CooldownActive)
         );
-        assert_eq!(acceleration_cost(T0, 1, last, last + 3 * DAY), Ok(20_000_000));
+        assert_eq!(acceleration_cost(T0, 1, last, last + 3 * DAY), Ok(150_000_000));
     }
 
     #[test]
-    fn at_most_8_accelerations() {
+    fn at_most_7_accelerations() {
+        // The 7th is allowed (on a slow wallet still below 100%)...
+        assert_eq!(acceleration_cost(T0, 6, T0, T0 + 3 * DAY), Ok(1_139_062_500));
+        // ...an 8th never is.
         assert_eq!(
-            acceleration_cost(T0, 8, T0, T0 + 30 * DAY),
+            acceleration_cost(T0, 7, T0, T0 + 30 * DAY),
             Err(AccelerationRefusal::MaxReached)
         );
     }
@@ -121,15 +144,24 @@ mod tests {
             Err(AccelerationRefusal::FullyMatured)
         );
         // 99.x% is still allowed; the boost is capped at 100% by `maturation`.
-        assert_eq!(acceleration_cost(T0, 0, 0, T0 + 69 * DAY), Ok(10_000_000));
+        assert_eq!(acceleration_cost(T0, 0, 0, T0 + 69 * DAY), Ok(100_000_000));
         assert_eq!(maturation(T0, T0 + 69 * DAY, 1), MATURATION_ONE);
     }
 
     #[test]
-    fn fastest_full_maturation_with_every_boost_is_21_days() {
-        // Boost on day 0, 3, 6 ... 21 (8 boosts), as fast as the cooldown allows.
-        let at = |d: i64| maturation(T0, T0 + d * DAY, (d / 3 + 1).min(8) as u8);
+    fn fastest_full_maturation_is_still_21_days_with_7_boosts() {
+        // Boost on day 0, 3, 6 ... 18 (7 boosts), as fast as the cooldown allows.
+        let at = |d: i64| maturation(T0, T0 + d * DAY, (d / 3 + 1).min(7) as u8);
+        // Day 18, right after the 7th: 50% + 18/70 of 50% + 35% = 97.857...% - the "98%".
+        assert_eq!(at(18), 50 * PCT + 128_571_428 + 35 * PCT);
         assert!(at(20) < MATURATION_ONE);
+        // Time alone closes the last 2.14% in exactly 3 days: 100% on day 21, the same
+        // day 8 boosts reached under the old rule - so dropping the 8th costs no speed.
         assert_eq!(at(21), MATURATION_ONE);
+        // And on day 21 the chain would refuse a further boost anyway.
+        assert_eq!(
+            acceleration_cost(T0, 7, T0 + 18 * DAY, T0 + 21 * DAY),
+            Err(AccelerationRefusal::MaxReached)
+        );
     }
 }

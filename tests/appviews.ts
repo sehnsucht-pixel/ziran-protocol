@@ -5,7 +5,7 @@
 
 import { assert } from "chai";
 import * as crypto from "crypto";
-import { chaptersView, governanceRules, maturationAt, outcomeNibble, paceOf, participationScore, rewardOf, slotsLeft, voteWeight } from "../daemons/src/appviews";
+import { accelerationStepCost, chaptersView, governanceRules, maturationAt, outcomeNibble, paceOf, participationScore, rewardOf, slotsLeft, voteWeight } from "../daemons/src/appviews";
 import { backingOf } from "../daemons/src/dashboard";
 import * as fs from "fs";
 import * as path from "path";
@@ -59,14 +59,24 @@ describe("app views: the programs' arithmetic, repeated by the results server", 
 
   it("maturation: 50% at blessing, 100% at 70 days, 5% an acceleration (the program's own test values)", () => {
     const DAY = 86_400, T0 = 1_800_000_000, PCT = BigInt(10_000_000);
-    const g = { start: BigInt(500_000_000), one: BigInt(1_000_000_000), periodSecs: 70 * DAY, bonus: BigInt(50_000_000), max: 8 };
+    const g = { start: BigInt(500_000_000), one: BigInt(1_000_000_000), periodSecs: 70 * DAY, bonus: BigInt(50_000_000), max: 7 };
     assert.equal(maturationAt(g, T0, T0, 0), BigInt(50) * PCT);
     assert.equal(maturationAt(g, T0, T0 + 35 * DAY, 0), BigInt(75) * PCT);
     assert.equal(maturationAt(g, T0, T0 + 70 * DAY, 0), BigInt(100) * PCT);
     assert.equal(maturationAt(g, T0, T0 + DAY, 0), BigInt(50) * PCT + BigInt(7_142_857));
     assert.equal(maturationAt(g, T0, T0 - 10, 0), BigInt(50) * PCT);
-    assert.equal(maturationAt(g, T0, T0, 8), BigInt(90) * PCT);
-    assert.equal(maturationAt(g, T0, T0 + 35 * DAY, 8), BigInt(100) * PCT);
+    assert.equal(maturationAt(g, T0, T0, 7), BigInt(85) * PCT);
+    assert.equal(maturationAt(g, T0, T0 + 35 * DAY, 7), BigInt(100) * PCT);
+    // 40A: seven boosts as fast as the cooldown allows - 97.86% on day 18, 100% on day 21.
+    assert.equal(maturationAt(g, T0, T0 + 18 * DAY, 7), BigInt(85) * PCT + BigInt(128_571_428));
+    assert.equal(maturationAt(g, T0, T0 + 21 * DAY, 7), BigInt(100) * PCT);
+  });
+
+  it("acceleration prices: 0.1 SOL, then 1.5x each, to the lamport (40A, the program's own values)", () => {
+    const price = { baseCostLamports: "100000000", stepNum: "3", stepDen: "2" };
+    const ladder = Array.from({ length: 7 }, (_, k) => accelerationStepCost(price, k).toString());
+    assert.deepEqual(ladder, ["100000000", "150000000", "225000000", "337500000", "506250000", "759375000", "1139062500"]);
+    assert.equal(ladder.reduce((x, c) => x + BigInt(c), BigInt(0)), BigInt(3_217_187_500));
   });
 
   it("an attempt's guess is the last hex digit of sha256(signature || roll)", () => {

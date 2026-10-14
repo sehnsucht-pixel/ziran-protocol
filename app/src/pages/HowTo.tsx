@@ -42,7 +42,7 @@ export default function HowTo() {
         ["1. Receive your blessing", `Give a one-time ${gift} SOL blessing gift while a window is open. Each window offers a limited number of blessing slots, fewer in each chapter, and unused slots are gone for good.`],
         ["2. Mine passively", "Every transaction your wallet makes while a window is open is an attempt. Indexers find it; keepers confirm it. There is nothing to run and no button to press."],
         ["3. The outcome", `After the window's reporting deadline, a roll from later blocks is combined with each attempt's signature. If the result's last hex digit matches the character's target, that attempt wins: a 1 in ${odds} chance.`],
-        ["4. Maturation", m ? `A wallet starts at ${pct(Number(m.start) / Number(m.one), 0)} and reaches 100% after ${span(m.periodSecs)}. Each payout is scaled by it. Up to ${m.max} accelerations add ${pct(Number(m.bonus) / Number(m.one), 0)} each.` : "A wallet starts at 50% and reaches 100% at day 70. Each payout is scaled by it. Up to 8 accelerations add 5% each."],
+        ["4. Maturation", m ? `A wallet starts at ${pct(Number(m.start) / Number(m.one), 0)} and reaches 100% after ${span(m.periodSecs)}. Each payout is scaled by it. Up to ${m.max} accelerations add ${pct(Number(m.bonus) / Number(m.one), 0)} each.` : "A wallet starts at 50% and reaches 100% at day 70. Each payout is scaled by it. Up to 7 accelerations add 5% each."],
       ]} />
       <Sec id="reward" title="Where each character's reward goes" intro={`Each character mints ${reward} ZIRAN, paid automatically. Nobody has to claim.`} items={[
         [`Hash winners · ${share(sp.hash)}`, "Split equally among every wallet with a winning attempt. With no winners, it goes to participation."],

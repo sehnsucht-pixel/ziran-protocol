@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -171,13 +171,19 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.equal(giftsUnexplained(sol(1.3), sol(1.1), sol(0.2)), BigInt(0));
     assert.equal(giftsUnexplained(sol(1.3), sol(1.1), BigInt(0)), sol(0.2), "unexplained without them");
     assert.equal(giftsUnexplained(sol(1.2), sol(1.1), sol(0.2)), -sol(0.1), "a gift that never arrived still shows");
-    // Their accelerations: 0.01 SOL doubling - the tower's two wallets, 3 and 4 accelerations, 0.22 SOL.
-    const base = BigInt(10_000_000);
-    assert.equal(accelerationsCost(0, base), BigInt(0));
-    assert.equal(accelerationsCost(3, base), sol(0.07));
-    assert.equal(accelerationsCost(4, base), sol(0.15));
-    assert.equal(accelerationsCost(3, base) + accelerationsCost(4, base), sol(0.22));
-    assert.equal(accelerationsCost(8, base), sol(2.55), "all 8");
+    // Their accelerations (40A): 0.1 SOL, then 1.5x each - two wallets with 3 and 4 accelerations.
+    assert.equal(accelerationsCost(0), BigInt(0));
+    assert.equal(accelerationsCost(3), sol(0.475)); // 0.1 + 0.15 + 0.225
+    assert.equal(accelerationsCost(4), sol(0.8125)); // + 0.3375
+    assert.equal(accelerationsCost(3) + accelerationsCost(4), sol(1.2875));
+    assert.equal(accelerationsCost(7), sol(3.2171875), "all 7");
+    assert.equal(accelerationsCost(9), sol(3.2171875), "never more than 7");
+    // Each step is the one before x 1.5, to the lamport, ending at 1.1390625 SOL.
+    for (let k = 1; k < 7; k++) assert.equal(accelerationCost(k) * BigInt(2), accelerationCost(k - 1) * BigInt(3));
+    assert.equal(accelerationCost(6), sol(1.1390625));
+    // A chain with another price (read from its genesis record) is priced by that record.
+    const old = { base: BigInt(10_000_000), num: BigInt(2), den: BigInt(1), max: 8 };
+    assert.equal(accelerationsCost(8, old), sol(2.55), "the old rule, from its record");
   });
 
   it("the mix follows the settings, and about 20% drift away within a month", () => {

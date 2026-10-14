@@ -817,17 +817,17 @@ async function main() {
                 let balance = BigInt(await conn.getBalance(me, "confirmed"));
                 await expect("the first acceleration", await accelerate(), 200);
                 let now = BigInt(await conn.getBalance(me, "confirmed"));
-                if (balance - now !== cost1 + BigInt(SIGNATURE_FEE) || cost1 !== BigInt(10_000_000)) failures.push(`practice wallet: the first acceleration cost ${balance - now} lamports, the page states ${cost1 + BigInt(SIGNATURE_FEE)}`);
+                if (balance - now !== cost1 + BigInt(SIGNATURE_FEE) || cost1 !== BigInt(100_000_000)) failures.push(`practice wallet: the first acceleration cost ${balance - now} lamports, the page states ${cost1 + BigInt(SIGNATURE_FEE)}`);
                 if ((await record()).accelerations !== 1) failures.push("practice wallet: the chain doesn't show one acceleration");
                 await expect("a second acceleration inside the cooldown", await accelerate(), 400, /cooldown/);
                 await sleep(4500);
                 const mid = await api(`/api/wallet?address=${address}`);
                 const cost2 = BigInt(mid.blessing.nextAcceleration.costLamports);
-                if (mid.blessing.accelerations !== 1 || cost2 !== cost1 * BigInt(2) || !(mid.blessing.maturation > before.blessing.maturation)) failures.push(`practice wallet: after one acceleration the app shows ${JSON.stringify(mid.blessing).slice(0, 300)}`);
+                if (mid.blessing.accelerations !== 1 || cost2 * BigInt(2) !== cost1 * BigInt(3) || BigInt(mid.blessing.nextAcceleration.afterLamports ?? 0) * BigInt(2) !== cost2 * BigInt(3) || !(mid.blessing.maturation > before.blessing.maturation)) failures.push(`practice wallet: after one acceleration the app shows ${JSON.stringify(mid.blessing).slice(0, 300)}`);
                 balance = BigInt(await conn.getBalance(me, "confirmed"));
                 await expect("the second acceleration, after the cooldown", await accelerate(), 200);
                 now = BigInt(await conn.getBalance(me, "confirmed"));
-                if (balance - now !== cost2 + BigInt(SIGNATURE_FEE)) failures.push(`practice wallet: the second acceleration cost ${balance - now} lamports, the page states ${cost2 + BigInt(SIGNATURE_FEE)} (twice the first)`);
+                if (balance - now !== cost2 + BigInt(SIGNATURE_FEE)) failures.push(`practice wallet: the second acceleration cost ${balance - now} lamports, the page states ${cost2 + BigInt(SIGNATURE_FEE)} (1.5x the first)`);
                 if ((await record()).accelerations !== 2) failures.push("practice wallet: the chain doesn't show two accelerations");
                 log(`practice wallet: accelerated twice through the results server (${cost1} then ${cost2} lamports, as stated); one inside the cooldown refused`);
               }

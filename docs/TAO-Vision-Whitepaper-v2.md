@@ -260,10 +260,10 @@ New blessed wallets don't receive 100% of earned rewards immediately—this prev
 **Increase:** exactly 50% over 70 days (about 0.714% per day), measured to the second
 
 **Acceleration Option:**
-- Up to 8 accelerations available
+- Up to 7 accelerations available
 - Each adds +5% maturation instantly (never past 100%)
 - 3-day cooldown between accelerations (none before the first)
-- Cost doubles each time: 0.01 → 0.02 → 0.04 → ... → 1.28 SOL (2.55 SOL for all 8)
+- Each costs 1.5 times the one before: 0.1 → 0.15 → 0.225 → ... → 1.1390625 SOL (about 3.22 SOL for all 7)
 - Fastest full maturation: 21 days
 - Acceleration SOL goes into the protocol's liquidity, like blessing gifts
 

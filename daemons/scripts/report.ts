@@ -74,8 +74,13 @@ async function section(title: string, make: () => Promise<void> | void) {
   }
 }
 
-/** What `k` accelerations cost a wallet in all: 0.01 SOL, doubling each time. */
-const accelerationCost = (k: number) => 10_000_000 * (2 ** k - 1);
+/** What `k` accelerations cost a wallet in all (40A): 0.1 SOL, then 1.5x each, at most 7 -
+ *  every step a whole number of lamports, so ordinary numbers hold it exactly. */
+const accelerationCost = (k: number) => {
+  let total = 0;
+  for (let i = 0; i < Math.min(k, 7); i++) total += (100_000_000 * 3 ** i) / 2 ** i;
+  return total;
+};
 const BLESSING_GIFT = 100_000_000;
 
 async function main() {

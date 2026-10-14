@@ -160,7 +160,7 @@ pub struct BlessingRecord {
     pub blessed_at: i64,
     /// The window whose blessing slot this wallet took.
     pub blessed_in_window: u64,
-    /// Number of acceleration purchases applied (0..=8, ARCHITECTURE.md §1.7).
+    /// Number of acceleration purchases applied (0..=7, ARCHITECTURE.md §1.7).
     pub accelerations: u8,
     /// Timestamp of the most recent acceleration (0 if none) - the 3-day cooldown
     /// runs from here.
@@ -553,6 +553,9 @@ pub struct GenesisRecord {
     pub maturation_period_secs: i64,
     pub acceleration_bonus: u64,
     pub acceleration_base_cost_lamports: u64,
+    /// Each acceleration costs numerator / denominator times the one before (3 / 2; 40B).
+    pub acceleration_cost_step_numerator: u64,
+    pub acceleration_cost_step_denominator: u64,
     pub max_accelerations: u8,
     pub acceleration_cooldown_secs: i64,
     /// 16: one nibble in sixteen matches.

@@ -1396,7 +1396,7 @@
           {
             "name": "accelerations",
             "docs": [
-              "Number of acceleration purchases applied (0..=8, ARCHITECTURE.md §1.7)."
+              "Number of acceleration purchases applied (0..=7, ARCHITECTURE.md §1.7)."
             ],
             "type": "u8"
           },
