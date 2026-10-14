@@ -7446,6 +7446,15 @@
               "empty if none has been recorded yet. Set by `set_endpoint`."
             ],
             "type": "string"
+          },
+          {
+            "name": "marks_group",
+            "docs": [
+              "39V: the duty group whose marks `marks` holds (tao-mining's numbering: the window",
+              "whose draw chose it, plus one; 0 before window 0's draw). A new group starts the",
+              "marks over, as a new period does."
+            ],
+            "type": "u64"
           }
         ]
       }

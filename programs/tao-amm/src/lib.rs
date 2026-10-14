@@ -356,6 +356,11 @@ pub mod tao_amm {
         pool.tao_reserve -= t;
         pool.quote_reserve -= q;
         pool.lp_supply -= lp;
+        // 39X: the protocol's carve-outs were owed by its own LP, which is gone now: any
+        // remainder left the pool in this withdrawal (ZIRAN to be burned, SOL/USDC to
+        // the claim vaults), so nothing stays owed on the books.
+        pool.ops_owed_quote = 0;
+        pool.burn_owed_tao = 0;
 
         let a = &ctx.accounts;
         let seeds: &[&[u8]] = &[POOL_SEED, a.pool.quote_mint.as_ref(), &[a.pool.bump]];

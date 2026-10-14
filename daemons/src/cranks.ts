@@ -31,7 +31,7 @@
 
 import * as anchor from "@coral-xyz/anchor";
 import {
-  Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, SYSVAR_INSTRUCTIONS_PUBKEY, SYSVAR_RENT_PUBKEY, Transaction, TransactionInstruction,
+  ComputeBudgetProgram, Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY, SYSVAR_INSTRUCTIONS_PUBKEY, SYSVAR_RENT_PUBKEY, Transaction, TransactionInstruction,
 } from "@solana/web3.js";
 import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode, keeperSeasoned, listedKeepers, MIN_ON_DUTY, STAND_DOWN_PERIODS } from "./chain";
 import { Timing } from "./timing";
@@ -43,6 +43,10 @@ import { PYTH_SOL_USD, routeOn } from "./route";
 const KEEPER_ROLE = 0;
 const INDEXER_ROLE = 1;
 const PAYOUT_DAY_PERIODS = 8;
+/** An operator's first payout makes its three token accounts, which on its own can take
+ *  close to the default 200,000 compute units (measured on a local chain: 143,000-
+ *  200,000). Payouts ask for more room; the fee is the same. */
+export const PAY_ALLOWANCE = ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 });
 
 /** "Nothing to do right now" answers from the programs. */
 export const CRANK_BENIGN = [
@@ -552,7 +556,7 @@ export class Cranks {
             destUsdc: anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: payee }),
             destTao: anchor.utils.token.associatedAddress({ mint: a.taoMint, owner: payee }),
             tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-          }).rpc()
+          }).preInstructions([PAY_ALLOWANCE]).rpc()
         ));
       }
       if (entries.length === 0) {

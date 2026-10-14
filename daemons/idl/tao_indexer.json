@@ -340,8 +340,9 @@
       "docs": [
         "A keeper on duty reached this indexer this period (decision 13M) - callable only",
         "by tao-mining, which has checked that `keeper` is an active keeper on duty and",
-        "tells how many are (`on_duty`). Once more than half of them have marked it, the",
-        "period counts as reached. An indexer that isn't active is left alone."
+        "tells how many are (`on_duty`) and which duty group they are (`group`, 39V). Once",
+        "more than half of one group have marked it in a period, the period counts as",
+        "reached. An indexer that isn't active is left alone."
       ],
       "discriminator": [
         250,
@@ -427,6 +428,10 @@
         {
           "name": "on_duty",
           "type": "u8"
+        },
+        {
+          "name": "group",
+          "type": "u64"
         }
       ]
     },
@@ -1196,6 +1201,15 @@
               "empty if none has been recorded yet. Set by `set_endpoint`."
             ],
             "type": "string"
+          },
+          {
+            "name": "marks_group",
+            "docs": [
+              "39V: the duty group whose marks `marks` holds (tao-mining's numbering: the window",
+              "whose draw chose it, plus one; 0 before window 0's draw). A new group starts the",
+              "marks over, as a new period does."
+            ],
+            "type": "u64"
           }
         ]
       }

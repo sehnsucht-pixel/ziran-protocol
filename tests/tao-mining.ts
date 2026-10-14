@@ -2170,7 +2170,7 @@ describe("tao-mining", () => {
     await fundAll([nobody], LAMPORTS_PER_SOL);
     await expectAnchorError(async () => sendAll([await markIx(nobody, [honestRec])], [nobody]), "AccountNotInitialized");
     // Only tao-mining can mark or strike: called directly, tao-indexer refuses.
-    await expectAnchorError(() => indexerProgram.methods.markReached(judges[0].publicKey, 1).accounts({ slasher: nobody.publicKey, operator: honestRec }).signers([nobody]).rpc(), "ConstraintSeeds");
+    await expectAnchorError(() => indexerProgram.methods.markReached(judges[0].publicKey, 1, new BN(0)).accounts({ slasher: nobody.publicKey, operator: honestRec }).signers([nobody]).rpc(), "ConstraintSeeds");
     await expectAnchorError(() => indexerProgram.methods.strike(new BN(2)).accounts({ slasher: nobody.publicKey, registry: indexerRegistry, operator: honestRec, pendingSol }).signers([nobody]).rpc(), "ConstraintSeeds");
 
     // --- bad facts (13K, 13L, 39O) ----------------------------------------------------

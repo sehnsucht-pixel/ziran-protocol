@@ -423,7 +423,7 @@ required stake = max(floor, min(cap, protocol assets × rate ÷ SOL price))
 
 Time is cut into 3-hour periods. An operator sends one `heartbeat` per period. Uptime is the share of the last 56 periods (7 days) with a heartbeat, counting only periods since registration. Operators heartbeat through meditations too.
 
-For an **indexer**, a period counts for pay only if it heartbeated **and** more than half of the keepers on duty marked that they reached it (`mark_indexers`, usually riding in the keeper's heartbeat transaction). An indexer that is staked and heartbeating at an address nobody can reach is not paid for those periods.
+For an **indexer**, a period counts for pay only if it heartbeated **and** more than half of the keepers on duty marked that they reached it (`mark_indexers`, usually riding in the keeper's heartbeat transaction). Marks count within one duty group: when the keepers on duty change mid-period, the new group's marks start over. An indexer that is staked and heartbeating at an address nobody can reach is not paid for those periods.
 
 ### 7.3 Daily pay
 

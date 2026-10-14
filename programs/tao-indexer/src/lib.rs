@@ -336,21 +336,17 @@ pub mod tao_indexer {
 
     /// A keeper on duty reached this indexer this period (decision 13M) - callable only
     /// by tao-mining, which has checked that `keeper` is an active keeper on duty and
-    /// tells how many are (`on_duty`). Once more than half of them have marked it, the
-    /// period counts as reached. An indexer that isn't active is left alone.
-    pub fn mark_reached(ctx: Context<MarkReached>, keeper: Pubkey, on_duty: u8) -> Result<()> {
+    /// tells how many are (`on_duty`) and which duty group they are (`group`, 39V). Once
+    /// more than half of one group have marked it in a period, the period counts as
+    /// reached. An indexer that isn't active is left alone.
+    pub fn mark_reached(ctx: Context<MarkReached>, keeper: Pubkey, on_duty: u8, group: u64) -> Result<()> {
         let operator = &mut ctx.accounts.operator;
         if operator.status != IndexerStatus::Active {
             return Ok(());
         }
         let period = period_of(Clock::get()?.unix_timestamp);
-        if operator.marks_period != period {
-            operator.marks_period = period;
-            operator.marks.clear();
-        }
-        if !operator.marks.contains(&keeper) && operator.marks.len() < MAX_MARKS {
-            operator.marks.push(keeper);
-        }
+        let o = &mut **operator;
+        note_mark(&mut o.marks, &mut o.marks_period, &mut o.marks_group, period, group, keeper);
         if operator.marks.len() * 2 > usize::from(on_duty) {
             let (bits, last) = record_presence(operator.reached_bits, operator.last_reached_period, period);
             operator.reached_bits = bits;
@@ -509,6 +505,23 @@ pub struct IndexerOperator {
     /// empty if none has been recorded yet. Set by `set_endpoint`.
     #[max_len(MAX_ENDPOINT_LEN)]
     pub endpoint: String,
+    /// 39V: the duty group whose marks `marks` holds (tao-mining's numbering: the window
+    /// whose draw chose it, plus one; 0 before window 0's draw). A new group starts the
+    /// marks over, as a new period does.
+    pub marks_group: u64,
+}
+
+/// 39V: the marks so far for `period` and duty `group`, then this keeper's: a new period
+/// or a new group starts them over. At most MAX_MARKS are kept.
+pub fn note_mark(marks: &mut Vec<Pubkey>, marks_period: &mut i64, marks_group: &mut u64, period: i64, group: u64, keeper: Pubkey) {
+    if *marks_period != period || *marks_group != group {
+        *marks_period = period;
+        *marks_group = group;
+        marks.clear();
+    }
+    if !marks.contains(&keeper) && marks.len() < MAX_MARKS {
+        marks.push(keeper);
+    }
 }
 
 impl IndexerOperator {
@@ -691,13 +704,30 @@ pub enum IndexerError {
 
 #[cfg(all(test, not(any(feature = "test-timing", feature = "sim-timing"))))]
 mod tests {
+
+    #[test]
+    fn marks_start_over_with_a_new_duty_group() {
+        // 39V: four marks from window 2's group, then the group changes in the same period.
+        let (mut marks, mut period, mut group) = (vec![], 0i64, 0u64);
+        let k = |n: u8| Pubkey::new_from_array([n; 32]);
+        for n in 1..=4 { note_mark(&mut marks, &mut period, &mut group, 10, 3, k(n)); }
+        assert_eq!(marks.len(), 4);
+        note_mark(&mut marks, &mut period, &mut group, 10, 3, k(1));
+        assert_eq!(marks.len(), 4, "a keeper marks once");
+        note_mark(&mut marks, &mut period, &mut group, 10, 4, k(5));
+        assert_eq!(marks, vec![k(5)], "the new group's marks only");
+        note_mark(&mut marks, &mut period, &mut group, 11, 4, k(6));
+        assert_eq!(marks, vec![k(6)], "and a new period, as before");
+        for n in 0..30 { note_mark(&mut marks, &mut period, &mut group, 11, 4, k(100 + n)); }
+        assert_eq!(marks.len(), MAX_MARKS);
+    }
     use super::*;
 
     /// The record's size is what the operator kit quotes a deposit for
     /// (daemons/src/operator.ts INDEXER_RECORD_BYTES): keep the two the same.
     #[test]
     fn record_size() {
-        assert_eq!(8 + IndexerOperator::INIT_SPACE, 691);
+        assert_eq!(8 + IndexerOperator::INIT_SPACE, 699); // 699 since 39V (marks_group)
     }
 
     #[test]

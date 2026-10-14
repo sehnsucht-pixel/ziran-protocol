@@ -141,7 +141,7 @@ export const REGISTER_MARGIN_LAMPORTS = 10_000_000;
 /** The size of an indexer's record on the chain, address included. tao-indexer's own unit
  *  test (`record_size`) holds the program to this figure, and the operator end-to-end check
  *  compares it with a real record. */
-export const INDEXER_RECORD_BYTES = 691;
+export const INDEXER_RECORD_BYTES = 699;
 
 /** A key as a Solana key file holds it (64 numbers), or null if the text isn't one. */
 export function keyFromText(text: string): Keypair | null {

@@ -146,6 +146,13 @@ pub fn mark_indexers_handler<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndex
     }
     let all_keepers = before_the_draw(ctx.accounts.keeper_registry.seasoned_count);
     let newest = ctx.accounts.config.next_window_index.checked_sub(1);
+    // 39V: which duty group marks - the window whose draw chose it, plus one (a window
+    // not yet drawn is served by the previous window's group); 0 before window 0's draw.
+    let group = match ctx.accounts.window.as_ref() {
+        Some(w) if w.rotation_drawn => w.window_index + 1,
+        Some(w) => w.window_index,
+        None => 0,
+    };
     let count = match ctx.accounts.window.as_ref() {
         // Not the newest window any more (one opened meanwhile): nothing marked.
         Some(w) if Some(w.window_index) != newest => {
@@ -189,6 +196,7 @@ pub fn mark_indexers_handler<'info>(ctx: Context<'_, '_, 'info, 'info, MarkIndex
             ),
             keeper,
             count,
+            group,
         )?;
         marked += 1;
     }

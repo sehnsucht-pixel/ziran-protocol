@@ -803,6 +803,14 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     assert.equal(t.chaptersBurned, 1);
     assert.equal(BigInt(t.taoBurnedChapters.toString()), burned);
     await expectAnchorError(burnChapter, "NoChapterToBurn");
+    // 39X: one more sale, whose carve-out nobody collects before the wind-down - the
+    // protocol's final withdrawal from this pool clears it (terminal-state test).
+    const pool3 = await amm.account.pool.fetch(solPool, "processed");
+    await amm.methods.swap(new BN((sell / BigInt(4)).toString()), new BN(1), true).accounts({
+      user: seller.publicKey, config: ammConfig, pool: solPool, taoVault: pool3.taoVault, quoteVault: pool3.quoteVault,
+      protocolLp: pool3.protocolLp, userSource: taoAta(seller.publicKey), userDestination: t0.pairingSol, tokenProgram: TOKEN_PROGRAM,
+    }).signers([seller]).rpc();
+    assert.isTrue(BigInt((await amm.account.pool.fetch(solPool, "processed")).burnOwedTao.toString()) > BigInt(0), "owed, not collected");
     console.log(`      a sell of ${Number(sell) / 1e9} ZIRAN owed ${Number(burned) / 1e9} ZIRAN to the burn vault; burned at the chapter's end`);
   });
 
@@ -1142,10 +1150,15 @@ describe("tao-governance: proposals, time-weighted votes, bonds, applying change
     // The protocol's LP comes out first.
     await expectAnchorError(() => sweep(t0.solReserve), "LpNotWithdrawn");
     const pools = [NATIVE_MINT, t0.usdcMint].map((q: PublicKey) => poolPda(q));
+    const owedBefore = BigInt((await amm.account.pool.fetch(pools[0], "processed")).burnOwedTao.toString());
+    assert.isTrue(owedBefore > BigInt(0), "a carve-out still owed going in (39X)");
     for (const q of [NATIVE_MINT, t0.usdcMint]) await withdrawLp(q);
     for (const p of pools) {
       const pool = await amm.account.pool.fetch(p, "processed");
       assert.equal(await tokenAmount(pool.protocolLp), BigInt(0), "no protocol LP left");
+      // 39X: nothing left owed on the books - it went with the withdrawal.
+      assert.equal(pool.opsOwedQuote.toString(), "0");
+      assert.equal(pool.burnOwedTao.toString(), "0");
     }
     assert.equal((await treasuryProgram.account.treasury.fetch(treasuryState, "processed")).lpWithdrawn, 3);
 

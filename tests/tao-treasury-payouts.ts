@@ -18,6 +18,7 @@ import { Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, Syste
 import { assert } from "chai";
 import { coldOf } from "./cold-keys";
 import { shared, seasoning } from "./shared";
+import { PAY_ALLOWANCE } from "../daemons/src/cranks";
 
 async function expectAnchorError(fn: () => Promise<unknown>, code: string) {
   try {
@@ -153,7 +154,7 @@ describe("tao-treasury: daily operator payouts (step 4c-ii-a)", () => {
       ...pools(role), nativeMint: NATIVE_MINT, usdcMint, taoMint,
       destSol: ata(NATIVE_MINT, payee.publicKey), destUsdc: ata(usdcMint, payee.publicKey), destTao: ata(taoMint, payee.publicKey),
       tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
-    }).rpc();
+    }).preInstructions([PAY_ALLOWANCE]).rpc(); // as the keeper's software sends it (room to make the payee's accounts)
   };
   const close = (role: number, day: bigint) =>
     treasury.methods.closePayoutDay(role, new BN(day.toString())).accounts({

@@ -198,9 +198,11 @@ pub fn single_sided_settle(owed: u64, reserve: u64, lp_supply: u64, protocol_lp:
     }
     let (r, l) = (u128::from(reserve), u128::from(lp_supply));
     let mut take = u128::from(owed).min(r / 2);
-    // sqrt((R - take) / R) as a 32.32 fraction, rounded down; the units kept, rounded down.
-    let q = isqrt(((r - take) << 64) / r);
-    let keep = (l * q) >> 32;
+    // 39W: the units kept, L x sqrt((R - take) / R) = sqrt(L^2 x (R - take) / R), at full
+    // precision and rounded down (so at most one unit more is burned than the exact
+    // answer). L^2 fits u128 (L < 2^64); the product with R - take goes through mul_div.
+    // (It was a 32.32 fraction: about L / 2^32 units too many on every collection.)
+    let keep = match mul_div(l * l, r - take, r) { Some(x) => isqrt(x), None => return (0, 0) };
     let mut burn = l - keep.min(l);
     if burn > u128::from(protocol_lp) {
         // Not enough of the protocol's own units: burn them all, take only what they cover:
@@ -219,6 +221,19 @@ pub fn single_sided_settle(owed: u64, reserve: u64, lp_supply: u64, protocol_lp:
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn fee_collection_burns_at_most_one_lp_unit_more_than_exact() {
+        // 39W: the review's case - a large pool, a 1-unit carve-out. The 32.32 fraction
+        // burned 93,133 units here; exactly 20.000... is needed, and 21 are burned now.
+        let (r, l) = (10_000_000_000_000u64, 400_000_000_000_000u64);
+        let (burn, take) = single_sided_settle(1, r, l, l / 2);
+        assert_eq!(take, 1);
+        let exact = l as f64 - (l as f64) * (((r - 1) as f64) / (r as f64)).sqrt();
+        assert!(burn as f64 >= exact - 1e-6 && (burn as f64) <= exact + 1.0, "burn {burn}, exact {exact}");
+        // And no other LP unit loses: (R - take) x L^2 >= R x (L - burn)^2.
+        assert!(others_not_worse(r, l, burn, take));
+    }
     use super::*;
 
     const TAO: u64 = 1_000_000_000; // 9 decimals
@@ -387,14 +402,12 @@ mod tests {
 
     // 26A: the carve-out leaves every other LP unit at least as well off.
     fn others_not_worse(reserve: u64, lp: u64, burn: u64, take: u64) -> bool {
-        // (R - take) x L^2 >= R x (L - burn)^2: exactly when it fits in 128 bits, else
-        // with each division rounded down (which can only understate the left side).
+        // (R - take) x L^2 >= R x (L - burn)^2, exactly: L - burn is a whole number, so
+        // this is (L - burn)^2 <= floor(L^2 x (R - take) / R). (39W: the earlier check
+        // rounded twice and could only understate the left side; once the burn became
+        // exact it reported fair carve-outs as unfair.)
         let (r, l, b, t) = (reserve as u128, lp as u128, burn as u128, take as u128);
-        if let (Some(lhs), Some(rhs)) = ((r - t).checked_mul(l).and_then(|x| x.checked_mul(l)), r.checked_mul(l - b).and_then(|x| x.checked_mul(l - b))) {
-            return lhs >= rhs;
-        }
-        let once = mul_div(r - t, l, l - b).unwrap();
-        mul_div(once, l, l - b).unwrap() >= r
+        (l - b) * (l - b) <= mul_div(l * l, r - t, r).unwrap()
     }
 
     #[test]
