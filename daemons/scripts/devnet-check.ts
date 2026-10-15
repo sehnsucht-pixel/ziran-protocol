@@ -1,5 +1,5 @@
 // The devnet deploy's checks (41E, 41F), run from the dev's laptop by deploy/devnet-deploy.sh.
-// Nothing here spends SOL or signs anything.
+// `pre` and `post` spend nothing and sign nothing; `metadata` signs one transaction.
 //
 //   pre   - the node is devnet (by its first block's hash), the seven program key files
 //           are the addresses in the code, the deploying wallet's balance, and how old
@@ -7,11 +7,13 @@
 //   post  - after the deploy and the one-time setup: each program is there with the
 //           deploying wallet as its upgrade key; the genesis record says production timing
 //           and "not a mainnet build"; writes deploy/devnet/deployment.json.
+//   metadata - once: writes ZIRAN's token metadata (43A) with the deploying wallet paying
+//           the rent, then reads it back: name, ticker, link and locked.
 //
 // Environment: TAO_RPC (the devnet node), TAO_KEYS (the folder of program key files),
 // TAO_DEPLOYER (the deploying wallet's key file), TAO_HASHES (post: the build's hashes).
 
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SystemProgram, SYSVAR_RENT_PUBKEY } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
 import { connect, loadKeypair, pdas, rpcUrl } from "../src/chain";
@@ -62,15 +64,24 @@ async function cluster(conn: Connection): Promise<string> {
   return PUBLIC_CLUSTERS[hash] ?? `a practice chain (${hash})`;
 }
 
+/** A duration in words: "45 s", "3 min 20 s", "2.5 h". */
+export function ageWords(secs: number): string {
+  if (secs < 60) return `${secs} s`;
+  if (secs < 3600) return `${Math.floor(secs / 60)} min ${secs % 60} s`;
+  return `${(secs / 3600).toFixed(1)} h`;
+}
+
 async function pythAge(conn: Connection): Promise<string> {
   const info = await conn.getAccountInfo(SOL_USD_PRICE_ACCOUNT, "confirmed");
   if (!info) return "MISSING: there is no Pyth SOL/USD price account on this cluster";
   const { price, exponent, publishTime } = readPythPrice(info.data);
-  const age = Math.floor(Date.now() / 1000) - publishTime;
+  // Measured against the chain's clock, as tao-treasury does - not this machine's.
+  const chainNow = (await conn.getBlockTime(await conn.getSlot("confirmed"))) ?? Math.floor(Date.now() / 1000);
+  const age = chainNow - publishTime;
   const usd = Number(price) * 10 ** exponent;
   return age <= 60
-    ? `fresh: $${usd.toFixed(2)}, published ${age} s ago`
-    : `STALE: $${usd.toFixed(2)}, published ${(age / 3600).toFixed(1)} hours ago - conversions to USDC, the ZIRAN/USDC opening and stake refreshes will be refused until it's fresh`;
+    ? `fresh: $${usd.toFixed(2)}, published ${ageWords(age)} before the chain's latest block`
+    : `older than the treasury's 60 s limit: $${usd.toFixed(2)}, published ${ageWords(age)} before the chain's latest block - conversions to USDC, the ZIRAN/USDC opening and stake refreshes are refused until a fresher price lands`;
 }
 
 async function pre(): Promise<number> {
@@ -157,9 +168,68 @@ async function post(): Promise<number> {
   return failed;
 }
 
+/** Metaplex Token Metadata (the same address on every cluster). */
+export const TOKEN_METADATA_PROGRAM = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+
+/** A Metaplex metadata account's name, ticker, link and whether it can still change. */
+export function readTokenMetadata(d: Buffer): { updateAuthority: string; mint: string; name: string; symbol: string; uri: string; mutable: boolean } {
+  const str = (o: number): [string, number] => {
+    const n = d.readUInt32LE(o);
+    return [d.subarray(o + 4, o + 4 + n).toString("utf8").replace(/\0+$/, ""), o + 4 + n];
+  };
+  let o = 65;
+  let name: string, symbol: string, uri: string;
+  [name, o] = str(o);
+  [symbol, o] = str(o);
+  [uri, o] = str(o);
+  o += 2; // seller fee
+  if (d.readUInt8(o) === 1) o += 4 + d.readUInt32LE(o + 1) * 34; // creators (none are written)
+  o += 1;
+  o += 1; // primary sale happened
+  return {
+    updateAuthority: new PublicKey(d.subarray(1, 33)).toBase58(),
+    mint: new PublicKey(d.subarray(33, 65)).toBase58(),
+    name, symbol, uri,
+    mutable: d.readUInt8(o) === 1,
+  };
+}
+
+async function metadata(): Promise<number> {
+  const payer = loadKeypair(process.env.TAO_DEPLOYER ?? "");
+  const { conn, programs } = connect(payer);
+  let failed = 0;
+  const bad = (s: string) => { say(`  FAIL  ${s}`); failed++; };
+  if ((await cluster(conn)) !== "devnet") { bad("the node isn't devnet"); return failed; }
+  const a = pdas(programs);
+  const [mintAuthority] = PublicKey.findProgramAddressSync([Buffer.from("mint_authority")], programs.mining.programId);
+  const [account] = PublicKey.findProgramAddressSync([Buffer.from("metadata"), TOKEN_METADATA_PROGRAM.toBuffer(), a.taoMint.toBuffer()], TOKEN_METADATA_PROGRAM);
+  const want = fs.readFileSync(path.join(__dirname, "..", "..", "deploy", "token", "metadata-uri.txt"), "utf8").trim();
+  if (await conn.getAccountInfo(account, "confirmed")) say("  info  ZIRAN's metadata was already written - reading it back");
+  else {
+    const sig = await programs.mining.methods.writeTokenMetadata().accounts({
+      payer: payer.publicKey, config: a.config, taoMint: a.taoMint, mintAuthority, metadata: account,
+      tokenMetadataProgram: TOKEN_METADATA_PROGRAM, systemProgram: SystemProgram.programId, rent: SYSVAR_RENT_PUBKEY,
+    } as any).rpc();
+    say(`  ok    written: ${sig}`);
+  }
+  const info = await conn.getAccountInfo(account, "confirmed");
+  if (!info) { bad("no metadata account"); return failed; }
+  const m = readTokenMetadata(info.data);
+  if (m.name === "Tao Protocol" && m.symbol === "ZIRAN") say(`  ok    name "${m.name}", ticker "${m.symbol}"`);
+  else bad(`name "${m.name}", ticker "${m.symbol}"`);
+  if (m.uri === want) say(`  ok    link ${m.uri}`);
+  else bad(`the link is ${m.uri}, not the committed ${want}`);
+  if (m.mint === a.taoMint.toBase58()) say("  ok    for the ZIRAN mint");
+  else bad("for another mint");
+  if (!m.mutable) say("  ok    locked: nothing can change it");
+  else bad("it can still be changed");
+  say(`  info  see it: https://explorer.solana.com/address/${a.taoMint.toBase58()}?cluster=devnet`);
+  return failed;
+}
+
 if (require.main === module) {
   const mode = process.argv[2];
-  (mode === "pre" ? pre() : mode === "post" ? post() : Promise.reject(new Error("usage: devnet-check.ts pre|post"))).then(
+  (mode === "pre" ? pre() : mode === "post" ? post() : mode === "metadata" ? metadata() : Promise.reject(new Error("usage: devnet-check.ts pre|post|metadata"))).then(
     (failed) => {
       say(failed ? `${failed} check(s) FAILED` : "all checks passed");
       process.exit(failed ? 1 : 0);

@@ -7,11 +7,14 @@
 #                                    balance, the tools, and Pyth's SOL/USD freshness
 #   deploy/devnet-deploy.sh build    the verifiable devnet build (solana-verify, in Docker),
 #                                    and each program's hash, from a clean commit
-#   deploy/devnet-deploy.sh deploy   checks again, deploys (or upgrades) the seven programs,
-#                                    confirms each deployed program's hash is the build's,
-#                                    runs the one-time setup (no operators, Genesis not
-#                                    started), checks the genesis record, and writes
-#                                    deploy/devnet/deployment.json to commit
+#   deploy/devnet-deploy.sh deploy   checks again, deploys new programs and upgrades changed
+#                                    ones (extending a program first when the upgrade needs
+#                                    more room - 42C), confirms each deployed program's hash
+#                                    is the build's, runs the one-time setup (no operators,
+#                                    Genesis not started), checks the genesis record, and
+#                                    writes deploy/devnet/deployment.json to commit
+#   deploy/devnet-deploy.sh metadata writes ZIRAN's token metadata once (43A), after the
+#                                    link is uploaded, committed, built and deployed
 #
 # Settings (the defaults are what the dev set up):
 #   TAO_KEYS      the folder with the seven <program>-keypair.json files   (~/tao-keys/devnet)
@@ -33,6 +36,10 @@ need() { command -v "$1" >/dev/null 2>&1 || die "$1 isn't installed - $2"; }
 node_check() { TAO_RPC="$RPC" TAO_KEYS="$KEYS" TAO_DEPLOYER="$DEPLOYER" TAO_HASHES="$HASHES" TAO_CODE="$(git rev-parse --short HEAD)" \
   node -r ts-node/register/transpile-only daemons/scripts/devnet-check.ts "$1"; }
 address_of() { node -e "console.log(require('./daemons/idl/$1.json').address)"; }
+rent_of() { solana rent "$1" --lamports -u "$RPC" | awk '/Rent-exempt minimum/{print $3}'; }
+# A deployed program's room (its ProgramData's program bytes), or nothing if it isn't deployed.
+# (A program that isn't there makes `solana program show` fail: that's the answer, not an error.)
+program_len() { { solana program show "$1" -u "$RPC" --output json 2>/dev/null || true; } | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{const j=JSON.parse(s);if(j.dataLen!==undefined)console.log(j.dataLen)}catch{}})"; }
 local_hash() { solana-verify get-executable-hash "target/deploy/$1.so" | tail -n1 | awk '{print $NF}'; }
 chain_hash() { solana-verify get-program-hash -u "$RPC" "$1" 2>/dev/null | tail -n1 | awk '{print $NF}' || true; }
 
@@ -77,25 +84,48 @@ deploy() {
   done
   check
 
-  say "what it costs (program rent, plus the largest upload's temporary rent, fees and the setup)"
-  local need=0 biggest=0
+  say "what's to do, and what it costs"
+  # Per program: already this build (nothing), new (its rent), or an upgrade (the upload's
+  # temporary rent, plus more rent if it needs more room). Plus fees and the setup.
+  local need=0 biggest=0 todo=0
+  declare -gA ACTION=() GROW=()
   for p in "${PROGRAMS[@]}"; do
-    size=$(stat -c %s "target/deploy/$p.so")
-    rent=$(solana rent $((size + 45)) --lamports -u "$RPC" | awk '/Rent-exempt minimum/{print $3}')
-    need=$((need + rent)); [ "$size" -gt "$biggest" ] && biggest=$size
+    id=$(address_of "$p"); size=$(stat -c %s "target/deploy/$p.so")
+    if [ "$(chain_hash "$id")" = "$(awk -v p="$p" '$1==p{print $2}' "$HASHES")" ]; then ACTION[$p]=same; continue; fi
+    todo=$((todo + 1)); [ "$size" -gt "$biggest" ] && biggest=$size
+    have_len=$(program_len "$id")
+    if [ -z "$have_len" ]; then
+      ACTION[$p]=new
+      need=$((need + $(rent_of $((size + 45)))))
+      echo "  $p: new ($size bytes)"
+    else
+      ACTION[$p]=upgrade
+      if [ "$size" -gt "$have_len" ]; then
+        GROW[$p]=$((size - have_len))
+        need=$((need + $(rent_of $((size + 45))) - $(rent_of $((have_len + 45)))))
+        echo "  $p: upgrade, needs $((size - have_len)) more bytes of room ($have_len -> $size)"
+      else
+        echo "  $p: upgrade (fits its room: $size of $have_len bytes)"
+      fi
+    fi
   done
-  need=$((need + $(solana rent $((biggest + 37)) --lamports -u "$RPC" | awk '/Rent-exempt minimum/{print $3}') + 3000000000))
+  [ "$todo" -gt 0 ] && need=$((need + $(rent_of $((biggest + 37)))))
+  need=$((need + 3000000000))
   have=$(solana balance -k "$DEPLOYER" -u "$RPC" --lamports | awk '{print $1}')
   echo "  needs about $((need / 1000000000)).$(printf '%09d' $((need % 1000000000)) | cut -c1-2) SOL; the wallet holds $((have / 1000000000)).$(printf '%09d' $((have % 1000000000)) | cut -c1-2) SOL"
   [ "$have" -ge "$need" ] || die "not enough devnet SOL in $(solana-keygen pubkey "$DEPLOYER") - nothing was deployed"
 
   for p in "${PROGRAMS[@]}"; do
     id=$(address_of "$p"); want=$(awk -v p="$p" '$1==p{print $2}' "$HASHES")
-    if [ "$(chain_hash "$id")" = "$want" ]; then
+    if [ "${ACTION[$p]}" = same ]; then
       say "$p: already deployed with this build - left alone"
       continue
     fi
-    say "deploying $p to $id"
+    if [ -n "${GROW[$p]:-}" ]; then
+      say "making room for $p's upgrade (${GROW[$p]} more bytes)"
+      solana program extend "$id" "${GROW[$p]}" -k "$DEPLOYER" -u "$RPC"
+    fi
+    say "$([ "${ACTION[$p]}" = new ] && echo deploying || echo upgrading) $p at $id"
     solana program deploy "target/deploy/$p.so" --program-id "$KEYS/${p}-keypair.json" \
       --keypair "$DEPLOYER" --upgrade-authority "$DEPLOYER" -u "$RPC" \
       --with-compute-unit-price 50000 --max-sign-attempts 100 --use-rpc
@@ -124,9 +154,17 @@ rebuild the programs from this commit and compare.
 DONE
 }
 
+metadata() {
+  tools
+  [ -n "$(tr -d '[:space:]' < deploy/token/metadata-uri.txt)" ] || die "no metadata link yet - run deploy/token/upload-metadata.mjs, commit, build and deploy first"
+  say "ZIRAN's token metadata (once, locked)"
+  node_check metadata || die "the metadata step failed (above)"
+}
+
 case "${1:-}" in
   check) check ;;
   build) build ;;
   deploy) deploy ;;
-  *) echo "usage: deploy/devnet-deploy.sh check | build | deploy"; exit 1 ;;
+  metadata) metadata ;;
+  *) echo "usage: deploy/devnet-deploy.sh check | build | deploy | metadata"; exit 1 ;;
 esac

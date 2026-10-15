@@ -1,0 +1,9 @@
+{
+  "name": "tao-token-metadata-upload",
+  "private": true,
+  "description": "Uploads ZIRAN's logo and metadata file to Arweave once (43B). Its own packages, so the upload kit stays out of the protocol's.",
+  "dependencies": {
+    "@ardrive/turbo-sdk": "2.1.2",
+    "bs58": "6.0.0"
+  }
+}

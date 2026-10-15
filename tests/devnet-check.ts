@@ -4,7 +4,7 @@ import { assert } from "chai";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
-import { PROGRAMS, codeAddresses, readPythPrice, upgradeAuthorityOf } from "../daemons/scripts/devnet-check";
+import { PROGRAMS, ageWords, codeAddresses, readPythPrice, readTokenMetadata, upgradeAuthorityOf } from "../daemons/scripts/devnet-check";
 
 describe("devnet deploy checks (41E, 41F)", () => {
   it("reads Pyth's SOL/USD price and publish time, as tao-treasury's pyth.rs lays it out", () => {
@@ -47,5 +47,29 @@ describe("devnet deploy checks (41E, 41F)", () => {
     const toml = fs.readFileSync("Anchor.toml", "utf8");
     for (const p of PROGRAMS) assert.include(toml, `${p} = "${got[p]}"`);
     for (const p of PROGRAMS) new PublicKey(got[p]); // each a valid address
+  });
+
+  it("says a price's age in seconds and minutes (measured by the chain's clock)", () => {
+    assert.equal(ageWords(44), "44 s");
+    assert.equal(ageWords(61), "1 min 1 s");
+    assert.equal(ageWords(200), "3 min 20 s");
+    assert.equal(ageWords(9000), "2.5 h");
+  });
+
+  it("reads Metaplex token metadata: name, ticker, link, locked (43A-43C)", () => {
+    const authority = Keypair.generate().publicKey, mint = Keypair.generate().publicKey;
+    const str = (s: string, pad: number) => { const b = Buffer.alloc(4 + pad); b.writeUInt32LE(pad, 0); Buffer.from(s).copy(b, 4); return b; };
+    // Metaplex pads the name to 32 bytes, the ticker to 10 and the link to 200.
+    const data = Buffer.concat([
+      Buffer.from([4]), authority.toBuffer(), mint.toBuffer(),
+      str("Tao Protocol", 32), str("ZIRAN", 10), str("https://arweave.net/abc", 200),
+      Buffer.from([0, 0]), Buffer.from([0]), Buffer.from([0]), Buffer.from([0]),
+    ]);
+    assert.deepEqual(readTokenMetadata(data), {
+      updateAuthority: authority.toBase58(), mint: mint.toBase58(),
+      name: "Tao Protocol", symbol: "ZIRAN", uri: "https://arweave.net/abc", mutable: false,
+    });
+    data[data.length - 1] = 1;
+    assert.isTrue(readTokenMetadata(data).mutable);
   });
 });

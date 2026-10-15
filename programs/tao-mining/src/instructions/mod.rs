@@ -21,6 +21,7 @@ pub mod slash_double_report;
 pub mod start_genesis;
 pub mod submit_facts;
 pub mod test_fast_forward;
+pub mod token_metadata;
 pub mod wind_down;
 
 // Anchor's #[derive(Accounts)] macro emits a sibling `__client_accounts_*` module
@@ -30,6 +31,7 @@ pub mod wind_down;
 // Each module's handler fn is named uniquely (`bless_wallet_handler`, etc., not a
 // shared `handler`) specifically so this glob doesn't produce name collisions.
 pub use accelerate::*;
+pub use token_metadata::*;
 pub use capture_outcome_roll::*;
 pub use bless_wallet::*;
 pub use close_facts::*;

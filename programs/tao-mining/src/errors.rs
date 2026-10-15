@@ -252,4 +252,6 @@ pub enum MiningError {
     VoucherRecordsMismatch,
     #[msg("No wind-down in the first 12 months after Genesis starts (D1, 39U).")]
     FirstYear,
+    #[msg("This build has no token metadata link yet: upload it first (deploy/token/upload-metadata.ts), then build again (43B).")]
+    TokenMetadataNotReady,
 }

@@ -39,6 +39,13 @@ pub mod tao_mining {
         instructions::initialize_handler(ctx)
     }
 
+    /// Once, by anyone: writes ZIRAN's token metadata (name, ticker, the link to its logo
+    /// and description) through Metaplex, signed by the mint's own authority, locked for
+    /// good (43A-43C). Devnet and mainnet only: a local chain has no Metaplex.
+    pub fn write_token_metadata(ctx: Context<WriteTokenMetadata>) -> Result<()> {
+        instructions::write_token_metadata_handler(ctx)
+    }
+
     /// Once, by anyone: writes the permanent genesis record of the fixed economics
     /// (step 4d-iii-a). Nothing can ever change it.
     pub fn record_genesis(ctx: Context<RecordGenesis>) -> Result<()> {

@@ -418,3 +418,15 @@ commit you're on. Anyone can then rebuild that commit with `solana-verify` and c
 
 Settings, if yours differ: `TAO_KEYS` (the key folder), `TAO_DEPLOYER` (the wallet's key
 file), `TAO_RPC` (a devnet node; the public one by default).
+
+### ZIRAN's token metadata (once, 43A-43E)
+
+What wallets and explorers show for ZIRAN: its name, ticker, logo and description.
+
+| Step | Run | What it does |
+|---|---|---|
+| 1 | `npm ci --prefix deploy/token` | The upload kit, in its own folder. |
+| 2 | `node deploy/token/upload-metadata.mjs` | Uploads the logo and the metadata file to Arweave - permanent, and free (both are under the 105 KiB free limit; it stops rather than pay). Writes the link to `deploy/token/metadata-uri.txt`. Once only. |
+| 3 | commit and push `deploy/token/` | The link becomes part of the code. |
+| 4 | `deploy/devnet-deploy.sh build`, then `deploy` | Builds with the link and upgrades tao-mining (making it more room first if it needs it). |
+| 5 | `deploy/devnet-deploy.sh metadata` | Writes the metadata, locked for good, and reads it back. |
