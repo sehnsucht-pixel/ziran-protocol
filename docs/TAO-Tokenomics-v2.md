@@ -190,7 +190,7 @@ If a window has no non-winning participants, the participation pool goes to the 
 ### What holds against one large player
 
 - Per wallet: attempts^0.7 shrinks each extra attempt's weight; a wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction.
-- A person can bless many wallets (0.1 SOL each, within the window's slots) and spread attempts across them. Whether that pays overall is not yet known. On paper splitting helps: the hash pool is shared per winning wallet and the lottery gives one entry per wallet, so more wallets mean more chances on both, while the participation share's curve (attempts^0.7) also favours spreading. Against that, each wallet costs a 0.1 SOL blessing and takes one of the window's slots. It is being measured on the practice chain before any claim is made.
+- A person can bless many wallets (0.1 SOL each, within the window's slots) and spread attempts across them. Whether that pays overall is not yet known. On paper splitting helps: the hash pool is shared per winning wallet and the lottery gives one entry per wallet, so more wallets mean more chances on both, while the participation share's curve (attempts^0.7) also favours spreading. Against that, each wallet costs a 0.1 SOL blessing and takes one of the window's slots. It is being measured before any claim is made.
 
 ### Example Distribution (any character)
 
@@ -324,7 +324,7 @@ This is a ceiling, reached only if every window's slots fill.
    └─ 40% → converted to USDC → ZIRAN/USDC pool
 ```
 
-None of it goes to any team or to operations. The float's SOL isn't spent: it comes back as the records it paid for close. The USDC conversion only has to return 99% of the SOL's value at the Pyth oracle price, and whatever the swap returns above that is the converting keeper's pay (about 0.7% through the practice exchange; see Treasury).
+None of it goes to any team or to operations. The float's SOL isn't spent: it comes back as the records it paid for close. The USDC conversion only has to return 99% of the SOL's value at the Pyth oracle price, and whatever the swap returns above that is the converting keeper's pay (see Treasury).
 
 ---
 
@@ -491,7 +491,6 @@ A keeper runs it in one transaction:
 The price must be no older than 60 seconds, with a confidence band within 1%. The treasury always takes exactly 99% of the SOL's Pyth value; anything the swap pays above that is the keeper's.
 
 - **Mainnet:** the swap is meant to go through Jupiter. That route is not built yet.
-- **Practice chains:** a practice-only exchange program sells stand-in USDC at Pyth's price less 0.30%, so a keeper keeps about 0.7%. Whether devnet uses the same exchange, and how a devnet build accepts its stand-in USDC, is still undecided.
 
 ### The Deposit Float
 

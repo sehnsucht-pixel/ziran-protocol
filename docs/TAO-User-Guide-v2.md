@@ -8,8 +8,6 @@ ZIRAN is a Solana protocol that progressively reveals the Tao Te Ching—an anci
 
 No team allocation. No VC funding. No presale. Just the text, the code, and the community.
 
-> **Trying it on a practice chain?** Before launch, the site runs on a practice chain with worthless practice SOL. There you don't connect an outside wallet: press **Wallet** (top right) to create a practice wallet whose key stays in your browser (back it up from the same sheet), then press **Get 5 practice SOL** for SOL from the faucet. Everything else in this guide works the same way, at the practice chain's speed.
-
 ---
 
 ## Getting Started
@@ -123,7 +121,7 @@ Scarcity comes from shrinking blessing-slot availability, not from bigger early 
 
 ### Does Splitting Across Many Wallets Pay?
 
-Some rules work against one person spreading activity over many wallets: participation weight grows more slowly than attempts (attempts^0.7), each wallet has one lottery entry, and the hash pool is split per winning wallet. On the other hand, ten wallets making 2 attempts each weigh more in the participation pool than one wallet making 20, at a cost of 0.1 SOL per blessing. Whether splitting pays overall is being measured in long simulations; no claim is made either way until it has been.
+Some rules work against one person spreading activity over many wallets: participation weight grows more slowly than attempts (attempts^0.7), each wallet has one lottery entry, and the hash pool is split per winning wallet. On the other hand, ten wallets making 2 attempts each weigh more in the participation pool than one wallet making 20, at a cost of 0.1 SOL per blessing. Whether splitting pays overall is still being measured; no claim is made either way until it has been.
 
 ---
 

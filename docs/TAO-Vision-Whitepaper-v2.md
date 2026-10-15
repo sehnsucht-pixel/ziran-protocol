@@ -159,7 +159,7 @@ What holds for a single wallet:
 - The lottery gives one entry per wallet, however many attempts it made.
 - The hash pool is split equally among winning wallets, not by how many times each matched.
 
-What isn't settled yet: those last two rules count wallets, so spreading attempts across many blessed wallets (0.1 SOL each, and blessing slots are scarce) might pay better than one busy wallet. That is being measured on the practice chain before any claim is made about whale resistance.
+What isn't settled yet: those last two rules count wallets, so spreading attempts across many blessed wallets (0.1 SOL each, and blessing slots are scarce) might pay better than one busy wallet. That is being measured before any claim is made about whale resistance.
 
 ---
 
