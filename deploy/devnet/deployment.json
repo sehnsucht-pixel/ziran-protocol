@@ -1,14 +1,14 @@
 {
   "cluster": "devnet",
-  "recordedAt": "2026-10-15T01:31:22.022Z",
-  "code": "1c4c633",
+  "recordedAt": "2026-10-15T03:37:00.335Z",
+  "code": "7dd2343",
   "deployingWallet": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
   "build": "solana-verify build -- --features devnet",
   "programs": {
     "tao_mining": {
       "address": "5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa",
       "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
-      "hash": "8feec7214af5ee0ab143dc005f6473b14075d82aceba40e0084df22f3b42e801"
+      "hash": "bf8a599c04604c67af054822cead1c4e548cd08fc1051ce4001064ad2d6dbcc7"
     },
     "tao_keeper": {
       "address": "FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn",
@@ -33,7 +33,7 @@
     "tao_governance": {
       "address": "7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3",
       "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
-      "hash": "8d1cf2bfab847bd7173844f2ffcb36b8305248f7dc6acfd3baba66c959a3a80b"
+      "hash": "f20b0359c065bd1e4990a8fe9ed88fc124ef13414fe3c07e8a98b411953bdf34"
     },
     "tao_practice_exchange": {
       "address": "DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn",
