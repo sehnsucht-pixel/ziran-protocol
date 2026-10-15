@@ -366,10 +366,17 @@ function Operators({ title, ops, now }: { title: string; ops: Operator[]; now: n
 function OperatorCosts() {
   const c = usePoll<Costs>("/api/costs", 30000).data;
   const cell = (d: CostPerDay | null | undefined, what: "lookups" | "fees") =>
-    !d ? "—" : what === "lookups" ? compact(d.lookups) : `${d.feesSol < 0.001 ? d.feesSol.toFixed(5) : d.feesSol.toFixed(3)} SOL`;
+    !d ? "—" : what === "lookups"
+      // 44D: credits are what a provider bills; the plain count of lookups beside them.
+      ? <>{compact(d.credits ?? d.lookups)}<span className="muted small"> ({compact(d.lookups)})</span></>
+      : `${d.feesSol < 0.001 ? d.feesSol.toFixed(5) : d.feesSol.toFixed(3)} SOL`;
   const rows = c?.ready ? [c.atThisSize, ...(c.projections ?? [])].filter((x): x is NonNullable<typeof x> => !!x) : [];
   const now = c?.atThisSize;
-  const part = (d: CostPerDay | null | undefined, k: keyof CostPerDay["by"]) => (!d || !d.lookups ? "—" : `${Math.round((d.by[k] / d.lookups) * 100)}%`);
+  // Shares of what is billed: credits where known (44D).
+  const part = (d: CostPerDay | null | undefined, k: keyof CostPerDay["by"]) => {
+    const by = d?.creditsBy ?? d?.by, all = d?.credits ?? d?.lookups;
+    return !d || !by || !all ? "—" : `${Math.round((by[k] / all) * 100)}%`;
+  };
   return (
     <section className="card">
       <header className="card-head"><h3>What an operator costs to run</h3>
@@ -378,7 +385,7 @@ function OperatorCosts() {
         <>
           <div className="table-scroll">
             <table>
-              <thead><tr><th>Blessed wallets</th><th className="num">Attempts a day</th><th className="num">A keeper: lookups a day</th><th className="num">fees a day</th><th className="num">An indexer: lookups a day</th><th className="num">fees a day</th></tr></thead>
+              <thead><tr><th>Blessed wallets</th><th className="num">Attempts a day</th><th className="num">A keeper: credits a day (lookups)</th><th className="num">fees a day</th><th className="num">An indexer: credits a day (lookups)</th><th className="num">fees a day</th></tr></thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={`${r.wallets}-${i}`}>
@@ -393,14 +400,14 @@ function OperatorCosts() {
           </div>
           {now && (
             <p className="muted small" style={{ marginTop: 12 }}>
-              At this run's size, a keeper's lookups are {part(now.keeper, "steady")} steady watching, {part(now.keeper, "facts")} reading attempts and {part(now.keeper, "sending")} around its own transactions;
+              At this run's size, a keeper's credits are {part(now.keeper, "steady")} steady watching, {part(now.keeper, "facts")} reading attempts and {part(now.keeper, "sending")} around its own transactions;
               an indexer's are {part(now.indexer, "wallets")} listing each wallet's transactions, {part(now.indexer, "facts")} reading attempts and {part(now.indexer, "steady")} steady watching.
               What operators are paid from: keepers share {c.split.keeperPct}% of the fees the protocol's own liquidity earns, indexers {c.split.indexerPct}%. A keeper's transaction fees for protocol work come back to it first, out of the keepers' daily SOL (up to half of it).
             </p>
           )}
           <p className="muted small" style={{ marginTop: 8 }}>
             The first row is measured, scaled to production's pace; the others are a model. It assumes: steady watching doesn't grow; an indexer lists every blessed wallet 72 times a day whether it's busy or not;
-            each wallet mines as often per window as in this run; at volume a mining attempt costs the keepers on duty about 1.2 transactions between them. "Lookups" are requests to a Solana node, which providers charge for; a transaction costs its sender 0.000005 SOL.
+            each wallet mines as often per window as in this run; at volume a mining attempt costs the keepers on duty about 1.2 transactions between them. "Lookups" are requests to a Solana node; providers bill them in credits - 1 each, except a search of a whole program, which costs 10 (Helius's rates). Helius's free plan is 1,000,000 credits a month, about 33,000 a day. A transaction costs its sender 0.000005 SOL.
           </p>
         </>
       )}

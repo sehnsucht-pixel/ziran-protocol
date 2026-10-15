@@ -24,6 +24,7 @@
 //   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
 //   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
 
+import { BatchedReads } from "./batchreads";
 import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
@@ -111,10 +112,13 @@ export class KeeperDaemon {
   private readonly conn: Connection;
   /** Counts this keeper's lookups and transactions, for the cost figures (meter.ts). */
   private readonly meter: Meter;
+  /** 44B: each loop's reads, one batched request a round (batchreads.ts). */
+  private readonly batch = new BatchedReads(2000);
 
   constructor(readonly name: string, readonly hot: Keypair) {
     const { conn, programs } = connect(hot);
     this.meter = new Meter(name, "keeper").watch(conn).start();
+    this.batch.attach(conn);
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -209,6 +213,7 @@ export class KeeperDaemon {
   async run() {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
+    this.batch.ttlMs = this.timing.pollMs;
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, looking at the chain every ${this.timing.pollMs / 1000} s when something is due${this.timing.quietMs > this.timing.pollMs ? `, every ${this.timing.quietMs / 1000} s when nothing is` : ""}`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
     this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
@@ -223,7 +228,7 @@ export class KeeperDaemon {
       this.acted = false;
       this.wakeIn = Infinity;
       try {
-        await this.tick();
+        await this.batch.round("main", () => this.tick());
       } catch (e: any) {
         this.log(`tick failed: ${errorCode(e)}`);
         this.acted = true; // something went wrong: look again soon
@@ -241,87 +246,89 @@ export class KeeperDaemon {
   private async heartbeatLoop() {
     const a = this.a;
     while (!this.stopped) {
-      try {
-        const { now } = await this.clock();
-        const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
-        const period = periodOf(now, this.timing);
-        if (op && "active" in op.status) {
-          await this.seasoning(op, now, period);
-          // Counted work (17A): this keeper's record, opened once. Until it exists its
-          // transactions go out uncounted - nothing waits for it.
-          if (!this.counted) {
+      await this.batch.round("heartbeat", async () => {
+        try {
+          const { now } = await this.clock();
+          const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
+          const period = periodOf(now, this.timing);
+          if (op && "active" in op.status) {
+            await this.seasoning(op, now, period);
+            // Counted work (17A): this keeper's record, opened once. Until it exists its
+            // transactions go out uncounted - nothing waits for it.
+            if (!this.counted) {
+              const at = a.keeperWork(this.hot.publicKey);
+              this.counted = !!(await this.conn.getAccountInfo(at)) || await this.act("open work record", now, () =>
+                this.p.mining.methods.openKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at, systemProgram: SystemProgram.programId }).rpc());
+            }
+            // Every chore counts (32B): the same for its chore tally in the treasury. Once
+            // it exists, every chore transaction this keeper sends carries its count.
+            if (!this.choresCounted) {
+              const at = a.choreTally(this.hot.publicKey);
+              this.choresCounted = !!(await this.conn.getAccountInfo(at)) || await this.act("open chore tally", now, () =>
+                this.p.treasury.methods.openChoreTally().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), tally: at, systemProgram: SystemProgram.programId }).rpc());
+              if (this.choresCounted) {
+                setChoreCount({
+                  keeper: this.hot.publicKey, isChore: choreMatcher(this.p),
+                  count: await this.p.treasury.methods.countChore().accounts({ keeper: this.hot.publicKey, tally: at, instructions: SYSVAR_INSTRUCTIONS_PUBKEY }).instruction(),
+                });
+              }
+            }
+            // Reached (13M): the indexers that answered properly, marked once a period -
+            // with the heartbeat when it is due, alone otherwise (an indexer that joins or
+            // comes back in the middle of a period isn't kept waiting for the next).
+            // Whether there is anything to mark is worked out from what the main loop last
+            // read (nothing asked of the node). Only then - about once a period - is the
+            // newest window read afresh: a stale one would mark nothing.
+            const cached = this.newestWindow;
+            const list = await this.indexers();
+            if (cached !== undefined) await this.conduct.ping(list, cached ?? 0);
+            let mark: string[] = [];
+            let newest: number | null = null;
+            const want = cached !== undefined && this.mayMark() ? this.conduct.toMark(list, period) : [];
+            if (want.length) {
+              newest = await this.newestNow();
+              let onDuty = true;
+              if (newest !== null) {
+                const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(newest));
+                const duty = w ? this.onDuty(w) : [];
+                onDuty = !!w && (duty.length === 0 || duty.some((k) => k.equals(this.hot.publicKey)));
+              }
+              if (onDuty) mark = want;
+            }
+            const marks = mark.length ? [await this.conduct.markInstruction(mark, newest)] : [];
+            // The marks took only if that window was still the newest when they landed
+            // (otherwise the program marks nothing, and they are sent again).
+            const took = async () => { if ((await this.newestNow()) === newest) this.conduct.marked(mark, period); };
+            const beat = () => this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) });
+            if (!heartbeatDone(op, period)) {
+              // One transaction for both. If that can't go through for any reason, the
+              // heartbeat goes alone: marking must never cost the keeper its own presence.
+              let both = false;
+              if (marks.length) {
+                both = await this.act(`heartbeat:${period}+${mark.length} marks`, now, () => beat().postInstructions(marks).rpc());
+                if (both) await took();
+              }
+              if (!both) await this.act(`heartbeat:${period}`, now, () => beat().rpc());
+            } else if (marks.length) {
+              if (await this.act(`marks:${period}:${mark.length}`, now, () => this.p.mining.provider.sendAndConfirm(new anchor.web3.Transaction().add(...marks)))) await took();
+            }
+          } else if (this.counted || this.choresCounted) {
+            // No longer an active keeper (it left, or was slashed): the work record's deposit
+            // comes back to this key. (A key whose daemon was stopped first gets it back
+            // when the operator is removed from the machine.)
             const at = a.keeperWork(this.hot.publicKey);
-            this.counted = !!(await this.conn.getAccountInfo(at)) || await this.act("open work record", now, () =>
-              this.p.mining.methods.openKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at, systemProgram: SystemProgram.programId }).rpc());
+            if (!(await this.conn.getAccountInfo(at)) || await this.act("close work record", now, () =>
+              this.p.mining.methods.closeKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at }).rpc())) this.counted = false;
+            // ... and the chore tally's.
+            const tally = a.choreTally(this.hot.publicKey);
+            setChoreCount(null);
+            if (!(await this.conn.getAccountInfo(tally)) || await this.act("close chore tally", now, () =>
+              this.p.treasury.methods.closeChoreTally().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), tally }).rpc())) this.choresCounted = false;
           }
-          // Every chore counts (32B): the same for its chore tally in the treasury. Once
-          // it exists, every chore transaction this keeper sends carries its count.
-          if (!this.choresCounted) {
-            const at = a.choreTally(this.hot.publicKey);
-            this.choresCounted = !!(await this.conn.getAccountInfo(at)) || await this.act("open chore tally", now, () =>
-              this.p.treasury.methods.openChoreTally().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), tally: at, systemProgram: SystemProgram.programId }).rpc());
-            if (this.choresCounted) {
-              setChoreCount({
-                keeper: this.hot.publicKey, isChore: choreMatcher(this.p),
-                count: await this.p.treasury.methods.countChore().accounts({ keeper: this.hot.publicKey, tally: at, instructions: SYSVAR_INSTRUCTIONS_PUBKEY }).instruction(),
-              });
-            }
-          }
-          // Reached (13M): the indexers that answered properly, marked once a period -
-          // with the heartbeat when it is due, alone otherwise (an indexer that joins or
-          // comes back in the middle of a period isn't kept waiting for the next).
-          // Whether there is anything to mark is worked out from what the main loop last
-          // read (nothing asked of the node). Only then - about once a period - is the
-          // newest window read afresh: a stale one would mark nothing.
-          const cached = this.newestWindow;
-          const list = await this.indexers();
-          if (cached !== undefined) await this.conduct.ping(list, cached ?? 0);
-          let mark: string[] = [];
-          let newest: number | null = null;
-          const want = cached !== undefined && this.mayMark() ? this.conduct.toMark(list, period) : [];
-          if (want.length) {
-            newest = await this.newestNow();
-            let onDuty = true;
-            if (newest !== null) {
-              const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(newest));
-              const duty = w ? this.onDuty(w) : [];
-              onDuty = !!w && (duty.length === 0 || duty.some((k) => k.equals(this.hot.publicKey)));
-            }
-            if (onDuty) mark = want;
-          }
-          const marks = mark.length ? [await this.conduct.markInstruction(mark, newest)] : [];
-          // The marks took only if that window was still the newest when they landed
-          // (otherwise the program marks nothing, and they are sent again).
-          const took = async () => { if ((await this.newestNow()) === newest) this.conduct.marked(mark, period); };
-          const beat = () => this.p.keeper.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.keeperOperator(this.hot.publicKey) });
-          if (!heartbeatDone(op, period)) {
-            // One transaction for both. If that can't go through for any reason, the
-            // heartbeat goes alone: marking must never cost the keeper its own presence.
-            let both = false;
-            if (marks.length) {
-              both = await this.act(`heartbeat:${period}+${mark.length} marks`, now, () => beat().postInstructions(marks).rpc());
-              if (both) await took();
-            }
-            if (!both) await this.act(`heartbeat:${period}`, now, () => beat().rpc());
-          } else if (marks.length) {
-            if (await this.act(`marks:${period}:${mark.length}`, now, () => this.p.mining.provider.sendAndConfirm(new anchor.web3.Transaction().add(...marks)))) await took();
-          }
-        } else if (this.counted || this.choresCounted) {
-          // No longer an active keeper (it left, or was slashed): the work record's deposit
-          // comes back to this key. (A key whose daemon was stopped first gets it back
-          // when the operator is removed from the machine.)
-          const at = a.keeperWork(this.hot.publicKey);
-          if (!(await this.conn.getAccountInfo(at)) || await this.act("close work record", now, () =>
-            this.p.mining.methods.closeKeeperWork().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), work: at }).rpc())) this.counted = false;
-          // ... and the chore tally's.
-          const tally = a.choreTally(this.hot.publicKey);
-          setChoreCount(null);
-          if (!(await this.conn.getAccountInfo(tally)) || await this.act("close chore tally", now, () =>
-            this.p.treasury.methods.closeChoreTally().accounts({ keeper: this.hot.publicKey, keeperOperator: a.keeperOperator(this.hot.publicKey), tally }).rpc())) this.choresCounted = false;
+        } catch (e: any) {
+          this.log(`heartbeat check failed: ${errorCode(e)}`);
         }
-      } catch (e: any) {
-        this.log(`heartbeat check failed: ${errorCode(e)}`);
-      }
+      });
       await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
     }
   }
@@ -434,28 +441,30 @@ export class KeeperDaemon {
         await new Promise((r) => setTimeout(r, 2000));
         continue;
       }
-      try {
-        // (21B: the registration, the settings and the windows are read at most once per
-        // quiet interval; what costs nothing - asking the indexers - is asked every time.)
-        const { slot, now } = await this.clock();
-        const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
-        if (op && "active" in op.status) {
-          const cfg: any = await this.slow("cfg", () => this.p.mining.account.protocolConfig.fetch(a.config));
-          const next = cfg.nextWindowIndex.toNumber();
-          const grace = cfg.reportingGraceSlots.toNumber();
-          for (let i = Math.max(0, next - 3); i < next; i++) {
-            const w: any = await this.slow(`window:${i}`, () => this.p.mining.account.miningWindow.fetchNullable(a.window(i)));
-            // Until its keepers are drawn, who judges its facts is about to change: read it each time.
-            if (w && !w.rotationDrawn) this.held.delete(`window:${i}`);
-            if (!w) continue;
-            const open = "open" in w.status;
-            if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
-            await this.voteOnFacts(i, w, now);
+      await this.batch.round("votes", async () => {
+        try {
+          // (21B: the registration, the settings and the windows are read at most once per
+          // quiet interval; what costs nothing - asking the indexers - is asked every time.)
+          const { slot, now } = await this.clock();
+          const op: any = await this.slow("op", () => this.p.keeper.account.keeperOperator.fetchNullable(a.keeperOperator(this.hot.publicKey)));
+          if (op && "active" in op.status) {
+            const cfg: any = await this.slow("cfg", () => this.p.mining.account.protocolConfig.fetch(a.config));
+            const next = cfg.nextWindowIndex.toNumber();
+            const grace = cfg.reportingGraceSlots.toNumber();
+            for (let i = Math.max(0, next - 3); i < next; i++) {
+              const w: any = await this.slow(`window:${i}`, () => this.p.mining.account.miningWindow.fetchNullable(a.window(i)));
+              // Until its keepers are drawn, who judges its facts is about to change: read it each time.
+              if (w && !w.rotationDrawn) this.held.delete(`window:${i}`);
+              if (!w) continue;
+              const open = "open" in w.status;
+              if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
+              await this.voteOnFacts(i, w, now);
+            }
           }
+        } catch (e: any) {
+          this.log(`fact voting failed: ${errorCode(e)}`);
         }
-      } catch (e: any) {
-        this.log(`fact voting failed: ${errorCode(e)}`);
-      }
+      });
       await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000)));
     }
   }
@@ -694,7 +703,7 @@ export class KeeperDaemon {
 
     // --- the auto-pause watcher (step 5d) -------------------------------------------
     try {
-      await this.watch(now);
+      await this.batch.outside(() => this.watch(now)); // 44B: never from a batch
     } catch (e: any) {
       this.log(`watcher check failed: ${errorCode(e)}`);
     }

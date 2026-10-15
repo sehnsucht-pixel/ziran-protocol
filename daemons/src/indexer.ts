@@ -19,6 +19,7 @@
 // Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]   (or TAO_INDEXER_PORT)
 // Its address: TAO_INDEXER_URL, or TAO_PUBLIC_HOST with the port (chain.ts indexerUrl).
 
+import { BatchedReads } from "./batchreads";
 import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
@@ -99,6 +100,8 @@ export class IndexerDaemon {
   }
   /** Counts this indexer's lookups and transactions, for the cost figures (meter.ts). */
   private readonly meter: Meter;
+  /** 44B: each loop's reads, one batched request a round (batchreads.ts). */
+  private readonly batch = new BatchedReads(2000);
   /** How often its reports were read in the current heartbeat period, and from where
    *  (13D: an operator can see whether the work is being used). */
   private reads = 0;
@@ -109,6 +112,7 @@ export class IndexerDaemon {
   constructor(readonly name: string, readonly hot: Keypair, readonly port: number, readonly url: string = indexerUrl(port)) {
     const { conn, programs } = connect(hot);
     this.meter = new Meter(name, "indexer").watch(conn).start();
+    this.batch.attach(conn);
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -204,23 +208,25 @@ export class IndexerDaemon {
     let saidAt = 0;
     while (!this.stopped) {
       let now = "";
-      try {
-        const mine = this.a.indexerOperator(this.hot.publicKey);
-        const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(mine);
-        if (op && "active" in op.status) {
-          if (!endpointIsValid(this.url)) {
-            now = `NOT BEING READ BY KEEPERS: this indexer's address "${this.url}" can't be recorded (it must start with http:// or https://, hold no spaces, and be at most 128 characters) - set TAO_PUBLIC_HOST or TAO_INDEXER_URL`;
-          } else {
-            if (op.endpoint !== this.url) {
-              await this.p.indexer.methods.setEndpoint(this.url).accounts({ authority: this.hot.publicKey, operator: mine }).rpc();
+      await this.batch.round("address", async () => {
+        try {
+          const mine = this.a.indexerOperator(this.hot.publicKey);
+          const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(mine);
+          if (op && "active" in op.status) {
+            if (!endpointIsValid(this.url)) {
+              now = `NOT BEING READ BY KEEPERS: this indexer's address "${this.url}" can't be recorded (it must start with http:// or https://, hold no spaces, and be at most 128 characters) - set TAO_PUBLIC_HOST or TAO_INDEXER_URL`;
+            } else {
+              if (op.endpoint !== this.url) {
+                await this.p.indexer.methods.setEndpoint(this.url).accounts({ authority: this.hot.publicKey, operator: mine }).rpc();
+              }
+              now = `recorded on the chain: keepers read this indexer at ${this.url}` +
+                (isLocalUrl(this.url) ? " (this machine's own local address: only keepers on this machine can reach it)" : "");
             }
-            now = `recorded on the chain: keepers read this indexer at ${this.url}` +
-              (isLocalUrl(this.url) ? " (this machine's own local address: only keepers on this machine can reach it)" : "");
           }
+        } catch (e: any) {
+          now = `NOT BEING READ BY KEEPERS: couldn't record this indexer's address ${this.url} on the chain: ${errorCode(e)}`;
         }
-      } catch (e: any) {
-        now = `NOT BEING READ BY KEEPERS: couldn't record this indexer's address ${this.url} on the chain: ${errorCode(e)}`;
-      }
+      });
       // Said once when it changes; a problem is repeated every ten minutes.
       if (now && (now !== said || (now.startsWith("NOT") && Date.now() - saidAt > 600_000))) {
         this.log(now);
@@ -280,6 +286,7 @@ export class IndexerDaemon {
   async run() {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
+    this.batch.ttlMs = this.timing.pollMs;
     this.serve();
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
@@ -289,7 +296,7 @@ export class IndexerDaemon {
     void this.addressLoop();
     while (!this.stopped) {
       try {
-        await this.tick();
+        await this.batch.round("main", () => this.tick());
       } catch (e: any) {
         this.log(`tick failed: ${errorCode(e)}`);
       }
@@ -310,34 +317,36 @@ export class IndexerDaemon {
   private async heartbeatLoop() {
     const a = this.a;
     while (!this.stopped) {
-      try {
-        const { now } = await chainClock(this.conn);
-        const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
-        this.conduct(op, now);
-        if (op && "active" in op.status) {
-          // Low balance (5e): the signing key pays for its own heartbeats.
-          const bal = await this.conn.getBalance(this.hot.publicKey);
-          if (bal < LOW_BALANCE_WARN_LAMPORTS && now - this.lastBalanceWarn > 600) {
-            this.lastBalanceWarn = now;
-            this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
-            void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
-          }
-          // 27B: transactions that stop landing (and start again) are said once each.
-          this.landingAlert();
-          const period = periodOf(now, this.timing);
-          this.readSummary(period);
-          if (!heartbeatDone(op, period)) {
-            try {
-              await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();
-              this.log(`did heartbeat:${period}`);
-            } catch (e) {
-              this.log(`heartbeat:${period}: ${errorCode(e)}`);
+      await this.batch.round("heartbeat", async () => {
+        try {
+          const { now } = await chainClock(this.conn);
+          const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
+          this.conduct(op, now);
+          if (op && "active" in op.status) {
+            // Low balance (5e): the signing key pays for its own heartbeats.
+            const bal = await this.conn.getBalance(this.hot.publicKey);
+            if (bal < LOW_BALANCE_WARN_LAMPORTS && now - this.lastBalanceWarn > 600) {
+              this.lastBalanceWarn = now;
+              this.log(`WARNING: signing key balance ${bal / LAMPORTS_PER_SOL} SOL - top it up`);
+              void this.alerts.send("low-balance", "low balance", `signing key ${this.hot.publicKey.toBase58()} has ${bal / LAMPORTS_PER_SOL} SOL left for fees - top it up`);
+            }
+            // 27B: transactions that stop landing (and start again) are said once each.
+            this.landingAlert();
+            const period = periodOf(now, this.timing);
+            this.readSummary(period);
+            if (!heartbeatDone(op, period)) {
+              try {
+                await this.p.indexer.methods.heartbeat().accounts({ authority: this.hot.publicKey, operator: a.indexerOperator(this.hot.publicKey) }).rpc();
+                this.log(`did heartbeat:${period}`);
+              } catch (e) {
+                this.log(`heartbeat:${period}: ${errorCode(e)}`);
+              }
             }
           }
+        } catch (e: any) {
+          this.log(`heartbeat check failed: ${errorCode(e)}`);
         }
-      } catch (e: any) {
-        this.log(`heartbeat check failed: ${errorCode(e)}`);
-      }
+      });
       await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
     }
   }

@@ -437,6 +437,9 @@ export async function post<T>(path: string, body: object): Promise<T> {
 export interface CostPerDay {
   lookups: number;
   by: { wallets: number; facts: number; sending: number; steady: number };
+  /** 44D: what a node provider charges for them (Helius's rates: a whole-program search is 10). */
+  credits?: number;
+  creditsBy?: { wallets: number; facts: number; sending: number; steady: number };
   transactions: number;
   feesSol: number;
 }

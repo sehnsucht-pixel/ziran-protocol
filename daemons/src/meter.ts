@@ -29,7 +29,16 @@ import * as anchor from "@coral-xyz/anchor";
 export type Role = "keeper" | "indexer";
 
 /** One hour's counts (`hour`: hours since 1970, this machine's clock). */
-export interface HourCount { hour: number; lookups: number; sent: number; refused: number }
+export interface HourCount { hour: number; lookups: number; sent: number; refused: number; credits?: number }
+
+/** 44D: what a node provider charges for each kind of request, in credits. Helius's rates
+ *  (helius.dev/pricing, checked 2026-10-15): 1 credit a request, except a search of a whole
+ *  program (getProgramAccounts), 10. (Helius also charges 10 for "archival" requests - old
+ *  history; a daemon here reads only recent transactions, so none are counted as such.) */
+export const CREDITS: Record<string, number> = { getProgramAccounts: 10 };
+export const creditsOf = (method: string) => CREDITS[method] ?? 1;
+/** Credits for a set of counts by kind. */
+export const creditsFor = (lookups: Record<string, number>) => Object.entries(lookups).reduce((n, [m, k]) => n + k * creditsOf(m), 0);
 
 export interface MeterFile {
   name: string;
@@ -59,7 +68,7 @@ export const REFUSAL_ALERT_EVERY_SECS = 3600;
  *  comes to in a 30-day month, transactions sent, and refusals. Counted over the hours
  *  the file holds: `hoursCounted` < 24 means the figures are scaled up from less (null if
  *  there is under an hour to go on). */
-export function lastDay(file: Pick<MeterFile, "hours">, nowSecs: number): { hoursCounted: number; lookups: number; perMonth: number; sent: number; refused: number } | null {
+export function lastDay(file: Pick<MeterFile, "hours">, nowSecs: number): { hoursCounted: number; lookups: number; perMonth: number; credits: number; creditsPerMonth: number; sent: number; refused: number } | null {
   const nowHour = Math.floor(nowSecs / 3600);
   // Whole hours only: the hour under way would read low.
   const hours = (file.hours ?? []).filter((h) => h.hour < nowHour && h.hour >= nowHour - 24);
@@ -67,7 +76,9 @@ export function lastDay(file: Pick<MeterFile, "hours">, nowSecs: number): { hour
   const sum = (k: "lookups" | "sent" | "refused") => hours.reduce((n, h) => n + h[k], 0);
   const scale = 24 / hours.length;
   const lookups = Math.round(sum("lookups") * scale);
-  return { hoursCounted: hours.length, lookups, perMonth: lookups * 30, sent: Math.round(sum("sent") * scale), refused: sum("refused") };
+  // (An hour counted before 44D has no credits: its lookups stand in, at 1 each.)
+  const credits = Math.round(hours.reduce((n, h) => n + (h.credits ?? h.lookups), 0) * scale);
+  return { hoursCounted: hours.length, lookups, perMonth: lookups * 30, credits, creditsPerMonth: credits * 30, sent: Math.round(sum("sent") * scale), refused: sum("refused") };
 }
 
 // --- a reading sent to the site (21A) -------------------------------------------------
@@ -162,7 +173,7 @@ export class Meter {
     const hour = Math.floor(this.now() / 3600);
     let h = this.hours[this.hours.length - 1];
     if (!h || h.hour !== hour) {
-      h = { hour, lookups: 0, sent: 0, refused: 0 };
+      h = { hour, lookups: 0, sent: 0, refused: 0, credits: 0 };
       this.hours.push(h);
       this.hours = this.hours.filter((x) => x.hour > hour - HOURS_KEPT);
     }
@@ -173,7 +184,7 @@ export class Meter {
   count(method: string) {
     const h = this.thisHour();
     if (method === "sendTransaction") { this.sent++; h.sent++; }
-    else { this.lookups[method] = (this.lookups[method] ?? 0) + 1; h.lookups++; }
+    else { this.lookups[method] = (this.lookups[method] ?? 0) + 1; h.lookups++; h.credits = (h.credits ?? 0) + creditsOf(method); }
   }
 
   /** The node said "over your limit" `n` more times. */

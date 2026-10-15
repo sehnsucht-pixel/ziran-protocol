@@ -35,6 +35,7 @@
 //
 // Plain arithmetic, no chain: tests/costs.ts checks it.
 
+import { creditsOf } from "./meter";
 import type { MeterFile, Role } from "./meter";
 
 export type Bucket = "wallets" | "facts" | "sending" | "steady";
@@ -62,6 +63,8 @@ export interface Measured {
   operators: number;
   /** Per operator, over the measured stretch. */
   lookups: Record<Bucket, number>;
+  /** 44D: the same, in a provider's credits (a whole-program search costs 10). */
+  credits: Record<Bucket, number>;
   sent: number;
   landed: number;
 }
@@ -71,14 +74,20 @@ export function measure(role: Role, from: Reading[], to: Reading[]): Measured | 
   const pairs = to.filter((t) => t.role === role).map((t) => [from.find((f) => f.name === t.name && f.role === role), t] as const).filter((p): p is [Reading, Reading] => !!p[0]);
   if (!pairs.length) return null;
   const lookups: Record<Bucket, number> = { wallets: 0, facts: 0, sending: 0, steady: 0 };
+  const credits: Record<Bucket, number> = { wallets: 0, facts: 0, sending: 0, steady: 0 };
   let sent = 0, landed = 0;
   for (const [a, b] of pairs) {
-    for (const [method, n] of Object.entries(b.lookups)) lookups[bucketOf(role, method)] += Math.max(0, n - (a.lookups[method] ?? 0));
+    for (const [method, n] of Object.entries(b.lookups)) {
+      const d = Math.max(0, n - (a.lookups[method] ?? 0));
+      lookups[bucketOf(role, method)] += d;
+      credits[bucketOf(role, method)] += d * creditsOf(method);
+    }
     sent += Math.max(0, b.sent - a.sent);
     landed += Math.max(0, b.landed - a.landed);
   }
   const per = (x: number) => x / pairs.length;
-  return { operators: pairs.length, lookups: { wallets: per(lookups.wallets), facts: per(lookups.facts), sending: per(lookups.sending), steady: per(lookups.steady) }, sent: per(sent), landed: per(landed) };
+  const each = (r: Record<Bucket, number>) => ({ wallets: per(r.wallets), facts: per(r.facts), sending: per(r.sending), steady: per(r.steady) });
+  return { operators: pairs.length, lookups: each(lookups), credits: each(credits), sent: per(sent), landed: per(landed) };
 }
 
 /** The measured stretch: how long it was, and what the chain did in it. */
@@ -105,6 +114,9 @@ export interface PerDay {
   lookups: number;
   /** The same, split by what drives them. */
   by: Record<Bucket, number>;
+  /** 44D: what a provider charges for them, in credits, and split the same way. */
+  credits: number;
+  creditsBy: Record<Bucket, number>;
   transactions: number;
   feesSol: number;
 }
@@ -116,9 +128,10 @@ export interface Projection {
   indexer: PerDay | null;
 }
 
-const day = (by: Record<Bucket, number>, transactions: number): PerDay => ({
-  lookups: Math.round(by.wallets + by.facts + by.sending + by.steady),
-  by: { wallets: Math.round(by.wallets), facts: Math.round(by.facts), sending: Math.round(by.sending), steady: Math.round(by.steady) },
+const round4 = (r: Record<Bucket, number>) => ({ wallets: Math.round(r.wallets), facts: Math.round(r.facts), sending: Math.round(r.sending), steady: Math.round(r.steady) });
+const total = (r: Record<Bucket, number>) => Math.round(r.wallets + r.facts + r.sending + r.steady);
+const day = (by: Record<Bucket, number>, creditsBy: Record<Bucket, number>, transactions: number): PerDay => ({
+  lookups: total(by), by: round4(by), credits: total(creditsBy), creditsBy: round4(creditsBy),
   transactions: Math.round(transactions), feesSol: (transactions * LAMPORTS_PER_TX) / 1e9,
 });
 
@@ -136,17 +149,27 @@ export function project(keeper: Measured | null, indexer: Measured | null, s: St
   // Attempts per wallet per production day: what each wallet made per window in the measured run.
   const perWalletPerDay = s.wallets > 0 && windows > 0 ? (s.facts / s.wallets / windows) * PRODUCTION.windowsPerDay : 0;
   const attempts = wallets * perWalletPerDay;
-  const perFact = (m: Measured) => (s.facts > 0 ? m.lookups.facts / s.facts : 0);
-  const perSend = (m: Measured) => (m.sent > 0 ? m.lookups.sending / m.sent : 0);
+  // Each bucket is scaled by what drives it; the same scaling serves lookups and credits (44D).
   let k: PerDay | null = null, i: PerDay | null = null;
   if (keeper) {
     const transactions = (keeper.landed / Math.max(windows, 1e-9)) * PRODUCTION.windowsPerDay + (attempts * KEEPER_TX_PER_FACT_ALL) / Math.max(1, s.rotation);
-    k = day({ wallets: 0, facts: perFact(keeper) * attempts, sending: perSend(keeper) * transactions, steady: (keeper.lookups.steady / quietRounds) * PRODUCTION.quietRoundsPerDay }, transactions);
+    const scale = (r: Record<Bucket, number>) => ({
+      wallets: 0,
+      facts: s.facts > 0 ? (r.facts / s.facts) * attempts : 0,
+      sending: keeper.sent > 0 ? (r.sending / keeper.sent) * transactions : 0,
+      steady: (r.steady / quietRounds) * PRODUCTION.quietRoundsPerDay,
+    });
+    k = day(scale(keeper.lookups), scale(keeper.credits), transactions);
   }
   if (indexer) {
-    const perWalletPerPass = s.wallets > 0 && passes > 0 ? indexer.lookups.wallets / s.wallets / passes : 0;
     const transactions = PRODUCTION.heartbeatsPerDay;
-    i = day({ wallets: perWalletPerPass * wallets * PRODUCTION.passesPerDay, facts: perFact(indexer) * attempts, sending: perSend(indexer) * transactions, steady: (indexer.lookups.steady / polls) * PRODUCTION.pollsPerDay }, transactions);
+    const scale = (r: Record<Bucket, number>) => ({
+      wallets: s.wallets > 0 && passes > 0 ? (r.wallets / s.wallets / passes) * wallets * PRODUCTION.passesPerDay : 0,
+      facts: s.facts > 0 ? (r.facts / s.facts) * attempts : 0,
+      sending: indexer.sent > 0 ? (r.sending / indexer.sent) * transactions : 0,
+      steady: (r.steady / polls) * PRODUCTION.pollsPerDay,
+    });
+    i = day(scale(indexer.lookups), scale(indexer.credits), transactions);
   }
   return { wallets, attemptsPerDay: Math.round(attempts), keeper: k, indexer: i };
 }
