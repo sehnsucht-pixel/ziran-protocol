@@ -405,6 +405,15 @@ function OperatorCosts() {
               What operators are paid from: keepers share {c.split.keeperPct}% of the fees the protocol's own liquidity earns, indexers {c.split.indexerPct}%. A keeper's transaction fees for protocol work come back to it first, out of the keepers' daily SOL (up to half of it).
             </p>
           )}
+          {(["keeper", "indexer"] as const).map((role) => {
+            // 45B: what a whole-program search (10 credits) was looking for, per operator, over the measured stretch.
+            const found = Object.entries(c.measured?.[role]?.searches ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+            return found.length ? (
+              <p key={role} className="muted small" style={{ marginTop: 8 }}>
+                Searches of a whole program, per {role}, over the measured stretch: {found.map(([what, n]) => `${what} ${n.toLocaleString("en-US")}`).join(", ")}.
+              </p>
+            ) : null;
+          })}
           <p className="muted small" style={{ marginTop: 8 }}>
             The first row is measured, scaled to production's pace; the others are a model. It assumes: steady watching doesn't grow; an indexer lists every blessed wallet 72 times a day whether it's busy or not;
             each wallet mines as often per window as in this run; at volume a mining attempt costs the keepers on duty about 1.2 transactions between them. "Lookups" are requests to a Solana node; providers bill them in credits - 1 each, except a search of a whole program, which costs 10 (Helius's rates). Helius's free plan is 1,000,000 credits a month, about 33,000 a day. A transaction costs its sender 0.000005 SOL.

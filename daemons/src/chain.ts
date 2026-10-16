@@ -351,7 +351,10 @@ export interface IndexerAddress { signing: string; url: string }
 
 /** Every active indexer that has recorded an address, from the chain, in a fixed order. */
 export async function indexerAddresses(programs: any): Promise<IndexerAddress[]> {
-  const all: any[] = await programs.indexer.account.indexerOperator.all();
+  return addressesOf(await programs.indexer.account.indexerOperator.all());
+}
+/** The same, from a list of indexer records already read (45C: the keeper's operator book). */
+export function addressesOf(all: { publicKey: PublicKey; account: any }[]): IndexerAddress[] {
   return all
     .filter((x) => "active" in x.account.status && typeof x.account.endpoint === "string" && endpointIsValid(x.account.endpoint) && x.account.endpoint !== "")
     .map((x) => ({ signing: (x.account.authority as PublicKey).toBase58(), url: (x.account.endpoint as string).replace(/\/+$/, "") }))

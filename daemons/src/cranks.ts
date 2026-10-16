@@ -36,6 +36,7 @@ import {
 import { ASSOCIATED_TOKEN_PROGRAM_ID, NATIVE_MINT, Pdas, Programs, SystemProgram, TOKEN_PROGRAM_ID, errorCode, keeperSeasoned, listedKeepers, MIN_ON_DUTY, STAND_DOWN_PERIODS } from "./chain";
 import { Timing } from "./timing";
 import { sendTx } from "./send";
+import type { OperatorBook } from "./operators";
 
 /** Pyth's SOL/USD price account (pinned by the treasury; a stand-in locally). */
 export { PYTH_SOL_USD } from "./route";
@@ -91,6 +92,10 @@ interface Ctx {
   myTurn: (chore: string, offset: number) => boolean;
   act: (chore: string, fn: () => Promise<unknown>) => Promise<boolean | "benign">;
   log: (s: string) => void;
+  /** 45C: every keeper and indexer, without searching for them each time (operators.ts). */
+  books: { keeper: OperatorBook; indexer: OperatorBook };
+  /** 45E: the keeper's own database (what it has finished with, kept across restarts). */
+  store?: { get(key: string): any; set(key: string, value: any): void };
 }
 
 export class Cranks {
@@ -295,12 +300,12 @@ export class Cranks {
     );
     if (r !== true) return r;
     // The requirement may have moved: mark (or clear) every operator's grace.
-    for (const op of await c.p.keeper.account.keeperOperator.all()) {
+    for (const op of await c.books.keeper.all()) {
       await c.act(`checkstake:k:${op.publicKey.toBase58().slice(0, 8)}`, () =>
         c.p.keeper.methods.checkStake().accounts({ registry: a.keeperRegistry, operator: op.publicKey }).rpc()
       );
     }
-    for (const op of await c.p.indexer.account.indexerOperator.all()) {
+    for (const op of await c.books.indexer.all()) {
       await c.act(`checkstake:i:${op.publicKey.toBase58().slice(0, 8)}`, () =>
         c.p.indexer.methods.checkStake().accounts({ registry: a.indexerRegistry, operator: op.publicKey }).rpc()
       );
@@ -321,8 +326,11 @@ export class Cranks {
   private async absent(c: Ctx): Promise<boolean | "benign"> {
     const period = Math.floor(c.now / c.timing.heartbeatPeriodSecs);
     if (period === this.absentCheckedIn) return "benign";
-    const gone = (await c.p.keeper.account.keeperOperator.all())
-      .filter((op: any) => keeperSeasoned(op.account) && period - Number(op.account.lastHeartbeatPeriod) > STAND_DOWN_PERIODS);
+    // 45C: only keepers on the duty list can be stood down: read just those, by address.
+    const onList = await listedKeepers(c.conn, c.p, c.a.keeperList);
+    const records: any[] = onList.length ? await c.p.keeper.account.keeperOperator.fetchMultiple(onList.map((k) => c.a.keeperOperator(k))) : [];
+    const gone = onList.map((k, j) => ({ publicKey: c.a.keeperOperator(k), account: records[j] }))
+      .filter((op: any) => op.account && keeperSeasoned(op.account) && period - Number(op.account.lastHeartbeatPeriod) > STAND_DOWN_PERIODS);
     if (gone.length === 0) {
       this.absentCheckedIn = period;
       return "benign";
@@ -361,11 +369,13 @@ export class Cranks {
     const g = c.p.governance;
     const at = (...seeds: Buffer[]) => PublicKey.findProgramAddressSync(seeds, g.programId)[0];
     const config = at(Buffer.from("governance"));
-    if (!(await c.conn.getAccountInfo(config))) return "benign"; // governance not set up
+    const cfg: any = await g.account.governanceConfig.fetchNullable(config);
+    if (!cfg) return "benign"; // governance not set up
     const authority = at(Buffer.from("governance_authority"));
     const ids: PublicKey[] = [c.p.mining, c.p.keeper, c.p.indexer, c.p.treasury, c.p.amm, g].map((x: any) => x.programId);
     let result: boolean | "benign" = "benign";
-    for (const pr of await g.account.proposal.all()) {
+    const nextId = cfg.nextProposalId.toNumber();
+    for (const pr of await this.openProposals(c, nextId)) {
       const p: any = pr.account;
       const id = p.id.toNumber();
       const common = {
@@ -409,7 +419,7 @@ export class Cranks {
       }
     }
     // Vote receipts whose vote has ended: close them, refunding each voter (LLLLLL).
-    for (const v of await g.account.voteRecord.all()) {
+    for (const v of await this.endedReceipts(c, nextId)) {
       const rec: any = v.account;
       if (c.now < rec.votingEndsAt.toNumber()) continue;
       const r = await this.chore(c, `close-vote:${v.publicKey.toBase58().slice(0, 8)}`, 8, () =>
@@ -418,6 +428,72 @@ export class Cranks {
       if (r === false) result = false;
     }
     return result;
+  }
+
+  /** 45E: the oldest proposal number that may still be open (proposals close for good and
+   *  numbers are never reused), and the proposals as last read. */
+  private proposalsFrom = 1;
+  private proposals = new Map<number, any>();
+  private proposalAt = (c: Ctx, id: number) =>
+    PublicKey.findProgramAddressSync([Buffer.from("proposal"), u64(id)], c.p.governance.programId)[0];
+
+  /** Every proposal not yet closed, read at its address (by number, from the oldest that
+   *  may still be open to the newest) - not searched for. */
+  private async openProposals(c: Ctx, nextId: number): Promise<{ publicKey: PublicKey; account: any }[]> {
+    const ids: number[] = [];
+    for (let id = this.proposalsFrom; id < nextId; id++) ids.push(id);
+    if (!ids.length) { this.proposals.clear(); return []; }
+    const found: any[] = await c.p.governance.account.proposal.fetchMultiple(ids.map((id) => this.proposalAt(c, id)));
+    this.proposals = new Map(ids.flatMap((id, k) => (found[k] ? [[id, found[k]]] : [])) as [number, any][]);
+    let k = 0;
+    while (k < ids.length && !found[k]) k++;
+    this.proposalsFrom = k < ids.length ? ids[k] : nextId;
+    return ids.flatMap((id, k) => (found[k] ? [{ publicKey: this.proposalAt(c, id), account: found[k] }] : []));
+  }
+
+  /** 45E: vote receipts to close: only for a proposal whose vote has ended (or that has
+   *  closed), that had voters, and whose receipts haven't all been found closed - each
+   *  such proposal's receipts are searched for at most once a heartbeat period, until
+   *  none are left. Kept in the keeper's database: `votesFrom` (every proposal below it is
+   *  done) and `votesDone:<id>`. The first time ever, one search of every receipt there
+   *  is sets that up. */
+  private readonly receiptsSearchedAt = new Map<number, number>();
+  private async endedReceipts(c: Ctx, nextId: number): Promise<{ publicKey: PublicKey; account: any }[]> {
+    const g = c.p.governance;
+    const st = c.store;
+    const done = (id: number) => st?.get(`votesDone:${id}`) !== undefined;
+    const markDone = (id: number) => st?.set(`votesDone:${id}`, 1);
+    const stored = st?.get("votesFrom");
+    let from = stored === undefined ? undefined : Number(stored);
+    if (from === undefined || !Number.isFinite(from)) {
+      // First time: every receipt there is, once. A proposal whose vote has ended (or that
+      // has closed) with none of its receipts left is done.
+      const all = await g.account.voteRecord.all();
+      const pending = new Set(all.map((v: any) => v.account.proposalId.toNumber()));
+      for (let id = 1; id < nextId; id++) {
+        const p = this.proposals.get(id);
+        if (!pending.has(id) && !(p && c.now < p.votingEndsAt.toNumber())) markDone(id);
+      }
+      st?.set("votesFrom", 1);
+      return all.filter((v: any) => c.now >= v.account.votingEndsAt.toNumber());
+    }
+    const out: { publicKey: PublicKey; account: any }[] = [];
+    const every = c.timing.heartbeatPeriodSecs;
+    for (let id = from; id < nextId; id++) {
+      if (done(id)) continue;
+      const p = this.proposals.get(id);
+      if (p && c.now < p.votingEndsAt.toNumber()) continue; // still voting
+      if (p && p.voters === 0) { markDone(id); continue; }
+      const last = this.receiptsSearchedAt.get(id);
+      if (last !== undefined && c.now - last < every) continue;
+      this.receiptsSearchedAt.set(id, c.now);
+      const left = await g.account.voteRecord.all([{ memcmp: { offset: 8, bytes: anchor.utils.bytes.bs58.encode(u64(id)) } }]);
+      if (!left.length) { markDone(id); this.receiptsSearchedAt.delete(id); continue; }
+      out.push(...left);
+    }
+    while (from < nextId && done(from)) from++;
+    st?.set("votesFrom", from);
+    return out;
   }
 
   /** The accounts `execute_proposal` needs for each kind of proposal (tao-governance's lib.rs). */
@@ -502,7 +578,7 @@ export class Cranks {
     const entryPda = (pd: PublicKey, auth: PublicKey) =>
       PublicKey.findProgramAddressSync([Buffer.from("payout_entry"), pd.toBuffer(), auth.toBuffer()], c.p.treasury.programId)[0];
     const opPda = (auth: PublicKey) => (role === KEEPER_ROLE ? a.keeperOperator(auth) : a.indexerOperator(auth));
-    const operators = role === KEEPER_ROLE ? await c.p.keeper.account.keeperOperator.all() : await c.p.indexer.account.indexerOperator.all();
+    const operators = await (role === KEEPER_ROLE ? c.books.keeper : c.books.indexer).all();
     let result: boolean | "benign" = "benign";
     const note = (r: boolean | "benign") => { if (r === false) result = false; };
 
@@ -536,12 +612,22 @@ export class Cranks {
     }
 
     // Earlier days whose roll call is over: pay every entry, then close the day.
-    const days = await c.p.treasury.account.payoutDay.all([{ memcmp: { offset: 8, bytes: anchor.utils.bytes.bs58.encode(Buffer.from([role])) } }]);
+    // 45D: days are read at their addresses (role and day number) from the oldest that may
+    // still be open; the whole program is searched for them only at the start and once a day.
+    const days = await this.openDays(c, role, today, dayPda, (d) => c.now >= dayEnd(d) + rollCall);
     for (const pdAcc of days) {
       const day: any = pdAcc.account;
       const dn = day.day.toNumber();
       if (c.now < dayEnd(dn) + rollCall) continue;
-      const entries = await c.p.treasury.account.payoutEntry.all([{ memcmp: { offset: 8, bytes: pdAcc.publicKey.toBase58() } }]);
+      // 45D: a day's entries, at their addresses (the day and each operator in the book).
+      // Only if the day's own count says more remain than were found (an operator who has
+      // since left the book) is the program searched for them.
+      const keys = operators.map((o: any) => entryPda(pdAcc.publicKey, (o.account as any).authority));
+      const found: any[] = keys.length ? await c.p.treasury.account.payoutEntry.fetchMultiple(keys) : [];
+      let entries: { publicKey: PublicKey; account: any }[] = keys.map((publicKey, k) => ({ publicKey, account: found[k] })).filter((e) => e.account);
+      if (entries.length < day.entries - day.entriesSettled) {
+        entries = await c.p.treasury.account.payoutEntry.all([{ memcmp: { offset: 8, bytes: pdAcc.publicKey.toBase58() } }]);
+      }
       for (const e of entries) {
         const auth: PublicKey = (e.account as any).authority;
         const op: any = operators.find((o: any) => o.account.authority.equals(auth))?.account;
@@ -559,7 +645,7 @@ export class Cranks {
           }).preInstructions([PAY_ALLOWANCE]).rpc()
         ));
       }
-      if (entries.length === 0) {
+      if (entries.length === 0 && day.entriesSettled >= day.entries) {
         note(await this.chore(c, `payday-close:${role}:${dn}`, 6 + role, () =>
           c.p.treasury.methods.closePayoutDay(role, new anchor.BN(dn)).accounts({
             treasury: a.treasury, payoutDay: pdAcc.publicKey, opener: day.opener,
@@ -568,6 +654,32 @@ export class Cranks {
       }
     }
     return result;
+  }
+
+  /** 45D, per role: the oldest payout day that may still be open, and the day the program
+   *  was last searched for them. */
+  private readonly dayFrom = new Map<number, number>();
+  private readonly daysSearchedOn = new Map<number, number>();
+
+  /** The role's payout days that exist (any not yet closed), read at their addresses from
+   *  the oldest that may still be open up to yesterday. A day no one opened during its roll
+   *  call never can be, and a closed one never comes back: those are passed by for good. */
+  private async openDays(c: Ctx, role: number, today: number, dayPda: (d: number) => PublicKey, rollCallOver: (d: number) => boolean) {
+    const from = this.dayFrom.get(role);
+    if (from === undefined || this.daysSearchedOn.get(role) !== today) {
+      const days = await c.p.treasury.account.payoutDay.all([{ memcmp: { offset: 8, bytes: anchor.utils.bytes.bs58.encode(Buffer.from([role])) } }]);
+      this.daysSearchedOn.set(role, today);
+      this.dayFrom.set(role, days.length ? Math.min(...days.map((d: any) => d.account.day.toNumber())) : Math.max(0, today - 1));
+      return days;
+    }
+    const wanted: number[] = [];
+    for (let d = from; d <= today - 1; d++) wanted.push(d);
+    if (!wanted.length) return [];
+    const found: any[] = await c.p.treasury.account.payoutDay.fetchMultiple(wanted.map(dayPda));
+    let next = from;
+    for (let k = 0; k < wanted.length && !found[k] && rollCallOver(wanted[k]); k++) next = wanted[k] + 1;
+    this.dayFrom.set(role, next);
+    return wanted.map((d, k) => ({ publicKey: dayPda(d), account: found[k] })).filter((x) => x.account);
   }
 }
 

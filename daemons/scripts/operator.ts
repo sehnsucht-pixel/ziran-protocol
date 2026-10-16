@@ -169,6 +169,9 @@ async function status() {
       say(`  node lookups     ${n(use.lookups)} in the last 24 hours${use.hoursCounted < 24 ? ` (scaled up from ${use.hoursCounted} hour${use.hoursCounted === 1 ? "" : "s"})` : ""} - about ${n(use.perMonth)} a month; ${n(use.sent)} transactions sent`);
       // 44D: what a provider charges for them (a whole-program search costs 10).
       say(`  node credits     ${n(use.credits)} in the last 24 hours - about ${n(use.creditsPerMonth)} a month at Helius's rates (its free plan: 1,000,000 a month)`);
+      // 45B: the whole-program searches (10 credits each), by what they looked for.
+      const searches = Object.entries(use.searches).sort((a, b) => b[1] - a[1]);
+      if (searches.length) say(`  searches         ${searches.map(([k, v]) => `${k} ${n(v)}`).join(", ")} in the last 24 hours (10 credits each)`);
       if (use.refused > 0) say(`  NODE REFUSALS    the node refused ${n(use.refused)} request${use.refused === 1 ? "" : "s"} in the last 24 hours for being over its limit - this operator needs a larger node plan`);
     } else say("  node lookups     not known yet (counted hour by hour; the first whole hour isn't over)");
     if (s.unlocksAt) say(`  leaving          the owner can withdraw the stake ${s.unlocksAt <= s.now ? "now" : `in ${span(s.unlocksAt - s.now)}`} (on the site)`);

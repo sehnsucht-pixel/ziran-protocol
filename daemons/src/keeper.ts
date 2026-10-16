@@ -41,7 +41,7 @@ import {
   dataDir,
   errorCode,
   IndexerAddress,
-  indexerAddresses,
+  addressesOf,
   keeperSeasoned,
   keeperStoodDown,
   WINDOW_RETENTION_WINDOWS,
@@ -59,6 +59,7 @@ import { Conduct } from "./conduct";
 import { ChallengeCtx, Jury, Suspicions } from "./challenges";
 import { SignedReport, readIndexer } from "./reports";
 import { Store } from "./store";
+import { OperatorBook } from "./operators";
 import { Violation, Watcher } from "./watcher";
 import { stalls } from "./stall";
 import { SEASONING_UPTIME_PERCENT, Timing, heartbeatDone, nextLookMs, periodOf, timingFor, uptimePercent } from "./timing";
@@ -122,6 +123,11 @@ export class KeeperDaemon {
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
+    // 45C: the operator books - read again by address, searched only when the registry says so.
+    this.books = {
+      keeper: new OperatorBook(programs, this.a, "keeper", () => this.timing.heartbeatPeriodSecs * 1000, () => this.indexersEveryMs()),
+      indexer: new OperatorBook(programs, this.a, "indexer", () => this.timing.heartbeatPeriodSecs * 1000, () => this.indexersEveryMs()),
+    };
     this.store = new Store(path.join(dataDir(), `${name}.sqlite`));
     this.store.exec(`CREATE TABLE IF NOT EXISTS votes (
       fact TEXT PRIMARY KEY, window INTEGER NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL)`);
@@ -139,6 +145,8 @@ export class KeeperDaemon {
       // A good answer counts toward a mark for half a minute - or one heartbeat period, if shorter.
       freshMs: () => Math.min(30_000, this.timing.heartbeatPeriodSecs * 1000),
       stepSecs: () => Math.min(this.timing.stepInSecs, 10),
+      // 45F: ten quiet rounds (10 minutes in production), never under the two-look gap.
+      searchEveryMs: () => Math.max(this.timing.recheckSecs * 1000, 10 * this.timing.quietMs),
     });
   }
   /** Marking indexers as reached, and judging their reports (13K-13M; conduct.ts). */
@@ -147,15 +155,24 @@ export class KeeperDaemon {
    *  recorded address, read from the chain about every 30 seconds. No site and no file
    *  holds a list. If the chain can't be read just now, the last list read is kept. */
   private lastIndexers: IndexerAddress[] = [];
+  /** 45C: every keeper and indexer on the chain (operators.ts). */
+  private readonly books: { keeper: OperatorBook; indexer: OperatorBook };
+  /** How often the indexers' addresses are looked at: every 30 seconds - or a quarter of a
+   *  heartbeat period, if that is shorter. */
+  private indexersEveryMs() {
+    return Math.min(30_000, 250 * (this.timing?.heartbeatPeriodSecs ?? 120));
+  }
   private indexersReadAt = 0;
   private indexersSaid = "";
   private async indexers(): Promise<IndexerAddress[]> {
     // (Every 30 seconds - or a quarter of a heartbeat period, if that is shorter: a new
     // indexer should be found, read and marked well inside the period it joins in.)
-    if (Date.now() - this.indexersReadAt < Math.min(30_000, 250 * (this.timing?.heartbeatPeriodSecs ?? 120))) return this.lastIndexers;
+    if (Date.now() - this.indexersReadAt < this.indexersEveryMs()) return this.lastIndexers;
     this.indexersReadAt = Date.now();
     try {
-      this.lastIndexers = await indexerAddresses(this.p);
+      // 45C: from the operator book - read again at their addresses; the program is
+      // searched only when the indexers' registry shows one joined or left.
+      this.lastIndexers = addressesOf(await this.books.indexer.all());
       const now = this.lastIndexers.length
         ? `reading ${this.lastIndexers.length} indexer${this.lastIndexers.length === 1 ? "" : "s"}: ${this.lastIndexers.map((x) => `${x.signing.slice(0, 4)}..${x.signing.slice(-4)} at ${x.url}`).join(", ")}`
         : "no active indexer has recorded an address on the chain: nothing to read, so nothing to vote on";
@@ -647,7 +664,7 @@ export class KeeperDaemon {
     if (now >= w.closesAt.toNumber() + this.timing.factChallengeSecs) return done("too late");
     const known = Number(this.store.all("SELECT COUNT(*) n FROM checked WHERE window = ?", i)[0]?.n ?? 0);
     if (w.factsConfirmed <= known) return done("all known");
-    const strangers = (await this.facts(i)).filter((f: any) => f.account.consensusFinalized && !this.store.all("SELECT 1 FROM checked WHERE fact = ?", f.publicKey.toBase58()).length);
+    const strangers = (await this.facts(i, true)).filter((f: any) => f.account.consensusFinalized && !this.store.all("SELECT 1 FROM checked WHERE fact = ?", f.publicKey.toBase58()).length);
     let pending = 0;
     for (const f of strangers) {
       const r = await this.suspicions.consider(this.challengeCtx(), f.publicKey, f.account, now);
@@ -820,6 +837,8 @@ export class KeeperDaemon {
         myTurn: (chore, offset) => this.myTurn(chore, now, Math.max(0, latest) + offset, duty, now),
         act: (chore, fn) => this.attempt(chore, now, fn),
         log: (m) => this.log(m),
+        books: this.books,
+        store: { get: (k) => this.store.get(k), set: (k, v) => this.store.set(k, v) },
       });
     }
   }
@@ -862,7 +881,7 @@ export class KeeperDaemon {
         } else if (this.myTurn(`resolve:${i}`, now, i, duty, now)) {
           // Many outcomes per transaction (ZZZZZZZZ); one already resolved by someone
           // else is skipped by the program.
-          const due = (await this.facts(i)).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved);
+          const due = (await this.facts(i, slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber())).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved);
           const build = (group: any[]) =>
             m.resolveOutcomes(new anchor.BN(i)).accounts({ ...this.worker(), window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
               { pubkey: f.publicKey, isSigner: false, isWritable: true },
@@ -895,12 +914,10 @@ export class KeeperDaemon {
     }
     if (status === "distributing") {
       if (this.myTurn(`distribute:${i}`, now, i, duty, now)) {
-        const parts = await this.p.mining.account.participation.all([
-          { memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
-        ]);
-        for (const pr of parts) {
-          const rec: any = await this.p.mining.account.participation.fetchNullable(pr.publicKey);
-          if (!rec) continue; // already paid (paying closes the record)
+        // 45G: searched for once a window (none can be added after its reporting deadline);
+        // after that read at their addresses, all in one request.
+        for (const pr of await this.parts(i)) {
+          const rec: any = pr.account;
           await this.act(`distribute:${i}:${rec.wallet.toBase58().slice(0, 8)}`, now, () =>
             m.distributeReward().accounts({
               payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
@@ -917,10 +934,7 @@ export class KeeperDaemon {
     // deposit back to whoever paid it (the window can't be retired before - the review,
     // item 16). Counted ones were closed as they were paid.
     if (w.participationsOpen > 0 && this.myTurn(`uncounted:${i}`, now, i, duty, now)) {
-      const parts = await this.p.mining.account.participation.all([
-        { memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
-      ]);
-      for (const pr of parts) {
+      for (const pr of await this.parts(i)) {
         await this.act(`uncounted:${i}:${pr.account.wallet.toBase58().slice(0, 8)}`, now, () =>
           m.distributeReward().accounts({
             payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
@@ -940,9 +954,12 @@ export class KeeperDaemon {
       this.due((mayClose - now) * 1000);
       return false;
     }
-    const facts = await this.facts(i);
-    if (facts.length === 0) return true;
+    // 45G: the window's own count says whether any of its facts are left; they are looked
+    // up only when it is this keeper's turn to close them.
+    if (w.factsOpen === 0) { this.forgetWindow(i); return true; }
     if (this.myTurn(`closefacts:${i}`, now, i, duty, now)) {
+      const facts = await this.facts(i, true);
+      if (facts.length === 0) { this.forgetWindow(i); return true; }
       // Many closings per transaction (ZZZZZZZZ); one already closed is skipped by the program.
       const build = (group: any[]) =>
         m.closeFacts(new anchor.BN(i)).accounts({ ...this.worker(), window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
@@ -1248,11 +1265,49 @@ export class KeeperDaemon {
     }
   }
 
-  private facts(i: number) {
+  /**
+   * 45G: a window's fact records. Facts (and the payout records their votes open) are made
+   * only until the window's reporting deadline (tao-mining submit_facts). After it the
+   * set can only shrink, so it is searched for once (`fixed`) and from then on its records
+   * are read again at their addresses - all in one request, and fresh each time. A record
+   * since closed is simply not there.
+   */
+  private readonly fixedFacts = new Map<number, PublicKey[]>();
+  private readonly fixedParts = new Map<number, PublicKey[]>();
+  /** Whole-program searches for facts and payout records made (for the tests and the log). */
+  readonly miningSearches = { facts: 0, parts: 0 };
+  private async facts(i: number, fixed = false): Promise<{ publicKey: PublicKey; account: any }[]> {
+    const known = this.fixedFacts.get(i);
+    if (known) return this.reread(this.p.mining.account.miningFact, known);
     // MiningFact: 8-byte discriminator, `initialized` (1 byte), then window_index.
-    return this.p.mining.account.miningFact.all([
+    const all = await this.p.mining.account.miningFact.all([
       { memcmp: { offset: 9, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
     ]);
+    this.miningSearches.facts++;
+    if (fixed) this.fixedFacts.set(i, all.map((x: any) => x.publicKey));
+    return all;
+  }
+  /** A window's payout records - only ever asked for once it is distributing or settled,
+   *  long after its reporting deadline (45G). */
+  private async parts(i: number): Promise<{ publicKey: PublicKey; account: any }[]> {
+    const known = this.fixedParts.get(i);
+    if (known) return this.reread(this.p.mining.account.participation, known);
+    const all = await this.p.mining.account.participation.all([
+      { memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(u64(i)) } },
+    ]);
+    this.miningSearches.parts++;
+    this.fixedParts.set(i, all.map((x: any) => x.publicKey));
+    return all;
+  }
+  private async reread(kind: any, keys: PublicKey[]): Promise<{ publicKey: PublicKey; account: any }[]> {
+    if (!keys.length) return [];
+    const found: any[] = await kind.fetchMultiple(keys);
+    return keys.map((publicKey, k) => ({ publicKey, account: found[k] })).filter((x) => x.account);
+  }
+  /** A window that is done with: nothing kept for it. */
+  private forgetWindow(i: number) {
+    this.fixedFacts.delete(i);
+    this.fixedParts.delete(i);
   }
 }
 

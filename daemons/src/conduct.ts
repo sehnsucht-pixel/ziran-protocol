@@ -124,6 +124,8 @@ export interface ConductDeps {
   freshMs: () => number;
   /** Staggers keepers so they don't all open the same accusation at once. */
   stepSecs: () => number;
+  /** 45F: how often, at most, to search for accusations this keeper may have to judge. */
+  searchEveryMs: () => number;
 }
 
 export class Conduct {
@@ -137,6 +139,14 @@ export class Conduct {
   private readonly view: BlockView;
   private readonly slasher: PublicKey;
   private readonly said = new Set<string>();
+  /** 45F: when the program was last searched for accusations (never: -Infinity). */
+  private searchedAt = -Infinity;
+  /** 45F: this keeper's own accusations not yet closed (it reads these at their addresses). */
+  private readonly mine = new Set<string>();
+  /** 45F: by window, whether this keeper was on duty for it (unknown: not in the map). */
+  private readonly dutySeen = new Map<number, boolean>();
+  /** Whole-program searches made (for the tests). */
+  readonly stats = { searches: 0 };
 
   constructor(private readonly d: ConductDeps) {
     this.view = blockView(d.conn);
@@ -203,12 +213,43 @@ export class Conduct {
     this.d.log(text);
   }
 
+  /**
+   * 45F: whether to search the whole program for accusations now. There is no count of
+   * them on the chain, so: always the first time (that finds this keeper's own, too);
+   * every time while this keeper has a report of its own to look into (then it must know
+   * whether someone has already accused that indexer for that window); and otherwise only
+   * while it may sit on a judging committee - those are the keepers on duty for the
+   * window an accusation is opened in, and one lapses two windows later, so: on duty for
+   * one of the last three windows (or not known) - and at most every `searchEveryMs`.
+   * Between searches its own accusations are read at their addresses.
+   */
+  private searchDue(newestWindow: number, onDuty: PublicKey[], me: PublicKey): boolean {
+    if (onDuty.length) this.dutySeen.set(newestWindow, onDuty.some((k) => k.equals(me)));
+    for (const w of [...this.dutySeen.keys()]) if (w < newestWindow - 5) this.dutySeen.delete(w);
+    if (this.searchedAt === -Infinity || this.suspects.size > 0) return true;
+    const mayJudge = [0, 1, 2].some((back) => this.dutySeen.get(newestWindow - back) !== false);
+    return mayJudge && Date.now() - this.searchedAt >= this.d.searchEveryMs();
+  }
+
   /** One pass: open an accusation for a confirmed invention, vote on the others'
    *  accusations this keeper judges, close its own once they are settled. */
   async tick(newestWindow: number, onDuty: PublicKey[]) {
     const { p, a, hot } = this.d;
     const me = hot.publicKey;
-    const all: any[] = await p.mining.account.accusation.all();
+    let all: any[] = [];
+    if (this.searchDue(newestWindow, onDuty, me)) {
+      all = await p.mining.account.accusation.all();
+      this.stats.searches++;
+      this.searchedAt = Date.now();
+      this.mine.clear();
+      for (const x of all) if ((x.account.accuser as PublicKey).equals(me)) this.mine.add(x.publicKey.toBase58());
+    } else if (this.mine.size) {
+      // Only its own, to close once settled: read at their addresses.
+      const keys = [...this.mine].map((k) => new PublicKey(k));
+      const found: any[] = await p.mining.account.accusation.fetchMultiple(keys);
+      keys.forEach((k, j) => { if (!found[j]) this.mine.delete(k.toBase58()); });
+      all = keys.map((publicKey, j) => ({ publicKey, account: found[j] })).filter((x) => x.account);
+    }
     const nowSecs = Math.floor(Date.now() / 1000);
     const lapsed = (x: any) => !x.upheld && (newestWindow > Number(x.openedInWindow) + ACCUSATION_OPEN_WINDOWS || nowSecs >= Number(x.openedAt) + this.d.judgingMaxSecs());
     const strike = (x: any) => ({
@@ -222,6 +263,7 @@ export class Conduct {
       if (!(x.accuser as PublicKey).equals(me) || !(x.upheld || lapsed(x))) continue;
       try {
         await p.mining.methods.closeAccusation().accounts({ config: a.config, accusation: acc.publicKey, accuser: me }).rpc();
+        this.mine.delete(acc.publicKey.toBase58());
         this.d.log(`closed the accusation against indexer ${short(x.indexer.toBase58())} (window ${Number(x.windowIndex)}): ${x.upheld ? "upheld" : `lapsed with ${x.votes.length} of ${x.committeeLen} keepers agreeing`}; its deposit is back`);
       } catch (e: any) {
         this.once(`closing an accusation: ${errorCode(e)}`);
@@ -293,6 +335,7 @@ export class Conduct {
         const why = (verdict as any).why;
         this.d.log(`ACCUSED indexer ${short(s.indexer)}: it signed a report for window ${s.window} (transaction ${s.report.signature.slice(0, 8)}, slot ${s.report.slot}) that is false - ${why}. The keepers on duty judge it.`);
         this.d.alert(`accused:${s.indexer}:${s.window}`, "an indexer reported something false", `indexer ${s.indexer} signed a false report for window ${s.window}: ${why}`);
+        this.mine.add(accusation.toBase58());
         drop();
       } catch (e: any) {
         const code = errorCode(e);

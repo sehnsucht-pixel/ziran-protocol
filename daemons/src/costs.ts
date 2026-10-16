@@ -67,6 +67,8 @@ export interface Measured {
   credits: Record<Bucket, number>;
   sent: number;
   landed: number;
+  /** 45B: whole-program searches per operator over the stretch, by what they looked for. */
+  searches: Record<string, number>;
 }
 
 /** What one role's operators did between two sets of readings, averaged per operator. */
@@ -76,7 +78,9 @@ export function measure(role: Role, from: Reading[], to: Reading[]): Measured | 
   const lookups: Record<Bucket, number> = { wallets: 0, facts: 0, sending: 0, steady: 0 };
   const credits: Record<Bucket, number> = { wallets: 0, facts: 0, sending: 0, steady: 0 };
   let sent = 0, landed = 0;
+  const searches: Record<string, number> = {};
   for (const [a, b] of pairs) {
+    for (const [what, n] of Object.entries(b.searches ?? {})) searches[what] = (searches[what] ?? 0) + Math.max(0, n - (a.searches?.[what] ?? 0));
     for (const [method, n] of Object.entries(b.lookups)) {
       const d = Math.max(0, n - (a.lookups[method] ?? 0));
       lookups[bucketOf(role, method)] += d;
@@ -87,7 +91,8 @@ export function measure(role: Role, from: Reading[], to: Reading[]): Measured | 
   }
   const per = (x: number) => x / pairs.length;
   const each = (r: Record<Bucket, number>) => ({ wallets: per(r.wallets), facts: per(r.facts), sending: per(r.sending), steady: per(r.steady) });
-  return { operators: pairs.length, lookups: each(lookups), credits: each(credits), sent: per(sent), landed: per(landed) };
+  for (const k of Object.keys(searches)) searches[k] = Math.round(per(searches[k]));
+  return { operators: pairs.length, lookups: each(lookups), credits: each(credits), sent: per(sent), landed: per(landed), searches };
 }
 
 /** The measured stretch: how long it was, and what the chain did in it. */

@@ -22,7 +22,7 @@ describe("operator costs: what is counted, and how it is projected", () => {
     await conn._rpcRequest("sendTransaction", []);
     await conn._rpcBatchRequest([{ methodName: "getTransaction" }, { methodName: "getTransaction" }, { methodName: "getSlot" }]);
     t = 160;
-    assert.deepEqual(m.snapshot(), { name: "keeper-9", role: "keeper", since: 100, at: 160, lookups: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, sent: 1, refused: 0, hours: [{ hour: 0, lookups: 5, sent: 1, refused: 0, credits: 5 }] });
+    assert.deepEqual(m.snapshot(), { name: "keeper-9", role: "keeper", since: 100, at: 160, lookups: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, sent: 1, refused: 0, hours: [{ hour: 0, lookups: 5, sent: 1, refused: 0, credits: 5 }], searches: {} });
     assert.equal(calls.length, 6, "every request still reaches the node");
   });
 
@@ -41,8 +41,8 @@ describe("operator costs: what is counted, and how it is projected", () => {
     const to = [reading("keeper-1", "keeper", { getAccountInfo: 300, getTransaction: 30, getLatestBlockhash: 6 }, 11, 9), reading("keeper-2", "keeper", { getAccountInfo: 600 }, 4, 3),
       reading("indexer-1", "indexer", { getSignaturesForAddress: 250, getTransaction: 20 }, 3, 3), reading("keeper-3", "keeper", { getAccountInfo: 999 }, 9, 9)];
     // keeper-3 has no earlier reading (it started in between): left out. Two keepers: averages.
-    assert.deepEqual(measure("keeper", from, to), { operators: 2, lookups: { wallets: 0, facts: 10, sending: 3, steady: 300 }, credits: { wallets: 0, facts: 10, sending: 3, steady: 300 }, sent: 5, landed: 4 });
-    assert.deepEqual(measure("indexer", from, to), { operators: 1, lookups: { wallets: 200, facts: 20, sending: 0, steady: 0 }, credits: { wallets: 200, facts: 20, sending: 0, steady: 0 }, sent: 2, landed: 2 });
+    assert.deepEqual(measure("keeper", from, to), { operators: 2, lookups: { wallets: 0, facts: 10, sending: 3, steady: 300 }, credits: { wallets: 0, facts: 10, sending: 3, steady: 300 }, sent: 5, landed: 4, searches: {} });
+    assert.deepEqual(measure("indexer", from, to), { operators: 1, lookups: { wallets: 200, facts: 20, sending: 0, steady: 0 }, credits: { wallets: 200, facts: 20, sending: 0, steady: 0 }, sent: 2, landed: 2, searches: {} });
     assert.isNull(measure("indexer", [], to));
   });
 

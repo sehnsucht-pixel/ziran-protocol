@@ -456,7 +456,8 @@ export interface Costs {
   why?: string;
   split: { keeperPct: number; indexerPct: number };
   stretch?: { realSecs: number; chainSecs: number; pace: number; wallets: number; facts: number; rotation: number };
-  measured?: { keeper: { operators: number } | null; indexer: { operators: number } | null };
+  /** 45B: `searches` - each operator's whole-program searches over the stretch, by what they looked for. */
+  measured?: { keeper: { operators: number; searches?: Record<string, number> } | null; indexer: { operators: number; searches?: Record<string, number> } | null };
   /** Each operator's own totals at the latest reading. */
   operators?: { name: string; role: "keeper" | "indexer"; since: number; lookups: number; sent: number; landed: number }[];
   /** One operator of each role, per production day, at the run's own number of wallets. */

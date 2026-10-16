@@ -65,7 +65,7 @@ describe("node use: an operator's own counters (21C, 21D)", () => {
     }
     for (let i = 0; i < 7; i++) m.count("getSlot"); // the hour under way: not counted yet
     const day = lastDay(m.snapshot(), now)!;
-    assert.deepEqual(day, { hoursCounted: 3, lookups: 2_400, perMonth: 72_000, sent: 24, refused: 0 });
+    assert.deepEqual(day, { hoursCounted: 3, lookups: 2_400, perMonth: 72_000, credits: 2_400, creditsPerMonth: 72_000, sent: 24, refused: 0, searches: {} });
     // A full day: no scaling. Hours older than a day drop out.
     for (let h = 0; h < 30; h++) { for (let i = 0; i < 10; i++) m.count("getSlot"); now += 3600; }
     const full = lastDay(m.snapshot(), now)!;
