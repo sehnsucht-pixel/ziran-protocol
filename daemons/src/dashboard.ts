@@ -62,6 +62,7 @@ import { alertTables, readAlerts, takeOperatorAlerts } from "./sitealerts";
 import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { MeterFile, checkReading, costsDir } from "./meter";
+import { payoutDayAddress, payoutUsd, payoutsOfDay, pnl } from "./pnl";
 import { measuredFrom, plan } from "./operator";
 import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor, uptimePercent } from "./timing";
 import { rewardFor } from "./watcher";
@@ -237,6 +238,11 @@ export class Dashboard {
     // taken about once a minute, and the transactions that landed from each signing key.
     this.store.exec(`CREATE TABLE IF NOT EXISTS cost_samples (at_real INTEGER PRIMARY KEY, at_chain INTEGER, body TEXT);
       CREATE TABLE IF NOT EXISTS cost_landed (name TEXT PRIMARY KEY, last_sig TEXT, landed INTEGER)`);
+    // 46G: what operators are paid - each payout read from its transaction's log once its day
+    // has been paid (pnl.ts), with the prices when it was read, to set against what they cost.
+    this.store.exec(`CREATE TABLE IF NOT EXISTS operator_pay (role INTEGER, day INTEGER, operator TEXT, sol TEXT, usdc TEXT, tao TEXT, refund TEXT,
+        sol_usd REAL, tao_usd REAL, PRIMARY KEY (role, day, operator));
+      CREATE TABLE IF NOT EXISTS pay_days (role INTEGER, day INTEGER, at_chain INTEGER, PRIMARY KEY (role, day))`);
     if (process.env.TAO_MY_WALLET && !this.mine) this.log("TAO_MY_WALLET is set but isn't a Solana address - ignored");
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
     const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
@@ -244,6 +250,86 @@ export class Dashboard {
   }
 
   private lastCostSampleAt = 0;
+  private lastPaySampleAt = 0;
+
+  /** 46G: reads the payouts of each payout day once it has been paid in full (or can no
+   *  longer be: a day nobody opened during its roll call), for both roles, about once a
+   *  minute - every day from the oldest not read yet (two weeks back the first time). */
+  private async samplePay(state: any) {
+    const real = Math.floor(Date.now() / 1000);
+    if (real - this.lastPaySampleAt < (state.build.windowSecs <= 120 ? 10 : 60)) return;
+    this.lastPaySampleAt = real;
+    const t = timingFor(state.build.windowSecs);
+    const dayLen = 8 * t.heartbeatPeriodSecs;
+    const today = Math.floor(state.now / dayLen);
+    const prices = { solUsd: state.solUsd ?? null, taoUsd: (state.pools ?? []).find((x: any) => x.name === "ZIRAN/SOL")?.priceUsd ?? null };
+    for (const role of [0, 1]) {
+      // From the oldest day not read yet (two weeks back when this site first looks).
+      const key = `payFrom:${role}`;
+      let from = Number(this.store.get(key) ?? Math.max(0, today - 14));
+      const done = new Set((this.store.all("SELECT day FROM pay_days WHERE role = ? AND day >= ?", role, from) as any[]).map((r) => r.day));
+      while (done.has(from)) from++;
+      this.store.set(key, from);
+      for (let d = from; d < today; d++) {
+        if (done.has(d) || state.now < (d + 1) * dayLen + t.rollCallSecs) continue;
+        const rec: any = await this.p.treasury.account.payoutDay.fetchNullable(payoutDayAddress(this.p.treasury.programId, role, d));
+        if (rec && n(rec.entriesSettled) < n(rec.entries)) continue; // not paid in full yet
+        for (const x of await payoutsOfDay(this.conn, this.p.treasury.programId, role, d)) {
+          this.store.run("INSERT OR IGNORE INTO operator_pay VALUES (?,?,?,?,?,?,?,?,?)", role, d, x.operator, x.sol.toString(), x.usdc.toString(), x.tao.toString(), x.refund.toString(), prices.solUsd, prices.taoUsd);
+        }
+        this.store.run("INSERT OR IGNORE INTO pay_days VALUES (?,?,?)", role, d, state.now);
+      }
+    }
+  }
+
+  /** 46G/46I: what an operator of each role is paid a day (its last 7 payout days that paid
+   *  anyone) against what it costs a day at this run's size (`atThisSize`, per production day). */
+  private pnlOf(state: any, atThisSize: any) {
+    const names = new Map<string, string>([...state.keepers, ...state.indexers].map((o: any) => [o.address, o.name]));
+    const out: any = { days: 7 };
+    const operators: any[] = [];
+    for (const [role, key] of [[0, "keeper"], [1, "indexer"]] as const) {
+      const days = (this.store.all("SELECT DISTINCT day FROM operator_pay WHERE role = ? ORDER BY day DESC LIMIT 7", role) as any[]).map((r) => r.day);
+      const rows: any[] = days.length ? this.store.all(`SELECT * FROM operator_pay WHERE role = ? AND day >= ?`, role, Math.min(...days)) : [];
+      const usd = (r: any) => payoutUsd({ sol: BigInt(r.sol), usdc: BigInt(r.usdc), tao: BigInt(r.tao), refund: BigInt(r.refund) }, { solUsd: r.sol_usd, taoUsd: r.tao_usd });
+      const vals = rows.map(usd);
+      const known = vals.filter((v): v is number => v !== null);
+      // Per operator-day: an operator paid on 5 of the 7 days counts 5 times.
+      const payUsd = rows.length && known.length === rows.length ? known.reduce((x, y) => x + y, 0) / rows.length : null;
+      const cost = atThisSize?.[key];
+      out[key] = {
+        operatorDays: rows.length, daysPaid: days.length,
+        sol: rows.reduce((x, r) => x + Number(BigInt(r.sol) + BigInt(r.refund)) / 1e9, 0) / Math.max(1, rows.length),
+        usdc: rows.reduce((x, r) => x + Number(r.usdc) / 1e6, 0) / Math.max(1, rows.length),
+        tao: rows.reduce((x, r) => x + Number(r.tao) / 1e9, 0) / Math.max(1, rows.length),
+        ...(cost ? pnl(payUsd, cost.credits ?? cost.lookups, cost.feesSol, state.solUsd ?? null) : { payUsd, plan: null, netUsd: null }),
+      };
+      const by = new Map<string, { days: number; usd: number; unknown: boolean }>();
+      rows.forEach((r, k) => {
+        const b = by.get(r.operator) ?? { days: 0, usd: 0, unknown: false };
+        b.days++;
+        if (vals[k] === null) b.unknown = true; else b.usd += vals[k]!;
+        by.set(r.operator, b);
+      });
+      // Everything recorded for each operator (base units), for checking against what it holds.
+      const totals = new Map<string, { sol: bigint; usdc: bigint; tao: bigint; refund: bigint; days: number }>();
+      for (const r of this.store.all("SELECT * FROM operator_pay WHERE role = ?", role) as any[]) {
+        const t = totals.get(r.operator) ?? { sol: BigInt(0), usdc: BigInt(0), tao: BigInt(0), refund: BigInt(0), days: 0 };
+        t.sol += BigInt(r.sol); t.usdc += BigInt(r.usdc); t.tao += BigInt(r.tao); t.refund += BigInt(r.refund); t.days++;
+        totals.set(r.operator, t);
+      }
+      for (const [address, t] of totals) {
+        const b = by.get(address);
+        operators.push({
+          role: key, address, name: names.get(address) ?? null, days: b?.days ?? 0, payUsd: !b || b.unknown ? null : b.usd / b.days,
+          total: { days: t.days, sol: t.sol.toString(), usdc: t.usdc.toString(), tao: t.tao.toString(), refund: t.refund.toString() },
+        });
+      }
+    }
+    out.operators = operators;
+    return out;
+  }
+
   /** 21A: the latest counters each operator sent, by signing address. */
   private readonly postedReadings = new Map<string, { reading: MeterFile; receivedAt: number }>();
   private readonly readingLimit = new Limiter(12, 4000);
@@ -348,6 +434,8 @@ export class Dashboard {
       operators: to.map((r) => ({ name: r.name, role: r.role, since: r.since, lookups: Object.values(r.lookups).reduce((x, y) => x + y, 0), sent: r.sent, landed: r.landed })),
       atThisSize: project(keeper, indexer, stretch, stretch.wallets),
       projections: SIZES.map((w) => project(keeper, indexer, stretch, w)),
+      // 46G: pay against cost, per operator per day, at this run's size.
+      pnl: this.pnlOf(state, project(keeper, indexer, stretch, stretch.wallets)),
     };
   }
 
@@ -770,7 +858,7 @@ export class Dashboard {
     if (!fs.existsSync(f)) return null;
     try {
       const st = JSON.parse(fs.readFileSync(f, "utf8"));
-      return { scenario: st.scenario, label: st.label, note: st.note, seed: st.seed, updatedAt: st.updatedAt, window: st.window, users: st.users, trades: st.trades ?? null, market: st.market ?? null };
+      return { scenario: st.scenario, label: st.label, note: st.note, seed: st.seed, updatedAt: st.updatedAt, window: st.window, users: st.users, trades: st.trades ?? null, market: st.market ?? null, bots: st.bots ?? null };
     } catch {
       return null; // mid-write: the next reading has it
     }
@@ -960,6 +1048,7 @@ export class Dashboard {
         await this.watchProposals(state);
         await this.probeIndexers();
         await this.sampleCosts(state);
+        await this.samplePay(state);
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);
       }

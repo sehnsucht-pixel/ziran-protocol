@@ -309,6 +309,8 @@ async function main() {
       if (!work || work.today + work.before === 0) failures.push(`${kp.name}: no protocol work counted for its fee refund (${JSON.stringify(work)})`);
       const refundLine = packed("status", "--name", kp.name);
       if (!/fee refund\s+\d+ transactions of protocol work counted so far today/.test(refundLine)) failures.push(`the kit's status for ${kp.name} says nothing of its counted work: ${refundLine.replace(/\s+/g, " ")}`);
+      // 46J: and what it was paid against its bills (paid from the payouts' own logs).
+      if (!/pay vs costs\s+last 24 hours: paid .+ from \d+ payout days?/.test(refundLine)) failures.push(`the kit's status for ${kp.name} doesn't set its pay against its costs: ${refundLine.replace(/\s+/g, " ")}`);
       if (state.keepers.length !== 8 || state.indexers.length !== 2 || [...state.keepers, ...state.indexers].some((o: any) => o.status !== "active")) failures.push(`the results page lists ${state.keepers.length} keepers and ${state.indexers.length} indexers`);
       if (state.protocol.paused) failures.push("the protocol is paused with 8 keepers");
       for (const o of state.indexers) if (!o.endpoint || !o.readable?.ok) failures.push(`the site shows indexer ${o.name} as ${JSON.stringify({ endpoint: o.endpoint, readable: o.readable })}`);

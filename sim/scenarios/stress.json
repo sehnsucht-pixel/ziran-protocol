@@ -27,7 +27,8 @@
     "voter": 5,
     "holder": 0,
     "arbitrageur": 0,
-    "splitter": 0
+    "splitter": 0,
+    "bot": 0
   },
   "types": {
     "casual": {
@@ -149,6 +150,14 @@
       ],
       "wallets": 10,
       "fundSol": 2
+    },
+    "bot": {
+      "blesses": true,
+      "perDay": [
+        100,
+        3000
+      ],
+      "fundSol": 5
     }
   },
   "arbitrage": {

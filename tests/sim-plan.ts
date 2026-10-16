@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -579,5 +579,76 @@ describe("simulation plan (5f-ii-a)", () => {
     // At 10x the period is a tenth: the same rule, read from the chain's genesis record.
     const fast = { ...rule, periodSecs: 7 * DAY };
     assert.isFalse(worthAccelerating(fast, T0, T0 + 7 * DAY, 0));
+  });
+
+  // ---- 46A/46H: bots -------------------------------------------------------------------
+
+  it("bots: 3% of grassroots arrivals, each keeping its own steady rate of 100-3,000 transactions a day (46A)", () => {
+    const r = new Rng(7);
+    const users = Array.from({ length: 4000 }, (_, i) => planUser(s, r, i, 0));
+    const bots = users.filter((u) => u.type === "bot");
+    const share = bots.length / users.length;
+    assert.isAbove(share, 0.02);
+    assert.isBelow(share, 0.04);
+    for (const b of bots) {
+      assert.isAtLeast(b.perDay, 100);
+      assert.isAtMost(b.perDay, 3000);
+      assert.equal(b.sellShare, 0, "a bot holds (it isn't one of the selling types)");
+      assert.equal(b.buyEveryDays, 0);
+      assert.isFalse(b.pairs);
+    }
+    assert.isTrue(users.filter((u) => u.type !== "bot").every((u) => u.perDay === 0), "nobody else has a bot's rate");
+    // Spread over the range, not bunched at one end.
+    assert.isBelow(Math.min(...bots.map((b) => b.perDay)), 600);
+    assert.isAbove(Math.max(...bots.map((b) => b.perDay)), 2500);
+  });
+
+  it("a bot's day is its rate spread over the 8 windows: every window, about a day's eighth", () => {
+    const r = new Rng(11);
+    const bot = { ...planUser(s, r, 1, 0, "bot"), perDay: 1000, quitDay: null };
+    const days = 30;
+    let total = 0;
+    for (let w = 0; w < days * WINDOWS_PER_DAY; w++) {
+      const n = attemptsInWindow(s, r, bot, w, Math.floor(w / WINDOWS_PER_DAY));
+      assert.include([125], n, "1,000 a day is exactly 125 a window");
+      total += n;
+    }
+    assert.equal(total, 1000 * days);
+    // An uneven rate: the fraction goes one way or the other, about right on average.
+    const odd = { ...bot, perDay: 1001 };
+    let sum = 0;
+    for (let w = 0; w < 800; w++) {
+      const n = attemptsInWindow(s, r, odd, w, Math.floor(w / WINDOWS_PER_DAY));
+      assert.include([125, 126], n);
+      sum += n;
+    }
+    assert.closeTo(sum / 100, 1001, 15, "about 1,001 a day over 100 days");
+    // A bot that has drifted away sends nothing.
+    assert.equal(attemptsInWindow(s, r, { ...bot, quitDay: 2 }, 16, 2), 0);
+  });
+
+  it("the bots' ceiling (46H): over it, each bot is cut in proportion and the window takes exactly the ceiling", () => {
+    assert.deepEqual(holdBots([10, 20, 30], undefined), { counts: [10, 20, 30], wanted: 60, held: false });
+    assert.deepEqual(holdBots([10, 20, 30], 60), { counts: [10, 20, 30], wanted: 60, held: false }, "at the ceiling: untouched");
+    const h = holdBots([10, 20, 30], 30);
+    assert.deepEqual(h, { counts: [5, 10, 15], wanted: 60, held: true });
+    // Remainders: 7 shared over three equal bots -> 3, 2, 2 (the earlier bot takes the odd one).
+    assert.deepEqual(holdBots([5, 5, 5], 7).counts, [3, 2, 2]);
+    for (const [counts, ceiling] of [[[1200, 3000, 450, 2999], 5000], [[1, 1, 1, 1, 1], 2], [[3000], 1]] as [number[], number][]) {
+      const x = holdBots(counts, ceiling);
+      assert.equal(x.counts.reduce((a, b) => a + b, 0), ceiling);
+      x.counts.forEach((n, k) => assert.isAtMost(n, counts[k], "nobody gets more than it asked for"));
+    }
+  });
+
+  it("every scenario names the bot; grassroots holds the bots to 5,000 transactions a window", () => {
+    assert.include(USER_TYPES, "bot");
+    for (const name of ["grassroots", "quick", "stress", "stress-quick"]) {
+      const x = loadScenario(name);
+      assert.isDefined(x.types.bot.perDay, name);
+    }
+    assert.equal(s.mix.bot, 3);
+    assert.equal(s.bots?.ceilingPerWindow, 5000);
+    assert.equal(loadScenario("stress").mix.bot, 0, "stress runs keep their own load");
   });
 });

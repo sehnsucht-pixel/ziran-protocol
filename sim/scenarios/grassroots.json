@@ -4,8 +4,9 @@
   "forecastNote": "One possible early life of the protocol under these assumptions - not a prediction.",
   "arrivals": {"startUsers": 5, "dailyGrowth": 0.023, "spikeChance": 0.03, "spikeExtra": [0.2, 0.5], "spikeWindows": [1, 2], "waitingWindows": 2, "hold": {"missShare": 0.01, "windows": 2, "resumeAfter": 8}},
   "churn": {"share": 0.2, "withinDays": 30},
-  "mix": {"casual": 25, "regular": 25, "heavy": 8, "hopingToLose": 10, "accelerator": 7, "trader": 7, "whale": 3, "voter": 5, "holder": 10, "arbitrageur": 0, "splitter": 2},
+  "mix": {"casual": 25, "regular": 25, "heavy": 8, "hopingToLose": 10, "accelerator": 7, "trader": 7, "whale": 3, "voter": 5, "holder": 10, "arbitrageur": 0, "splitter": 2, "bot": 3},
   "arbitrage": {"secondAtUsers": 100},
+  "bots": {"ceilingPerWindow": 5000},
   "selling": {"hold": 30, "half": 30, "all": 20, "cover": 20},
   "coverMinSol": 0.01,
   "minerBuys": {"share": 0.2, "everyDays": [2, 5], "poolShare": [0.002, 0.01]},
@@ -23,6 +24,7 @@
     "voter":        {"blesses": true, "activeShare": 0.8, "attempts": [1, 4], "votes": true, "proposeChancePerDay": 0.05, "fundSol": 6},
     "holder":       {"blesses": false, "holderBuys": [1, 2], "buyEveryDays": [2, 5], "dipBuy": {"drop": 0.15, "times": 2}, "swapPoolShare": [0.005, 0.03], "fundSol": 10},
     "arbitrageur":  {"blesses": false, "checksPerWindow": 6, "minGap": 0.004, "fundSol": 50, "fundUsdc": 7500},
-    "splitter":     {"blesses": true, "activeShare": 1.0, "attempts": [10, 30], "wallets": 10, "fundSol": 2}
+    "splitter":     {"blesses": true, "activeShare": 1.0, "attempts": [10, 30], "wallets": 10, "fundSol": 2},
+    "bot":          {"blesses": true, "perDay": [100, 3000], "fundSol": 5}
   }
 }

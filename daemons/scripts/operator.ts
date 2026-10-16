@@ -11,7 +11,9 @@
 //   operator.ts host    --host <address>      (prints the address cleaned up, or exits 2)
 
 import { PublicKey } from "@solana/web3.js";
-import { isLocalUrl, nodeAnswers } from "../src/chain";
+import { NATIVE_MINT, isLocalUrl, nodeAnswers } from "../src/chain";
+import { paidLately, payoutUsd, pnl, pricesNow } from "../src/pnl";
+import { timingFor } from "../src/timing";
 import { readableAt } from "../src/reports";
 import * as fs from "fs";
 import * as net from "net";
@@ -174,6 +176,27 @@ async function status() {
       if (searches.length) say(`  searches         ${searches.map(([k, v]) => `${k} ${n(v)}`).join(", ")} in the last 24 hours (10 credits each)`);
       if (use.refused > 0) say(`  NODE REFUSALS    the node refused ${n(use.refused)} request${use.refused === 1 ? "" : "s"} in the last 24 hours for being over its limit - this operator needs a larger node plan`);
     } else say("  node lookups     not known yet (counted hour by hour; the first whole hour isn't over)");
+    // 46J: is it paying for itself? What it was paid in the last 24 hours against its bills
+    // over the same 24 hours: the node plan its credits need, and its transaction fees.
+    try {
+      const cfg: any = await c.p.mining.account.protocolConfig.fetch(c.a.config);
+      const t = timingFor(Number(cfg.windowDurationSecs.toString()));
+      const now = Math.floor(Date.now() / 1000);
+      const got = await paidLately(c.conn, c.p.treasury.programId, r.role === "keeper" ? 0 : 1, r.signing, now, 86_400, 8 * t.heartbeatPeriodSecs, t.rollCallSecs);
+      const prices = await pricesNow(c.conn, () => c.p.amm.account.pool.fetchNullable(c.a.pool(NATIVE_MINT)) as any);
+      const payUsd = payoutUsd(got, prices);
+      const usd = (x: number | null) => (x === null ? "?" : `${x < 0 ? "-" : ""}$${Math.abs(x).toFixed(2)}`);
+      const paid = [got.sol + got.refund > BigInt(0) ? sol(Number(got.sol + got.refund)) : "", got.usdc > BigInt(0) ? `${(Number(got.usdc) / 1e6).toFixed(2)} USDC` : "", got.tao > BigInt(0) ? `${(Number(got.tao) / 1e9).toFixed(2)} ZIRAN` : ""].filter(Boolean).join(" + ") || "nothing";
+      const head = `  pay vs costs     last 24 hours: paid ${paid} (${usd(payUsd)}) from ${got.days} payout day${got.days === 1 ? "" : "s"}`;
+      if (!use) say(`${head}; its bills aren't known yet (its node use is counted hour by hour)`);
+      else {
+        const pl = pnl(payUsd, use.credits, (use.sent * 5000) / 1e9, prices.solUsd);
+        say(`${head}; node plan ${pl.plan.name} (${usd(pl.nodeUsd)} a day), fees about ${usd(pl.feesUsd)}: ${pl.netUsd === null ? "can't say yet (a price isn't known)" : pl.netUsd >= 0 ? `${usd(pl.netUsd)} left over` : `SHORT BY ${usd(-pl.netUsd)}`}`);
+      }
+    } catch (e: any) {
+      say(`  pay vs costs     couldn't be read just now (${e?.message ?? e})`);
+    }
+
     if (s.unlocksAt) say(`  leaving          the owner can withdraw the stake ${s.unlocksAt <= s.now ? "now" : `in ${span(s.unlocksAt - s.now)}`} (on the site)`);
   }
   return 0;

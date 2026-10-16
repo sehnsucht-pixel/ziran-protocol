@@ -1110,6 +1110,35 @@ async function main() {
             const [small, , full] = costs.projections;
             if (!(full.keeper.lookups > small.keeper.lookups && full.indexer.lookups > small.indexer.lookups && full.keeper.feesSol > small.keeper.feesSol)) bad.push("the projection doesn't grow with blessed wallets");
             if (full.indexer.transactions !== 8) bad.push(`an indexer is projected ${full.indexer.transactions} transactions a day, not its 8 heartbeats`);
+            // 46G: pay against costs. The site read every payout from the payouts' own logs; what
+            // it recorded for each operator must be exactly what that operator's cold key holds
+            // (nothing else pays into it here). Payouts keep landing while this runs, so it is
+            // read again a few times before calling a difference.
+            let pnlOk = "";
+            for (let tries = 0; tries < 12; tries++) {
+              const now = await api("/api/costs");
+              const pn = now.pnl;
+              const why: string[] = [];
+              if (!pn) why.push("no pay-against-costs in /api/costs");
+              else {
+                if (!(pn.keeper.operatorDays > 0)) why.push("no keeper payout recorded");
+                if (!(pn.indexer.operatorDays > 0)) why.push("no indexer payout recorded");
+                if (pn.keeper.payUsd === null || pn.keeper.netUsd === null || pn.keeper.plan?.name !== "Free") why.push(`a keeper's pay against costs: ${JSON.stringify(pn.keeper)}`);
+                const t: any = await p.treasury.account.treasury.fetch(a.treasury);
+                for (const o of pn.operators as any[]) {
+                  if (!o.name) { why.push(`a payout to ${o.address}, which isn't a registered operator`); continue; }
+                  const cold = keyFile(coldDir(), o.name).publicKey;
+                  const held = [await tokenBal(anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: cold })), await tokenBal(anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: cold })), await tokenBal(a.taoAccountOf(cold))];
+                  const rec = [BigInt(o.total.sol), BigInt(o.total.usdc), BigInt(o.total.tao)];
+                  if (held.some((h, k) => h !== rec[k])) why.push(`${o.name}: recorded paid ${rec.join("/")} (SOL/USDC/ZIRAN units), its cold key holds ${held.join("/")}`);
+                }
+                if (!why.length) pnlOk = `${pn.operators.length} operators' payouts recorded from the logs match their cold keys; a keeper is paid $${pn.keeper.payUsd.toFixed(4)} a day against $${(pn.keeper.nodeUsd + pn.keeper.feesUsd).toFixed(4)} of bills (${pn.keeper.plan.name} plan)`;
+              }
+              if (pnlOk) break;
+              if (tries === 11) bad.push(...why);
+              else await sleep(5000);
+            }
+            if (pnlOk) log(`pay against costs (46G): ${pnlOk}`);
             if (!bad.length) log(`operator costs: ${k.operators} keepers and ${ix.operators} indexer measured over ${costs.stretch.realSecs}s; landed transactions match the chain for ${costs.operators.length} signing keys; at ${full.wallets} wallets a keeper is projected ${full.keeper.lookups} lookups and ${full.keeper.feesSol.toFixed(3)} SOL of fees a day, an indexer ${full.indexer.lookups} lookups`);
           }
           for (const x of bad) failures.push(`operator costs: ${x}`);

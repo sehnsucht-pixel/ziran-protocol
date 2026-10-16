@@ -30,6 +30,8 @@ export interface PlannedUser {
    *  0, 1, 2... within it. Null and 0 for everyone else: one person, one wallet. */
   group: number | null;
   groupIndex: number;
+  /** 46A: a bot's transactions a day, drawn on arrival (0 for everyone else). */
+  perDay: number;
 }
 
 /** The types whose rewards follow a selling habit (SSSSSSSS). "Hoping to lose" users
@@ -216,6 +218,8 @@ export function planUser(s: Scenario, seed: Rng, id: number, arrivalDay: number,
     fixedCount: type === "hopingToLose" ? counts[id % counts.length] : null,
     group: type === "splitter" ? id : null,
     groupIndex: 0,
+    // 46A: its own generator, so adding bots didn't change anyone else's habits.
+    perDay: type === "bot" && s.types.bot.perDay ? Math.round(between(r.fork("bot"), s.types.bot.perDay)) : 0,
   };
 }
 
@@ -352,6 +356,12 @@ export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window:
   const r = seed.fork(`u${u.id}-w${window}`);
   if (t.dayOffChance && seed.fork(`u${u.id}-d${day}`).chance(t.dayOffChance)) return 0;
   if (u.fixedCount !== null) return u.fixedCount;
+  // 46A: a bot keeps its own steady pace - its day's transactions spread evenly over the
+  // day's windows, the odd fraction going one way or the other by chance.
+  if (u.perDay > 0) {
+    const x = (u.perDay / WINDOWS_PER_DAY) * load;
+    return Math.floor(x) + (r.chance(x - Math.floor(x)) ? 1 : 0);
+  }
   if (!r.chance(t.activeShare ?? 1)) return 0;
   let n = r.int(lo, hi);
   // 12W: the daily rhythm - busy windows and quiet ones, the day's total unchanged on average.
@@ -360,6 +370,21 @@ export function attemptsInWindow(s: Scenario, seed: Rng, u: PlannedUser, window:
     n = Math.floor(x) + (seed.fork(`rh${u.id}-w${window}`).chance(x - Math.floor(x)) ? 1 : 0);
   }
   return load === 1 ? n : Math.max(lo, Math.round(n * load));
+}
+
+/** 46H: the bots' counts for one window held to `ceiling` all together: if they ask for
+ *  more, each is scaled down in proportion, rounded down, and the transactions left over
+ *  go one each to the largest remainders (ties to the earlier bot) - so the total is
+ *  exactly the ceiling. Without a ceiling, or under it, the counts are unchanged. */
+export function holdBots(counts: number[], ceiling: number | undefined): { counts: number[]; wanted: number; held: boolean } {
+  const wanted = counts.reduce((x, y) => x + y, 0);
+  if (ceiling === undefined || wanted <= ceiling) return { counts: [...counts], wanted, held: false };
+  const exact = counts.map((n) => (n * ceiling) / wanted);
+  const out = exact.map(Math.floor);
+  let left = ceiling - out.reduce((x, y) => x + y, 0);
+  const order = exact.map((x, i) => [x - Math.floor(x), i] as const).sort((a, b) => b[0] - a[0] || a[1] - b[1]);
+  for (let k = 0; left > 0 && k < order.length; k++, left--) out[order[k][1]]++;
+  return { counts: out, wanted, held: true };
 }
 
 /** 12W: how many times its usual activity a rhythm type has in `window` (1 without a rhythm). */

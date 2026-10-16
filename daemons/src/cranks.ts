@@ -567,7 +567,7 @@ export class Cranks {
     const period = Math.floor(c.now / c.timing.heartbeatPeriodSecs);
     const today = Math.floor(period / PAYOUT_DAY_PERIODS);
     const dayLen = PAYOUT_DAY_PERIODS * c.timing.heartbeatPeriodSecs;
-    const rollCall = c.timing.pollMs <= 2000 ? 12 : 24 * 60 * 60; // ROLL_CALL_SECS
+    const rollCall = c.timing.rollCallSecs; // ROLL_CALL_SECS (was 24 hours on the 10x build too - fixed with 46G)
     const dayEnd = (d: number) => (d + 1) * dayLen;
     const seed = role === KEEPER_ROLE ? "keeper_pool" : "indexer_pool";
     const pools = {

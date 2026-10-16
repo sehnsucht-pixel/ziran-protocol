@@ -442,6 +442,16 @@ async function main() {
         }
       }
     } catch { say("  (no summary of ZIRAN mined against sold: the simulator's status file isn't there or is from before this was added)"); }
+    // 46A/46H: the bots.
+    try {
+      const b = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")).bots;
+      if (b && b.arrived > 0) {
+        sub("bots (46A): steady high-volume wallets");
+        say(`  ${b.present} of ${b.arrived} around; ${b.perDay ? `${b.perDay.least}-${b.perDay.most} transactions a day each (median ${Math.round(b.perDay.median)})` : ""}`);
+        say(`  ${b.planned.toLocaleString("en-US")} transactions planned over ${b.windows} windows - ${(b.shareOfPlanned * 100).toFixed(0)}% of all blessings and mining transactions planned`);
+        if (b.ceilingPerWindow !== null) say(`  ceiling ${b.ceilingPerWindow.toLocaleString("en-US")} a window (46H): ${b.windowsHeld} window(s) held to it; they wanted ${b.wanted.toLocaleString("en-US")} in all`);
+      }
+    } catch { /* no status file */ }
   });
 
   // ------------------------------------------------------------------------------------------

@@ -28,7 +28,8 @@
     "voter": 5,
     "holder": 5,
     "arbitrageur": 0,
-    "splitter": 4
+    "splitter": 4,
+    "bot": 4
   },
   "types": {
     "casual": {
@@ -158,6 +159,14 @@
       ],
       "wallets": 4,
       "fundSol": 2
+    },
+    "bot": {
+      "blesses": true,
+      "perDay": [
+        40,
+        120
+      ],
+      "fundSol": 5
     }
   },
   "arbitrage": {
@@ -192,5 +201,8 @@
   },
   "leaving": {
     "sellOutShare": 0.5
+  },
+  "bots": {
+    "ceilingPerWindow": 8
   }
 }

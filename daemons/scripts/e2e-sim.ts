@@ -37,8 +37,14 @@ import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, homeDir, keyFile, k
 import { daemonLogProblems, floatBooks, keeperSends, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
+import { USER_TYPES } from "../../sim/src/scenario";
 
-const SEED = 2173; // with this seed the first 30 arrivals include every type in the mix - a splitter among them - and every habit (the arbitrageur comes on top)
+// With this seed the first 30 arrivals include every type in the mix - one splitter among the
+// first 40, one bot (69 transactions a day: 8 or 9 a window, over the quick check's ceiling of 8
+// about half the time) - and every habit (the arbitrageur comes on top). 46A: adding bots to the
+// mix changed every draw, so 2173 no longer had a whale; 18451 was found by planning arrivals
+// alone (sim/src/plan.ts) for the same features 2173 had.
+const SEED = 18451;
 const WINDOWS = 8;
 const TIMEOUT_MS = 25 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -137,7 +143,31 @@ async function main() {
 
     // Every type arrived and acted.
     const types = Object.keys(st.byType);
-    if (types.length !== 11) failures.push(`only ${types.length} user types arrived: ${types.join(", ")}`);
+    if (types.length !== USER_TYPES.length) failures.push(`only ${types.length} of ${USER_TYPES.length} user types arrived: ${types.join(", ")}`);
+    // 46A/46H: the bot kept its steady pace, held to the scenario's ceiling all together, and
+    // sent no more than was planned; the summary says so.
+    {
+      const scen = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "sim", "scenarios", "quick.json"), "utf8"));
+      const ceiling: number = scen.bots.ceilingPerWindow;
+      const bots = q("SELECT id, per_day FROM users WHERE type = 'bot'");
+      const rowsB = q("SELECT * FROM bot_windows ORDER BY window");
+      if (!bots.length) failures.push("no bot arrived");
+      else if (bots.some((b) => !(b.per_day >= scen.types.bot.perDay[0] && b.per_day <= scen.types.bot.perDay[1]))) failures.push(`a bot's rate is outside ${scen.types.bot.perDay.join("-")}: ${JSON.stringify(bots)}`);
+      if (rowsB.length < 4) failures.push(`the bots were planned in only ${rowsB.length} window(s)`);
+      for (const r of rowsB) {
+        if (r.planned > ceiling || r.planned !== Math.min(r.wanted, ceiling) || !!r.held !== r.wanted > ceiling) failures.push(`window ${r.window}: bots wanted ${r.wanted}, ${r.planned} planned (ceiling ${ceiling}, held ${r.held})`);
+        const sentB = bots.reduce((x, b) => x + (q("SELECT sent FROM attempts WHERE user = ? AND window = ?", b.id, r.window)[0]?.sent ?? 0), 0);
+        if (sentB > r.planned) failures.push(`window ${r.window}: the bots sent ${sentB} transactions, ${r.planned} were planned`);
+      }
+      const heldW = rowsB.filter((r) => r.held).length;
+      if (!heldW) failures.push("no window was held to the bots' ceiling (the quick check's bot asks for more than it about half the time)");
+      const plannedB = rowsB.reduce((x, r) => x + r.planned, 0);
+      const sentAll = bots.reduce((x, b) => x + Number(q("SELECT COALESCE(SUM(sent), 0) n FROM attempts WHERE user = ?", b.id)[0].n), 0);
+      if (sentAll < plannedB * 0.9) failures.push(`the bots sent ${sentAll} of the ${plannedB} transactions planned for them`);
+      const sb = st.bots;
+      if (!sb || sb.arrived !== bots.length || sb.windowsHeld !== heldW || sb.planned !== plannedB || sb.ceilingPerWindow !== ceiling) failures.push(`the summary's bots: ${JSON.stringify(sb)}`);
+      log(`bots: ${bots.length} at ${bots.map((b) => b.per_day).join(", ")} a day; ${plannedB} transactions planned over ${rowsB.length} windows, ${heldW} held to the ceiling of ${ceiling}; ${sentAll} sent`);
+    }
     const c = st.counts;
     for (const [k, min] of [["blessings", 20], ["attemptsOk", 100], ["accelerations", 1], ["swaps", 3], ["liquidity", 1], ["proposals", 1], ["votes", 1]] as const) {
       if (c[k] < min) failures.push(`only ${c[k]} ${k} (expected at least ${min})`);

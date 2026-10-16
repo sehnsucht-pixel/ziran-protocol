@@ -51,7 +51,7 @@ import { timingFor } from "../../daemons/src/timing";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
   Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationCost, accelerationsCost, ACCELERATION_PRICE, AccelerationPrice, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
-  buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, isExtraWallet, loadFactor, median, pairAmounts,
+  buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, loadFactor, median, pairAmounts,
   planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
 } from "./plan";
 import { Rng, randomSeed } from "./rng";
@@ -230,6 +230,7 @@ export class Simulator {
       CREATE TABLE IF NOT EXISTS starts (at INTEGER, window INTEGER, code TEXT);
       -- How many actions were planned for each window.
       CREATE TABLE IF NOT EXISTS window_plan (window INTEGER PRIMARY KEY, planned INTEGER, users INTEGER, load REAL);
+      CREATE TABLE IF NOT EXISTS bot_windows (window INTEGER PRIMARY KEY, bots INTEGER, wanted INTEGER, planned INTEGER, held INTEGER);
       -- Per window, once its voting has closed (5f-ii-b, decision D): what the users did,
       -- what got confirmed, how quickly the indexer reported it, how close the keepers
       -- came to the deadline, what the keepers spent, and how busy the machine was.
@@ -253,7 +254,7 @@ export class Simulator {
       "users ADD COLUMN covers_costs INTEGER DEFAULT 0", "users ADD COLUMN buy_every REAL DEFAULT 0", "users ADD COLUMN pairs INTEGER DEFAULT 0",
       "users ADD COLUMN withdraw_after INTEGER", "users ADD COLUMN sells_out INTEGER DEFAULT 0", "users ADD COLUMN spent TEXT DEFAULT '0'",
       "users ADD COLUMN recovered TEXT DEFAULT '0'", "users ADD COLUMN lp_window INTEGER", "users ADD COLUMN lp_out INTEGER DEFAULT 0",
-      "users ADD COLUMN grp INTEGER", "users ADD COLUMN grp_index INTEGER DEFAULT 0"]) {
+      "users ADD COLUMN grp INTEGER", "users ADD COLUMN grp_index INTEGER DEFAULT 0", "users ADD COLUMN per_day REAL DEFAULT 0"]) {
       try { this.store.exec(`ALTER TABLE ${col}`); } catch { /* already there */ }
     }
     // Resume a run (same seed, same users), or start one.
@@ -276,7 +277,7 @@ export class Simulator {
         sellShare: r.sell_share ?? 0, holderBuys: r.holder_buys ?? 0, toSell: BigInt(r.to_sell ?? "0"),
         coversCosts: !!r.covers_costs, buyEveryDays: r.buy_every ?? 0, pairs: !!r.pairs, withdrawAfterWindows: r.withdraw_after ?? null,
         sellsOut: !!r.sells_out, spent: BigInt(r.spent ?? "0"), recovered: BigInt(r.recovered ?? "0"), lpWindow: r.lp_window ?? null, lpOut: !!r.lp_out,
-        group: r.grp ?? null, groupIndex: r.grp_index ?? 0,
+        group: r.grp ?? null, groupIndex: r.grp_index ?? 0, perDay: r.per_day ?? 0,
       });
       this.pubkeys.add(r.pubkey);
     }
@@ -501,9 +502,9 @@ export class Simulator {
     };
     this.store.run(
       `INSERT OR REPLACE INTO users (id, type, arrival_day, quit_day, fixed_count, pubkey, secret, sell_share, holder_buys, to_sell,
-         covers_costs, buy_every, pairs, withdraw_after, sells_out, grp, grp_index) VALUES (?,?,?,?,?,?,?,?,?,'0',?,?,?,?,?,?,?)`,
+         covers_costs, buy_every, pairs, withdraw_after, sells_out, grp, grp_index, per_day) VALUES (?,?,?,?,?,?,?,?,?,'0',?,?,?,?,?,?,?,?)`,
       id, u.type, u.arrivalDay, u.quitDay, u.fixedCount, kp.publicKey.toBase58(), Buffer.from(kp.secretKey).toString("base64"), u.sellShare, u.holderBuys,
-      u.coversCosts ? 1 : 0, u.buyEveryDays, u.pairs ? 1 : 0, u.withdrawAfterWindows, u.sellsOut ? 1 : 0, u.group, u.groupIndex
+      u.coversCosts ? 1 : 0, u.buyEveryDays, u.pairs ? 1 : 0, u.withdrawAfterWindows, u.sellsOut ? 1 : 0, u.group, u.groupIndex, u.perDay
     );
     this.users.push(u);
     this.pubkeys.add(kp.publicKey.toBase58());
@@ -514,7 +515,7 @@ export class Simulator {
       if (follower.index === 1) this.log(`user ${follower.lead.id} is a splitter: wallets ${follower.lead.id}-${follower.lead.id + (this.scenario.types.splitter.wallets ?? 1) - 1} are one person`);
       return u;
     }
-    this.log(`user ${id} arrived on day ${day}: ${u.type}${u.fixedCount ? ` (keeps ${u.fixedCount} attempts a window)` : ""}${habit}${u.holderBuys ? ` (buys ${u.holderBuys} time(s) on arriving)` : ""}${buys}${lp}${u.quitDay !== null ? `, drifts away on day ${u.quitDay}${u.sellsOut ? ", selling out on its last day" : ""}` : ""}`);
+    this.log(`user ${id} arrived on day ${day}: ${u.type}${u.fixedCount ? ` (keeps ${u.fixedCount} attempts a window)` : ""}${u.perDay ? ` (about ${u.perDay} transactions a day)` : ""}${habit}${u.holderBuys ? ` (buys ${u.holderBuys} time(s) on arriving)` : ""}${buys}${lp}${u.quitDay !== null ? `, drifts away on day ${u.quitDay}${u.sellsOut ? ", selling out on its last day" : ""}` : ""}`);
     return u;
   }
 
@@ -646,6 +647,7 @@ export class Simulator {
     // Stress runs: the load steps up from the first window anyone mines in.
     if (this.store.get("firstWindow") === undefined && this.users.some((u) => u.blessedWindow !== null)) this.store.set("firstWindow", i);
     const load = loadFactor(this.scenario, i, Number(this.store.get("firstWindow") ?? i));
+    const bots: [User, number][] = [];
     for (const u of this.users) {
       if (!present(u, day)) continue;
       const t = this.scenario.types[u.type];
@@ -656,8 +658,11 @@ export class Simulator {
       }
       if (u.blessedWindow !== null && u.blessedWindow < i) {
         const n = attemptsInWindow(this.scenario, this.rng, u, i, day, load);
-        for (let k = 0; k < n; k++) this.due.push({ at: when(), user: u.id, kind: "attempt", window: i });
-        planned += n;
+        if (u.perDay > 0) bots.push([u, n]); // 46H: placed below, once all the bots' counts are known
+        else {
+          for (let k = 0; k < n; k++) this.due.push({ at: when(), user: u.id, kind: "attempt", window: i });
+          planned += n;
+        }
         if (t.accelerates && u.accelerations < this.accelPrice.max) this.due.push({ at: when(), user: u.id, kind: "accelerate", window: i });
         if (t.votes) {
           this.due.push({ at: when(), user: u.id, kind: "vote", window: i });
@@ -698,6 +703,15 @@ export class Simulator {
       }
       if (t.liquiditySol && !u.lpDone && u.lpWindow === null && !lastDay) this.due.push({ at: when(), user: u.id, kind: "liquidity", window: i });
       if (t.bigSwapChancePerDay && r.chance(t.bigSwapChancePerDay / WINDOWS_PER_DAY)) this.due.push({ at: when(), user: u.id, kind: "bigswap", window: i });
+    }
+    // 46H: the bots' transactions, held to the scenario's ceiling for the window all together.
+    if (bots.length) {
+      const held = holdBots(bots.map(([, n]) => n), this.scenario.bots?.ceilingPerWindow);
+      bots.forEach(([u], k) => { for (let j = 0; j < held.counts[k]; j++) this.due.push({ at: when(), user: u.id, kind: "attempt", window: i }); });
+      const placed = held.counts.reduce((x, y) => x + y, 0);
+      planned += placed;
+      this.store.run("INSERT OR REPLACE INTO bot_windows VALUES (?,?,?,?,?)", i, bots.length, held.wanted, placed, held.held ? 1 : 0);
+      if (held.held) this.log(`window ${i}: ${bots.length} bots wanted ${held.wanted} transactions - held to the ceiling of ${placed} (46H)`);
     }
     void cfg;
     const around = this.users.filter((u) => present(u, day) && u.type !== "arbitrageur" && !isExtraWallet(u)).length; // the scenario's own arrivals
@@ -1685,6 +1699,26 @@ export class Simulator {
     };
   }
 
+  /** 46A/46H: the bots - how many, their rates, what they planned, and the windows held to the ceiling. */
+  private botSummary(day: number) {
+    const bots = this.users.filter((u) => u.perDay > 0);
+    if (!bots.length && !this.scenario.mix.bot) return null;
+    const rates = bots.map((u) => u.perDay);
+    const one = (sql: string) => this.store.all(sql)[0] as any;
+    const all = one("SELECT COUNT(*) windows, COALESCE(SUM(wanted), 0) wanted, COALESCE(SUM(planned), 0) planned, COALESCE(SUM(held), 0) held FROM bot_windows");
+    const last = one("SELECT * FROM bot_windows ORDER BY window DESC LIMIT 1") ?? null;
+    // Their share of everything planned for mining (blessings and transactions, bots and everyone else), over the run.
+    const plannedAll = Number(one("SELECT COALESCE(SUM(planned), 0) n FROM window_plan").n);
+    return {
+      arrived: bots.length, present: bots.filter((u) => present(u, day)).length,
+      perDay: rates.length ? { least: Math.min(...rates), most: Math.max(...rates), median: median(rates) } : null,
+      ceilingPerWindow: this.scenario.bots?.ceilingPerWindow ?? null,
+      windows: Number(all.windows), wanted: Number(all.wanted), planned: Number(all.planned), windowsHeld: Number(all.held),
+      shareOfPlanned: plannedAll > 0 ? Number(all.planned) / plannedAll : 0,
+      lastWindow: last,
+    };
+  }
+
   private writeStatus(now: number) {
     const byType: Record<string, { arrived: number; present: number; blessed: number }> = {};
     const cfgDay = Math.floor(Math.max(0, this.plannedWindow) / WINDOWS_PER_DAY);
@@ -1709,6 +1743,7 @@ export class Simulator {
       trades: this.tradesByType(),
       mined: this.minedSummary(now === 0),
       market: this.marketSummary(),
+      bots: this.botSummary(cfgDay),
       ...(this.scenario.stress ? { stress: { finished: this.store.get("finished") ?? null, ceilingSoFar: this.stressCeiling() } } : {}),
     };
     const f = path.join(this.dir, "status.json");

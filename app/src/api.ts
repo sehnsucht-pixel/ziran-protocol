@@ -184,7 +184,7 @@ export interface State {
     solPriceUsd: number | null; source: "pools" | "pyth" | null; protocolLpSol: string; protocolLpUsdc: string; reserveSol: string;
     reserveUsdc: string; reservesUsd: number | null; liquidityUsd: number | null; totalUsd: number | null; perTaoUsd: number | null;
   };
-  sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null; market?: SimMarket | null };
+  sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null; market?: SimMarket | null; bots?: SimBots | null };
   keepers: Operator[];
   indexers: Operator[];
   /** The next proposal's number, and for each setting the number of its open proposal (0 = none). */
@@ -463,4 +463,44 @@ export interface Costs {
   /** One operator of each role, per production day, at the run's own number of wallets. */
   atThisSize?: CostProjection | null;
   projections?: (CostProjection | null)[];
+  /** 46G: what an operator is paid a day against what it costs, at this run's size. */
+  pnl?: OperatorPnl;
+}
+
+/** 46G/46I: one role's pay against its bills, per operator per day, in dollars (null: a price
+ *  isn't known yet, or nothing has been paid). */
+export interface RolePnl {
+  operatorDays: number;
+  daysPaid: number;
+  /** Average paid a day, per operator, in each token (SOL includes a keeper's fee refund). */
+  sol: number;
+  usdc: number;
+  tao: number;
+  payUsd: number | null;
+  plan: { name: string; usdPerMonth: number; estimate: boolean } | null;
+  creditsPerMonth?: number;
+  nodeUsd?: number;
+  feesUsd?: number | null;
+  netUsd: number | null;
+}
+
+export interface OperatorPnl {
+  days: number;
+  keeper: RolePnl;
+  indexer: RolePnl;
+  /** Each operator: its average pay a day over the last week's payout days, and everything recorded for it (base units). */
+  operators: { role: "keeper" | "indexer"; address: string; name: string | null; days: number; payUsd: number | null; total: { days: number; sol: string; usdc: string; tao: string; refund: string } }[];
+}
+
+/** 46A/46H: the simulation's bots. */
+export interface SimBots {
+  arrived: number;
+  present: number;
+  perDay: { least: number; most: number; median: number } | null;
+  ceilingPerWindow: number | null;
+  windows: number;
+  wanted: number;
+  planned: number;
+  windowsHeld: number;
+  shareOfPlanned: number;
 }

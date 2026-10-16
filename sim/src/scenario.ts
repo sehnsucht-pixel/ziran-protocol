@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur", "splitter"] as const;
+export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur", "splitter", "bot"] as const;
 export type UserType = (typeof USER_TYPES)[number];
 
 export interface TypeSettings {
@@ -47,6 +47,9 @@ export interface TypeSettings {
   /** 12T: a "splitter" is one person running this many blessed wallets, spreading its
    *  `attempts` a window across them as evenly as they go. (Each wallet is funded `fundSol`.) */
   wallets?: number;
+  /** 46A/46H: a bot keeps its own steady rate of transactions a day, drawn once on
+   *  arrival from [least, most] (spread over the day's 8 windows). */
+  perDay?: [number, number];
   /** SOL given on arrival (and topped up when low). */
   fundSol: number;
   /** Stand-in USDC given on arrival (and topped up when low): lets the type trade ZIRAN/USDC. */
@@ -131,6 +134,10 @@ export interface Scenario {
    *  second joins once this many users have arrived. Left out: no arbitrage. */
   arbitrage?: { secondAtUsers: number };
   stress?: StressSettings;
+  /** 46H: a safety on the tower - the most bot transactions planned in one window, all bots
+   *  together. Above it every bot's count is scaled down to fit, and the window is recorded
+   *  as held to the ceiling (status.json `bots`, the results page). Left out: no ceiling. */
+  bots?: { ceilingPerWindow: number };
 }
 
 export const SCENARIO_DIR = path.join(__dirname, "..", "scenarios");
@@ -145,6 +152,8 @@ export function loadScenario(name: string): Scenario {
   if (s.mix.arbitrageur !== 0) throw new Error(`scenario "${name}": arbitrageurs arrive by the "arbitrage" setting, not the mix (set mix.arbitrageur to 0)`);
   if (s.rhythm && s.rhythm.byWindow.length !== 8) throw new Error(`scenario "${name}": rhythm.byWindow needs 8 numbers, one per window of a day`);
   if (s.mix.splitter > 0 && !((s.types.splitter.wallets ?? 0) >= 2)) throw new Error(`scenario "${name}": a splitter needs "wallets" (2 or more)`);
+  if (s.mix.bot > 0 && !(s.types.bot.perDay && s.types.bot.perDay[0] > 0 && s.types.bot.perDay[1] >= s.types.bot.perDay[0])) throw new Error(`scenario "${name}": a bot needs "perDay" ([least, most], above 0)`);
+  if (s.bots && !(s.bots.ceilingPerWindow > 0)) throw new Error(`scenario "${name}": bots.ceilingPerWindow must be above 0`);
   if (s.arrivals.cap !== undefined && s.arrivals.cap < s.arrivals.startUsers) throw new Error(`scenario "${name}": cap below startUsers`);
   return s;
 }

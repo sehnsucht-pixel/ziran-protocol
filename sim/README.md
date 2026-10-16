@@ -1,6 +1,6 @@
 # The simulator (step 5f)
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-16.*
 
 Simulated users on a **practice chain**: real wallets doing real transactions —
 blessings, mining attempts, accelerations, swaps, liquidity, proposals and votes —
@@ -58,6 +58,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | holder | never blesses; buys a little ZIRAN once or twice on arriving, then again every 2–5 days, double the size after a 15% dip (12Q) |
 | splitter | 12T: one person running 10 blessed wallets, spreading a heavy user's 10–30 transactions a window evenly over them; holds everything and stays |
 | arbitrageur | not part of the mix: one from day one, a second once 100 users have arrived; trades the two pools against each other |
+| bot | 46A: 3% of arrivals; blesses, then keeps its own steady rate of 100–3,000 transactions a day (drawn on arrival), spread over every window; holds, never trades |
 
 ## Arrivals (12A–12C)
 
@@ -92,6 +93,22 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
   half their usual transactions in a day's first two windows and half as many again in
   its sixth and seventh; a day's total is unchanged on average. Heavy and "hoping to
   lose" users and splitters keep their own pace.
+
+## Bots and their ceiling (46A, 46H)
+
+- **Bots** are the heavy end the operators pay for: wallets running scripts, hundreds or
+  thousands of transactions a day. Each keeps its rate every window (its day's count over
+  the 8 windows, the odd fraction going one way or the other), whatever the daily rhythm.
+- **The ceiling** (`bots.ceilingPerWindow`; grassroots 5,000, not measured) is a safety
+  for the tower: if all the bots together ask for more in a window, each is cut in
+  proportion so the window takes exactly the ceiling, and the log says so. Each window's
+  bots, what they wanted and what was planned are in `bot_windows`; `status.json`'s `bots`
+  sums it up (how many, their rates, their share of everything planned for mining, windows held)
+  and the results page and the readout show it.
+- What they cost the operators is on the results page's "Is operating worth it?" table
+  (46G): pay against the node plan and fees, at this run's size.
+- The cap of 50 counted transactions a wallet a window (46B) isn't built yet: this run
+  measures what bots cost without it.
 
 ## Realistic users (piece 3)
 
