@@ -58,6 +58,8 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | holder | never blesses; buys a little ZIRAN once or twice on arriving, then again every 2–5 days, double the size after a 15% dip (12Q) |
 | splitter | 12T: one person running 10 blessed wallets, spreading a heavy user's 10–30 transactions a window evenly over them; holds everything and stays |
 | arbitrageur | not part of the mix: one from day one, a second once 100 users have arrived; trades the two pools against each other |
+| outsideLp | 47B/47C: not part of the mix - one arrives each time the protocol's ZIRAN/SOL pool reaches 25, 50 and 100 SOL; buys its ZIRAN in the protocol's pool, then makes (or adds to) the outside pool with it |
+| outsideTrader | 47D: not part of the mix - 5% of the scenario's arrivals once a provider is in (at least one); trades only in the outside pool, a few times a day, leaning against its price like the traders (`buyBias` 0.5: neutral) |
 | bot | 46A: 3% of arrivals; blesses, then keeps its own steady rate of 100–3,000 transactions a day (drawn on arrival), spread over every window; holds, never trades |
 
 ## Arrivals (12A–12C)
@@ -109,6 +111,28 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
   (46G): pay against the node plan and fees, at this run's size.
 - The cap of 50 counted transactions a wallet a window (46B) isn't built yet: this run
   measures what bots cost without it.
+
+## The outside pool (47A-47F)
+
+- **What it is:** a practice-only program, `tao-outside-dex` - plain pools anyone can make,
+  a 0.25% fee that stays with the pool's own providers, nothing to the protocol. It stands
+  for the markets ZIRAN will trade in on mainnet that the protocol doesn't own. Never on
+  mainnet (and not on devnet yet). The app doesn't show it.
+- **Who uses it:** outside providers (who buy their ZIRAN in the protocol's pools first, a
+  real purchase) and outside traders (`outside` in the scenario; grassroots: providers at
+  25, 50 and 100 SOL in the protocol's ZIRAN/SOL, each 10-30% of its size; traders 5% of
+  arrivals). How much outside demand there is, is a dial - not a forecast.
+- **The arbitrageur** now compares all three pools - the protocol's ZIRAN/SOL and
+  ZIRAN/USDC and the outside ZIRAN/SOL - and trades the pair that leaves the most, when the
+  gap beats both pools' own fees plus its margin; still one transaction that can't lose.
+- **What it shows** (`status.json` `market.outside` and `market.arbitrage`, the results page,
+  the readout): the outside pool's price and its gap to the protocol's ZIRAN/SOL, its
+  providers and traders; the fees arbitrage paid the protocol's pools beside all their swap
+  fees, what the protocol's own liquidity earned of them, and the operators' part (during
+  Genesis 20% of what the protocol's liquidity earns in SOL or USDC; its ZIRAN-side fees go
+  back into the pool). In dollars at today's prices.
+- Trades there are in `trades` with pool `out`; each deposit in `outside_lp`; arbitrage
+  round trips in `arbs` with the pool bought in and the one sold in.
 
 ## Realistic users (piece 3)
 

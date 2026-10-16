@@ -28,7 +28,9 @@
     "holder": 0,
     "arbitrageur": 0,
     "splitter": 0,
-    "bot": 0
+    "bot": 0,
+    "outsideLp": 0,
+    "outsideTrader": 0
   },
   "types": {
     "casual": {
@@ -158,6 +160,23 @@
         3000
       ],
       "fundSol": 5
+    },
+    "outsideLp": {
+      "blesses": false,
+      "fundSol": 1
+    },
+    "outsideTrader": {
+      "blesses": false,
+      "swapsPerDay": [
+        2,
+        5
+      ],
+      "swapPoolShare": [
+        0.005,
+        0.03
+      ],
+      "buyBias": 0.5,
+      "fundSol": 20
     }
   },
   "arbitrage": {

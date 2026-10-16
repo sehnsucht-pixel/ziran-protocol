@@ -326,6 +326,22 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
               {" · "}the pools' prices were typically {pct(s.sim.market.gapMedian)} apart over the run, {pct(s.sim.market.gapRecent)} lately
             </p>
           )}
+          {s.sim.market?.arbitrage.feesUsd != null && s.sim.market.arbitrage.roundTrips > 0 && (
+            <p className="muted small">
+              Fees arbitrage paid the protocol's pools (47F): ${amount(s.sim.market.arbitrage.feesUsd)}
+              {s.sim.market.arbitrage.allFeesUsd ? ` - ${pct(s.sim.market.arbitrage.feesUsd / s.sim.market.arbitrage.allFeesUsd)} of all their swap fees` : ""}
+              {" · "}the protocol's own liquidity's share ${amount(s.sim.market.arbitrage.protocolOwnedUsd ?? 0)}, of which the operators' ${amount(s.sim.market.arbitrage.operatorsUsd ?? 0)}
+              {" · "}{s.sim.market.arbitrage.withOutside ?? 0} round trip(s) through the outside pool
+              <span> (at today's prices; the operators' part is Genesis's: 20% of what the protocol's liquidity earns in SOL or USDC)</span>
+            </p>
+          )}
+          {s.sim.market?.outside && (
+            <p className="muted small">
+              Outside pool (practice only, 47A): {s.sim.market.outside.open ? `ZIRAN at ${price(s.sim.market.outside.priceUsd, "USD")}, ${pct(s.sim.market.outside.gapNow)} from the protocol's ZIRAN/SOL now, typically ${pct(s.sim.market.outside.gapMedian)}` : "not made yet"}
+              {" · "}{s.sim.market.outside.providers} provider(s), {s.sim.market.outside.traders} outside trader(s): {s.sim.market.outside.traderSwaps} swaps ({s.sim.market.outside.traderBuys} buys)
+              {s.sim.market.outside.reserves ? ` · holds ${amount(s.sim.market.outside.reserves.tao)} ZIRAN and ${amount(s.sim.market.outside.reserves.sol)} SOL` : ""}
+            </p>
+          )}
         </div>
       )}
     </section>

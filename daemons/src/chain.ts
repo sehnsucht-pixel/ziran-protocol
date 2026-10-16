@@ -92,6 +92,9 @@ export interface Programs {
   /** The practice exchange (tao-practice-exchange): on practice chains and devnet only.
    *  The program object always exists; whether it is set up is the chain's to say. */
   exchange: any;
+  /** 47A: the outside DEX (tao-outside-dex): on practice chains only - a market the
+   *  protocol doesn't own, for the simulator's outside providers, traders and arbitrage. */
+  outside: any;
 }
 
 /** How often this process's node has refused a request for being over its plan's limit
@@ -122,6 +125,7 @@ export function connect(signer: Keypair): { conn: Connection; provider: anchor.A
     amm: load("tao_amm"),
     governance: load("tao_governance"),
     exchange: load("tao_practice_exchange"),
+    outside: load("tao_outside_dex"),
   };
   return { conn, provider, programs };
 }
@@ -182,6 +186,9 @@ export function pdas(p: Programs) {
     exchange: at(p.exchange, s("exchange")),
     exchangeUsdc: at(p.exchange, s("usdc")),
     exchangeSolVault: at(p.exchange, s("sol_vault")),
+    /** 47A: an outside pool for two tokens (the lower address first), its vaults and LP mint. */
+    outsidePool: (x: PublicKey, y: PublicKey) => at(p.outside, s("pool"), x.toBuffer(), y.toBuffer()),
+    outsideAcct: (seed: "vault_x" | "vault_y" | "lp_mint", pool: PublicKey) => at(p.outside, s(seed), pool.toBuffer()),
     /** A keeper's work record (decision 17A). */
     keeperWork: (k: PublicKey) => m(s("work"), k.toBuffer()),
     /** A keeper's chore tally in the treasury (32B), and the account a fee refund is

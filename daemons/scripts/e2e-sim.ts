@@ -43,7 +43,9 @@ import { USER_TYPES } from "../../sim/src/scenario";
 // first 40, one bot (69 transactions a day: 8 or 9 a window, over the quick check's ceiling of 8
 // about half the time) - and every habit (the arbitrageur comes on top). 46A: adding bots to the
 // mix changed every draw, so 2173 no longer had a whale; 18451 was found by planning arrivals
-// alone (sim/src/plan.ts) for the same features 2173 had.
+// alone (sim/src/plan.ts) for the same features 2173 had. 47: the outside provider and two
+// outside traders now arrive right after the arbitrageur (ids 1-3); 18451 still has every
+// type, habit, one splitter and the same bot with the scenario's users starting at id 4.
 const SEED = 18451;
 const WINDOWS = 8;
 const TIMEOUT_MS = 25 * 60 * 1000;
@@ -167,6 +169,48 @@ async function main() {
       const sb = st.bots;
       if (!sb || sb.arrived !== bots.length || sb.windowsHeld !== heldW || sb.planned !== plannedB || sb.ceilingPerWindow !== ceiling) failures.push(`the summary's bots: ${JSON.stringify(sb)}`);
       log(`bots: ${bots.length} at ${bots.map((b) => b.per_day).join(", ")} a day; ${plannedB} transactions planned over ${rowsB.length} windows, ${heldW} held to the ceiling of ${ceiling}; ${sentAll} sent`);
+    }
+    // 47A-47F: the outside pool. A provider bought its ZIRAN in the protocol's ZIRAN/SOL and made
+    // the outside pool with it; outside traders traded only there; arbitrage went through it;
+    // and the fees its trades imply are, to the base unit, what the program kept for its providers.
+    {
+      const lpUsers = q("SELECT id FROM users WHERE type = 'outsideLp'").map((r) => r.id);
+      const traderUsers = q("SELECT id FROM users WHERE type = 'outsideTrader'").map((r) => r.id);
+      const deps = q("SELECT * FROM outside_lp ORDER BY at");
+      if (lpUsers.length !== 1 || deps.length !== 1 || deps[0].first !== 1) failures.push(`outside providers: ${lpUsers.length} arrived, deposits ${JSON.stringify(deps)}`);
+      else {
+        const buy = q("SELECT * FROM trades WHERE user = ? AND pool = 'sol' AND sell = 0", lpUsers[0]);
+        if (buy.length !== 1 || buy[0].at > deps[0].at) failures.push(`the outside provider's ZIRAN wasn't bought in the protocol's ZIRAN/SOL first: ${JSON.stringify(buy)}`);
+        if (!(BigInt(deps[0].tao ?? "0") > BigInt(0) && BigInt(deps[0].sol ?? "0") > BigInt(0) && BigInt(deps[0].lp ?? "0") > BigInt(0))) failures.push(`the outside deposit moved nothing: ${JSON.stringify(deps[0])}`);
+      }
+      const ids = [...lpUsers, ...traderUsers];
+      if (ids.length && q(`SELECT COUNT(*) n FROM txs WHERE kind IN ('bless', 'attempt') AND user IN (${ids.join(",")})`)[0].n > 0) failures.push("an outside user blessed or mined");
+      const oTrades = q(`SELECT * FROM trades WHERE pool = 'out'`);
+      const byTraders = oTrades.filter((t) => traderUsers.includes(t.user));
+      if (byTraders.length < 3 || !byTraders.some((t) => !t.sell)) failures.push(`outside traders made ${byTraders.length} trades (${byTraders.filter((t) => !t.sell).length} buys) in the outside pool`);
+      if (q(`SELECT COUNT(*) n FROM trades WHERE pool != 'out' AND user IN (${traderUsers.join(",") || "-1"})`)[0].n > 0) failures.push("an outside trader traded in the protocol's pools");
+      const withOut = q("SELECT COUNT(*) n FROM arbs WHERE buy_pool = 'out' OR sell_pool = 'out'")[0].n;
+      if (withOut < 1) failures.push("no arbitrage went through the outside pool");
+      const taoMint = a.taoMint as anchor.web3.PublicKey;
+      const [x, y] = Buffer.compare(taoMint.toBuffer(), NATIVE_MINT.toBuffer()) < 0 ? [taoMint, NATIVE_MINT] : [NATIVE_MINT, taoMint];
+      const pool: any = await (p as any).outside.account.pool.fetchNullable((a as any).outsidePool(x, y));
+      if (!pool) failures.push("the outside pool doesn't exist");
+      else {
+        const oFee = (v: bigint) => (v * BigInt(25) + BigInt(9_999)) / BigInt(10_000);
+        const taoIsX = x.equals(taoMint);
+        const solIn = oTrades.filter((t) => !t.sell && t.sol !== null).map((t) => BigInt(t.sol));
+        const taoIn = oTrades.filter((t) => t.sell && t.tao !== null).map((t) => BigInt(t.tao));
+        const sum = (xs: bigint[]) => xs.reduce((u, v) => u + v, BigInt(0));
+        const [volTao, volSol, feeTao, feeSol] = [sum(taoIn), sum(solIn), sum(taoIn.map(oFee)), sum(solIn.map(oFee))];
+        const chain = taoIsX ? [pool.volumeX, pool.volumeY, pool.feesX, pool.feesY] : [pool.volumeY, pool.volumeX, pool.feesY, pool.feesX];
+        const want = [volTao, volSol, feeTao, feeSol];
+        if (chain.some((v: any, k: number) => BigInt(v.toString()) !== want[k])) failures.push(`the outside pool's totals (ZIRAN in, SOL in, ZIRAN fees, SOL fees) are ${chain.map(String).join("/")}; its recorded trades give ${want.join("/")}`);
+        if (Number(pool.swaps) !== oTrades.length) failures.push(`the outside pool counts ${pool.swaps} swaps; ${oTrades.length} were recorded`);
+      }
+      const so = st.market?.outside;
+      if (!so || !so.open || so.providers !== 1 || so.traderSwaps !== byTraders.length || (st.market?.arbitrage?.withOutside ?? 0) !== withOut) failures.push(`the summary's outside pool: ${JSON.stringify(so)}, arbitrage ${JSON.stringify(st.market?.arbitrage)}`);
+      if (!(st.market?.arbitrage?.feesUsd > 0)) failures.push(`the summary has no fees from arbitrage: ${JSON.stringify(st.market?.arbitrage)}`);
+      log(`outside pool: 1 provider, ${traderUsers.length} outside traders with ${byTraders.length} trades there, ${withOut} arbitrage round trips through it; arbitrage paid the protocol's pools $${(st.market?.arbitrage?.feesUsd ?? 0).toFixed(4)} in fees`);
     }
     const c = st.counts;
     for (const [k, min] of [["blessings", 20], ["attemptsOk", 100], ["accelerations", 1], ["swaps", 3], ["liquidity", 1], ["proposals", 1], ["votes", 1]] as const) {
@@ -303,7 +347,7 @@ async function main() {
     const lineMost = lineLimit + scenario.types.splitter.wallets - 1;
     if (most > lineMost) failures.push(`a window saw ${most} simulated users bless; the line of newcomers holds ${lineLimit} (${lineMost} with a splitter's wallets)`);
     if (blessedBy.length < 2) failures.push(`every blessing came in ${blessedBy.length} window(s): the line never held anyone back (expected ${scenario.arrivals.startUsers} users through a line of ${lineLimit})`);
-    const arrived = q("SELECT COUNT(*) n FROM users WHERE type != 'arbitrageur' AND (grp IS NULL OR grp = id)")[0].n; // people: a splitter is one
+    const arrived = q("SELECT COUNT(*) n FROM users WHERE type NOT IN ('arbitrageur', 'outsideLp', 'outsideTrader') AND (grp IS NULL OR grp = id)")[0].n; // people: a splitter is one
     if (arrived < scenario.arrivals.startUsers) failures.push(`only ${arrived} of the ${scenario.arrivals.startUsers} day-one users arrived`);
     if (st.arrivals?.held !== false) failures.push(`new users are on hold (or the summary doesn't say): ${JSON.stringify(st.arrivals)}`);
     log(`arrivals: ${arrived} users came in through a line of at most ${lineLimit}; blessings by window: ${blessedBy.map((r) => `${r.w}: ${r.n}`).join(", ")}; summary ${JSON.stringify(st.arrivals)}`);

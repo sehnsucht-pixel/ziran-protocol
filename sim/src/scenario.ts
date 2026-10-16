@@ -6,7 +6,7 @@
 import * as fs from "fs";
 import * as path from "path";
 
-export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur", "splitter", "bot"] as const;
+export const USER_TYPES = ["casual", "regular", "heavy", "hopingToLose", "accelerator", "trader", "whale", "voter", "holder", "arbitrageur", "splitter", "bot", "outsideLp", "outsideTrader"] as const;
 export type UserType = (typeof USER_TYPES)[number];
 
 export interface TypeSettings {
@@ -50,6 +50,8 @@ export interface TypeSettings {
   /** 46A/46H: a bot keeps its own steady rate of transactions a day, drawn once on
    *  arrival from [least, most] (spread over the day's 8 windows). */
   perDay?: [number, number];
+  /** 47D: an outside trader's chance of buying, before it leans against the price (0.5 = neutral). */
+  buyBias?: number;
   /** SOL given on arrival (and topped up when low). */
   fundSol: number;
   /** Stand-in USDC given on arrival (and topped up when low): lets the type trade ZIRAN/USDC. */
@@ -138,6 +140,14 @@ export interface Scenario {
    *  together. Above it every bot's count is scaled down to fit, and the window is recorded
    *  as held to the ceiling (status.json `bots`, the results page). Left out: no ceiling. */
   bots?: { ceilingPerWindow: number };
+  /** 46C-46F, 47B-47D: a market the protocol doesn't own (the practice-only outside DEX).
+   *  Outside providers come one at a time as the protocol's ZIRAN/SOL pool reaches each of
+   *  `lpAtSol` (SOL in it), each bringing `lpShare` ([least, most]) of that pool's size -
+   *  buying its ZIRAN in the protocol's pools first; outside traders number `traderShare`
+   *  of the scenario's arrivals (at least one once a provider is in). `fromStart`: all of
+   *  them arrive with the first users (the providers still wait for their pool size).
+   *  Neither type is part of the mix. Left out: no outside market. */
+  outside?: { lpAtSol: number[]; lpShare: [number, number]; traderShare: number; fromStart?: boolean };
 }
 
 export const SCENARIO_DIR = path.join(__dirname, "..", "scenarios");
@@ -149,6 +159,8 @@ export function loadScenario(name: string): Scenario {
   for (const t of USER_TYPES) {
     if (!(t in s.mix) || !(t in s.types)) throw new Error(`scenario "${name}" is missing user type "${t}"`);
   }
+  if (s.mix.outsideLp !== 0 || s.mix.outsideTrader !== 0) throw new Error(`scenario "${name}": outside providers and traders arrive by the "outside" setting, not the mix (set both to 0)`);
+  if (s.outside && !(s.outside.lpAtSol.length > 0 && s.outside.lpShare[0] > 0 && s.outside.lpShare[1] >= s.outside.lpShare[0])) throw new Error(`scenario "${name}": outside.lpAtSol needs at least one size, and lpShare [least, most] above 0`);
   if (s.mix.arbitrageur !== 0) throw new Error(`scenario "${name}": arbitrageurs arrive by the "arbitrage" setting, not the mix (set mix.arbitrageur to 0)`);
   if (s.rhythm && s.rhythm.byWindow.length !== 8) throw new Error(`scenario "${name}": rhythm.byWindow needs 8 numbers, one per window of a day`);
   if (s.mix.splitter > 0 && !((s.types.splitter.wallets ?? 0) >= 2)) throw new Error(`scenario "${name}": a splitter needs "wallets" (2 or more)`);

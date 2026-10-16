@@ -103,7 +103,17 @@ export interface SimMarket {
   gapMedian: number | null;
   gapRecent: number | null;
   gapSamples: number;
-  arbitrage: { roundTrips: number; usdIn: number; profitUsd: number };
+  arbitrage: {
+    roundTrips: number; usdIn: number; profitUsd: number;
+    /** 47F: the fees the protocol's pools earned from arbitrage (and from every trade), what
+     *  the protocol's own liquidity earned of them, the operators' part; round trips through the outside pool. */
+    feesUsd?: number | null; allFeesUsd?: number | null; protocolOwnedUsd?: number | null; operatorsUsd?: number | null; withOutside?: number;
+  };
+  /** 47F: the outside pool (a practice-only market the protocol doesn't own). */
+  outside?: {
+    open: boolean; priceUsd: number | null; gapNow: number | null; gapMedian: number | null; gapSamples: number;
+    providers: number; traders: number; traderSwaps: number; traderBuys: number; reserves: { tao: number; sol: number } | null; solBoughtWith: number;
+  } | null;
 }
 
 export interface State {

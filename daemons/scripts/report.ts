@@ -442,6 +442,18 @@ async function main() {
         }
       }
     } catch { say("  (no summary of ZIRAN mined against sold: the simulator's status file isn't there or is from before this was added)"); }
+    // 47F: the outside pool, and what arbitrage paid the protocol's pools.
+    try {
+      const mk = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")).market;
+      const ar = mk?.arbitrage, o = mk?.outside;
+      if (o) {
+        const usd = (x: number | null | undefined) => (x === null || x === undefined ? "-" : `$${x.toFixed(2)}`);
+        const p = (x: number | null | undefined) => (x === null || x === undefined ? "-" : `${(x * 100).toFixed(1)}%`);
+        sub("the outside pool (47A, practice only) and arbitrage");
+        say(`  ${o.open ? `ZIRAN at ${usd(o.priceUsd)} there, ${p(o.gapNow)} from the protocol's ZIRAN/SOL now (typically ${p(o.gapMedian)})` : "not made yet"}; ${o.providers} provider(s); ${o.traders} outside trader(s), ${o.traderSwaps} swaps (${o.traderBuys} buys)`);
+        if (ar) say(`  arbitrage: ${ar.roundTrips} round trips (${ar.withOutside ?? 0} through the outside pool); fees paid to the protocol's pools ${usd(ar.feesUsd)} of ${usd(ar.allFeesUsd)} in all; the protocol's liquidity's share ${usd(ar.protocolOwnedUsd)}, the operators' ${usd(ar.operatorsUsd)}`);
+      }
+    } catch { /* no status file */ }
     // 46A/46H: the bots.
     try {
       const b = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")).bots;

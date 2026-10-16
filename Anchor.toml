@@ -14,6 +14,8 @@ tao_amm = "8NHVvtgFFyi4Ht6KtU4Xjp9Qjc3Fd7MyqC7Z8Nxgm25G"
 tao_governance = "7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3"
 # Practice chains and devnet only - never mainnet (decision 13Q).
 tao_practice_exchange = "DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn"
+# Practice chains only - never mainnet, and not on devnet yet (decision 47A).
+tao_outside_dex = "EeiWD2eM9LPEdj8yQM5odAeDhGp9fBTzPwAARdCPnKVo"
 
 [registry]
 url = "https://api.apr.dev"

@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, bestArb, outsideBuyChance, outsideProvidersDue, outsideTradersDue, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -650,5 +650,65 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.equal(s.mix.bot, 3);
     assert.equal(s.bots?.ceilingPerWindow, 5000);
     assert.equal(loadScenario("stress").mix.bot, 0, "stress runs keep their own load");
+  });
+
+  // ---- 47A-47F: the outside pool -------------------------------------------------------
+
+  it("arbitrage with two fees: the gap must beat both pools' own fees, and the plan uses each (47E)", () => {
+    const solUsd = 150;
+    const amm: PoolView = { tao: 1_000_000, quote: 100, quoteUsd: solUsd }; // $0.015
+    const out: PoolView = { tao: 1_000_000, quote: 100.6, quoteUsd: solUsd }; // 0.6% dearer
+    // 0.30% + 0.25% + a 0.04% margin = 0.59%: worth it; with a 0.1% margin, not.
+    assert.isNotNull(planArb(amm, out, 30, 0.0004, { a: 1e9, b: 1e9 }, 25));
+    assert.isNull(planArb(amm, out, 30, 0.001, { a: 1e9, b: 1e9 }, 25));
+    // Both fees at 0.30% (the old rule): the same gap isn't enough.
+    assert.isNull(planArb(amm, out, 30, 0.0004, { a: 1e9, b: 1e9 }));
+    // Walking the plan through both pools with their own fees gives what it says.
+    const p = planArb(amm, out, 30, 0.0004, { a: 1e9, b: 1e9 }, 25)!;
+    assert.equal(p.buyIn, "a");
+    const taoOut = (amm.tao * p.quoteIn * 0.997) / (amm.quote + p.quoteIn * 0.997);
+    assert.closeTo(p.tao, taoOut, 1e-6);
+    assert.closeTo(p.quoteOut, (out.quote * p.tao * 0.9975) / (out.tao + p.tao * 0.9975), 1e-9);
+    assert.isAbove(p.usdOut, p.usdIn);
+  });
+
+  it("the arbitrageur picks the pair that leaves the most among three pools, and none when no gap pays (47E)", () => {
+    const v = (quote: number, quoteUsd: number): PoolView => ({ tao: 1_000_000, quote, quoteUsd });
+    const pools = [
+      { key: "sol" as const, view: v(100, 150), feeBps: 30, maxUsd: 1e9 }, // $0.0150
+      { key: "usdc" as const, view: v(15_150, 1), feeBps: 30, maxUsd: 1e9 }, // $0.01515 (+1%)
+      { key: "out" as const, view: v(104, 150), feeBps: 25, maxUsd: 1e9 }, // $0.0156 (+4%)
+    ];
+    const best = bestArb(pools, 0.004)!;
+    assert.equal(best.cheap, "sol");
+    assert.equal(best.dear, "out", "the widest gap pays the most");
+    // Only a pair it can pay for: with no SOL, the SOL pools can't be bought in.
+    const noSol = bestArb(pools.map((p) => (p.key === "usdc" ? p : { ...p, maxUsd: 0 })), 0.004);
+    assert.isTrue(!noSol || noSol.cheap === "usdc");
+    assert.isNull(bestArb([pools[0], { ...pools[0], key: "out" as const, feeBps: 25 }], 0.004), "same price: nothing to do");
+  });
+
+  it("outside providers come at each pool size; outside traders at their share once a provider is in (47C, 47D)", () => {
+    assert.equal(outsideProvidersDue([25, 50, 100], null), 0);
+    assert.equal(outsideProvidersDue([25, 50, 100], 24.9), 0);
+    assert.equal(outsideProvidersDue([25, 50, 100], 25), 1);
+    assert.equal(outsideProvidersDue([25, 50, 100], 99), 2);
+    assert.equal(outsideProvidersDue([25, 50, 100], 1_000), 3, "three at most");
+    assert.equal(outsideTradersDue(0.05, 400, 0), 0, "none before a provider");
+    assert.equal(outsideTradersDue(0.05, 10, 1), 1, "at least one");
+    assert.equal(outsideTradersDue(0.05, 400, 2), 20);
+    const g = loadScenario("grassroots").outside!;
+    assert.deepEqual(g.lpAtSol, [25, 50, 100]);
+    assert.deepEqual(g.lpShare, [0.1, 0.3]);
+    assert.equal(g.traderShare, 0.05);
+    assert.equal(loadScenario("grassroots").mix.outsideTrader, 0, "they come by the outside setting, not the mix");
+  });
+
+  it("an outside trader leans against the price like the others, shifted by its bias (47D)", () => {
+    assert.closeTo(outsideBuyChance(0.5, 1, 1), 0.5, 1e-12, "neutral at the average");
+    assert.closeTo(outsideBuyChance(0.6, 1, 1), 0.6, 1e-12);
+    assert.isBelow(outsideBuyChance(0.5, 1.1, 1), 0.5, "after a rise: less likely to buy");
+    assert.equal(outsideBuyChance(1, 0.5, 1), 0.9, "never surer than 90/10");
+    assert.equal(outsideBuyChance(0, 2, 1), 0.1);
   });
 });

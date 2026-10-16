@@ -443,17 +443,19 @@ export interface ArbPlan {
  *  dollar profit after both fees (which is what closes the gap to about the two fees) -
  *  never more than `maxUsd` (what the trader has of the cheaper pool's quote token).
  *  Trades only when the gap is more than both fees plus `minGap`. */
-export function planArb(a: PoolView, b: PoolView, feeBps: number, minGap: number, maxUsd: { a: number; b: number }): ArbPlan | null {
+export function planArb(a: PoolView, b: PoolView, feeBps: number, minGap: number, maxUsd: { a: number; b: number }, feeBpsB: number = feeBps): ArbPlan | null {
   if (!(a.tao > 0 && a.quote > 0 && b.tao > 0 && b.quote > 0)) return null;
   const pa = poolPriceUsd(a);
   const pb = poolPriceUsd(b);
   const gap = priceGap(pa, pb);
-  if (gap <= (2 * feeBps) / 10_000 + minGap) return null;
+  // 47E: each pool's own fee (the protocol's pools 0.30%, the outside pool 0.25%).
+  if (gap <= (feeBps + feeBpsB) / 10_000 + minGap) return null;
   const buyIn = pa < pb ? "a" : "b";
   const [cheap, dear] = buyIn === "a" ? [a, b] : [b, a];
+  const [feeCheap, feeDear] = buyIn === "a" ? [feeBps, feeBpsB] : [feeBpsB, feeBps];
   const profit = (usd: number) => {
-    const tao = outF(usd / cheap.quoteUsd, cheap.quote, cheap.tao, feeBps);
-    return outF(tao, dear.tao, dear.quote, feeBps) * dear.quoteUsd - usd;
+    const tao = outF(usd / cheap.quoteUsd, cheap.quote, cheap.tao, feeCheap);
+    return outF(tao, dear.tao, dear.quote, feeDear) * dear.quoteUsd - usd;
   };
   // Profit rises, peaks, then falls as the trade grows: narrow in on the peak.
   let lo = 0;
@@ -468,10 +470,39 @@ export function planArb(a: PoolView, b: PoolView, feeBps: number, minGap: number
   const usdIn = (lo + hi) / 2;
   if (!(profit(usdIn) > 0)) return null;
   const quoteIn = usdIn / cheap.quoteUsd;
-  const tao = outF(quoteIn, cheap.quote, cheap.tao, feeBps);
-  const quoteOut = outF(tao, dear.tao, dear.quote, feeBps);
+  const tao = outF(quoteIn, cheap.quote, cheap.tao, feeCheap);
+  const quoteOut = outF(tao, dear.tao, dear.quote, feeDear);
   return { buyIn, quoteIn, tao, quoteOut, usdIn, usdOut: quoteOut * dear.quoteUsd, gap };
 }
+
+/** 47E: the arbitrage worth making among several pools: every pair compared, the one that
+ *  leaves the most dollars (each pool with its own fee; `maxUsd` what the trader can spend
+ *  in each). Null if no pair is worth it. */
+export function bestArb<K extends string>(pools: { key: K; view: PoolView; feeBps: number; maxUsd: number }[], minGap: number): (ArbPlan & { cheap: K; dear: K }) | null {
+  let best: (ArbPlan & { cheap: K; dear: K }) | null = null;
+  for (let i = 0; i < pools.length; i++) {
+    for (let j = i + 1; j < pools.length; j++) {
+      const [a, b] = [pools[i], pools[j]];
+      const p = planArb(a.view, b.view, a.feeBps, minGap, { a: a.maxUsd, b: b.maxUsd }, b.feeBps);
+      if (!p) continue;
+      const [cheap, dear] = p.buyIn === "a" ? [a.key, b.key] : [b.key, a.key];
+      if (!best || p.usdOut - p.usdIn > best.usdOut - best.usdIn) best = { ...p, cheap, dear };
+    }
+  }
+  return best;
+}
+
+/** 47C: how many outside providers the protocol's ZIRAN/SOL pool size calls for (one for
+ *  each size in `lpAtSol` it has reached). */
+export const outsideProvidersDue = (lpAtSol: number[], poolSol: number | null) => (poolSol === null ? 0 : lpAtSol.filter((x) => poolSol >= x).length);
+
+/** 47D: how many outside traders `arrived` of the scenario's own arrivals call for - at
+ *  least one once any provider is in. */
+export const outsideTradersDue = (share: number, arrived: number, providers: number) => (providers > 0 ? Math.max(1, Math.ceil(share * arrived)) : 0);
+
+/** 47D: an outside trader's chance of buying: its bias, leaned against the price as the
+ *  other traders lean (UUUUUUUU), within 10%-90%. */
+export const outsideBuyChance = (bias: number, price: number, recentAverage: number) => Math.min(0.9, Math.max(0.1, buyChance(price, recentAverage) + (bias - 0.5)));
 
 /** UUUUUUUU: the chance a trader's next swap is a buy. Even when the price sits at its
  *  recent average; leaning to buying after a dip and to selling after a rise (10% above

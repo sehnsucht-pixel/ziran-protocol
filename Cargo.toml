@@ -8,6 +8,7 @@ members = [
     "programs/tao-amm",
     "programs/tao-governance",
     "programs/tao-practice-exchange",
+    "programs/tao-outside-dex",
 ]
 
 [profile.release]
