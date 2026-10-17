@@ -57,6 +57,22 @@ export async function setup(log: (s: string) => void = console.log, operators: b
     throw new Error(`payer ${me.toBase58()} needs at least ${minSol} SOL on this chain`);
   }
 
+  // 48C: every program the setup and the daemons use must be on this chain, at the address
+  // its interface file names, before anything is written - else say which one, plainly
+  // (instead of "Attempt to load a program that does not exist", 2026-10-16).
+  // (The outside DEX is on practice chains only - not on devnet, 47A.)
+  const needed = (Object.entries(p) as [string, anchor.Program][]).filter(([name]) => !(cluster && name === "outside"));
+  const missing: string[] = [];
+  for (const [name, prog] of needed) {
+    const info = await conn.getAccountInfo(prog.programId);
+    if (!info || !info.executable) missing.push(`${name} at ${prog.programId.toBase58()}`);
+  }
+  if (missing.length) {
+    throw new Error(`no program on this chain at the address its interface file (daemons/idl) names: ${missing.join(", ")}` +
+      ` - check daemons/idl against Anchor.toml (node daemons/scripts/check-idl.cjs)`);
+  }
+  log(`all ${needed.length} programs are on the chain at their addresses`);
+
   log("tao-mining: initialize + genesis record");
   await p.mining.methods.initialize().accounts({
     payer: me, config: a.config, taoMint: a.taoMint, mintAuthority: a.mintAuthority, treasuryTao: a.treasuryTao,

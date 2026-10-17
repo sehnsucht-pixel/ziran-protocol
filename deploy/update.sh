@@ -24,6 +24,9 @@ if [ -n "$FEATURES" ]; then as_tao "anchor build -- --features $FEATURES >$BASE/
 else as_tao "anchor build >$BASE/build.log 2>&1" || { echo "BUILD FAILED - see $BASE/build.log"; exit 1; }; fi
 after=$(programs_hash)
 echo "build done"
+# 48B: the interface copies everything off the chain uses must match this build (and its
+# addresses); otherwise stop here, before the site, the download or a fresh chain use them.
+as_tao "node daemons/scripts/check-idl.cjs" || exit 1
 echo "building the results page (app)..."
 as_tao "npm ci --prefix app --no-audit --no-fund --loglevel=error && npm run build --prefix app >$BASE/app-build.log 2>&1" || { echo "PAGE BUILD FAILED - see $BASE/app-build.log"; exit 1; }
 echo "page built"
