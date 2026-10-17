@@ -15,15 +15,19 @@
 #                                    writes deploy/devnet/deployment.json to commit
 #   deploy/devnet-deploy.sh metadata writes ZIRAN's token metadata once (43A), after the
 #                                    link is uploaded, committed, built and deployed
+#   deploy/devnet-deploy.sh retire   closes the seven programs of the earlier deploy (49F, 50B)
+#                                    and returns their rent to the deploying wallet - only once
+#                                    this deploy is recorded and every new program is on devnet
+#                                    with its recorded build. Can't be undone.
 #
 # Settings (the defaults are what the dev set up):
-#   TAO_KEYS      the folder with the seven <program>-keypair.json files   (~/tao-keys/devnet)
+#   TAO_KEYS      the folder with the seven <program>-keypair.json files   (~/tao-keys/devnet-2 since 50A; ~/tao-keys/devnet before)
 #   TAO_DEPLOYER  the deploying wallet: pays, and holds the upgrade keys   ($TAO_KEYS/deployer.json)
 #   TAO_RPC       the devnet node                                          (https://api.devnet.solana.com)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-KEYS="${TAO_KEYS:-$HOME/tao-keys/devnet}"
+KEYS="${TAO_KEYS:-$HOME/tao-keys/devnet-2}"
 DEPLOYER="${TAO_DEPLOYER:-$KEYS/deployer.json}"
 RPC="${TAO_RPC:-https://api.devnet.solana.com}"
 PROGRAMS=(tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance tao_practice_exchange)
@@ -161,10 +165,43 @@ metadata() {
   node_check metadata || die "the metadata step failed (above)"
 }
 
+# 50B: the earlier deploy's record is kept in deploy/devnet/retired-<date>/deployment.json.
+retire() {
+  tools
+  local old=deploy/devnet/retired-2026-10-14/deployment.json new=$OUT/deployment.json
+  [ -f "$old" ] || die "no earlier deploy recorded at $old"
+  [ -f "$new" ] || die "deploy first - $new isn't there, so the new programs aren't recorded"
+  field() { node -e "const j=require('./$1');const v=$2;if(v===undefined)process.exit(1);console.log(v)"; }
+  local me; me=$(solana-keygen pubkey "$DEPLOYER")
+  say "checking the new deploy first"
+  for p in "${PROGRAMS[@]}"; do
+    nid=$(field "$new" "j.programs.$p.address") || die "$new has no $p"
+    oid=$(field "$old" "j.programs.$p.address") || die "$old has no $p"
+    [ "$nid" = "$(address_of "$p")" ] || die "$p: $new says $nid, the code says $(address_of "$p")"
+    [ "$nid" != "$oid" ] || die "$p: the new and old addresses are the same ($nid) - nothing to retire"
+    want=$(field "$new" "j.programs.$p.hash")
+    [ "$(chain_hash "$nid")" = "$want" ] || die "$p: the new program at $nid isn't on devnet with its recorded build - nothing was closed"
+    echo "  $p: new program at $nid is live"
+  done
+  for p in "${PROGRAMS[@]}"; do
+    oid=$(field "$old" "j.programs.$p.address")
+    if [ -z "$(program_len "$oid")" ]; then
+      say "$p: old program $oid is already closed"
+      continue
+    fi
+    say "closing the old $p at $oid (rent back to $me)"
+    solana program close "$oid" --keypair "$DEPLOYER" --authority "$DEPLOYER" --recipient "$me" \
+      -u "$RPC" --bypass-warning
+  done
+  say "the earlier deploy's seven programs are closed"
+  solana balance -k "$DEPLOYER" -u "$RPC"
+}
+
 case "${1:-}" in
   check) check ;;
   build) build ;;
   deploy) deploy ;;
   metadata) metadata ;;
-  *) echo "usage: deploy/devnet-deploy.sh check | build | deploy | metadata"; exit 1 ;;
+  retire) retire ;;
+  *) echo "usage: deploy/devnet-deploy.sh check | build | deploy | metadata | retire"; exit 1 ;;
 esac

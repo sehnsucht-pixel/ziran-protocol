@@ -7,7 +7,7 @@
 // - Permanent storage, paid once - and free here: each file is under Turbo's 105 KiB free
 //   limit. The script checks the wallet's free allowance first and stops if either file
 //   wouldn't be free; the signing wallet holds no upload credit, so nothing can be charged.
-// - Signed with the deploying wallet (TAO_DEPLOYER, default ~/tao-keys/devnet/deployer.json).
+// - Signed with the deploying wallet (TAO_DEPLOYER, default ~/tao-keys/devnet-2/deployer.json).
 //   Signing only proves who uploaded; it spends no SOL.
 // - Writes the metadata file's link to deploy/token/metadata-uri.txt, which tao-mining's
 //   build reads (write_token_metadata). Commit it, build, upgrade, then write the metadata.
@@ -42,7 +42,7 @@ const stop = (s) => {
 
 async function main() {
   if (fs.readFileSync(URI_FILE, "utf8").trim()) stop(`${URI_FILE} already holds a link - the upload is done once`);
-  const keyFile = process.env.TAO_DEPLOYER ?? path.join(os.homedir(), "tao-keys", "devnet", "deployer.json");
+  const keyFile = process.env.TAO_DEPLOYER ?? path.join(os.homedir(), "tao-keys", "devnet-2", "deployer.json");
   if (!fs.existsSync(keyFile)) stop(`no key file at ${keyFile}`);
   const secret = Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8")));
   const turbo = TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana" });

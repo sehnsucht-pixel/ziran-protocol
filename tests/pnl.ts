@@ -29,7 +29,7 @@ describe("operator pay against costs (46G)", () => {
   });
 
   it("finds a payout day's record where tao-treasury makes it", () => {
-    const program = new PublicKey("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
+    const program = new PublicKey("FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm");
     const d = Buffer.alloc(8);
     d.writeBigInt64LE(BigInt(20_000));
     const [expected] = PublicKey.findProgramAddressSync([Buffer.from("payout_day"), Buffer.from([1]), d], program);

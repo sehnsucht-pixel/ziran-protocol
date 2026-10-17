@@ -31,7 +31,7 @@ pub mod rules;
 use anchor_lang::solana_program::program::invoke_signed;
 use rules::*;
 
-declare_id!("7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3");
+declare_id!("5W3HqGMrKCa7rHJypbdFk6qK8rpEZjyNsSwFXTsa3FM7");
 
 // 41B: a devnet build has production timing; a test timing on top of it would be a
 // test build that looks deployable.

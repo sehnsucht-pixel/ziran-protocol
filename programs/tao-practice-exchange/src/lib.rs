@@ -29,7 +29,7 @@ use anchor_lang::system_program;
 use anchor_spl::token::{self, Mint, MintTo, SyncNative, Token, TokenAccount, Transfer};
 use tao_treasury::pyth;
 
-declare_id!("DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn");
+declare_id!("Br2majF95xPHubkwM1XdxZpZ1GUjbDin2CbMaJSgyUNm");
 
 // 41B: a devnet build has production timing; a test timing on top of it would be a
 // test build that looks deployable.

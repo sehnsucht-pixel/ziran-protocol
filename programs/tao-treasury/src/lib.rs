@@ -48,7 +48,7 @@ pub mod float;
 use anchor_spl::associated_token::AssociatedToken;
 use payouts::{ChoreTally, PayoutDay, PayoutEntry, CHORES_SEED, INDEXER_ROLE, KEEPER_ROLE, PAYOUT_DAY_SEED, PAYOUT_ENTRY_SEED};
 
-declare_id!("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
+declare_id!("FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm");
 
 // 41B: a devnet build has production timing; a test timing on top of it would be a
 // test build that looks deployable.
@@ -57,7 +57,7 @@ compile_error!("the `devnet` build has production timing: build it without `test
 
 /// tao-mining's program ID, hardcoded (tao-mining depends on this crate, so the
 /// reverse dependency would be a cycle - same pattern as tao-keeper).
-pub const TAO_MINING_ID: Pubkey = pubkey!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
+pub const TAO_MINING_ID: Pubkey = pubkey!("D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W");
 
 /// The real USDC mint on Solana mainnet (Circle). Decision R: the treasury can only
 /// ever hold this USDC. Only a `test-timing` build (local tests, never deployed)
@@ -66,7 +66,7 @@ pub const USDC_MINT: Pubkey = pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTD
 /// tao-practice-exchange (practice chains and devnet only, 13Q). Its stand-in USDC mint
 /// is its PDA `[b"usdc"]`; the 10x practice build accepts only that mint (39F). Held
 /// equal to the exchange's own id by a unit test in tao-practice-exchange.
-pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn");
+pub const PRACTICE_EXCHANGE_ID: Pubkey = pubkey!("Br2majF95xPHubkwM1XdxZpZ1GUjbDin2CbMaJSgyUNm");
 /// The practice exchange's stand-in USDC mint (39F).
 pub fn practice_usdc_mint() -> Pubkey {
     Pubkey::find_program_address(&[b"usdc"], &PRACTICE_EXCHANGE_ID).0
@@ -2299,7 +2299,7 @@ mod tests {
 
     #[test]
     fn mining_id_matches_tao_mining() {
-        assert_eq!(TAO_MINING_ID.to_string(), "5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
+        assert_eq!(TAO_MINING_ID.to_string(), "D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W");
     }
 
     #[test]

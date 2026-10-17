@@ -34,13 +34,13 @@ describe("devnet deploy checks (41E, 41F)", () => {
   it("the code's addresses are the dev's seven program keys (41C), all distinct", () => {
     const got = codeAddresses(path.join("daemons", "idl"));
     assert.deepEqual(got, {
-      tao_mining: "5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa",
-      tao_keeper: "FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn",
-      tao_indexer: "7VUJHPvhZZVj8Ykv2mgjGE2tMhcJxitUjG9X2PbQHRG5",
-      tao_treasury: "4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr",
-      tao_amm: "8NHVvtgFFyi4Ht6KtU4Xjp9Qjc3Fd7MyqC7Z8Nxgm25G",
-      tao_governance: "7CV8kD8UjoyRXdYJJLbPDFvncADjSwEjEjDdDVMoaXE3",
-      tao_practice_exchange: "DmQ1d969pTXvBCeSn2Qgh2FUXRtyoxJvpVcafDSNDHJn",
+      tao_mining: "D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W",
+      tao_keeper: "4eogG82YqtgtR4GRRpF9aKaEXRTbzWHcPTrAcAdx63mK",
+      tao_indexer: "AgHWa1TRJB4Wfa7iURPoeRhrhsfo3T3hEEgMawUqNhxF",
+      tao_treasury: "FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm",
+      tao_amm: "EZ7aTNrpgeSUN65q8Sfj6sFZyFqTmmjPyiBVwJuMvXWf",
+      tao_governance: "5W3HqGMrKCa7rHJypbdFk6qK8rpEZjyNsSwFXTsa3FM7",
+      tao_practice_exchange: "Br2majF95xPHubkwM1XdxZpZ1GUjbDin2CbMaJSgyUNm",
     });
     assert.equal(new Set(PROGRAMS.map((p) => got[p])).size, 7);
     // ...and Anchor.toml, which the practice chain loads them from, says the same.

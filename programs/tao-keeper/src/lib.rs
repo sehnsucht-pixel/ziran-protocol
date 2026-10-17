@@ -26,7 +26,7 @@
 use anchor_lang::prelude::*;
 use anchor_lang::system_program;
 
-declare_id!("FbqQHoBhM3uE4BXJsCguNf99wepgPaXrJWxjmLFGhzmn");
+declare_id!("4eogG82YqtgtR4GRRpF9aKaEXRTbzWHcPTrAcAdx63mK");
 
 // 41B: a devnet build has production timing; a test timing on top of it would be a
 // test build that looks deployable.
@@ -112,13 +112,13 @@ pub const UPTIME_PERIODS: u32 = 56;
 /// tao-mining's program ID. Only tao-mining, signing as its `slasher` PDA after
 /// verifying on-chain evidence, may slash a keeper. Held as a constant rather than a
 /// crate dependency, since tao-mining depends on this crate.
-pub const TAO_MINING_ID: Pubkey = pubkey!("5UAc6HtdyjJp2oD2A2Hy19Vv5g1Z5psNBpcoa9YvibAa");
+pub const TAO_MINING_ID: Pubkey = pubkey!("D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W");
 pub const SLASHER_SEED: &[u8] = b"slasher";
 /// tao-mining's PDA that tells this program Genesis has started (`start_genesis`).
 pub const GENESIS_MARKER_SEED: &[u8] = b"genesis_marker";
 /// Slashed SOL can only go to tao-treasury's pending SOL (protocol-owned liquidity,
 /// paired into the pools - step 4c-i-a). Also a constant, for the same reason.
-pub const TAO_TREASURY_ID: Pubkey = pubkey!("4FUXLP9TW6weqE87CvSUzDmGc6F6nUxsZbsqtbTRNvNr");
+pub const TAO_TREASURY_ID: Pubkey = pubkey!("FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm");
 pub const PENDING_SOL_SEED: &[u8] = b"pending_sol";
 
 pub const REGISTRY_SEED: &[u8] = b"registry";

@@ -399,7 +399,8 @@ its records are from and sets them aside by itself when it finds itself on anoth
 ## Deploying to devnet (from your laptop, never the tower)
 
 `deploy/devnet-deploy.sh` (41E, 41F) runs on your laptop, in WSL, from the repository. It
-uses your keys: the seven program key files and a deploying wallet in `~/tao-keys/devnet`.
+uses your keys: the seven program key files and a deploying wallet in `~/tao-keys/devnet-2`
+(since the fresh deploy of 2026-10-17, 50A; the first deploy's keys stay in `~/tao-keys/devnet`).
 The deploying wallet pays and holds the seven upgrade keys (41D), so it never goes near
 the tower.
 
@@ -412,6 +413,8 @@ devnet SOL in it.
 | 1 | `deploy/devnet-deploy.sh check` | Spends nothing. Checks the node is devnet, the key files are the addresses in the code, the wallet's balance, and how fresh Pyth's SOL/USD price is on devnet. |
 | 2 | `deploy/devnet-deploy.sh build` | The verifiable devnet build of a clean commit, inside Docker, and each program's hash (`deploy/devnet/build-hashes.txt`). Slow the first time. |
 | 3 | `deploy/devnet-deploy.sh deploy` | Checks again, works out the SOL it needs and stops if short, deploys the seven programs (or upgrades any that changed), confirms each deployed program's hash is the build's, runs the one-time setup (no operators; your founding keepers start Genesis), checks the genesis record says production timing and "not mainnet", and writes `deploy/devnet/deployment.json`. Safe to run again: what's already there is left alone. |
+
+| 4 | `deploy/devnet-deploy.sh retire` | Only after a fresh deploy to new addresses (50A-50B). Checks the new deploy is recorded and every new program is on devnet with its recorded build, then closes the earlier deploy's seven programs (their addresses are in `deploy/devnet/retired-2026-10-14/`) and returns their rent to the wallet. **Can't be undone**, and a closed program's address can never be used again. Records the old programs made (their accounts) are not refunded. |
 
 Commit `deploy/devnet/` after step 3, not before: the deploy checks its build is of the
 commit you're on. Anyone can then rebuild that commit with `solana-verify` and compare.
