@@ -31,6 +31,14 @@ pub const REWARD_SPLIT_BPS: [u16; 4] = [1_000, 5_400, 3_150, 450];
 /// hex nibble - 1 in 16 (ARCHITECTURE.md §1.3).
 pub const MINING_ODDS_DENOMINATOR: u8 = 16;
 
+/// The most of a wallet's transactions that count in one window (46B, 49A; dev 2026-10-16):
+/// the first 50 the keepers confirm - in practice its first 50 by slot, as the indexers
+/// report them in that order. At 1 in 16 a transaction, 50 give a 96% chance of a hash
+/// win, and a wallet wins at most once a window; past that, a transaction is worth almost
+/// nothing to the miner and only costs the operators. The same on every build; recorded
+/// in the genesis record.
+pub const MAX_ATTEMPTS_PER_WINDOW: u32 = 50;
+
 /// The Eternal Journey burns stop once supply reaches 10M TAO (base units; step 4e
 /// uses it). Recorded in the genesis record now. Test builds use 1,000 TAO: a local
 /// test chain mints only a few windows' rewards, far below 10M, so with the real floor

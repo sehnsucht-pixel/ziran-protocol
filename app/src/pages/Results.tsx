@@ -318,6 +318,7 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
               {s.sim.bots.perDay ? `, each keeping ${s.sim.bots.perDay.least.toLocaleString()}-${s.sim.bots.perDay.most.toLocaleString()} transactions a day (median ${Math.round(s.sim.bots.perDay.median).toLocaleString()})` : ""}
               {" · "}{s.sim.bots.planned.toLocaleString()} transactions planned over the run, {pct(s.sim.bots.shareOfPlanned)} of all blessings and mining transactions planned
               {s.sim.bots.ceilingPerWindow !== null ? ` · ${s.sim.bots.windowsHeld} window(s) held to the ceiling of ${s.sim.bots.ceilingPerWindow.toLocaleString()} (they wanted ${s.sim.bots.wanted.toLocaleString()} in all)` : ""}
+              {s.sim.bots.cap ? ` · ${(s.sim.bots.overCap ?? 0).toLocaleString()} transaction(s) past a wallet's ${s.sim.bots.cap} in a window: seen, not counted, not checked (49A)` : ""}
             </p>
           )}
           {s.sim.market && s.sim.market.gapSamples > 0 && (

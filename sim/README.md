@@ -40,6 +40,8 @@ Genesis countdown; the day-one users are there already and bless as soon as it o
   there are and which machines they run on is part of what it measures.
 - **stress-quick** — a small stress run on test timing, used by `daemons/scripts/e2e-stress.sh`
   to check the mechanics (not a measure of capacity).
+- **cap-quick** — one bot at 60 transactions a window, for `daemons/scripts/e2e-cap.sh`
+  (the attempt cap, 49A).
 - **quick** — a short functional check (all user types from the start, busy traders
   and voters) used by `daemons/scripts/e2e-sim.sh` on test timing. Not a forecast.
 
@@ -109,8 +111,11 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
   and the results page and the readout show it.
 - What they cost the operators is on the results page's "Is operating worth it?" table
   (46G): pay against the node plan and fees, at this run's size.
-- The cap of 50 counted transactions a wallet a window (46B) isn't built yet: this run
-  measures what bots cost without it.
+- **The cap (49A):** only a wallet's first 50 transactions in a window count. What lands past
+  50 is in `window_tx.over_cap` and `status.json` `bots.overCap`, and isn't checked by the
+  operators. A bot's attempts go out up to 8 at once (`BOT_IN_FLIGHT`), beside everyone
+  else's. The `cap-quick` scenario (one bot at 60 a window) is the cap's own check:
+  `daemons/scripts/e2e-cap.sh`.
 
 ## The outside pool (47A-47F)
 

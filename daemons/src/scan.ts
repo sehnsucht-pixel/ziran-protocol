@@ -34,13 +34,21 @@ export interface ScanView {
   windowFor(slot: number): number | null;
   /** Already handled (reported or ruled out) - skip without fetching. */
   known(signature: string): boolean;
+  /** 49A: how many of this wallet's transactions in `window` are already reported (the
+   *  cap counts from there). Left out: no cap. */
+  reportedIn?(window: number): number;
+  /** 49A: the most that count in a window (tao-mining's MAX_ATTEMPTS_PER_WINDOW). */
+  cap?: number;
 }
 
 export interface ScanResult {
   /** New candidate facts: succeeded, paid for by the wallet, after its blessing, in a window. */
   candidates: { signature: string; window: number; slot: number }[];
-  /** Transactions ruled out for good (failed, before the blessing, outside a window, not paid by the wallet). */
+  /** Transactions ruled out for good (failed, before the blessing, outside a window, not paid by the wallet,
+   *  or past the wallet's cap in its window - 49A). */
   ruledOut: { signature: string; slot: number }[];
+  /** 49A: how many of those were past the cap (never fetched). */
+  overCap: number;
   /** The new bookmark, or undefined to keep the old one. */
   bookmark: string | undefined;
   /** How many transactions were fetched (to keep the work visible in tests). */
@@ -48,7 +56,10 @@ export interface ScanResult {
 }
 
 export async function scanWallet(chain: ScanChain, wallet: string, bookmark: string | undefined, v: ScanView): Promise<ScanResult> {
-  const out: ScanResult = { candidates: [], ruledOut: [], bookmark: undefined, fetched: 0 };
+  const out: ScanResult = { candidates: [], ruledOut: [], bookmark: undefined, fetched: 0, overCap: 0 };
+  // 49A: per window, what this wallet has reported so far (before this pass, and in it).
+  const reported = new Map<number, number>();
+  const sofar = (w: number) => reported.get(w) ?? (v.reportedIn ? v.reportedIn(w) : 0);
   const listed = await chain.signatures(wallet, bookmark);
   // Once something can't be settled this pass, the bookmark must not move past it.
   let held = false;
@@ -58,6 +69,11 @@ export async function scanWallet(chain: ScanChain, wallet: string, bookmark: str
       const window = s.err === null && s.slot > v.blessedAtSlot ? v.windowFor(s.slot) : null;
       if (window === null) {
         out.ruledOut.push({ signature: s.signature, slot: s.slot });
+      } else if (v.cap !== undefined && sofar(window) >= v.cap) {
+        // 49A: the wallet's window is full - taken oldest first, these come after its first
+        // `cap`: not fetched, not reported.
+        out.ruledOut.push({ signature: s.signature, slot: s.slot });
+        out.overCap++;
       } else {
         out.fetched++;
         const tx = await chain.transaction(s.signature);
@@ -66,7 +82,10 @@ export async function scanWallet(chain: ScanChain, wallet: string, bookmark: str
           continue;
         }
         // Only a transaction that succeeded and that the wallet paid for (EEEEE).
-        if (tx.succeeded && tx.feePayer === wallet) out.candidates.push({ signature: s.signature, window, slot: s.slot });
+        if (tx.succeeded && tx.feePayer === wallet) {
+          out.candidates.push({ signature: s.signature, window, slot: s.slot });
+          reported.set(window, sofar(window) + 1);
+        }
         else out.ruledOut.push({ signature: s.signature, slot: s.slot });
       }
     }

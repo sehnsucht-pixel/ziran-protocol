@@ -316,6 +316,8 @@ export interface AppInfo {
     maxBlessedWallets: number;
     maturation: { start: string; one: string; periodSecs: number; bonus: string; baseCostLamports: string; stepNum: string; stepDen: string; max: number; cooldownSecs: number };
     oddsDenominator: number;
+    /** 49B: a wallet's transactions that count in one window, at most (the genesis record). */
+    maxAttemptsPerWindow?: number;
     windowSecs: number;
     meditationSecs: number;
     totalCharacters: number;
@@ -513,4 +515,7 @@ export interface SimBots {
   planned: number;
   windowsHeld: number;
   shareOfPlanned: number;
+  /** 49A/49D: transactions that landed beyond a wallet's 50 in a window (anyone's), and the cap. */
+  overCap?: number;
+  cap?: number;
 }

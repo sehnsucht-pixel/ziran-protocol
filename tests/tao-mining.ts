@@ -691,6 +691,9 @@ describe("tao-mining", () => {
     assert.equal(g.accelerationCostStepNumerator.toNumber(), 3);
     assert.equal(g.accelerationCostStepDenominator.toNumber(), 2);
     assert.equal(g.maxAccelerations, 7);
+    // 46B/49B: a wallet's first 50 transactions in a window count - on record (version 2).
+    assert.equal(g.maxAttemptsPerWindow, 50);
+    assert.equal(g.version, 2);
     // 10M ZIRAN in production; test builds use 1,000 ZIRAN so a test chain's small supply
     // can exercise the Eternal Journey's burns (step 4e-ii).
     assert.equal(g.burnFloorUnits.toString(), "1000000000000");

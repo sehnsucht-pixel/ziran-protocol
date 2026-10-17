@@ -50,6 +50,10 @@ export interface TypeSettings {
   /** 46A/46H: a bot keeps its own steady rate of transactions a day, drawn once on
    *  arrival from [least, most] (spread over the day's 8 windows). */
   perDay?: [number, number];
+  /** 49A, the quick check only: a bot sends within this first share of each window. At test
+   *  speed a burst in a window's last seconds outruns the keepers' 6-second grace; left out
+   *  (grassroots), a bot's transactions are spread over the whole window like anyone's. */
+  firstShareOfWindow?: number;
   /** 47D: an outside trader's chance of buying, before it leans against the price (0.5 = neutral). */
   buyBias?: number;
   /** SOL given on arrival (and topped up when low). */

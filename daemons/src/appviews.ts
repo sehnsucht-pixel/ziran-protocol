@@ -323,7 +323,7 @@ export class AppViews {
         : { treasury: 1000, hash: 5400, participation: 3150, lottery: 450 },
       blessingLamports: s(g?.blessingCostLamports ?? 100_000_000), maxBlessedWallets: n(g?.maxBlessedWallets ?? 215_859),
       maturation: this.maturationRules(g),
-      oddsDenominator: n(g?.miningOddsDenominator ?? 16), windowSecs, meditationSecs: state.build.meditationSecs,
+      oddsDenominator: n(g?.miningOddsDenominator ?? 16), maxAttemptsPerWindow: n(g?.maxAttemptsPerWindow ?? 50), windowSecs, meditationSecs: state.build.meditationSecs,
       totalCharacters: TEXT.length, totalChapters: 81, burnFloor: s(g?.burnFloorUnits ?? "10000000000000000"),
       governance: governanceRules(windowSecs, !!state.build.testTiming),
     };

@@ -461,6 +461,7 @@ async function main() {
         sub("bots (46A): steady high-volume wallets");
         say(`  ${b.present} of ${b.arrived} around; ${b.perDay ? `${b.perDay.least}-${b.perDay.most} transactions a day each (median ${Math.round(b.perDay.median)})` : ""}`);
         say(`  ${b.planned.toLocaleString("en-US")} transactions planned over ${b.windows} windows - ${(b.shareOfPlanned * 100).toFixed(0)}% of all blessings and mining transactions planned`);
+        if (b.cap) say(`  the cap (49A): ${(b.overCap ?? 0).toLocaleString("en-US")} transactions past a wallet's ${b.cap} in a window - seen, not counted, not checked`);
         if (b.ceilingPerWindow !== null) say(`  ceiling ${b.ceilingPerWindow.toLocaleString("en-US")} a window (46H): ${b.windowsHeld} window(s) held to it; they wanted ${b.wanted.toLocaleString("en-US")} in all`);
       }
     } catch { /* no status file */ }

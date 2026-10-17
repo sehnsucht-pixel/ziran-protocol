@@ -168,6 +168,8 @@ async function main() {
       if (sentAll < plannedB * 0.9) failures.push(`the bots sent ${sentAll} of the ${plannedB} transactions planned for them`);
       const sb = st.bots;
       if (!sb || sb.arrived !== bots.length || sb.windowsHeld !== heldW || sb.planned !== plannedB || sb.ceilingPerWindow !== ceiling) failures.push(`the summary's bots: ${JSON.stringify(sb)}`);
+      // 49A: the bot here stays under the cap (daemons/scripts/e2e-cap.ts checks the cap itself).
+      if (st.bots?.cap !== 50) failures.push(`the summary's cap: ${JSON.stringify(st.bots?.cap)}`);
       log(`bots: ${bots.length} at ${bots.map((b) => b.per_day).join(", ")} a day; ${plannedB} transactions planned over ${rowsB.length} windows, ${heldW} held to the ceiling of ${ceiling}; ${sentAll} sent`);
     }
     // 47A-47F: the outside pool. A provider bought its ZIRAN in the protocol's ZIRAN/SOL and made

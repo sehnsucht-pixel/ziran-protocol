@@ -3,7 +3,7 @@ use anchor_lang::system_program;
 
 use crate::constants::{
     FACT_REPORTING_GRACE_SLOTS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
-    MAX_FACT_VOTES,
+    MAX_ATTEMPTS_PER_WINDOW, MAX_FACT_VOTES,
 };
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
@@ -240,6 +240,18 @@ pub fn submit_facts_handler<'info>(
         // creates these records, each at its wallet's own address.)
         let mut record: Account<BlessingRecord> = Account::try_from(record_info)?;
         let wallet = record.wallet;
+
+        // 49A: a wallet's confirmed transactions in a window stop at the cap. Once it has
+        // that many, no fact of its is started or voted on here - skipped, the rest of the
+        // batch goes on. Only confirmed facts count, so a false report (which is never
+        // confirmed) can't use up a wallet's places.
+        if part_info.owner == &crate::ID {
+            let p: Account<Participation> = Account::try_from(part_info)?;
+            if p.wallet == wallet && p.window_index == window_index && p.attempts >= MAX_ATTEMPTS_PER_WINDOW {
+                skipped = Some(MiningError::AttemptCapReached);
+                continue;
+            }
+        }
 
         let mut fact: Account<MiningFact> = if fact_info.owner == &system_program::ID {
             // A new fact needs its details: nobody can "agree" with a record that isn't there.

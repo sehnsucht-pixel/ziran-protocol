@@ -24,6 +24,7 @@ export default function HowTo() {
   const sp = c?.splitBps ?? { treasury: 1000, hash: 5400, participation: 3150, lottery: 450 };
   const share = (bps: number) => pct(bps / 10_000, bps % 100 === 0 ? 0 : 1);
   const odds = c?.oddsDenominator ?? 16;
+  const cap = c?.maxAttemptsPerWindow ?? 50;
   const win = c ? windowName(c.windowSecs) : "3-hour";
   const m = c?.maturation;
   const gift = c ? sol(c.blessingLamports) : "0.1";
@@ -41,7 +42,7 @@ export default function HowTo() {
       <Sec id="mining" title="How mining works" items={[
         ["1. Receive your blessing", `Give a one-time ${gift} SOL blessing gift while a window is open. Each window offers a limited number of blessing slots, fewer in each chapter, and unused slots are gone for good.`],
         ["2. Mine passively", "Every transaction your wallet makes while a window is open is an attempt. Indexers find it; keepers confirm it. There is nothing to run and no button to press."],
-        ["3. The outcome", `After the window's reporting deadline, a roll from later blocks is combined with each attempt's signature. If the result's last hex digit matches the character's target, that attempt wins: a 1 in ${odds} chance.`],
+        ["3. The outcome", `After the window's reporting deadline, a roll from later blocks is combined with each attempt's signature. If the result's last hex digit matches the character's target, that attempt wins: a 1 in ${odds} chance. A wallet's first ${cap} transactions in a window count; more than that add nothing (${cap} already give about a ${Math.round((1 - Math.pow((odds - 1) / odds, cap)) * 100)}% chance of a win).`],
         ["4. Maturation", m ? `A wallet starts at ${pct(Number(m.start) / Number(m.one), 0)} and reaches 100% after ${span(m.periodSecs)}. Each payout is scaled by it. Up to ${m.max} accelerations add ${pct(Number(m.bonus) / Number(m.one), 0)} each.` : "A wallet starts at 50% and reaches 100% at day 70. Each payout is scaled by it. Up to 7 accelerations add 5% each."],
       ]} />
       <Sec id="reward" title="Where each character's reward goes" intro={`Each character mints ${reward} ZIRAN, paid automatically. Nobody has to claim.`} items={[

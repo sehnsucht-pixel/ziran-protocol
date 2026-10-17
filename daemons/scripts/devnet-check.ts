@@ -150,6 +150,9 @@ async function post(): Promise<number> {
     else bad("genesis record: says it IS a mainnet build - this is not the devnet build");
     const step = `${g.accelerationCostStepNumerator}/${g.accelerationCostStepDenominator}`;
     say(`  info  accelerations: ${Number(g.accelerationBaseCostLamports) / 1e9} SOL, x${step}, at most ${g.maxAccelerations}`);
+    // 49B: the attempt cap is on record (version 2 of the record's layout).
+    if (Number(g.version) >= 2 && Number(g.maxAttemptsPerWindow) === 50) say("  ok    genesis record: a wallet's first 50 transactions in a window count (49B)");
+    else bad(`genesis record: version ${g.version}, cap ${g.maxAttemptsPerWindow ?? "none"} - not the build with the attempt cap`);
   }
   say(`  info  Pyth SOL/USD on this cluster: ${await pythAge(conn)}`);
 

@@ -48,6 +48,7 @@ import { readIndexer } from "../../daemons/src/reports";
 import { sendAndConfirmTransaction } from "../../daemons/src/send";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
+import { MAX_ATTEMPTS_PER_WINDOW } from "../../daemons/src/chain";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
   Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationCost, accelerationsCost, ACCELERATION_PRICE, AccelerationPrice, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
@@ -63,6 +64,8 @@ const ATTEMPT_LAMPORTS = BigInt(1000); // what a mining attempt's transfer sends
 const FIRST_WINDOW_SLOTS = 81; // chapter 1: 82 - chapter blessing slots a window
 const AMM_FEE_BOUNDS = [10, 50] as const; // tao-governance bounds(PARAM_AMM_FEE_BPS)
 const MAX_IN_FLIGHT = 12; // stress runs set their own (maxInFlight)
+/** 49A: a bot's own attempts at once (beside everyone else's MAX_IN_FLIGHT). */
+const BOT_IN_FLIGHT = 8;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const u64 = (n: number | bigint) => {
@@ -205,6 +208,10 @@ export class Simulator {
   /** When each arbitrageur next looks at the pools (chain time). */
   private readonly nextArbAt = new Map<number, number>();
   private lastMarket: Market | null = null;
+  /** 49A: makes each of a bot's attempts a different transaction. */
+  private botSeq = 0;
+  /** A bot's attempts in flight (49A). */
+  private readonly botFlights = new Map<number, number>();
   /** 47F: the protocol's own share of each of its pools' liquidity (its LP units over all), read each tick. */
   private polShare: Record<Q, number | null> = { sol: null, usdc: null };
   private violations = 0;
@@ -274,7 +281,7 @@ export class Simulator {
       "users ADD COLUMN withdraw_after INTEGER", "users ADD COLUMN sells_out INTEGER DEFAULT 0", "users ADD COLUMN spent TEXT DEFAULT '0'",
       "users ADD COLUMN recovered TEXT DEFAULT '0'", "users ADD COLUMN lp_window INTEGER", "users ADD COLUMN lp_out INTEGER DEFAULT 0",
       "users ADD COLUMN grp INTEGER", "users ADD COLUMN grp_index INTEGER DEFAULT 0", "users ADD COLUMN per_day REAL DEFAULT 0",
-      "gaps ADD COLUMN out_usd REAL", "gaps ADD COLUMN out_gap REAL", "arbs ADD COLUMN sell_pool TEXT"]) {
+      "gaps ADD COLUMN out_usd REAL", "window_tx ADD COLUMN over_cap INTEGER DEFAULT 0", "gaps ADD COLUMN out_gap REAL", "arbs ADD COLUMN sell_pool TEXT"]) {
       try { this.store.exec(`ALTER TABLE ${col}`); } catch { /* already there */ }
     }
     // Resume a run (same seed, same users), or start one.
@@ -487,7 +494,12 @@ export class Simulator {
       const d = this.due[k];
       if (d.at > now) break;
       const u = this.users[d.user];
-      if (u.busy) {
+      // 49A: a bot's attempts go out side by side, as a script sends them (on the 60-second
+      // test build one at a time can't reach the cap); everything else, one at a time.
+      // Up to BOT_IN_FLIGHT of a bot's at once, and not counted against everyone else's
+      // MAX_IN_FLIGHT - a bot's burst mustn't hold back other users' transactions.
+      const parallel = d.kind === "attempt" && u.perDay > 0;
+      if ((u.busy && !parallel) || (parallel && (this.botFlights.get(u.id) ?? 0) >= BOT_IN_FLIGHT)) {
         k++;
         continue;
       }
@@ -503,8 +515,9 @@ export class Simulator {
       // A miner's sale is a transaction too (it counts in the window it lands in): one that
       // would land in the window's last seconds waits for the next window instead.
       if (d.kind === "sell" && c && now > c.closesAt - Math.ceil(c.margin / 2)) continue;
-      u.busy = true;
-      this.inFlight++;
+      if (!parallel) u.busy = true;
+      if (parallel) this.botFlights.set(u.id, (this.botFlights.get(u.id) ?? 0) + 1);
+      else this.inFlight++;
       const fid = this.flightId++;
       this.flights.set(fid, now);
       this.act(d, u, cfg, now).finally(async () => {
@@ -516,8 +529,9 @@ export class Simulator {
         if (u.blessedWindow !== null && !d.exact && ["swap", "bigswap", "buy", "sell", "liquidity", "pair", "withdraw"].includes(d.kind)) {
           try { u.tao = await this.taoOf(u); } catch { /* the next action re-reads it */ }
         }
-        u.busy = false;
-        this.inFlight--;
+        if (!parallel) u.busy = false;
+        if (parallel) this.botFlights.set(u.id, (this.botFlights.get(u.id) ?? 1) - 1);
+        else this.inFlight--;
         this.flights.delete(fid);
       });
     }
@@ -769,7 +783,9 @@ export class Simulator {
     // 46H: the bots' transactions, held to the scenario's ceiling for the window all together.
     if (bots.length) {
       const held = holdBots(bots.map(([, n]) => n), this.scenario.bots?.ceilingPerWindow);
-      bots.forEach(([u], k) => { for (let j = 0; j < held.counts[k]; j++) this.due.push({ at: when(), user: u.id, kind: "attempt", window: i }); });
+      const share = this.scenario.types.bot.firstShareOfWindow;
+      const botWhen = share ? () => openedAt + 1 + Math.floor(r.next() * Math.max(1, (closesAt - margin - openedAt - 1) * share)) : when;
+      bots.forEach(([u], k) => { for (let j = 0; j < held.counts[k]; j++) this.due.push({ at: botWhen(), user: u.id, kind: "attempt", window: i }); });
       const placed = held.counts.reduce((x, y) => x + y, 0);
       planned += placed;
       this.store.run("INSERT OR REPLACE INTO bot_windows VALUES (?,?,?,?,?)", i, bots.length, held.wanted, placed, held.held ? 1 : 0);
@@ -817,8 +833,10 @@ export class Simulator {
           // A mining attempt: any successful transaction the blessed wallet pays for.
           this.store.run("INSERT INTO attempts (user, window, sent, ok) VALUES (?, ?, 1, 0) ON CONFLICT(user, window) DO UPDATE SET sent = sent + 1", u.id, d.window);
           this.counts.attemptsSent++;
+          // (A bot's attempts can go out together: each a different amount, so no two are the same transaction.)
+          const lamports = u.perDay > 0 ? 1000 + (this.botSeq++ % 1000) : 1000;
           const sig = await sendAndConfirmTransaction(this.conn, new Transaction().add(
-            SystemProgram.transfer({ fromPubkey: u.kp.publicKey, toPubkey: this.payer.publicKey, lamports: 1000 })
+            SystemProgram.transfer({ fromPubkey: u.kp.publicKey, toPubkey: this.payer.publicKey, lamports })
           ), [u.kp], { commitment: "confirmed" });
           await this.landed(u, "attempt", sig);
           this.store.run("UPDATE attempts SET ok = ok + 1 WHERE user = ? AND window = ?", u.id, d.window);
@@ -1180,13 +1198,14 @@ export class Simulator {
     return BigInt(Math.round((this.scenario.coverMinSol ?? 0.01) * LAMPORTS_PER_SOL));
   }
 
-  /** Once window `k` has closed: each user's transactions in it, by the protocol's rule. */
+  /** Once window `k` has closed: each user's transactions in it, by the protocol's rule -
+   *  49A: at most MAX_ATTEMPTS_PER_WINDOW of them count (the rest are `over_cap`). */
   private countWindow(k: number, openedAtSlot: number, closedAtSlot: number) {
     const rows = this.store.all(
-      `SELECT t.user, COUNT(*) counted, SUM(t.kind = 'attempt') deliberate FROM txs t JOIN users u ON u.id = t.user
+      `SELECT t.user, MIN(COUNT(*), ${MAX_ATTEMPTS_PER_WINDOW}) counted, MAX(COUNT(*) - ${MAX_ATTEMPTS_PER_WINDOW}, 0) over_cap, SUM(t.kind = 'attempt') deliberate FROM txs t JOIN users u ON u.id = t.user
        WHERE t.kind != 'bless' AND u.blessed_slot IS NOT NULL AND t.slot > u.blessed_slot AND t.slot > ? AND t.slot < ?
        GROUP BY t.user`, openedAtSlot, closedAtSlot);
-    for (const r of rows) this.store.run("INSERT OR REPLACE INTO window_tx VALUES (?,?,?,?)", r.user, k, r.counted, r.deliberate);
+    for (const r of rows) this.store.run("INSERT OR REPLACE INTO window_tx (user, window, counted, deliberate, over_cap) VALUES (?,?,?,?,?)", r.user, k, r.counted, r.deliberate, r.over_cap);
     this.store.set("countedUpTo", k);
   }
 
@@ -1952,6 +1971,9 @@ export class Simulator {
       ceilingPerWindow: this.scenario.bots?.ceilingPerWindow ?? null,
       windows: Number(all.windows), wanted: Number(all.wanted), planned: Number(all.planned), windowsHeld: Number(all.held),
       shareOfPlanned: plannedAll > 0 ? Number(all.planned) / plannedAll : 0,
+      // 49A/49D: transactions that landed beyond a wallet's 50 in a window (anyone's - mostly bots'): seen, not counted, not checked.
+      overCap: Number(one("SELECT COALESCE(SUM(over_cap), 0) n FROM window_tx").n),
+      cap: MAX_ATTEMPTS_PER_WINDOW,
       lastWindow: last,
     };
   }

@@ -29,7 +29,7 @@ import * as http from "http";
 import * as path from "path";
 import { Alerter } from "./alerts";
 import { LandingWatch, sendStats } from "./send";
-import { chainClock, connect, dataDir, u64Le, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
+import { MAX_ATTEMPTS_PER_WINDOW, TEST_IGNORE_CAP, chainClock, connect, dataDir, u64Le, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
 import { CHALLENGE_OPEN_WINDOWS, ChallengeCtx, Suspicions, challengePda } from "./challenges";
 import { SignedReport, healthMessage, signAnswer, signReport, signWith } from "./reports";
@@ -504,6 +504,9 @@ export class IndexerDaemon {
       finalizedSlot: this.finalizedSlot,
       windowFor: (slot) => this.windowFor(slot),
       known: (sig) => this.handled.has(sig),
+      // 49A: a wallet's first 50 in a window (oldest first) are reported; the rest aren't fetched.
+      cap: TEST_IGNORE_CAP ? undefined : MAX_ATTEMPTS_PER_WINDOW,
+      reportedIn: (w) => Number((this.store.all("SELECT COUNT(*) n FROM candidates WHERE wallet = ? AND window = ?", key, w)[0] as any).n),
     });
     for (const c of r.candidates) {
       // Test only (the simulator's end-to-end check proves its fact check catches a miss):

@@ -104,4 +104,33 @@ describe("indexer wallet scan (5f-ii-a follow-up)", () => {
     assert.deepEqual(s.reported, ["ok"], "slot 400 is in no window");
     assert.equal(s.bookmark, "too-new");
   });
+
+  it("49A: a wallet's first 50 in a window are reported, oldest first; the rest aren't even fetched", async () => {
+    const chain = new FakeChain();
+    // 60 in window 0 (slots 101-160), listed newest first; 3 in window 1; one of the first 50 failed.
+    for (let k = 0; k < 60; k++) chain.txs.push({ signature: `w0-${k}`, slot: 101 + k, err: k === 5 ? "failed" : null });
+    for (let k = 0; k < 3; k++) chain.txs.push({ signature: `w1-${k}`, slot: 220 + k, err: null });
+    const reported: string[] = [];
+    let counted = 0;
+    const view: ScanView = {
+      blessedAtSlot: 10, spansSlot: 1000, finalizedSlot: 50,
+      windowFor: (slot) => (slot > 100 && slot < 200 ? 0 : slot > 210 && slot < 300 ? 1 : null),
+      known: () => false, cap: 50, reportedIn: (w) => (w === 0 ? counted : 0),
+    };
+    const r = await scanWallet(chain, W, undefined, view);
+    r.candidates.forEach((c) => reported.push(c.signature));
+    const w0 = r.candidates.filter((c) => c.window === 0);
+    assert.equal(w0.length, 50, "50 succeeded ones from window 0");
+    assert.deepEqual(w0.map((c) => c.slot), [...Array(51).keys()].map((k) => 101 + k).filter((x) => x !== 106), "the oldest 50, skipping the failed one");
+    assert.equal(r.candidates.filter((c) => c.window === 1).length, 3, "another window has its own 50");
+    assert.equal(r.overCap, 9, "the 9 after them are past the cap");
+    assert.isFalse(chain.fetches.some((f) => ["w0-51", "w0-55", "w0-59"].includes(f)), "past the cap: never fetched");
+    // A later pass that already has 48 reported for window 0 takes only 2 more.
+    counted = 48;
+    const again = await scanWallet(chain, W, undefined, view);
+    assert.equal(again.candidates.filter((c) => c.window === 0).length, 2);
+    // Without a cap (an older caller, or the test switch): all of them.
+    const all = await scanWallet(chain, W, undefined, { ...view, cap: undefined });
+    assert.equal(all.candidates.filter((c) => c.window === 0).length, 59);
+  });
 });

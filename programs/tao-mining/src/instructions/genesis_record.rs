@@ -30,7 +30,8 @@ pub struct RecordGenesis<'info> {
 
 pub fn record_genesis_handler(ctx: Context<RecordGenesis>) -> Result<()> {
     let g = &mut ctx.accounts.genesis;
-    g.version = 1;
+    // Version 2 (49B, 2026-10-16): the attempt cap added.
+    g.version = 2;
     g.created_at = Clock::get()?.unix_timestamp;
     // True for any build that isn't mainnet's: test timing, the 10x sim timing (5f-i), or
     // devnet (41B: production timing, but the practice exchange's stand-in USDC).
@@ -54,6 +55,7 @@ pub fn record_genesis_handler(ctx: Context<RecordGenesis>) -> Result<()> {
     g.max_accelerations = MAX_ACCELERATIONS;
     g.acceleration_cooldown_secs = ACCELERATION_COOLDOWN_SECS;
     g.mining_odds_denominator = MINING_ODDS_DENOMINATOR;
+    g.max_attempts_per_window = MAX_ATTEMPTS_PER_WINDOW;
     g.reporting_grace_slots = FACT_REPORTING_GRACE_SLOTS;
     g.outcome_roll_slots = OUTCOME_ROLL_SLOTS as u64;
     g.window_duration_secs = WINDOW_DURATION_SECS;
@@ -112,6 +114,8 @@ mod tests {
         assert_eq!(ACCELERATION_BASE_COST_LAMPORTS, 100_000_000);
         assert_eq!((ACCELERATION_COST_STEP_NUMERATOR, ACCELERATION_COST_STEP_DENOMINATOR), (3, 2));
         assert_eq!(MAX_ACCELERATIONS, 7);
+        // 46B (dev, 2026-10-16): a wallet's first 50 transactions in a window count.
+        assert_eq!(MAX_ATTEMPTS_PER_WINDOW, 50);
     }
 
     /// 41B: a devnet build has production timing, and its genesis record still says it

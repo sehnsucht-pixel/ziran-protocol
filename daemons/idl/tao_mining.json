@@ -6953,6 +6953,11 @@
       "code": 6089,
       "name": "TokenMetadataNotReady",
       "msg": "This build has no token metadata link yet: upload it first (deploy/token/upload-metadata.ts), then build again (43B)."
+    },
+    {
+      "code": 6090,
+      "name": "AttemptCapReached",
+      "msg": "This wallet already has the most transactions that count in this window (50; 49A)."
     }
   ],
   "types": [
@@ -7404,6 +7409,13 @@
               "16: one nibble in sixteen matches."
             ],
             "type": "u8"
+          },
+          {
+            "name": "max_attempts_per_window",
+            "docs": [
+              "49B: the most of a wallet's transactions that count in one window (version 2 on)."
+            ],
+            "type": "u32"
           },
           {
             "name": "reporting_grace_slots",

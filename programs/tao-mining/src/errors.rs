@@ -254,4 +254,6 @@ pub enum MiningError {
     FirstYear,
     #[msg("This build has no token metadata link yet: upload it first (deploy/token/upload-metadata.ts), then build again (43B).")]
     TokenMetadataNotReady,
+    #[msg("This wallet already has the most transactions that count in this window (50; 49A).")]
+    AttemptCapReached,
 }

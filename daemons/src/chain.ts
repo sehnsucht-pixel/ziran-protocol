@@ -82,6 +82,13 @@ export const logFilesEnabled = () => process.env.TAO_LOG_FILES !== "0";
 
 // Deliberately untyped, as in the tests: typed Anchor clients would need the build's
 // generated types, and `Program<any>` makes the TS compiler choke on Anchor's generics.
+/** 46B/49A (dev, 2026-10-16): the most of a wallet's transactions that count in one window -
+ *  tao-mining's MAX_ATTEMPTS_PER_WINDOW (tests/attempt-cap.ts holds them equal). */
+export const MAX_ATTEMPTS_PER_WINDOW = 50;
+/** Test only (the simulator's end-to-end check proves the CHAIN holds the cap): the indexer
+ *  and keepers report and vote past it. Never set on a real network. */
+export const TEST_IGNORE_CAP = process.env.TAO_TEST_IGNORE_CAP === "1";
+
 export interface Programs {
   mining: any;
   keeper: any;

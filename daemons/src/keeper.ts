@@ -50,6 +50,8 @@ import {
   logsDir,
   signingKey,
   pdas,
+  MAX_ATTEMPTS_PER_WINDOW,
+  TEST_IGNORE_CAP,
 } from "./chain";
 import { Alerter } from "./alerts";
 import { LandingWatch, sendStats, setChoreCount } from "./send";
@@ -1180,9 +1182,25 @@ export class KeeperDaemon {
     interface Ballot { claim: string; label: string; wallet: PublicKey; fact: PublicKey; report: { txSignature: number[]; landingSlot: anchor.BN } | null }
     const ballots: Ballot[] = [];
     const openedAtSlot = w.openedAtSlot.toNumber();
-    for (const c of await this.candidates(i, openedAtSlot)) {
+    // 49A: a wallet's first 50 in a window count. Taken oldest first; once 50 of a wallet's
+    // are known true here (voted on, or confirmed without this keeper, or in this round's
+    // ballots), the rest aren't checked - the chain wouldn't count them anyway.
+    const trueSoFar = new Map<string, number>();
+    const knownTrue = (wallet: string) => {
+      if (!trueSoFar.has(wallet)) {
+        trueSoFar.set(wallet, Number((this.store.all("SELECT COUNT(*) n FROM votes WHERE window = ? AND fact LIKE ? AND result IN ('voted', 'confirmed without me')", i, `%:${wallet}:%`)[0] as any).n));
+      }
+      return trueSoFar.get(wallet)!;
+    };
+    const countTrue = (wallet: string) => trueSoFar.set(wallet, knownTrue(wallet) + 1);
+    const ordered = (await this.candidates(i, openedAtSlot)).sort((x, y) => x.slot - y.slot);
+    for (const c of ordered) {
       const claim = `${c.signature}:${c.wallet}:${c.slot}`;
       if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
+      if (!TEST_IGNORE_CAP && knownTrue(c.wallet) >= MAX_ATTEMPTS_PER_WINDOW) {
+        this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "over the cap: not checked", now);
+        continue;
+      }
       // (21B) A claim this keeper could do nothing about a moment ago - it already voted,
       // or isn't one of its judges - isn't looked up again every second.
       if ((this.notMine.get(claim) ?? 0) > Date.now()) continue;
@@ -1204,6 +1222,7 @@ export class KeeperDaemon {
       const fact: any = await this.p.mining.account.miningFact.fetchNullable(factPda);
       if (fact?.consensusFinalized) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "confirmed without me", now);
+        countTrue(c.wallet);
         continue;
       }
       if (fact?.votes.some((k: PublicKey) => k.equals(me))) { this.leave(claim); continue; }
@@ -1230,6 +1249,7 @@ export class KeeperDaemon {
       }
       // Checked and true: remembered, so the audit after the window (28C) knows it.
       this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", factPda.toBase58(), i);
+      countTrue(c.wallet);
       ballots.push({
         claim, label: c.signature.slice(0, 8), wallet: new PublicKey(c.wallet), fact: factPda,
         report: fact ? null : { txSignature: Array.from(sig), landingSlot: new anchor.BN(c.slot) },

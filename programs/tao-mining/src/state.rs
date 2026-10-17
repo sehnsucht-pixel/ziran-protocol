@@ -561,6 +561,8 @@ pub struct GenesisRecord {
     pub acceleration_cooldown_secs: i64,
     /// 16: one nibble in sixteen matches.
     pub mining_odds_denominator: u8,
+    /// 49B: the most of a wallet's transactions that count in one window (version 2 on).
+    pub max_attempts_per_window: u32,
     pub reporting_grace_slots: u64,
     pub outcome_roll_slots: u64,
     pub window_duration_secs: i64,
