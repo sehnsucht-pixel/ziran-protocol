@@ -13,6 +13,7 @@ import { IDL_DIR, connect, pdas } from "../daemons/src/chain";
 import {
   FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_TX_BYTES, PUBLIC_CLUSTERS, actionsFrom, checkTransaction, faucetDecision,
   isPracticeChain, plainRefusal, sameOrigin, MIN_SEND_LAMPORTS, SEND_SOL, actionNames,
+  networkOf, programsIn, sendsOpenOn, signingOn,
 } from "../daemons/src/relay";
 
 // The app's own code, as the browser runs it (app/src/tx.ts, app/src/wallet.ts).
@@ -362,6 +363,44 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.equal(why(sign(forOther)), "the action isn't for the wallet that signed it");
     assert.include(plainRefusal("ParameterBusy"), "already has an open proposal");
     assert.include(plainRefusal("ValueOutOfBounds"), "allowed range");
+  });
+
+  it("51C/51D: passes on a signed transaction on a practice chain and devnet only; signs with the practice wallet or a real wallet", () => {
+    const devnet = Object.keys(PUBLIC_CLUSTERS).find((h) => PUBLIC_CLUSTERS[h] === "devnet")!;
+    const mainnet = Object.keys(PUBLIC_CLUSTERS).find((h) => PUBLIC_CLUSTERS[h] === "mainnet")!;
+    const testnet = Object.keys(PUBLIC_CLUSTERS).find((h) => PUBLIC_CLUSTERS[h] === "testnet")!;
+    const local = "9aE8vqbQmJ5m3vQ6oW4mVbHq3mQy2r1a5tq8wX7yZcUd";
+    assert.equal(networkOf(null), null, "not read yet: nothing is open");
+    assert.equal(networkOf(local), "practice");
+    assert.equal(networkOf(devnet), "devnet");
+    assert.equal(networkOf(mainnet), "mainnet");
+    assert.equal(networkOf(testnet), "testnet");
+    // The test switch makes a practice chain devnet, and never changes a public chain.
+    assert.equal(networkOf(local, true), "devnet");
+    assert.equal(networkOf(mainnet, true), "mainnet");
+    assert.equal(networkOf(testnet, true), "testnet");
+    assert.isTrue(sendsOpenOn("practice"));
+    assert.isTrue(sendsOpenOn("devnet"));
+    assert.isFalse(sendsOpenOn("mainnet"));
+    assert.isFalse(sendsOpenOn("testnet"));
+    assert.isFalse(sendsOpenOn(null));
+    assert.equal(signingOn("practice"), "practice");
+    assert.equal(signingOn("devnet"), "wallet");
+    assert.isNull(signingOn("mainnet"));
+    assert.isNull(signingOn(null));
+  });
+
+  it("names, for the server's log, the programs a refused transaction's unknown steps belong to", () => {
+    const kp = Keypair.generate();
+    const other = Keypair.generate().publicKey;
+    const tx = new Transaction({ feePayer: kp.publicKey, recentBlockhash: Keypair.generate().publicKey.toBase58() });
+    tx.add(blessInstruction(programs, kp.publicKey, 0));
+    tx.add(new anchor.web3.TransactionInstruction({ programId: other, keys: [], data: Buffer.alloc(1) }));
+    tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }));
+    tx.sign(kp);
+    const actions = actionsFrom({ mining, amm: idl("tao_amm"), governance: idl("tao_governance") });
+    assert.deepEqual(programsIn(tx.serialize(), actions.map((x) => x.program)), [other.toBase58()]);
+    assert.deepEqual(programsIn(Buffer.from([1, 2, 3]), []), [], "not a transaction: nothing to name");
   });
 
   it("opens only on a practice chain, and only to its own page", () => {

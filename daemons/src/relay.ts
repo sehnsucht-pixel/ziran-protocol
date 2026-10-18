@@ -16,8 +16,10 @@
 // fixed set of helper steps with it, each only for the signing wallet's own accounts
 // (VVVVVVVVV, ZZZZZZZZZ; see helperProblem).
 //
-// Both routes exist only on a practice chain: on devnet, testnet or mainnet they answer
-// "not here" (a real wallet talks to the chain itself there).
+// Practice SOL exists only on a practice chain. Passing on a signed transaction exists on
+// a practice chain and, since 51C (2026-10-18), on devnet - where the browser's own wallet
+// (Phantom, Solflare, Backpack...) signed it; the server checks it the same way. On testnet
+// and mainnet both routes answer "not here".
 //
 // Everything in this file is plain arithmetic and decoding - no chain, no network - so
 // tests/relay.ts can check every refusal without one.
@@ -37,6 +39,39 @@ export const PUBLIC_CLUSTERS: Record<string, string> = {
 
 /** Closed unless we know: no hash read yet counts as "not a practice chain". */
 export const isPracticeChain = (genesisHash: string | null): boolean => !!genesisHash && !(genesisHash in PUBLIC_CLUSTERS);
+
+export type Network = "practice" | "devnet" | "testnet" | "mainnet";
+
+/** Which network a chain is, from its first block's hash (null: not read yet).
+ *  `asDevnet` (tests only, TAO_TEST_AS_DEVNET=1): a practice chain is treated as devnet, so
+ *  a test can run the real-wallet path on a local chain. It never turns a public chain into
+ *  anything else. */
+export function networkOf(genesisHash: string | null, asDevnet = false): Network | null {
+  if (!genesisHash) return null;
+  const pub = PUBLIC_CLUSTERS[genesisHash] as Network | undefined;
+  if (pub) return pub;
+  return asDevnet ? "devnet" : "practice";
+}
+
+/** 51C: where the server passes on a transaction the browser signed - the practice chain
+ *  (the practice wallet) and devnet (a real wallet). Not testnet or mainnet. */
+export const sendsOpenOn = (n: Network | null): boolean => n === "practice" || n === "devnet";
+
+/** 51D: how the app signs on each network: the practice wallet on a practice chain, a real
+ *  wallet on devnet, nothing (read-only) elsewhere. */
+export const signingOn = (n: Network | null): "practice" | "wallet" | null => (n === "practice" ? "practice" : n === "devnet" ? "wallet" : null);
+
+/** The programs a transaction's steps belong to, other than the ones the route knows (for
+ *  the server's log, when it refuses one - a wallet may add steps of its own). */
+export function programsIn(raw: Buffer, known: PublicKey[]): string[] {
+  try {
+    const tx = Transaction.from(raw);
+    const k = new Set([...known, ComputeBudgetProgram.programId, SystemProgram.programId, TOKEN_PROGRAM, ASSOCIATED_TOKEN_PROGRAM].map((x) => x.toBase58()));
+    return [...new Set(tx.instructions.map((ix) => ix.programId.toBase58()))].filter((x) => !k.has(x));
+  } catch {
+    return [];
+  }
+}
 
 /** A Solana transaction's largest size on the wire. */
 export const MAX_TX_BYTES = 1232;

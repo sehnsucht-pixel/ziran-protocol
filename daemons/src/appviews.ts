@@ -210,6 +210,9 @@ export function slotsLeft(revealed: number): number {
 export class AppViews {
   private appCache: { at: number; body: any } | null = null;
   private walletCache = new Map<string, { at: number; body: any }>();
+  /** 51F: on a public network a wallet's view is shared for 20 s, not 2, and its transactions
+   *  come from this site's own copy (set by the server). */
+  slow = false;
 
   constructor(
     private readonly conn: Connection,
@@ -239,6 +242,29 @@ export class AppViews {
   /** Copies the wallets' window records and the facts that exist right now, then closes
    *  the books of any window that has settled since. Called on every tick. */
   async record(state: any) {
+    // 51F: on a public network the two whole-program searches are skipped while nothing they
+    // copy can have changed - the same window, status and counts as last time - and made at
+    // least every 5 minutes regardless. Wallets' records change only as facts are confirmed,
+    // wallets join and windows close, which those counts show.
+    const cur = state?.current;
+    const mark = JSON.stringify([cur?.index, cur?.status, cur?.factsConfirmed, cur?.participants, cur?.hashWinners, cur?.blessingsUsed, state?.protocol?.windowsSettled]);
+    const quiet = this.slow && mark === this.lastMark && Date.now() - this.lastSearchAt < 300_000;
+    if (!quiet) await this.copyRecords();
+    this.lastMark = mark;
+    // Settled windows whose books aren't closed yet (the windows table is the results
+    // view's own record of settled windows).
+    const due = this.store.all(
+      "SELECT w.idx FROM windows w LEFT JOIN winfo i ON i.window = w.idx WHERE w.chapter IS NOT NULL AND i.window IS NULL ORDER BY w.idx LIMIT 50"
+    );
+    for (const { idx } of due) await this.closeBooks(idx);
+  }
+
+  private lastMark = "";
+  private lastSearchAt = 0;
+
+  /** Copies the wallets' window records and the facts that exist right now. */
+  private async copyRecords() {
+    this.lastSearchAt = Date.now();
     const [parts, facts] = await Promise.all([this.p.mining.account.participation.all(), this.p.mining.account.miningFact.all()]);
     for (const x of parts) {
       const o: any = x.account;
@@ -259,13 +285,6 @@ export class AppViews {
         o.consensusFinalized ? 1 : 0, o.outcomeResolved ? 1 : 0, o.won ? 1 : 0
       );
     }
-    // Settled windows whose books aren't closed yet (the windows table is the results
-    // view's own record of settled windows).
-    const due = this.store.all(
-      "SELECT w.idx FROM windows w LEFT JOIN winfo i ON i.window = w.idx WHERE w.chapter IS NOT NULL AND i.window IS NULL ORDER BY w.idx LIMIT 50"
-    );
-    for (const { idx } of due) await this.closeBooks(idx);
-    void state;
   }
 
   /** Works out every counted wallet's reward for a settled window and checks the books. */
@@ -310,7 +329,8 @@ export class AppViews {
   // ---- /api/app
 
   async app(state: any) {
-    if (this.appCache && Date.now() - this.appCache.at < 10_000) return this.appCache.body;
+    // Shared for 10 s; for 2 minutes on a public network (51F) - it changes slowly there.
+    if (this.appCache && Date.now() - this.appCache.at < (this.slow ? 120_000 : 10_000)) return this.appCache.body;
     const g: any = await this.p.mining.account.genesisRecord.fetchNullable(this.a.genesis);
     const windowSecs = state.build.windowSecs as number;
     const pace = paceOf(windowSecs);
@@ -452,7 +472,7 @@ export class AppViews {
     }
     const id = key.toBase58();
     const cached = this.walletCache.get(id);
-    if (cached && Date.now() - cached.at < 2000) return cached.body;
+    if (cached && Date.now() - cached.at < (this.slow ? 20_000 : 2000)) return cached.body;
     if (this.walletCache.size > 200) this.walletCache.clear();
     const now = state.now as number;
     const ata = (mint: PublicKey) => anchor.utils.token.associatedAddress({ mint, owner: key });
@@ -537,19 +557,26 @@ export class AppViews {
       const wbuf = Buffer.alloc(8);
       wbuf.writeBigUInt64LE(BigInt(cur.index));
       // MiningFact: 8 (tag) + 1 (initialized) + 8 (window) + 32 (wallet) ...
-      const facts = await this.p.mining.account.miningFact.all([
-        { memcmp: { offset: 9, bytes: bs58.encode(wbuf) } }, { memcmp: { offset: 17, bytes: id } },
-      ]);
+      // On a public network (51F) from this site's own copy, made every reading cycle - not a
+      // whole-program search for every look at a wallet.
+      const facts = this.slow
+        ? (this.store.all("SELECT sig, slot, votes, confirmed, resolved, won FROM facts WHERE window = ? AND wallet = ?", cur.index, id) as any[]).map((r) => ({ stored: r }))
+        : await this.p.mining.account.miningFact.all([
+          { memcmp: { offset: 9, bytes: bs58.encode(wbuf) } }, { memcmp: { offset: 17, bytes: id } },
+        ]);
       const recorded = this.store.all("SELECT attempts, won, counted, gross, matured, lottery FROM parts WHERE window = ? AND wallet = ?", cur.index, id)[0];
       current = {
         window: cur.index, status: cur.status,
         attempts: part ? n(part.attempts) : recorded?.attempts ?? 0, counted: part ? !!part.counted : !!recorded?.counted,
         won: cur.status === "open" ? null : part ? !!part.won : recorded ? !!recorded.won : null,
         votesNeeded: Math.ceil((committee * 2) / 3), committee,
-        facts: facts.map((x: any) => ({
+        facts: facts.map((x: any) => x.stored ? {
+          sig: x.stored.sig, slot: x.stored.slot, votes: x.stored.votes,
+          confirmed: !!x.stored.confirmed, resolved: !!x.stored.resolved, won: x.stored.resolved ? !!x.stored.won : null,
+        } : {
           sig: bs58.encode(Buffer.from(x.account.txSignature)), slot: n(x.account.landingSlot), votes: x.account.votes.length,
           confirmed: !!x.account.consensusFinalized, resolved: !!x.account.outcomeResolved, won: x.account.outcomeResolved ? !!x.account.won : null,
-        })).sort((x: any, y: any) => y.slot - x.slot).slice(0, 50),
+        }).sort((x: any, y: any) => y.slot - x.slot).slice(0, 50),
         factCount: facts.length,
       };
     }

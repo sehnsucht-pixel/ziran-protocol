@@ -413,8 +413,14 @@ export interface WalletList {
 // ---- the practice wallet's way to the chain (daemons/src/relay.ts; step 6b-ii-a)
 
 export interface PracticeInfo {
-  /** True only on a practice chain: the practice wallet and its two routes exist only then. */
+  /** True only on a practice chain: the practice wallet and practice SOL exist only then. */
   practice: boolean;
+  /** 51A: which network the site reads ("practice", "devnet", ...; null until known). */
+  network?: "practice" | "devnet" | "testnet" | "mainnet" | null;
+  /** 51D: how this page signs here: the practice wallet, the browser's own wallet (devnet), or not at all. */
+  signing?: "practice" | "wallet" | null;
+  /** 51E: where devnet SOL comes from (Solana's faucet), on devnet only. */
+  faucetUrl?: string | null;
   /** The actions the server passes on so far ("bless", ...). */
   actions: string[];
   programs: { mining: string; treasury: string; amm: string; governance: string; keeper?: string; indexer?: string };

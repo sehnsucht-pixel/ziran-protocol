@@ -130,9 +130,9 @@ function Nav({ current, label }: { current: string; label: string }) {
           </div>
           <button className={d.watched ? "btn btn-g wbtn" : "btn btn-p wbtn"} onClick={() => d.openSheet(true)}>
             <Icon name={d.watched && !d.isOwn ? "eye" : "wallet"} size={16} />
-            {d.isOwn ? <><span className="ptag">Practice</span> <span className="num wl2">{shortKey(d.watched!)}</span></>
+            {d.isOwn ? <><span className="ptag">{d.signing === "wallet" ? "Devnet" : "Practice"}</span> <span className="num wl2">{shortKey(d.watched!)}</span></>
               : d.watched ? <><span className="wl2">Watching</span> <span className="num">{shortKey(d.watched)}</span></>
-              : d.practice?.practice ? "Wallet" : "Watch a wallet"}
+              : d.signing === "wallet" ? "Connect a wallet" : d.practice?.practice ? "Wallet" : "Watch a wallet"}
           </button>
         </div>
       </div>
@@ -141,18 +141,119 @@ function Nav({ current, label }: { current: string; label: string }) {
   );
 }
 
+/** Sending SOL from the page's own wallet (10Y): the address and amount, then its confirmation. */
+function SendBox({ onSend, cancel }: { onSend: (to: string, lamports: bigint) => void; cancel: () => void }) {
+  const d = useData();
+  const [to, setTo] = useState("");
+  const [much, setMuch] = useState("");
+  const held = d.ownWallet ? BigInt(d.ownWallet.sol) : BigInt(0);
+  // The amount typed, in lamports (9 decimal places at most), or null.
+  const lamports = /^\d*\.?\d{0,9}$/.test(much.trim()) && much.trim() !== "" && much.trim() !== "." ? BigInt(Math.round(Number(much) * 1e9)) : null;
+  const sendWhy = !d.own ? null : !to.trim() || lamports === null ? "" : sendSolProblem(new PublicKey(d.own), addressOf(to), lamports, held);
+  return (
+    <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (sendWhy === null && lamports !== null) onSend(addressOf(to)!.toBase58(), lamports); }}>
+      <span className="sec">Send SOL from this wallet</span>
+      <input className="txt num" placeholder="The address to send to" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Address to send SOL to" autoFocus />
+      <div style={{ display: "flex", gap: 10 }}>
+        <input className="txt num" inputMode="decimal" placeholder="SOL" value={much} onChange={(e) => setMuch(e.target.value)} aria-label="SOL to send" style={{ flex: 1, minWidth: 0 }} />
+        <button type="button" className="btn btn-g sm" onClick={() => setMuch(String(Number(maxSend(held)) / 1e9))}>Everything</button>
+      </div>
+      {sendWhy ? <span className="small down" role="alert">{sendWhy}</span> : <span className="small muted">Check the address against where it came from: a send can't be undone.</span>}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button className="btn btn-p sm" disabled={sendWhy !== null || lamports === null}>Review the send</button>
+        <button type="button" className="btn btn-g sm" onClick={cancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+/** 51B-51E: the browser's own wallet, on devnet: pick one of the wallets this browser has
+ *  (any that follows the Wallet Standard - Phantom, Solflare, Backpack...), see what it
+ *  holds, get devnet SOL from Solana's faucet, send SOL, disconnect. */
+function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) => void }) {
+  const d = useData();
+  const r = d.real;
+  const [busy, setBusy] = useState<string | null>(null);
+  const [said, say] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sending, setSending] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const sol = d.ownWallet ? units(d.ownWallet.sol, 9) : null;
+  const held = d.ownWallet ? BigInt(d.ownWallet.sol) : BigInt(0);
+  const pick = async (name: string) => {
+    const w = r.wallets.find((x) => x.name === name);
+    if (!w) return;
+    setBusy(name); say(null);
+    try {
+      await r.connect(w);
+      d.watch(null);
+    } catch (e: any) {
+      say({ ok: false, text: /reject|declin|denied|cancel/i.test(String(e?.message ?? e)) ? `You declined in ${name}.` : `${name} didn't connect: ${e?.message ?? e}` });
+    }
+    setBusy(null);
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(d.own!); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the address is shown to copy by hand */ }
+  };
+  return (
+    <div className="pw">
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+        <span className="sec" style={{ whiteSpace: "nowrap" }}>Your wallet</span><span className="ptag">Devnet</span>
+      </div>
+      {!r.address ? (
+        r.wallets.length === 0 ? (
+          <p className="small ink2">
+            No Solana wallet found in this browser. Install one - <a className="cy" href="https://phantom.com" target="_blank" rel="noreferrer">Phantom</a>,{" "}
+            <a className="cy" href="https://solflare.com" target="_blank" rel="noreferrer">Solflare</a> or{" "}
+            <a className="cy" href="https://backpack.app" target="_blank" rel="noreferrer">Backpack</a> - then reload this page. On a phone, open this page in the wallet app's own browser.
+          </p>
+        ) : (
+          <>
+            <p className="small ink2">Your wallet keeps its key; this page never sees it. Each transaction opens your wallet, and only goes out when you approve it there.</p>
+            <div className="wlist">
+              {r.wallets.map((w) => (
+                <button key={w.name} className="wl" onClick={() => pick(w.name)} disabled={!!busy}>
+                  <span style={{ display: "flex", alignItems: "center", gap: 10 }}>{w.icon && <img src={w.icon} alt="" width={22} height={22} />}{w.name}</span>
+                  <span className="ink2 small">{busy === w.name ? "Waiting for the wallet…" : "Connect"}</span>
+                </button>
+              ))}
+            </div>
+          </>
+        )
+      ) : (
+        <>
+          <div className="num pwa" title="Your wallet's address">{r.address}</div>
+          <div className="small ink2">
+            {r.wallet?.name} · {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
+          </div>
+          {sending ? <SendBox onSend={onSend} cancel={() => setSending(false)} /> : (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              {d.practice?.faucetUrl && <a className="btn btn-p sm" href={d.practice.faucetUrl} target="_blank" rel="noreferrer" onClick={copy}>Get devnet SOL</a>}
+              <button className="btn btn-g sm" onClick={copy}>{copied ? "Address copied" : "Copy address"}</button>
+              {d.practice?.actions.includes("send SOL") && d.isOwn && <button className="btn btn-g sm" onClick={() => { say(null); setSending(true); }} disabled={held === BigInt(0)}>Send SOL</button>}
+              <button className="btn btn-g sm" onClick={() => { void r.disconnect(); say({ ok: true, text: "Disconnected." }); }}>Disconnect</button>
+            </div>
+          )}
+          {d.practice?.faucetUrl && !sending && (
+            <p className="small muted">
+              Devnet SOL is free test money from Solana's own faucet: "Get devnet SOL" copies your address and opens it - paste the address there and ask for SOL.
+              Make sure your wallet is set to devnet (a "devnet" or "testnet mode" choice in its settings), so what it shows matches this page.
+            </p>
+          )}
+          {!d.isOwn && <button className="btn btn-p" onClick={() => d.watch(null)}>Switch back to your wallet</button>}
+        </>
+      )}
+      {said && <div className={said.ok ? "small ink2" : "small down"} role="status">{said.text}</div>}
+    </div>
+  );
+}
+
 /** This browser's practice wallet: make one, get practice SOL, back it up, restore it,
  *  remove it. Shown on a practice chain only. */
 function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => void }) {
   const d = useData();
   const [sending, setSending] = useState(false);
-  const [to, setTo] = useState("");
-  const [much, setMuch] = useState("");
   const canSend = !!d.practice?.actions.includes("send SOL");
   const held = d.ownWallet ? BigInt(d.ownWallet.sol) : BigInt(0);
-  // The amount typed, in lamports (9 decimal places at most), or null.
-  const lamports = /^\d*\.?\d{0,9}$/.test(much.trim()) && much.trim() !== "" && much.trim() !== "." ? BigInt(Math.round(Number(much) * 1e9)) : null;
-  const sendWhy = !d.own ? null : !to.trim() || lamports === null ? "" : sendSolProblem(new PublicKey(d.own), addressOf(to), lamports, held);
   const [busy, setBusy] = useState(false);
   const [said, say] = useState<{ ok: boolean; text: string } | null>(null);
   const [restoring, setRestoring] = useState(false);
@@ -207,21 +308,6 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
       {d.own && <span className="small muted">Restoring replaces the practice wallet in this browser.</span>}
     </form>
   );
-  const sendBox = (
-    <form className="col" style={{ gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (sendWhy === null && lamports !== null) onSend(addressOf(to)!.toBase58(), lamports); }}>
-      <span className="sec">Send SOL from this wallet</span>
-      <input className="txt num" placeholder="The address to send to" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Address to send SOL to" autoFocus />
-      <div style={{ display: "flex", gap: 10 }}>
-        <input className="txt num" inputMode="decimal" placeholder="SOL" value={much} onChange={(e) => setMuch(e.target.value)} aria-label="SOL to send" style={{ flex: 1, minWidth: 0 }} />
-        <button type="button" className="btn btn-g sm" onClick={() => setMuch(String(Number(maxSend(held)) / 1e9))}>Everything</button>
-      </div>
-      {sendWhy ? <span className="small down" role="alert">{sendWhy}</span> : <span className="small muted">Check the address against where it came from: a send can't be undone.</span>}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <button className="btn btn-p sm" disabled={sendWhy !== null || lamports === null}>Review the send</button>
-        <button type="button" className="btn btn-g sm" onClick={() => setSending(false)}>Cancel</button>
-      </div>
-    </form>
-  );
   return (
     <div className="pw">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -243,7 +329,7 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
           <div className="small ink2">
             {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
           </div>
-          {restoring ? restoreBox : sending ? sendBox : (
+          {restoring ? restoreBox : sending ? <SendBox onSend={onSend} cancel={() => setSending(false)} /> : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button className="btn btn-p sm" onClick={getSol} disabled={busy || (sol !== null && sol >= cap)} title={sol !== null && sol >= cap ? `Not while the wallet holds ${cap} SOL or more` : undefined}>
                 {busy ? "Asking the faucet…" : `Get ${amount(per)} practice SOL`}
@@ -277,6 +363,7 @@ export function WalletPicker({ close }: { close: () => void }) {
   const valid = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(text.trim());
   const pick = (a: string | null) => { d.watch(a); close(); };
   const practice = !!d.practice?.practice;
+  const real = d.signing === "wallet";
   const [send, setSend] = useState<{ to: string; lamports: bigint } | null>(null);
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if (e.key === "Escape" && !send) close(); };
@@ -306,17 +393,18 @@ export function WalletPicker({ close }: { close: () => void }) {
     <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="sheet" role="dialog" aria-label="Wallet">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 500 }}>{practice ? "Wallet" : "Watch a wallet"}</h2>
+          <h2 style={{ fontSize: 20, fontWeight: 500 }}>{practice || real ? "Wallet" : "Watch a wallet"}</h2>
           <button className="btn btn-g sm" onClick={close} aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
         {practice && <PracticeWallet onSend={(to, lamports) => setSend({ to, lamports })} />}
-        {practice && <span className="sec">Watch another wallet</span>}
+        {real && <RealWalletPanel onSend={(to, lamports) => setSend({ to, lamports })} />}
+        {(practice || real) && <span className="sec">Watch another wallet</span>}
         <p className="small ink2">
           The pages show a watched wallet's blessing, attempts, rewards and balances. Watching only reads the chain: nothing can be sent or
-          signed for a watched wallet.{practice ? "" : " Connecting a wallet of your own comes with devnet."}
+          signed for a watched wallet.
         </p>
         <form style={{ display: "flex", gap: 10 }} onSubmit={(e) => { e.preventDefault(); if (valid) pick(text.trim()); }}>
-          <input className="txt num" placeholder="A Solana wallet address" value={text} onChange={(e) => setText(e.target.value)} aria-label="Wallet address" autoFocus={!practice} />
+          <input className="txt num" placeholder="A Solana wallet address" value={text} onChange={(e) => setText(e.target.value)} aria-label="Wallet address" autoFocus={!practice && !real} />
           <button className="btn btn-p" disabled={!valid}>Watch</button>
         </form>
         {all.length > 0 && (
@@ -333,7 +421,7 @@ export function WalletPicker({ close }: { close: () => void }) {
             <div className="wlist">
               {shown.slice(0, 300).map((w) => (
                 <button key={w.address} className={w.address === d.watched ? "wl on" : "wl"} onClick={() => pick(w.address)}>
-                  <span>{w.address === d.own ? "Your practice wallet" : words(w.label)}{!w.blessed && <span className="muted small"> · not blessed</span>}</span>
+                  <span>{w.address === d.own ? `Your ${d.ownWord}` : words(w.label)}{!w.blessed && <span className="muted small"> · not blessed</span>}</span>
                   <span className="num ink2">{shortKey(w.address)}</span>
                 </button>
               ))}

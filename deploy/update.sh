@@ -53,6 +53,8 @@ if [ "${1:-}" != "--no-restart" ]; then
   units=$(systemctl list-units --plain --no-legend 'tao-keeper@*' 'tao-indexer@*' 'tao-sim@*' 'tao-dashboard.service' | awk '{print $1}')
   [ -n "$units" ] && systemctl restart $units && echo "restarted: $(echo $units)"
   systemctl is-active -q tao-localnet && ! systemctl is-active -q tao-dashboard && systemctl start tao-dashboard && echo "started: tao-dashboard.service"
+  # 51F: the devnet site (deploy/devnet-site.sh), if it was set up, takes the new code too.
+  systemctl is-enabled -q tao-devnet-site.service 2>/dev/null && systemctl restart tao-devnet-site.service && echo "restarted: tao-devnet-site.service"
   # 23K: operators installed on this machine from the download take the new download too
   # (from this site, as anyone's would): they restart for a few seconds and carry on.
   if command -v tao-operator >/dev/null && [ -f /etc/tao-operator/operator.env ]; then

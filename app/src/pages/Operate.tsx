@@ -10,7 +10,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { PublicKey } from "@solana/web3.js";
-import { Confirm, Gate, signAndSend } from "../act";
+import { Confirm, Gate, canAct, signAndSend } from "../act";
 import type { Download, Operator, OperatorPlan, WalletView } from "../api";
 import { useData, usePoll } from "../data";
 import { ago, amount, countdown, duration, shortKey, span } from "../format";
@@ -83,7 +83,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
   const target = usePoll<WalletView>(open && to ? `/api/wallet?address=${to.toBase58()}` : null, 3000).data;
 
   // Only where the page's wallet can act (a practice chain today; a real wallet on devnet).
-  if (!d.practice?.practice || !d.practice.actions.includes("send SOL")) return <NeedsWallet>Connect a wallet to stake and become {an(role)}</NeedsWallet>;
+  if (!canAct(d.practice, "send SOL")) return <NeedsWallet>Connect a wallet to stake and become {an(role)}</NeedsWallet>;
   if (!open) return <button className="btn btn-p block lg" onClick={() => setOpen(true)}><Icon name="plus" size={16} />Become {an(role)}</button>;
 
   const site = window.location.origin;
@@ -122,7 +122,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
 
       <Step n={2} title={`Set up your ${role} there`}>
         {!d.own ? (
-          <button className="btn btn-p" onClick={() => d.openSheet(true)}><Icon name="wallet" size={16} />Create a practice wallet first</button>
+          <button className="btn btn-p" onClick={() => d.openSheet(true)}><Icon name="wallet" size={16} />{d.signing === "wallet" ? "Connect your wallet first" : "Create a practice wallet first"}</button>
         ) : (
           <>
             <p className="small ink2">This command carries your wallet's address (not its key). It makes the {role}'s own signing key, locks it to that machine, starts it, and prints its <b>signing address</b>.</p>
@@ -134,7 +134,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
                 One that can't be reached still runs, but no keeper reads it - this page says so under "Your indexers".
               </p>
             )}
-            {!d.isOwn && <p className="small muted">The owner will be your practice wallet <span className="num">{shortKey(d.own)}</span>, not the wallet you are watching.</p>}
+            {!d.isOwn && <p className="small muted">The owner will be your {d.ownWord} <span className="num">{shortKey(d.own)}</span>, not the wallet you are watching.</p>}
           </>
         )}
       </Step>

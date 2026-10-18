@@ -433,3 +433,28 @@ What wallets and explorers show for ZIRAN: its name, ticker, logo and descriptio
 | 3 | commit and push `deploy/token/` | The link becomes part of the code. |
 | 4 | `deploy/devnet-deploy.sh build`, then `deploy` | Builds with the link and upgrades tao-mining (making it more room first if it needs it). |
 | 5 | `deploy/devnet-deploy.sh metadata` | Writes the metadata, locked for good, and reads it back. |
+
+## The site for devnet (on the tower, 51A-51I)
+
+The same app as the practice site, reading devnet instead of the practice chain, on its own
+port (**8781**; the practice site stays on 8780). On devnet the page signs with the visitor's
+own wallet - Phantom, Solflare, Backpack, or any other standard Solana wallet - never with a
+key the page or the tower holds. There is no practice wallet and no practice SOL there:
+devnet SOL comes from Solana's own faucet (the wallet sheet links to it).
+
+The site's server is the website's backend, not part of the protocol: it reads the chain for
+everyone, keeps the history the pages show (windows, chapters, prices, participation), and
+passes on transactions a visitor's wallet signed - after the same checks as on the practice
+chain. It holds no keys. If it stops, the protocol carries on; only the page goes quiet.
+
+| Run (on the tower) | What it does |
+|---|---|
+| `sudo deploy/devnet-site.sh setup` | Asks for your Helius API key (typed, not shown) - or press Enter for Solana's free public devnet node. Keeps it in `/etc/tao/devnet-site.env` (root only), starts `tao-devnet-site.service`, opens port 8781 to the home network if the firewall is on, and checks the site reads devnet. |
+| `sudo deploy/devnet-site.sh status` | Running? On devnet? And what its own reading costs: credits an hour, and a month at that rate (`/api/site` on the site gives the same, split by part). |
+| `sudo deploy/devnet-site.sh stop` | Stops it and keeps it from starting at boot. |
+
+`deploy/update.sh` restarts it with the new code, like the practice site. For now it is for the
+home network only; public hosting (HTTPS, a domain) is the next piece.
+
+**Your wallet on devnet:** set it to devnet (Phantom: its developer settings' testnet mode;
+Solflare and Backpack: their network setting), so what it shows matches the page.

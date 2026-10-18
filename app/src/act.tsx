@@ -1,10 +1,11 @@
-// Acting with the practice wallet (step 6b-ii-a): the gate in front of every action, the
-// confirmation step (UUUUUUUUU), and sending a signed transaction through the results
-// server's one narrow route (PPPPPPPPP).
+// Acting with the page's wallet (step 6b-ii-a; real wallets since 51B-51D): the gate in
+// front of every action, the confirmation step (UUUUUUUUU), and sending a signed
+// transaction through the results server's one narrow route (PPPPPPPPP, 51C).
 //
 // Every action goes the same way: the page builds the transaction (tx.ts), a sheet shows
-// what will leave the wallet and what will arrive, and only "Sign and send" signs it -
-// the step a real wallet's approval window will take over on devnet and mainnet.
+// what will leave the wallet and what will arrive, and "Sign and send" signs it - with the
+// practice wallet on a practice chain, or by asking the connected wallet on devnet, whose
+// own window shows the transaction again for its owner to approve.
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { Transaction } from "@solana/web3.js";
@@ -13,6 +14,7 @@ import { useData } from "./data";
 import { amount, shortKey, units } from "./format";
 import { Icon, NeedsWallet } from "./ui";
 import { signWithPracticeWallet } from "./wallet";
+import { signWithRealWallet } from "./realwallet";
 
 const base64 = (bytes: Uint8Array) => {
   let text = "";
@@ -20,14 +22,20 @@ const base64 = (bytes: Uint8Array) => {
   return btoa(text);
 };
 
-/** Builds with a fresh blockhash, signs with the practice wallet, and sends. Resolves when
- *  the chain has confirmed it; throws the server's (or the chain's) refusal in plain words. */
+/** Builds with a fresh blockhash, signs with the page's wallet, and sends. Resolves when
+ *  the chain has confirmed it; throws the server's (or the chain's, or the wallet's) refusal
+ *  in plain words. */
 export async function signAndSend(build: (info: PracticeInfo & { blockhash: string }) => Transaction): Promise<Sent> {
   const info = await get<PracticeInfo>("/api/practice");
-  if (!info.practice || !info.blockhash) throw new Error("This isn't a practice chain: the practice wallet can't be used here.");
-  const signed = signWithPracticeWallet(build({ ...info, blockhash: info.blockhash }));
+  const signing = info.signing ?? (info.practice ? "practice" : null);
+  if (!signing || !info.blockhash) throw new Error("Nothing can be sent from this page on this network: it only reads.");
+  const tx = build({ ...info, blockhash: info.blockhash });
+  const signed = signing === "practice" ? signWithPracticeWallet(tx) : await signWithRealWallet(tx);
   return post<Sent>("/api/send", { tx: base64(signed) });
 }
+
+/** Whether the page's wallet can do `action` here at all (a practice chain, or devnet with a real wallet). */
+export const canAct = (info: PracticeInfo | null, action: string): boolean => !!info && !!(info.signing ?? (info.practice ? "practice" : null)) && info.actions.includes(action);
 
 /**
  * What stands in front of an action. Shows, in order: a locked button where there is no
@@ -37,15 +45,16 @@ export async function signAndSend(build: (info: PracticeInfo & { blockhash: stri
  */
 export function Gate({ what, needs, children }: { what: string; needs?: bigint; children: ReactNode }) {
   const d = useData();
-  if (!d.practice?.practice || !d.practice.actions.length) return <NeedsWallet>Connect a wallet to {what}</NeedsWallet>;
+  if (!d.signing || !d.practice?.actions.length) return <NeedsWallet>Connect a wallet to {what}</NeedsWallet>;
   const open = (label: string, icon = "wallet") => (
     <button className="btn btn-p block lg" onClick={() => d.openSheet(true)}><Icon name={icon} size={16} />{label}</button>
   );
-  if (!d.own) return open(`Create a practice wallet to ${what}`);
-  if (!d.isOwn) return open(`You're watching ${shortKey(d.watched ?? "")} — switch to your practice wallet to ${what}`, "eye");
+  const real = d.signing === "wallet";
+  if (!d.own) return open(real ? `Connect a wallet to ${what}` : `Create a practice wallet to ${what}`);
+  if (!d.isOwn) return open(`You're watching ${shortKey(d.watched ?? "")} — switch to your ${d.ownWord} to ${what}`, "eye");
   if (!d.ownWallet) return <button className="btn btn-d block lg" disabled>Reading your wallet…</button>;
   if (needs !== undefined && BigInt(d.ownWallet.sol) < needs) {
-    return open(`Get practice SOL to ${what} (needs ${amount(Number(needs) / 1e9)}, you hold ${amount(units(d.ownWallet.sol, 9))})`);
+    return open(`Get ${real ? "devnet" : "practice"} SOL to ${what} (needs ${amount(Number(needs) / 1e9)}, you hold ${amount(units(d.ownWallet.sol, 9))})`);
   }
   return <>{children}</>;
 }
@@ -102,9 +111,12 @@ export function Confirm({ title, leaves, arrives, arrivesHead, warn, twice, note
       <div className="sheet" role="dialog" aria-label={title}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <h2 style={{ fontSize: 20, fontWeight: 500 }}>{title}</h2>
-          <span className="ptag">Practice</span>
+          <span className="ptag">{d.signing === "wallet" ? "Devnet" : "Practice"}</span>
         </div>
-        <p className="small ink2">From your practice wallet <span className="num">{shortKey(d.own ?? "")}</span>. Nothing is sent until you press Sign and send.</p>
+        <p className="small ink2">
+          From your {d.signing === "wallet" ? `wallet${d.real.wallet ? ` (${d.real.wallet.name})` : ""}` : "practice wallet"} <span className="num">{shortKey(d.own ?? "")}</span>.
+          {d.signing === "wallet" ? " Sign and send opens your wallet, which shows the transaction again; nothing is sent until you approve it there." : " Nothing is sent until you press Sign and send."}
+        </p>
         {list("Leaves your wallet", leaves)}
         {list(arrivesHead ?? "You receive", arrives)}
         {warn && state.at !== "done" && <div className="note bad" role="alert"><Icon name="alert" size={16} /><span>{warn}</span></div>}
@@ -117,7 +129,7 @@ export function Confirm({ title, leaves, arrives, arrivesHead, warn, twice, note
             <div style={{ display: "flex", gap: 10 }}>
               <button className="btn btn-g" style={{ flex: 1 }} onClick={close} disabled={state.at === "sending"}>Cancel</button>
               <button className="btn btn-p" style={{ flex: 2 }} onClick={go} disabled={state.at === "sending"}>
-                {state.at === "sending" ? "Sending…" : state.at === "failed" ? "Try again" : twice && armed ? twice : "Sign and send"}
+                {state.at === "sending" ? (d.signing === "wallet" ? "Approve in your wallet…" : "Sending…") : state.at === "failed" ? "Try again" : twice && armed ? twice : "Sign and send"}
               </button>
             </div>
           )}

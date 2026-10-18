@@ -35,8 +35,14 @@
 //                             signed by one wallet, for that wallet
 //   POST /api/practice-sol  - 5 SOL from the practice chain's own faucet, for a wallet
 //                             holding less than 5
-// Every other path refuses anything but GET, and both POST routes answer "not here" on
-// devnet, testnet or mainnet.
+// Every other path refuses anything but GET. Practice SOL answers "not here" anywhere but a
+// practice chain; /api/send is open on a practice chain and, since 51C (2026-10-18), on
+// devnet, where the browser's own wallet signed what it passes on.
+//
+// On devnet (51A, 51F) this same server is the site's reader: it watches the chain for
+// everyone and keeps the history, so the page needs no node of its own and the node's key
+// stays here. It reads less often there (every 30 s, views shared for longer), and counts
+// its own lookups (GET /api/site), since a public node charges for them.
 //
 //   daemons/src/dashboard.ts [--port 8780] [--host 0.0.0.0]
 // As a service: tao-dashboard.service. Listens on the home network (IIIIIII); the page
@@ -49,10 +55,10 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { readableAt } from "./reports";
-import { IDL_DIR, NATIVE_MINT, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, keeperSeasoned, keeperStoodDown, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
+import { IDL_DIR, NATIVE_MINT, TEST_AS_DEVNET, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, keeperSeasoned, keeperStoodDown, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
-  isPracticeChain, plainRefusal, sameOrigin,
+  plainRefusal, sameOrigin, networkOf, sendsOpenOn, signingOn, programsIn, type Network,
 } from "./relay";
 import { PYTH_SOL_USD } from "./cranks";
 import { Alerter, type AlertRecord } from "./alerts";
@@ -61,13 +67,16 @@ import { Store } from "./store";
 import { alertTables, readAlerts, takeOperatorAlerts } from "./sitealerts";
 import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
-import { MeterFile, checkReading, costsDir } from "./meter";
+import { Meter, MeterFile, checkReading, costsDir, creditsOf } from "./meter";
+import { PassReads } from "./passreads";
 import { payoutDayAddress, payoutUsd, payoutsOfDay, pnl } from "./pnl";
 import { measuredFrom, plan } from "./operator";
 import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor, uptimePercent } from "./timing";
 import { rewardFor } from "./watcher";
 
 const ROOT = path.join(__dirname, "..", "..");
+/** 51F: on a public network, how often the lists that take a whole-program search are found again. */
+const LIST_EVERY_MS = 5 * 60_000;
 const DIST = path.join(ROOT, "app", "dist");
 /** The operator download (deploy/package.sh builds it here): the package and its manifest. */
 const DOWNLOAD = path.join(ROOT, "download");
@@ -201,6 +210,14 @@ export class Dashboard {
   private readonly mine = myWallet();
   private genesisHash: string | null = null;
   private usdcMint: string | null = null;
+  /** 51F: this server's own lookups of the chain (not written to a file - it isn't an operator). */
+  private readonly meter: Meter;
+  private readonly startedAt = Date.now();
+  /** 51F: the reading cycle's accounts in one batch (public networks only). */
+  private readonly passReads: PassReads;
+  /** 51F: lists that take a whole-program search, found again every 5 minutes on a public
+   *  network; in between, the same records are read in one batch. */
+  private readonly lists = new Map<string, { at: number; keys: PublicKey[] }>();
   /** A wallet: 20 transactions a minute. Everyone together: 300 a minute. (Until 6b-ii-d a
    *  wallet was also held to one a second, counted from when the last one was sent; a person
    *  acting straight after a transaction landed - bless, then accelerate - ran into it.) */
@@ -212,6 +229,8 @@ export class Dashboard {
 
   constructor(private readonly port: number, private readonly host: string) {
     const { conn, programs } = connect(Keypair.generate()); // never signs anything
+    this.meter = new Meter("site", "indexer", undefined, null).watch(conn);
+    this.passReads = new PassReads(conn);
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -378,7 +397,7 @@ export class Dashboard {
   /** One reading of every operator's counter (its meter file) with its landed transactions,
    *  about once a minute (every 10 seconds on the 60-second test build). */
   private async sampleCosts(state: any) {
-    const every = state.build.windowSecs <= 120 ? 10 : 60;
+    const every = this.slow ? 300 : state.build.windowSecs <= 120 ? 10 : 60;
     const real = Math.floor(Date.now() / 1000);
     if (real - this.lastCostSampleAt < every) return;
     this.lastCostSampleAt = real;
@@ -462,40 +481,62 @@ export class Dashboard {
     }
   }
 
-  /** Whether the chain is a practice chain: read once (a chain's first block never changes).
-   *  Until it has been read the answer is no, so the POST routes stay shut. */
-  private async practice(): Promise<boolean> {
+  /** Which network the chain is: read once (a chain's first block never changes). Until it
+   *  has been read the answer is null, so the POST routes stay shut. */
+  private async net(): Promise<Network | null> {
     if (!this.genesisHash) {
       try {
         this.genesisHash = await this.conn.getGenesisHash();
-        this.log(isPracticeChain(this.genesisHash) ? "this is a practice chain: the practice wallet's routes are open" : "this is a public chain: the practice wallet's routes are shut");
+        const n = networkOf(this.genesisHash, TEST_AS_DEVNET);
+        this.log(n === "practice" ? "this is a practice chain: the practice wallet's routes are open"
+          : n === "devnet" ? `this is devnet${TEST_AS_DEVNET ? " (a practice chain treated as devnet - TAO_TEST_AS_DEVNET, tests only)" : ""}: real wallets sign, the server passes their transactions on; no practice wallet or practice SOL`
+          : `this is ${n}: the page only reads; nothing is passed on`);
       } catch {
-        return false;
+        return null;
       }
     }
-    return isPracticeChain(this.genesisHash);
+    return networkOf(this.genesisHash, TEST_AS_DEVNET);
   }
 
+  /** Whether the chain is a practice chain (the practice wallet and practice SOL). */
+  private async practice(): Promise<boolean> {
+    return (await this.net()) === "practice";
+  }
+
+  /** 51F: on a public network the site reads the chain less often and shares its views for
+   *  longer - a public node charges by the lookup. */
+  private slow = false;
+
   /** What the browser needs to build a transaction itself. */
-  private async practiceView() {
-    const practice = await this.practice();
+  private async practiceView(light = false) {
+    const network = await this.net();
+    const practice = network === "practice";
+    // Whether this browser can act here at all (practice wallet, or a real wallet on devnet).
+    // `light` (51F): the page's regular check - what it builds with only comes when it builds.
+    const acts = sendsOpenOn(network);
+    const build = acts && !light;
     // The stand-in USDC's address, which the browser needs for the ZIRAN/USDC pool (it never changes).
     if (!this.usdcMint) this.usdcMint = ((await this.p.treasury.account.treasury.fetchNullable(this.a.treasury)) as any)?.usdcMint?.toBase58() ?? null;
     return {
       practice,
-      actions: practice ? actionNames(this.actions) : [],
+      network,
+      /** 51D: "practice" (the practice wallet), "wallet" (the browser's own wallet), or null (read only). */
+      signing: signingOn(network),
+      actions: acts ? actionNames(this.actions) : [],
       programs: {
         mining: this.p.mining.programId.toBase58(), treasury: this.p.treasury.programId.toBase58(), amm: this.p.amm.programId.toBase58(), governance: this.p.governance.programId.toBase58(),
         keeper: this.p.keeper.programId.toBase58(), indexer: this.p.indexer.programId.toBase58(),
       },
       // The keeper last in the keeper list, which moves into a leaving keeper's place (read
       // fresh for each transaction the browser builds).
-      lastKeeper: practice ? ((await listedKeepers(this.conn, this.p, this.a.keeperList)).pop()?.toBase58() ?? null) : null,
+      lastKeeper: build ? ((await listedKeepers(this.conn, this.p, this.a.keeperList)).pop()?.toBase58() ?? null) : null,
       usdcMint: this.usdcMint,
       // The number the next proposal must take (read fresh for each transaction the browser builds).
-      nextProposalId: practice ? JSON.parse(await this.stateJson()).governance?.nextProposalId ?? null : null,
-      blockhash: practice ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
+      nextProposalId: build ? JSON.parse(await this.stateJson()).governance?.nextProposalId ?? null : null,
+      blockhash: build ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
       faucet: { lamports: String(FAUCET_LAMPORTS), capLamports: String(FAUCET_CAP_LAMPORTS) },
+      // 51E: devnet SOL comes from Solana's own faucet, not from this site.
+      faucetUrl: network === "devnet" ? "https://faucet.solana.com" : null,
     };
   }
 
@@ -508,7 +549,7 @@ export class Dashboard {
     // The node as the asker's machine reaches it (14F): this site's own node address is
     // local when both live on one machine, which would point a newcomer at itself.
     const rpc = nodeAddressFor(rpcUrl(), askedHost, process.env.TAO_PUBLIC_RPC || undefined);
-    return { rpc, practice: await this.practice(), genesisHash: this.genesisHash, indexers };
+    return { rpc, practice: await this.practice(), network: await this.net(), genesisHash: this.genesisHash, indexers };
   }
 
   /** Whether each indexer can be read where it says it is (13C): asked from this site's
@@ -517,9 +558,10 @@ export class Dashboard {
   private readonly readable = new Map<string, { ok: boolean; why: string; at: number }>();
   private lastProbeAt = 0;
   private async probeIndexers() {
-    if (Date.now() - this.lastProbeAt < 30_000) return;
+    // Every 30 seconds; every 5 minutes on a public network (51F).
+    if (Date.now() - this.lastProbeAt < (this.slow ? 300_000 : 30_000)) return;
     this.lastProbeAt = Date.now();
-    const all: any[] = await this.p.indexer.account.indexerOperator.all();
+    const all: any[] = await this.listOf("indexers", this.p.indexer.account.indexerOperator);
     const seen = new Set<string>();
     await Promise.all(all.map(async (x) => {
       const signing = (x.account.authority as PublicKey).toBase58();
@@ -534,11 +576,16 @@ export class Dashboard {
   /** Passes one signed transaction on to the chain and waits for it to land.
    *  Returns the HTTP status and the answer. */
   private async relay(body: any): Promise<[number, object]> {
-    if (!(await this.practice())) return [403, { error: "This route exists only on a practice chain." }];
+    if (!sendsOpenOn(await this.net())) return [403, { error: "This route exists only on a practice chain and on devnet." }];
     if (typeof body?.tx !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(body.tx)) return [400, { error: "Nothing to send." }];
     const raw = Buffer.from(body.tx, "base64");
     const c = checkTransaction(raw, this.actions);
-    if (!c.ok) return [400, { error: `Not passed on: ${c.why}.` }];
+    if (!c.ok) {
+      // A wallet may add steps of its own; the log says whose, so they can be looked at.
+      const extra = programsIn(raw, this.actions.map((x) => x.program));
+      this.log(`not passed on: ${c.why}${extra.length ? ` (steps for ${extra.join(", ")})` : ""}`);
+      return [400, { error: `Not passed on: ${c.why}.` }];
+    }
     if (!this.allSends.allow("all", Date.now()) || !this.sendLimit.allow(c.wallet, Date.now())) return [429, { error: "Too many at once. Wait a moment and try again." }];
     let signature: string;
     try {
@@ -562,6 +609,9 @@ export class Dashboard {
         // The next read shows the result at once, not a remembered view from before it.
         this.cached = null;
         this.views.forget(c.wallet);
+        // 51F: lists the site knows this changed are found again at once.
+        if (c.action === "propose") this.lists.delete("proposals");
+        if (c.action.startsWith("leave as") || c.action.startsWith("withdraw")) { this.lists.delete("keepers"); this.lists.delete("indexers"); }
         return [200, { ok: true, action: c.action, wallet: c.wallet, signature, slot: st.slot }];
       }
       await new Promise((r) => setTimeout(r, 500));
@@ -805,14 +855,14 @@ export class Dashboard {
         } : {}),
       };
     };
-    const keepers = await Promise.all((await p.keeper.account.keeperOperator.all()).map((x: any) => operator(x, "keeper")));
-    const indexers = await Promise.all((await p.indexer.account.indexerOperator.all()).map((x: any) => operator(x, "indexer")));
+    const keepers = await Promise.all((await this.listOf("keepers", p.keeper.account.keeperOperator)).map((x: any) => operator(x, "keeper")));
+    const indexers = await Promise.all((await this.listOf("indexers", p.indexer.account.indexerOperator)).map((x: any) => operator(x, "indexer")));
     const byName = (x: any, y: any) => x.name.localeCompare(y.name, undefined, { numeric: true });
 
     // Governance: the next proposal's number, and which settings have an open proposal.
     const govAddress = PublicKey.findProgramAddressSync([Buffer.from("governance")], p.governance.programId)[0];
     const gov: any = await p.governance.account.governanceConfig.fetchNullable(govAddress);
-    const proposals = (await p.governance.account.proposal.all())
+    const proposals = (await this.listOf("proposals", p.governance.account.proposal))
       .map((x: any) => {
         const pr = x.account;
         return {
@@ -931,12 +981,83 @@ export class Dashboard {
 
   private cached: { at: number; body: string } | null = null;
 
+  /** 51F: what this server's own reading costs - lookups and a node provider's credits
+   *  (a whole-program search costs 10), per hour since it started, and the month at that rate. */
+  private async siteCost() {
+    const hours = Math.max((Date.now() - this.startedAt) / 3_600_000, 1 / 60);
+    let lookups = 0, credits = 0, searches = 0;
+    for (const [m, k] of Object.entries(this.meter.lookups)) {
+      lookups += k; credits += k * creditsOf(m);
+      if (m === "getProgramAccounts") searches += k;
+    }
+    return {
+      network: await this.net(), slow: this.slow, minutes: Math.round(hours * 60),
+      lookups, credits, searches, byMethod: { ...this.meter.lookups }, byPart: { ...this.partCredits },
+      creditsPerHour: Math.round(credits / hours), creditsPerMonth: Math.round((credits / hours) * 24 * 30),
+    };
+  }
+
+  /** 51F: credits by what spent them (the reading cycle's parts, and the views pages ask for). */
+  private readonly partCredits: Record<string, number> = {};
+  private creditsNow(): number {
+    let c = 0;
+    for (const [m, k] of Object.entries(this.meter.lookups)) c += k * creditsOf(m);
+    return c;
+  }
+  /** Runs `f`, counting the credits it spends under `part`. (Parts that overlap in time -
+   *  a page's view read during the cycle - may be counted under either; the total is exact.) */
+  private async part<T>(name: string, f: () => Promise<T>): Promise<T> {
+    const before = this.creditsNow();
+    try {
+      return await f();
+    } finally {
+      this.partCredits[name] = (this.partCredits[name] ?? 0) + this.creditsNow() - before;
+    }
+  }
+
+  /** Every record of one kind (`client`: an Anchor account client), with its address. On a
+   *  practice chain: a whole-program search each time. On a public network (51F): the search
+   *  every 5 minutes (or when the site knows the list changed), the records themselves read
+   *  fresh in between, a hundred to a request. */
+  private async listOf(key: string, client: any): Promise<{ publicKey: PublicKey; account: any }[]> {
+    if (!this.slow) return client.all();
+    const l = this.lists.get(key);
+    if (!l || Date.now() - l.at > LIST_EVERY_MS) {
+      const all = await client.all();
+      this.lists.set(key, { at: Date.now(), keys: all.map((x: any) => x.publicKey) });
+      return all;
+    }
+    const out: { publicKey: PublicKey; account: any }[] = [];
+    for (let i = 0; i < l.keys.length; i += 100) {
+      const chunk = l.keys.slice(i, i + 100);
+      const accts = await client.fetchMultiple(chunk);
+      chunk.forEach((k, j) => { if (accts[j]) out.push({ publicKey: k, account: accts[j] }); });
+    }
+    return out;
+  }
+
+  private lastCostLogAt = 0;
+  /** Once an hour, the site's own reading cost in the log. */
+  private logSiteCost() {
+    if (Date.now() - this.lastCostLogAt < 3_600_000) return;
+    if (this.lastCostLogAt > 0) {
+      void this.siteCost().then((c) => this.log(`the site's own reading: ${c.creditsPerHour} credits an hour (about ${c.creditsPerMonth.toLocaleString("en-US")} a month at this rate)`));
+    }
+    this.lastCostLogAt = Date.now();
+  }
+
   private async stateJson(): Promise<string> {
-    // Many open pages share one read of the chain per second.
-    if (this.cached && Date.now() - this.cached.at < 1000) return this.cached.body;
-    const st = await this.state();
+    // Many open pages share one read of the chain per second. On a public network (51F) they
+    // share the reading cycle's (every 30 s), and read for themselves only if it is late.
+    if (this.cached && Date.now() - this.cached.at < (this.slow ? 45_000 : 1000)) return this.cached.body;
+    const st = await this.part("page: the state", () => this.readState());
     this.cached = { at: Date.now(), body: JSON.stringify(st) };
     return this.cached.body;
+  }
+
+  /** One reading of the state: on a public network, its accounts in one batch (51F). */
+  private async readState() {
+    return this.slow ? this.passReads.run(() => this.state()) : this.state();
   }
 
   private serve() {
@@ -980,17 +1101,21 @@ export class Dashboard {
       }
       if (req.method !== "GET" && req.method !== "HEAD") return send(405, JSON.stringify({ error: "read-only" }));
       try {
-        if (url.pathname === "/api/practice") return send(200, JSON.stringify(await this.practiceView()));
+        if (url.pathname === "/api/practice") return send(200, JSON.stringify(await this.part("page: what the browser builds with", () => this.practiceView(url.searchParams.get("light") === "1"))));
+        if (url.pathname === "/api/site") return send(200, JSON.stringify(await this.siteCost()));
         if (url.pathname === "/api/state") return send(200, await this.stateJson());
         if (url.pathname === "/api/history") return send(200, JSON.stringify(this.history()));
         if (url.pathname === "/api/alerts") return send(200, JSON.stringify(this.alerts()));
         if (url.pathname === "/api/costs") return send(200, JSON.stringify(this.costs(JSON.parse(await this.stateJson()))));
         // The app's views (appviews.ts).
         if (url.pathname === "/api/chapters") return send(200, JSON.stringify(chaptersView(JSON.parse(await this.stateJson()).protocol.charactersRevealed)));
-        if (url.pathname === "/api/app") return send(200, JSON.stringify(await this.views.app(JSON.parse(await this.stateJson()))));
-        if (url.pathname === "/api/wallets") return send(200, JSON.stringify(await this.views.wallets()));
+        if (url.pathname === "/api/app") return send(200, JSON.stringify(await this.part("page: app view", async () => this.views.app(JSON.parse(await this.stateJson())))));
+        if (url.pathname === "/api/wallets") return send(200, JSON.stringify(await this.part("page: wallet list", () => this.views.wallets())));
         if (url.pathname === "/api/wallet") {
-          const w = await this.views.wallet(url.searchParams.get("address") ?? "", JSON.parse(await this.stateJson()));
+          const st = JSON.parse(await this.stateJson());
+          const read = () => this.views.wallet(url.searchParams.get("address") ?? "", st);
+          // On a public network its accounts are read in one batch (51F).
+          const w = await this.part("page: a wallet", () => (this.slow ? this.passReads.run(read) : read()));
           return w ? send(200, JSON.stringify(w)) : send(400, JSON.stringify({ error: "that isn't a Solana address" }));
         }
         // For someone setting up an operator from the download (operator kit).
@@ -1041,14 +1166,20 @@ export class Dashboard {
     let everyMs = 5000;
     while (!this.stopped) {
       try {
-        const state = await this.state();
-        everyMs = state.build.windowSecs <= 120 ? 2000 : 5000;
-        await this.record(state);
-        await this.views.record(state);
-        await this.watchProposals(state);
-        await this.probeIndexers();
-        await this.sampleCosts(state);
-        await this.samplePay(state);
+        const n = await this.net();
+        this.slow = n !== null && n !== "practice";
+        this.views.slow = this.slow;
+        const state = await this.part("cycle: the state", () => this.readState());
+        // On a public network the pages share this reading (51F).
+        if (this.slow) this.cached = { at: Date.now(), body: JSON.stringify(state) };
+        everyMs = this.slow ? 30_000 : state.build.windowSecs <= 120 ? 2000 : 5000;
+        this.logSiteCost();
+        await this.part("cycle: windows and snapshots", () => this.record(state));
+        await this.part("cycle: the app's records", () => this.views.record(state));
+        await this.part("cycle: proposal alerts", () => this.watchProposals(state));
+        await this.part("cycle: indexers reachable", () => this.probeIndexers());
+        await this.part("cycle: operator costs", () => this.sampleCosts(state));
+        await this.part("cycle: operator pay", () => this.samplePay(state));
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);
       }

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { PublicKey } from "@solana/web3.js";
-import { Confirm, Gate, signAndSend } from "../act";
+import { Confirm, Gate, canAct, signAndSend } from "../act";
 import type { State } from "../api";
 import { useData } from "../data";
 import { GOV_PARAMS } from "../derive";
@@ -18,7 +18,7 @@ function VoteRow({ p, onAsk }: { p: State["proposals"][number]; onAsk: (support:
   const mine = wallet?.votes?.[String(p.id)];
   const who = isOwn ? "You" : "This wallet";
   if (mine) return <div className="note plain"><Icon name="check" size={16} /><span><b>{who} voted {mine.support ? "for" : "against"}</b>, with a weight of {mine.weight}. A vote is final.</span></div>;
-  if (!practice?.practice || !practice.actions.includes("vote")) return <NeedsWallet lg={false}>Connect a wallet to vote</NeedsWallet>;
+  if (!canAct(practice, "vote")) return <NeedsWallet lg={false}>Connect a wallet to vote</NeedsWallet>;
   const b = wallet?.blessing;
   if (isOwn && wallet && !b) return <p className="small muted">Only blessed wallets vote. Receive your blessing on the Mining page; it counts for proposals made after it.</p>;
   if (isOwn && b && p.createdSlot !== undefined && b.blessedAtSlot !== undefined && b.blessedAtSlot >= p.createdSlot) {
@@ -55,7 +55,7 @@ interface Proposing { param: number; value: number; what: string; windDown: bool
 /** The form for a new proposal: pick a setting, enter a value inside its range (HHHHHHHHHH:
  *  nothing outside the range can be sent), or propose a wind-down. */
 function ProposeForm({ start, now, close, onContinue }: { start: number; now: Record<string, number | undefined>; close: () => void; onContinue: (p: Proposing) => void }) {
-  const { s, app } = useData();
+  const { s, app, signing } = useData();
   const [param, setParam] = useState(start);
   const [text, setText] = useState("");
   const taken = s?.governance?.openByParam ?? [];
@@ -78,7 +78,7 @@ function ProposeForm({ start, now, close, onContinue }: { start: number; now: Re
     <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="sheet" role="dialog" aria-label="Create a proposal">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 500 }}>Create a proposal</h2><span className="ptag">Practice</span>
+          <h2 style={{ fontSize: 20, fontWeight: 500 }}>Create a proposal</h2><span className="ptag">{signing === "wallet" ? "Devnet" : "Practice"}</span>
         </div>
         <label className="small ink2" htmlFor="pset">What to change</label>
         <select id="pset" className="txt" value={param} onChange={(e) => { setParam(Number(e.target.value)); setText(""); }}>
@@ -113,7 +113,7 @@ function ProposeForm({ start, now, close, onContinue }: { start: number; now: Re
 /** The button that starts a proposal, or why this wallet can't make one. */
 function ProposeButton({ label, lg, onOpen }: { label: string; lg?: boolean; onOpen: () => void }) {
   const { s, wallet, isOwn, practice, app } = useData();
-  if (!practice?.practice || !practice.actions.includes("propose")) return <NeedsWallet lg={!!lg}>Connect a wallet to {label.toLowerCase()}</NeedsWallet>;
+  if (!canAct(practice, "propose")) return <NeedsWallet lg={!!lg}>Connect a wallet to {label.toLowerCase()}</NeedsWallet>;
   const off = (why: string) => <button className={`btn btn-d${lg ? " block lg" : ""}`} disabled>{why}</button>;
   if (s?.protocol.woundDown) return off("The protocol has been wound down");
   if (isOwn && wallet && !wallet.blessing) return off("Only blessed wallets make proposals");

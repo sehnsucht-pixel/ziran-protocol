@@ -88,6 +88,9 @@ export const MAX_ATTEMPTS_PER_WINDOW = 50;
 /** Test only (the simulator's end-to-end check proves the CHAIN holds the cap): the indexer
  *  and keepers report and vote past it. Never set on a real network. */
 export const TEST_IGNORE_CAP = process.env.TAO_TEST_IGNORE_CAP === "1";
+/** 51I, tests only: the results server treats a practice chain as devnet (real wallets, no
+ *  practice wallet or practice SOL), so the real-wallet path can be tested on a local chain. */
+export const TEST_AS_DEVNET = process.env.TAO_TEST_AS_DEVNET === "1";
 
 export interface Programs {
   mining: any;
