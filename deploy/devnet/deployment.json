@@ -1,0 +1,44 @@
+{
+  "cluster": "devnet",
+  "recordedAt": "2026-10-18T02:34:24.361Z",
+  "code": "01e3afd",
+  "deployingWallet": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+  "build": "solana-verify build -- --features devnet",
+  "programs": {
+    "tao_mining": {
+      "address": "D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "8aff27347a47068f6625c5e257eee1e82a12490e931a80f86b8fe13cf3481807"
+    },
+    "tao_keeper": {
+      "address": "4eogG82YqtgtR4GRRpF9aKaEXRTbzWHcPTrAcAdx63mK",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "a0aa4fbf14391cc60e3c0c9d378c368979c1b06d19aa4b7937d5a6cf6de17a1f"
+    },
+    "tao_indexer": {
+      "address": "AgHWa1TRJB4Wfa7iURPoeRhrhsfo3T3hEEgMawUqNhxF",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "4864e5ac7ae52a42321dbb139792d7abf6249be68b23782d2fa2188d2f5b980e"
+    },
+    "tao_treasury": {
+      "address": "FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "7d515ad8057d2aa3109b85ebb8bcbc030998de7288c8e933bd4da160d233f5e3"
+    },
+    "tao_amm": {
+      "address": "EZ7aTNrpgeSUN65q8Sfj6sFZyFqTmmjPyiBVwJuMvXWf",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "b3f9de1aa5e605f8876371c9d07e609f3c82a9e5ee6c83e29c235b2bb7573767"
+    },
+    "tao_governance": {
+      "address": "5W3HqGMrKCa7rHJypbdFk6qK8rpEZjyNsSwFXTsa3FM7",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "0386a97944ed3dd23cdcc74fab90f97a87412bd072527cca50c7e07868fd47b7"
+    },
+    "tao_practice_exchange": {
+      "address": "Br2majF95xPHubkwM1XdxZpZ1GUjbDin2CbMaJSgyUNm",
+      "upgradeAuthority": "4rrKXheddHSccbjWpi4JXMFdp3kYML1gzEQgBCPufcY5",
+      "hash": "504c880c215189a5de52436d94d678d7c67b746fbb2d8582ee88db4a40e15871"
+    }
+  }
+}
