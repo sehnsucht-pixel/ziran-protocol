@@ -180,7 +180,12 @@ export interface State {
     chaptersEnded: number;
     chaptersBurned: number;
     /** The deposit float (MMMMMMMM), or null before it's set up. */
-    float: null | { balance: string; toppedUp: string; reimbursed: string; shortfalls: number };
+    float: null | {
+      /** 52G: its address (a gift is a plain SOL transfer to it), and the rent of every record
+       *  opened in the busiest window so far (lamports). Missing from a server before 52G. */
+      address?: string; busiestWindow?: number;
+      balance: string; toppedUp: string; reimbursed: string; shortfalls: number;
+    };
     keeperStakeRateBps: number;
     indexerStakeRateBps: number;
     keeperUptimeBps: number;
@@ -508,6 +513,15 @@ export interface RolePnl {
   nodeUsd?: number;
   feesUsd?: number | null;
   netUsd: number | null;
+}
+
+/** 52H: GET /api/operator-pnl - the Keepers page's "is operating paying?". */
+export interface OperatorPnlView {
+  ready: boolean;
+  why?: string;
+  pnl: OperatorPnl | null;
+  /** How many operators of each role report their costs to this site (21A). */
+  reporting: { keepers: number; indexers: number };
 }
 
 export interface OperatorPnl {

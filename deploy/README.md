@@ -475,5 +475,11 @@ Two settings, both optional until the site is hosted:
 | `TAO_SITE_ORIGINS=https://devnet.<domain>` | `/etc/tao/devnet-site.env` | The hosted page's address(es), comma separated, `https://` only: the browser may read this server from there, and nowhere else. |
 | `VITE_TAO_API=https://<the server's public address>` | when the page is built for hosting | Where the hosted page finds this server. Left out, the page reads the server it came from, as on the tower today. |
 
+**The Keepers page (52G, 52H):** "The deposit float" - what it holds, how many windows as busy as
+the busiest so far it covers, and a "Give to the float" button (a plain SOL transfer from your
+wallet; a gift can't be taken back). The ~1 SOL seed goes through it. "Is operating paying?" -
+the Results page's pay-against-costs table, for everyone, from the operators that report their
+costs to the site.
+
 **Your wallet on devnet:** set it to devnet (Phantom: its developer settings' testnet mode;
 Solflare and Backpack: their network setting), so what it shows matches the page.

@@ -792,9 +792,13 @@ export class Dashboard {
           float: await (async () => {
             const book: any = await p.treasury.account.floatBook.fetchNullable(a.floatBook);
             if (!book) return null;
+            // 52G: where to give to it, and how far it goes - in windows as busy as the
+            // busiest so far (the rent of every record opened in one window).
+            const busiest = Math.max(n(book.maxWindowSum), n(book.currentSum));
             return {
+              address: a.depositFloat.toBase58(),
               balance: s(await this.conn.getBalance(a.depositFloat, "confirmed")), toppedUp: s(book.toppedUp),
-              reimbursed: s(book.reimbursed), shortfalls: n(book.shortfalls),
+              reimbursed: s(book.reimbursed), shortfalls: n(book.shortfalls), busiestWindow: busiest,
             };
           })(),
         }
@@ -1060,6 +1064,19 @@ export class Dashboard {
     this.lastCostLogAt = Date.now();
   }
 
+  /** 52H: pay against costs for the Keepers page - the same figures as the Results page's
+   *  table, from every operator that reports its costs here (21A). Shared for 30 seconds. */
+  private pnlCached: { at: number; body: string } | null = null;
+  private async operatorPnlJson(): Promise<string> {
+    if (this.pnlCached && Date.now() - this.pnlCached.at < 30_000) return this.pnlCached.body;
+    const c: any = this.costs(JSON.parse(await this.stateJson()));
+    const body = JSON.stringify(c.ready
+      ? { ready: true, pnl: c.pnl, reporting: { keepers: c.operators.filter((o: any) => o.role === "keeper").length, indexers: c.operators.filter((o: any) => o.role === "indexer").length } }
+      : { ready: false, why: c.why, pnl: null, reporting: { keepers: 0, indexers: 0 } });
+    this.pnlCached = { at: Date.now(), body };
+    return body;
+  }
+
   private async stateJson(): Promise<string> {
     // Many open pages share one read of the chain per second. On a public network (51F) they
     // share the reading cycle's (every 30 s), and read for themselves only if it is late.
@@ -1135,6 +1152,8 @@ export class Dashboard {
         if (url.pathname === "/api/site") return send(200, JSON.stringify(await this.siteCost()));
         if (url.pathname === "/api/state") return send(200, await this.stateJson());
         if (url.pathname === "/api/history") return send(200, JSON.stringify(this.history()));
+        // 52H: is operating paying? Open to everyone (the cost table itself stays home-only).
+        if (url.pathname === "/api/operator-pnl") return send(200, await this.operatorPnlJson());
         if (url.pathname === "/api/alerts") return send(200, JSON.stringify(this.alerts()));
         if (url.pathname === "/api/costs") return send(200, JSON.stringify(this.costs(JSON.parse(await this.stateJson()))));
         // The app's views (appviews.ts).

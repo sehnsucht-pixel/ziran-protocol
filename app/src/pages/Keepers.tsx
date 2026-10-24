@@ -7,6 +7,7 @@ import { Icon, Loading, Note, Row } from "../ui";
 import type { Operator } from "../api";
 import { Become, Mine, seasoningWait, stakeWait } from "./Operate";
 import { waitingForOperators } from "../derive";
+import { FloatCard, OperatorPay } from "./FloatAndPay";
 
 export default function Keepers() {
   const { s, wallet, isOwn } = useData();
@@ -85,8 +86,10 @@ export default function Keepers() {
         {card("Keeper", "validation and consensus", `Keepers check indexer reports and vote on each one; ${needed} of the ${s.protocol.rotationSize} on duty must agree. They open and close windows and crank payouts.`,
           "1.0", "5.0", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, `${s.protocol.opsSplit.keeperPct}%`)}
       </div>
+      <OperatorPay />
       {table("Keepers running now", s.keepers)}
       {table("Indexers running now", s.indexers)}
+      <FloatCard />
       <section className="card"><div className="ch"><h3>Two-layer architecture</h3></div>
         <div className="flow">
           <div className="fbox"><b>Blessed wallets</b><span className="small ink2">transact as usual</span></div><span className="farr"><Icon name="arrowr" size={20} /></span>
