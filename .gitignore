@@ -30,3 +30,5 @@ target/deploy/*.json
 # The operator download, if unpacked here: never part of the repo.
 /ziran-operator/
 /ziran-operator-linux-x64.tar.gz
+/tao-operator/
+/tao-operator-linux-x64.tar.gz
