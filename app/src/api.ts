@@ -121,7 +121,7 @@ export interface State {
   now: number;
   slot: number;
   servedAt: number;
-  build: { testTiming: boolean; windowSecs: number; meditationSecs: number; speed?: "production" | "sim-10x" | "test" };
+  build: { testTiming: boolean; windowSecs: number; meditationSecs: number; speed?: "production" | "sim-10x" | "test" | "devnet" };
   protocol: {
     phase: string;
     paused: boolean;

@@ -38,7 +38,7 @@ export default function Results() {
           <p className="muted">live from the chain</p>
         </div>
         <div className="top-right">
-          {s && <span className="badge">{s.build.speed === "sim-10x" ? "10× sim speed · 18-minute windows"
+          {s && <span className="badge">{s.build.speed === "devnet" ? "devnet · 3-hour windows" : s.build.speed === "sim-10x" ? "10× sim speed · 18-minute windows"
             : s.build.testTiming ? `test timing · ${s.build.windowSecs}s windows` : "production timing"}</span>}
           {st.error && !s ? (
             <Status tone="critical">can't reach the results server</Status>

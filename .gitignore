@@ -32,3 +32,5 @@ target/deploy/*.json
 /ziran-operator-linux-x64.tar.gz
 /tao-operator/
 /tao-operator-linux-x64.tar.gz
+# Vercel's local notes when the page is deployed from the laptop (53C).
+.vercel/

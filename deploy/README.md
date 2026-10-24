@@ -485,6 +485,19 @@ wallet lists itself but never answers "connect" (found 2026-10-23); the page now
 Tailscale - on the tower, `sudo tailscale serve --bg 8781`, then the `https://...ts.net`
 address it prints (your own devices only; `sudo tailscale serve --https=443 off` stops it).
 
+**The public site (2026-10-24):** the page at `https://devnet.ziranprotocol.org` (Vercel), its
+server at `https://devnet-api.ziranprotocol.org` (this tower, through a Cloudflare Tunnel). After
+pushing changes to the page, update it from the laptop:
+
+| Run (on the laptop, in the repo) | What it does |
+|---|---|
+| `VITE_ZIRAN_API=https://devnet-api.ziranprotocol.org npm run build --prefix app` | Builds the page, pointed at the server. |
+| `npx vercel deploy app/dist --prod` | Sends it to Vercel (project `ziran-devnet`; no Git connection - Vercel never sees the repo). |
+
+The server's side updates on the tower as before (`deploy/devnet-site.sh update`). If the page
+ever says "Can't reach the results server", check first that `devnet-api.ziranprotocol.org`
+resolves (Cloudflare's DNS must list it, type Tunnel, proxied).
+
 **Ready for the internet (52A-52E; hosting itself is set up in the next step).** The server
 treats a request that came through a Cloudflare Tunnel (it carries Cloudflare's
 `CF-Connecting-IP` header) as public: the owner's views - alerts, costs, the readout, the

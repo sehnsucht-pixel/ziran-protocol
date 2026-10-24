@@ -898,7 +898,8 @@ export class Dashboard {
       now, slot, servedAt: Math.floor(Date.now() / 1000),
       build: {
         testTiming: !!genesis?.testTimingBuild, windowSecs, meditationSecs: n(cfg.meditationDurationSecs),
-        speed: !genesis?.testTimingBuild ? "production" : windowSecs === SIM_WINDOW_SECS ? "sim-10x" : "test",
+        // 56A: a build that isn't mainnet's but keeps production's 3-hour windows is devnet's (41B).
+        speed: !genesis?.testTimingBuild ? "production" : windowSecs === SIM_WINDOW_SECS ? "sim-10x" : windowSecs === SIM_WINDOW_SECS * 10 ? "devnet" : "test",
       },
       protocol: {
         phase: variant(cfg.phase), paused: !!cfg.paused, pauseSignals: n(cfg.pauseSignals), ammPaused: !!ammCfg?.paused,

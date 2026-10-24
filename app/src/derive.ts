@@ -64,8 +64,10 @@ export function windowElapsed(s: State, now: number): number | null {
   return Math.max(0, Math.min(1, (now - w.openedAt) / (w.closesAt - w.openedAt)));
 }
 
-/** A build's name, for the badge (nothing for production). */
+/** A build's name, for the badge (nothing for production). 56A: devnet's build has
+ *  production's 3-hour windows - it isn't test timing, only not mainnet. */
 export function buildBadge(s: State): string | null {
+  if (s.build.speed === "devnet") return "devnet · 3-hour windows";
   return s.build.speed === "sim-10x" ? "10× sim speed" : s.build.testTiming ? `test timing · ${s.build.windowSecs}s windows` : null;
 }
 
