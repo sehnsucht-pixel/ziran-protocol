@@ -90,9 +90,9 @@ async function main() {
   const sim = db(path.join(home, "sim", "sim.sqlite"));
   const dash = db(path.join(dataDir(), "dashboard.sqlite"));
   const state = await site("/api/state");
-  const myWallet = (process.env.TAO_MY_WALLET ?? "").trim() || null;
+  const myWallet = (process.env.ZIRAN_MY_WALLET ?? "").trim() || null;
 
-  say("TAO PROTOCOL - READOUT OF THE RUN");
+  say("ZIRAN PROTOCOL - READOUT OF THE RUN");
   say(`made ${new Date().toISOString()} on ${os.hostname()}`);
 
   // The simulated users, by address.
@@ -100,18 +100,18 @@ async function main() {
   const userOf = new Map<string, any>(users.map((u) => [u.pubkey, u]));
   const who = (wallet: string) => {
     const u = userOf.get(wallet);
-    return u ? `sim user ${u.id} (${u.type})` : wallet === myWallet ? "NOT simulated: the wallet named in TAO_MY_WALLET" : "NOT simulated";
+    return u ? `sim user ${u.id} (${u.type})` : wallet === myWallet ? "NOT simulated: the wallet named in ZIRAN_MY_WALLET" : "NOT simulated";
   };
 
   await section("0. WHAT THIS IS A READOUT OF", async () => {
     let code = "?";
     try { code = execSync("git log --oneline -1", { cwd: path.join(__dirname, "..", ".."), encoding: "utf8" }).trim(); } catch { /* no git */ }
     say(`  code            ${code}`);
-    say(`  build           ${process.env.TAO_BUILD_FEATURES || "(production timing)"}`);
+    say(`  build           ${process.env.ZIRAN_BUILD_FEATURES || "(production timing)"}`);
     say(`  node            ${rpcUrl()}`);
     say(`  site            ${SITE} ${state ? "(answers)" : "(DOES NOT ANSWER - sections that need it are thinner)"}`);
     say(`  data            ${home}`);
-    say(`  TAO_MY_WALLET   ${myWallet ?? "(not set)"}`);
+    say(`  ZIRAN_MY_WALLET   ${myWallet ?? "(not set)"}`);
     const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
     const slot = await conn.getSlot("confirmed");
     const now = (await conn.getBlockTime(slot)) ?? 0;
@@ -120,7 +120,7 @@ async function main() {
     say(`  windows         ${n(cfg.nextWindowIndex)} opened, ${n(cfg.windowsSettled)} settled; window length ${n(cfg.windowDurationSecs)} s; ${cfg.windowOpen ? "one is open now" : "none open now"}`);
     say(`  revealed        ${n(cfg.charactersRevealed)} characters`);
     say(`  blessed wallets ${n(cfg.blessedWalletCount)}`);
-    say(`  ZIRAN minted      ${(Number(cfg.taoMinted.toString()) / 1e9).toLocaleString("en-US")}`);
+    say(`  ZIRAN minted      ${(Number(cfg.ziranMinted.toString()) / 1e9).toLocaleString("en-US")}`);
     const starts = all(sim, "SELECT at, window, code FROM starts ORDER BY at");
     if (starts.length) {
       say(`  simulation      ${users.length} users so far; started or restarted ${starts.length} time(s):`);
@@ -360,7 +360,7 @@ async function main() {
   // ------------------------------------------------------------------------------------------
   await section("5. MONEY: POOLS, PRICES, TREASURY", async () => {
     if (state) {
-      for (const pool of state.pools) say(`  ${pool.name}: ${pool.open ? `${(Number(pool.taoReserve) / 1e9).toLocaleString("en-US")} ZIRAN + ${Number(pool.quoteReserve) / 10 ** pool.quoteDecimals} ${pool.name.split("/")[1]}` : "not open"}`);
+      for (const pool of state.pools) say(`  ${pool.name}: ${pool.open ? `${(Number(pool.ziranReserve) / 1e9).toLocaleString("en-US")} ZIRAN + ${Number(pool.quoteReserve) / 10 ** pool.quoteDecimals} ${pool.name.split("/")[1]}` : "not open"}`);
       const t = state.treasury;
       if (t) say(`  treasury: pending SOL ${sol(t.pendingSol ?? 0)}; settlements paired ${t.settlementsPaired ?? "?"}; conversions ${t.conversionsDone ?? "?"}; keeper stake required ${sol(t.keeperRequiredStake ?? 0)}; indexer ${sol(t.indexerRequiredStake ?? 0)}`);
       if (t?.float) say(`  deposit float: holds ${sol(t.float.balance)}; topped up ${sol(t.float.toppedUp)} in all; paid out for records ${sol(t.float.reimbursed)}; times it couldn't cover a record: ${t.float.shortfalls}`);
@@ -372,7 +372,7 @@ async function main() {
         const z = (v: string) => (Number(BigInt(v)) / 1e9).toLocaleString("en-US", { maximumFractionDigits: 3 });
         const of = (v: string) => pct(Number(BigInt(v)), Number(BigInt(state.supply.supply)));
         say("  where every ZIRAN is (adds up to the supply):");
-        for (const p of w.pools) say(`    in the ${p.name} pool:                    ${z(p.tao)}  (${of(p.tao)})`);
+        for (const p of w.pools) say(`    in the ${p.name} pool:                    ${z(p.ziran)}  (${of(p.ziran)})`);
         say(`    waiting to be paired (latest window):    ${z(w.waitingRoom)}  (${of(w.waitingRoom)})`);
         say(`    queued for the ZIRAN/USDC pool:          ${z(w.usdcQueue)}  (${of(w.usdcQueue)})  - waits for SOL from a blessing or acceleration to be converted to USDC`);
         if (BigInt(w.operatorPools) > BigInt(0)) say(`    in the operator pools:                   ${z(w.operatorPools)}`);
@@ -414,10 +414,10 @@ async function main() {
     try {
       const mined = JSON.parse(fs.readFileSync(path.join(home, "sim", "status.json"), "utf8")).mined;
       if (mined) {
-        const tao = (x: number) => Math.round(x).toLocaleString("en-US");
+        const ziran = (x: number) => Math.round(x).toLocaleString("en-US");
         const rows = (group: Record<string, any>, name: string) => Object.entries(group).sort((x: any, y: any) => y[1].mined - x[1].mined).map(([k, b]: any) => ({
-          [name]: k, users: b.users, "mined ZIRAN": tao(b.mined), "sold ZIRAN": tao(b.sold), "sold of mined": b.soldOfMined === null ? "-" : pct(b.sold, b.mined),
-          "bought ZIRAN": tao(b.bought), "into liquidity": tao(b.paired), "holding now": tao(b.holding), "also buy": b.alsoBuy, pair: b.pair, "sell out on leaving": b.leftSellingOut,
+          [name]: k, users: b.users, "mined ZIRAN": ziran(b.mined), "sold ZIRAN": ziran(b.sold), "sold of mined": b.soldOfMined === null ? "-" : pct(b.sold, b.mined),
+          "bought ZIRAN": ziran(b.bought), "into liquidity": ziran(b.paired), "holding now": ziran(b.holding), "also buy": b.alsoBuy, pair: b.pair, "sell out on leaving": b.leftSellingOut,
         }));
         sub("ZIRAN mined against ZIRAN sold, by the mining users' selling habit");
         table(rows(mined.byHabit, "habit"));
@@ -431,7 +431,7 @@ async function main() {
           sub("does splitting pay? one busy wallet (heavy) beside one person spreading the same activity over several (splitter)");
           const num = (x: number | null, digits = 0) => (x === null ? "-" : x.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits }));
           table([["heavy", sp.heavy], ["splitter", sp.splitter]].map(([k, b]: any) => ({
-            who: k, people: b.people, wallets: b.wallets, "blessed": b.blessedWallets, "transactions that counted": b.transactions, "mined ZIRAN": tao(b.mined),
+            who: k, people: b.people, wallets: b.wallets, "blessed": b.blessedWallets, "transactions that counted": b.transactions, "mined ZIRAN": ziran(b.mined),
             "SOL spent": num(b.spentSol, 3), "ZIRAN per transaction": num(b.minedPerTransaction, 1), "ZIRAN per SOL spent": num(b.minedPerSolSpent), "ZIRAN per person": num(b.minedPerPerson),
           })));
           const [h, x] = [sp.heavy.minedPerTransaction, sp.splitter.minedPerTransaction];
@@ -487,7 +487,7 @@ async function main() {
   });
 
   // ------------------------------------------------------------------------------------------
-  await section("7b. THE WALLET NAMED IN TAO_MY_WALLET, AS THE APP SEES IT", async () => {
+  await section("7b. THE WALLET NAMED IN ZIRAN_MY_WALLET, AS THE APP SEES IT", async () => {
     if (!myWallet) { say("  (none named)"); return; }
     const w = await site(`/api/wallet?address=${myWallet}`);
     if (!w) { say("  (the site doesn't answer)"); return; }

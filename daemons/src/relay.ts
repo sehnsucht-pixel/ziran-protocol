@@ -43,7 +43,7 @@ export const isPracticeChain = (genesisHash: string | null): boolean => !!genesi
 export type Network = "practice" | "devnet" | "testnet" | "mainnet";
 
 /** Which network a chain is, from its first block's hash (null: not read yet).
- *  `asDevnet` (tests only, TAO_TEST_AS_DEVNET=1): a practice chain is treated as devnet, so
+ *  `asDevnet` (tests only, ZIRAN_TEST_AS_DEVNET=1): a practice chain is treated as devnet, so
  *  a test can run the real-wallet path on a local chain. It never turns a public chain into
  *  anything else. */
 export function networkOf(genesisHash: string | null, asDevnet = false): Network | null {
@@ -128,7 +128,7 @@ export function actionsFrom(idls: { mining: any; amm: any; governance: any; keep
   ];
 }
 
-/** Sending SOL (10Y, 11A): the one action that isn't a Tao Protocol program's - a plain transfer of
+/** Sending SOL (10Y, 11A): the one action that isn't a Ziran Protocol program's - a plain transfer of
  *  the signing wallet's own SOL to any other address, alone in its transaction. At least
  *  0.001 SOL, so an address that holds nothing can keep what it gets (Solana refuses to
  *  leave an account with less than its deposit, about 0.00089 SOL). */

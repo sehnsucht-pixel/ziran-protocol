@@ -19,7 +19,7 @@
 //     users are blessed and mine, and three windows settle with attempts confirmed;
 //   - a keeper whose records are noted as another chain's sets them aside when it starts
 //     (a practice chain that was replaced), keeps the old ones, and carries on working.
-// Writes $TAO_HOME/e2e-genesis-report.json. Exit 0 = pass.
+// Writes $ZIRAN_HOME/e2e-genesis-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-genesis.sh
 
@@ -44,7 +44,7 @@ async function main() {
   execFileSync(path.join(ROOT, "deploy", "package.sh"), { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
 
   const made = await setup((s) => log(`setup: ${s}`), false);
-  const payerFile = process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json");
+  const payerFile = process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json");
   const { conn, programs: p } = connect(loadKeypair(payerFile));
   const a = pdas(p);
   const failures: string[] = [];
@@ -99,14 +99,14 @@ async function main() {
   };
 
   // The machine the operators run on: the unpacked download and a data folder of its own.
-  const machine = fs.mkdtempSync(path.join(os.tmpdir(), "tao-first-"));
-  const pkg = path.join(machine, "tao-operator");
+  const machine = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-first-"));
+  const pkg = path.join(machine, "ziran-operator");
   const home = path.join(machine, "data");
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
   // 14F: the operators' machine knows the site by its network address, and uses the node
   // the site names for a machine asking from there - never this machine's local address.
   const lanSite = `http://${lan}:${PORT}`, lanNode = `http://${lan}:8899`;
-  const env = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: lanNode, TAO_SITE: lanSite, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation", ...(process.env.TAO_QUIET_MS ? { TAO_QUIET_MS: process.env.TAO_QUIET_MS } : {}) };
+  const env = { PATH: "/usr/bin:/bin", HOME: home, ZIRAN_HOME: home, ZIRAN_RPC: lanNode, ZIRAN_SITE: lanSite, ZIRAN_PUBLIC_HOST: lan, ZIRAN_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation", ...(process.env.ZIRAN_QUIET_MS ? { ZIRAN_QUIET_MS: process.env.ZIRAN_QUIET_MS } : {}) };
   const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
 
@@ -121,7 +121,7 @@ async function main() {
     const logFile = path.join(machine, `${name}.log`);
     const start = (more: Record<string, string> = {}) => {
       const out = fs.openSync(logFile, "a");
-      return spawn(path.join(pkg, "bin", "node"), [`lib/${role}.js`, "--name", name], { cwd: pkg, env: { ...env, ...(rec.port ? { TAO_INDEXER_PORT: String(rec.port) } : {}), ...more }, stdio: ["ignore", out, out] });
+      return spawn(path.join(pkg, "bin", "node"), [`lib/${role}.js`, "--name", name], { cwd: pkg, env: { ...env, ...(rec.port ? { ZIRAN_INDEXER_PORT: String(rec.port) } : {}), ...more }, stdio: ["ignore", out, out] });
     };
     const child = start(extra);
     const quoted = await get(`/api/operator-plan?role=${role}`);
@@ -181,7 +181,7 @@ async function main() {
 
     // --- an indexer that is staked and heartbeats, but can't be read (19B) --------------
     const nowhere = "http://127.0.0.1:9";
-    const ix = await join("indexer", "indexer-1", { TAO_INDEXER_URL: nowhere });
+    const ix = await join("indexer", "indexer-1", { ZIRAN_INDEXER_URL: nowhere });
     const stand = () => standing(c, "indexer", ix.signing);
     for (let i = 0; i < 60 && (await stand()).endpoint !== nowhere; i++) await sleep(1000);
     if ((await stand()).endpoint !== nowhere) failures.push("the indexer didn't record the address it was given");
@@ -344,7 +344,7 @@ async function main() {
   } finally {
     sim.kill("SIGTERM");
     await stopAll([...joined.map((j) => j.child), ...children]);
-    if (process.env.TAO_KEEP_E2E !== "1") fs.rmSync(machine, { recursive: true, force: true });
+    if (process.env.ZIRAN_KEEP_E2E !== "1") fs.rmSync(machine, { recursive: true, force: true });
     else log(`kept: ${machine}`);
   }
 }

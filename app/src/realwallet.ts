@@ -23,7 +23,7 @@ import { WALLET_WAIT_MS, noAnswer, withTimeout } from "./site";
 
 /** The chain the wallet is asked to sign for. */
 export const DEVNET = "solana:devnet";
-const REMEMBER = "tao.wallet.name";
+const REMEMBER = "ziran.wallet.name";
 
 /** A wallet the app can use: it connects, and it signs a Solana transaction without sending it. */
 export function usable(w: Wallet): boolean {

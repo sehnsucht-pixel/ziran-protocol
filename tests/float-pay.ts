@@ -14,7 +14,7 @@ import { SEND_SOL, actionsFrom, checkTransaction } from "../daemons/src/relay";
 import { PUBLIC_HEADER } from "../daemons/src/publicsite";
 
 const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
-const actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance"), keeper: idl("tao_keeper"), indexer: idl("tao_indexer") });
+const actions = actionsFrom({ mining: idl("ziran_mining"), amm: idl("ziran_amm"), governance: idl("ziran_governance"), keeper: idl("ziran_keeper"), indexer: idl("ziran_indexer") });
 const tx = appModule("tx");
 const { FLOAT_RESERVE_LAMPORTS, floatCovers, coversText } = appModule("float");
 const BLOCKHASH = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
@@ -27,7 +27,7 @@ describe("piece 2, patch B: the deposit float (52G)", () => {
   it("the float's address is the treasury program's own [deposit_float] address", () => {
     const want = PublicKey.findProgramAddressSync([Buffer.from("deposit_float")], programs.treasury.programId)[0];
     assert.equal(float.toBase58(), want.toBase58());
-    const seed = fs.readFileSync(path.join(__dirname, "..", "programs", "tao-treasury", "src", "float.rs"), "utf8");
+    const seed = fs.readFileSync(path.join(__dirname, "..", "programs", "ziran-treasury", "src", "float.rs"), "utf8");
     assert.include(seed, 'DEPOSIT_FLOAT_SEED: &[u8] = b"deposit_float"', "the seed the program uses");
   });
 
@@ -46,7 +46,7 @@ describe("piece 2, patch B: the deposit float (52G)", () => {
 
   it("how far the float goes: windows as busy as the busiest so far, after its reserve", () => {
     assert.equal(FLOAT_RESERVE_LAMPORTS, BigInt(1_000_000));
-    const rs = fs.readFileSync(path.join(__dirname, "..", "programs", "tao-treasury", "src", "float.rs"), "utf8");
+    const rs = fs.readFileSync(path.join(__dirname, "..", "programs", "ziran-treasury", "src", "float.rs"), "utf8");
     assert.include(rs, "FLOAT_RESERVE_LAMPORTS: u64 = 1_000_000;", "the page and the program agree on the reserve");
     const busiest = BigInt(50_000_000); // 0.05 SOL of record rent in the busiest window
     assert.equal(floatCovers(SOL + FLOAT_RESERVE_LAMPORTS, busiest), 20);
@@ -62,12 +62,12 @@ describe("piece 2, patch B: the deposit float (52G)", () => {
 describe("piece 2, patch B: is operating paying? open to the internet (52H)", function () {
   this.timeout(60_000);
   const saved = { ...process.env };
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tao-pnl-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-pnl-"));
   let d: any;
   let base = "";
   before(async () => {
-    process.env.TAO_HOME = home;
-    process.env.TAO_RPC = "http://127.0.0.1:9";
+    process.env.ZIRAN_HOME = home;
+    process.env.ZIRAN_RPC = "http://127.0.0.1:9";
     const { Dashboard } = await import("../daemons/src/dashboard");
     d = new Dashboard(0, "127.0.0.1");
     d.serve();

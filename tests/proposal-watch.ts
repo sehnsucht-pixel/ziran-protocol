@@ -63,9 +63,9 @@ describe("proposal alerts, and the simulated voters waiting for the operator's v
     assert.equal(standing(w, 10, 10, false), "can't vote", "blessed in the proposal's own slot");
     assert.equal(standing(w, 11, 10, false), "can't vote", "blessed after it opened");
     assert.equal(standing(w, null, 10, false), "can't vote", "not blessed");
-    assert.equal(myWallet({ TAO_MY_WALLET: ` ${w} ` }), w);
+    assert.equal(myWallet({ ZIRAN_MY_WALLET: ` ${w} ` }), w);
     assert.isNull(myWallet({}));
-    assert.isNull(myWallet({ TAO_MY_WALLET: "not an address" }));
+    assert.isNull(myWallet({ ZIRAN_MY_WALLET: "not an address" }));
   });
 
   it("the words: each setting as the app names it, and lengths of time", () => {

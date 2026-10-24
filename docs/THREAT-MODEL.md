@@ -1,8 +1,8 @@
-# Tao Protocol — Threat Model
+# Ziran Protocol — Threat Model
 
 October 10, 2026 · dev
 
-The protocol's biggest risks are a takeover of its keepers, capture of its upgrade vote, and bugs in its programs; three fixes should be settled before devnet. This document lists who might attack Tao Protocol and how, what already defends it, what is missing, and what to build. Each proposed fix becomes a numbered decision (28A onward) for the dev.
+The protocol's biggest risks are a takeover of its keepers, capture of its upgrade vote, and bugs in its programs; three fixes should be settled before devnet. This document lists who might attack Ziran Protocol and how, what already defends it, what is missing, and what to build. Each proposed fix becomes a numbered decision (28A onward) for the dev.
 
 ## Purpose and scope
 
@@ -22,7 +22,7 @@ The protocol already watches its own books, pauses on a 2/3 keeper vote, slashes
 
 | Defense | What it does | Its limit |
 | --- | --- | --- |
-| Watcher (every keeper) | Checks 7 accounting rules: supply never above minted minus burned; minted never above 100M; only tao-mining can mint; each window minted exactly its reward; pool vaults hold at least their books; pending SOL above its rent floor; burns never below the 10M floor. A rule broken on two checks in a row makes that keeper signal a pause. | Runs inside the keepers, so a keeper majority an attacker controls can stay silent. |
+| Watcher (every keeper) | Checks 7 accounting rules: supply never above minted minus burned; minted never above 100M; only ziran-mining can mint; each window minted exactly its reward; pool vaults hold at least their books; pending SOL above its rent floor; burns never below the 10M floor. A rule broken on two checks in a row makes that keeper signal a pause. | Runs inside the keepers, so a keeper majority an attacker controls can stay silent. |
 | Emergency pause | 2/3 of the seasoned keepers stop mining, blessing, swaps and protocol deposits. LP withdrawals never stop. Never resumes on its own; an expired pause (14 days) lets anyone start the emergency wind-down. | Same 2/3 of keepers. |
 | Slashing | A keeper's stake is slashed for signing conflicting reports; an indexer's after 3 false reports (strikes). | Only as strong as the stake: 1 SOL a keeper at launch (5 at most). |
 | No admin keys; locked genesis record | Economic constants can't be changed by any key; code changes go through a public patch, a governance vote and a timelock. | The upgrade vote is itself the lever (see Attack surfaces). |

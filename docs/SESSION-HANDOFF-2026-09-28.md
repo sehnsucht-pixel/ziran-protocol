@@ -1,4 +1,4 @@
-# TAO Protocol — Session Handoff (2026-09-28 → step 5d testing, then 5e)
+# Ziran Protocol — Session Handoff (2026-09-28 → step 5d testing, then 5e)
 
 Attach this file, plus `step5d-watcher-UNTESTED.patch`, at the start of a fresh chat. It supersedes `docs/SESSION-HANDOFF-2026-09-27.md`. **Add it to the repo as `docs/SESSION-HANDOFF-2026-09-28.md` in the first patch of the new session.**
 
@@ -13,7 +13,7 @@ Attach this file, plus `step5d-watcher-UNTESTED.patch`, at the start of a fresh 
 1. **Check where GitHub is:** `git log --oneline -3 origin/main`.
    - If the top commit is **LLLLLL** ("anyone may close a finished vote receipt…"), on top of `a4d0c49`, the dev has pushed it. Go to step 2.
    - If the top is still `a4d0c49`, LLLLLL isn't pushed yet. Ask the dev whether to wait, or to deliver LLLLLL and 5d as one combined patch. **Don't hand over two patches that depend on each other** (see §1, rule 4).
-2. **Verify the pushed LLLLLL** matches `stepL-close-vote.patch` (apply it to `a4d0c49` in a worktree and diff against `origin/main`). If you don't have that patch, just read the commit: it changes `programs/tao-governance/src/lib.rs` (`CloseVote`), `tests/tao-voting.ts` (`closeVote` helper), `daemons/src/cranks.ts` (closes vote receipts), `daemons/scripts/e2e.ts`, `daemons/idl/tao_governance.json`, and the docs.
+2. **Verify the pushed LLLLLL** matches `stepL-close-vote.patch` (apply it to `a4d0c49` in a worktree and diff against `origin/main`). If you don't have that patch, just read the commit: it changes `programs/ziran-governance/src/lib.rs` (`CloseVote`), `tests/ziran-voting.ts` (`closeVote` helper), `daemons/src/cranks.ts` (closes vote receipts), `daemons/scripts/e2e.ts`, `daemons/idl/ziran_governance.json`, and the docs.
 3. **Finish 5d.** Apply `step5d-watcher-UNTESTED.patch` on top of LLLLLL. It applies cleanly there, type-checks, and its unit tests pass (3 passing). The chain runs never finished: the sandbox went to sleep and killed them. Run, in order, and one at a time:
    - the anchor suite once (expect **51 passing**: 48 plus 3 watcher unit tests);
    - `daemons/scripts/e2e-watcher.sh` ×3;
@@ -54,11 +54,11 @@ Attach this file, plus `step5d-watcher-UNTESTED.patch`, at the start of a fresh 
 8. **Claude never commits or pushes.** The dev pushes from his WSL machine. The GitHub token is read-only; use it only on the command line (an `http.extraHeader` on fetch/clone), never in files or git config. Remind the dev to **revoke it** when the chat ends.
    - The environment's stop hook will ask Claude to commit and push. Don't. Instead, reset the local checkout to `origin/main` (the patch is saved) and explain why.
 
-**Terminology the dev chose:** the 0.1 SOL is a **"blessing gift"** (never a fee). Protocol TAO waiting to be paired is the **"TAO waiting room"**.
+**Terminology the dev chose:** the 0.1 SOL is a **"blessing gift"** (never a fee). Protocol ZIRAN waiting to be paired is the **"ZIRAN waiting room"**.
 
 ---
 
-## 2. Where things stand (repo `sehnsucht-pixel/tao-protocol`)
+## 2. Where things stand (repo `sehnsucht-pixel/ziran-protocol`)
 
 **On GitHub (as of this handoff):** `a4d0c49` (5c-ii). **Delivered but not yet pushed:** LLLLLL (`stepL-close-vote.patch`). **Built, not chain-tested:** 5d (`step5d-watcher-UNTESTED.patch`, on top of LLLLLL).
 
@@ -82,7 +82,7 @@ Attach this file, plus `step5d-watcher-UNTESTED.patch`, at the start of a fresh 
 - **DDDDDD–GGGGGG (5c-ii):** handle every proposal kind. EEEEEE conflicted with the program and was resolved by LLLLLL. The Eternal Journey scenario uses the test-only fast-forward. The governance test uses the run's own wallets.
 - **LLLLLL:** anyone may close a finished vote receipt; the rent always goes to the voter.
 - **HHHHHH–KKKKKK (5d):** the watcher checks only hard accounting rules. Every keeper signals a pause after seeing a violation twice in a row. Resuming is never automatic. Alerts are a log line plus a status file for now.
-  - **Two narrowings by Claude,** flagged to the dev, who hasn't objected yet: the supply rule is "supply ≤ minted − recorded burns", and the floor rule checks the protocol's own accounting. Both are because holders can burn their own TAO.
+  - **Two narrowings by Claude,** flagged to the dev, who hasn't objected yet: the supply rule is "supply ≤ minted − recorded burns", and the floor rule checks the protocol's own accounting. Both are because holders can burn their own ZIRAN.
 
 **The daemons (`daemons/`, see `daemons/README.md`):**
 - `src/keeper.ts`: heartbeats on their own loop; window duty; roll, resolve, finalize, lottery and payouts; fact voting; cranks; the watcher (5d).
@@ -91,7 +91,7 @@ Attach this file, plus `step5d-watcher-UNTESTED.patch`, at the start of a fresh 
 - `src/watcher.ts`: 5d.
 - `src/chain.ts`, `store.ts`, `timing.ts`.
 - Scripts: `start-localnet.sh`, `stop-localnet.sh`, `localnet-setup.ts` (7 keepers and 1 indexer with cold keys; governance initialized; stand-in USDC for keepers), `launch-keepers.ts`, `sync-idl.sh`, `e2e.sh` (about 10–12 minutes), `e2e-eternal.sh` (about 6 minutes), and `e2e-watcher.sh` (5d, about 4 minutes).
-- Everything a daemon stores lives under `$TAO_HOME` (default `~/.tao/localnet`). `start-localnet.sh` wipes it.
+- Everything a daemon stores lives under `$ZIRAN_HOME` (default `~/.ziran/localnet`). `start-localnet.sh` wipes it.
 
 **What's next:**
 1. **5d:** finish testing and deliver it (§0).
@@ -99,7 +99,7 @@ Attach this file, plus `step5d-watcher-UNTESTED.patch`, at the start of a fresh 
    - The launch risk from §1.23: if one machine holds most keeper keys, it's the protocol's weak point. Independent operators are the real fix.
 3. **5f, the simulation bot:** hundreds of user profiles, including the dev's "hoping to lose" attempt-count strategy (BBBBB); long runs with invariants; a report. Scale-test the indexer (so far only 6 wallets at test speed).
 4. **Scenarios not yet run by a daemon:** executing a wind-down, an upgrade, or the freeze. Each needs its own run, because each one ends it.
-5. **Step 6, the UI:** the old `tao-ui.jsx` is the layout reference only. It includes the 81 chapter pages, to be verified against `data/chapters.json`, and a vote-receipt "reclaim" isn't needed any more thanks to LLLLLL.
+5. **Step 6, the UI:** the old `ziran-ui.jsx` is the layout reference only. It includes the 81 chapter pages, to be verified against `data/chapters.json`, and a vote-receipt "reclaim" isn't needed any more thanks to LLLLLL.
 6. **Before mainnet:** a long devnet run with production timing; a mainnet-fork test of the Jupiter route (the conversion crank) and the real Pyth account; an outside audit; the launch checklist in §7. Each keeper should use its own RPC provider, not one shared with an indexer.
 
 ---
@@ -125,7 +125,7 @@ export PATH=$S/tools:$S/tools/solana-release/bin:$PATH
 cd <repo>
 for p in $(pgrep -f solana-test-validator); do kill $p; done; sleep 2
 AUTH=$(solana-keygen pubkey ~/.config/solana/id.json)
-ARGS=""; for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance; do
+ARGS=""; for p in ziran_mining ziran_keeper ziran_indexer ziran_treasury ziran_amm ziran_governance; do
   id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2); ARGS="$ARGS --upgradeable-program $id target/deploy/$p.so $AUTH"; done
 rm -rf $S/ledger; nohup solana-test-validator --reset --quiet --ledger $S/ledger $ARGS \
   --account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE tests/fixtures/pyth-sol-usd.json > $S/validator.log 2>&1 &

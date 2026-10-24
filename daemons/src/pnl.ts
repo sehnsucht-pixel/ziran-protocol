@@ -1,6 +1,6 @@
 // What being an operator earns against what it costs (46G, 46I, 46J; dev 2026-10-15/16).
 //
-// PAY is read from the chain: every payout (tao-treasury `pay_operator`) writes one log line,
+// PAY is read from the chain: every payout (ziran-treasury `pay_operator`) writes one log line,
 //   "Payout day <d>: <operator> paid [SOL, USDC, ZIRAN units] [s, u, z] + fee refund <r> lamports ..."
 // and every one of those transactions touches its payout day's record, whose address is
 // worked out from the role and the day. So a day's pay is: the transactions of that one
@@ -47,23 +47,23 @@ export interface Payout {
   operator: string;
   sol: bigint;
   usdc: bigint;
-  tao: bigint;
+  ziran: bigint;
   refund: bigint;
 }
 
 const PAY_LINE = /Payout day (-?\d+): ([1-9A-HJ-NP-Za-km-z]{32,44}) paid \[SOL, USDC, ZIRAN units\] \[(\d+), (\d+), (\d+)\] \+ fee refund (\d+) lamports/;
 
-/** The payouts in a transaction's log lines (tao-treasury's `msg!` comes out as "Program log: ..."). */
+/** The payouts in a transaction's log lines (ziran-treasury's `msg!` comes out as "Program log: ..."). */
 export function parsePayouts(logs: readonly string[] | null | undefined): Payout[] {
   const out: Payout[] = [];
   for (const line of logs ?? []) {
     const m = PAY_LINE.exec(line);
-    if (m) out.push({ day: Number(m[1]), operator: m[2], sol: BigInt(m[3]), usdc: BigInt(m[4]), tao: BigInt(m[5]), refund: BigInt(m[6]) });
+    if (m) out.push({ day: Number(m[1]), operator: m[2], sol: BigInt(m[3]), usdc: BigInt(m[4]), ziran: BigInt(m[5]), refund: BigInt(m[6]) });
   }
   return out;
 }
 
-/** A payout day's record address (tao-treasury: [b"payout_day", role, day as 8 bytes]). */
+/** A payout day's record address (ziran-treasury: [b"payout_day", role, day as 8 bytes]). */
 export function payoutDayAddress(treasury: PublicKey, role: number, day: number): PublicKey {
   const d = Buffer.alloc(8);
   d.writeBigInt64LE(BigInt(day));
@@ -91,13 +91,13 @@ export async function payoutsOfDay(conn: Connection, treasury: PublicKey, role: 
 }
 
 /** Prices to put pay and fees into dollars (null: not known yet). */
-export interface Prices { solUsd: number | null; taoUsd: number | null }
+export interface Prices { solUsd: number | null; ziranUsd: number | null }
 
 /** A payout in dollars (null if a price it needs isn't known). */
-export function payoutUsd(p: Pick<Payout, "sol" | "usdc" | "tao" | "refund">, prices: Prices): number | null {
-  const sol = Number(p.sol + p.refund) / 1e9, usdc = Number(p.usdc) / 1e6, tao = Number(p.tao) / 1e9;
-  if ((sol > 0 && prices.solUsd === null) || (tao > 0 && prices.taoUsd === null)) return null;
-  return sol * (prices.solUsd ?? 0) + usdc + tao * (prices.taoUsd ?? 0);
+export function payoutUsd(p: Pick<Payout, "sol" | "usdc" | "ziran" | "refund">, prices: Prices): number | null {
+  const sol = Number(p.sol + p.refund) / 1e9, usdc = Number(p.usdc) / 1e6, ziran = Number(p.ziran) / 1e9;
+  if ((sol > 0 && prices.solUsd === null) || (ziran > 0 && prices.ziranUsd === null)) return null;
+  return sol * (prices.solUsd ?? 0) + usdc + ziran * (prices.ziranUsd ?? 0);
 }
 
 export interface Pnl {
@@ -132,27 +132,27 @@ export function solUsdFrom(data: Buffer | null | undefined): number | null {
 }
 
 /** Today's prices, read from the chain: SOL from Pyth, ZIRAN from its ZIRAN/SOL pool. */
-export async function pricesNow(conn: Connection, solPool: () => Promise<{ taoReserve: any; quoteReserve: any; open: boolean } | null>): Promise<Prices> {
+export async function pricesNow(conn: Connection, solPool: () => Promise<{ ziranReserve: any; quoteReserve: any; open: boolean } | null>): Promise<Prices> {
   const solUsd = solUsdFrom((await conn.getAccountInfo(PYTH_SOL_USD, "confirmed"))?.data);
   const pool = await solPool();
-  const tao = pool ? Number(pool.taoReserve.toString()) : 0;
-  const taoUsd = pool && pool.open && tao > 0 && solUsd !== null ? (Number(pool.quoteReserve.toString()) / tao) * solUsd : null;
-  return { solUsd, taoUsd };
+  const ziran = pool ? Number(pool.ziranReserve.toString()) : 0;
+  const ziranUsd = pool && pool.open && ziran > 0 && solUsd !== null ? (Number(pool.quoteReserve.toString()) / ziran) * solUsd : null;
+  return { solUsd, ziranUsd };
 }
 
 /** 46J: what one operator was paid by the payout days paid in the last `secs` (by when each
  *  day's roll call ended, which is when it is paid): its own lines only. `dayLen` and
  *  `rollCall` are the build's (timing.ts). Reads each such day's transactions - a few
- *  lookups per operator of the role a day, so `tao-operator status` costs a little more. */
+ *  lookups per operator of the role a day, so `ziran-operator status` costs a little more. */
 export async function paidLately(conn: Connection, treasury: PublicKey, role: number, operator: string, now: number, secs: number, dayLen: number, rollCall: number) {
-  const total = { days: 0, sol: BigInt(0), usdc: BigInt(0), tao: BigInt(0), refund: BigInt(0) };
+  const total = { days: 0, sol: BigInt(0), usdc: BigInt(0), ziran: BigInt(0), refund: BigInt(0) };
   const first = Math.max(0, Math.floor((now - secs - rollCall) / dayLen) - 1);
   for (let d = first; (d + 1) * dayLen + rollCall <= now; d++) {
     if ((d + 1) * dayLen + rollCall < now - secs) continue;
     total.days++;
     for (const p of await payoutsOfDay(conn, treasury, role, d)) {
       if (p.operator !== operator) continue;
-      total.sol += p.sol; total.usdc += p.usdc; total.tao += p.tao; total.refund += p.refund;
+      total.sol += p.sol; total.usdc += p.usdc; total.ziran += p.ziran; total.refund += p.refund;
     }
   }
   return total;

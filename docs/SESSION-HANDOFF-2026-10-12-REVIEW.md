@@ -1,4 +1,4 @@
-# TAO Protocol — Handoff for the Program Review (2026-10-12)
+# Ziran Protocol — Handoff for the Program Review (2026-10-12)
 
 This file starts a fresh chat whose one job is an **independent review of the on-chain programs**: the dev's decisions 38A-38E (recorded in `ARCHITECTURE.md`, 2026-10-12). It is meant to be read by an instance of Claude that has **not** seen how the code was written.
 
@@ -10,11 +10,11 @@ This file starts a fresh chat whose one job is an **independent review of the on
 
 ## 0. First thing in the new chat
 
-1. **Get the code.** The dev gives you a read-only GitHub token. Use it only on the command line, never in a file or in git config (section 4). Clone `sehnsucht-pixel/tao-protocol`.
+1. **Get the code.** The dev gives you a read-only GitHub token. Use it only on the command line, never in a file or in git config (section 4). Clone `sehnsucht-pixel/ziran-protocol`.
 2. **Check the top commit.** It should be the one that added this file ("Program review handoff…"). If not, ask the dev for `git log --oneline -3` from his laptop.
 3. **Read, in this order:**
    1. `README.md`: what the project is.
-   2. `docs/TAO-Technical-Architecture-v2.md`: how the programs fit together, every record and instruction.
+   2. `docs/ZIRAN-Technical-Architecture-v2.md`: how the programs fit together, every record and instruction.
    3. `docs/THREAT-MODEL.md`: who might attack it, and what is meant to defend it.
    4. `ARCHITECTURE.md`: the dev's dated decisions. It is long; use it to look up **why** something is the way it is when you need to.
 4. **Give the dev a time estimate,** then start (section 2).
@@ -23,7 +23,7 @@ This file starts a fresh chat whose one job is an **independent review of the on
 
 ## 1. The task (decisions 38A-38E)
 
-- **38A. Scope:** all six production programs - `tao-mining`, `tao-keeper`, `tao-indexer`, `tao-treasury`, `tao-amm`, `tao-governance` - and a light pass over `tao-practice-exchange` (practice chains and devnet only; it never goes to mainnet).
+- **38A. Scope:** all six production programs - `ziran-mining`, `ziran-keeper`, `ziran-indexer`, `ziran-treasury`, `ziran-amm`, `ziran-governance` - and a light pass over `ziran-practice-exchange` (practice chains and devnet only; it never goes to mainnet).
 - **38B. Who reviews:** reviewers that haven't seen the code being written. In practice: one separate reviewer (a sub-agent) per program, each given the checklist below and the program's code, and told nothing about where bugs might be. Then **you verify every finding yourself** before it goes into the report.
 - **38C. The checklist,** for every instruction of every program:
   1. **Signers:** everyone who must authorise an action actually signs, and the program checks the right key.
@@ -88,8 +88,8 @@ Deliver it as a **documentation-only patch** (section 5). No program changes in 
 - **One patch at a time,** grouped by program, most severe first.
 - **Each fix comes with a test that fails without it.** Show that it fails: put the old code back, run the test, and show the failure.
 - **Behaviour changes get a decision round first:** lay out numbered decisions, each with a "Recommended:" option and a one-line reason. **Use the next label, 39A, 39B, …**; ARCHITECTURE.md says "The next new label is …" near the end of its decision log.
-- **Record the dev's decisions in `ARCHITECTURE.md`, dated, in the same patch,** and correct any document the fix makes wrong (`docs/TAO-Technical-Architecture-v2.md`, `docs/THREAT-MODEL.md`, `README.md`).
-- **A program change needs a fresh chain on the tower.** The tower step is `sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots` (it updates the code, starts a fresh chain and starts the simulated users). Plain `update.sh` is only for changes with no program change.
+- **Record the dev's decisions in `ARCHITECTURE.md`, dated, in the same patch,** and correct any document the fix makes wrong (`docs/ZIRAN-Technical-Architecture-v2.md`, `docs/THREAT-MODEL.md`, `README.md`).
+- **A program change needs a fresh chain on the tower.** The tower step is `sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh grassroots` (it updates the code, starts a fresh chain and starts the simulated users). Plain `update.sh` is only for changes with no program change.
 
 ---
 
@@ -105,11 +105,11 @@ curl -sSL https://github.com/anza-xyz/platform-tools/releases/download/v1.56/pla
 export PATH=$S/tools:$S/tools/solana-release/bin:$PATH
 mkdir -p ~/.config/solana && solana-keygen new --no-bip39-passphrase -s -o ~/.config/solana/id.json
 ```
-- Clone with the token only on the command line: `git -c http.extraHeader="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" clone https://github.com/sehnsucht-pixel/tao-protocol.git`.
+- Clone with the token only on the command line: `git -c http.extraHeader="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" clone https://github.com/sehnsucht-pixel/ziran-protocol.git`.
 - Then `npm install`, `npm ci --prefix app`, and `anchor build -- --features test-timing`, then `bash daemons/scripts/sync-idl.sh`.
 - **Always build and test with `-- --features test-timing`.** It shortens every duration for tests. **Never deploy a build with it,** or with `sim-timing`.
 
-**Unit tests** (fast): `cargo test -p <crate> --lib`, for example `-p tao-mining`. Use a separate `CARGO_TARGET_DIR` from the anchor build.
+**Unit tests** (fast): `cargo test -p <crate> --lib`, for example `-p ziran-mining`. Use a separate `CARGO_TARGET_DIR` from the anchor build.
 
 **The anchor suite** (about 23 minutes, **201 passing** at this commit). Start a validator with the programs and the Pyth fixture (`daemons/scripts/start-localnet.sh`), then:
 ```bash
@@ -154,7 +154,7 @@ anchor test --skip-local-validator --skip-build --skip-deploy -- --features test
     ```bash
     git apply /mnt/c/Users/blaze/Downloads/<name>.patch
     ```
-  - The usual order, each its own block, with the expected result stated: `cd ~/tao-protocol`; `git log --oneline -1 | cut -c1-7` (the expected commit); the two apply blocks above; `anchor build -- --features test-timing`; `bash daemons/scripts/sync-idl.sh`; `anchor test --skip-build -- --features test-timing` (expected passing count); `git add -A`; `git commit -m "…"` (with the attribution lines the session gives you); `git push`; then any tower command.
+  - The usual order, each its own block, with the expected result stated: `cd ~/ziran-protocol`; `git log --oneline -1 | cut -c1-7` (the expected commit); the two apply blocks above; `anchor build -- --features test-timing`; `bash daemons/scripts/sync-idl.sh`; `anchor test --skip-build -- --features test-timing` (expected passing count); `git add -A`; `git commit -m "…"` (with the attribution lines the session gives you); `git push`; then any tower command.
   - For a documentation-only patch, skip the build and test blocks.
 - **Short decision labels:** a number and a letter (39A, 39B), never long runs of repeated letters.
 - **Claude never commits or pushes.** The dev pushes from his laptop. The token is read-only and used only on the command line; never write it into a file or git config. **Remind the dev to revoke it** when the chat ends.
@@ -166,12 +166,12 @@ anchor test --skip-local-validator --skip-build --skip-deploy -- --features test
 
 | Program | Directory | What it does |
 |---|---|---|
-| `tao-mining` | `programs/tao-mining/` | windows, blessings, facts and their votes, outcomes, rewards and minting, rotation, the pause and wind-down, accusations against indexers, challenges of false facts |
-| `tao-keeper` | `programs/tao-keeper/` | keepers' stakes, heartbeats, seasoning and the duty list, standing down, slashing (only `tao-mining` may slash) |
-| `tao-indexer` | `programs/tao-indexer/` | indexers' stakes, heartbeats, addresses, "reached" marks and strikes |
-| `tao-treasury` | `programs/tao-treasury/` | reserves, pairing into the pools, the USDC conversion (Pyth-checked), operator payouts and fee refunds, the deposit float, stake requirements, the terminal state's claims, chapter burns |
-| `tao-amm` | `programs/tao-amm/` | the two pools (ZIRAN/SOL, ZIRAN/USDC), swaps, protocol fees, the pause |
-| `tao-governance` | `programs/tao-governance/` | proposals, votes, applying passed changes, code upgrades, the freeze |
-| `tao-practice-exchange` | `programs/tao-practice-exchange/` | practice-only stand-in USDC exchange (light pass) |
+| `ziran-mining` | `programs/ziran-mining/` | windows, blessings, facts and their votes, outcomes, rewards and minting, rotation, the pause and wind-down, accusations against indexers, challenges of false facts |
+| `ziran-keeper` | `programs/ziran-keeper/` | keepers' stakes, heartbeats, seasoning and the duty list, standing down, slashing (only `ziran-mining` may slash) |
+| `ziran-indexer` | `programs/ziran-indexer/` | indexers' stakes, heartbeats, addresses, "reached" marks and strikes |
+| `ziran-treasury` | `programs/ziran-treasury/` | reserves, pairing into the pools, the USDC conversion (Pyth-checked), operator payouts and fee refunds, the deposit float, stake requirements, the terminal state's claims, chapter burns |
+| `ziran-amm` | `programs/ziran-amm/` | the two pools (ZIRAN/SOL, ZIRAN/USDC), swaps, protocol fees, the pause |
+| `ziran-governance` | `programs/ziran-governance/` | proposals, votes, applying passed changes, code upgrades, the freeze |
+| `ziran-practice-exchange` | `programs/ziran-practice-exchange/` | practice-only stand-in USDC exchange (light pass) |
 
 Tests are in `tests/` (one file per area); unit tests sit beside the code in each program. Programs call each other through Anchor's `cpi` features; several hard-code each other's addresses, and unit tests hold those addresses together.

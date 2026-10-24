@@ -1,4 +1,4 @@
-// What the `tao-operator` command (deploy/package/tao-operator) runs for each of its steps.
+// What the `ziran-operator` command (deploy/package/ziran-operator) runs for each of its steps.
 // The rules and the chain work are in daemons/src/operator.ts. Nothing here asks about
 // money and no wallet key is ever typed in: the owner's wallet acts on the site.
 //
@@ -61,7 +61,7 @@ async function make() {
   try {
     await plan(c, role);
   } catch (e: any) {
-    throw new Error(`can't read the Tao Protocol from the node (${process.env.TAO_RPC ?? "no node set"}): ${String(e?.message ?? e).slice(0, 160)}`);
+    throw new Error(`can't read the Ziran Protocol from the node (${process.env.ZIRAN_RPC ?? "no node set"}): ${String(e?.message ?? e).slice(0, 160)}`);
   }
   // An indexer's port: the first from 8765 that this machine's operators don't use and
   // that nothing else on the machine is listening on.
@@ -117,20 +117,20 @@ async function watch() {
         if (recorded && s.reachedNow) { duty = true; say(`  ${clock()}  the keepers on duty have reached it: this period counts for pay`); }
         else if (recorded && Date.now() - recorded > 3 * p.heartbeatSecs * 1000) {
           duty = true;
-          say(`  ${clock()}  NOTE: no majority of the keepers on duty has reached it yet (${s.marksNow} so far this period). It runs and heartbeats, but a period only counts for pay once they do - 'tao-operator status' shows where it stands.`);
+          say(`  ${clock()}  NOTE: no majority of the keepers on duty has reached it yet (${s.marksNow} so far this period). It runs and heartbeats, but a period only counts for pay once they do - 'ziran-operator status' shows where it stands.`);
         }
       }
       if (beat && duty) { say(`${record.name} is up and working.`); return 0; }
     }
     await sleep(Math.min(5000, Math.max(1000, p.windowSecs * 20)));
   }
-  say(`Stopped watching after ${span(limit)}. 'tao-operator status' shows how it stands at any time.`);
+  say(`Stopped watching after ${span(limit)}. 'ziran-operator status' shows how it stands at any time.`);
   return 3;
 }
 
 async function status() {
   const records = arg("name") ? [mustRecord(arg("name"))] : allRecords();
-  if (!records.length) { say("No operators are set up on this machine yet.  sudo tao-operator join keeper --owner <your wallet's address>"); return 0; }
+  if (!records.length) { say("No operators are set up on this machine yet.  sudo ziran-operator join keeper --owner <your wallet's address>"); return 0; }
   const c = chain();
   for (const r of records) {
     const s = await standing(c, r.role, new PublicKey(r.signing));
@@ -186,7 +186,7 @@ async function status() {
       const prices = await pricesNow(c.conn, () => c.p.amm.account.pool.fetchNullable(c.a.pool(NATIVE_MINT)) as any);
       const payUsd = payoutUsd(got, prices);
       const usd = (x: number | null) => (x === null ? "?" : `${x < 0 ? "-" : ""}$${Math.abs(x).toFixed(2)}`);
-      const paid = [got.sol + got.refund > BigInt(0) ? sol(Number(got.sol + got.refund)) : "", got.usdc > BigInt(0) ? `${(Number(got.usdc) / 1e6).toFixed(2)} USDC` : "", got.tao > BigInt(0) ? `${(Number(got.tao) / 1e9).toFixed(2)} ZIRAN` : ""].filter(Boolean).join(" + ") || "nothing";
+      const paid = [got.sol + got.refund > BigInt(0) ? sol(Number(got.sol + got.refund)) : "", got.usdc > BigInt(0) ? `${(Number(got.usdc) / 1e6).toFixed(2)} USDC` : "", got.ziran > BigInt(0) ? `${(Number(got.ziran) / 1e9).toFixed(2)} ZIRAN` : ""].filter(Boolean).join(" + ") || "nothing";
       const head = `  pay vs costs     last 24 hours: paid ${paid} (${usd(payUsd)}) from ${got.days} payout day${got.days === 1 ? "" : "s"}`;
       if (!use) say(`${head}; its bills aren't known yet (its node use is counted hour by hour)`);
       else {
@@ -262,7 +262,7 @@ async function host() {
 }
 
 /** The two commands Windows needs so keepers on other machines reach an indexer inside
- *  WSL (19E), for the tao-operator command to print. */
+ *  WSL (19E), for the ziran-operator command to print. */
 async function windows() {
   const port = Number(arg("port")), wsl = arg("wsl-ip") ?? "", win = arg("win-ip") ?? "";
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !/^\d+\.\d+\.\d+\.\d+$/.test(wsl)) { console.error("usage: windows --port <port> --wsl-ip <this Linux's address> [--win-ip <the Windows machine's address>]"); return 2; }
@@ -275,7 +275,7 @@ const commands: Record<string, () => Promise<number>> = { make, watch, status, r
 if (require.main === module) {
   const run = commands[process.argv[2] ?? ""];
   if (!run) {
-    console.error("usage: operator.ts make | watch | status | removable | sweep | site | host | windows   (run through the tao-operator command)");
+    console.error("usage: operator.ts make | watch | status | removable | sweep | site | host | windows   (run through the ziran-operator command)");
     process.exit(2);
   }
   run().then((code) => process.exit(code)).catch((e) => { console.error(`\nSTOPPED: ${e?.message ?? e}`); process.exit(1); });

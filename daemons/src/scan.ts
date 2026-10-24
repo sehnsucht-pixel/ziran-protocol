@@ -37,7 +37,7 @@ export interface ScanView {
   /** 49A: how many of this wallet's transactions in `window` are already reported (the
    *  cap counts from there). Left out: no cap. */
   reportedIn?(window: number): number;
-  /** 49A: the most that count in a window (tao-mining's MAX_ATTEMPTS_PER_WINDOW). */
+  /** 49A: the most that count in a window (ziran-mining's MAX_ATTEMPTS_PER_WINDOW). */
   cap?: number;
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Builds the TAO look-and-layout pages (design/ui/canvas/*.dc.html): 12 pages sharing one
+# Builds the ZIRAN look-and-layout pages (design/ui/canvas/*.dc.html): 12 pages sharing one
 # style and menu, with sample data. Run from anywhere:  python3 design/ui/build-mockup.py
 # then  python3 design/ui/make-preview.py  to refresh the browser previews.
 # The canvas's own layout file (canvas.json) is left alone once it exists.
@@ -166,7 +166,7 @@ a{color:#7FE3FF;text-decoration:none}a:hover{color:#B8F0FF}
 .fin input{flex:1;min-width:0;background:none;border:0;color:#E6F3F9;font:500 28px 'Geist Mono',monospace;outline:none;padding:0}
 .tok{display:inline-flex;align-items:center;gap:8px;padding:0 12px;min-height:40px;border-radius:999px;background:#141C24;border:1px solid rgba(255,255,255,.08);color:#E6F3F9;font:inherit;font-size:14px;cursor:pointer}
 .tdot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600}
-.t-tao{background:#0C2A35;color:#7FE3FF;font-family:'Noto Serif TC',serif}
+.t-ziran{background:#0C2A35;color:#7FE3FF;font-family:'Noto Serif TC',serif}
 .t-sol{background:#221B3A;color:#B7A6FF}
 .t-usdc{background:#10233F;color:#8DB8FF}
 input.txt{width:100%;background:#0F151C;border:1px solid rgba(255,255,255,.08);border-radius:10px;color:#E6F3F9;font:inherit;padding:0 14px;min-height:46px;outline:none}
@@ -193,7 +193,7 @@ def nav(cur_file, cur_label):
     return f'''<header class="nav"><div class="nav-in">
 <div class="brandw">
 <button class="brand" onClick="{{{{toggleMenu}}}}" aria-label="Open the page menu">
-<img src="{LOGO}" alt="" width="34" height="34"><span class="bt">TAO Protocol</span><span class="bp">/</span><span class="bc">{cur_label}</span>{ic("chev",16)}
+<img src="{LOGO}" alt="" width="34" height="34"><span class="bt">Ziran Protocol</span><span class="bp">/</span><span class="bc">{cur_label}</span>{ic("chev",16)}
 </button>
 <sc-if value="{{{{menuOpen}}}}" hint-placeholder-val="{{{{false}}}}">
 <nav class="menu" aria-label="Pages">
@@ -204,12 +204,12 @@ def nav(cur_file, cur_label):
 <div class="nav-r">
 <span class="pill">Sample data</span>
 <div class="health"><i class="dot"></i><span>Protocol healthy</span></div>
-<div class="price"><span class="l">TAO</span><span class="v num">$0.0214 <span class="up">+3.8%</span></span></div>
+<div class="price"><span class="l">ZIRAN</span><span class="v num">$0.0214 <span class="up">+3.8%</span></span></div>
 <button class="btn btn-p">{ic("wallet",16)}Connect wallet</button>
 </div>
 </div></header>'''
 
-FOOT = '''<footer class="foot"><div class="wrap"><span>TAO Protocol · Genesis · chapter 12 of 81</span><span>No team. No pre-mine. The code is the treasury's only key.</span></div></footer>'''
+FOOT = '''<footer class="foot"><div class="wrap"><span>Ziran Protocol · Genesis · chapter 12 of 81</span><span>No team. No pre-mine. The code is the treasury's only key.</span></div></footer>'''
 
 def page(file, label, body, state="{}", extra_vals="", methods=""):
     import re as _re
@@ -219,7 +219,7 @@ def page(file, label, body, state="{}", extra_vals="", methods=""):
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>TAO Protocol · {label}</title>
+<title>Ziran Protocol · {label}</title>
 <script src="./support.js"></script>
 </head>
 <body>
@@ -294,7 +294,7 @@ prev_line = "".join(CH[CUR-2]["text"][-6:]) + txt[:K]        # flows in from cha
 prev_line = prev_line[-14:]
 prev_cells = "".join(f'<span style="opacity:{0.18 + 0.82*(i+1)/len(prev_line):.2f}">{c}</span>' for i, c in enumerate(prev_line))
 next_cells = "".join(f'<span style="opacity:{0.5 - 0.4*i/12:.2f}">·</span>' for i in range(12))
-recent = [  # window, char, participants, winners, TAO per participant, ago
+recent = [  # window, char, participants, winners, ZIRAN per participant, ago
  (REVEALED,     txt[K-1], 598, 236, "28.6", "1 h 18 m"),
  (REVEALED - 1, txt[K-2], 611, 244, "28.0", "4 h 18 m"),
  (REVEALED - 2, txt[K-3], 587, 229, "29.1", "7 h 18 m"),
@@ -302,7 +302,7 @@ recent = [  # window, char, participants, winners, TAO per participant, ago
  (REVEALED - 4, txt[K-5], 603, 240, "28.3", "13 h 18 m"),
 ]
 recent_rows = "".join(f'''<div class="rl"><span class="rc">{c}</span><span><span class="num">Character {w:,}</span><span class="small muted"> · {ago} ago</span></span>
-<span class="small ink2"><span class="num">{p}</span> took part</span><span class="small ink2"><span class="num">{h}</span> hash winners</span><span class="small"><span class="num">{t}</span> <span class="muted">TAO each, on average</span></span></div>''' for w, c, p, h, t, ago in recent)
+<span class="small ink2"><span class="num">{p}</span> took part</span><span class="small ink2"><span class="num">{h}</span> hash winners</span><span class="small"><span class="num">{t}</span> <span class="muted">ZIRAN each, on average</span></span></div>''' for w, c, p, h, t, ago in recent)
 journey = "".join(
     f'<span class="js{" done" if n < CUR else (" cur" if n == CUR else "")}" title="Chapter {n}"></span>' for n in range(1, 82))
 home = f'''
@@ -394,7 +394,7 @@ home = f'''
 <div class="stat"><span class="l">Your transactions counted</span><span class="v num">6</span><span class="s">Outcomes rolled after the window closes</span></div>
 <div class="stat"><span class="l">Chance of a hash win</span><span class="v num">32%</span><span class="s">at least one of 6 attempts, 1 in 16 each</span></div>
 <div class="stat"><span class="l">Your maturation</span><span class="v num">82.1%</span><span class="s">100% in 25 days, sooner with acceleration</span></div>
-<div class="stat"><span class="l">TAO per SOL spent</span><span class="v num">31,610</span><span class="s">4,318 TAO for 0.137 SOL (gift, boosts, fees)</span></div>
+<div class="stat"><span class="l">ZIRAN per SOL spent</span><span class="v num">31,610</span><span class="s">4,318 ZIRAN for 0.137 SOL (gift, boosts, fees)</span></div>
 </div>
 </section>
 
@@ -405,16 +405,16 @@ home = f'''
 
 <div class="g4">
 {stat("Chapters revealed", f"{CUR-1} / 81", f"{REVEALED/5288*100:.1f}% of the text", "book")}
-{stat("Total TAO mined", f0(MINTED), "of 100,000,000", "mine")}
+{stat("Total ZIRAN mined", f0(MINTED), "of 100,000,000", "mine")}
 {stat("Blessed wallets", "9,412", "of 215,859 possible", "users")}
-{stat("TAO price", "$0.0214", '<span class="up">+3.8%</span> last 24 h', "swap")}
+{stat("ZIRAN price", "$0.0214", '<span class="up">+3.8%</span> last 24 h', "swap")}
 </div>
 
 <section style="display:flex;flex-direction:column;gap:16px">
 <h2 class="sec">Quick actions</h2>
 <div class="g3">
-<a class="qa" href="Mining.dc.html"><span class="chipc">{ic("mine")}</span><span><h3>Start mining</h3><p>Receive your blessing and begin mining TAO</p></span></a>
-<a class="qa" href="Swap.dc.html"><span class="chipc">{ic("swap")}</span><span><h3>Swap tokens</h3><p>Trade TAO for SOL or USDC</p></span></a>
+<a class="qa" href="Mining.dc.html"><span class="chipc">{ic("mine")}</span><span><h3>Start mining</h3><p>Receive your blessing and begin mining ZIRAN</p></span></a>
+<a class="qa" href="Swap.dc.html"><span class="chipc">{ic("swap")}</span><span><h3>Swap tokens</h3><p>Trade ZIRAN for SOL or USDC</p></span></a>
 <a class="qa" href="Liquidity.dc.html"><span class="chipc">{ic("drop")}</span><span><h3>Add liquidity</h3><p>Provide liquidity and keep the fees it earns</p></span></a>
 <a class="qa" href="Chapters.dc.html"><span class="chipc">{ic("book")}</span><span><h3>View chapters</h3><p>Read the revealed chapters of the Tao Te Ching</p></span></a>
 <a class="qa" href="Governance.dc.html"><span class="chipc">{ic("vote")}</span><span><h3>Governance</h3><p>Vote on protocol proposals</p></span></a>
@@ -425,7 +425,7 @@ home = f'''
 files["Main.dc.html"] = page("Main.dc.html", "Home", f'<div class="page" style="padding-top:0">{home}</div>')
 
 # ================================================================ SWAP
-# constant-product quote: 1.5 SOL into TAO/SOL
+# constant-product quote: 1.5 SOL into ZIRAN/SOL
 x, y = 344.2, 2_410_000
 dx = 1.5 * 0.997
 out = y * dx / (x + dx)
@@ -447,12 +447,12 @@ swap_body = f'''
 .tf button.on{{background:#141C24;color:#E6F3F9}}
 </style>
 <div class="page">
-<div class="ph"><div><div class="eyebrow">Trade</div><h1>Swap</h1><p>Swap TAO against SOL or USDC in the protocol's own pools.</p></div></div>
+<div class="ph"><div><div class="eyebrow">Trade</div><h1>Swap</h1><p>Swap ZIRAN against SOL or USDC in the protocol's own pools.</p></div></div>
 <div class="split">
 <section class="card chart">
-<div class="ch"><div><div class="small muted">TAO price</div><div class="num" style="font-size:30px;font-weight:500">$0.0214 <span class="up" style="font-size:15px">↑ 3.8%</span></div></div>
+<div class="ch"><div><div class="small muted">ZIRAN price</div><div class="num" style="font-size:30px;font-weight:500">$0.0214 <span class="up" style="font-size:15px">↑ 3.8%</span></div></div>
 <div class="tf" role="group" aria-label="Time frame"><button>1H</button><button>4H</button><button class="on">1D</button><button>1W</button></div></div>
-<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="TAO price over the last day, rising from $0.0198 to $0.0214">
+<svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="ZIRAN price over the last day, rising from $0.0198 to $0.0214">
 <defs><linearGradient id="pg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B9CCB" stop-opacity=".28"/><stop offset="1" stop-color="#1B9CCB" stop-opacity="0"/></linearGradient></defs>
 <line x1="0" y1="55" x2="{W}" y2="55" stroke="#1A232C"/><line x1="0" y1="110" x2="{W}" y2="110" stroke="#1A232C"/><line x1="0" y1="165" x2="{W}" y2="165" stroke="#1A232C"/>
 <path d="{area}" fill="url(#pg)"/>
@@ -462,29 +462,29 @@ swap_body = f'''
 <svg viewBox="0 0 {W} 60" preserveAspectRatio="none" style="margin-top:10px" role="img" aria-label="Trading volume per hour">{volbars}</svg>
 <div class="g3" style="margin-top:20px">
 <div class="stat"><span class="l">24 h volume</span><span class="num">$18,420</span></div>
-<div class="stat"><span class="l">TAO / SOL pool</span><span class="num">$103,260</span></div>
-<div class="stat"><span class="l">TAO / USDC pool</span><span class="num">$69,380</span></div>
+<div class="stat"><span class="l">ZIRAN / SOL pool</span><span class="num">$103,260</span></div>
+<div class="stat"><span class="l">ZIRAN / USDC pool</span><span class="num">$69,380</span></div>
 </div>
 </section>
 <section class="card hi swapc">
 <div class="ch"><div class="tabs" role="tablist">
-<button class="tab{{{{buyOn}}}}" onClick="{{{{setBuy}}}}">Buy TAO</button><button class="tab{{{{sellOn}}}}" onClick="{{{{setSell}}}}">Sell TAO</button></div>
+<button class="tab{{{{buyOn}}}}" onClick="{{{{setBuy}}}}">Buy ZIRAN</button><button class="tab{{{{sellOn}}}}" onClick="{{{{setSell}}}}">Sell ZIRAN</button></div>
 <span class="small muted">Fee 0.30%</span></div>
 <sc-if value="{{{{isBuy}}}}" hint-placeholder-val="{{{{true}}}}">
 <div class="field"><label for="pay">You pay</label><div class="fin"><input id="pay" value="1.5" inputmode="decimal"><button class="tok"><span class="tdot t-sol">S</span>SOL{ic("chev",14)}</button></div><span class="small muted">Balance 4.21 SOL · <a href="#">Max</a></span></div>
 <button class="flip" aria-label="Switch direction">{ic("arrow",18)}</button>
-<div class="field"><label for="get">You receive</label><div class="fin"><input id="get" value="{out:,.0f}" readonly><span class="tok"><span class="tdot t-tao">道</span>TAO</span></div><span class="small muted">≈ ${out*0.0214:,.2f}</span></div>
+<div class="field"><label for="get">You receive</label><div class="fin"><input id="get" value="{out:,.0f}" readonly><span class="tok"><span class="tdot t-ziran">道</span>ZIRAN</span></div><span class="small muted">≈ ${out*0.0214:,.2f}</span></div>
 </sc-if>
 <sc-if value="{{{{isSell}}}}" hint-placeholder-val="{{{{false}}}}">
-<div class="field"><label for="pay2">You pay</label><div class="fin"><input id="pay2" value="10,000" inputmode="decimal"><span class="tok"><span class="tdot t-tao">道</span>TAO</span></div><span class="small muted">Balance 24,806 TAO · <a href="#">Max</a></span></div>
+<div class="field"><label for="pay2">You pay</label><div class="fin"><input id="pay2" value="10,000" inputmode="decimal"><span class="tok"><span class="tdot t-ziran">道</span>ZIRAN</span></div><span class="small muted">Balance 24,806 ZIRAN · <a href="#">Max</a></span></div>
 <button class="flip" aria-label="Switch direction">{ic("arrow",18)}</button>
-<div class="field"><label for="get2">You receive</label><div class="fin"><input id="get2" value="212.94" readonly><button class="tok"><span class="tdot t-usdc">$</span>USDC{ic("chev",14)}</button></div><span class="small muted">From the TAO / USDC pool</span></div>
+<div class="field"><label for="get2">You receive</label><div class="fin"><input id="get2" value="212.94" readonly><button class="tok"><span class="tdot t-usdc">$</span>USDC{ic("chev",14)}</button></div><span class="small muted">From the ZIRAN / USDC pool</span></div>
 </sc-if>
 <div class="rows" style="margin:10px 0 6px">
-{row("Rate", "1 SOL = 6,997 TAO")}
+{row("Rate", "1 SOL = 6,997 ZIRAN")}
 {row("Price impact", '<span class="up">0.43%</span>')}
-{row("Minimum received (0.5% slippage)", f"{out*0.995:,.0f} TAO")}
-{row("Pool", "TAO / SOL")}
+{row("Minimum received (0.5% slippage)", f"{out*0.995:,.0f} ZIRAN")}
+{row("Pool", "ZIRAN / SOL")}
 </div>
 <button class="btn btn-p block lg">Connect wallet to swap</button>
 </section>
@@ -510,13 +510,13 @@ liq = f'''
 <div class="ph"><div><div class="eyebrow">Earn</div><h1>Liquidity</h1><p>Add to a pool at its current ratio and keep every fee your share earns.</p></div></div>
 <div class="g2">
 <button class="pool{{{{solOn}}}}" onClick="{{{{pickSol}}}}">
-<span style="display:flex;justify-content:space-between;align-items:center"><span class="pair"><span class="tdot t-tao">道</span><span class="tdot t-sol">S</span>TAO / SOL</span><span class="tag g">{ic("check",12)}Open</span></span>
-<span class="g3" style="gap:12px"><span class="stat"><span class="l">TAO</span><span class="num">2.41M</span></span><span class="stat"><span class="l">SOL</span><span class="num">344.2</span></span><span class="stat"><span class="l">Value</span><span class="num">$103.3K</span></span></span>
+<span style="display:flex;justify-content:space-between;align-items:center"><span class="pair"><span class="tdot t-ziran">道</span><span class="tdot t-sol">S</span>ZIRAN / SOL</span><span class="tag g">{ic("check",12)}Open</span></span>
+<span class="g3" style="gap:12px"><span class="stat"><span class="l">ZIRAN</span><span class="num">2.41M</span></span><span class="stat"><span class="l">SOL</span><span class="num">344.2</span></span><span class="stat"><span class="l">Value</span><span class="num">$103.3K</span></span></span>
 <span class="small muted">Fee 0.30% · 24 h fees $31.40</span>
 </button>
 <button class="pool{{{{usdcOn}}}}" onClick="{{{{pickUsdc}}}}">
-<span style="display:flex;justify-content:space-between;align-items:center"><span class="pair"><span class="tdot t-tao">道</span><span class="tdot t-usdc">$</span>TAO / USDC</span><span class="tag g">{ic("check",12)}Open</span></span>
-<span class="g3" style="gap:12px"><span class="stat"><span class="l">TAO</span><span class="num">1.62M</span></span><span class="stat"><span class="l">USDC</span><span class="num">34,690</span></span><span class="stat"><span class="l">Value</span><span class="num">$69.4K</span></span></span>
+<span style="display:flex;justify-content:space-between;align-items:center"><span class="pair"><span class="tdot t-ziran">道</span><span class="tdot t-usdc">$</span>ZIRAN / USDC</span><span class="tag g">{ic("check",12)}Open</span></span>
+<span class="g3" style="gap:12px"><span class="stat"><span class="l">ZIRAN</span><span class="num">1.62M</span></span><span class="stat"><span class="l">USDC</span><span class="num">34,690</span></span><span class="stat"><span class="l">Value</span><span class="num">$69.4K</span></span></span>
 <span class="small muted">Fee 0.30% · 24 h fees $23.86</span>
 </button>
 </div>
@@ -524,7 +524,7 @@ liq = f'''
 <section class="card hi" style="display:flex;flex-direction:column;gap:14px">
 <div class="ch" style="margin-bottom:4px"><div class="tabs"><button class="tab{{{{addOn}}}}" onClick="{{{{setAdd}}}}">Add liquidity</button><button class="tab{{{{remOn}}}}" onClick="{{{{setRem}}}}">Remove liquidity</button></div><span class="small muted">{{{{poolName}}}}</span></div>
 <sc-if value="{{{{isAdd}}}}" hint-placeholder-val="{{{{true}}}}">
-<div class="field"><label for="a1">TAO</label><div class="fin"><input id="a1" value="10,000"><span class="tok"><span class="tdot t-tao">道</span>TAO</span></div><span class="small muted">Balance 24,806 TAO · <a href="#">Max</a></span></div>
+<div class="field"><label for="a1">ZIRAN</label><div class="fin"><input id="a1" value="10,000"><span class="tok"><span class="tdot t-ziran">道</span>ZIRAN</span></div><span class="small muted">Balance 24,806 ZIRAN · <a href="#">Max</a></span></div>
 <div class="field"><label for="a2">{{{{quote}}}}</label><div class="fin"><input id="a2" value="{{{{quoteAmt}}}}" readonly><span class="tok">{{{{quote}}}}</span></div><span class="small muted">Matched to the pool's ratio automatically</span></div>
 <div class="rows">{row("You receive", "≈ 1,512.4 LP units")}{row("Your share of the pool", "0.41%")}</div>
 <button class="btn btn-p block lg">Connect wallet to add</button>
@@ -532,7 +532,7 @@ liq = f'''
 <sc-if value="{{{{isRem}}}}" hint-placeholder-val="{{{{false}}}}">
 <div class="field"><label for="r1">Amount to withdraw</label><div class="fin"><input id="r1" value="50%"></div>
 <div style="display:flex;gap:8px"><button class="tok">25%</button><button class="tok">50%</button><button class="tok">75%</button><button class="tok">Max</button></div></div>
-<div class="rows">{row("You get back", "≈ 5,006 TAO + 0.715 SOL")}{row("Fees included", "$0.84")}</div>
+<div class="rows">{row("You get back", "≈ 5,006 ZIRAN + 0.715 SOL")}{row("Fees included", "$0.84")}</div>
 <button class="btn btn-p block lg">Connect wallet to withdraw</button>
 </sc-if>
 </section>
@@ -548,10 +548,10 @@ liq = f'''
 </div>
 <section class="card">
 <div class="ch"><h2>Your liquidity positions</h2><span class="small muted">2 positions · $486.20</span></div>
-<div class="pos"><span class="pair" style="font-size:15px"><span class="tdot t-tao">道</span><span class="tdot t-sol">S</span>TAO / SOL</span>
+<div class="pos"><span class="pair" style="font-size:15px"><span class="tdot t-ziran">道</span><span class="tdot t-sol">S</span>ZIRAN / SOL</span>
 <span class="stat"><span class="l">Value</span><span class="num">$312.44</span></span><span class="stat"><span class="l">Share</span><span class="num">0.30%</span></span><span class="stat"><span class="l">Fees earned</span><span class="num up">$4.12</span></span>
 <span style="display:flex;gap:8px"><button class="btn btn-g">Add</button><button class="btn btn-g">Withdraw</button></span></div>
-<div class="pos"><span class="pair" style="font-size:15px"><span class="tdot t-tao">道</span><span class="tdot t-usdc">$</span>TAO / USDC</span>
+<div class="pos"><span class="pair" style="font-size:15px"><span class="tdot t-ziran">道</span><span class="tdot t-usdc">$</span>ZIRAN / USDC</span>
 <span class="stat"><span class="l">Value</span><span class="num">$173.76</span></span><span class="stat"><span class="l">Share</span><span class="num">0.25%</span></span><span class="stat"><span class="l">Fees earned</span><span class="num up">$2.37</span></span>
 <span style="display:flex;gap:8px"><button class="btn btn-g">Add</button><button class="btn btn-g">Withdraw</button></span></div>
 </section>
@@ -559,7 +559,7 @@ liq = f'''
 files["Liquidity.dc.html"] = page("Liquidity.dc.html", "Liquidity", liq, state="{ pool: 'sol', mode: 'add' }",
     methods="""  vals(s) { const sol = s.pool === 'sol'; return {
     solOn: sol ? ' on' : '', usdcOn: sol ? '' : ' on', pickSol: () => this.setState({ pool: 'sol' }), pickUsdc: () => this.setState({ pool: 'usdc' }),
-    poolName: sol ? 'TAO / SOL' : 'TAO / USDC', quote: sol ? 'SOL' : 'USDC', quoteAmt: sol ? '1.428' : '214.14',
+    poolName: sol ? 'ZIRAN / SOL' : 'ZIRAN / USDC', quote: sol ? 'SOL' : 'USDC', quoteAmt: sol ? '1.428' : '214.14',
     isAdd: s.mode === 'add', isRem: s.mode === 'rem', addOn: s.mode === 'add' ? ' on' : '', remOn: s.mode === 'rem' ? ' on' : '',
     setAdd: () => this.setState({ mode: 'add' }), setRem: () => this.setState({ mode: 'rem' }) }; }""")
 
@@ -607,7 +607,7 @@ mining = f'''
 </div>
 <div style="display:flex;flex-direction:column;gap:14px">
 <div class="timer"><span class="small muted">{ic("clock",14)} Revealed in</span><span class="t num">1:42:18</span></div>
-<div class="rows">{row("Taking part so far", "598 wallets")}{row("Attempts so far", "4,724")}{row("Reward this character", "18,910.74 TAO")}</div>
+<div class="rows">{row("Taking part so far", "598 wallets")}{row("Attempts so far", "4,724")}{row("Reward this character", "18,910.74 ZIRAN")}</div>
 </div>
 </div>
 </section>
@@ -619,13 +619,13 @@ mining = f'''
 <div class="small muted" style="padding-top:12px">+ 4 more counted</div>
 </section>
 <section class="card"><div class="ch"><h3>Your odds this window</h3></div><div class="rows">
-{row("Chance of at least one hash win", "32%")}{row("If you win: hash pool share", "≈ 42 TAO × 82.1%")}{row("If you don't: participation weight", "6<sup>0.7</sup> = 3.5")}{row("Lottery ticket", "1 of 598")}</div>
+{row("Chance of at least one hash win", "32%")}{row("If you win: hash pool share", "≈ 42 ZIRAN × 82.1%")}{row("If you don't: participation weight", "6<sup>0.7</sup> = 3.5")}{row("Lottery ticket", "1 of 598")}</div>
 <p class="small muted" style="margin-top:12px">More attempts raise your chance of a hash win, but every winner splits the same pool. Losing attempts still earn participation.</p></section>
 </div>
 <div class="g4">
 {stat("Blessed wallets", "9,412", "598 taking part now", "users")}
-{stat("TAO per participant", "28.6", "last window, on average", "mine")}
-{stat("TAO per SOL spent", "31,610", "yours, all time", "swap")}
+{stat("ZIRAN per participant", "28.6", "last window, on average", "mine")}
+{stat("ZIRAN per SOL spent", "31,610", "yours, all time", "swap")}
 {stat("Avg chapter time", "5d 19h", "Historical average", "clock")}
 </div>
 </sc-if>
@@ -650,8 +650,8 @@ mining = f'''
 <div class="g2" style="gap:14px">
 <div class="stat"><span class="l">Blessed since</span><span class="num">Aug 14</span></div>
 <div class="stat"><span class="l">Days active</span><span class="num">31 days</span></div>
-<div class="stat"><span class="l">TAO mined</span><span class="num">4,318</span></div>
-<div class="stat"><span class="l">TAO per SOL spent</span><span class="num">31,610</span></div>
+<div class="stat"><span class="l">ZIRAN mined</span><span class="num">4,318</span></div>
+<div class="stat"><span class="l">ZIRAN per SOL spent</span><span class="num">31,610</span></div>
 </div>
 <div><div class="barl"><span>Wallet maturation</span><span class="num">82.1%</span></div><div class="bar glow"><div style="width:82.1%"></div></div><div class="small muted" style="margin-top:8px">50% at blessing → 100% at day 70. The unmatured part of each reward goes to the treasury.</div></div>
 </section>
@@ -669,7 +669,7 @@ mining = f'''
 <sc-if value="{{{{is_stats}}}}" hint-placeholder-val="{{{{false}}}}">
 <div class="g2">
 <section class="card"><div class="ch"><h3>Network statistics</h3></div><div class="rows">
-{row("Blessed wallets","9,412")}{row("Total attempts","3,184,420")}{row("Hash wins","199,113")}{row("TAO per participant, last window","28.6")}{row("Attempts today","48,306")}{row("Busiest hour","4,912")}</div></section>
+{row("Blessed wallets","9,412")}{row("Total attempts","3,184,420")}{row("Hash wins","199,113")}{row("ZIRAN per participant, last window","28.6")}{row("Attempts today","48,306")}{row("Busiest hour","4,912")}</div></section>
 <section class="card"><div class="ch"><h3>Chapter progress</h3></div><div class="rows">
 {row("Current chapter", f"{CUR} of 81")}{row("Characters revealed", f"{REVEALED:,} / 5,288")}{row("Avg chapter time","5d 19h")}{row("Fastest chapter","3d 15h · ch. 6")}{row("Slowest chapter","11d 12h · ch. 2")}{row("Blessings this chapter","1,622")}</div></section>
 </div>
@@ -694,12 +694,12 @@ mining = f'''
 <div class="g4">
 {stat("Your attempts","1,208","since blessing")}
 {stat("Windows with a hash win","61","of 248 taken part in")}
-{stat("TAO per SOL spent","31,610","0.137 SOL: gift, boosts, fees")}
-{stat("Your TAO","4,318","hash wins + participation")}
+{stat("ZIRAN per SOL spent","31,610","0.137 SOL: gift, boosts, fees")}
+{stat("Your ZIRAN","4,318","hash wins + participation")}
 </div>
 <section class="card"><div class="ch"><h3>Your transaction history</h3><span class="small muted">Window {REVEALED} · settled</span></div>
 <div class="tx"><span class="num ink2">5Jx9…qP2a</span><span class="small">Outcome <span class="nib">3</span> · target <span class="nib">b</span></span><span class="small muted">slot 318,442,901</span><span class="tag">No match</span></div>
-<div class="tx"><span class="num ink2">2Ab7…Lw8c</span><span class="small">Outcome <span class="nib m">b</span> · target <span class="nib">b</span></span><span class="small muted">slot 318,441,622</span><span class="tag g">{ic("check",12)}Match · +34.8 TAO</span></div>
+<div class="tx"><span class="num ink2">2Ab7…Lw8c</span><span class="small">Outcome <span class="nib m">b</span> · target <span class="nib">b</span></span><span class="small muted">slot 318,441,622</span><span class="tag g">{ic("check",12)}Match · +34.8 ZIRAN</span></div>
 <div class="tx"><span class="num ink2">9Qm1…Zt4e</span><span class="small">Outcome <span class="nib">e</span> · target <span class="nib">b</span></span><span class="small muted">slot 318,440,015</span><span class="tag">No match</span></div>
 </section>
 </sc-if>
@@ -721,15 +721,15 @@ personal = f'''
 <div class="page">
 <div class="ph"><div><div class="eyebrow">Your wallet</div><h1>Personal statistics</h1><p class="num">7xKp…93Qd · blessed Aug 14</p></div></div>
 <div class="g4">
-{stat("Total value","$574.70","TAO + SOL + LP","wallet")}
-{stat("TAO balance","4,120","≈ $88.17","mine")}
-{stat("TAO mined","4,318","198 sold","flame")}
+{stat("Total value","$574.70","ZIRAN + SOL + LP","wallet")}
+{stat("ZIRAN balance","4,120","≈ $88.17","mine")}
+{stat("ZIRAN mined","4,318","198 sold","flame")}
 {stat("Rank","#1,284","of 9,412 miners","users")}
 </div>
 <section class="card hi"><div class="ch"><h2>Mining performance</h2></div>
 <div class="g2">
-<div style="display:flex;flex-direction:column;gap:10px"><div class="stat"><span class="l">TAO per SOL spent</span><span class="v num">31,610</span><span class="s">4,318 TAO for 0.137 SOL · network average 24,900</span></div><div class="bar glow"><div style="width:63%"></div></div></div>
-<div style="display:flex;flex-direction:column;gap:10px"><div class="stat"><span class="l">Mining efficiency</span><span class="v num">3.6 TAO</span><span class="s">per attempt, hash wins and participation</span></div><div class="bar"><div style="width:54%"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><div class="stat"><span class="l">ZIRAN per SOL spent</span><span class="v num">31,610</span><span class="s">4,318 ZIRAN for 0.137 SOL · network average 24,900</span></div><div class="bar glow"><div style="width:63%"></div></div></div>
+<div style="display:flex;flex-direction:column;gap:10px"><div class="stat"><span class="l">Mining efficiency</span><span class="v num">3.6 ZIRAN</span><span class="s">per attempt, hash wins and participation</span></div><div class="bar"><div style="width:54%"></div></div></div>
 </div></section>
 <div class="g2">
 <section class="card"><div class="ch"><h3>Activity</h3></div><div class="rows">{row("Days active","31")}{row("Current streak","9 days")}{row("Longest streak","14 days")}{row("Avg daily activity","39 transactions")}{row("Last mining","14 min ago")}</div></section>
@@ -757,23 +757,23 @@ community = f'''
 <div class="g2">
 <section class="card"><div class="ch"><h3>{{{{periodName}}}}</h3></div><div class="rows">{row("Participating wallets","{{participating}}")}{row("Hash winners","{{winners}}")}{row("Avg attempts per wallet","{{avg}}")}{row("New blessings","{{newB}}")}{row("Blessing slots","{{slots}}")}</div></section>
 <section class="card"><div class="ch"><h3>Miner demographics</h3></div><div style="display:flex;flex-direction:column;gap:16px">{barrow("Casual (1–5 per window)",52.4,"52.4%")}{barrow("Active (6–30 per window)",38.1,"38.1%")}{barrow("Intense (31+ per window)",9.5,"9.5%")}</div></section>
-<section class="card"><div class="ch"><h3>Protocol health</h3></div><div class="rows">{row("SOL given in blessings","941.2 SOL")}{row("Avg time since blessing","38 days")}{row("Wallets returning within 24 h","71%")}{row("TAO per participant, last window","28.6")}{row("TAO burned","0 · burns begin in the Eternal Journey")}</div></section>
+<section class="card"><div class="ch"><h3>Protocol health</h3></div><div class="rows">{row("SOL given in blessings","941.2 SOL")}{row("Avg time since blessing","38 days")}{row("Wallets returning within 24 h","71%")}{row("ZIRAN per participant, last window","28.6")}{row("ZIRAN burned","0 · burns begin in the Eternal Journey")}</div></section>
 <section class="card"><div class="ch"><h3>Slot utilization</h3><span class="small muted">Lifetime</span></div><div class="rows">{row("Slots offered","44,280")}{row("Slots used","9,412")}{row("Slots gone unused","34,798")}{row("Utilization","21.3%")}{row("Slots left in Genesis","171,579")}</div></section>
 </div>
 <div class="note">{ic("info",16)}<span>Each window, one participant chosen at random wins the lottery pool (4.5% of the character's reward). Every payout is scaled by the winner's maturation.</span></div>
 </section>
-<section style="display:flex;flex-direction:column;gap:16px"><h2 class="sec">TAO distribution</h2>
+<section style="display:flex;flex-direction:column;gap:16px"><h2 class="sec">ZIRAN distribution</h2>
 <div class="g2">
-<section class="card"><div class="ch"><h3>Holder tiers</h3></div><div class="rows">{row("Holding 1,000+ TAO","2,106")}{row("Holding 100+ TAO","4,880")}{row("Holding 10+ TAO","6,944")}{row("Any balance","8,771")}</div></section>
+<section class="card"><div class="ch"><h3>Holder tiers</h3></div><div class="rows">{row("Holding 1,000+ ZIRAN","2,106")}{row("Holding 100+ ZIRAN","4,880")}{row("Holding 10+ ZIRAN","6,944")}{row("Any balance","8,771")}</div></section>
 <section class="card"><div class="ch"><h3>Distribution metrics</h3></div><div class="g2" style="gap:18px">
-<div class="stat"><span class="l">Top miner</span><span class="num" style="font-size:20px">184,210</span><span class="s">TAO held</span></div>
-<div class="stat"><span class="l">Average</span><span class="num" style="font-size:20px">1,092</span><span class="s">TAO per miner</span></div>
-<div class="stat"><span class="l">Median</span><span class="num" style="font-size:20px">214</span><span class="s">TAO per miner</span></div>
+<div class="stat"><span class="l">Top miner</span><span class="num" style="font-size:20px">184,210</span><span class="s">ZIRAN held</span></div>
+<div class="stat"><span class="l">Average</span><span class="num" style="font-size:20px">1,092</span><span class="s">ZIRAN per miner</span></div>
+<div class="stat"><span class="l">Median</span><span class="num" style="font-size:20px">214</span><span class="s">ZIRAN per miner</span></div>
 <div class="stat"><span class="l">Gini coefficient</span><span class="num" style="font-size:20px">0.71</span><span class="s">0 = even, 1 = one holder</span></div></div></section>
 </div></section>
 <section style="display:flex;flex-direction:column;gap:16px"><h2 class="sec">Holder archetypes</h2>
 <div class="g2"><section class="card"><div class="ch"><h3>Wallet counts</h3></div><div style="display:flex;flex-direction:column;gap:14px">{archh1}</div></section>
-<section class="card"><div class="ch"><h3>TAO holdings by type</h3></div><div style="display:flex;flex-direction:column;gap:14px">{archh2}</div></section></div>
+<section class="card"><div class="ch"><h3>ZIRAN holdings by type</h3></div><div style="display:flex;flex-direction:column;gap:14px">{archh2}</div></section></div>
 </section>
 </div>'''
 files["Community.dc.html"] = page("Community.dc.html", "Community Stats", community, state="{ p: 'w' }",
@@ -824,16 +824,16 @@ treasury = f'''
 <div class="ph"><div><div class="eyebrow">Protocol-owned</div><h1>Treasury</h1><p>Reserves and liquidity the protocol owns. No person can withdraw from it.</p></div></div>
 <div class="split">
 <section class="card hi" style="display:flex;flex-direction:column;gap:18px">
-<div class="stat"><span class="l">Total treasury reserves</span><span class="v num" style="font-size:44px;font-weight:400">$100,340</span><span class="s">SOL and USDC reserves · TAO in the pools is counted below</span></div>
+<div class="stat"><span class="l">Total treasury reserves</span><span class="v num" style="font-size:44px;font-weight:400">$100,340</span><span class="s">SOL and USDC reserves · ZIRAN in the pools is counted below</span></div>
 <div class="g2">{stat("SOL reserve","412.6 SOL","$61,890")}{stat("USDC reserve","38,450","USDC")}</div>
 </section>
 <section class="card"><div class="ch"><h3>Trading volume</h3></div><div class="rows">{row("Last 24 hours","$18,420")}{row("Last 7 days","$121,300")}{row("Last 30 days","$496,800")}</div>
-<div class="note" style="margin-top:16px">{ic("vault",16)}<span><b style="color:#E6F3F9;font-weight:500">TAO waiting room:</b> <span class="num">96,420 TAO</span> of protocol TAO waiting to be paired into the pools.</span></div></section>
+<div class="note" style="margin-top:16px">{ic("vault",16)}<span><b style="color:#E6F3F9;font-weight:500">ZIRAN waiting room:</b> <span class="num">96,420 ZIRAN</span> of protocol ZIRAN waiting to be paired into the pools.</span></div></section>
 </div>
 <section style="display:flex;flex-direction:column;gap:16px"><h2 class="sec">AMM pools</h2>
 <div class="g2">
-<section class="card"><div class="ch"><h3>TAO / SOL pool</h3><span class="tag g">{ic("check",12)}Open</span></div><div class="rows">{row("TAO in pool","2,410,000")}{row("SOL in pool","344.2")}{row("Protocol's share","92.4%")}{row("Fees, last 24 h","$31.40")}</div></section>
-<section class="card"><div class="ch"><h3>TAO / USDC pool</h3><span class="tag g">{ic("check",12)}Open</span></div><div class="rows">{row("TAO in pool","1,620,000")}{row("USDC in pool","34,690")}{row("Protocol's share","91.8%")}{row("Fees, last 24 h","$23.86")}</div></section>
+<section class="card"><div class="ch"><h3>ZIRAN / SOL pool</h3><span class="tag g">{ic("check",12)}Open</span></div><div class="rows">{row("ZIRAN in pool","2,410,000")}{row("SOL in pool","344.2")}{row("Protocol's share","92.4%")}{row("Fees, last 24 h","$31.40")}</div></section>
+<section class="card"><div class="ch"><h3>ZIRAN / USDC pool</h3><span class="tag g">{ic("check",12)}Open</span></div><div class="rows">{row("ZIRAN in pool","1,620,000")}{row("USDC in pool","34,690")}{row("Protocol's share","91.8%")}{row("Fees, last 24 h","$23.86")}</div></section>
 </div></section>
 <div class="g2">
 <section class="card"><div class="ch"><h3>Where the protocol's fees go</h3></div>
@@ -841,7 +841,7 @@ treasury = f'''
 <div style="display:flex;flex-direction:column;gap:14px">{barrow("Treasury reserve",50,"50%")}{barrow("Indexers",40,"40%")}{barrow("Keepers",10,"10%")}</div>
 <div class="note" style="margin-top:18px">{ic("info",16)}<span>Anyone else who adds liquidity keeps 100% of the fees their share earns. Operations are paid only from the protocol's own share.</span></div></section>
 <section class="card"><div class="ch"><h3>Protocol economics</h3></div><div class="rows">
-{row("Blessing gift","0.1 SOL · fixed forever")}{row("Where the gift goes","100% into protocol liquidity")}{row("Swap fee","0.30% · governance 0.10–0.50%")}{row("Reward per character", f"{PER_CHAR:,.2f} TAO")}{row("Treasury share of each reward","10%")}{row("Supply cap","100,000,000 TAO")}</div></section>
+{row("Blessing gift","0.1 SOL · fixed forever")}{row("Where the gift goes","100% into protocol liquidity")}{row("Swap fee","0.30% · governance 0.10–0.50%")}{row("Reward per character", f"{PER_CHAR:,.2f} ZIRAN")}{row("Treasury share of each reward","10%")}{row("Supply cap","100,000,000 ZIRAN")}</div></section>
 </div>
 </div>'''
 files["Treasury.dc.html"] = page("Treasury.dc.html", "Treasury", treasury)
@@ -853,29 +853,29 @@ bc = [(i*(bW/(len(bk)-1)), bH-(v/0.018)*bH) for i,v in enumerate(bk)]
 bl = " ".join(("M" if i==0 else "L")+f"{a:.1f} {b:.1f}" for i,(a,b) in enumerate(bc))
 asset = f'''
 <div class="page">
-<div class="ph"><div><div class="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by TAO in existence. Every token has the same claim.</p></div></div>
+<div class="ph"><div><div class="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by ZIRAN in existence. Every token has the same claim.</p></div></div>
 <section class="card hi" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
-<div class="stat"><span class="l">Backing per TAO</span><span class="v num" style="font-size:40px;font-weight:400;color:#DDF7FF">$0.0158</span><span class="s">Market price <span class="num" style="color:#E6F3F9">$0.0214</span> · backing is 74% of price</span></div>
+<div class="stat"><span class="l">Backing per ZIRAN</span><span class="v num" style="font-size:40px;font-weight:400;color:#DDF7FF">$0.0158</span><span class="s">Market price <span class="num" style="color:#E6F3F9">$0.0214</span> · backing is 74% of price</span></div>
 <div class="stat"><span class="l">Reserves</span><span class="v num">$100,340</span><span class="s">412.6 SOL + 38,450 USDC</span></div>
 <div class="stat"><span class="l">Protocol liquidity (SOL and USDC side)</span><span class="v num">$79,415</span><span class="s">318.0 SOL + 31,715 USDC</span></div>
 </section>
 <div class="g2">
-<section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("lock")}</span><div><h3 style="font-size:16px;font-weight:500">No one can rug you</h3><p class="small ink2" style="margin-top:6px">There is no team, no admin key and no withdrawal function. The protocol's assets belong to TAO holders, and the code enforces it.</p></div></div></section>
-<section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("users")}</span><div><h3 style="font-size:16px;font-weight:500">Equal treatment, always</h3><p class="small ink2" style="margin-top:6px">100 TAO or a million, every token has the same claim. No insiders, no vesting, no team allocation.</p></div></div></section>
+<section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("lock")}</span><div><h3 style="font-size:16px;font-weight:500">No one can rug you</h3><p class="small ink2" style="margin-top:6px">There is no team, no admin key and no withdrawal function. The protocol's assets belong to ZIRAN holders, and the code enforces it.</p></div></div></section>
+<section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("users")}</span><div><h3 style="font-size:16px;font-weight:500">Equal treatment, always</h3><p class="small ink2" style="margin-top:6px">100 ZIRAN or a million, every token has the same claim. No insiders, no vesting, no team allocation.</p></div></div></section>
 <section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("drop")}</span><div><h3 style="font-size:16px;font-weight:500">Assets grow with activity</h3><p class="small ink2" style="margin-top:6px">Every blessing gift becomes protocol liquidity, and trading fees add to the reserve, so backing grows as the protocol is used.</p></div></div></section>
-<section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("flame")}</span><div><h3 style="font-size:16px;font-weight:500">Wind-down: the last resort</h3><p class="small ink2" style="margin-top:6px">If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn TAO and receive your share of SOL and USDC.</p></div></div></section>
+<section class="card"><div style="display:flex;gap:14px"><span class="chipc">{ic("flame")}</span><div><h3 style="font-size:16px;font-weight:500">Wind-down: the last resort</h3><p class="small ink2" style="margin-top:6px">If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn ZIRAN and receive your share of SOL and USDC.</p></div></div></section>
 </div>
 <section class="card"><div class="ch"><h3>What counts as protocol assets?</h3></div><div class="rows">
-{row("Treasury SOL reserve","Counted")}{row("Treasury USDC reserve","Counted")}{row("SOL and USDC side of the protocol's pool positions","Counted")}{row("TAO held anywhere, including the pools","Not counted")}</div></section>
-<section class="card"><div class="ch"><h3>Backing over time</h3><span class="small muted">Per TAO · last 12 weeks</span></div>
-<svg viewBox="0 0 {bW} {bH}" preserveAspectRatio="none" style="width:100%;height:220px;display:block" role="img" aria-label="Backing per TAO rising from $0.0071 to $0.0158 over 12 weeks">
+{row("Treasury SOL reserve","Counted")}{row("Treasury USDC reserve","Counted")}{row("SOL and USDC side of the protocol's pool positions","Counted")}{row("ZIRAN held anywhere, including the pools","Not counted")}</div></section>
+<section class="card"><div class="ch"><h3>Backing over time</h3><span class="small muted">Per ZIRAN · last 12 weeks</span></div>
+<svg viewBox="0 0 {bW} {bH}" preserveAspectRatio="none" style="width:100%;height:220px;display:block" role="img" aria-label="Backing per ZIRAN rising from $0.0071 to $0.0158 over 12 weeks">
 <line x1="0" y1="{bH/3:.0f}" x2="{bW}" y2="{bH/3:.0f}" stroke="#1A232C"/><line x1="0" y1="{2*bH/3:.0f}" x2="{bW}" y2="{2*bH/3:.0f}" stroke="#1A232C"/>
 <path d="{bl}" fill="none" stroke="#1B9CCB" stroke-width="2.5"/><circle cx="{bc[-1][0]:.0f}" cy="{bc[-1][1]:.1f}" r="5" fill="#7FE3FF"/></svg>
 <div class="barl" style="margin-top:8px"><span>12 weeks ago · $0.0071</span><span>Now · $0.0158</span></div></section>
 <section class="card" style="display:flex;flex-direction:column;gap:16px;opacity:.9">
-<div class="ch" style="margin:0"><h3>Burn TAO and claim</h3><span class="tag">{ic("lock",11)}Opens only after a wind-down</span></div>
-<p class="small ink2">In the terminal state, burn any amount of TAO and receive its share of the protocol's SOL and USDC at once.</p>
-<div class="field"><label for="bt">TAO to burn</label><div class="fin"><input id="bt" value="0" disabled><span class="tok"><span class="tdot t-tao">道</span>TAO</span></div></div>
+<div class="ch" style="margin:0"><h3>Burn ZIRAN and claim</h3><span class="tag">{ic("lock",11)}Opens only after a wind-down</span></div>
+<p class="small ink2">In the terminal state, burn any amount of ZIRAN and receive its share of the protocol's SOL and USDC at once.</p>
+<div class="field"><label for="bt">ZIRAN to burn</label><div class="fin"><input id="bt" value="0" disabled><span class="tok"><span class="tdot t-ziran">道</span>ZIRAN</span></div></div>
 <button class="btn btn-d block lg" disabled>Not available while the protocol runs</button>
 </section>
 </div>'''
@@ -970,30 +970,30 @@ def hsec(title, intro, items):
 howto = f'''
 <style>.htoc{{display:flex;gap:8px;flex-wrap:wrap}}</style>
 <div class="page" style="max-width:980px;margin:0 auto">
-<div class="ph"><div><div class="eyebrow">Guide</div><h1>How TAO Protocol works</h1></div></div>
+<div class="ph"><div><div class="eyebrow">Guide</div><h1>How Ziran Protocol works</h1></div></div>
 <nav class="htoc" aria-label="Sections"><a class="tag" href="#">What it is</a><a class="tag" href="#">Mining</a><a class="tag" href="#">Token economics</a><a class="tag" href="#">Operators</a><a class="tag" href="#">Trading</a><a class="tag" href="#">Governance</a></nav>
-{hsec("What is TAO Protocol?", "An experiment in revealing a text together. The Tao Te Ching's 5,288 characters are revealed one per 3-hour window, over about two years, by the ordinary transactions of blessed wallets. Every TAO in existence is mined this way.", [])}
+{hsec("What is Ziran Protocol?", "An experiment in revealing a text together. The Tao Te Ching's 5,288 characters are revealed one per 3-hour window, over about two years, by the ordinary transactions of blessed wallets. Every ZIRAN in existence is mined this way.", [])}
 {hsec("How mining works", "", [
  ("1. Receive your blessing","Give a one-time 0.1 SOL blessing gift while a window is open. Each window offers a limited number of blessing slots, fewer in each chapter, and unused slots are gone for good."),
  ("2. Mine passively","Every transaction your wallet makes while a window is open is an attempt. Indexers find it; keepers confirm it."),
  ("3. The outcome","After the window's reporting deadline, a roll from later blocks is combined with each attempt's signature. If the result's last hex digit matches the character's target, that attempt wins: a 1 in 16 chance."),
  ("4. Maturation","A wallet starts at 50% and reaches 100% at day 70. Each payout is scaled by it. Up to 8 accelerations add 5% each."),
 ])}
-{hsec("Where each character's reward goes", f"Each character mints {PER_CHAR:,.2f} TAO, paid automatically. Nobody has to claim.", [
+{hsec("Where each character's reward goes", f"Each character mints {PER_CHAR:,.2f} ZIRAN, paid automatically. Nobody has to claim.", [
  ("Hash winners · 54%","Split equally among every wallet with a winning attempt. With no winners, it goes to participation."),
  ("Participation · 31.5%","Shared by the other participants, weighted by attempts to the power 0.7, so spamming pays less and less."),
  ("Lottery · 4.5%","One participant, drawn at random, takes it all."),
  ("Treasury · 10%","Becomes protocol-owned liquidity."),
 ])}
 {hsec("Token economics", "", [
- ("Fixed supply","100,000,000 TAO, capped in code. Minting ends for good after the last character."),
+ ("Fixed supply","100,000,000 ZIRAN, capped in code. Minting ends for good after the last character."),
  ("Fair distribution","No pre-mine, no team allocation, no presale. At most 215,859 wallets can ever be blessed."),
- ("The Eternal Journey","After Genesis, mining becomes ceremonial. Half the TAO from fees goes to a burn vault, burned at each chapter's end, down to a floor of 10M."),
+ ("The Eternal Journey","After Genesis, mining becomes ceremonial. Half the ZIRAN from fees goes to a burn vault, burned at each chapter's end, down to a floor of 10M."),
  ("Blessing gifts build liquidity","All blessing and acceleration SOL goes into the protocol's pools, never to a person."),
 ])}
 {hsec("The keeper and indexer network", "Indexers watch blessed wallets and report attempts; keepers vote on each report, and 5 of the 7 on duty must agree. Both stake SOL, send heartbeats, and are paid daily from the protocol's own trading fees.", [])}
 {hsec("Trading and liquidity", "", [
- ("Swap TAO","Trade against SOL or USDC in two pools. The fee is 0.30%, and prices follow each pool's reserves."),
+ ("Swap ZIRAN","Trade against SOL or USDC in two pools. The fee is 0.30%, and prices follow each pool's reserves."),
  ("Provide liquidity","Add both tokens at the pool's ratio and keep all the fees your share earns. Withdraw any time."),
 ])}
 {hsec("Governance", "The protocol runs itself after launch. Blessed wallets can adjust a few technical settings within limits written in code: a 7-day vote, a 5% quorum, a 2-day wait before changes apply, and a 2 SOL bond per proposal.", [])}
@@ -1016,8 +1016,8 @@ for r in rows:
         x += W_ + 80
     y += max(p[3] for p in r) + 300
 canvas = {"v": 3, "createdOnFiles": {"v": 1, "at": datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"},
-  "title": "TAO Protocol UI — Look & Layout", "launch": {"view": "canvas"}, "pages": [], "boards": boards, "order": order,
-  "notes": {"t": {"x": 0, "y": -300, "text": "TAO Protocol · look & layout · sample data", "kind": "title1", "maxW": 5920}},
+  "title": "Ziran Protocol UI — Look & Layout", "launch": {"view": "canvas"}, "pages": [], "boards": boards, "order": order,
+  "notes": {"t": {"x": 0, "y": -300, "text": "Ziran Protocol · look & layout · sample data", "kind": "title1", "maxW": 5920}},
   "designSystems": []}
 if not os.path.exists(os.path.join(OUTDIR, "canvas.json")):
     open(os.path.join(OUTDIR, "canvas.json"), "w", encoding="utf-8").write(json.dumps(canvas, indent=1, ensure_ascii=False))

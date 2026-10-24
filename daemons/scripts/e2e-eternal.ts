@@ -17,10 +17,10 @@
 //      create the burn vault, tell the pools the Eternal Journey began (26B), route
 //      the treasury's new ZIRAN to the pools (26C), and run the chapter's burn.
 //   (Nothing is traded here - no pool is open without blessings - so the burn is of
-//   an empty vault; the sell -> carve-out -> burn path is checked in tests/tao-voting.ts.)
+//   an empty vault; the sell -> carve-out -> burn path is checked in tests/ziran-voting.ts.)
 //   Checks: the Eternal Journey began; minting ended; the chapter's burn ran; the pools know;
 //   supply = everything minted - everything burned, and never below the floor; the
-//   burn vault is empty. Writes $TAO_HOME/e2e-eternal-report.json. Exit 0 = pass.
+//   burn vault is empty. Writes $ZIRAN_HOME/e2e-eternal-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-eternal.sh
 
@@ -42,7 +42,7 @@ const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-eternal
 async function main() {
   await setup((s) => log(`setup: ${s}`));
   // (No indexer daemon runs in this scenario, so none records an address: keepers read nothing.)
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const keepers = keeperNames().map((n) => keyFile(keysDir(), n));
@@ -50,7 +50,7 @@ async function main() {
   let children: ReturnType<typeof launchKeepers> = [];
   const cfg = () => p.mining.account.protocolConfig.fetch(a.config) as Promise<any>;
   const treasury = () => p.treasury.account.treasury.fetch(a.treasury) as Promise<any>;
-  const supply = async () => BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
+  const supply = async () => BigInt((await conn.getTokenSupply(a.ziranMint, "confirmed")).value.amount);
   const waitFor = async (what: string, ok: () => Promise<boolean>) => {
     while (!(await ok())) {
       if (Date.now() - started > TIMEOUT_MS) throw new Error(`timed out waiting for: ${what}`);
@@ -112,9 +112,9 @@ async function main() {
     const failures: string[] = [];
     const c = await cfg();
     const t = await treasury();
-    const burned = BigInt(t.taoBurnedChapters.toString());
+    const burned = BigInt(t.ziranBurnedChapters.toString());
     const now = await supply();
-    const mintInfo = await conn.getAccountInfo(a.taoMint);
+    const mintInfo = await conn.getAccountInfo(a.ziranMint);
     const mintAuthorityGone = mintInfo!.data.readUInt32LE(0) === 0;
     const burnVault = PublicKey.findProgramAddressSync([Buffer.from("burn_vault")], p.treasury.programId)[0];
     const vault = BigInt((await conn.getTokenAccountBalance(burnVault)).value.amount);
@@ -154,7 +154,7 @@ async function main() {
       supplyNow: now.toString(),
       chaptersEnded: t.chaptersEnded,
       chaptersBurned: t.chaptersBurned,
-      earmarkedForPools: t.ejTaoForPools.toString(),
+      earmarkedForPools: t.ejZiranForPools.toString(),
     };
     fs.writeFileSync(path.join(homeDir(), "e2e-eternal-report.json"), JSON.stringify(report, null, 2));
     log(JSON.stringify(report));

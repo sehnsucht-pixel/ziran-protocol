@@ -11,25 +11,25 @@ const line = (day: number, op: string, s: number, u: number, z: number, refund: 
   `Program log: Payout day ${day}: ${op} ${paid ? "paid" : "inactive, share kept in pool:"} [SOL, USDC, ZIRAN units] [${s}, ${u}, ${z}] + fee refund ${refund} lamports to its signing key`;
 
 describe("operator pay against costs (46G)", () => {
-  it("reads each payout from tao-treasury's log line, and skips an inactive operator's", () => {
+  it("reads each payout from ziran-treasury's log line, and skips an inactive operator's", () => {
     const logs = [
       "Program 4FUX... invoke [1]",
       line(1234, OP, 2_000_000, 1_500_000, 3_000_000_000, 45_000),
       line(1234, OP, 9, 9, 9, 0, false),
       "Program 4FUX... success",
     ];
-    assert.deepEqual(parsePayouts(logs), [{ day: 1234, operator: OP, sol: BigInt(2_000_000), usdc: BigInt(1_500_000), tao: BigInt(3_000_000_000), refund: BigInt(45_000) }]);
+    assert.deepEqual(parsePayouts(logs), [{ day: 1234, operator: OP, sol: BigInt(2_000_000), usdc: BigInt(1_500_000), ziran: BigInt(3_000_000_000), refund: BigInt(45_000) }]);
     assert.deepEqual(parsePayouts(null), []);
     assert.deepEqual(parsePayouts(["Program log: Payout day 5 (role 0): set aside [1, 2, 3] [SOL, USDC, ZIRAN units]"]), [], "opening a day isn't a payout");
   });
 
-  it("the log line is the one tao-treasury writes (its format string, word for word)", () => {
-    const src = require("fs").readFileSync(require("path").join(__dirname, "..", "programs", "tao-treasury", "src", "lib.rs"), "utf8");
+  it("the log line is the one ziran-treasury writes (its format string, word for word)", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "..", "programs", "ziran-treasury", "src", "lib.rs"), "utf8");
     assert.include(src, `msg!("Payout day {}: {} {} [SOL, USDC, ZIRAN units] {:?} + fee refund {} lamports to its signing key", day, authority, if active { "paid" } else { "inactive, share kept in pool:" }, shares, refund);`);
   });
 
-  it("finds a payout day's record where tao-treasury makes it", () => {
-    const program = new PublicKey("FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm");
+  it("finds a payout day's record where ziran-treasury makes it", () => {
+    const program = new PublicKey("6fSWMNx5js8J21BHLycRGEtTsazUAd7VvJn6YLXiVXWK");
     const d = Buffer.alloc(8);
     d.writeBigInt64LE(BigInt(20_000));
     const [expected] = PublicKey.findProgramAddressSync([Buffer.from("payout_day"), Buffer.from([1]), d], program);
@@ -50,11 +50,11 @@ describe("operator pay against costs (46G)", () => {
   });
 
   it("pay in dollars: SOL (with a keeper's refund) at SOL's price, USDC at $1, ZIRAN at its price - or unknown without a price it needs", () => {
-    const p = { sol: BigInt(1_000_000_000), usdc: BigInt(2_500_000), tao: BigInt(10_000_000_000), refund: BigInt(500_000_000) };
-    assert.closeTo(payoutUsd(p, { solUsd: 150, taoUsd: 0.02 })!, 1.5 * 150 + 2.5 + 10 * 0.02, 1e-9);
-    assert.isNull(payoutUsd(p, { solUsd: null, taoUsd: 0.02 }));
-    assert.isNull(payoutUsd(p, { solUsd: 150, taoUsd: null }));
-    assert.equal(payoutUsd({ sol: BigInt(0), usdc: BigInt(3_000_000), tao: BigInt(0), refund: BigInt(0) }, { solUsd: null, taoUsd: null }), 3, "only USDC: no price needed");
+    const p = { sol: BigInt(1_000_000_000), usdc: BigInt(2_500_000), ziran: BigInt(10_000_000_000), refund: BigInt(500_000_000) };
+    assert.closeTo(payoutUsd(p, { solUsd: 150, ziranUsd: 0.02 })!, 1.5 * 150 + 2.5 + 10 * 0.02, 1e-9);
+    assert.isNull(payoutUsd(p, { solUsd: null, ziranUsd: 0.02 }));
+    assert.isNull(payoutUsd(p, { solUsd: 150, ziranUsd: null }));
+    assert.equal(payoutUsd({ sol: BigInt(0), usdc: BigInt(3_000_000), ziran: BigInt(0), refund: BigInt(0) }, { solUsd: null, ziranUsd: null }), 3, "only USDC: no price needed");
   });
 
   it("left over a day: pay less the plan's daily share and the fees", () => {
@@ -86,7 +86,7 @@ describe("operator pay against costs (46G)", () => {
     assert.equal(timingFor(60).rollCallSecs, 12, "test build: ROLL_CALL_SECS 12");
     assert.equal(timingFor(3 * 3600 / 10).rollCallSecs, 8_640, "10x build: a day / 10");
     assert.equal(timingFor(3 * 3600).rollCallSecs, 86_400, "production: a day");
-    const src = require("fs").readFileSync(require("path").join(__dirname, "..", "programs", "tao-treasury", "src", "payouts.rs"), "utf8");
+    const src = require("fs").readFileSync(require("path").join(__dirname, "..", "programs", "ziran-treasury", "src", "payouts.rs"), "utf8");
     assert.include(src, "pub const ROLL_CALL_SECS: i64 = 24 * 60 * 60;");
     assert.include(src, "pub const ROLL_CALL_SECS: i64 = 12;");
     assert.include(src, "pub const ROLL_CALL_SECS: i64 = 24 * 60 * 60 / 10;");

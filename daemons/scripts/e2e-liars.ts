@@ -2,7 +2,7 @@
 // 37A-37H) - with keepers that really lie, and nobody touching anything once it starts.
 //
 //   1. local setup with 9 keepers and one indexer; all run the real software. Keepers
-//      4-9 are "in on it" (TAO_TEST_NO_CHALLENGES=1: they neither check confirmed facts
+//      4-9 are "in on it" (ZIRAN_TEST_NO_CHALLENGES=1: they neither check confirmed facts
 //      nor judge challenges); keepers 1-3 are honest.
 //   2. Honest windows: a blessed wallet transacts; its transactions are reported, voted
 //      and confirmed as always. Nobody challenges anything (the settings record's count
@@ -16,7 +16,7 @@
 //      the honest keepers judge it, it is upheld, all five liars lose their stakes, the
 //      challenge is closed and the challenger has its bond back.
 //   6. Windows go on settling with the four keepers left.
-//   Writes $TAO_HOME/e2e-liars-report.json. Exit 0 = pass.
+//   Writes $ZIRAN_HOME/e2e-liars-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-liars.sh
 
@@ -49,15 +49,15 @@ async function main() {
     });
   });
   await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r));
-  process.env.TAO_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`;
+  process.env.ZIRAN_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`;
 
   await setup((s) => log(`setup: ${s}`));
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const cfg = () => p.mining.account.protocolConfig.fetch(a.config) as Promise<any>;
   const names = keeperNames();
-  if (names.length !== 9) throw new Error("run with TAO_KEEPERS=9 (e2e-liars.sh does)");
+  if (names.length !== 9) throw new Error("run with ZIRAN_KEEPERS=9 (e2e-liars.sh does)");
   const honest = names.slice(0, 3);
   const liars = names.slice(3);
   const key = (n: string) => loadKeypair(path.join(keysDir(), `${n}.json`));
@@ -69,7 +69,7 @@ async function main() {
   const children = [
     launchIndexer(INDEXER_NAME, 8765, true),
     ...launchKeepers(honest, true),
-    ...launchKeepers(liars, true, { TAO_TEST_NO_CHALLENGES: "1" }),
+    ...launchKeepers(liars, true, { ZIRAN_TEST_NO_CHALLENGES: "1" }),
   ];
   let maxOpen = 0;
   const watchOpen = setInterval(async () => {
@@ -88,7 +88,7 @@ async function main() {
         const i = c.nextWindowIndex.toNumber() - 1;
         await p.mining.methods.blessWallet().accounts({
           wallet: wallet.publicKey, config: a.config, window: a.window(i), blessingRecord: a.blessing(wallet.publicKey),
-          pendingSol: a.pendingSol, taoMint: a.taoMint, walletTao: a.taoAccountOf(wallet.publicKey),
+          pendingSol: a.pendingSol, ziranMint: a.ziranMint, walletZiran: a.ziranAccountOf(wallet.publicKey),
           tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID, associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID,
           systemProgram: SystemProgram.programId,
         }).signers([wallet]).rpc();

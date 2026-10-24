@@ -4,8 +4,8 @@
    for Chinese characters (all served by the app itself - no outside font service).
    Everything here applies inside .look only, so the results page keeps its own styles. */
 
-@keyframes tao-rest { 0%, 100% { transform: scale(1); opacity: .82; } 50% { transform: scale(1.035); opacity: 1; } }
-@keyframes tao-breathe { 50% { opacity: .55; text-shadow: 0 0 30px rgba(127, 227, 255, .9); } }
+@keyframes ziran-rest { 0%, 100% { transform: scale(1); opacity: .82; } 50% { transform: scale(1.035); opacity: 1; } }
+@keyframes ziran-breathe { 50% { opacity: .55; text-shadow: 0 0 30px rgba(127, 227, 255, .9); } }
 
 html, body { margin: 0; background: #05070A; }
 .app { background: #05070A; color: #E6F3F9; min-height: 100vh; display: flex; flex-direction: column; }
@@ -124,11 +124,11 @@ html, body { margin: 0; background: #05070A; }
   .ring.sm { width: 120px; height: 120px; }
   .ring.sm .gl { font-size: 60px; }
   .ring.sm::before { inset: 6px; }
-  .ring.wait .gl { color: rgba(127,227,255,.55); font-family: 'Geist Sans', 'Geist', sans-serif; font-weight: 200; animation: tao-breathe 4s ease-in-out infinite; }
+  .ring.wait .gl { color: rgba(127,227,255,.55); font-family: 'Geist Sans', 'Geist', sans-serif; font-weight: 200; animation: ziran-breathe 4s ease-in-out infinite; }
   .ringbox { position: relative; display: grid; place-items: center; flex: none; }
   .ringbox svg.arc { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
   /* the meditation between chapters (10M): the ring rests - soft, unlit, slowly breathing */
-  .ring.rest { border-color: rgba(127,227,255,.38); box-shadow: 0 0 22px rgba(127,227,255,.12), inset 0 0 22px rgba(127,227,255,.06); animation: tao-rest 9s ease-in-out infinite; }
+  .ring.rest { border-color: rgba(127,227,255,.38); box-shadow: 0 0 22px rgba(127,227,255,.12), inset 0 0 22px rgba(127,227,255,.06); animation: ziran-rest 9s ease-in-out infinite; }
   .ring.rest::before { border-color: rgba(127,227,255,.2); }
   .ring.rest .gl { color: rgba(190,225,238,.62); text-shadow: none; font-weight: 300; }
   .restline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #9CC7D6; border: 1px solid rgba(127,227,255,.22); border-radius: 999px; padding: 5px 12px; }
@@ -145,7 +145,7 @@ html, body { margin: 0; background: #05070A; }
   button.tok { cursor: pointer; }
   button.tok:hover, button.tok.on { border-color: rgba(127,227,255,.4); }
   .tdot { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; flex: none; }
-  .t-tao { background: #0C2A35; color: #7FE3FF; font-family: 'Noto Serif TC', serif; }
+  .t-ziran { background: #0C2A35; color: #7FE3FF; font-family: 'Noto Serif TC', serif; }
   .t-sol { background: #221B3A; color: #B7A6FF; }
   .t-usdc { background: #10233F; color: #8DB8FF; }
   input.txt { width: 100%; background: #0F151C; border: 1px solid rgba(255,255,255,.08); border-radius: 10px; color: #E6F3F9; font: inherit; padding: 0 14px; min-height: 46px; outline: none; }

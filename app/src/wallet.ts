@@ -12,7 +12,7 @@
 
 import { Keypair, type Transaction } from "@solana/web3.js";
 
-const KEY = "tao.practice.key";
+const KEY = "ziran.practice.key";
 
 function read(): Keypair | null {
   try {

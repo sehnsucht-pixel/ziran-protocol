@@ -21,23 +21,23 @@
 #                                    with its recorded build. Can't be undone.
 #
 # Settings (the defaults are what the dev set up):
-#   TAO_KEYS      the folder with the seven <program>-keypair.json files   (~/tao-keys/devnet-2 since 50A; ~/tao-keys/devnet before)
-#   TAO_DEPLOYER  the deploying wallet: pays, and holds the upgrade keys   ($TAO_KEYS/deployer.json)
-#   TAO_RPC       the devnet node                                          (https://api.devnet.solana.com)
+#   ZIRAN_KEYS      the folder with the seven <program>-keypair.json files   (~/ziran-keys/devnet-3 since 54I; devnet-2 for 50A's, devnet before)
+#   ZIRAN_DEPLOYER  the deploying wallet: pays, and holds the upgrade keys   ($ZIRAN_KEYS/deployer.json)
+#   ZIRAN_RPC       the devnet node                                          (https://api.devnet.solana.com)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-KEYS="${TAO_KEYS:-$HOME/tao-keys/devnet-2}"
-DEPLOYER="${TAO_DEPLOYER:-$KEYS/deployer.json}"
-RPC="${TAO_RPC:-https://api.devnet.solana.com}"
-PROGRAMS=(tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance tao_practice_exchange)
+KEYS="${ZIRAN_KEYS:-$HOME/ziran-keys/devnet-3}"
+DEPLOYER="${ZIRAN_DEPLOYER:-$KEYS/deployer.json}"
+RPC="${ZIRAN_RPC:-https://api.devnet.solana.com}"
+PROGRAMS=(ziran_mining ziran_keeper ziran_indexer ziran_treasury ziran_amm ziran_governance ziran_practice_exchange)
 OUT=deploy/devnet
 HASHES=$OUT/build-hashes.txt
 
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "$1 isn't installed - $2"; }
-node_check() { TAO_RPC="$RPC" TAO_KEYS="$KEYS" TAO_DEPLOYER="$DEPLOYER" TAO_HASHES="$HASHES" TAO_CODE="$(git rev-parse --short HEAD)" \
+node_check() { ZIRAN_RPC="$RPC" ZIRAN_KEYS="$KEYS" ZIRAN_DEPLOYER="$DEPLOYER" ZIRAN_HASHES="$HASHES" ZIRAN_CODE="$(git rev-parse --short HEAD)" \
   node -r ts-node/register/transpile-only daemons/scripts/devnet-check.ts "$1"; }
 address_of() { node -e "console.log(require('./daemons/idl/$1.json').address)"; }
 rent_of() { solana rent "$1" --lamports -u "$RPC" | awk '/Rent-exempt minimum/{print $3}'; }
@@ -139,8 +139,8 @@ deploy() {
   done
 
   say "one-time setup (no operators; your founding keepers start Genesis)"
-  mkdir -p "$HOME/tao-devnet-home"
-  if ! out=$(TAO_RPC="$RPC" TAO_PAYER="$DEPLOYER" TAO_OPERATORS=none TAO_SETUP_MIN_SOL=2 TAO_HOME="$HOME/tao-devnet-home" \
+  mkdir -p "$HOME/ziran-devnet-home"
+  if ! out=$(ZIRAN_RPC="$RPC" ZIRAN_PAYER="$DEPLOYER" ZIRAN_OPERATORS=none ZIRAN_SETUP_MIN_SOL=2 ZIRAN_HOME="$HOME/ziran-devnet-home" \
       node -r ts-node/register/transpile-only daemons/scripts/localnet-setup.ts 2>&1); then
     echo "$out"
     echo "$out" | grep -q "already set up" || die "the setup failed (above)"
@@ -166,9 +166,11 @@ metadata() {
 }
 
 # 50B: the earlier deploy's record is kept in deploy/devnet/retired-<date>/deployment.json.
+# 54I: the earlier deploy is 2026-10-17's, recorded under the programs' old names
+# (tao_mining ...), so each is looked up there by its old name.
 retire() {
   tools
-  local old=deploy/devnet/retired-2026-10-14/deployment.json new=$OUT/deployment.json
+  local old=deploy/devnet/retired-2026-10-17/deployment.json new=$OUT/deployment.json
   [ -f "$old" ] || die "no earlier deploy recorded at $old"
   [ -f "$new" ] || die "deploy first - $new isn't there, so the new programs aren't recorded"
   field() { node -e "const j=require('./$1');const v=$2;if(v===undefined)process.exit(1);console.log(v)"; }
@@ -176,7 +178,7 @@ retire() {
   say "checking the new deploy first"
   for p in "${PROGRAMS[@]}"; do
     nid=$(field "$new" "j.programs.$p.address") || die "$new has no $p"
-    oid=$(field "$old" "j.programs.$p.address") || die "$old has no $p"
+    oid=$(field "$old" "j.programs.${p/ziran_/tao_}.address") || die "$old has no ${p/ziran_/tao_}"
     [ "$nid" = "$(address_of "$p")" ] || die "$p: $new says $nid, the code says $(address_of "$p")"
     [ "$nid" != "$oid" ] || die "$p: the new and old addresses are the same ($nid) - nothing to retire"
     want=$(field "$new" "j.programs.$p.hash")
@@ -184,7 +186,7 @@ retire() {
     echo "  $p: new program at $nid is live"
   done
   for p in "${PROGRAMS[@]}"; do
-    oid=$(field "$old" "j.programs.$p.address")
+    oid=$(field "$old" "j.programs.${p/ziran_/tao_}.address")
     if [ -z "$(program_len "$oid")" ]; then
       say "$p: old program $oid is already closed"
       continue

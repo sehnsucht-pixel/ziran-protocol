@@ -1,7 +1,0 @@
-# Everything ZIRAN runs on this machine (step 5e). Start, stop or restart it all with:
-#   sudo systemctl start|stop|restart tao.target
-[Unit]
-Description=Tao Protocol daemons (keepers, indexer, practice chain)
-
-[Install]
-WantedBy=multi-user.target

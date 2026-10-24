@@ -91,7 +91,7 @@ export interface Data {
 }
 
 const Ctx = createContext<Data | null>(null);
-const KEY = "tao.watched";
+const KEY = "ziran.watched";
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [again, setAgain] = useState(0);

@@ -1,7 +1,7 @@
 // End-to-end check of the auto-pause watcher's signal path (step 5d).
 //
 // The real programs can't be made to break the watcher's rules (that's the point),
-// so this scenario uses a TEST-ONLY daemon setting, TAO_TEST_INJECT_VIOLATION_AT,
+// so this scenario uses a TEST-ONLY daemon setting, ZIRAN_TEST_INJECT_VIOLATION_AT,
 // which makes a keeper report a fake violation from a given time. Nothing on-chain is
 // faked: each keeper still has to see it on two checks in a row, signal a pause with
 // its own key, and the program still pauses only at 2/3 of active keepers.
@@ -16,7 +16,7 @@
 //   5. (5e) a stand-in phone-alert receiver must have got one urgent "PAUSE
 //      signalled" alert from each of the 5 signalling keepers, and nothing from the
 //      other 2.
-//   Writes $TAO_HOME/e2e-watcher-report.json. Exit 0 = pass.
+//   Writes $ZIRAN_HOME/e2e-watcher-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-watcher.sh
 
@@ -43,10 +43,10 @@ async function main() {
     });
   });
   await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r));
-  process.env.TAO_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`; // inherited by the keepers
+  process.env.ZIRAN_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`; // inherited by the keepers
   await setup((s) => log(`setup: ${s}`));
   // (No indexer daemon runs in this scenario, so none records an address: keepers read nothing.)
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const cfg = () => p.mining.account.protocolConfig.fetch(a.config) as Promise<any>;
@@ -58,7 +58,7 @@ async function main() {
   const injectAt = String(now + 40);
   log(`keepers 1-4 will "see" a fake violation from chain time ${injectAt}; keepers 5-7 see nothing`);
   const children = [
-    ...launchKeepers(names.slice(0, 4), true, { TAO_TEST_INJECT_VIOLATION_AT: injectAt }),
+    ...launchKeepers(names.slice(0, 4), true, { ZIRAN_TEST_INJECT_VIOLATION_AT: injectAt }),
     ...launchKeepers(names.slice(4), true),
   ];
   try {
@@ -73,7 +73,7 @@ async function main() {
     // keeper-5 now sees it too: 5 of 7 reaches 2/3.
     log("restarting keeper-5 so it sees the violation too (5 of 7 = 2/3)");
     await stopAll([children[4]]);
-    children[4] = launchKeepers([names[4]], true, { TAO_TEST_INJECT_VIOLATION_AT: injectAt })[0];
+    children[4] = launchKeepers([names[4]], true, { ZIRAN_TEST_INJECT_VIOLATION_AT: injectAt })[0];
     const t0 = Date.now();
     while (!(c = await cfg()).paused && Date.now() - t0 < 90_000) await sleep(2000);
     if (!c.paused) failures.push("never paused after 5 of 7 keepers signalled");
@@ -94,14 +94,14 @@ async function main() {
       if (!st.ok) failures.push(`${names[5 + k]} reported a problem it shouldn't have: ${st.problems.join("; ")}`);
     });
     // Phone alerts (5e): an urgent pause alert from each signalling keeper, none from the rest.
-    const pauseAlertsFrom = (n: string) => alerts.filter((x) => x.title === "Tao Protocol: PAUSE signalled" && x.priority === "urgent" && x.body.startsWith(`[${n}]`)).length;
+    const pauseAlertsFrom = (n: string) => alerts.filter((x) => x.title === "Ziran Protocol: PAUSE signalled" && x.priority === "urgent" && x.body.startsWith(`[${n}]`)).length;
     names.slice(0, 5).forEach((n) => {
       if (pauseAlertsFrom(n) !== 1) failures.push(`${n} sent ${pauseAlertsFrom(n)} pause alerts, expected 1`);
     });
     names.slice(5).forEach((n) => {
       if (alerts.some((x) => x.body.startsWith(`[${n}]`))) failures.push(`${n} sent an alert, but it saw nothing wrong`);
     });
-    log(`phone alerts received: ${alerts.length} (${alerts.filter((x) => x.title === "Tao Protocol: PAUSE signalled").length} pause alerts)`);
+    log(`phone alerts received: ${alerts.length} (${alerts.filter((x) => x.title === "Ziran Protocol: PAUSE signalled").length} pause alerts)`);
     const report = {
       result: failures.length === 0 ? "PASS" : "FAIL",
       failures,

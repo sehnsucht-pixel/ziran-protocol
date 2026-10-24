@@ -17,22 +17,22 @@ import {
 } from "../daemons/src/relay";
 
 // The app's own code, as the browser runs it (app/src/tx.ts, app/src/wallet.ts).
-const { BLESSING_RECORD_DEPOSIT, BLESS_WALLET, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, taoAccountOf, transactionOf } = appModule("tx");
+const { BLESSING_RECORD_DEPOSIT, BLESS_WALLET, TOKEN_ACCOUNT_DEPOSIT, blessInstruction, ziranAccountOf, transactionOf } = appModule("tx");
 const { NATIVE_MINT, SWAP, minimumOut, openTokenAccount, swapInstruction, swapTransaction, tokenAccountOf } = appModule("tx");
 const { ADD_LIQUIDITY, REMOVE_LIQUIDITY, addLiquidityInstruction, addLiquidityTransaction, maximumIn, removeLiquidityInstruction, removeLiquidityTransaction } = appModule("tx");
 const { depositOf, lpFor, withdrawalOf } = appModule("math");
 const { backupText, createPracticeWallet, keyFromText, keyToText, practiceAddress, removePracticeWallet, restorePracticeWallet, signWithPracticeWallet } = appModule("wallet");
 
 const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
-const mining = idl("tao_mining");
+const mining = idl("ziran_mining");
 const programs = {
-  mining: mining.address as string, treasury: idl("tao_treasury").address as string, amm: idl("tao_amm").address as string, governance: idl("tao_governance").address as string,
-  keeper: idl("tao_keeper").address as string, indexer: idl("tao_indexer").address as string,
+  mining: mining.address as string, treasury: idl("ziran_treasury").address as string, amm: idl("ziran_amm").address as string, governance: idl("ziran_governance").address as string,
+  keeper: idl("ziran_keeper").address as string, indexer: idl("ziran_indexer").address as string,
 };
-const amm = idl("tao_amm");
-const governance = idl("tao_governance");
-const keeperIdl = idl("tao_keeper");
-const indexerIdl = idl("tao_indexer");
+const amm = idl("ziran_amm");
+const governance = idl("ziran_governance");
+const keeperIdl = idl("ziran_keeper");
+const indexerIdl = idl("ziran_indexer");
 const actions = actionsFrom({ mining, amm, governance, keeper: keeperIdl, indexer: indexerIdl });
 const { ACCELERATE, CAST_VOTE, VOTE_RECEIPT_DEPOSIT, accelerateInstruction, castVoteInstruction } = appModule("tx");
 const { CREATE_PROPOSAL, PROPOSAL_DEPOSIT, PROPOSER_MARKER_DEPOSIT, createProposalInstruction } = appModule("tx");
@@ -57,8 +57,8 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const { programs: p } = connect(Keypair.generate());
     const a = pdas(p);
     const want = await p.mining.methods.blessWallet().accounts({
-      wallet, config: a.config, window: a.window(7), blessingRecord: a.blessing(wallet), pendingSol: a.pendingSol, taoMint: a.taoMint,
-      walletTao: a.taoAccountOf(wallet), tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
+      wallet, config: a.config, window: a.window(7), blessingRecord: a.blessing(wallet), pendingSol: a.pendingSol, ziranMint: a.ziranMint,
+      walletZiran: a.ziranAccountOf(wallet), tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
       associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).instruction();
     const got = blessInstruction(programs, new PublicKey(wallet.toBase58()), 7);
@@ -66,7 +66,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.deepEqual([...got.data], [...want.data]);
     assert.deepEqual(got.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]), want.keys.map((k: any) => [k.pubkey.toBase58(), k.isSigner, k.isWritable]));
     assert.deepEqual(BLESS_WALLET, mining.instructions.find((i: any) => i.name === "bless_wallet").discriminator);
-    assert.equal(taoAccountOf(new PublicKey(wallet.toBase58()), new PublicKey(a.taoMint.toBase58())).toBase58(), a.taoAccountOf(wallet).toBase58());
+    assert.equal(ziranAccountOf(new PublicKey(wallet.toBase58()), new PublicKey(a.ziranMint.toBase58())).toBase58(), a.ziranAccountOf(wallet).toBase58());
     // Solana's deposits, as the app states them before signing: 6,960 lamports a byte, 128 bytes of overhead.
     assert.equal(BLESSING_RECORD_DEPOSIT, 1_461_600);
     assert.equal(TOKEN_ACCOUNT_DEPOSIT, 2_039_280);
@@ -152,10 +152,10 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.deepEqual(SWAP, amm.instructions.find((i: any) => i.name === "swap").discriminator);
     for (const [quoteMint, sell] of [[new PublicKey(NATIVE_MINT.toBase58()), false], [new PublicKey(NATIVE_MINT.toBase58()), true], [usdc, false], [usdc, true]] as [PublicKey, boolean][]) {
       const pool = a.pool(quoteMint);
-      const tao = a.taoAccountOf(wallet), quote = anchor.utils.token.associatedAddress({ mint: quoteMint, owner: wallet });
+      const ziran = a.ziranAccountOf(wallet), quote = anchor.utils.token.associatedAddress({ mint: quoteMint, owner: wallet });
       const want = await p.amm.methods.swap(new anchor.BN("123456789012"), new anchor.BN("987654321"), sell).accounts({
-        user: wallet, config: a.ammConfig, pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
-        protocolLp: a.poolAcct("protocol_lp", pool), userSource: sell ? tao : quote, userDestination: sell ? quote : tao,
+        user: wallet, config: a.ammConfig, pool, ziranVault: a.poolAcct("ziran_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
+        protocolLp: a.poolAcct("protocol_lp", pool), userSource: sell ? ziran : quote, userDestination: sell ? quote : ziran,
         tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
       }).instruction();
       const got = swapInstruction(programs, new PublicKey(wallet.toBase58()), new PublicKey(quoteMint.toBase58()), BigInt("123456789012"), BigInt("987654321"), sell);
@@ -228,8 +228,8 @@ describe("the practice wallet's route: what is passed on and what is refused", (
       const pool = a.pool(quoteMint), lpMint = a.poolAcct("lp_mint", pool);
       const ata = (mint: PublicKey) => anchor.utils.token.associatedAddress({ mint, owner: wallet });
       const accounts = {
-        user: wallet, config: a.ammConfig, pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool), lpMint,
-        userTao: a.taoAccountOf(wallet), userQuote: ata(quoteMint), userLp: ata(lpMint), tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
+        user: wallet, config: a.ammConfig, pool, ziranVault: a.poolAcct("ziran_vault", pool), quoteVault: a.poolAcct("quote_vault", pool), lpMint,
+        userZiran: a.ziranAccountOf(wallet), userQuote: ata(quoteMint), userLp: ata(lpMint), tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
       };
       const bn = (x: string) => new anchor.BN(x);
       const same = (got: any, want: any, what: string) => {
@@ -243,13 +243,13 @@ describe("the practice wallet's route: what is passed on and what is refused", (
       same(removeLiquidityInstruction(programs, me, qm, BigInt("111222333444"), BigInt("555666777"), BigInt("888999")),
         await p.amm.methods.removeLiquidity(bn("111222333444"), bn("555666777"), bn("888999")).accounts(accounts).instruction(), "remove");
     }
-    // The program's rounding (programs/tao-amm/src/math.rs): LP units bought round down;
+    // The program's rounding (programs/ziran-amm/src/math.rs): LP units bought round down;
     // what an add must bring rounds UP; what a withdrawal returns rounds DOWN.
-    const [taoR, quoteR, supply] = [BigInt(1_000_003), BigInt(7_001), BigInt(90_000)];
+    const [ziranR, quoteR, supply] = [BigInt(1_000_003), BigInt(7_001), BigInt(90_000)];
     assert.equal(lpFor(BigInt(500), quoteR, supply), BigInt(6427)); // 500 x 90000 / 7001 = 6427.6
-    assert.equal(lpFor(BigInt(11), taoR, supply), null, "too small for one LP unit");
-    assert.deepEqual(depositOf(BigInt(6427), taoR, quoteR, supply), { tao: BigInt(71_412), quote: BigInt(500) }); // 71411.3 and 499.95, up
-    assert.deepEqual(withdrawalOf(BigInt(6427), taoR, quoteR, supply), { tao: BigInt(71_411), quote: BigInt(499) }); // the same, down
+    assert.equal(lpFor(BigInt(11), ziranR, supply), null, "too small for one LP unit");
+    assert.deepEqual(depositOf(BigInt(6427), ziranR, quoteR, supply), { ziran: BigInt(71_412), quote: BigInt(500) }); // 71411.3 and 499.95, up
+    assert.deepEqual(withdrawalOf(BigInt(6427), ziranR, quoteR, supply), { ziran: BigInt(71_411), quote: BigInt(499) }); // the same, down
     assert.equal(maximumIn(BigInt(1_000_000), 50), BigInt(1_005_000));
     assert.equal(maximumIn(BigInt(999), 300), BigInt(1029)); // 1028.97, up
   });
@@ -398,7 +398,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     tx.add(new anchor.web3.TransactionInstruction({ programId: other, keys: [], data: Buffer.alloc(1) }));
     tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }));
     tx.sign(kp);
-    const actions = actionsFrom({ mining, amm: idl("tao_amm"), governance: idl("tao_governance") });
+    const actions = actionsFrom({ mining, amm: idl("ziran_amm"), governance: idl("ziran_governance") });
     assert.deepEqual(programsIn(tx.serialize(), actions.map((x) => x.program)), [other.toBase58()]);
     assert.deepEqual(programsIn(Buffer.from([1, 2, 3]), []), [], "not a transaction: nothing to name");
   });

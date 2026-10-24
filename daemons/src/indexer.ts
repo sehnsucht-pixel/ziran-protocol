@@ -16,8 +16,8 @@
 //   - records the address keepers read it at in its own on-chain record (13A, 14A, 14B),
 //     and keeps it current; keepers find every indexer there, not on any site's list.
 //
-// Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]   (or TAO_INDEXER_PORT)
-// Its address: TAO_INDEXER_URL, or TAO_PUBLIC_HOST with the port (chain.ts indexerUrl).
+// Usage: npx ts-node daemons/src/indexer.ts --name indexer-1 [--port 8765]   (or ZIRAN_INDEXER_PORT)
+// Its address: ZIRAN_INDEXER_URL, or ZIRAN_PUBLIC_HOST with the port (chain.ts indexerUrl).
 
 import { BatchedReads } from "./batchreads";
 import { Meter } from "./meter";
@@ -53,7 +53,7 @@ interface WindowSpan {
   closesAt: number;
 }
 
-const SKIP_EVERY = Number(process.env.TAO_TEST_INDEXER_SKIP_EVERY ?? 0);
+const SKIP_EVERY = Number(process.env.ZIRAN_TEST_INDEXER_SKIP_EVERY ?? 0);
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -214,7 +214,7 @@ export class IndexerDaemon {
           const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(mine);
           if (op && "active" in op.status) {
             if (!endpointIsValid(this.url)) {
-              now = `NOT BEING READ BY KEEPERS: this indexer's address "${this.url}" can't be recorded (it must start with http:// or https://, hold no spaces, and be at most 128 characters) - set TAO_PUBLIC_HOST or TAO_INDEXER_URL`;
+              now = `NOT BEING READ BY KEEPERS: this indexer's address "${this.url}" can't be recorded (it must start with http:// or https://, hold no spaces, and be at most 128 characters) - set ZIRAN_PUBLIC_HOST or ZIRAN_INDEXER_URL`;
             } else {
               if (op.endpoint !== this.url) {
                 await this.p.indexer.methods.setEndpoint(this.url).accounts({ authority: this.hot.publicKey, operator: mine }).rpc();
@@ -290,7 +290,7 @@ export class IndexerDaemon {
     this.serve();
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, full pass every ${this.timing.indexerPassSecs} s`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
-    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
+    this.meter.reportTo(process.env.ZIRAN_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
     // Heartbeats on their own loop, so a long scan never costs a period.
     const beats = this.heartbeatLoop();
     void this.addressLoop();
@@ -303,7 +303,7 @@ export class IndexerDaemon {
       // 21C: said at most once an hour.
       const refusals = this.meter.refusalAlertDue();
       if (refusals !== null) {
-        this.log(`THE NODE IS REFUSING REQUESTS: ${refusals} refusals in the last 10 minutes for being over its limit. This indexer needs a larger node plan (or its own node); wallets go unread while refused. sudo tao-operator status shows its lookups a day.`);
+        this.log(`THE NODE IS REFUSING REQUESTS: ${refusals} refusals in the last 10 minutes for being over its limit. This indexer needs a larger node plan (or its own node); wallets go unread while refused. sudo ziran-operator status shows its lookups a day.`);
         void this.alerts.send("node-limit", "the node is refusing requests", `${refusals} requests refused in 10 minutes for being over the node plan's limit - this indexer needs a larger plan`, "high");
       }
       await new Promise((r) => setTimeout(r, this.timing.pollMs));
@@ -512,7 +512,7 @@ export class IndexerDaemon {
       // Test only (the simulator's end-to-end check proves its fact check catches a miss):
       // drop every Nth candidate. Never set on a real network.
       if (SKIP_EVERY > 0 && ++this.testSeen % SKIP_EVERY === 0) {
-        this.log(`TEST: dropping candidate ${c.signature.slice(0, 12)} (TAO_TEST_INDEXER_SKIP_EVERY)`);
+        this.log(`TEST: dropping candidate ${c.signature.slice(0, 12)} (ZIRAN_TEST_INDEXER_SKIP_EVERY)`);
         this.handled.set(c.signature, c.slot);
         continue;
       }
@@ -554,11 +554,11 @@ export class IndexerDaemon {
 if (require.main === module) {
   const name = arg("name");
   if (!name) {
-    console.error("usage: indexer.ts --name <indexer-name> [--port 8765]   (key file: $TAO_HOME/keys/<name>.json)");
+    console.error("usage: indexer.ts --name <indexer-name> [--port 8765]   (key file: $ZIRAN_HOME/keys/<name>.json)");
     process.exit(2);
   }
   const key = signingKey(name);
-  const port = Number(arg("port") ?? process.env.TAO_INDEXER_PORT ?? 8765);
+  const port = Number(arg("port") ?? process.env.ZIRAN_INDEXER_PORT ?? 8765);
   let ending = false;
   let d: IndexerDaemon | null = null;
   const end = () => { ending = true; d?.stop(); };

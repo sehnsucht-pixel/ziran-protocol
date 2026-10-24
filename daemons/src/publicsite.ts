@@ -18,7 +18,7 @@
 //     minute (52E), on top of the per-wallet limits that were already there;
 //   - the node's address is never handed out (it holds the provider's key), and any text
 //     going out has the key taken out of it;
-//   - the browser may read from the hosted page's own address (`TAO_SITE_ORIGINS`), and
+//   - the browser may read from the hosted page's own address (`ZIRAN_SITE_ORIGINS`), and
 //     nowhere else.
 
 /** The header Cloudflare puts on every request through the tunnel. */
@@ -52,7 +52,7 @@ export function visitorOf(headers: Record<string, string | string[] | undefined>
   return { public: false, address: socketAddress ?? "unknown" };
 }
 
-/** The hosted page's addresses (`TAO_SITE_ORIGINS`, comma separated), as origins. */
+/** The hosted page's addresses (`ZIRAN_SITE_ORIGINS`, comma separated), as origins. */
 export function siteOrigins(text: string | undefined): string[] {
   return (text ?? "")
     .split(",")
@@ -104,7 +104,7 @@ export function redact(text: string, secrets: string[]): string {
 }
 
 /** The node address a public asker is given: only one the owner chose to publish
- *  (`TAO_PUBLIC_RPC`), never the server's own - it holds the provider's key. */
+ *  (`ZIRAN_PUBLIC_RPC`), never the server's own - it holds the provider's key. */
 export function publicRpc(given: string | undefined): string | null {
   return given && given.trim() ? given.trim() : null;
 }

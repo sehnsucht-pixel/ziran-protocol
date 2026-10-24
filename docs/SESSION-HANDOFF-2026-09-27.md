@@ -1,4 +1,4 @@
-# TAO Protocol — Session Handoff (2026-09-27 → after step 4, before step 5)
+# Ziran Protocol — Session Handoff (2026-09-27 → after step 4, before step 5)
 
 Attach this file at the start of a fresh chat. It supersedes `docs/SESSION-HANDOFF-2026-09-26.md`.
 
@@ -34,16 +34,16 @@ This file covers:
 4. **Deliver each piece as a patch file** (via `SendUserFile`) plus exact copy-paste terminal blocks: apply, test (with expected results stated), then commit and push.
 5. **Record the dev's decisions in `ARCHITECTURE.md`, dated, in the same patch.** Also update `README.md` "Status", and any whitepaper doc a change affects.
 6. **Summarize in plain language:** what was built, what the tests *prove*, honest notes (test-side fixes versus program bugs, and limits), and the next piece's decisions.
-7. **When you find a real problem, raise it with a recommendation and let the dev decide.** Two examples from 4c: the price impact of pairing, and the TAO/USDC opening price, which led to decision FFF.
+7. **When you find a real problem, raise it with a recommendation and let the dev decide.** Two examples from 4c: the price impact of pairing, and the ZIRAN/USDC opening price, which led to decision FFF.
 8. **Research outside dependencies from primary sources before building on them**, as was done for Pyth's account layout, program IDs and feed ID. State plainly what couldn't be verified.
 
-**Terminal blocks for the dev** (WSL2/Ubuntu, repo at `~/tao-protocol`):
+**Terminal blocks for the dev** (WSL2/Ubuntu, repo at `~/ziran-protocol`):
 
 ```bash
-cd ~/tao-protocol
+cd ~/ziran-protocol
 git pull
 cp /mnt/c/Users/*/Downloads/<patch-name>.patch ~/ && git apply ~/<patch-name>.patch && echo "PATCH APPLIED"
-cargo test -p tao-amm -p tao-governance -p tao-indexer -p tao-keeper -p tao-mining -p tao-treasury --lib 2>&1 | grep "test result"
+cargo test -p ziran-amm -p ziran-governance -p ziran-indexer -p ziran-keeper -p ziran-mining -p ziran-treasury --lib 2>&1 | grep "test result"
 anchor test -- --features test-timing 2>&1 | grep -v "anchor-debug" | tail -12
 ```
 
@@ -61,11 +61,11 @@ Take the commit trailer lines from the new session's system reminder. Don't copy
 
 **Terminology the dev chose:**
 - The 0.1 SOL is a **"blessing gift"**, never a "fee". People gift, and the protocol blesses the wallet.
-- Protocol TAO waiting to be paired is the **"TAO waiting room"**. It is not a reserve.
+- Protocol ZIRAN waiting to be paired is the **"ZIRAN waiting room"**. It is not a reserve.
 
 ---
 
-## 2. Where things stand (repo `sehnsucht-pixel/tao-protocol`)
+## 2. Where things stand (repo `sehnsucht-pixel/ziran-protocol`)
 
 **Head:** the step 4e commit ("Step 4e: Eternal Journey … step 4 complete"), on top of `1451e3d` (4d-iii-b + 4d-iv). It includes the `Anchor.toml` fix `upgradeable = true` under `[test]` (see §3). Check `git log -3` on sync; if the 4e commit isn't there, ask the dev before building on anything. **Step 4 is complete: all six programs are built.**
 
@@ -74,15 +74,15 @@ Take the commit trailer lines from the new session's system reminder. Don't copy
 **Step 4d in brief (details in §1.18–§1.21):**
 - **Governance (§1.18):** blessed wallets propose one bounded setting change with a 2 SOL bond; time-weighted votes (1–4 by blessing age, +1 if mined in 30 days); 5% quorum, simple majority; 2-day timelock; a crank applies it through the owning program's governed setter.
 - **Wind-down (§1.19):** by vote (60% of ALL eligible wallets, one wallet one vote), by 2/3 of keepers during a pause, or after a 14-day pause. Stops blessing, windows, pauses and proposals; the AMM stays paused; the open window settles; then the mint authority is retired.
-- **Terminal state (§1.20):** 7 days after a wind-down, the protocol's LP comes out, the treasury is swept (SOL → pending SOL, USDC → USDC reserve, protocol TAO burned), claims open, and `burn_to_claim` pays amount ÷ supply of each vault in kind.
+- **Terminal state (§1.20):** 7 days after a wind-down, the protocol's LP comes out, the treasury is swept (SOL → pending SOL, USDC → USDC reserve, protocol ZIRAN burned), claims open, and `burn_to_claim` pays amount ÷ supply of each vault in kind.
 - **Upgrades (§1.21):** a genesis record of the fixed economics and the text's SHA-256; governance holds every upgrade key; upgrades pin a governance-owned buffer and need 2/3 + 10%; a 12-month emergency lane (only while paused; 2-day vote + 1-day timelock); a freeze removes all keys for good.
 
-**Decided 2026-09-27 (TTTT–VVVV, all as recommended; built in 4d-iv except VVVV):** code changes stay possible during a wind-down; normal upgrades and the freeze need at least 100 voters (the emergency lane is exempt); the Eternal Journey burns **50%** of TAO fees at each chapter's end, 50% back to liquidity. 4e's decisions WWWW–AAAAA are in §1.22. **The next new letter is BBBBB.**
+**Decided 2026-09-27 (TTTT–VVVV, all as recommended; built in 4d-iv except VVVV):** code changes stay possible during a wind-down; normal upgrades and the freeze need at least 100 voters (the emergency lane is exempt); the Eternal Journey burns **50%** of ZIRAN fees at each chapter's end, 50% back to liquidity. 4e's decisions WWWW–AAAAA are in §1.22. **The next new letter is BBBBB.**
 
 **Next build steps:**
 1. **Step 4 is done** (4e built as §1.22). A good next session starts step 5.
 2. **Step 5 — daemons and the simulation bot**, on the dev's **Athena** tower (Ubuntu 24.04, Ryzen 7 7700X, 64 GB, dual RTX 3090s, 6 TB): keepers/indexers that watch the chain, submit facts, heartbeat and crank everything; plus keeper software that **auto-signals a pause on impossible states**. The 3090s could give simulated users individual behaviour via a local model (optional).
-3. **Step 6 — UI:** the old `tao-ui.jsx` is the layout reference only; the look changes, in the spirit of the dev's token design. The **81 chapter pages** (`tao_chapter_N.html`, self-contained, generated by Claude in 2025 from the dev's design) go with the UI. Chapters 1–2 were verified character-for-character against `data/chapters.json`; check all 81 when the dev uploads them (an older package was built from a 5,205-character text). The character mapping is already in the repo.
+3. **Step 6 — UI:** the old `ziran-ui.jsx` is the layout reference only; the look changes, in the spirit of the dev's token design. The **81 chapter pages** (`tao_chapter_N.html`, self-contained, generated by Claude in 2025 from the dev's design) go with the UI. Chapters 1–2 were verified character-for-character against `data/chapters.json`; check all 81 when the dev uploads them (an older package was built from a 5,205-character text). The character mapping is already in the repo.
 4. **Before mainnet:** a long devnet run with production timing on Athena; mainnet-fork tests of Jupiter and Pyth (confirm the Pyth account's owner); an outside audit (recommended); the launch checklist in §7 (hand upgrade keys to governance's PDA; generous `--max-len`).
 
 **Housekeeping:** the dev pastes a short-lived, read-only GitHub token at the start of a chat so Claude can clone the private repo. Use it only on the command line (clone/fetch), never in files or git config; reset the remote to the plain URL after cloning. Remind the dev to **revoke it** when the chat ends. Claude never commits or pushes: the dev pushes from his own machine.
@@ -113,9 +113,9 @@ Everything in the previous handoff's §3 still applies, with these changes:
 
 ## 4. New gotchas (don't re-diagnose)
 
-- **Test files and shared state:** governance tests live in `tests/tao-voting.ts`, which runs last and gets its wallets and helpers from `tao-mining.ts` through `globalThis.taoMining` (set in that file's `after` hook). Add to that object when a later test needs more.
-- **Proposal ids are sequential:** `create_proposal` requires the next id, and failed attempts don't consume one. Keep the ids in `tao-voting.ts` in order when adding tests.
-- **Instruction-list guard:** `tao-mining.ts` asserts tao-treasury's full instruction list. Adding a treasury instruction means updating that list, on purpose.
+- **Test files and shared state:** governance tests live in `tests/ziran-voting.ts`, which runs last and gets its wallets and helpers from `ziran-mining.ts` through `globalThis.ziranMining` (set in that file's `after` hook). Add to that object when a later test needs more.
+- **Proposal ids are sequential:** `create_proposal` requires the next id, and failed attempts don't consume one. Keep the ids in `ziran-voting.ts` in order when adding tests.
+- **Instruction-list guard:** `ziran-mining.ts` asserts ziran-treasury's full instruction list. Adding a treasury instruction means updating that list, on purpose.
 - **Remaining accounts:** governance's wind-down, upgrade and freeze paths pass extra accounts as remaining accounts; each instruction's doc comment lists them in order.
 - **Loader CPI works for `Upgrade`, `SetAuthority` and `Close`** from a program, including governance upgrading **itself** (tested).
 - **Paying claims in plain SOL:** the treasury closes wrapped-SOL token accounts into pending SOL (a system account PDA); `burn_to_claim` pays from it with a PDA-signed system transfer.

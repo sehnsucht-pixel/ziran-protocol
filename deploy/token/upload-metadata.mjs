@@ -7,12 +7,15 @@
 // - Permanent storage, paid once - and free here: each file is under Turbo's 105 KiB free
 //   limit. The script checks the wallet's free allowance first and stops if either file
 //   wouldn't be free; the signing wallet holds no upload credit, so nothing can be charged.
-// - Signed with the deploying wallet (TAO_DEPLOYER, default ~/tao-keys/devnet-2/deployer.json).
+// - Signed with the deploying wallet (ZIRAN_DEPLOYER, default ~/ziran-keys/devnet-3/deployer.json).
 //   Signing only proves who uploaded; it spends no SOL.
-// - Writes the metadata file's link to deploy/token/metadata-uri.txt, which tao-mining's
+// - Writes the metadata file's link to deploy/token/metadata-uri.txt, which ziran-mining's
 //   build reads (write_token_metadata). Commit it, build, upgrade, then write the metadata.
 // - One time: refuses if metadata-uri.txt already holds a link. The same link serves devnet
 //   and mainnet - the token's name, ticker, description and logo are the same on both.
+// - 54H (dev, 2026-10-23, the rename to Ziran Protocol): the logo already on Arweave is
+//   reused - its link is read from metadata.json - and only the new metadata file is
+//   uploaded. Without a logo link there, the logo is uploaded too, as the first time.
 
 import fs from "fs";
 import os from "os";
@@ -27,9 +30,9 @@ const LOGO = path.join(here, "ziran-512.jpg");
 const FREE_LIMIT = 105 * 1024;
 const GATEWAY = "https://arweave.net";
 
-/** What wallets read (43D, dev 2026-10-15). Name and ticker also live in tao-mining. */
+/** What wallets read (43D, dev 2026-10-15). Name and ticker also live in ziran-mining. */
 export const METADATA = {
-  name: "Tao Protocol",
+  name: "Ziran Protocol",
   symbol: "ZIRAN",
   description:
     "自然 (ziran) — 'of itself so'. ZIRAN is mined by revealing the Tao Te Ching, one character at a time, through the ordinary transactions of blessed wallets.",
@@ -42,26 +45,36 @@ const stop = (s) => {
 
 async function main() {
   if (fs.readFileSync(URI_FILE, "utf8").trim()) stop(`${URI_FILE} already holds a link - the upload is done once`);
-  const keyFile = process.env.TAO_DEPLOYER ?? path.join(os.homedir(), "tao-keys", "devnet-2", "deployer.json");
+  const keyFile = process.env.ZIRAN_DEPLOYER ?? path.join(os.homedir(), "ziran-keys", "devnet-3", "deployer.json");
   if (!fs.existsSync(keyFile)) stop(`no key file at ${keyFile}`);
   const secret = Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8")));
   const turbo = TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana" });
 
-  const logoBytes = fs.statSync(LOGO).size;
+  // 54H: the logo already uploaded, if metadata.json names one.
+  let image = null;
+  try {
+    const was = JSON.parse(fs.readFileSync(path.join(here, "metadata.json"), "utf8")).image;
+    if (typeof was === "string" && was.startsWith(`${GATEWAY}/`)) image = was;
+  } catch {}
+  const logoBytes = image ? 0 : fs.statSync(LOGO).size;
   if (logoBytes > FREE_LIMIT) stop(`the logo is ${logoBytes} bytes, over the free ${FREE_LIMIT}`);
   const free = await turbo.getFreeStatus();
   console.log(`free allowance: ${free.bytesRemaining === null ? "unlimited" : `${free.bytesRemaining} bytes`}`);
-  if (free.bytesRemaining !== null && free.bytesRemaining < logoBytes + 4096) stop("not enough free allowance for both files - nothing was uploaded");
+  if (free.bytesRemaining !== null && free.bytesRemaining < logoBytes + 4096) stop("not enough free allowance - nothing was uploaded");
 
-  console.log(`uploading the logo (${logoBytes} bytes)...`);
-  const logo = await turbo.uploadFile({
-    fileStreamFactory: () => fs.createReadStream(LOGO),
-    fileSizeFactory: () => logoBytes,
-    dataItemOpts: { tags: [{ name: "Content-Type", value: "image/jpeg" }, { name: "App-Name", value: "Tao Protocol" }] },
-  });
-  if (logo.winc && logo.winc !== "0") console.log(`  (note: charged ${logo.winc} winc)`);
-  const image = `${GATEWAY}/${logo.id}`;
-  console.log(`  logo: ${image}`);
+  if (image) {
+    console.log(`the logo is already on Arweave - reusing it: ${image}`);
+  } else {
+    console.log(`uploading the logo (${logoBytes} bytes)...`);
+    const logo = await turbo.uploadFile({
+      fileStreamFactory: () => fs.createReadStream(LOGO),
+      fileSizeFactory: () => logoBytes,
+      dataItemOpts: { tags: [{ name: "Content-Type", value: "image/jpeg" }, { name: "App-Name", value: "Ziran Protocol" }] },
+    });
+    if (logo.winc && logo.winc !== "0") console.log(`  (note: charged ${logo.winc} winc)`);
+    image = `${GATEWAY}/${logo.id}`;
+    console.log(`  logo: ${image}`);
+  }
 
   const json = Buffer.from(
     JSON.stringify(
@@ -75,7 +88,7 @@ async function main() {
   const meta = await turbo.uploadFile({
     fileStreamFactory: () => fs.createReadStream(writeTemp(json)),
     fileSizeFactory: () => json.length,
-    dataItemOpts: { tags: [{ name: "Content-Type", value: "application/json" }, { name: "App-Name", value: "Tao Protocol" }] },
+    dataItemOpts: { tags: [{ name: "Content-Type", value: "application/json" }, { name: "App-Name", value: "Ziran Protocol" }] },
   });
   if (meta.winc && meta.winc !== "0") console.log(`  (note: charged ${meta.winc} winc)`);
   const uri = `${GATEWAY}/${meta.id}`;

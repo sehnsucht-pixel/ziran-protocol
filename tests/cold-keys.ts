@@ -17,7 +17,7 @@ export function coldOf(hot: Keypair | PublicKey): Keypair {
   const id = pk.toBase58();
   let k = cache.get(id);
   if (!k) {
-    k = Keypair.fromSeed(createHash("sha256").update("tao-test-cold-key").update(pk.toBuffer()).digest());
+    k = Keypair.fromSeed(createHash("sha256").update("ziran-test-cold-key").update(pk.toBuffer()).digest());
     cache.set(id, k);
   }
   return k;

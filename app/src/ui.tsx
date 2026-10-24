@@ -107,8 +107,8 @@ export function NeedsWallet({ children, lg = true }: { children: ReactNode; lg?:
   );
 }
 
-export const TokenDot = ({ t }: { t: "tao" | "sol" | "usdc" }) =>
-  <span className={`tdot t-${t}`}>{t === "tao" ? "道" : t === "sol" ? "S" : "$"}</span>;
+export const TokenDot = ({ t }: { t: "ziran" | "sol" | "usdc" }) =>
+  <span className={`tdot t-${t}`}>{t === "ziran" ? "道" : t === "sol" ? "S" : "$"}</span>;
 
 export function Loading({ what = "Reading the chain…" }: { what?: string }) {
   return <p className="empty" style={{ padding: "80px 0", textAlign: "center", fontSize: 17 }}>{what}</p>;

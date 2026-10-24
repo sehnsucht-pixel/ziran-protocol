@@ -4,12 +4,12 @@
 // them exactly as they'd see people.
 //
 //   sim/src/sim.ts --scenario grassroots [--seed N]
-// As a service: tao-sim@grassroots.service (started by deploy/sim-start.sh).
+// As a service: ziran-sim@grassroots.service (started by deploy/sim-start.sh).
 //
-// What it keeps (EEEEEEEE), in $TAO_HOME/sim/sim.sqlite: the seed, every user (type,
+// What it keeps (EEEEEEEE), in $ZIRAN_HOME/sim/sim.sqlite: the seed, every user (type,
 // arrival, drift-away day, key - practice chain only), each window's attempts per user,
 // every reward a user received, every action. A restart resumes the same run (same
-// seed, same users). $TAO_HOME/sim/status.json is a summary for the results view.
+// seed, same users). $ZIRAN_HOME/sim/status.json is a summary for the results view.
 //
 // User-level checks (TTTTTTT), on top of the keepers' watcher; a break is logged, kept,
 // and sent as an alert:
@@ -53,16 +53,16 @@ import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
   Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationCost, accelerationsCost, ACCELERATION_PRICE, AccelerationPrice, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
   bestArb, buyChance, buysInWindow, dipTimes, outsideBuyChance, outsideProvidersDue, outsideTradersDue, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, loadFactor, median, pairAmounts,
-  planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, taoToRaise,
+  planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, ziranToRaise,
 } from "./plan";
 import { Rng, randomSeed } from "./rng";
 import { Scenario, UserType, loadScenario } from "./scenario";
 
-const BLESSING_LAMPORTS = BigInt(100_000_000); // 0.1 SOL - tao-mining's BLESSING_COST_LAMPORTS
+const BLESSING_LAMPORTS = BigInt(100_000_000); // 0.1 SOL - ziran-mining's BLESSING_COST_LAMPORTS
 const TX_FEE = BigInt(5000); // lamports a user pays per transaction
 const ATTEMPT_LAMPORTS = BigInt(1000); // what a mining attempt's transfer sends away
 const FIRST_WINDOW_SLOTS = 81; // chapter 1: 82 - chapter blessing slots a window
-const AMM_FEE_BOUNDS = [10, 50] as const; // tao-governance bounds(PARAM_AMM_FEE_BPS)
+const AMM_FEE_BOUNDS = [10, 50] as const; // ziran-governance bounds(PARAM_AMM_FEE_BPS)
 const MAX_IN_FLIGHT = 12; // stress runs set their own (maxInFlight)
 /** 49A: a bot's own attempts at once (beside everyone else's MAX_IN_FLIGHT). */
 const BOT_IN_FLIGHT = 8;
@@ -84,7 +84,7 @@ interface User extends PlannedUser {
   blessedSlot: number | null;
   accelerations: number;
   lastAccelAt: number;
-  tao: bigint; // ZIRAN balance last seen (base units)
+  ziran: bigint; // ZIRAN balance last seen (base units)
   busy: boolean; // an action is in flight (one at a time per user, so balances stay explainable)
   lpDone: boolean;
   /** SSSSSSSS: ZIRAN (base units) from rewards this user means to sell and hasn't yet. */
@@ -115,7 +115,7 @@ interface Due {
 type Q = "sol" | "usdc";
 /** 47: any pool a user trades in - the protocol's two, or the outside DEX's ZIRAN/SOL ("out"). */
 type PK = Q | "out";
-/** tao-outside-dex's swap fee: 0.25%, all to that pool's own providers (47A). */
+/** ziran-outside-dex's swap fee: 0.25%, all to that pool's own providers (47A). */
 const OUTSIDE_FEE_BPS = 25;
 /** Users the arrival curve doesn't count: they come by their own settings. */
 const OFF_CURVE: readonly UserType[] = ["arbitrageur", "outsideLp", "outsideTrader"];
@@ -129,10 +129,10 @@ interface PoolState {
   /** Its swap fee (the protocol's governed fee, or the outside DEX's 0.25%). */
   feeBps: number;
   /** The outside pool only: whether ZIRAN is its "x" side (the lower address). */
-  taoIsX?: boolean;
+  ziranIsX?: boolean;
   pool: PublicKey;
   quoteMint: PublicKey;
-  tao: bigint;
+  ziran: bigint;
   quote: bigint;
   view: PoolView;
 }
@@ -244,7 +244,7 @@ export class Simulator {
       -- successful transactions that landed after its blessing, strictly inside the
       -- window's open slots. "deliberate" = the mining attempts among them.
       CREATE TABLE IF NOT EXISTS window_tx (user INTEGER, window INTEGER, counted INTEGER, deliberate INTEGER, PRIMARY KEY (user, window));
-      CREATE TABLE IF NOT EXISTS income (user INTEGER, window INTEGER, tao TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS income (user INTEGER, window INTEGER, ziran TEXT, at INTEGER);
       CREATE TABLE IF NOT EXISTS sim_actions (at INTEGER, user INTEGER, kind TEXT, ok INTEGER, detail TEXT);
       CREATE TABLE IF NOT EXISTS violations (at INTEGER, rule INTEGER, detail TEXT);
       -- Check 5's evidence: each user transaction a window's confirmed facts don't cover,
@@ -256,7 +256,7 @@ export class Simulator {
       CREATE TABLE IF NOT EXISTS window_plan (window INTEGER PRIMARY KEY, planned INTEGER, users INTEGER, load REAL);
       CREATE TABLE IF NOT EXISTS bot_windows (window INTEGER PRIMARY KEY, bots INTEGER, wanted INTEGER, planned INTEGER, held INTEGER);
       -- 47B: each outside provider's deposit into the outside pool (after buying its ZIRAN in the protocol's pools).
-      CREATE TABLE IF NOT EXISTS outside_lp (at INTEGER, user INTEGER, window INTEGER, tao TEXT, sol TEXT, lp TEXT, first INTEGER, sig TEXT);
+      CREATE TABLE IF NOT EXISTS outside_lp (at INTEGER, user INTEGER, window INTEGER, ziran TEXT, sol TEXT, lp TEXT, first INTEGER, sig TEXT);
       -- Per window, once its voting has closed (5f-ii-b, decision D): what the users did,
       -- what got confirmed, how quickly the indexer reported it, how close the keepers
       -- came to the deadline, what the keepers spent, and how busy the machine was.
@@ -266,12 +266,12 @@ export class Simulator {
       -- Every swap a user made (decision HHHHHHHH): which way, the SOL and ZIRAN that moved
       -- (base units, from the swap transaction's own token balance changes), and the window.
       -- "sol" is the quote token that moved: lamports in ZIRAN/SOL, USDC units in ZIRAN/USDC ("pool").
-      CREATE TABLE IF NOT EXISTS trades (at INTEGER, user INTEGER, window INTEGER, sell INTEGER, sol TEXT, tao TEXT, sig TEXT);
+      CREATE TABLE IF NOT EXISTS trades (at INTEGER, user INTEGER, window INTEGER, sell INTEGER, sol TEXT, ziran TEXT, sig TEXT);
       -- Every arbitrage round trip (RRRRRRRR): ZIRAN bought in the cheaper pool and sold in the
       -- dearer one in one transaction; dollars in and out, and the gap it traded against.
       CREATE TABLE IF NOT EXISTS arbs (at INTEGER, user INTEGER, window INTEGER, buy_pool TEXT, usd_in REAL, usd_out REAL, gap REAL, sig TEXT);
       -- 12R: liquidity a small provider added (out = 0) or anyone took out (out = 1), with the ZIRAN that moved.
-      CREATE TABLE IF NOT EXISTS lp_moves (at INTEGER, user INTEGER, window INTEGER, out INTEGER, tao TEXT, sig TEXT);
+      CREATE TABLE IF NOT EXISTS lp_moves (at INTEGER, user INTEGER, window INTEGER, out INTEGER, ziran TEXT, sig TEXT);
       -- How far apart the two pools' dollar prices were, sampled through the run.
       CREATE TABLE IF NOT EXISTS gaps (at INTEGER, window INTEGER, sol_usd REAL, usdc_usd REAL, gap REAL);`);
     // Columns added after a run started (the store keeps its tables across updates).
@@ -300,7 +300,7 @@ export class Simulator {
       this.users.push({
         id: r.id, type: r.type, arrivalDay: r.arrival_day, quitDay: r.quit_day, fixedCount: r.fixed_count,
         kp: Keypair.fromSecretKey(Buffer.from(r.secret, "base64")), blessedWindow: r.blessed_window, blessedSlot: r.blessed_slot,
-        accelerations: r.accelerations ?? 0, lastAccelAt: 0, tao: BigInt(0), busy: false, lpDone: false,
+        accelerations: r.accelerations ?? 0, lastAccelAt: 0, ziran: BigInt(0), busy: false, lpDone: false,
         sellShare: r.sell_share ?? 0, holderBuys: r.holder_buys ?? 0, toSell: BigInt(r.to_sell ?? "0"),
         coversCosts: !!r.covers_costs, buyEveryDays: r.buy_every ?? 0, pairs: !!r.pairs, withdrawAfterWindows: r.withdraw_after ?? null,
         sellsOut: !!r.sells_out, spent: BigInt(r.spent ?? "0"), recovered: BigInt(r.recovered ?? "0"), lpWindow: r.lp_window ?? null, lpOut: !!r.lp_out,
@@ -524,10 +524,10 @@ export class Simulator {
         // A swap or a liquidity add moves the user's own ZIRAN. Re-read it before the user is
         // free again - also when the action failed partway (a whale's buy can land and its
         // deposit fail) - so the reward tracker never takes the user's own ZIRAN for a reward.
-        // (When the action read its own transaction's ZIRAN change, `u.tao` moved by exactly
+        // (When the action read its own transaction's ZIRAN change, `u.ziran` moved by exactly
         // that - so a reward landing meanwhile still shows up as a rise; no re-read then.)
         if (u.blessedWindow !== null && !d.exact && ["swap", "bigswap", "buy", "sell", "liquidity", "pair", "withdraw"].includes(d.kind)) {
-          try { u.tao = await this.taoOf(u); } catch { /* the next action re-reads it */ }
+          try { u.ziran = await this.ziranOf(u); } catch { /* the next action re-reads it */ }
         }
         if (!parallel) u.busy = false;
         if (parallel) this.botFlights.set(u.id, (this.botFlights.get(u.id) ?? 1) - 1);
@@ -543,7 +543,7 @@ export class Simulator {
     const plan = follower ? planFollower(follower.lead, id, follower.index) : planUser(this.scenario, this.rng, id, day, forcedType);
     const kp = Keypair.fromSeed(Uint8Array.from(Buffer.concat([u64(this.rng.seed), u64(id), Buffer.alloc(16)]))); // replayable too
     const u: User = {
-      ...plan, kp, blessedWindow: null, blessedSlot: null, accelerations: 0, lastAccelAt: 0, tao: BigInt(0), busy: false, lpDone: false, toSell: BigInt(0),
+      ...plan, kp, blessedWindow: null, blessedSlot: null, accelerations: 0, lastAccelAt: 0, ziran: BigInt(0), busy: false, lpDone: false, toSell: BigInt(0),
       spent: BigInt(0), recovered: BigInt(0), lpWindow: null, lpOut: false,
     };
     this.store.run(
@@ -579,7 +579,7 @@ export class Simulator {
       if (t.swapPoolShare || t.liquiditySol || t.checksPerWindow) {
         await sendAndConfirmTransaction(this.conn, new Transaction().add(
           ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT),
-          ataIx(u.kp.publicKey, u.kp.publicKey, this.a.taoMint),
+          ataIx(u.kp.publicKey, u.kp.publicKey, this.a.ziranMint),
         ), [u.kp], { commitment: "confirmed" });
       }
       if (t.fundUsdc) await this.giveUsdc(u, t.fundUsdc);
@@ -649,10 +649,10 @@ export class Simulator {
       const pool = this.a.pool(quoteMint);
       const pl: any = await this.p.amm.account.pool.fetchNullable(pool);
       if (!pl?.open) return null;
-      const tao = BigInt(pl.taoReserve.toString());
+      const ziran = BigInt(pl.ziranReserve.toString());
       const quote = BigInt(pl.quoteReserve.toString());
-      if (tao === BigInt(0) || quote === BigInt(0)) return null;
-      return { k: q, q, feeBps, pool, quoteMint, tao, quote, view: { tao: Number(tao) / 1e9, quote: Number(quote) / UNIT[q], quoteUsd: q === "sol" ? solUsd ?? NaN : 1 } };
+      if (ziran === BigInt(0) || quote === BigInt(0)) return null;
+      return { k: q, q, feeBps, pool, quoteMint, ziran, quote, view: { ziran: Number(ziran) / 1e9, quote: Number(quote) / UNIT[q], quoteUsd: q === "sol" ? solUsd ?? NaN : 1 } };
     };
     // 47: the outside pool, read from its two vaults (only where the scenario has one).
     const outside = async (): Promise<PoolState | null> => {
@@ -662,17 +662,17 @@ export class Simulator {
       const pl: any = await this.p.outside.account.pool.fetchNullable(pool);
       if (!pl) return null;
       const [rx, ry] = [await this.tokenBal(pl.vaultX), await this.tokenBal(pl.vaultY)];
-      const taoIsX = x.equals(this.a.taoMint);
-      const [tao, quote] = taoIsX ? [rx, ry] : [ry, rx];
-      if (tao === BigInt(0) || quote === BigInt(0)) return null;
-      return { k: "out", q: "sol", feeBps: OUTSIDE_FEE_BPS, taoIsX, pool, quoteMint: NATIVE_MINT, tao, quote, view: { tao: Number(tao) / 1e9, quote: Number(quote) / UNIT.sol, quoteUsd: solUsd ?? NaN } };
+      const ziranIsX = x.equals(this.a.ziranMint);
+      const [ziran, quote] = ziranIsX ? [rx, ry] : [ry, rx];
+      if (ziran === BigInt(0) || quote === BigInt(0)) return null;
+      return { k: "out", q: "sol", feeBps: OUTSIDE_FEE_BPS, ziranIsX, pool, quoteMint: NATIVE_MINT, ziran, quote, view: { ziran: Number(ziran) / 1e9, quote: Number(quote) / UNIT.sol, quoteUsd: solUsd ?? NaN } };
     };
     return { sol: await one("sol"), usdc: await one("usdc"), out: await outside(), solUsd, feeBps };
   }
 
   /** 47A: the outside pool's two tokens, ZIRAN and wrapped SOL, the lower address first. */
   private outsideMints(): [PublicKey, PublicKey] {
-    const [a, b] = [this.a.taoMint as PublicKey, NATIVE_MINT];
+    const [a, b] = [this.a.ziranMint as PublicKey, NATIVE_MINT];
     return Buffer.compare(a.toBuffer(), b.toBuffer()) < 0 ? [a, b] : [b, a];
   }
 
@@ -691,7 +691,7 @@ export class Simulator {
     this.avgAt = now;
     for (const ps of [m.sol, m.usdc, m.out]) {
       if (!ps) continue;
-      const price = ps.view.quote / ps.view.tao;
+      const price = ps.view.quote / ps.view.ziran;
       const avg = this.avg[ps.k];
       this.avg[ps.k] = avg === null ? price : avg + (price - avg) * step;
       const slow = this.dayAvg[ps.k];
@@ -762,8 +762,8 @@ export class Simulator {
         // 12R: a small provider adds its liquidity once the SOL side is worth it; some take it out later.
         const pool = this.lastMarket?.sol?.view;
         if (mining && u.pairs && u.lpWindow === null && pool && this.scenario.minerPairs) {
-          const free = Number(u.tao > u.toSell ? u.tao - u.toSell : BigInt(0)) / 1e9;
-          if (((free / 2) * pool.quote) / pool.tao >= this.scenario.minerPairs.minSol) this.due.push({ at: when(), user: u.id, kind: "pair", window: i });
+          const free = Number(u.ziran > u.toSell ? u.ziran - u.toSell : BigInt(0)) / 1e9;
+          if (((free / 2) * pool.quote) / pool.ziran >= this.scenario.minerPairs.minSol) this.due.push({ at: when(), user: u.id, kind: "pair", window: i });
         }
         if (u.lpWindow !== null && !u.lpOut && u.withdrawAfterWindows !== null && i >= u.lpWindow + u.withdrawAfterWindows) {
           this.due.push({ at: when(), user: u.id, kind: "withdraw", window: i });
@@ -815,7 +815,7 @@ export class Simulator {
           }
           const blessSig = await this.userSends(u, await this.p.mining.methods.blessWallet().accounts({
             wallet: u.kp.publicKey, config: this.a.config, window: this.a.window(d.window), blessingRecord: this.a.blessing(u.kp.publicKey),
-            pendingSol: this.a.pendingSol, taoMint: this.a.taoMint, walletTao: this.a.taoAccountOf(u.kp.publicKey),
+            pendingSol: this.a.pendingSol, ziranMint: this.a.ziranMint, walletZiran: this.a.ziranAccountOf(u.kp.publicKey),
             tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID, systemProgram: SystemProgram.programId,
           }).instruction());
           u.blessedWindow = d.window;
@@ -871,7 +871,7 @@ export class Simulator {
           const t = this.scenario.types[u.type];
           const m = await this.market();
           const r = this.rng.fork(`swap-${u.id}-${now}-${this.counts.swaps}`);
-          const tao = await this.taoOf(u);
+          const ziran = await this.ziranOf(u);
           let ps: PoolState | null;
           let sell: boolean;
           let amount: bigint;
@@ -880,8 +880,8 @@ export class Simulator {
             // A miner sells what it set aside from its rewards, in whichever pool pays more
             // dollars for it (SSSSSSSS; without a SOL price they can't be compared: ZIRAN/SOL).
             // 12S: a leaving user sells a share of everything it holds instead.
-            if (d.fraction !== undefined) amount = d.fraction >= 1 ? tao : (tao * BigInt(Math.round(d.fraction * 1e6))) / BigInt(1e6);
-            else amount = u.toSell < tao ? u.toSell : tao;
+            if (d.fraction !== undefined) amount = d.fraction >= 1 ? ziran : (ziran * BigInt(Math.round(d.fraction * 1e6))) / BigInt(1e6);
+            else amount = u.toSell < ziran ? u.toSell : ziran;
             if (amount <= BigInt(0)) {
               if (d.fraction === undefined) record(false, "nothing to sell");
               return;
@@ -902,7 +902,7 @@ export class Simulator {
                 return;
               }
               const needQuote = (Number(need) / LAMPORTS_PER_SOL) * (ps.q === "sol" ? 1 : m.solUsd!);
-              const enough = taoToRaise(needQuote, ps.view, m.feeBps);
+              const enough = ziranToRaise(needQuote, ps.view, m.feeBps);
               if (Number.isFinite(enough) && BigInt(Math.ceil(enough * 1e9)) < amount) amount = BigInt(Math.ceil(enough * 1e9));
             }
           } else {
@@ -917,21 +917,21 @@ export class Simulator {
             // purchase is small; 12Q: a holder's is bigger after a dip.
             const minerBuy = d.kind === "buy" && SELLING_TYPES.includes(u.type) ? this.scenario.minerBuys : undefined;
             const [lo, hi] = minerBuy ? minerBuy.poolShare : t.swapPoolShare ?? [0.005, 0.03];
-            dip = d.kind === "buy" ? dipTimes(ps.view.quote / ps.view.tao, this.dayAvg[ps.k], t.dipBuy) : 1;
+            dip = d.kind === "buy" ? dipTimes(ps.view.quote / ps.view.ziran, this.dayAvg[ps.k], t.dipBuy) : 1;
             const share = (lo + r.next() * (hi - lo)) * dip;
             const have = await this.quoteSpendable(u, ps.q);
             // UUUUUUUU: leaning to buy after a dip, to sell after a rise.
-            sell = d.kind !== "buy" && !r.chance(buyChance(ps.view.quote / ps.view.tao, this.avg[ps.k] ?? 0));
-            if (sell && tao === BigInt(0)) sell = false;
+            sell = d.kind !== "buy" && !r.chance(buyChance(ps.view.quote / ps.view.ziran, this.avg[ps.k] ?? 0));
+            if (sell && ziran === BigInt(0)) sell = false;
             if (!sell && have <= BigInt(0)) {
-              if (tao === BigInt(0) || d.kind === "buy") {
+              if (ziran === BigInt(0) || d.kind === "buy") {
                 record(false, "nothing to buy with - waits for a top-up");
                 return;
               }
               sell = true;
             }
-            const sized = BigInt(Math.floor(Number(sell ? ps.tao : ps.quote) * share));
-            const most = sell ? tao : have;
+            const sized = BigInt(Math.floor(Number(sell ? ps.ziran : ps.quote) * share));
+            const most = sell ? ziran : have;
             amount = sized < most ? sized : most;
             if (amount <= BigInt(0)) {
               record(false, "too small to trade");
@@ -939,11 +939,11 @@ export class Simulator {
             }
           }
           const moved = await this.tradedSwap(u, ps, amount, sell, d.window, now);
-          const delta = moved ? moved.taoDelta : null;
+          const delta = moved ? moved.ziranDelta : null;
           if (d.kind === "sell" && d.fraction === undefined) {
             if (u.coversCosts) {
               // What the sale brought back, in lamports (a ZIRAN/USDC sale at SOL's price now).
-              const got = moved ? moved.quote : swapOutExact(amount, ps.tao, ps.quote, m.feeBps)[0];
+              const got = moved ? moved.quote : swapOutExact(amount, ps.ziran, ps.quote, m.feeBps)[0];
               u.recovered += ps.q === "sol" ? got : BigInt(Math.floor((Number(got) / UNIT.usdc / m.solUsd!) * LAMPORTS_PER_SOL));
               this.store.run("UPDATE users SET recovered = ? WHERE id = ?", u.recovered.toString(), u.id);
               this.setAside(u, u.recovered >= u.spent || u.toSell <= amount ? BigInt(0) : u.toSell - amount);
@@ -952,7 +952,7 @@ export class Simulator {
             }
           }
           if (u.blessedWindow !== null && delta !== null) {
-            u.tao += delta;
+            u.ziran += delta;
             d.exact = true;
           }
           this.counts.swaps++;
@@ -980,24 +980,24 @@ export class Simulator {
           const cheap = pools.find((x) => x.k === plan.cheap)!, dear = pools.find((x) => x.k === plan.dear)!;
           const quoteIn = BigInt(Math.floor(plan.quoteIn * UNIT[cheap.q]));
           if (quoteIn <= BigInt(0)) return;
-          const [taoOut] = swapOutExact(quoteIn, cheap.quote, cheap.tao, cheap.feeBps);
-          const taoSell = (taoOut * BigInt(999)) / BigInt(1000); // a hair less than expected, in case the pool moved
+          const [ziranOut] = swapOutExact(quoteIn, cheap.quote, cheap.ziran, cheap.feeBps);
+          const ziranSell = (ziranOut * BigInt(999)) / BigInt(1000); // a hair less than expected, in case the pool moved
           const usdIn = (Number(quoteIn) / UNIT[cheap.q]) * cheap.view.quoteUsd;
           const minOut = BigInt(Math.ceil((usdIn / dear.view.quoteUsd) * UNIT[dear.q]));
-          if (taoSell <= BigInt(0)) return;
+          if (ziranSell <= BigInt(0)) return;
           // (A SOL buy wraps whatever its wrapped SOL is short of: counted, to read the sale's SOL back.)
           const heldBefore = cheap.q === "sol" ? await this.tokenBal(this.quoteAcct(u, "sol")) : BigInt(0);
           const wrap = cheap.q === "sol" && heldBefore < quoteIn ? quoteIn - heldBefore : BigInt(0);
-          const tx = new Transaction().add(...(await this.swapIxs(u, cheap, quoteIn, false, BigInt(0), false)), ...(await this.swapIxs(u, dear, taoSell, true, minOut, false)));
+          const tx = new Transaction().add(...(await this.swapIxs(u, cheap, quoteIn, false, BigInt(0), false)), ...(await this.swapIxs(u, dear, ziranSell, true, minOut, false)));
           const sig = await sendAndConfirmTransaction(this.conn, tx, [u.kp], { commitment: "confirmed" });
           await this.landed(u, "arb", sig);
-          const moved = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), this.quoteAcct(u, dear.q)]);
+          const moved = await this.tokenChanges(sig, [this.a.ziranAccountOf(u.kp.publicKey), this.quoteAcct(u, dear.q)]);
           // Both legs in SOL (ZIRAN/SOL against the outside pool): the wrapped SOL moved by what
           // was wrapped, less what went in, plus what came back.
           const quoteBack = moved ? moved[1] + (cheap.q === dear.q ? quoteIn - wrap : BigInt(0)) : null;
-          const ins = "INSERT INTO trades (at, user, window, sell, sol, tao, sig, pool) VALUES (?,?,?,?,?,?,?,?)";
-          this.store.run(ins, now, u.id, d.window, 0, quoteIn.toString(), moved ? (moved[0] + taoSell).toString() : null, sig, cheap.k);
-          this.store.run(ins, now, u.id, d.window, 1, quoteBack === null ? null : quoteBack.toString(), taoSell.toString(), sig, dear.k);
+          const ins = "INSERT INTO trades (at, user, window, sell, sol, ziran, sig, pool) VALUES (?,?,?,?,?,?,?,?)";
+          this.store.run(ins, now, u.id, d.window, 0, quoteIn.toString(), moved ? (moved[0] + ziranSell).toString() : null, sig, cheap.k);
+          this.store.run(ins, now, u.id, d.window, 1, quoteBack === null ? null : quoteBack.toString(), ziranSell.toString(), sig, dear.k);
           const usdOut = quoteBack !== null ? (Number(quoteBack) / UNIT[dear.q]) * dear.view.quoteUsd : plan.usdOut;
           this.store.run("INSERT INTO arbs (at, user, window, buy_pool, usd_in, usd_out, gap, sig, sell_pool) VALUES (?,?,?,?,?,?,?,?,?)", now, u.id, d.window, cheap.k, usdIn, usdOut, plan.gap, sig, dear.k);
           this.counts.arbs++;
@@ -1015,12 +1015,12 @@ export class Simulator {
             return;
           }
           const r = this.rng.fork(`oswap-${u.id}-${now}-${this.counts.swaps}`);
-          const tao = await this.taoOf(u);
+          const ziran = await this.ziranOf(u);
           const have = await this.quoteSpendable(u, "sol");
-          let buy = r.chance(outsideBuyChance(t.buyBias ?? 0.5, ps.view.quote / ps.view.tao, this.avg.out ?? 0));
-          if (!buy && tao === BigInt(0)) buy = true;
+          let buy = r.chance(outsideBuyChance(t.buyBias ?? 0.5, ps.view.quote / ps.view.ziran, this.avg.out ?? 0));
+          if (!buy && ziran === BigInt(0)) buy = true;
           if (buy && have <= BigInt(0)) {
-            if (tao === BigInt(0)) {
+            if (ziran === BigInt(0)) {
               record(false, "nothing to trade with - waits for a top-up");
               return;
             }
@@ -1028,8 +1028,8 @@ export class Simulator {
           }
           const [lo, hi] = t.swapPoolShare ?? [0.005, 0.03];
           const share = lo + r.next() * (hi - lo);
-          const sized = BigInt(Math.floor(Number(buy ? ps.quote : ps.tao) * share));
-          const most = buy ? have : tao;
+          const sized = BigInt(Math.floor(Number(buy ? ps.quote : ps.ziran) * share));
+          const most = buy ? have : ziran;
           const amount = sized < most ? sized : most;
           if (amount <= BigInt(0)) {
             record(false, "too small to trade");
@@ -1056,7 +1056,7 @@ export class Simulator {
           u.lpWindow = d.window; // (kept, so a restart doesn't add it again and a leaving whale can take it out)
           this.store.run("UPDATE users SET lp_window = ? WHERE id = ?", d.window, u.id);
           if (u.blessedWindow !== null && delta !== null) {
-            u.tao += delta;
+            u.ziran += delta;
             d.exact = true;
           }
           this.counts.liquidity++;
@@ -1068,41 +1068,41 @@ export class Simulator {
           const cfgP = this.scenario.minerPairs;
           const ps = (await this.market()).sol;
           if (!ps || !cfgP) return;
-          const tao = await this.taoOf(u);
-          const free = tao > u.toSell ? tao - u.toSell : BigInt(0);
+          const ziran = await this.ziranOf(u);
+          const free = ziran > u.toSell ? ziran - u.toSell : BigInt(0);
           const spendable = await this.quoteSpendable(u, "sol");
           const want = pairAmounts(Number(free) / 1e9, Number(spendable) / LAMPORTS_PER_SOL, ps.view);
           if (want.sol < cfgP.minSol) return; // not worth it yet (or too little SOL): tries again another window
           const pl: any = await this.p.amm.account.pool.fetch(ps.pool);
-          const [taoR, solR, lpSupply] = [BigInt(pl.taoReserve.toString()), BigInt(pl.quoteReserve.toString()), BigInt(pl.lpSupply.toString())];
-          const maxTao = BigInt(Math.floor(want.tao * 1e9));
+          const [ziranR, solR, lpSupply] = [BigInt(pl.ziranReserve.toString()), BigInt(pl.quoteReserve.toString()), BigInt(pl.lpSupply.toString())];
+          const maxZiran = BigInt(Math.floor(want.ziran * 1e9));
           const maxSol = BigInt(Math.floor(want.sol * LAMPORTS_PER_SOL));
-          const byTao = (maxTao * lpSupply) / taoR;
+          const byZiran = (maxZiran * lpSupply) / ziranR;
           const bySol = (maxSol * lpSupply) / solR;
-          const lp = ((byTao < bySol ? byTao : bySol) * BigInt(98)) / BigInt(100); // less 2% for rounding and a moving pool
+          const lp = ((byZiran < bySol ? byZiran : bySol) * BigInt(98)) / BigInt(100); // less 2% for rounding and a moving pool
           if (lp <= BigInt(0)) return;
           const wsol = this.quoteAcct(u, "sol");
           const lpMint = this.a.poolAcct("lp_mint", ps.pool);
           const tx = new Transaction().add(ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT), ataIx(u.kp.publicKey, u.kp.publicKey, lpMint));
           const held = await this.tokenBal(wsol);
           if (held < maxSol) tx.add(SystemProgram.transfer({ fromPubkey: u.kp.publicKey, toPubkey: wsol, lamports: Number(maxSol - held) }), syncNative(wsol));
-          tx.add(await this.p.amm.methods.addLiquidity(new anchor.BN(lp.toString()), new anchor.BN(maxTao.toString()), new anchor.BN(maxSol.toString())).accounts({
-            user: u.kp.publicKey, config: this.a.ammConfig, pool: ps.pool, taoVault: this.a.poolAcct("tao_vault", ps.pool),
-            quoteVault: this.a.poolAcct("quote_vault", ps.pool), lpMint, userTao: this.a.taoAccountOf(u.kp.publicKey),
+          tx.add(await this.p.amm.methods.addLiquidity(new anchor.BN(lp.toString()), new anchor.BN(maxZiran.toString()), new anchor.BN(maxSol.toString())).accounts({
+            user: u.kp.publicKey, config: this.a.ammConfig, pool: ps.pool, ziranVault: this.a.poolAcct("ziran_vault", ps.pool),
+            quoteVault: this.a.poolAcct("quote_vault", ps.pool), lpMint, userZiran: this.a.ziranAccountOf(u.kp.publicKey),
             userQuote: wsol, userLp: anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey }), tokenProgram: TOKEN_PROGRAM_ID,
           }).instruction());
           const sig = await sendAndConfirmTransaction(this.conn, tx, [u.kp], { commitment: "confirmed" });
           await this.landed(u, "pair", sig);
-          const deposited = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), wsol]);
+          const deposited = await this.tokenChanges(sig, [this.a.ziranAccountOf(u.kp.publicKey), wsol]);
           if (deposited) {
-            u.tao += deposited[0];
+            u.ziran += deposited[0];
             d.exact = true;
           }
           u.lpWindow = d.window;
           this.store.run("UPDATE users SET lp_window = ? WHERE id = ?", d.window, u.id);
           this.store.run("INSERT INTO lp_moves VALUES (?,?,?,?,?,?)", now, u.id, d.window, 0, deposited ? (-deposited[0]).toString() : null, sig);
           this.counts.pairs++;
-          record(true, `paired ${deposited ? Number(-deposited[0]) / 1e9 : want.tao} ZIRAN with about ${want.sol.toFixed(4)} SOL in ZIRAN/SOL`);
+          record(true, `paired ${deposited ? Number(-deposited[0]) / 1e9 : want.ziran} ZIRAN with about ${want.sol.toFixed(4)} SOL in ZIRAN/SOL`);
           return;
         }
         case "withdraw": {
@@ -1122,16 +1122,16 @@ export class Simulator {
           }
           const wsol = this.quoteAcct(u, "sol");
           const sig = await sendAndConfirmTransaction(this.conn, new Transaction().add(
-            ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT), ataIx(u.kp.publicKey, u.kp.publicKey, this.a.taoMint),
+            ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT), ataIx(u.kp.publicKey, u.kp.publicKey, this.a.ziranMint),
             await this.p.amm.methods.removeLiquidity(new anchor.BN(lp.toString()), new anchor.BN(0), new anchor.BN(0)).accounts({
-              user: u.kp.publicKey, pool: ps.pool, taoVault: this.a.poolAcct("tao_vault", ps.pool), quoteVault: this.a.poolAcct("quote_vault", ps.pool),
-              lpMint, userLp, userTao: this.a.taoAccountOf(u.kp.publicKey), userQuote: wsol, tokenProgram: TOKEN_PROGRAM_ID,
+              user: u.kp.publicKey, pool: ps.pool, ziranVault: this.a.poolAcct("ziran_vault", ps.pool), quoteVault: this.a.poolAcct("quote_vault", ps.pool),
+              lpMint, userLp, userZiran: this.a.ziranAccountOf(u.kp.publicKey), userQuote: wsol, tokenProgram: TOKEN_PROGRAM_ID,
             }).instruction(),
           ), [u.kp], { commitment: "confirmed" });
           await this.landed(u, "withdraw", sig);
-          const back = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), wsol]);
+          const back = await this.tokenChanges(sig, [this.a.ziranAccountOf(u.kp.publicKey), wsol]);
           if (u.blessedWindow !== null && back) {
-            u.tao += back[0];
+            u.ziran += back[0];
             d.exact = true;
           }
           out();
@@ -1188,8 +1188,8 @@ export class Simulator {
   }
 
   /** The ZIRAN a user means to sell and hasn't yet. */
-  private setAside(u: User, tao: bigint) {
-    u.toSell = tao > BigInt(0) ? tao : BigInt(0);
+  private setAside(u: User, ziran: bigint) {
+    u.toSell = ziran > BigInt(0) ? ziran : BigInt(0);
     this.store.run("UPDATE users SET to_sell = ? WHERE id = ?", u.toSell.toString(), u.id);
   }
 
@@ -1209,8 +1209,8 @@ export class Simulator {
     this.store.set("countedUpTo", k);
   }
 
-  private async taoOf(u: User): Promise<bigint> {
-    const info = await this.conn.getAccountInfo(this.a.taoAccountOf(u.kp.publicKey), "confirmed");
+  private async ziranOf(u: User): Promise<bigint> {
+    const info = await this.conn.getAccountInfo(this.a.ziranAccountOf(u.kp.publicKey), "confirmed");
     return info && info.data.length >= 72 ? info.data.readBigUInt64LE(64) : BigInt(0);
   }
 
@@ -1219,22 +1219,22 @@ export class Simulator {
    *  account). Read from the swap transaction's own token balance changes, so nothing else
    *  landing at the same time (a reward payout, another action) can blur it. Returns the
    *  change in the user's ZIRAN, or null if the transaction's record couldn't be read. */
-  private async tradedSwap(u: User, ps: PoolState, amount: bigint, sell: boolean, window: number, now: number): Promise<{ taoDelta: bigint; quote: bigint } | null> {
+  private async tradedSwap(u: User, ps: PoolState, amount: bigint, sell: boolean, window: number, now: number): Promise<{ ziranDelta: bigint; quote: bigint } | null> {
     const sig = await sendAndConfirmTransaction(this.conn, new Transaction().add(...(await this.swapIxs(u, ps, amount, sell))), [u.kp], { commitment: "confirmed" });
     await this.landed(u, "swap", sig);
-    const moved = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey), this.quoteAcct(u, ps.q)]);
-    const ins = "INSERT INTO trades (at, user, window, sell, sol, tao, sig, pool) VALUES (?,?,?,?,?,?,?,?)";
+    const moved = await this.tokenChanges(sig, [this.a.ziranAccountOf(u.kp.publicKey), this.quoteAcct(u, ps.q)]);
+    const ins = "INSERT INTO trades (at, user, window, sell, sol, ziran, sig, pool) VALUES (?,?,?,?,?,?,?,?)";
     if (!moved) {
       // The swap landed but its record couldn't be read in time: keep it, amounts unknown.
       this.log(`swap ${sig} by user ${u.id}: couldn't read its amounts - recorded without them`);
       this.store.run(ins, now, u.id, window, sell ? 1 : 0, null, null, sig, ps.k);
       return null;
     }
-    const [taoDelta, quoteDelta] = moved;
-    const taoMoved = sell ? -taoDelta : taoDelta;
+    const [ziranDelta, quoteDelta] = moved;
+    const ziranMoved = sell ? -ziranDelta : ziranDelta;
     const quoteMoved = sell ? quoteDelta : amount;
-    this.store.run(ins, now, u.id, window, sell ? 1 : 0, quoteMoved.toString(), taoMoved.toString(), sig, ps.k);
-    return { taoDelta, quote: quoteMoved };
+    this.store.run(ins, now, u.id, window, sell ? 1 : 0, quoteMoved.toString(), ziranMoved.toString(), sig, ps.k);
+    return { ziranDelta, quote: quoteMoved };
   }
 
   /** How much each token account's balance changed in one transaction (post - pre), or
@@ -1263,8 +1263,8 @@ export class Simulator {
    *  (buy). A SOL buy spends the user's wrapped SOL first and wraps only what's missing. */
   private async swapIxs(u: User, ps: PoolState, amount: bigint, sell: boolean, minOut = BigInt(0), openAccounts = true): Promise<TransactionInstruction[]> {
     const quote = this.quoteAcct(u, ps.q);
-    const taoAcct = this.a.taoAccountOf(u.kp.publicKey);
-    const ixs: TransactionInstruction[] = openAccounts ? [ataIx(u.kp.publicKey, u.kp.publicKey, ps.quoteMint), ataIx(u.kp.publicKey, u.kp.publicKey, this.a.taoMint)] : [];
+    const ziranAcct = this.a.ziranAccountOf(u.kp.publicKey);
+    const ixs: TransactionInstruction[] = openAccounts ? [ataIx(u.kp.publicKey, u.kp.publicKey, ps.quoteMint), ataIx(u.kp.publicKey, u.kp.publicKey, this.a.ziranMint)] : [];
     if (!sell && ps.q === "sol") {
       const held = await this.tokenBal(quote);
       if (held < amount) {
@@ -1274,8 +1274,8 @@ export class Simulator {
     }
     if (ps.k === "out") {
       // 47A: the outside DEX - ZIRAN in when selling; its sides by address order.
-      const xToY = sell ? !!ps.taoIsX : !ps.taoIsX;
-      const [userX, userY] = ps.taoIsX ? [taoAcct, quote] : [quote, taoAcct];
+      const xToY = sell ? !!ps.ziranIsX : !ps.ziranIsX;
+      const [userX, userY] = ps.ziranIsX ? [ziranAcct, quote] : [quote, ziranAcct];
       ixs.push(await this.p.outside.methods.swap(new anchor.BN(amount.toString()), new anchor.BN(minOut.toString()), xToY).accounts({
         user: u.kp.publicKey, pool: ps.pool, vaultX: this.a.outsideAcct("vault_x", ps.pool), vaultY: this.a.outsideAcct("vault_y", ps.pool),
         userX, userY, tokenProgram: TOKEN_PROGRAM_ID,
@@ -1283,9 +1283,9 @@ export class Simulator {
       return ixs;
     }
     ixs.push(await this.p.amm.methods.swap(new anchor.BN(amount.toString()), new anchor.BN(minOut.toString()), sell).accounts({
-      user: u.kp.publicKey, config: this.a.ammConfig, pool: ps.pool, taoVault: this.a.poolAcct("tao_vault", ps.pool),
+      user: u.kp.publicKey, config: this.a.ammConfig, pool: ps.pool, ziranVault: this.a.poolAcct("ziran_vault", ps.pool),
       quoteVault: this.a.poolAcct("quote_vault", ps.pool), lpMint: this.a.poolAcct("lp_mint", ps.pool), protocolLp: this.a.poolAcct("protocol_lp", ps.pool),
-      userSource: sell ? taoAcct : quote, userDestination: sell ? quote : taoAcct,
+      userSource: sell ? ziranAcct : quote, userDestination: sell ? quote : ziranAcct,
       tokenProgram: TOKEN_PROGRAM_ID,
     }).instruction());
     return ixs;
@@ -1314,15 +1314,15 @@ export class Simulator {
     ), [this.payer], { commitment: "confirmed" });
     await this.tradedSwap(u, m.sol, side, false, window, now);
     this.counts.swaps++;
-    const tao = await this.taoOf(u);
-    if (tao <= BigInt(0)) {
+    const ziran = await this.ziranOf(u);
+    if (ziran <= BigInt(0)) {
       record(false, "its purchase brought no ZIRAN");
       return;
     }
     const [x, y] = this.outsideMints();
     const pool = this.a.outsidePool(x, y);
     const [vaultX, vaultY, lpMint] = [this.a.outsideAcct("vault_x", pool), this.a.outsideAcct("vault_y", pool), this.a.outsideAcct("lp_mint", pool)];
-    const taoIsX = x.equals(this.a.taoMint);
+    const ziranIsX = x.equals(this.a.ziranMint);
     const wsol = this.quoteAcct(u, "sol");
     const tx = new Transaction();
     const exists = !!(await this.p.outside.account.pool.fetchNullable(pool));
@@ -1334,27 +1334,27 @@ export class Simulator {
     // How much SOL goes with its ZIRAN: at the protocol pool's price now (a new pool), or the outside pool's own.
     const after = await this.market();
     const ref = exists && after.out ? after.out : after.sol!;
-    let sol = (tao * ref.quote) / ref.tao;
+    let sol = (ziran * ref.quote) / ref.ziran;
     if (sol > side) sol = side;
-    const taoIn = exists ? tao : (sol * ref.tao) / ref.quote;
+    const ziranIn = exists ? ziran : (sol * ref.ziran) / ref.quote;
     tx.add(ataIx(u.kp.publicKey, u.kp.publicKey, NATIVE_MINT), ataIx(u.kp.publicKey, u.kp.publicKey, lpMint));
     const held = await this.tokenBal(wsol);
     if (held < sol) tx.add(SystemProgram.transfer({ fromPubkey: u.kp.publicKey, toPubkey: wsol, lamports: Number(sol - held) }), syncNative(wsol));
-    const [maxX, maxY] = taoIsX ? [taoIn, sol] : [sol, taoIn];
-    const [userX, userY] = taoIsX ? [this.a.taoAccountOf(u.kp.publicKey), wsol] : [wsol, this.a.taoAccountOf(u.kp.publicKey)];
+    const [maxX, maxY] = ziranIsX ? [ziranIn, sol] : [sol, ziranIn];
+    const [userX, userY] = ziranIsX ? [this.a.ziranAccountOf(u.kp.publicKey), wsol] : [wsol, this.a.ziranAccountOf(u.kp.publicKey)];
     tx.add(await this.p.outside.methods.addLiquidity(new anchor.BN(maxX.toString()), new anchor.BN(maxY.toString()), new anchor.BN(1)).accounts({
       user: u.kp.publicKey, pool, vaultX, vaultY, lpMint, userX, userY, userLp: anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey }), tokenProgram: TOKEN_PROGRAM_ID,
     }).instruction());
     const sig = await sendAndConfirmTransaction(this.conn, tx, [u.kp], { commitment: "confirmed" });
     await this.landed(u, "oliquidity", sig);
     // What went in, read from the pool's own vaults (the SOL was wrapped in the same transaction).
-    const moved = await this.tokenChanges(sig, [taoIsX ? vaultX : vaultY, taoIsX ? vaultY : vaultX, anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey })]);
+    const moved = await this.tokenChanges(sig, [ziranIsX ? vaultX : vaultY, ziranIsX ? vaultY : vaultX, anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey })]);
     u.lpDone = true;
     u.lpWindow = window;
     this.store.run("UPDATE users SET lp_window = ? WHERE id = ?", window, u.id);
     this.store.run("INSERT INTO outside_lp VALUES (?,?,?,?,?,?,?,?)", now, u.id, window, moved ? moved[0].toString() : null, moved ? moved[1].toString() : null, moved ? moved[2].toString() : null, exists ? 0 : 1, sig);
     this.counts.outsideDeposits++;
-    record(true, `${exists ? "added to" : "made"} the outside ZIRAN/SOL pool: ${Number(taoIn) / 1e9} ZIRAN with ${Number(sol) / UNIT.sol} SOL (its ZIRAN bought in the protocol's ZIRAN/SOL first)`);
+    record(true, `${exists ? "added to" : "made"} the outside ZIRAN/SOL pool: ${Number(ziranIn) / 1e9} ZIRAN with ${Number(sol) / UNIT.sol} SOL (its ZIRAN bought in the protocol's ZIRAN/SOL first)`);
   }
 
   /** A whale joins the ZIRAN/SOL pool as an outside LP: buys ZIRAN with half, deposits it with
@@ -1369,14 +1369,14 @@ export class Simulator {
     const bought = await this.tradedSwap(u, ps, half, false, window, now);
     const pool = ps.pool;
     const pl: any = await this.p.amm.account.pool.fetch(pool);
-    const tao = await this.taoOf(u);
-    const taoR = BigInt(pl.taoReserve.toString());
+    const ziran = await this.ziranOf(u);
+    const ziranR = BigInt(pl.ziranReserve.toString());
     const solR = BigInt(pl.quoteReserve.toString());
     const lpSupply = BigInt(pl.lpSupply.toString());
     // LP for the smaller side, less 2% for rounding; both sides capped at what we have.
-    const byTao = (tao * lpSupply) / taoR;
+    const byZiran = (ziran * lpSupply) / ziranR;
     const bySol = (half * lpSupply) / solR;
-    const lp = ((byTao < bySol ? byTao : bySol) * BigInt(98)) / BigInt(100);
+    const lp = ((byZiran < bySol ? byZiran : bySol) * BigInt(98)) / BigInt(100);
     const wsol = this.quoteAcct(u, "sol");
     const lpMint = this.a.poolAcct("lp_mint", pool);
     const userLp = anchor.utils.token.associatedAddress({ mint: lpMint, owner: u.kp.publicKey });
@@ -1384,16 +1384,16 @@ export class Simulator {
       ataIx(u.kp.publicKey, u.kp.publicKey, lpMint),
       SystemProgram.transfer({ fromPubkey: u.kp.publicKey, toPubkey: wsol, lamports: Number(half) }),
       syncNative(wsol),
-      await this.p.amm.methods.addLiquidity(new anchor.BN(lp.toString()), new anchor.BN(tao.toString()), new anchor.BN(half.toString())).accounts({
-        user: u.kp.publicKey, config: this.a.ammConfig, pool, taoVault: this.a.poolAcct("tao_vault", pool),
-        quoteVault: this.a.poolAcct("quote_vault", pool), lpMint, userTao: this.a.taoAccountOf(u.kp.publicKey),
+      await this.p.amm.methods.addLiquidity(new anchor.BN(lp.toString()), new anchor.BN(ziran.toString()), new anchor.BN(half.toString())).accounts({
+        user: u.kp.publicKey, config: this.a.ammConfig, pool, ziranVault: this.a.poolAcct("ziran_vault", pool),
+        quoteVault: this.a.poolAcct("quote_vault", pool), lpMint, userZiran: this.a.ziranAccountOf(u.kp.publicKey),
         userQuote: wsol, userLp, tokenProgram: TOKEN_PROGRAM_ID,
       }).instruction()
     );
     const sig = await sendAndConfirmTransaction(this.conn, tx, [u.kp], { commitment: "confirmed" });
     await this.landed(u, "liquidity", sig);
-    const deposited = await this.tokenChanges(sig, [this.a.taoAccountOf(u.kp.publicKey)]);
-    return { delta: bought !== null && deposited ? bought.taoDelta + deposited[0] : null, sol: (Number(half) * 2) / LAMPORTS_PER_SOL };
+    const deposited = await this.tokenChanges(sig, [this.a.ziranAccountOf(u.kp.publicKey)]);
+    return { delta: bought !== null && deposited ? bought.ziranDelta + deposited[0] : null, sol: (Number(half) * 2) / LAMPORTS_PER_SOL };
   }
 
   private gov(...seeds: Buffer[]) {
@@ -1412,7 +1412,7 @@ export class Simulator {
       const voteRecord = this.gov(Buffer.from("vote"), u64(id), u.kp.publicKey.toBuffer());
       if (await this.conn.getAccountInfo(voteRecord, "confirmed")) continue;
       // The person running the simulation votes first (10P): while their wallet
-      // (TAO_MY_WALLET) could still vote on this proposal and hasn't, simulated voters hold
+      // (ZIRAN_MY_WALLET) could still vote on this proposal and hasn't, simulated voters hold
       // theirs - until the last tenth of the voting period, when they vote regardless.
       const mine = myWallet();
       if (mine) {
@@ -1488,14 +1488,14 @@ export class Simulator {
       await this.refreshPayWindow();
       // Wait until the window being paid has been counted (check 1 needs its numbers).
       if (Number(this.store.get("countedUpTo") ?? "-1") < this.payWindow) return;
-      const infos = await this.conn.getMultipleAccountsInfo(batch.map((u) => this.a.taoAccountOf(u.kp.publicKey)), "confirmed");
+      const infos = await this.conn.getMultipleAccountsInfo(batch.map((u) => this.a.ziranAccountOf(u.kp.publicKey)), "confirmed");
       batch.forEach((u, k) => {
         if (u.busy) return; // an action started meanwhile
         const info = infos[k];
         const bal = info && info.data.length >= 72 ? info.data.readBigUInt64LE(64) : BigInt(0);
-        if (bal > u.tao) {
+        if (bal > u.ziran) {
           const win = this.payWindow;
-          const gained = bal - u.tao;
+          const gained = bal - u.ziran;
           const got = this.store.all("SELECT counted FROM window_tx WHERE user = ? AND window = ?", u.id, win)[0]?.counted ?? 0;
           if (got < 1) this.violation(1, `user ${u.id} received ${gained} ZIRAN units for window ${win} without a successful transaction in it`);
           const before = this.store.all("SELECT COUNT(*) n FROM income WHERE user = ? AND window = ?", u.id, win)[0].n;
@@ -1510,7 +1510,7 @@ export class Simulator {
             this.setAside(u, u.toSell + gained);
           }
         }
-        u.tao = bal;
+        u.ziran = bal;
       });
     }
   }
@@ -1531,7 +1531,7 @@ export class Simulator {
     let total = BigInt(0);
     for (const u of this.users) total += accelerationsCost(u.accelerations, this.accelPrice);
     this.paidByUsers.acceleration = total;
-    for (const u of this.users) if (u.blessedWindow !== null) u.tao = await this.taoOf(u);
+    for (const u of this.users) if (u.blessedWindow !== null) u.ziran = await this.ziranOf(u);
   }
 
   /** Check 4: the protocol's blessing and acceleration totals equal what the simulated users
@@ -1807,22 +1807,22 @@ export class Simulator {
   /** Swaps by user type (HHHHHHHH): counts, and what moved each way in whole tokens - SOL
    *  for trades in ZIRAN/SOL, USDC for trades in ZIRAN/USDC. */
   private tradesByType() {
-    const out: Record<string, { swaps: number; buys: number; sells: number; solSpent: number; taoBought: number; taoSold: number; solReceived: number; usdcSpent: number; usdcReceived: number }> = {};
-    for (const r of this.store.all("SELECT u.type type, t.sell sell, t.sol sol, t.tao tao, t.pool pool FROM trades t JOIN users u ON u.id = t.user") as any[]) {
-      const b = (out[r.type] ??= { swaps: 0, buys: 0, sells: 0, solSpent: 0, taoBought: 0, taoSold: 0, solReceived: 0, usdcSpent: 0, usdcReceived: 0 });
+    const out: Record<string, { swaps: number; buys: number; sells: number; solSpent: number; ziranBought: number; ziranSold: number; solReceived: number; usdcSpent: number; usdcReceived: number }> = {};
+    for (const r of this.store.all("SELECT u.type type, t.sell sell, t.sol sol, t.ziran ziran, t.pool pool FROM trades t JOIN users u ON u.id = t.user") as any[]) {
+      const b = (out[r.type] ??= { swaps: 0, buys: 0, sells: 0, solSpent: 0, ziranBought: 0, ziranSold: 0, solReceived: 0, usdcSpent: 0, usdcReceived: 0 });
       b.swaps++;
-      if (r.sol === null || r.tao === null) continue; // amounts unknown (see tradedSwap)
+      if (r.sol === null || r.ziran === null) continue; // amounts unknown (see tradedSwap)
       const usdc = r.pool === "usdc";
       const quote = Number(BigInt(r.sol)) / (usdc ? UNIT.usdc : UNIT.sol);
-      const tao = Number(BigInt(r.tao)) / 1e9;
+      const ziran = Number(BigInt(r.ziran)) / 1e9;
       if (r.sell) {
         b.sells++;
-        b.taoSold += tao;
+        b.ziranSold += ziran;
         if (usdc) b.usdcReceived += quote;
         else b.solReceived += quote;
       } else {
         b.buys++;
-        b.taoBought += tao;
+        b.ziranBought += ziran;
         if (usdc) b.usdcSpent += quote;
         else b.solSpent += quote;
       }
@@ -1837,11 +1837,11 @@ export class Simulator {
   private minedCache: { at: number; value: any } | null = null;
   private minedSummary(fresh: boolean) {
     if (!fresh && this.minedCache && Date.now() - this.minedCache.at < 60_000) return this.minedCache.value;
-    const sum = (sql: string) => new Map<number, number>((this.store.all(sql) as any[]).map((r) => [r.user, Number(r.tao) / 1e9]));
-    const mined = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM income GROUP BY user");
-    const sold = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM trades WHERE sell = 1 AND tao IS NOT NULL GROUP BY user");
-    const bought = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM trades WHERE sell = 0 AND tao IS NOT NULL GROUP BY user");
-    const paired = sum("SELECT user, SUM(CAST(tao AS REAL)) tao FROM lp_moves WHERE out = 0 AND tao IS NOT NULL GROUP BY user");
+    const sum = (sql: string) => new Map<number, number>((this.store.all(sql) as any[]).map((r) => [r.user, Number(r.ziran) / 1e9]));
+    const mined = sum("SELECT user, SUM(CAST(ziran AS REAL)) ziran FROM income GROUP BY user");
+    const sold = sum("SELECT user, SUM(CAST(ziran AS REAL)) ziran FROM trades WHERE sell = 1 AND ziran IS NOT NULL GROUP BY user");
+    const bought = sum("SELECT user, SUM(CAST(ziran AS REAL)) ziran FROM trades WHERE sell = 0 AND ziran IS NOT NULL GROUP BY user");
+    const paired = sum("SELECT user, SUM(CAST(ziran AS REAL)) ziran FROM lp_moves WHERE out = 0 AND ziran IS NOT NULL GROUP BY user");
     const row = () => ({ users: 0, alsoBuy: 0, pair: 0, leftSellingOut: 0, mined: 0, sold: 0, bought: 0, paired: 0, holding: 0, soldOfMined: null as number | null });
     const byType: Record<string, ReturnType<typeof row>> = {};
     const byHabit: Record<string, ReturnType<typeof row>> = {};
@@ -1860,7 +1860,7 @@ export class Simulator {
         g.bought += bought.get(u.id) ?? 0;
         g.paired += paired.get(u.id) ?? 0;
         // (A blessed user's ZIRAN is followed for its rewards; for the others it's what they bought less what they sold.)
-        g.holding += u.blessedWindow !== null ? Number(u.tao) / 1e9 : Math.max(0, (bought.get(u.id) ?? 0) - (sold.get(u.id) ?? 0));
+        g.holding += u.blessedWindow !== null ? Number(u.ziran) / 1e9 : Math.max(0, (bought.get(u.id) ?? 0) - (sold.get(u.id) ?? 0));
       }
     }
     for (const g of [...Object.values(byType), ...Object.values(byHabit)]) g.soldOfMined = g.mined > 0 ? g.sold / g.mined : null;
@@ -1912,18 +1912,18 @@ export class Simulator {
   private arbFees(m: Market | null) {
     if (!m || m.solUsd === null) return { feesUsd: null, allFeesUsd: null, protocolOwnedUsd: null, operatorsUsd: null, withOutside: 0 };
     const fee = (x: bigint) => (x * BigInt(m.feeBps) + BigInt(9_999)) / BigInt(10_000);
-    const taoUsd = m.sol ? poolPriceUsd(m.sol.view) : null;
+    const ziranUsd = m.sol ? poolPriceUsd(m.sol.view) : null;
     const sum = (rows: any[]) => {
       let usd = 0, pol = 0, ops = 0;
       for (const t of rows) {
-        if (t.sol === null || t.tao === null) continue;
+        if (t.sol === null || t.ziran === null) continue;
         const q = t.pool as Q;
         const share = this.polShare[q] ?? 0;
         if (!t.sell) {
           const f = (Number(fee(BigInt(t.sol))) / UNIT[q]) * (q === "sol" ? m.solUsd! : 1);
           usd += f; pol += f * share; ops += f * share * 0.2;
-        } else if (taoUsd !== null) {
-          const f = (Number(fee(BigInt(t.tao))) / 1e9) * taoUsd;
+        } else if (ziranUsd !== null) {
+          const f = (Number(fee(BigInt(t.ziran))) / 1e9) * ziranUsd;
           usd += f; pol += f * share;
         }
       }
@@ -1950,7 +1950,7 @@ export class Simulator {
       gapMedian: gaps.length ? median(gaps) : null, gapSamples: gaps.length,
       providers: Number(dep.n), traders: this.users.filter((u) => u.type === "outsideTrader").length,
       traderSwaps: Number(tr.n), traderBuys: Number(tr.buys),
-      reserves: o ? { tao: o.view.tao, sol: o.view.quote } : null,
+      reserves: o ? { ziran: o.view.ziran, sol: o.view.quote } : null,
       solBoughtWith: Number(vol.v) / UNIT.sol,
     };
   }
@@ -2032,7 +2032,7 @@ const syncNative = (acct: PublicKey) =>
 
 if (require.main === module) {
   const scenario = loadScenario(arg("scenario") ?? "grassroots");
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const seed = arg("seed") !== undefined ? Number(arg("seed")) : process.env.SIM_SEED ? Number(process.env.SIM_SEED) : undefined;
   const sim = new Simulator(scenario, payer, seed);
   process.on("SIGTERM", () => sim.stop());

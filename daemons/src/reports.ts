@@ -2,7 +2,7 @@
 //
 // An indexer signs every answer it gives, with its signing key:
 //   - each report (one transaction it says a blessed wallet sent in a window), in the
-//     exact bytes tao-mining rebuilds on the chain (indexer_conduct.rs `report_message`),
+//     exact bytes ziran-mining rebuilds on the chain (indexer_conduct.rs `report_message`),
 //     so a false one can be put on the chain as evidence against the indexer that signed it;
 //   - the answer as a whole - who is answering, for which window, when, and every report
 //     in it - so a reader knows it reached the real indexer even when the answer is empty.
@@ -16,10 +16,11 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import { createHash, createPrivateKey, createPublicKey, sign as nodeSign, verify as nodeVerify } from "crypto";
 import { fetchJson } from "./chain";
 
-export const REPORT_DOMAIN = Buffer.from("TAO indexer report v1\n");
-export const ANSWER_DOMAIN = Buffer.from("TAO indexer answer v1\n");
-export const HEALTH_DOMAIN = Buffer.from("TAO indexer health v1\n");
-export const REPORT_MESSAGE_LEN = 142;
+export const REPORT_DOMAIN = Buffer.from("ZIRAN indexer report v1\n");
+export const ANSWER_DOMAIN = Buffer.from("ZIRAN indexer answer v1\n");
+export const HEALTH_DOMAIN = Buffer.from("ZIRAN indexer health v1\n");
+/** 54I: follows the first bytes' length (24 since the rename; 142 in all before it). */
+export const REPORT_MESSAGE_LEN = REPORT_DOMAIN.length + 8 + 8 + 32 + 64 + 8;
 /** How old a signed answer may be, and how far ahead its clock may run: generous, since
  *  the two machines' clocks needn't agree; it only stops an old answer being replayed. */
 export const ANSWER_MAX_AGE_SECS = 600;
@@ -57,7 +58,7 @@ export function signatureBytes(text: string): Buffer | null {
   }
 }
 
-/** The exact bytes an indexer signs for one report - the same as tao-mining's
+/** The exact bytes an indexer signs for one report - the same as ziran-mining's
  *  `report_message` (the program's unit check and tests/reports.ts hold the two together). */
 export function reportMessage(window: number, openedAtSlot: number, r: Report): Buffer {
   const sig = signatureBytes(r.signature);

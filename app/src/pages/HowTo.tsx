@@ -1,4 +1,4 @@
-// How Tao Protocol works: the guide. Figures come from the chain's genesis record where
+// How Ziran Protocol works: the guide. Figures come from the chain's genesis record where
 // it holds them, so the page can't drift from what the programs do.
 
 import type { ReactNode } from "react";
@@ -36,9 +36,9 @@ export default function HowTo() {
   const toc: [string, string][] = [["what", "What it is"], ["mining", "Mining"], ["reward", "Rewards"], ["economics", "Token economics"], ["operators", "Operators"], ["trading", "Trading"], ["governance", "Governance"]];
   return (
     <div className="page" style={{ maxWidth: 980, margin: "0 auto" }}>
-      <div className="ph"><div><div className="eyebrow">Guide</div><h1>How Tao Protocol works</h1></div></div>
+      <div className="ph"><div><div className="eyebrow">Guide</div><h1>How Ziran Protocol works</h1></div></div>
       <nav className="htoc" aria-label="Sections">{toc.map(([id, label]) => <a className="tag" key={id} href={`#/how`} onClick={jump(id)}>{label}</a>)}</nav>
-      <Sec id="what" title="What is Tao Protocol?" intro={`An experiment in revealing a text together. The Tao Te Ching's ${(c?.totalCharacters ?? 5288).toLocaleString()} characters are revealed one per ${win} window, over about two years in production, by the ordinary transactions of blessed wallets. Every ZIRAN in existence is mined this way.`} />
+      <Sec id="what" title="What is Ziran Protocol?" intro={`An experiment in revealing a text together. The Tao Te Ching's ${(c?.totalCharacters ?? 5288).toLocaleString()} characters are revealed one per ${win} window, over about two years in production, by the ordinary transactions of blessed wallets. Every ZIRAN in existence is mined this way.`} />
       <Sec id="mining" title="How mining works" items={[
         ["1. Receive your blessing", `Give a one-time ${gift} SOL blessing gift while a window is open. Each window offers a limited number of blessing slots, fewer in each chapter, and unused slots are gone for good.`],
         ["2. Mine passively", "Every transaction your wallet makes while a window is open is an attempt. Indexers find it; keepers confirm it. There is nothing to run and no button to press."],

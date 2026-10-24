@@ -1,8 +1,8 @@
-// The deposit float, as the page shows it (52G; dev, 2026-10-23). The float (tao-treasury,
+// The deposit float, as the page shows it (52G; dev, 2026-10-23). The float (ziran-treasury,
 // MMMMMMMM) pays the rent of the records keepers open while mining, and gets it back when
 // they close. Plain functions only, so the checks run this very code.
 
-/** Always left in the float (tao-treasury's FLOAT_RESERVE_LAMPORTS): it never pays this out. */
+/** Always left in the float (ziran-treasury's FLOAT_RESERVE_LAMPORTS): it never pays this out. */
 export const FLOAT_RESERVE_LAMPORTS = BigInt(1_000_000);
 
 /** How many windows as busy as the busiest so far the float can pay records for, rounded

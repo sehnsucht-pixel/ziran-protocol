@@ -26,7 +26,7 @@
 // removed only then, and only once nothing more is on its way back to their keys; what the
 // keys held goes to the owner; nothing arrives at them afterwards; the indexer that left
 // is no longer read; 7 keepers and 1 indexer carry on.
-// Writes $TAO_HOME/e2e-operator-report.json. Exit 0 = pass.
+// Writes $ZIRAN_HOME/e2e-operator-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-operator.sh
 
@@ -56,7 +56,7 @@ async function main() {
   execFileSync(path.join(ROOT, "deploy", "package.sh"), { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"] });
 
   await setup((s) => log(`setup: ${s}`));
-  const payerFile = process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json");
+  const payerFile = process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json");
   const { conn, programs: p } = connect(loadKeypair(payerFile));
   const a = pdas(p);
   const failures: string[] = [];
@@ -130,13 +130,13 @@ async function main() {
   };
 
   // The stranger's machine: the unpacked download and a data folder of its own.
-  const machine = fs.mkdtempSync(path.join(os.tmpdir(), "tao-stranger-"));
-  const pkg = path.join(machine, "tao-operator");
+  const machine = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-stranger-"));
+  const pkg = path.join(machine, "ziran-operator");
   const home = path.join(machine, "data");
   // Its address for keepers (14C): this machine's network address when it has one, as a
   // stranger's would be - so its indexer listens beyond the local address and is read there.
   const lan = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal)?.address ?? "127.0.0.1";
-  const strangerEnv = { PATH: "/usr/bin:/bin", HOME: home, TAO_HOME: home, TAO_RPC: rpcUrl(), TAO_SITE: site, TAO_PUBLIC_HOST: lan, TAO_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
+  const strangerEnv = { PATH: "/usr/bin:/bin", HOME: home, ZIRAN_HOME: home, ZIRAN_RPC: rpcUrl(), ZIRAN_SITE: site, ZIRAN_PUBLIC_HOST: lan, ZIRAN_LOG_FILES: "1", NODE_OPTIONS: "--no-deprecation" };
   const packed = (...args: string[]) => execFileSync(path.join(pkg, "bin", "node"), ["lib/operator.js", ...args], { cwd: pkg, env: strangerEnv, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   const record = (name: string): OperatorRecord => JSON.parse(fs.readFileSync(path.join(home, "operators", `${name}.json`), "utf8"));
 
@@ -177,7 +177,7 @@ async function main() {
       // The packed daemon starts with nothing: it waits, registered nowhere.
       const logFile = path.join(machine, `${name}.log`);
       const out = fs.openSync(logFile, "w");
-      const child = spawn(path.join(pkg, "bin", "node"), [`lib/${role}.js`, "--name", name], { cwd: pkg, env: { ...strangerEnv, ...(rec.port ? { TAO_INDEXER_PORT: String(rec.port) } : {}) }, stdio: ["ignore", out, out] });
+      const child = spawn(path.join(pkg, "bin", "node"), [`lib/${role}.js`, "--name", name], { cwd: pkg, env: { ...strangerEnv, ...(rec.port ? { ZIRAN_INDEXER_PORT: String(rec.port) } : {}) }, stdio: ["ignore", out, out] });
 
       // What the site says it takes is what the chain requires.
       const quoted = await get(`/api/operator-plan?role=${role}`);
@@ -360,10 +360,10 @@ async function main() {
       const stand = () => standing(c, "indexer", ix.signing);
       let st = await stand();
       if (!(st.reachedNow || st.reachedBefore)) failures.push(`the stranger's indexer, read by every keeper, isn't marked reached: ${JSON.stringify({ now: st.reachedNow, before: st.reachedBefore, marks: st.marksNow })}`);
-      const start = (extra: Record<string, string>) => spawn(path.join(pkg, "bin", "node"), ["lib/indexer.js", "--name", ix.name], { cwd: pkg, env: { ...strangerEnv, TAO_INDEXER_PORT: String(ix.port), ...extra }, stdio: ["ignore", fs.openSync(ix.logFile, "a"), fs.openSync(ix.logFile, "a")] });
+      const start = (extra: Record<string, string>) => spawn(path.join(pkg, "bin", "node"), ["lib/indexer.js", "--name", ix.name], { cwd: pkg, env: { ...strangerEnv, ZIRAN_INDEXER_PORT: String(ix.port), ...extra }, stdio: ["ignore", fs.openSync(ix.logFile, "a"), fs.openSync(ix.logFile, "a")] });
       const nowhere = "http://127.0.0.1:9";
       await stopAll([ix.child]);
-      ix.child = start({ TAO_INDEXER_URL: nowhere });
+      ix.child = start({ ZIRAN_INDEXER_URL: nowhere });
       for (let i = 0; i < 60 && (await stand()).endpoint !== nowhere; i++) await sleep(1000);
       if ((await stand()).endpoint !== nowhere) failures.push("the restarted indexer didn't record its new address");
       await sleep((4 * period + 4) * 1000); // four whole periods of heartbeats nobody can follow up

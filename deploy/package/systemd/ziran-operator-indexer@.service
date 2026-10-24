@@ -1,0 +1,32 @@
+# One Ziran Protocol indexer set up from the operator download (deploy/package/): the service
+# `ziran-operator join indexer` starts. Until its owner has sent its signing address what
+# registering takes, it waits; then it registers itself and goes to work.
+[Unit]
+Description=Ziran Protocol indexer %i (operator download)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+# 23L: a phone alert when systemd gives up restarting it.
+OnFailure=ziran-operator-alert@%n.service
+
+[Service]
+User=ziran-operator
+Group=ziran-operator
+EnvironmentFile=/etc/ziran-operator/operator.env
+EnvironmentFile=-/etc/ziran-operator/%i.env
+WorkingDirectory=/opt/ziran-operator
+# The signing key: encrypted on disk, locked to this machine; systemd decrypts it at start
+# into a private, memory-only folder only this service can read.
+LoadCredentialEncrypted=%i:/etc/credstore.encrypted/ziran-operator-%i.cred
+ExecStart=/opt/ziran-operator/bin/node lib/indexer.js --name %i
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/ziran-operator
+
+[Install]
+WantedBy=multi-user.target

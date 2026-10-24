@@ -1,4 +1,4 @@
-# Tao Protocol daemons (step 5)
+# Ziran Protocol daemons (step 5)
 
 Off-chain software that keeps the protocol running: keepers, indexers (5b) and the auto-pause watcher (5d). Decisions are recorded in `ARCHITECTURE.md` §1.23.
 
@@ -20,7 +20,7 @@ Off-chain software that keeps the protocol running: keepers, indexers (5b) and t
 
 ## Where things live
 
-Everything a chain needs lives in `$TAO_HOME` (default `~/.tao/localnet`), never in the repo:
+Everything a chain needs lives in `$ZIRAN_HOME` (default `~/.ziran/localnet`), never in the repo:
 
 - `keys/<name>.json` — signing keys (what a daemon holds)
 - `cold/<name>.json` — cold keys. **Local chains only.** On a real network, cold keys never live on the machine that runs the daemons.
@@ -29,7 +29,7 @@ Everything a chain needs lives in `$TAO_HOME` (default `~/.tao/localnet`), never
 - `setup.json`, `e2e-report.json`
 - `sim/sim.sqlite`, `sim/status.json` — a simulation run (users, their transactions and rewards, failed checks)
 
-`start-localnet.sh` wipes `$TAO_HOME`, because keys and databases belong to one chain.
+`start-localnet.sh` wipes `$ZIRAN_HOME`, because keys and databases belong to one chain.
 
 ## Running it by hand
 
@@ -91,30 +91,30 @@ Keepers finalize every proposal whose vote has ended and execute every passed on
 
 ## The auto-pause watcher (5d, `src/watcher.ts`)
 
-Every keeper checks seven accounting rules each cycle, reading everything in one call so it's all from the same slot. A rule broken on two checks in a row: the keeper logs `ALERT` and signals a pause with its own key (the program pauses at 2/3 of keepers). It never resumes on its own. Each check writes `$TAO_HOME/status/<keeper>.json`.
+Every keeper checks seven accounting rules each cycle, reading everything in one call so it's all from the same slot. A rule broken on two checks in a row: the keeper logs `ALERT` and signals a pause with its own key (the program pauses at 2/3 of keepers). It never resumes on its own. Each check writes `$ZIRAN_HOME/status/<keeper>.json`.
 
-`TAO_TEST_INJECT_VIOLATION_AT=<unix time>` makes a keeper report a fake violation from that time, for `scripts/e2e-watcher.sh` only. **Never set it on a real network.**
+`ZIRAN_TEST_INJECT_VIOLATION_AT=<unix time>` makes a keeper report a fake violation from that time, for `scripts/e2e-watcher.sh` only. **Never set it on a real network.**
 
-`TAO_TEST_INDEXER_SKIP_EVERY=<n>` makes the indexer drop every nth transaction it would report, to prove the simulator's fact check (check 5) catches a miss. **Never set it on a real network.**
+`ZIRAN_TEST_INDEXER_SKIP_EVERY=<n>` makes the indexer drop every nth transaction it would report, to prove the simulator's fact check (check 5) catches a miss. **Never set it on a real network.**
 
 ## Running as services (5e)
 
-On the tower the daemons run as systemd services under their own `tao` account. Install, setup and everyday commands: `deploy/README.md`.
+On the tower the daemons run as systemd services under their own `ziran` account. Install, setup and everyday commands: `deploy/README.md`.
 
-- **Signing keys:** as a service, a daemon reads its key from `$CREDENTIALS_DIRECTORY` (systemd decrypts it there at start, from a credential locked to the machine's TPM); otherwise from `$TAO_HOME/keys/<name>.json`.
-- **Phone alerts** (`src/alerts.ts`): set `TAO_ALERT_URL` to an ntfy channel URL. Urgent: a pause signal. High: an impossible state. Normal: a low signing-key balance. The same alert at most once every 10 minutes. Unset: alerts off.
-- **`TAO_LOG_FILES=0`:** no separate log files (the system log keeps every line, capped).
-- **Alert history:** every alert that goes out is also written to `$TAO_HOME/alerts.jsonl`.
+- **Signing keys:** as a service, a daemon reads its key from `$CREDENTIALS_DIRECTORY` (systemd decrypts it there at start, from a credential locked to the machine's TPM); otherwise from `$ZIRAN_HOME/keys/<name>.json`.
+- **Phone alerts** (`src/alerts.ts`): set `ZIRAN_ALERT_URL` to an ntfy channel URL. Urgent: a pause signal. High: an impossible state. Normal: a low signing-key balance. The same alert at most once every 10 minutes. Unset: alerts off.
+- **`ZIRAN_LOG_FILES=0`:** no separate log files (the system log keeps every line, capped).
+- **Alert history:** every alert that goes out is also written to `$ZIRAN_HOME/alerts.jsonl`.
 
 ## The results view's server (6a, `src/dashboard.ts`)
 
-Read-only: no keys, GET only. Serves the page in `app/dist` and `/api/state`, `/api/history`, `/api/alerts`, `/api/costs` on port 8780 (`--port`, `--host`; default 0.0.0.0). Keeps its history in `$TAO_HOME/data/dashboard.sqlite`. The main end-to-end check runs it and compares what it serves with the chain.
+Read-only: no keys, GET only. Serves the page in `app/dist` and `/api/state`, `/api/history`, `/api/alerts`, `/api/costs` on port 8780 (`--port`, `--host`; default 0.0.0.0). Keeps its history in `$ZIRAN_HOME/data/dashboard.sqlite`. The main end-to-end check runs it and compares what it serves with the chain.
 
-**The operator kit (`src/operator.ts`, `scripts/operator.ts`, `deploy/package/`):** how someone runs a keeper or an indexer on a machine of their own. `deploy/package.sh` builds the download (the daemons bundled, their runtime, the installer, the `tao-operator` command); the results server serves it (`/download/…`, `/api/download` for its checksum) with what a newcomer's machine needs to know (`/api/network`, `/api/operator-plan`). A daemon set up this way has a record naming its owner's wallet: at start, if its signing key isn't registered, it waits until the key holds what registering takes and registers itself (`ensureRegistered`). Every keeper finds the indexers on the chain: each indexer records its own address there (`set_endpoint`, signed by its signing key; `TAO_PUBLIC_HOST` with its port, or `TAO_INDEXER_URL`) and keeps it current, so an indexer on any machine is read by every keeper (13A, 14A-14C; the site's list and announce route of 2026-10-05 are gone). An indexer signs every answer and every report in it (`src/reports.ts`); a keeper reads nothing unsigned, marks the indexers it reached once a period (pay needs more than half of the keepers on duty to have), and puts a report that is an invention on the chain as an accusation for the keepers on duty to judge - three upheld within 56 periods take the indexer's stake (`src/conduct.ts`; 13K-13M, 15A-15G). A keeper with no USDC of its own leaves the treasury's conversions to the others. `tests/operator.ts` checks the rules; `scripts/e2e-operator.sh` runs a stranger's keeper and indexer from the download on a live chain (about 10 minutes; needs `npm ci --prefix app` for the bundler).
+**The operator kit (`src/operator.ts`, `scripts/operator.ts`, `deploy/package/`):** how someone runs a keeper or an indexer on a machine of their own. `deploy/package.sh` builds the download (the daemons bundled, their runtime, the installer, the `ziran-operator` command); the results server serves it (`/download/…`, `/api/download` for its checksum) with what a newcomer's machine needs to know (`/api/network`, `/api/operator-plan`). A daemon set up this way has a record naming its owner's wallet: at start, if its signing key isn't registered, it waits until the key holds what registering takes and registers itself (`ensureRegistered`). Every keeper finds the indexers on the chain: each indexer records its own address there (`set_endpoint`, signed by its signing key; `ZIRAN_PUBLIC_HOST` with its port, or `ZIRAN_INDEXER_URL`) and keeps it current, so an indexer on any machine is read by every keeper (13A, 14A-14C; the site's list and announce route of 2026-10-05 are gone). An indexer signs every answer and every report in it (`src/reports.ts`); a keeper reads nothing unsigned, marks the indexers it reached once a period (pay needs more than half of the keepers on duty to have), and puts a report that is an invention on the chain as an accusation for the keepers on duty to judge - three upheld within 56 periods take the indexer's stake (`src/conduct.ts`; 13K-13M, 15A-15G). A keeper with no USDC of its own leaves the treasury's conversions to the others. `tests/operator.ts` checks the rules; `scripts/e2e-operator.sh` runs a stranger's keeper and indexer from the download on a live chain (about 10 minutes; needs `npm ci --prefix app` for the bundler).
 
 **The readout (`scripts/report.ts`, run by `deploy/report.sh`):** one text file on the run so far - each kind of alert taken apart (the simulator's checks 4 and 5 against the chain, wallet by wallet and window by window), every window against its schedule, the operators' own records of their work, the simulation, the pools and the price gap, costs, the machine. Read-only; each section stands alone. The results server serves the newest at `/api/report`.
 
-**Operator costs (`src/meter.ts`, `src/costs.ts`):** every keeper and indexer counts its requests to the node, by kind, and the transactions it sends, into `$TAO_HOME/costs/<name>.json` (every 15 seconds; totals carry across restarts). The results server reads those about once a minute, counts each signing key's landed transactions from the chain, and serves `/api/costs`: measured work per operator, and a projection per production day at 100, 10,000 and 215,859 blessed wallets. The model's assumptions are at the top of `src/costs.ts`; `tests/costs.ts` checks the arithmetic. Only daemons on the same machine as the results server are measured.
+**Operator costs (`src/meter.ts`, `src/costs.ts`):** every keeper and indexer counts its requests to the node, by kind, and the transactions it sends, into `$ZIRAN_HOME/costs/<name>.json` (every 15 seconds; totals carry across restarts). The results server reads those about once a minute, counts each signing key's landed transactions from the chain, and serves `/api/costs`: measured work per operator, and a projection per production day at 100, 10,000 and 215,859 blessed wallets. The model's assumptions are at the top of `src/costs.ts`; `tests/costs.ts` checks the arithmetic. Only daemons on the same machine as the results server are measured.
 
 **Trading (FFFFFFFF–HHHHHHHH):** volume isn't kept on the chain, but each pool keeps running totals of the swap fees it has charged, by the token paid in (SOL/USDC = buys, ZIRAN = sells). Every snapshot saves those totals, the fee rate and SOL's dollar price (read from the Pyth account the treasury uses), and the server takes an extra snapshot as each window closes or opens. Volume between two snapshots = fee growth ÷ fee rate at the time; a window's volume is the growth between the snapshots at its close and the previous window's close (`tradingFrom`, unit-tested in `tests/dashboard-trading.ts`). Close to exact: the fee's rounding up adds under 334 base units a swap at 0.30%, and the one step in which governance changes the fee reads slightly off. The number of swaps isn't on chain, so it isn't shown. During a simulation, `/api/state` also carries the simulator's trades by user type (`sim`). Snapshots from before this change have no fee totals; volume counts from the first one that does.
 

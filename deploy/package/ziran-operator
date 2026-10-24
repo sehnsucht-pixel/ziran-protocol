@@ -1,0 +1,270 @@
+#!/usr/bin/env bash
+# The Ziran Protocol operator's command on its machine (operator kit; decisions 11P-11X).
+#
+#   sudo ziran-operator join keeper  --owner <your wallet's address>     # or: join indexer
+#   sudo ziran-operator status
+#   sudo ziran-operator logs <name>
+#   sudo ziran-operator address [<this machine's address>]   # where keepers read its indexers
+#   sudo ziran-operator windows            # inside WSL: the Windows commands that let keepers reach its indexers
+#   sudo ziran-operator remove <name>      # after its owner has left and withdrawn on the site
+#   sudo ziran-operator update             # the newest software from the site
+#   sudo ziran-operator alerts [<address>|off]   # phone alerts: show, set (and test), or turn off
+#   ziran-operator version
+#
+# join:   makes the operator's signing key, locks it to this machine, and starts its
+#         service. It then shows the signing address to paste into the site, where your
+#         wallet sends it what it needs. The operator registers itself once that has
+#         arrived, naming your wallet as the only one that can take the stake back out.
+#         No wallet key is ever asked for here.
+# remove: sends what the signing key still holds to the owner's wallet and destroys the
+#         key - once the operator is off the chain and nothing more is on its way back.
+set -euo pipefail
+PREFIX=/opt/ziran-operator; DATA=/var/lib/ziran-operator; ETC=/etc/ziran-operator; STORE=/etc/credstore.encrypted
+die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
+say() { printf '\n== %s\n' "$*"; }
+
+cmd=${1:-}; shift || true
+if [ "$cmd" = version ]; then cat $PREFIX/VERSION; exit 0; fi
+case "$cmd" in join|status|logs|remove|update|address|windows|alerts) ;; *) sed -n '2,12p' "$0"; exit 2 ;; esac
+[ "$(id -u)" = 0 ] || die "run it with sudo:  sudo ziran-operator $cmd $*"
+[ -f $ETC/operator.env ] || die "the operator software isn't installed (no $ETC/operator.env) - run the download's install.sh"
+set -a; . $ETC/operator.env; set +a
+
+kit() { (cd $PREFIX && runuser -u ziran-operator -- env HOME=$DATA ZIRAN_HOME=$DATA ZIRAN_RPC="$ZIRAN_RPC" ZIRAN_SITE="${ZIRAN_SITE:-}" NODE_OPTIONS=--no-deprecation $PREFIX/bin/node lib/operator.js "$@"); }
+unit_of() { case "$1" in keeper-*) echo "ziran-operator-keeper@$1" ;; indexer-*) echo "ziran-operator-indexer@$1" ;; *) die "an operator's name starts with keeper- or indexer-" ;; esac; }
+cred_of() { echo "$STORE/ziran-operator-$1.cred"; }
+
+# This machine's address, as other machines reach it (14C): keepers read an indexer's
+# reports over the network, at the address the indexer records on the chain. Asked for
+# once, the first time an indexer is set up here, and kept in the settings.
+# Linux inside Windows (WSL, 19E): other machines reach the Windows machine, not this
+# Linux. The Windows machine's own address on the network is asked of Windows itself;
+# if that can't be done from here (it sometimes can't under sudo), it comes back empty.
+in_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+# --- alert_url_ok: an alert channel's address - https, a host and a path, nothing else (23L)
+alert_url_ok() { [[ "$1" =~ ^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9_.~/-]+$ ]]; }
+# --- end alert_url_ok
+operator_units() { systemctl list-units --plain --no-legend 'ziran-operator-keeper@*' 'ziran-operator-indexer@*' | awk '{print $1}'; }
+linux_ip() { ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1; }
+windows_ip() {
+  local ps=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe out
+  [ -x "$ps" ] || return 0
+  out=$(timeout 15 "$ps" -NoProfile -NonInteractive -Command '(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } | Select-Object -First 1).IPv4Address.IPAddress' 2>/dev/null | tr -d '\r' | grep -Eo '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -1) || true
+  printf '%s' "$out"
+}
+# The Windows commands for one indexer's port (printed; nothing here can run them).
+windows_note() {   # $1: the port
+  in_wsl || return 0
+  local l w
+  l=$(linux_ip); w=$(windows_ip)
+  [ -n "$l" ] || { echo "(inside WSL, but this Linux's own address couldn't be found - the Windows commands can't be worked out)"; return 0; }
+  printf '\n== Windows: let keepers reach port %s\n' "$1"
+  kit windows --port "$1" --wsl-ip "$l" ${w:+--win-ip "$w"} || true
+}
+detected_host() {
+  local h
+  if in_wsl; then h=$(windows_ip); [ -z "$h" ] || { printf '%s' "$h"; return 0; }; fi
+  h=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  [ -n "$h" ] || h=$(hostname -I 2>/dev/null | awk '{print $1}')
+  printf '%s' "$h"
+}
+set_host() {   # $1: the address to keep
+  local h
+  h=$(kit host --host "$1") || die "\"$1\" isn't an address: give a name (indexer.example.org) or an IP address (203.0.113.7), with no http:// and no port"
+  sed -i '/^ZIRAN_PUBLIC_HOST=/d;/^# This machine.s address, as other machines reach it/d' $ETC/operator.env
+  printf '%s\n' "# This machine's address, as other machines reach it: keepers read its indexers there." "ZIRAN_PUBLIC_HOST=$h" >> $ETC/operator.env
+  ZIRAN_PUBLIC_HOST=$h
+}
+ask_host() {   # $1: the indexer's port
+  [ -z "${ZIRAN_PUBLIC_HOST:-}" ] || return 0
+  local found given
+  found=$(detected_host)
+  cat <<ASK
+
+== where keepers will read this indexer
+Keepers fetch an indexer's reports over the network, at an address the indexer records
+on the chain. So this machine needs an address the keepers' machines can reach, with
+port $1 open to it:
+  - keepers on other people's machines: this machine's address on the internet (or a
+    name that points to it). On a home network that also means forwarding port $1
+    on your router to this machine.
+  - every keeper on this same machine or network (a practice chain): this machine's own
+    address is enough.
+An indexer that can't be reached keeps running and heartbeating, but no keeper reads it;
+'sudo ziran-operator status' says so.
+ASK
+  if [ -t 0 ]; then
+    read -r -p "This machine's address for keepers${found:+ [$found]}: " given
+  else
+    echo "(not asked: no terminal) using ${found:-nothing found}"; given=""
+  fi
+  given=${given:-$found}
+  [ -n "$given" ] || die "no address given and none found - run:  sudo ziran-operator address <this machine's address>"
+  set_host "$given"
+  windows_note "$1"
+  echo "kept: $ZIRAN_PUBLIC_HOST   (to change it later:  sudo ziran-operator address <new address>)"
+}
+
+case "$cmd" in
+windows)
+  in_wsl || { echo "This machine isn't Linux inside Windows (WSL): nothing is needed on a Windows side."; exit 0; }
+  any=0
+  for f in $ETC/indexer-*.env; do
+    [ -f "$f" ] || continue
+    p=$(sed -n 's/^ZIRAN_INDEXER_PORT=//p' "$f"); [ -n "$p" ] || continue
+    any=1; windows_note "$p"
+  done
+  [ "$any" = 1 ] || echo "No indexer is set up on this machine: keepers need nothing let in (they only call out)."
+  ;;
+
+address)
+  if [ -z "${1:-}" ]; then
+    echo "This machine's address for keepers: ${ZIRAN_PUBLIC_HOST:-none set yet (asked for when its first indexer is set up)}"
+    found=$(detected_host); [ -z "$found" ] || echo "This machine's own address looks like: $found"
+    echo "To set it:  sudo ziran-operator address <this machine's address>"
+    exit 0
+  fi
+  set_host "$1"
+  echo "kept: $ZIRAN_PUBLIC_HOST"
+  for f in $DATA/operators/indexer-*.json; do
+    [ -f "$f" ] || continue
+    n=$(basename "$f" .json)
+    systemctl is-active -q "$(unit_of "$n")" && { systemctl restart "$(unit_of "$n")"; echo "$n restarted: it records its new address on the chain itself (it shows in  sudo ziran-operator status  within a minute)"; }
+  done
+  ;;
+
+join)
+  role=${1:-}; shift || true
+  case "$role" in keeper|indexer) ;; *) die "say which kind:  sudo ziran-operator join keeper --owner <your wallet's address>   (or: join indexer)" ;; esac
+  owner=""; name=""; address=""
+  while [ $# -gt 0 ]; do case "$1" in
+    --owner) owner=${2:-}; shift 2 ;;
+    --name) name=${2:-}; shift 2 ;;
+    --address) address=${2:-}; shift 2 ;;
+    *) die "unknown option $1" ;;
+  esac; done
+  [ -n "$owner" ] || die "say whose operator this is:  --owner <your wallet's address>   (the site shows the whole command with it filled in)"
+
+  # The signing key is made in memory-only storage, locked to this machine, and the
+  # readable copy destroyed: it never sits on the disk.
+  work=$(mktemp -d -p /dev/shm ziran-operator.XXXXXX)
+  trap '[ -f "$work/key.json" ] && shred -u "$work/key.json"; rm -rf "$work"' EXIT
+  chown ziran-operator "$work" && chmod 700 "$work"
+  made=$(kit make --role "$role" --owner "$owner" ${name:+--name "$name"} --key-out "$work/key.json") || exit 1
+  read -r _ name _ port signing <<<"$(printf '%s\n' "$made" | grep '^MADE ')"
+  [ -n "${signing:-}" ] && [ -f "$work/key.json" ] || die "the operator's key wasn't made"
+  unit=$(unit_of "$name")
+
+  say "locking $name's signing key to this machine"
+  if systemd-creds has-tpm2 >/dev/null 2>&1; then WITH=(--with-key=tpm2 --tpm2-pcrs=); echo "TPM found: the key only opens on this machine's own TPM chip"
+  else WITH=(--with-key=host); echo "NOTE: this machine has no TPM - the key is encrypted with a key stored on this disk (stops casual copying only)"; fi
+  cred=$(cred_of "$name")
+  systemd-creds encrypt -q "${WITH[@]}" --name="$name" "$work/key.json" "$cred"
+  chmod 600 "$cred"
+  systemd-creds decrypt -q --name="$name" "$cred" - | cmp -s - "$work/key.json" || die "the locked key for $name doesn't open correctly"
+  shred -u "$work/key.json"
+  echo "$name: signing key locked (no readable copy is kept)"
+
+  : > "$ETC/$name.env"
+  if [ "$port" != "-" ]; then
+    echo "ZIRAN_INDEXER_PORT=$port" >> "$ETC/$name.env"
+    if [ -n "$address" ]; then set_host "$address"; windows_note "$port"; elif [ -n "${ZIRAN_PUBLIC_HOST:-}" ]; then windows_note "$port"; else ask_host "$port"; fi
+  fi
+  chown root:ziran-operator "$ETC/$name.env" && chmod 640 "$ETC/$name.env"
+
+  say "starting the service ($unit)"
+  systemctl enable -q --now "$unit"
+  sleep 3
+  systemctl is-active -q "$unit" || die "the service didn't stay up - see:  sudo ziran-operator logs $name"
+  cat <<NEXT
+
+$name is running and waiting to be funded. Its signing address:
+
+    $signing
+
+Go back to the site, paste that address where it asks for your $role's signing
+address, and send it what the site shows from your wallet. It registers itself as soon as that arrives,
+with your wallet ($owner) as the only one that can take the stake back out.
+
+Watching (Ctrl-C stops the watching, not the operator;  sudo ziran-operator status  shows the same):
+NEXT
+  kit watch --name "$name" || true
+  ;;
+
+status)
+  kit status ${1:+--name "$1"}
+  for f in $DATA/operators/*.json; do
+    [ -f "$f" ] || continue
+    n=$(basename "$f" .json); [ -z "${1:-}" ] || [ "$n" = "$1" ] || continue
+    printf '%s: the service is %s\n' "$n" "$(systemctl is-active "$(unit_of "$n")" 2>/dev/null || true)"
+  done
+  ;;
+
+logs)
+  name=${1:-}; [ -n "$name" ] || die "say which operator:  sudo ziran-operator logs <name>"
+  journalctl -u "$(unit_of "$name")" -n "${2:-60}" --no-pager
+  ;;
+
+remove)
+  name=${1:-}; [ -n "$name" ] || die "say which operator:  sudo ziran-operator remove <name>"
+  unit=$(unit_of "$name"); cred=$(cred_of "$name")
+  code=0; kit removable --name "$name" || code=$?
+  [ $code = 4 ] && exit 1
+  [ $code = 0 ] || exit $code
+  systemctl disable -q --now "$unit" 2>/dev/null || true
+  # The signing key, opened for this one step into memory-only storage, so what it still
+  # holds can go to its owner's wallet; destroyed straight after.
+  work=$(mktemp -d -p /dev/shm ziran-operator.XXXXXX)
+  trap '[ -f "$work/key.json" ] && shred -u "$work/key.json"; rm -rf "$work"' EXIT
+  chown ziran-operator "$work" && chmod 700 "$work"
+  if [ -f "$cred" ]; then
+    systemd-creds decrypt -q --name="$name" "$cred" - > "$work/key.json"
+    chown ziran-operator "$work/key.json" && chmod 600 "$work/key.json"
+  fi
+  kit sweep --name "$name" --signing-key "$work/key.json"
+  rm -f "$cred" "$ETC/$name.env"
+  echo "$name: removed from this machine - its service, its locked signing key and its settings."
+  ;;
+
+update)
+  [ -n "${ZIRAN_SITE:-}" ] || die "no site is set in $ETC/operator.env (ZIRAN_SITE)"
+  info=$(kit site --site "$ZIRAN_SITE")
+  get() { printf '%s\n' "$info" | sed -n "s/^$1=//p"; }
+  file=$(get file); sum=$(get sha256); version=$(get version)
+  [ -n "$file" ] && [ -n "$sum" ] || die "the site has no download ready"
+  if [ "$version" = "$(cat $PREFIX/VERSION)" ]; then echo "Already the newest: $version"; exit 0; fi
+  command -v curl >/dev/null || die "curl is needed to download the update"
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  say "downloading $file ($version) from $ZIRAN_SITE"
+  curl -fsSL -o "$work/$file" "$ZIRAN_SITE/download/$file"
+  echo "$sum  $work/$file" | sha256sum -c --quiet - || die "the download doesn't match the checksum the site gives - nothing was changed"
+  tar xzf "$work/$file" -C "$work"
+  [ -x "$work/ziran-operator/install.sh" ] || die "the download isn't an operator package - nothing was changed"
+  "$work/ziran-operator/install.sh" >/dev/null
+  units=$(operator_units)
+  [ -z "$units" ] || { systemctl restart $units; echo "restarted: $(echo $units)"; }
+  echo "Updated to $version."
+  ;;
+
+alerts)
+  cur=$(sed -n 's/^ZIRAN_ALERT_URL=//p' $ETC/operator.env | tail -1)
+  arg=${1:-}
+  if [ -z "$arg" ]; then
+    if [ -n "$cur" ]; then echo "Phone alerts go to: $cur"; echo "(to test it:  sudo ziran-operator alerts $cur   - to turn them off:  sudo ziran-operator alerts off)"
+    else echo "Phone alerts are off. To turn them on:  sudo ziran-operator alerts https://ntfy.sh/<a name only you know>"; fi
+    exit 0
+  fi
+  if [ "$arg" = off ]; then
+    sed -i '/^ZIRAN_ALERT_URL=/d' $ETC/operator.env
+    units=$(operator_units); [ -z "$units" ] || systemctl restart $units
+    echo "Phone alerts are off."; exit 0
+  fi
+  alert_url_ok "$arg" || die "that isn't an alert channel's address - it looks like https://ntfy.sh/<a name only you know>"
+  sed -i '/^#\{0,1\}ZIRAN_ALERT_URL=/d' $ETC/operator.env
+  echo "ZIRAN_ALERT_URL=$arg" >> $ETC/operator.env
+  units=$(operator_units); [ -z "$units" ] || { systemctl restart $units; echo "restarted, to use it: $(echo $units)"; }
+  ZIRAN_ALERT_URL=$arg $PREFIX/alert.sh test
+  echo "Phone alerts go to: $arg  - a test alert was just sent; check your phone."
+  ;;
+esac

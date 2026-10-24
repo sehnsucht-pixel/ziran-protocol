@@ -3,7 +3,7 @@
 // (7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE), owned by the Pyth receiver program.
 // SOL = $150.00000000 (exponent -8), confidence $0.05, fully verified. Its publish
 // time is set far in the future (year 2096) so the 60-second freshness check passes
-// on any machine; the freshness check itself is unit-tested in tao-treasury's pyth.rs.
+// on any machine; the freshness check itself is unit-tested in ziran-treasury's pyth.rs.
 // Regenerate with:  node tests/fixtures/make-pyth-fixture.cjs
 const fs = require("fs");
 const path = require("path");

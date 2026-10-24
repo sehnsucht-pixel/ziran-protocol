@@ -34,7 +34,7 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
     const logs: string[] = [];
     const a = new Alerter("keeper-3", (m) => logs.push(m), url, () => t, null);
     assert.isTrue(await a.send("pause-1", "PAUSE signalled", "rule 4", "urgent"));
-    assert.deepEqual(got[0], { title: "Tao Protocol: PAUSE signalled", priority: "urgent", body: "[keeper-3] rule 4" });
+    assert.deepEqual(got[0], { title: "Ziran Protocol: PAUSE signalled", priority: "urgent", body: "[keeper-3] rule 4" });
     t += ALERT_REPEAT_SECS - 1;
     assert.isFalse(await a.send("pause-1", "PAUSE signalled", "rule 4", "urgent"), "repeat within 10 minutes is held back");
     assert.isTrue(await a.send("low-balance", "low balance", "0.01 SOL"), "a different alert still goes out");
@@ -57,7 +57,7 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
   });
 
   it("keeps a history of every alert that goes out (6a) - even with phone alerts off", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tao-alerts-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-alerts-"));
     const file = path.join(dir, "alerts.jsonl");
     let t = 5_000;
     const a = new Alerter("keeper-2", () => {}, undefined, () => t, file);
@@ -74,16 +74,16 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
   });
 
   it("a daemon's signing key: the systemd credential when running as a service, else the key file", () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "tao-keys-"));
-    const creds = fs.mkdtempSync(path.join(os.tmpdir(), "tao-creds-"));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-keys-"));
+    const creds = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-creds-"));
     const fileKey = Keypair.generate();
     const credKey = Keypair.generate();
     fs.mkdirSync(path.join(home, "keys"));
     fs.writeFileSync(path.join(home, "keys", "keeper-9.json"), JSON.stringify(Array.from(fileKey.secretKey)));
     fs.writeFileSync(path.join(creds, "keeper-9"), JSON.stringify(Array.from(credKey.secretKey)));
-    const saved = { home: process.env.TAO_HOME, creds: process.env.CREDENTIALS_DIRECTORY };
+    const saved = { home: process.env.ZIRAN_HOME, creds: process.env.CREDENTIALS_DIRECTORY };
     try {
-      process.env.TAO_HOME = home;
+      process.env.ZIRAN_HOME = home;
       delete process.env.CREDENTIALS_DIRECTORY;
       assert.isTrue(signingKey("keeper-9").publicKey.equals(fileKey.publicKey));
       process.env.CREDENTIALS_DIRECTORY = creds;
@@ -91,7 +91,7 @@ describe("daemons: phone alerts and signing keys (5e)", () => {
       // As a service, a missing credential is an error - never a silent fall back to a file.
       assert.throws(() => signingKey("keeper-8"), /no credential named "keeper-8"/);
     } finally {
-      if (saved.home === undefined) delete process.env.TAO_HOME; else process.env.TAO_HOME = saved.home;
+      if (saved.home === undefined) delete process.env.ZIRAN_HOME; else process.env.ZIRAN_HOME = saved.home;
       if (saved.creds === undefined) delete process.env.CREDENTIALS_DIRECTORY; else process.env.CREDENTIALS_DIRECTORY = saved.creds;
       fs.rmSync(home, { recursive: true, force: true });
       fs.rmSync(creds, { recursive: true, force: true });

@@ -28,7 +28,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from 
 import { Pdas, Programs, listedKeepers } from "./chain";
 
 export const CHALLENGE_BOND_LAMPORTS = 50_000_000;
-/** tao-mining CHALLENGE_OPEN_WINDOWS: a challenge can be voted on in the window it was
+/** ziran-mining CHALLENGE_OPEN_WINDOWS: a challenge can be voted on in the window it was
  *  opened in and the two after. */
 export const CHALLENGE_OPEN_WINDOWS = 2;
 /** Enough SOL on the signing key for the bond, the record's deposit and fees. */
@@ -78,7 +78,7 @@ export interface ChallengeCtx {
   commitment: "confirmed" | "finalized";
   /** Seconds between the two looks before calling a fact false. */
   recheckSecs: number;
-  /** tao-mining JUDGING_MAX_SECS for this build (39L). */
+  /** ziran-mining JUDGING_MAX_SECS for this build (39L). */
   judgingMaxSecs: number;
   log: (s: string) => void;
   tell: Tell;
@@ -200,7 +200,7 @@ export class Jury {
             c.p.mining.methods.slashFalseVoucher().accounts({
               challenge: key, keeper: voucher, keeperOperator: c.a.keeperOperator(voucher), keeperRegistry: c.a.keeperRegistry,
               keeperList: c.a.keeperList, movedOperator: !lastListed || lastListed.equals(voucher) ? null : c.a.keeperOperator(lastListed),
-              slasher: c.a.slasher, pendingSol: c.a.pendingSol, taoKeeperProgram: c.p.keeper.programId,
+              slasher: c.a.slasher, pendingSol: c.a.pendingSol, ziranKeeperProgram: c.p.keeper.programId,
             }).rpc()
           );
           if (done === true) {

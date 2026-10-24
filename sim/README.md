@@ -11,10 +11,10 @@ the blessed wallet pays for is a mining attempt, decision EEEEE).
 ## Running it on the tower
 
 ```bash
-sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots        # 10x speed, fresh chain at window 0
-sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots --seed 42   # replay a run exactly
-sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                    # stop the users (the chain keeps going)
-journalctl -fu tao-sim@grassroots                                # watch the users arrive and act
+sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh grassroots        # 10x speed, fresh chain at window 0
+sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh grassroots --seed 42   # replay a run exactly
+sudo /opt/ziran/ziran-protocol/deploy/sim-stop.sh                    # stop the users (the chain keeps going)
+journalctl -fu ziran-sim@grassroots                                # watch the users arrive and act
 ```
 
 `sim-start.sh` switches the tower to the right speed, updates the code, starts a fresh
@@ -119,7 +119,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 
 ## The outside pool (47A-47F)
 
-- **What it is:** a practice-only program, `tao-outside-dex` - plain pools anyone can make,
+- **What it is:** a practice-only program, `ziran-outside-dex` - plain pools anyone can make,
   a 0.25% fee that stays with the pool's own providers, nothing to the protocol. It stands
   for the markets ZIRAN will trade in on mainnet that the protocol doesn't own. Never on
   mainnet (and not on devnet yet). The app doesn't show it.
@@ -186,13 +186,13 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 
 ## What it records
 
-`$TAO_HOME/sim/sim.sqlite`: the seed, every user, every transaction a user paid for
+`$ZIRAN_HOME/sim/sim.sqlite`: the seed, every user, every transaction a user paid for
 (with the slot it landed in), each closed window's transactions per user counted by
 the protocol's own rule (after the user's blessing, strictly inside the window's open
 slots), every reward a user received, every action, and any failed check.
 Liquidity a small provider adds, and any that is taken out, is recorded in `lp_moves`. Every swap is also recorded in `trades` (user, window, buy or sell, the SOL and ZIRAN that moved, read from the swap transaction's own token balance changes), and `status.json` has **ZIRAN mined against ZIRAN sold** (`mined`, 12M: by user type and by the mining users' selling habit - users, mined, sold, bought, put into liquidity, holding now; the readout prints both tables), and sums them by user type (`trades`: swaps, buys, sells, SOL spent, ZIRAN bought, ZIRAN sold, SOL received), which the results view shows (decision HHHHHHHH). Each trade records its pool (`pool`: `sol` or `usdc`; the `sol` column holds the quote token that moved - lamports or USDC units). An arbitrage round trip is one transaction and two trades, with its dollars in and out in `arbs`; `gaps` samples how far apart the two pools' dollar prices are; `status.json`'s `market` sums them up (the gap now, typical over the run and lately; round trips and what they took).
 
-`$TAO_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
+`$ZIRAN_HOME/sim/status.json` is a live summary, including the code version running. A restart resumes the same run, and each start is recorded with its code version (`starts`), so you can see when a fix went in.
 
 ## Per-window measurements
 

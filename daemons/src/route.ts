@@ -4,7 +4,7 @@
 // The treasury's conversion is one transaction:   borrow the SOL  ->  [ swap it ]  ->
 // hand back at least 99% of its value in USDC. Only the middle differs from chain to chain,
 // so it is one small step with a route behind it:
-//   - on a practice chain or devnet: the practice exchange (tao-practice-exchange), which
+//   - on a practice chain or devnet: the practice exchange (ziran-practice-exchange), which
 //     sells stand-in USDC for SOL at Pyth's price less 0.30%. Built and tested.
 //   - on mainnet: Jupiter. NOT BUILT (13R: before mainnet, proven on the mainnet-copy
 //     run). Until then a keeper on mainnet leaves conversions alone, and says so.

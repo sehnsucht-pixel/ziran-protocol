@@ -4,7 +4,7 @@
 // An operator's real bills are two: the SOL its signing key pays in transaction fees,
 // and its access to a Solana node, which providers charge for by the lookup. Nobody but
 // the daemon itself knows how many lookups it makes, so it counts them here and writes
-// the running totals to $TAO_HOME/costs/<name>.json once every 15 seconds. The results
+// the running totals to $ZIRAN_HOME/costs/<name>.json once every 15 seconds. The results
 // server reads those files (costs.ts) and counts the transactions that actually landed
 // from the chain itself.
 //
@@ -115,7 +115,7 @@ export function lastDay(file: Pick<MeterFile, "hours">, nowSecs: number): { hour
 
 // --- a reading sent to the site (21A) -------------------------------------------------
 
-export const READING_DOMAIN = Buffer.from("TAO cost reading v1\n");
+export const READING_DOMAIN = Buffer.from("ZIRAN cost reading v1\n");
 export const READING_MAX_AGE_SECS = 300;
 export const READING_MAX_BYTES = 16 * 1024;
 

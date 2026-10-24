@@ -3,7 +3,7 @@
 # indexer + the results server treating the chain as devnet -> a headless browser with a
 # stand-in wallet blesses, sends SOL (declined, then approved), buys ZIRAN, proposes and
 # votes through the page's own buttons -> then measures the site's own reading cost.
-# About 15 minutes; exit code 0 = PASS. Needs a Chromium (TAO_CHROMIUM; the sandbox has
+# About 15 minutes; exit code 0 = PASS. Needs a Chromium (ZIRAN_CHROMIUM; the sandbox has
 # /opt/pw-browsers/chromium) - it runs in the sandbox, not as part of the tower's checks.
 set -uo pipefail
 cd "$(dirname "$0")/../.."

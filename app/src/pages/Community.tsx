@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useData } from "../data";
-import { taoPerParticipant, volumeUsd } from "../derive";
-import { amount, pct, sol, span, tao, units, usd } from "../format";
+import { ziranPerParticipant, volumeUsd } from "../derive";
+import { amount, pct, sol, span, ziran, units, usd } from "../format";
 import { BarRow, Loading, Note, Row, Stat, Tabs } from "../ui";
 
 type P = "window" | "day" | "week" | "month";
@@ -57,8 +57,8 @@ export default function Community() {
             <Row k="SOL given in blessings">{sol(s.protocol.blessingSol)} SOL</Row>
             <Row k="SOL given in accelerations">{sol(s.protocol.accelerationSol)} SOL · {c.accelerations.toLocaleString()} used</Row>
             <Row k="Avg time since blessing">{c.avgSecsSinceBlessing === null ? "—" : span(c.avgSecsSinceBlessing)}</Row>
-            <Row k="ZIRAN per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
-            <Row k="ZIRAN burned">{burned === "0" ? "0 · burns begin in the Eternal Journey" : `${tao(burned)} ZIRAN`}</Row>
+            <Row k="ZIRAN per participant, last window">{ziranPerParticipant(last, app) === null ? "—" : amount(ziranPerParticipant(last, app)!)}</Row>
+            <Row k="ZIRAN burned">{burned === "0" ? "0 · burns begin in the Eternal Journey" : `${ziran(burned)} ZIRAN`}</Row>
           </div></section>
           <section className="card"><div className="ch"><h3>Slot utilization</h3><span className="small muted">Settled windows</span></div><div className="rows">
             <Row k="Slots offered">{c.slots.offered.toLocaleString()}</Row>

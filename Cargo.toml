@@ -1,14 +1,14 @@
 [workspace]
 resolver = "2"
 members = [
-    "programs/tao-mining",
-    "programs/tao-keeper",
-    "programs/tao-indexer",
-    "programs/tao-treasury",
-    "programs/tao-amm",
-    "programs/tao-governance",
-    "programs/tao-practice-exchange",
-    "programs/tao-outside-dex",
+    "programs/ziran-mining",
+    "programs/ziran-keeper",
+    "programs/ziran-indexer",
+    "programs/ziran-treasury",
+    "programs/ziran-amm",
+    "programs/ziran-governance",
+    "programs/ziran-practice-exchange",
+    "programs/ziran-outside-dex",
 ]
 
 [profile.release]

@@ -108,7 +108,7 @@ export async function sendRawUntilLanded(
 }
 
 // Every chore counts (32B). A keeper's fee refund is worked out from its counted
-// transactions. tao-mining counts its own work; for the chores in the other programs
+// transactions. ziran-mining counts its own work; for the chores in the other programs
 // (pairing, fee collection, conversions, price readings, the payouts, governance steps,
 // seasoning and standing down) the treasury keeps a second tally, and a transaction is
 // counted by carrying one extra instruction - the count - beside the chore. That is

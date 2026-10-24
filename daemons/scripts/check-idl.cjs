@@ -17,7 +17,7 @@ const root = path.join(__dirname, "..", "..");
 const toml = fs.readFileSync(path.join(root, "Anchor.toml"), "utf8");
 const section = toml.split("[programs.localnet]")[1].split(/^\[/m)[0];
 const addresses = {};
-for (const m of section.matchAll(/^(tao_\w+)\s*=\s*"(\w+)"/gm)) addresses[m[1]] = m[2];
+for (const m of section.matchAll(/^(ziran_\w+)\s*=\s*"(\w+)"/gm)) addresses[m[1]] = m[2];
 
 const problems = [];
 for (const [name, address] of Object.entries(addresses)) {

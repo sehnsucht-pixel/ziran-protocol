@@ -1,9 +1,9 @@
 // What one test file leaves for the ones that run after it on the same chain.
 //
 // Since decision 13M an indexer is paid only for periods in which more than half of the
-// keepers on duty marked that they reached it - and only tao-mining, which knows who is
-// on duty, can record a mark. tests/tao-mining.ts has those keepers; it leaves this
-// helper for tests/tao-treasury-payouts.ts, which pays an indexer.
+// keepers on duty marked that they reached it - and only ziran-mining, which knows who is
+// on duty, can record a mark. tests/ziran-mining.ts has those keepers; it leaves this
+// helper for tests/ziran-treasury-payouts.ts, which pays an indexer.
 
 import { Keypair, PublicKey, SystemProgram, sendAndConfirmTransaction } from "@solana/web3.js";
 

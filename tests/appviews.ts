@@ -19,7 +19,7 @@ describe("app views: the programs' arithmetic, repeated by the results server", 
     assert.deepEqual(split, { treasuryPct: 50, keeperPct: 40, indexerPct: 10 });
     // ...and those are the figures in the program's source, with the 40% of the protocol's
     // own fees that pays for operations at all.
-    const src = fs.readFileSync(path.join(__dirname, "..", "programs", "tao-amm", "src", "math.rs"), "utf8");
+    const src = fs.readFileSync(path.join(__dirname, "..", "programs", "ziran-amm", "src", "math.rs"), "utf8");
     const num = (name: string) => Number(src.match(new RegExp(`pub const ${name}: u\\d+ = (\\d+);`))![1]);
     assert.equal(num("OPS_KEEPER_PCT"), split.keeperPct);
     assert.equal(num("OPS_INDEXER_PCT"), split.indexerPct);
@@ -30,7 +30,7 @@ describe("app views: the programs' arithmetic, repeated by the results server", 
     assert.throws(() => opsSplit({ idl: { constants: [] } }), /no OPS_KEEPER_PCT/);
   });
 
-  it("participation score is attempts^0.7 in Q32, as tao-mining computes it", () => {
+  it("participation score is attempts^0.7 in Q32, as ziran-mining computes it", () => {
     assert.equal(participationScore(0), BigInt(0));
     assert.equal(participationScore(1), BigInt(1) << BigInt(32)); // exactly 1.0
     for (const n of [2, 3, 5, 8, 13, 20, 50, 100, 1000, 65_535, 1_000_000]) {
@@ -136,7 +136,7 @@ describe("app views: the programs' arithmetic, repeated by the results server", 
     assert.equal(b.source, "pools");
     assert.approximately(b.solPriceUsd!, 150, 1e-9); // 0.015 / 0.0001: the pools' price, not Pyth's 140
     assert.approximately(b.totalUsd!, 1500 + 500 + (90 + 10) * 150, 1e-6);
-    assert.approximately(b.perTaoUsd!, 17_000 / 1_000_000, 1e-12);
+    assert.approximately(b.perZiranUsd!, 17_000 / 1_000_000, 1e-12);
     // before ZIRAN/USDC opens: Pyth's price
     const early = backingOf([{ ...pools[0] }, { ...pools[1], price: null }], treasury, BigInt(1_000_000_000), 140)!;
     assert.equal(early.source, "pyth");

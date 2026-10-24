@@ -87,8 +87,8 @@ Once the repo exists on GitHub (see §4 below for how that gets created):
 
 ```bash
 cd ~
-git clone https://github.com/sehnsucht-pixel/tao-protocol.git
-cd tao-protocol
+git clone https://github.com/sehnsucht-pixel/ziran-protocol.git
+cd ziran-protocol
 ```
 
 If the repo is private, you'll be prompted for a username + a **Personal Access Token (PAT) as the password** (GitHub stopped accepting real passwords for git operations years ago). See §4.1 for generating one.
@@ -98,7 +98,7 @@ If the repo is private, you'll be prompted for a username + a **Personal Access 
 Whenever I've pushed new work to a branch and you want it locally:
 
 ```bash
-cd ~/tao-protocol
+cd ~/ziran-protocol
 git fetch origin
 git checkout <branch-name>      # e.g. git checkout main
 git pull
@@ -119,7 +119,7 @@ git diff HEAD..origin/main             # the actual code diff
 ### 3.1 Install JS dependencies (first time, and after any `package.json` change)
 
 ```bash
-cd ~/tao-protocol
+cd ~/ziran-protocol
 npm install
 ```
 
@@ -176,7 +176,7 @@ We need one of these for me to create the repo and push from this session, and y
 1. github.com → your profile photo (top right) → **Settings**
 2. Left sidebar, all the way down → **Developer settings**
 3. **Personal access tokens** → **Fine-grained tokens** → **Generate new token**
-4. **Repository access**: "Only select repositories" → pick `tao-protocol` (or "All repositories" only if it doesn't exist yet and you can't select it — switch to single-repo scope once it does)
+4. **Repository access**: "Only select repositories" → pick `ziran-protocol` (or "All repositories" only if it doesn't exist yet and you can't select it — switch to single-repo scope once it does)
 5. **Permissions** → Repository permissions → set **Contents: Read and write** (that's the one that matters for cloning/pushing). Leave everything else at "No access" unless something specific comes up.
 6. Set an **expiration** — 30 or 90 days is plenty; short-lived is the point.
 7. Generate, copy the token (starts `github_pat_...`) — GitHub only shows it once.
@@ -186,7 +186,7 @@ We need one of these for me to create the repo and push from this session, and y
 ### 4.2 Typical push walkthrough (what I'll ask you to do after I hand you a token, or what you'd do yourself from WSL)
 
 ```bash
-cd ~/tao-protocol
+cd ~/ziran-protocol
 git status                 # see what changed
 git diff                   # review the actual changes
 git add <files>            # stage specific files (avoid `git add .` if you're not sure what's in the working tree)

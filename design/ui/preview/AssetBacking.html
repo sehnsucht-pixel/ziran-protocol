@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>TAO Protocol · Asset Backing</title>
+<title>Ziran Protocol · Asset Backing</title>
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&amp;family=Geist+Mono:wght@400;500&amp;family=Noto+Serif+TC:wght@500;600&amp;display=swap">
 <style>
@@ -102,7 +102,7 @@ a{color:#7FE3FF;text-decoration:none}a:hover{color:#B8F0FF}
 .fin input{flex:1;min-width:0;background:none;border:0;color:#E6F3F9;font:500 28px 'Geist Mono',monospace;outline:none;padding:0}
 .tok{display:inline-flex;align-items:center;gap:8px;padding:0 12px;min-height:40px;border-radius:999px;background:#141C24;border:1px solid rgba(255,255,255,.08);color:#E6F3F9;font:inherit;font-size:14px;cursor:pointer}
 .tdot{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;font-weight:600}
-.t-tao{background:#0C2A35;color:#7FE3FF;font-family:'Noto Serif TC',serif}
+.t-ziran{background:#0C2A35;color:#7FE3FF;font-family:'Noto Serif TC',serif}
 .t-sol{background:#221B3A;color:#B7A6FF}
 .t-usdc{background:#10233F;color:#8DB8FF}
 input.txt{width:100%;background:#0F151C;border:1px solid rgba(255,255,255,.08);border-radius:10px;color:#E6F3F9;font:inherit;padding:0 14px;min-height:46px;outline:none}
@@ -120,7 +120,7 @@ input.txt:focus{border-color:rgba(127,227,255,.4)}
 <header class="nav"><div class="nav-in">
 <div class="brandw">
 <button class="brand" data-click="toggleMenu" aria-label="Open the page menu">
-<img src="../../../app/public/brand/dao_logo_transparent_128x128.png" alt="" width="34" height="34"><span class="bt">TAO Protocol</span><span class="bp">/</span><span class="bc">Asset Backing</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+<img src="../../../app/public/brand/dao_logo_transparent_128x128.png" alt="" width="34" height="34"><span class="bt">Ziran Protocol</span><span class="bp">/</span><span class="bc">Asset Backing</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
 </button>
 <div data-if="menuOpen">
 <nav class="menu" aria-label="Pages">
@@ -145,41 +145,41 @@ input.txt:focus{border-color:rgba(127,227,255,.4)}
 <div class="nav-r">
 <span class="pill">Sample data</span>
 <div class="health"><i class="dot"></i><span>Protocol healthy</span></div>
-<div class="price"><span class="l">TAO</span><span class="v num">$0.0214 <span class="up">+3.8%</span></span></div>
+<div class="price"><span class="l">ZIRAN</span><span class="v num">$0.0214 <span class="up">+3.8%</span></span></div>
 <button class="btn btn-p"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M16 15h2"/></svg>Connect wallet</button>
 </div>
 </div></header>
 <main class="wrap">
 
 <div class="page">
-<div class="ph"><div><div class="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by TAO in existence. Every token has the same claim.</p></div></div>
+<div class="ph"><div><div class="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by ZIRAN in existence. Every token has the same claim.</p></div></div>
 <section class="card hi" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px">
-<div class="stat"><span class="l">Backing per TAO</span><span class="v num" style="font-size:40px;font-weight:400;color:#DDF7FF">$0.0158</span><span class="s">Market price <span class="num" style="color:#E6F3F9">$0.0214</span> · backing is 74% of price</span></div>
+<div class="stat"><span class="l">Backing per ZIRAN</span><span class="v num" style="font-size:40px;font-weight:400;color:#DDF7FF">$0.0158</span><span class="s">Market price <span class="num" style="color:#E6F3F9">$0.0214</span> · backing is 74% of price</span></div>
 <div class="stat"><span class="l">Reserves</span><span class="v num">$100,340</span><span class="s">412.6 SOL + 38,450 USDC</span></div>
 <div class="stat"><span class="l">Protocol liquidity (SOL and USDC side)</span><span class="v num">$79,415</span><span class="s">318.0 SOL + 31,715 USDC</span></div>
 </section>
 <div class="g2">
-<section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><div><h3 style="font-size:16px;font-weight:500">No one can rug you</h3><p class="small ink2" style="margin-top:6px">There is no team, no admin key and no withdrawal function. The protocol's assets belong to TAO holders, and the code enforces it.</p></div></div></section>
-<section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 15c2 .7 3.2 2.3 3.8 5"/></svg></span><div><h3 style="font-size:16px;font-weight:500">Equal treatment, always</h3><p class="small ink2" style="margin-top:6px">100 TAO or a million, every token has the same claim. No insiders, no vesting, no team allocation.</p></div></div></section>
+<section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span><div><h3 style="font-size:16px;font-weight:500">No one can rug you</h3><p class="small ink2" style="margin-top:6px">There is no team, no admin key and no withdrawal function. The protocol's assets belong to ZIRAN holders, and the code enforces it.</p></div></div></section>
+<section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 15c2 .7 3.2 2.3 3.8 5"/></svg></span><div><h3 style="font-size:16px;font-weight:500">Equal treatment, always</h3><p class="small ink2" style="margin-top:6px">100 ZIRAN or a million, every token has the same claim. No insiders, no vesting, no team allocation.</p></div></div></section>
 <section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"/></svg></span><div><h3 style="font-size:16px;font-weight:500">Assets grow with activity</h3><p class="small ink2" style="margin-top:6px">Every blessing gift becomes protocol liquidity, and trading fees add to the reserve, so backing grows as the protocol is used.</p></div></div></section>
-<section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 1.5 2 2.5 2 0-3-.5-5 .5-7z"/></svg></span><div><h3 style="font-size:16px;font-weight:500">Wind-down: the last resort</h3><p class="small ink2" style="margin-top:6px">If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn TAO and receive your share of SOL and USDC.</p></div></div></section>
+<section class="card"><div style="display:flex;gap:14px"><span class="chipc"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5 1 1.5 1.5 2 2.5 2 0-3-.5-5 .5-7z"/></svg></span><div><h3 style="font-size:16px;font-weight:500">Wind-down: the last resort</h3><p class="small ink2" style="margin-top:6px">If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn ZIRAN and receive your share of SOL and USDC.</p></div></div></section>
 </div>
 <section class="card"><div class="ch"><h3>What counts as protocol assets?</h3></div><div class="rows">
-<div class="row"><span class="k">Treasury SOL reserve</span><span class="num">Counted</span></div><div class="row"><span class="k">Treasury USDC reserve</span><span class="num">Counted</span></div><div class="row"><span class="k">SOL and USDC side of the protocol's pool positions</span><span class="num">Counted</span></div><div class="row"><span class="k">TAO held anywhere, including the pools</span><span class="num">Not counted</span></div></div></section>
-<section class="card"><div class="ch"><h3>Backing over time</h3><span class="small muted">Per TAO · last 12 weeks</span></div>
-<svg viewBox="0 0 1000 200" preserveAspectRatio="none" style="width:100%;height:220px;display:block" role="img" aria-label="Backing per TAO rising from $0.0071 to $0.0158 over 12 weeks">
+<div class="row"><span class="k">Treasury SOL reserve</span><span class="num">Counted</span></div><div class="row"><span class="k">Treasury USDC reserve</span><span class="num">Counted</span></div><div class="row"><span class="k">SOL and USDC side of the protocol's pool positions</span><span class="num">Counted</span></div><div class="row"><span class="k">ZIRAN held anywhere, including the pools</span><span class="num">Not counted</span></div></div></section>
+<section class="card"><div class="ch"><h3>Backing over time</h3><span class="small muted">Per ZIRAN · last 12 weeks</span></div>
+<svg viewBox="0 0 1000 200" preserveAspectRatio="none" style="width:100%;height:220px;display:block" role="img" aria-label="Backing per ZIRAN rising from $0.0071 to $0.0158 over 12 weeks">
 <line x1="0" y1="67" x2="1000" y2="67" stroke="#1A232C"/><line x1="0" y1="133" x2="1000" y2="133" stroke="#1A232C"/>
 <path d="M0.0 121.1 L90.9 106.7 L181.8 96.7 L272.7 87.8 L363.6 77.8 L454.5 68.9 L545.5 62.2 L636.4 54.4 L727.3 46.7 L818.2 40.0 L909.1 32.2 L1000.0 24.4" fill="none" stroke="#1B9CCB" stroke-width="2.5"/><circle cx="1000" cy="24.4" r="5" fill="#7FE3FF"/></svg>
 <div class="barl" style="margin-top:8px"><span>12 weeks ago · $0.0071</span><span>Now · $0.0158</span></div></section>
 <section class="card" style="display:flex;flex-direction:column;gap:16px;opacity:.9">
-<div class="ch" style="margin:0"><h3>Burn TAO and claim</h3><span class="tag"><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Opens only after a wind-down</span></div>
-<p class="small ink2">In the terminal state, burn any amount of TAO and receive its share of the protocol's SOL and USDC at once.</p>
-<div class="field"><label for="bt">TAO to burn</label><div class="fin"><input id="bt" value="0" disabled><span class="tok"><span class="tdot t-tao">道</span>TAO</span></div></div>
+<div class="ch" style="margin:0"><h3>Burn ZIRAN and claim</h3><span class="tag"><svg class="ic" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Opens only after a wind-down</span></div>
+<p class="small ink2">In the terminal state, burn any amount of ZIRAN and receive its share of the protocol's SOL and USDC at once.</p>
+<div class="field"><label for="bt">ZIRAN to burn</label><div class="fin"><input id="bt" value="0" disabled><span class="tok"><span class="tdot t-ziran">道</span>ZIRAN</span></div></div>
 <button class="btn btn-d block lg" disabled>Not available while the protocol runs</button>
 </section>
 </div>
 </main>
-<footer class="foot"><div class="wrap"><span>TAO Protocol · Genesis · chapter 12 of 81</span><span>No team. No pre-mine. The code is the treasury's only key.</span></div></footer>
+<footer class="foot"><div class="wrap"><span>Ziran Protocol · Genesis · chapter 12 of 81</span><span>No team. No pre-mine. The code is the treasury's only key.</span></div></footer>
 </div>
 
 <script>

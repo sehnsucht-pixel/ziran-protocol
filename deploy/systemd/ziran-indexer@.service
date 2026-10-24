@@ -1,0 +1,36 @@
+# The indexer daemon (serves candidate facts to the keepers on port 8765).
+# Enable it with:  sudo systemctl enable --now ziran-indexer@indexer-1
+[Unit]
+Description=Ziran Protocol indexer %i
+PartOf=ziran.target
+Wants=network-online.target
+After=network-online.target ziran-localnet.service
+# An indexer that keeps crashing: 5 starts in 10 minutes, then systemd stops trying
+# and sends a phone alert (SSSSSS).
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=ziran-alert@%n.service
+
+[Service]
+User=ziran
+Group=ziran
+EnvironmentFile=/etc/ziran/ziran.env
+# Settings of this one operator, if it has any (none are written today): an
+# indexer's port, a node address other than the machine's usual one.
+EnvironmentFile=-/etc/ziran/%i.env
+Environment=NODE_OPTIONS=--no-deprecation
+WorkingDirectory=/opt/ziran/ziran-protocol
+# The signing key: encrypted on disk, locked to this machine's TPM (PPPPPP); systemd
+# decrypts it at start into a private, memory-only folder only this service can read.
+LoadCredentialEncrypted=%i:/etc/credstore.encrypted/ziran-%i.cred
+ExecStart=/opt/ziran/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/indexer.ts --name %i
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/ziran
+
+[Install]
+WantedBy=ziran.target

@@ -6,7 +6,7 @@
 // their own votes until the operator's wallet has voted or the last tenth of the voting
 // period begins.
 //
-// "The operator's wallet" is TAO_MY_WALLET in the tower's settings (/etc/tao/tao.env): the
+// "The operator's wallet" is ZIRAN_MY_WALLET in the tower's settings (/etc/ziran/ziran.env): the
 // practice wallet's address. Without it the reminder always goes out and nobody waits.
 //
 // Everything here is plain arithmetic on what was read from the chain - no chain, no
@@ -106,8 +106,8 @@ export function standing(wallet: string | null, blessedAtSlot: number | null, pr
   return "not yet";
 }
 
-/** TAO_MY_WALLET, if it is set and looks like a Solana address. */
+/** ZIRAN_MY_WALLET, if it is set and looks like a Solana address. */
 export function myWallet(env: Record<string, string | undefined> = process.env): string | null {
-  const w = (env.TAO_MY_WALLET ?? "").trim();
+  const w = (env.ZIRAN_MY_WALLET ?? "").trim();
   return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w) ? w : null;
 }

@@ -25,7 +25,7 @@ describe("site, piece 2: the rules for the internet (52A, 52D, 52E)", () => {
   });
 
   it("the owner's own views are home-only; the page's views and the operators' report route are not", () => {
-    for (const p of ["/api/alerts", "/api/costs", "/api/report", "/api/site", "/api/download", "/api/practice-sol", "/download/tao-operator.tar.gz", "/download/install.sh"]) assert.isTrue(homeOnly(p), p);
+    for (const p of ["/api/alerts", "/api/costs", "/api/report", "/api/site", "/api/download", "/api/practice-sol", "/download/ziran-operator.tar.gz", "/download/install.sh"]) assert.isTrue(homeOnly(p), p);
     for (const p of ["/api/state", "/api/history", "/api/app", "/api/chapters", "/api/wallet", "/api/wallets", "/api/practice", "/api/send", "/api/network", "/api/operator-plan", "/api/cost-reading", "/"]) assert.isFalse(homeOnly(p), p);
   });
 
@@ -65,13 +65,13 @@ describe("site, piece 2: the real server, public and home (52A, 52D, 52E)", func
   const saved = { ...process.env };
   let d: any;
   let base = "";
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tao-public-"));
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-public-"));
 
   before(async () => {
-    process.env.TAO_HOME = home;
-    process.env.TAO_RPC = NODE;
-    process.env.TAO_SITE_ORIGINS = SITE;
-    delete process.env.TAO_PUBLIC_RPC;
+    process.env.ZIRAN_HOME = home;
+    process.env.ZIRAN_RPC = NODE;
+    process.env.ZIRAN_SITE_ORIGINS = SITE;
+    delete process.env.ZIRAN_PUBLIC_RPC;
     const { Dashboard } = await import("../daemons/src/dashboard");
     d = new Dashboard(0, "127.0.0.1");
     (d as any).serve();
@@ -169,7 +169,7 @@ describe("site, piece 2: the page's side (52A, 52I)", () => {
 
   it("knows a page wallets won't talk to", () => {
     assert.isTrue(insecurePage("http:", "192.168.0.60"));
-    assert.isTrue(insecurePage("http:", "tao.tailnet.ts.net"));
+    assert.isTrue(insecurePage("http:", "ziran.tailnet.ts.net"));
     assert.isFalse(insecurePage("https:", "192.168.0.60"));
     assert.isFalse(insecurePage("http:", "localhost"));
     assert.isFalse(insecurePage("http:", "127.0.0.1"));

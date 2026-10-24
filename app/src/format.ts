@@ -14,7 +14,7 @@ export function amount(v: number): string {
   return nf(6).format(v);
 }
 
-export const tao = (raw: string) => amount(units(raw, 9));
+export const ziran = (raw: string) => amount(units(raw, 9));
 export const sol = (raw: string) => amount(units(raw, 9));
 
 /** Compact: 12.5M, 340K. */

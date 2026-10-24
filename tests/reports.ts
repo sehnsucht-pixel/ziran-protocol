@@ -1,6 +1,6 @@
 // What an indexer signs and how a keeper judges it (daemons/src/reports.ts, conduct.ts;
 // decisions 13K-13M, 15A-15D). No chain: the programs' own unit checks hold the same
-// figures (tao-mining indexer_conduct.rs, tao-indexer lib.rs), tests/tao-mining.ts runs
+// figures (ziran-mining indexer_conduct.rs, ziran-indexer lib.rs), tests/ziran-mining.ts runs
 // the instructions on one, and the main end-to-end check runs a lying indexer for real.
 
 import { Keypair, PublicKey } from "@solana/web3.js";
@@ -25,15 +25,16 @@ describe("indexers' signed reports, and how a keeper judges them (13K-13M, 15A-1
   });
 
   it("a report's bytes are exactly the ones the program rebuilds", () => {
-    // The same report as tao-mining's unit check `the_report_an_indexer_signs`.
+    // The same report as ziran-mining's unit check `the_report_an_indexer_signs`.
     const m = reportMessage(273, 59_710_000, { wallet: new PublicKey(Buffer.alloc(32, 7)).toBase58(), signature: b58(Buffer.alloc(64, 9)), slot: 59_710_509 });
-    assert.equal(m.length, 142);
-    assert.equal(m.subarray(0, 22).toString(), "TAO indexer report v1\n");
-    assert.equal(m.readBigUInt64LE(22), BigInt(273));
-    assert.equal(m.readBigUInt64LE(30), BigInt(59_710_000));
-    assert.deepEqual(m.subarray(38, 70), Buffer.alloc(32, 7));
-    assert.deepEqual(m.subarray(70, 134), Buffer.alloc(64, 9));
-    assert.equal(m.readBigUInt64LE(134), BigInt(59_710_509));
+    // 54I: the first bytes became 24 ("ZIRAN ..." instead of the old "TAO ..."), so 144 in all.
+    assert.equal(m.length, 144);
+    assert.equal(m.subarray(0, 24).toString(), "ZIRAN indexer report v1\n");
+    assert.equal(m.readBigUInt64LE(24), BigInt(273));
+    assert.equal(m.readBigUInt64LE(32), BigInt(59_710_000));
+    assert.deepEqual(m.subarray(40, 72), Buffer.alloc(32, 7));
+    assert.deepEqual(m.subarray(72, 136), Buffer.alloc(64, 9));
+    assert.equal(m.readBigUInt64LE(136), BigInt(59_710_509));
     // A transaction signature is 64 bytes; anything else isn't one.
     assert.equal(signatureBytes(b58(Buffer.alloc(64, 9)))!.length, 64);
     assert.deepEqual(signatureBytes(b58(Buffer.concat([Buffer.alloc(3, 0), Buffer.alloc(61, 5)]))), Buffer.concat([Buffer.alloc(3, 0), Buffer.alloc(61, 5)]), "leading zero bytes are kept");
@@ -154,7 +155,7 @@ describe("indexers' signed reports, and how a keeper judges them (13K-13M, 15A-1
 
   it("present for pay: a heartbeat AND reached by the keepers - the program's own figures (13M)", () => {
     const b = (n: number) => BigInt(n);
-    // The same cases as tao-indexer's unit check.
+    // The same cases as ziran-indexer's unit check.
     assert.deepEqual(payPresence(b(0b1111), 10, b(0b10101), 10), { bits: b(0b0101), last: 10 });
     assert.deepEqual(payPresence(b(0b1111), 10, b(0b111), 12), { bits: b(0b0100), last: 12 });
     assert.deepEqual(payPresence(b(0b111), 12, b(0b11), 10), { bits: b(0b100), last: 12 });

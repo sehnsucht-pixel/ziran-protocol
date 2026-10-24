@@ -1,4 +1,4 @@
-// The Tao Protocol app (step 6b-i): the twelve pages of design/ui, reading live from the results
+// The Ziran Protocol app (step 6b-i): the twelve pages of design/ui, reading live from the results
 // server, plus the results view (6a) as its own page. Since step 6b-ii-a a practice wallet
 // (wallet.ts, practice chain only) can act: blessing so far. Whatever isn't built yet is
 // shown switched off.
@@ -9,7 +9,7 @@ import { PublicKey } from "@solana/web3.js";
 import { Confirm, signAndSend } from "./act";
 import { SIGNATURE_FEE, addressOf, maxSend, sendSolProblem, sendSolTransaction } from "./tx";
 import { DataProvider, useData, useWalletList } from "./data";
-import { buildBadge, dayChange, taoUsd } from "./derive";
+import { buildBadge, dayChange, ziranUsd } from "./derive";
 import { post } from "./api";
 import { amount, ago, pct, shortKey, units, usd, words } from "./format";
 import { restOf } from "./rest";
@@ -66,7 +66,7 @@ function Shell() {
   const route = useRoute();
   const page = PAGES.find((p) => p.route === (route[0] ?? "")) ?? PAGES[0];
   const Page = page.page;
-  useEffect(() => { document.title = page.route ? `Tao Protocol · ${page.label}` : "Tao Protocol"; }, [page]);
+  useEffect(() => { document.title = page.route ? `Ziran Protocol · ${page.label}` : "Ziran Protocol"; }, [page]);
   return (
     <div className="app">
       <div className="look"><Nav current={page.route} label={page.label} /></div>
@@ -93,7 +93,7 @@ function Nav({ current, label }: { current: string; label: string }) {
   const s = d.s;
   const badge = s ? buildBadge(s) : null;
   const rest = s && d.chapters ? restOf(s.current, d.chapters, s.protocol.windowOpen, s.protocol.nextWindowEarliestAt, d.now) : null;
-  const price = s ? taoUsd(s) : null;
+  const price = s ? ziranUsd(s) : null;
   const change = dayChange(d.hist, d.app, d.now);
   // One word on the protocol's state, with a colored dot - never the color alone.
   const watchers = s?.keepers.filter((k) => k.watcher) ?? [];
@@ -108,7 +108,7 @@ function Nav({ current, label }: { current: string; label: string }) {
         <div className="brandw">
           <button className="brand" onClick={() => setMenu((m) => !m)} aria-label="Open the page menu" aria-expanded={menu}>
             <img src="/brand/dao_logo_transparent_128x128.png" alt="" width={34} height={34} />
-            <span className="bt">Tao Protocol</span><span className="bp">/</span><span className="bc">{label}</span><Icon name="chev" size={16} />
+            <span className="bt">Ziran Protocol</span><span className="bp">/</span><span className="bc">{label}</span><Icon name="chev" size={16} />
           </button>
           {menu && (
             <nav className="menu" aria-label="Pages">
@@ -230,7 +230,7 @@ function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) =>
         <>
           <div className="num pwa" title="Your wallet's address">{r.address}</div>
           <div className="small ink2">
-            {r.wallet?.name} · {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
+            {r.wallet?.name} · {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.ziran, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
           </div>
           {sending ? <SendBox onSend={onSend} cancel={() => setSending(false)} /> : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -297,7 +297,7 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
     if (!t) return;
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([t], { type: "application/json" }));
-    a.download = `tao-practice-wallet-${d.own!.slice(0, 6)}.json`;
+    a.download = `ziran-practice-wallet-${d.own!.slice(0, 6)}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
     say({ ok: true, text: "Backup saved to your downloads. Anyone with that file can use this practice wallet." });
@@ -334,7 +334,7 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
         <>
           <div className="num pwa" title="Your practice wallet's address">{d.own}</div>
           <div className="small ink2">
-            {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.tao, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
+            {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.ziran, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
           </div>
           {restoring ? restoreBox : sending ? <SendBox onSend={onSend} cancel={() => setSending(false)} /> : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
@@ -448,7 +448,7 @@ function Foot() {
   return (
     <footer className="foot">
       <div className="wrap">
-        <span>Tao Protocol{s ? ` · ${words(s.protocol.phase)}` : ""}{s && s.protocol.phase === "genesis" && cur ? ` · chapter ${cur.chapter} of 81` : ""}</span>
+        <span>Ziran Protocol{s ? ` · ${words(s.protocol.phase)}` : ""}{s && s.protocol.phase === "genesis" && cur ? ` · chapter ${cur.chapter} of 81` : ""}</span>
         <span>No team. No pre-mine. The code is the treasury's only key.</span>
       </div>
     </footer>

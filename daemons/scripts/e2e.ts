@@ -32,7 +32,7 @@
 //   and the keepers closed every vote receipt (LLLLLL).
 //   Step 5d: every keeper's auto-pause watcher must stay quiet all run (no false
 //   alarm on a healthy protocol) and must have checked every settled window.
-//   Writes $TAO_HOME/e2e-report.json. Exit code 0 = pass.
+//   Writes $ZIRAN_HOME/e2e-report.json. Exit code 0 = pass.
 
 import * as anchor from "@coral-xyz/anchor";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -55,7 +55,7 @@ const WINDOWS = 5;
 const TIMEOUT_MS = 25 * 60 * 1000;
 const INDEXER_PORT = 8765;
 const LIAR_PORT = 8766;
-/** tao-mining's flat reward per character in base units (12,500,000 / 661 ZIRAN, floored). */
+/** ziran-mining's flat reward per character in base units (12,500,000 / 661 ZIRAN, floored). */
 const REWARD = BigInt("18910741301059");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e] ${s}`);
@@ -69,7 +69,7 @@ interface Sent { wallet: string; signature: string; slot: number }
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const keepers = keeperNames().map((n) => keyFile(keysDir(), n));
@@ -170,27 +170,27 @@ async function main() {
   // A trader for the ZIRAN/SOL pool (step 5c-i): wrapped SOL in, ZIRAN out, and back.
   const trader = Keypair.generate();
   const traderSol = anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: trader.publicKey });
-  const traderTao = a.taoAccountOf(trader.publicKey);
+  const traderZiran = a.ziranAccountOf(trader.publicKey);
   await sendAndConfirmTransaction(conn, new Transaction().add(
     SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: trader.publicKey, lamports: 60 * LAMPORTS_PER_SOL }),
   ), [payer], { commitment: "confirmed" });
   await sendAndConfirmTransaction(conn, new Transaction().add(
     ataIx(trader.publicKey, trader.publicKey, NATIVE_MINT),
-    ataIx(trader.publicKey, trader.publicKey, a.taoMint),
+    ataIx(trader.publicKey, trader.publicKey, a.ziranMint),
     SystemProgram.transfer({ fromPubkey: trader.publicKey, toPubkey: traderSol, lamports: 50 * LAMPORTS_PER_SOL }),
     new anchor.web3.TransactionInstruction({ programId: TOKEN_PROGRAM_ID, keys: [{ pubkey: traderSol, isSigner: false, isWritable: true }], data: Buffer.from([17]) }), // SyncNative
   ), [trader], { commitment: "confirmed" });
   const solPool = a.pool(NATIVE_MINT);
   let swaps = 0;
   // What the trader actually put in (FFFFFFFF/GGGGGGGG: the results view's volume must match).
-  const traded = { solIn: BigInt(0), taoIn: BigInt(0), buys: [] as bigint[], sells: [] as bigint[] };
-  const swap = async (amountIn: bigint, taoIn: boolean) => {
-    const sig = await p.amm.methods.swap(new anchor.BN(amountIn.toString()), new anchor.BN(0), taoIn).accounts({
-      user: trader.publicKey, config: a.ammConfig, pool: solPool, taoVault: a.poolAcct("tao_vault", solPool),
+  const traded = { solIn: BigInt(0), ziranIn: BigInt(0), buys: [] as bigint[], sells: [] as bigint[] };
+  const swap = async (amountIn: bigint, ziranIn: boolean) => {
+    const sig = await p.amm.methods.swap(new anchor.BN(amountIn.toString()), new anchor.BN(0), ziranIn).accounts({
+      user: trader.publicKey, config: a.ammConfig, pool: solPool, ziranVault: a.poolAcct("ziran_vault", solPool),
       quoteVault: a.poolAcct("quote_vault", solPool), lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
-      userSource: taoIn ? traderTao : traderSol, userDestination: taoIn ? traderSol : traderTao, tokenProgram: TOKEN_PROGRAM_ID,
+      userSource: ziranIn ? traderZiran : traderSol, userDestination: ziranIn ? traderSol : traderZiran, tokenProgram: TOKEN_PROGRAM_ID,
     }).signers([trader]).rpc();
-    if (taoIn) { traded.taoIn += amountIn; traded.sells.push(amountIn); } else { traded.solIn += amountIn; traded.buys.push(amountIn); }
+    if (ziranIn) { traded.ziranIn += amountIn; traded.sells.push(amountIn); } else { traded.solIn += amountIn; traded.buys.push(amountIn); }
     return sig;
   };
   const tokenBal = async (acct: PublicKey) =>
@@ -264,8 +264,8 @@ async function main() {
       if (sp?.open && Math.random() < 0.5) {
         try {
           await swap(BigInt(LAMPORTS_PER_SOL / 5), false);
-          const tao = await tokenBal(traderTao);
-          if (tao > BigInt(0)) await swap(tao / BigInt(2), true);
+          const ziran = await tokenBal(traderZiran);
+          if (ziran > BigInt(0)) await swap(ziran / BigInt(2), true);
           swaps += 2;
         } catch (e: any) {
           log(`swap refused: ${String(e?.message ?? e).slice(0, 80)}`);
@@ -303,7 +303,7 @@ async function main() {
           if (blessed.has(w.publicKey.toBase58())) continue;
           await p.mining.methods.blessWallet().accounts({
             wallet: w.publicKey, config: a.config, window: a.window(i), blessingRecord: a.blessing(w.publicKey),
-            pendingSol: a.pendingSol, taoMint: a.taoMint, walletTao: a.taoAccountOf(w.publicKey),
+            pendingSol: a.pendingSol, ziranMint: a.ziranMint, walletZiran: a.ziranAccountOf(w.publicKey),
             tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID, associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID,
             systemProgram: SystemProgram.programId,
           }).signers([w]).rpc();
@@ -348,8 +348,8 @@ async function main() {
       let n = 0;
       for (const k of coldKeys) {
         const sol = await tokenBal(anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: k }));
-        const tao = await tokenBal(a.taoAccountOf(k));
-        if (sol + tao > BigInt(0)) n++;
+        const ziran = await tokenBal(a.ziranAccountOf(k));
+        if (sol + ziran > BigInt(0)) n++;
       }
       return n;
     };
@@ -385,7 +385,7 @@ async function main() {
     log("checking");
     const failures: string[] = [];
     // Counted work (17A): every keeper opened its work record; on the payout days seen,
-    // a keeper's counted transactions are what tao-mining tallied for it plus one for
+    // a keeper's counted transactions are what ziran-mining tallied for it plus one for
     // each period's heartbeat - and the keepers that did the protocol's work were counted.
     clearInterval(watchRolls);
     for (const k of keepers) {
@@ -394,7 +394,7 @@ async function main() {
     }
     // Every chore counts (32B): the chores in the other programs were counted too, and
     // the refunds reached the signing keys as plain SOL (32A) - the payouts' logs say so.
-    if (!rollSeen.some((r) => r.chores > 0)) failures.push("no keeper's chores outside tao-mining were ever counted");
+    if (!rollSeen.some((r) => r.chores > 0)) failures.push("no keeper's chores outside ziran-mining were ever counted");
     log(`chores counted in the treasury's tallies, by day and keeper: ${rollSeen.filter((r) => r.chores > 0).map((r) => `${r.day}:${r.keeper}=${r.chores}`).join(" ") || "none"}`);
     const judged = rollSeen.filter((r) => r.tallied !== null);
     log(`counted work: ${rollSeen.length} places on keepers' payout rolls seen, ${judged.length} beside a final tally; most counted in a day ${Math.max(0, ...rollSeen.map((r) => r.work))}`);
@@ -463,7 +463,7 @@ async function main() {
     if (perWindow !== expected) failures.push(`windows confirmed ${perWindow} facts, expected ${expected}`);
     if (expected === 0) failures.push("no facts expected - the run produced no traffic");
 
-    const supply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
+    const supply = BigInt((await conn.getTokenSupply(a.ziranMint, "confirmed")).value.amount);
     if (supply !== mintedAll) failures.push(`ZIRAN supply ${supply} != minted by windows ${mintedAll}`);
 
     // Uptime as the programs count it: periods with a heartbeat, out of the last 56
@@ -544,15 +544,15 @@ async function main() {
         let st: any, chainSupply = BigInt(0), cfgNow: any;
         for (let tries = 0; ; tries++) {
           st = await api("/api/state");
-          chainSupply = BigInt((await conn.getTokenSupply(a.taoMint, "confirmed")).value.amount);
+          chainSupply = BigInt((await conn.getTokenSupply(a.ziranMint, "confirmed")).value.amount);
           cfgNow = await p.mining.account.protocolConfig.fetch(a.config);
-          if ((BigInt(st.supply.supply) === chainSupply && BigInt(st.supply.minted) === BigInt(cfgNow.taoMinted.toString())) || tries >= 3) break;
+          if ((BigInt(st.supply.supply) === chainSupply && BigInt(st.supply.minted) === BigInt(cfgNow.ziranMinted.toString())) || tries >= 3) break;
           await sleep(1500);
         }
         const hist = await api("/api/history");
         const al = await api("/api/alerts");
         if (BigInt(st.supply.supply) !== chainSupply) failures.push(`results view: supply ${st.supply.supply}, chain ${chainSupply}`);
-        if (BigInt(st.supply.minted) !== BigInt(cfgNow.taoMinted.toString())) failures.push("results view: ZIRAN minted differs from the chain");
+        if (BigInt(st.supply.minted) !== BigInt(cfgNow.ziranMinted.toString())) failures.push("results view: ZIRAN minted differs from the chain");
         if (st.protocol.blessedWallets !== Number(cfgNow.blessedWalletCount)) failures.push("results view: blessed wallets differ from the chain");
         // 16A, 17C: the split and the refund the pages show are the programs' own.
         if (JSON.stringify(st.protocol.opsSplit) !== JSON.stringify({ treasuryPct: 50, keeperPct: 40, indexerPct: 10 }) || st.protocol.opsSharePct !== 40) failures.push(`results view: the operations split reads ${JSON.stringify(st.protocol.opsSplit)} of ${st.protocol.opsSharePct}%`);
@@ -595,9 +595,9 @@ async function main() {
           return diff;
         };
         const dBuy = near("ZIRAN/SOL volume bought with SOL", BigInt(tr.totals.solPoolQuoteIn), traded.solIn, traded.buys);
-        const dSell = near("ZIRAN/SOL volume sold as ZIRAN", BigInt(tr.totals.solPoolTaoIn), traded.taoIn, traded.sells);
+        const dSell = near("ZIRAN/SOL volume sold as ZIRAN", BigInt(tr.totals.solPoolZiranIn), traded.ziranIn, traded.sells);
         if (traded.buys.length === 0) failures.push("results view: no trades to check the volume against");
-        if (BigInt(tr.totals.usdcPoolQuoteIn) !== BigInt(0) || BigInt(tr.totals.usdcPoolTaoIn) !== BigInt(0)) failures.push("results view: ZIRAN/USDC volume where nobody traded");
+        if (BigInt(tr.totals.usdcPoolQuoteIn) !== BigInt(0) || BigInt(tr.totals.usdcPoolZiranIn) !== BigInt(0)) failures.push("results view: ZIRAN/USDC volume where nobody traded");
         const perWindowSol = tr.windows.reduce((x: number, w: any) => x + w.solIn, 0);
         if (perWindowSol > Number(tr.totals.solPoolQuoteIn) / 1e9 + 1e-6) failures.push(`results view: windows' volume ${perWindowSol} SOL exceeds the total`);
         if (!tr.windows.some((w: any) => w.solIn > 0)) failures.push("results view: no window shows trading volume");
@@ -631,12 +631,12 @@ async function main() {
             let v: any, onChain = BigInt(0);
             for (let tries = 0; tries < 20; tries++) {
               v = await api(`/api/wallet?address=${w.publicKey.toBase58()}`);
-              onChain = await tokenBal(a.taoAccountOf(w.publicKey));
-              if (BigInt(v.totals.matured) === onChain && BigInt(v.tao) === onChain) break;
+              onChain = await tokenBal(a.ziranAccountOf(w.publicKey));
+              if (BigInt(v.totals.matured) === onChain && BigInt(v.ziran) === onChain) break;
               await sleep(3000);
             }
             if (BigInt(v.totals.matured) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} shown as having received ${v.totals.matured}, its balance is ${onChain}`);
-            if (BigInt(v.tao) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} ZIRAN balance ${v.tao}, chain ${onChain}`);
+            if (BigInt(v.ziran) !== onChain) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} ZIRAN balance ${v.ziran}, chain ${onChain}`);
             if (!v.blessing) failures.push(`app: wallet ${w.publicKey.toBase58().slice(0, 6)} not shown as blessed`);
             if (!list.wallets.some((x: any) => x.address === w.publicKey.toBase58())) failures.push("app: a blessed wallet is missing from the list of wallets");
             // An attempt's guess, worked out by the server, matches the target exactly when the chain says it won.
@@ -651,8 +651,8 @@ async function main() {
           if (guesses === 0) failures.push("app: no attempt's guess to check");
           const bad = await fetch(`http://127.0.0.1:${DASHBOARD_PORT}/api/wallet?address=not-an-address`);
           if (bad.status !== 400) failures.push(`app: a bad address got HTTP ${bad.status}, expected 400`);
-          if (!(st.backing && st.backing.perTaoUsd > 0)) failures.push(`app: no backing per ZIRAN (${JSON.stringify(st.backing)})`);
-          log(`app views match the chain: ${shown} characters shown, ${walletsChecked} wallets' rewards equal their balances to the base unit, ${guesses} guesses agree with the chain, backing $${st.backing?.perTaoUsd?.toPrecision(4)} per ZIRAN`);
+          if (!(st.backing && st.backing.perZiranUsd > 0)) failures.push(`app: no backing per ZIRAN (${JSON.stringify(st.backing)})`);
+          log(`app views match the chain: ${shown} characters shown, ${walletsChecked} wallets' rewards equal their balances to the base unit, ${guesses} guesses agree with the chain, backing $${st.backing?.perZiranUsd?.toPrecision(4)} per ZIRAN`);
         }
         // The only alerts of a healthy run are about proposals (step 6c): one when the run's
         // proposal opened for voting, saying what it proposes; nothing from a watcher or a keeper.
@@ -674,11 +674,11 @@ async function main() {
           const w = now2.supply?.where;
           if (!w) failures.push("results view: no account of where every ZIRAN is");
           else {
-            const parts = [...w.pools.map((x: any) => x.tao), w.waitingRoom, w.usdcQueue, w.operatorPools, w.burnVault, w.wallets].reduce((x: bigint, v: string) => x + BigInt(v), BigInt(0));
+            const parts = [...w.pools.map((x: any) => x.ziran), w.waitingRoom, w.usdcQueue, w.operatorPools, w.burnVault, w.wallets].reduce((x: bigint, v: string) => x + BigInt(v), BigInt(0));
             if (parts !== BigInt(now2.supply.supply)) failures.push(`results view: where every ZIRAN is adds up to ${parts}, the supply is ${now2.supply.supply}`);
             if (BigInt(w.wallets) <= BigInt(0)) failures.push(`results view: wallets hold ${w.wallets} ZIRAN - miners were paid in this run`);
             if (w.pools.length !== 2) failures.push(`results view: ${w.pools.length} pools in the account of where ZIRAN is`);
-            log(`where every ZIRAN is: pools ${w.pools.map((x: any) => `${x.name} ${Number(BigInt(x.tao)) / 1e9}`).join(", ")}; waiting ${Number(BigInt(w.waitingRoom)) / 1e9}; queued for USDC ${Number(BigInt(w.usdcQueue)) / 1e9}; wallets ${Number(BigInt(w.wallets)) / 1e9}; adds up to the supply`);
+            log(`where every ZIRAN is: pools ${w.pools.map((x: any) => `${x.name} ${Number(BigInt(x.ziran)) / 1e9}`).join(", ")}; waiting ${Number(BigInt(w.waitingRoom)) / 1e9}; queued for USDC ${Number(BigInt(w.usdcQueue)) / 1e9}; wallets ${Number(BigInt(w.wallets)) / 1e9}; adds up to the supply`);
           }
         }
         const opened = (al as any[]).filter((x: any) => x.key === `proposal-opened-${proposalId}`);
@@ -843,12 +843,12 @@ async function main() {
                 const usdcAcct = anchor.utils.token.associatedAddress({ mint: usdcMint, owner: kp.publicKey });
                 const held = async (acct: PublicKey) => { const i = await conn.getAccountInfo(acct, "confirmed"); return i ? i.data.readBigUInt64LE(64) : null; };
                 const sol = async () => BigInt(await conn.getBalance(me, "confirmed"));
-                const tao = async () => (await held(a.taoAccountOf(kp.publicKey))) ?? BigInt(0);
+                const ziran = async () => (await held(a.ziranAccountOf(kp.publicKey))) ?? BigInt(0);
                 const feeBps = (await p.amm.account.ammConfig.fetch(a.ammConfig)).feeBps as number;
                 /** What the app would quote right now for `amountIn` in a pool. */
                 const quote = async (mint: PublicKey, amountIn: bigint, sell: boolean): Promise<bigint> => {
                   const po: any = await p.amm.account.pool.fetch(a.pool(mint));
-                  const [t, q] = [BigInt(po.taoReserve.toString()), BigInt(po.quoteReserve.toString())];
+                  const [t, q] = [BigInt(po.ziranReserve.toString()), BigInt(po.quoteReserve.toString())];
                   return swapOut(amountIn, sell ? t : q, sell ? q : t, feeBps).out;
                 };
                 /** One swap through the server; returns the HTTP answer. A second pause keeps to the route's one-a-second limit. */
@@ -865,27 +865,27 @@ async function main() {
 
                 // 1. Buy ZIRAN with 0.2 SOL, 1% slippage.
                 const pay = BigInt(200_000_000);
-                let [sol0, tao0] = [await sol(), await tao()];
+                let [sol0, ziran0] = [await sol(), await ziran()];
                 let min = minimumOut(await quote(NATIVE_MINT, pay, false), 100);
                 await expect("buying ZIRAN with SOL", await swap(null, pay, min, false), 200);
-                let [sol1, tao1] = [await sol(), await tao()];
-                if (tao1 - tao0 < min || min <= BigInt(0)) bad.push(`the SOL buy gave ${tao1 - tao0} ZIRAN units, the minimum was ${min}`);
+                let [sol1, ziran1] = [await sol(), await ziran()];
+                if (ziran1 - ziran0 < min || min <= BigInt(0)) bad.push(`the SOL buy gave ${ziran1 - ziran0} ZIRAN units, the minimum was ${min}`);
                 if (sol0 - sol1 !== pay + FEE) bad.push(`the SOL buy cost ${sol0 - sol1} lamports, the page states ${pay + FEE}`);
                 if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the buy");
-                const bought = tao1 - tao0;
+                const bought = ziran1 - ziran0;
 
                 // 2. Refused by the chain when the price is worse than the minimum; nothing moves, nothing is charged.
                 await expect("a swap whose minimum can't be met", await swap(null, pay, (await quote(NATIVE_MINT, pay, false)) * BigInt(2), false), 400, /Nothing was done/);
                 // 3. Refused by the server: a real swap with a transfer to a stranger riding along.
                 await expect("a swap with a transfer riding along", await swap(null, pay, BigInt(1), false, (tx) => tx.add(SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: payer.publicKey, lamports: 1000 }))), 400, /somewhere other than/);
-                if ((await sol()) !== sol1 || (await tao()) !== tao1) bad.push("a refused swap changed the wallet's balances");
+                if ((await sol()) !== sol1 || (await ziran()) !== ziran1) bad.push("a refused swap changed the wallet's balances");
 
                 // 4. Sell half of it for SOL.
                 const half = bought / BigInt(2);
                 min = minimumOut(await quote(NATIVE_MINT, half, true), 100);
                 await expect("selling ZIRAN for SOL", await swap(null, half, min, true), 200);
-                let [sol2, tao2] = [await sol(), await tao()];
-                if (tao1 - tao2 !== half) bad.push(`the SOL sale took ${tao1 - tao2} ZIRAN units, not ${half}`);
+                let [sol2, ziran2] = [await sol(), await ziran()];
+                if (ziran1 - ziran2 !== half) bad.push(`the SOL sale took ${ziran1 - ziran2} ZIRAN units, not ${half}`);
                 if (sol2 - sol1 + FEE < min) bad.push(`the SOL sale gave ${sol2 - sol1 + FEE} lamports, the minimum was ${min}`);
                 if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the sale");
 
@@ -893,17 +893,17 @@ async function main() {
                 const quarter = bought / BigInt(4);
                 min = minimumOut(await quote(usdcMint, quarter, true), 100);
                 await expect("selling ZIRAN for USDC", await swap(usdcMint, quarter, min, true), 200);
-                const [sol3, tao3, usdc3] = [await sol(), await tao(), (await held(usdcAcct)) ?? BigInt(0)];
-                if (tao2 - tao3 !== quarter || usdc3 < min || min <= BigInt(0)) bad.push(`the USDC sale took ${tao2 - tao3} ZIRAN units and gave ${usdc3} USDC units (minimum ${min})`);
+                const [sol3, ziran3, usdc3] = [await sol(), await ziran(), (await held(usdcAcct)) ?? BigInt(0)];
+                if (ziran2 - ziran3 !== quarter || usdc3 < min || min <= BigInt(0)) bad.push(`the USDC sale took ${ziran2 - ziran3} ZIRAN units and gave ${usdc3} USDC units (minimum ${min})`);
                 if (sol2 - sol3 !== BigInt(TOKEN_ACCOUNT_DEPOSIT) + FEE) bad.push(`the USDC sale cost ${sol2 - sol3} lamports, the page states ${BigInt(TOKEN_ACCOUNT_DEPOSIT) + FEE}`);
                 min = minimumOut(await quote(usdcMint, usdc3, false), 100);
                 await expect("buying ZIRAN with USDC", await swap(usdcMint, usdc3, min, false), 200);
-                const [tao4, usdc4] = [await tao(), (await held(usdcAcct)) ?? BigInt(0)];
-                if (usdc4 !== BigInt(0) || tao4 - tao3 < min) bad.push(`the USDC buy left ${usdc4} USDC units and gave ${tao4 - tao3} ZIRAN units (minimum ${min})`);
+                const [ziran4, usdc4] = [await ziran(), (await held(usdcAcct)) ?? BigInt(0)];
+                if (usdc4 !== BigInt(0) || ziran4 - ziran3 < min) bad.push(`the USDC buy left ${usdc4} USDC units and gave ${ziran4 - ziran3} ZIRAN units (minimum ${min})`);
 
                 await sleep(2500);
                 const seen = await api(`/api/wallet?address=${address}`);
-                if (seen.wrappedSol !== "0" || seen.tao !== tao4.toString() || !seen.hasTaoAccount || !seen.hasUsdcAccount) bad.push(`the app shows ${JSON.stringify({ wrappedSol: seen.wrappedSol, tao: seen.tao, hasTao: seen.hasTaoAccount, hasUsdc: seen.hasUsdcAccount })}, the chain has ${tao4} ZIRAN units`);
+                if (seen.wrappedSol !== "0" || seen.ziran !== ziran4.toString() || !seen.hasZiranAccount || !seen.hasUsdcAccount) bad.push(`the app shows ${JSON.stringify({ wrappedSol: seen.wrappedSol, ziran: seen.ziran, hasZiran: seen.hasZiranAccount, hasUsdc: seen.hasUsdcAccount })}, the chain has ${ziran4} ZIRAN units`);
 
                 // Liquidity (6b-ii-c): the same wallet adds to both pools and withdraws, with the
                 // transactions the app builds and the app's own arithmetic.
@@ -912,7 +912,7 @@ async function main() {
                   const { lpFor, depositOf, withdrawalOf } = appModule("math");
                   const reserves = async (mint: PublicKey) => {
                     const po: any = await p.amm.account.pool.fetch(a.pool(mint));
-                    return { tao: BigInt(po.taoReserve.toString()), quote: BigInt(po.quoteReserve.toString()), supply: BigInt(po.lpSupply.toString()), lpMint: po.lpMint as PublicKey };
+                    return { ziran: BigInt(po.ziranReserve.toString()), quote: BigInt(po.quoteReserve.toString()), supply: BigInt(po.lpSupply.toString()), lpMint: po.lpMint as PublicKey };
                   };
                   const act = async (build: (fresh: any) => Transaction) => {
                     await sleep(1200);
@@ -926,17 +926,17 @@ async function main() {
 
                   // ZIRAN/SOL: add with a quarter of the wallet's ZIRAN at 1% slippage.
                   let r = await reserves(NATIVE_MINT);
-                  let [solA, taoA] = [await sol(), await tao()];
-                  const lp1: bigint = lpFor(taoA / BigInt(4), r.tao, r.supply);
-                  const d1 = depositOf(lp1, r.tao, r.quote, r.supply);
-                  const [mt, mq] = [maximumIn(d1.tao, 100), maximumIn(d1.quote, 100)];
+                  let [solA, ziranA] = [await sol(), await ziran()];
+                  const lp1: bigint = lpFor(ziranA / BigInt(4), r.ziran, r.supply);
+                  const d1 = depositOf(lp1, r.ziran, r.quote, r.supply);
+                  const [mt, mq] = [maximumIn(d1.ziran, 100), maximumIn(d1.quote, 100)];
                   await expect("an add that would cost more than its limit", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, BigInt(1), mq, f.blockhash)), 400, /Nothing was done/);
                   await expect("adding liquidity to ZIRAN/SOL", await act((f) => addLiquidityTransaction(f.programs, me, null, lp1, mt, mq, f.blockhash)), 200);
-                  let [solB, taoB] = [await sol(), await tao()];
+                  let [solB, ziranB] = [await sol(), await ziran()];
                   const gotLp = (await held(lpAcct(r.lpMint))) ?? BigInt(0);
                   if (gotLp !== lp1) bad.push(`the add gave ${gotLp} LP units, not ${lp1}`);
-                  const [taoIn, solIn] = [taoA - taoB, solA - solB - DEP - FEE]; // the LP account was opened: one deposit
-                  if (taoIn <= BigInt(0) || taoIn > mt || solIn <= BigInt(0) || solIn > mq) bad.push(`the add took ${taoIn} ZIRAN units (at most ${mt}) and ${solIn} lamports (at most ${mq})`);
+                  const [ziranIn, solIn] = [ziranA - ziranB, solA - solB - DEP - FEE]; // the LP account was opened: one deposit
+                  if (ziranIn <= BigInt(0) || ziranIn > mt || solIn <= BigInt(0) || solIn > mq) bad.push(`the add took ${ziranIn} ZIRAN units (at most ${mt}) and ${solIn} lamports (at most ${mq})`);
                   if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after the add");
                   await sleep(2500);
                   let v = await api(`/api/wallet?address=${address}`);
@@ -946,18 +946,18 @@ async function main() {
                   // Withdraw half, then the rest.
                   for (const part of [lp1 / BigInt(2), lp1 - lp1 / BigInt(2)]) {
                     r = await reserves(NATIVE_MINT);
-                    const w = withdrawalOf(part, r.tao, r.quote, r.supply);
-                    const [nt, nq] = [minimumOut(w.tao, 100), minimumOut(w.quote, 100)];
-                    const [s0, t0] = [await sol(), await tao()];
+                    const w = withdrawalOf(part, r.ziran, r.quote, r.supply);
+                    const [nt, nq] = [minimumOut(w.ziran, 100), minimumOut(w.quote, 100)];
+                    const [s0, t0] = [await sol(), await ziran()];
                     await expect("withdrawing from ZIRAN/SOL", await act((f) => removeLiquidityTransaction(f.programs, me, null, part, nt, nq, f.blockhash)), 200);
-                    const [s1, t1] = [await sol(), await tao()];
+                    const [s1, t1] = [await sol(), await ziran()];
                     if (t1 - t0 < nt || s1 - s0 + FEE < nq) bad.push(`a withdrawal gave ${t1 - t0} ZIRAN units (at least ${nt}) and ${s1 - s0 + FEE} lamports (at least ${nq})`);
                     if ((await held(wrapped)) !== null) bad.push("a wrapped-SOL account was left behind after a withdrawal");
                   }
                   if (((await held(lpAcct(r.lpMint))) ?? BigInt(1)) !== BigInt(0)) bad.push("LP units were left after withdrawing everything");
 
                   // ZIRAN/USDC: sell some ZIRAN for USDC, add with most of it, withdraw everything.
-                  const some = (await tao()) / BigInt(4);
+                  const some = (await ziran()) / BigInt(4);
                   await expect("selling ZIRAN for USDC again", await swap(usdcMint, some, minimumOut(await quote(usdcMint, some, true), 100), true), 200);
                   const usdcHave = (await held(usdcAcct)) ?? BigInt(0);
                   r = await reserves(usdcMint);
@@ -965,22 +965,22 @@ async function main() {
                   // (The sale just made USDC scarce in this small pool, so the USDC it bought can
                   // call for more ZIRAN than the wallet has left.)
                   const byUsdc: bigint = lpFor((usdcHave * BigInt(9)) / BigInt(10), r.quote, r.supply);
-                  const byTao: bigint = lpFor((await tao()) / BigInt(2), r.tao, r.supply);
-                  const lp2 = byUsdc < byTao ? byUsdc : byTao;
-                  const d2 = depositOf(lp2, r.tao, r.quote, r.supply);
-                  await expect("adding liquidity to ZIRAN/USDC", await act((f) => addLiquidityTransaction(f.programs, me, usdcMint, lp2, maximumIn(d2.tao, 100), maximumIn(d2.quote, 100), f.blockhash)), 200);
+                  const byZiran: bigint = lpFor((await ziran()) / BigInt(2), r.ziran, r.supply);
+                  const lp2 = byUsdc < byZiran ? byUsdc : byZiran;
+                  const d2 = depositOf(lp2, r.ziran, r.quote, r.supply);
+                  await expect("adding liquidity to ZIRAN/USDC", await act((f) => addLiquidityTransaction(f.programs, me, usdcMint, lp2, maximumIn(d2.ziran, 100), maximumIn(d2.quote, 100), f.blockhash)), 200);
                   if (((await held(lpAcct(r.lpMint))) ?? BigInt(0)) !== lp2) bad.push(`the USDC add didn't give ${lp2} LP units`);
                   const usdcMid = (await held(usdcAcct)) ?? BigInt(0);
                   if (usdcHave - usdcMid <= BigInt(0) || usdcHave - usdcMid > maximumIn(d2.quote, 100)) bad.push(`the USDC add took ${usdcHave - usdcMid} USDC units (at most ${maximumIn(d2.quote, 100)})`);
                   r = await reserves(usdcMint);
-                  const w2 = withdrawalOf(lp2, r.tao, r.quote, r.supply);
-                  await expect("withdrawing from ZIRAN/USDC", await act((f) => removeLiquidityTransaction(f.programs, me, usdcMint, lp2, minimumOut(w2.tao, 100), minimumOut(w2.quote, 100), f.blockhash)), 200);
+                  const w2 = withdrawalOf(lp2, r.ziran, r.quote, r.supply);
+                  await expect("withdrawing from ZIRAN/USDC", await act((f) => removeLiquidityTransaction(f.programs, me, usdcMint, lp2, minimumOut(w2.ziran, 100), minimumOut(w2.quote, 100), f.blockhash)), 200);
                   const usdcEnd = (await held(usdcAcct)) ?? BigInt(0);
                   if (usdcEnd - usdcMid < minimumOut(w2.quote, 100) || ((await held(lpAcct(r.lpMint))) ?? BigInt(1)) !== BigInt(0)) bad.push(`the USDC withdrawal gave ${usdcEnd - usdcMid} USDC units (at least ${minimumOut(w2.quote, 100)})`);
                   await sleep(2500);
                   v = await api(`/api/wallet?address=${address}`);
                   if (v.lp.length !== 0 || !v.lpAccounts?.["ZIRAN/USDC"]) bad.push(`after withdrawing everything the app still shows ${JSON.stringify(v.lp)}`);
-                  log(`practice wallet liquidity: added ${lp1} LP units to ZIRAN/SOL (${Number(taoIn) / 1e9} ZIRAN + ${Number(solIn) / 1e9} SOL), withdrew half then the rest; added ${lp2} to ZIRAN/USDC and withdrew it; within the stated limits, no wrapped SOL left behind; 1 more kind of request refused`);
+                  log(`practice wallet liquidity: added ${lp1} LP units to ZIRAN/SOL (${Number(ziranIn) / 1e9} ZIRAN + ${Number(solIn) / 1e9} SOL), withdrew half then the rest; added ${lp2} to ZIRAN/USDC and withdrew it; within the stated limits, no wrapped SOL left behind; 1 more kind of request refused`);
                 }
 
                 // Voting (6b-ii-d): another blessed wallet makes a proposal now (after the practice
@@ -1128,8 +1128,8 @@ async function main() {
                 for (const o of pn.operators as any[]) {
                   if (!o.name) { why.push(`a payout to ${o.address}, which isn't a registered operator`); continue; }
                   const cold = keyFile(coldDir(), o.name).publicKey;
-                  const held = [await tokenBal(anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: cold })), await tokenBal(anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: cold })), await tokenBal(a.taoAccountOf(cold))];
-                  const rec = [BigInt(o.total.sol), BigInt(o.total.usdc), BigInt(o.total.tao)];
+                  const held = [await tokenBal(anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: cold })), await tokenBal(anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: cold })), await tokenBal(a.ziranAccountOf(cold))];
+                  const rec = [BigInt(o.total.sol), BigInt(o.total.usdc), BigInt(o.total.ziran)];
                   if (held.some((h, k) => h !== rec[k])) why.push(`${o.name}: recorded paid ${rec.join("/")} (SOL/USDC/ZIRAN units), its cold key holds ${held.join("/")}`);
                 }
                 if (!why.length) pnlOk = `${pn.operators.length} operators' payouts recorded from the logs match their cold keys; a keeper is paid $${pn.keeper.payUsd.toFixed(4)} a day against $${(pn.keeper.nodeUsd + pn.keeper.feesUsd).toFixed(4)} of bills (${pn.keeper.plan.name} plan)`;
@@ -1244,7 +1244,7 @@ async function main() {
       governance: { proposalId, feeBpsAfter: fee, bondReturned: proposerGain >= 2 * LAMPORTS_PER_SOL, voteReceiptsLeft: receiptsLeft },
       treasuryChores: cs,
       windows,
-      taoSupply: supply.toString(),
+      ziranSupply: supply.toString(),
       operators,
       resultsViewChecked: dashboardChecked,
     };

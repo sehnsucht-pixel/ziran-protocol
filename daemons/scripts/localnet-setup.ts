@@ -1,12 +1,12 @@
 // Brings a fresh local chain to the start of Genesis (decision NNNNN):
-//   - initializes tao-mining (and writes the genesis record), tao-treasury, tao-amm,
-//     tao-governance and the operator registries, and the practice exchange, whose
+//   - initializes ziran-mining (and writes the genesis record), ziran-treasury, ziran-amm,
+//     ziran-governance and the operator registries, and the practice exchange, whose
 //     stand-in USDC is the chain's USDC (a local chain has no real USDC - 13Q);
-//   - creates 7 keepers and 1 indexer, each with a signing key in $TAO_HOME/keys and
-//     a separate cold key in $TAO_HOME/cold (decision JJJJJ), funds the signing keys
+//   - creates 7 keepers and 1 indexer, each with a signing key in $ZIRAN_HOME/keys and
+//     a separate cold key in $ZIRAN_HOME/cold (decision JJJJJ), funds the signing keys
 //     and registers them at the stake floor;
 //   - starts Genesis (the 8-second countdown in test builds);
-//   Or, with TAO_OPERATORS=none (decisions 13N, 13P): no operators at all and Genesis not
+//   Or, with ZIRAN_OPERATORS=none (decisions 13N, 13P): no operators at all and Genesis not
 //   started - the programs are set up and the chain waits for people's own keepers and
 //   indexers, who start Genesis themselves (19B). That is how the tower's chain is set up.
 //   (the indexer's address isn't set here: its daemon records it on the chain - 13A).
@@ -30,14 +30,14 @@ import {
 import { ataIx } from "../src/cranks";
 import { PUBLIC_CLUSTERS } from "../src/relay";
 
-/** How many keepers the local setup registers: 7, or TAO_KEEPERS (checks only - the
+/** How many keepers the local setup registers: 7, or ZIRAN_KEEPERS (checks only - the
  *  false-facts check needs more keepers than a window's rotation, 28C). */
-export const KEEPERS = Number(process.env.TAO_KEEPERS ?? 7);
+export const KEEPERS = Number(process.env.ZIRAN_KEEPERS ?? 7);
 export const keeperNames = () => Array.from({ length: KEEPERS }, (_, i) => `keeper-${i + 1}`);
 export const INDEXER_NAME = "indexer-1";
 
-export async function setup(log: (s: string) => void = console.log, operators: boolean = process.env.TAO_OPERATORS !== "none") {
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+export async function setup(log: (s: string) => void = console.log, operators: boolean = process.env.ZIRAN_OPERATORS !== "none") {
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const me = payer.publicKey;
@@ -46,13 +46,13 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   // Never mainnet: this setup names the practice exchange's stand-in USDC.
   const cluster = PUBLIC_CLUSTERS[await conn.getGenesisHash()];
   if (cluster === "mainnet") throw new Error("this setup is for practice chains and devnet only - never mainnet");
-  if (cluster && operators) throw new Error(`on ${cluster} the setup registers no operators (TAO_OPERATORS=none): people's own keepers start Genesis`);
+  if (cluster && operators) throw new Error(`on ${cluster} the setup registers no operators (ZIRAN_OPERATORS=none): people's own keepers start Genesis`);
   if (await conn.getAccountInfo(a.config)) {
     throw new Error("this chain is already set up - start a fresh validator (daemons/scripts/start-localnet.sh)");
   }
   // A local validator funds the payer generously; on devnet the setup itself costs well
-  // under 1 SOL of rent, so the deploy script asks for TAO_SETUP_MIN_SOL=2.
-  const minSol = Number(process.env.TAO_SETUP_MIN_SOL ?? 100);
+  // under 1 SOL of rent, so the deploy script asks for ZIRAN_SETUP_MIN_SOL=2.
+  const minSol = Number(process.env.ZIRAN_SETUP_MIN_SOL ?? 100);
   if ((await conn.getBalance(me)) < minSol * LAMPORTS_PER_SOL) {
     throw new Error(`payer ${me.toBase58()} needs at least ${minSol} SOL on this chain`);
   }
@@ -73,9 +73,9 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   }
   log(`all ${needed.length} programs are on the chain at their addresses`);
 
-  log("tao-mining: initialize + genesis record");
+  log("ziran-mining: initialize + genesis record");
   await p.mining.methods.initialize().accounts({
-    payer: me, config: a.config, taoMint: a.taoMint, mintAuthority: a.mintAuthority, treasuryTao: a.treasuryTao,
+    payer: me, config: a.config, ziranMint: a.ziranMint, mintAuthority: a.mintAuthority, treasuryZiran: a.treasuryZiran,
     treasuryAuthority: a.treasuryAuthority, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
   }).rpc();
   await p.mining.methods.recordGenesis().accounts({ payer: me, genesis: a.genesis, systemProgram: SystemProgram.programId }).rpc();
@@ -89,21 +89,21 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   }).rpc();
   const usdc = a.exchangeUsdc;
 
-  log("tao-treasury: reserves, operator pools, pairing accounts, the deposit float");
+  log("ziran-treasury: reserves, operator pools, pairing accounts, the deposit float");
   await p.treasury.methods.initialize().accounts({
-    payer: me, treasury: a.treasury, authority: a.treasuryAuthority, taoAccount: a.treasuryTao, usdcMint: usdc,
+    payer: me, treasury: a.treasury, authority: a.treasuryAuthority, ziranAccount: a.treasuryZiran, usdcMint: usdc,
     nativeMint: NATIVE_MINT, usdcReserve: a.usdcReserve, solReserve: a.solReserve, pendingSol: a.pendingSol,
     tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
   }).rpc();
   await p.treasury.methods.initializeOperatorPools().accounts({
-    payer: me, treasury: a.treasury, authority: a.treasuryAuthority, taoMint: a.taoMint, usdcMint: usdc, nativeMint: NATIVE_MINT,
-    keeperPoolSol: a.opPool("keeper_pool", NATIVE_MINT), keeperPoolUsdc: a.opPool("keeper_pool", usdc), keeperPoolTao: a.opPool("keeper_pool", a.taoMint),
-    indexerPoolSol: a.opPool("indexer_pool", NATIVE_MINT), indexerPoolUsdc: a.opPool("indexer_pool", usdc), indexerPoolTao: a.opPool("indexer_pool", a.taoMint),
+    payer: me, treasury: a.treasury, authority: a.treasuryAuthority, ziranMint: a.ziranMint, usdcMint: usdc, nativeMint: NATIVE_MINT,
+    keeperPoolSol: a.opPool("keeper_pool", NATIVE_MINT), keeperPoolUsdc: a.opPool("keeper_pool", usdc), keeperPoolZiran: a.opPool("keeper_pool", a.ziranMint),
+    indexerPoolSol: a.opPool("indexer_pool", NATIVE_MINT), indexerPoolUsdc: a.opPool("indexer_pool", usdc), indexerPoolZiran: a.opPool("indexer_pool", a.ziranMint),
     tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
   }).rpc();
   await p.treasury.methods.initializePairingAccounts().accounts({
-    payer: me, treasury: a.treasury, authority: a.treasuryAuthority, taoMint: a.taoMint, usdcMint: usdc, nativeMint: NATIVE_MINT,
-    usdcQueueUsdc: a.usdcQueueUsdc, pairingSol: a.pairingSol, usdcQueueSol: a.usdcQueueSol, usdcQueueTao: a.usdcQueueTao,
+    payer: me, treasury: a.treasury, authority: a.treasuryAuthority, ziranMint: a.ziranMint, usdcMint: usdc, nativeMint: NATIVE_MINT,
+    usdcQueueUsdc: a.usdcQueueUsdc, pairingSol: a.pairingSol, usdcQueueSol: a.usdcQueueSol, usdcQueueZiran: a.usdcQueueZiran,
     tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
   }).rpc();
   // The deposit float's book (MMMMMMMM): pairing fills the float from blessing SOL.
@@ -111,19 +111,19 @@ export async function setup(log: (s: string) => void = console.log, operators: b
     payer: me, floatBook: a.floatBook, depositFloat: a.depositFloat, systemProgram: SystemProgram.programId,
   }).rpc();
 
-  log("tao-amm: config and both pools (closed until the protocol's first deposit)");
-  await p.amm.methods.initialize().accounts({ payer: me, config: a.ammConfig, taoMint: a.taoMint, systemProgram: SystemProgram.programId }).rpc();
+  log("ziran-amm: config and both pools (closed until the protocol's first deposit)");
+  await p.amm.methods.initialize().accounts({ payer: me, config: a.ammConfig, ziranMint: a.ziranMint, systemProgram: SystemProgram.programId }).rpc();
   for (const quoteMint of [NATIVE_MINT, usdc]) {
     const pool = a.pool(quoteMint);
     await p.amm.methods.createPool().accounts({
-      payer: me, config: a.ammConfig, taoMint: a.taoMint, quoteMint, pool,
-      taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
+      payer: me, config: a.ammConfig, ziranMint: a.ziranMint, quoteMint, pool,
+      ziranVault: a.poolAcct("ziran_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
       lpMint: a.poolAcct("lp_mint", pool), protocolLp: a.poolAcct("protocol_lp", pool),
       tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
     }).rpc();
   }
 
-  log("tao-governance");
+  log("ziran-governance");
   await p.governance.methods.initialize().accounts({
     payer: me, config: PublicKey.findProgramAddressSync([Buffer.from("governance")], p.governance.programId)[0],
     systemProgram: SystemProgram.programId,
@@ -141,7 +141,7 @@ export async function setup(log: (s: string) => void = console.log, operators: b
     // 13N/13P: nobody is registered and Genesis isn't started. The first three keepers and
     // the first indexer to join are people's own, and the keepers start Genesis (19B).
     fs.mkdirSync(homeDir(), { recursive: true });
-    fs.writeFileSync(path.join(homeDir(), "setup.json"), JSON.stringify({ rpc: conn.rpcEndpoint, usdcMint: usdc.toBase58(), taoMint: a.taoMint.toBase58(), keepers: [] }, null, 2));
+    fs.writeFileSync(path.join(homeDir(), "setup.json"), JSON.stringify({ rpc: conn.rpcEndpoint, usdcMint: usdc.toBase58(), ziranMint: a.ziranMint.toBase58(), keepers: [] }, null, 2));
     log("done - no operators: the chain waits for 3 keepers and an indexer to join (Genesis not started)");
     return { usdc, hot: [] as Keypair[], cold: [] as Keypair[], names: [] as string[] };
   }
@@ -172,11 +172,11 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   await p.mining.methods.startGenesis().accounts({
     keeper: hot[0].publicKey, keeperOperator: a.keeperOperator(hot[0].publicKey),
     keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry, config: a.config,
-    genesisMarker: a.genesisMarker, taoKeeperProgram: p.keeper.programId,
+    genesisMarker: a.genesisMarker, ziranKeeperProgram: p.keeper.programId,
   }).signers([hot[0]]).rpc();
 
   const summary = {
-    rpc: conn.rpcEndpoint, usdcMint: usdc.toBase58(), taoMint: a.taoMint.toBase58(),
+    rpc: conn.rpcEndpoint, usdcMint: usdc.toBase58(), ziranMint: a.ziranMint.toBase58(),
     keepers: keeperNames().map((n, i) => ({ name: n, signing: hot[i].publicKey.toBase58(), cold: cold[i].publicKey.toBase58() })),
     indexer: { name: INDEXER_NAME, signing: hot[KEEPERS].publicKey.toBase58(), cold: cold[KEEPERS].publicKey.toBase58() },
   };

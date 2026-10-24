@@ -67,7 +67,7 @@ export interface Download {
 export interface Pool {
   name: string;
   open: boolean;
-  taoReserve: string;
+  ziranReserve: string;
   quoteReserve: string;
   quoteDecimals: number;
   price: number | null;
@@ -76,7 +76,7 @@ export interface Pool {
   priceUsd: number | null;
   /** Every swap fee ever charged, by the token paid in: quote = buys, ZIRAN = sells. */
   feesQuote: string;
-  feesTao: string;
+  feesZiran: string;
   /** The protocol's operations share of fees, in the quote token (paid out + owed). */
   opsQuote: string;
   /** The protocol's own LP units in this pool (the rest belongs to other providers). */
@@ -89,8 +89,8 @@ export interface TraderTotals {
   buys: number;
   sells: number;
   solSpent: number;
-  taoBought: number;
-  taoSold: number;
+  ziranBought: number;
+  ziranSold: number;
   solReceived: number;
   /** Trades in ZIRAN/USDC (absent in runs from before simulated users traded it). */
   usdcSpent?: number;
@@ -113,7 +113,7 @@ export interface SimMarket {
   /** 47F: the outside pool (a practice-only market the protocol doesn't own). */
   outside?: {
     open: boolean; priceUsd: number | null; gapNow: number | null; gapMedian: number | null; gapSamples: number;
-    providers: number; traders: number; traderSwaps: number; traderBuys: number; reserves: { tao: number; sol: number } | null; solBoughtWith: number;
+    providers: number; traders: number; traderSwaps: number; traderBuys: number; reserves: { ziran: number; sol: number } | null; solBoughtWith: number;
   } | null;
 }
 
@@ -164,14 +164,14 @@ export interface State {
     /** Where every ZIRAN in existence is, in base units; the parts add up to `supply`.
      *  `usdcQueue` is protocol ZIRAN waiting for USDC before it can go into the ZIRAN/USDC
      *  pool; `wallets` is the rest - what people hold. */
-    where?: { pools: { name: string; tao: string }[]; waitingRoom: string; usdcQueue: string; operatorPools: string; burnVault: string; wallets: string };
+    where?: { pools: { name: string; ziran: string }[]; waitingRoom: string; usdcQueue: string; operatorPools: string; burnVault: string; wallets: string };
   };
   pools: Pool[];
   treasury: null | {
     pendingSol: string;
     solReserve: string;
     usdcReserve: string;
-    waitingRoomTao: string;
+    waitingRoomZiran: string;
     settlementsRecorded: number;
     settlementsPaired: number;
     conversionsDone: number;
@@ -198,7 +198,7 @@ export interface State {
   /** The protocol's assets per ZIRAN, in dollars (null until SOL has a price). */
   backing: null | {
     solPriceUsd: number | null; source: "pools" | "pyth" | null; protocolLpSol: string; protocolLpUsdc: string; reserveSol: string;
-    reserveUsdc: string; reservesUsd: number | null; liquidityUsd: number | null; totalUsd: number | null; perTaoUsd: number | null;
+    reserveUsdc: string; reservesUsd: number | null; liquidityUsd: number | null; totalUsd: number | null; perZiranUsd: number | null;
   };
   sim: null | { scenario: string; label: string; note: string; seed: number; updatedAt: number; window: number; users: number; trades: Record<string, TraderTotals> | null; market?: SimMarket | null; bots?: SimBots | null };
   keepers: Operator[];
@@ -257,10 +257,10 @@ export interface Snapshot {
 /** Trading volume (decisions FFFFFFFF/GGGGGGGG), worked out from the pools' fee totals. */
 export interface Trading {
   /** Base units, exact: ZIRAN/SOL buys (SOL in) and sells (ZIRAN in), and ZIRAN/USDC the same. */
-  totals: { solPoolQuoteIn: string; solPoolTaoIn: string; usdcPoolQuoteIn: string; usdcPoolTaoIn: string };
+  totals: { solPoolQuoteIn: string; solPoolZiranIn: string; usdcPoolQuoteIn: string; usdcPoolZiranIn: string };
   since: number | null;
   /** Per settled window, in whole tokens; usd is null without a SOL price. */
-  windows: { idx: number; solIn: number; solPoolTaoIn: number; usdcIn: number; usdcPoolTaoIn: number; usd: number | null }[];
+  windows: { idx: number; solIn: number; solPoolZiranIn: number; usdcIn: number; usdcPoolZiranIn: number; usd: number | null }[];
 }
 
 export interface History {
@@ -279,8 +279,8 @@ export interface Alert {
 }
 
 /** 52A: the results server's own address when the page is hosted elsewhere (set when the
- *  page is built: VITE_TAO_API=https://...); empty when the server serves the page itself. */
-export const API_BASE: string = String((import.meta as any).env?.VITE_TAO_API ?? "");
+ *  page is built: VITE_ZIRAN_API=https://...); empty when the server serves the page itself. */
+export const API_BASE: string = String((import.meta as any).env?.VITE_ZIRAN_API ?? "");
 
 /** A server path, at the results server's address. */
 export const at = (path: string) => apiUrl(API_BASE, path);
@@ -353,8 +353,8 @@ export interface AppInfo {
     holders: { wallets: number; tiers: { t1000: number; t100: number; t10: number; any: number }; top: number; average: number; median: number; gini: number | null; total: string };
     /** Settled windows whose wallet records didn't add up to the window's totals. */
     incompleteWindows: number;
-    taoReceived: string;
-    taoPerSolGiven: number | null;
+    ziranReceived: string;
+    ziranPerSolGiven: number | null;
   };
   chapters: { finished: number; avgSecs: number | null; fastest: { chapter: number; secs: number } | null; slowest: { chapter: number; secs: number } | null };
 }
@@ -372,10 +372,10 @@ export interface WalletView {
   address: string;
   sol: string;
   wrappedSol: string;
-  tao: string;
+  ziran: string;
   usdc: string;
   /** Whether the wallet has an account for each token yet. */
-  hasTaoAccount?: boolean;
+  hasZiranAccount?: boolean;
   hasUsdcAccount?: boolean;
   /** Whether the wallet has an account for each pool's LP units yet, by pool name. */
   lpAccounts?: Record<string, boolean>;
@@ -383,7 +383,7 @@ export interface WalletView {
   votes?: Record<string, { support: boolean; weight: number }>;
   /** The number of the wallet's own open proposal, or 0. */
   openProposal?: number;
-  lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; tao: string; quote: string }[];
+  lp: { pool: string; quoteDecimals: number; lp: string; lpSupply: string; ziran: string; quote: string }[];
   blessing: null | {
     blessedAt: number;
     blessedAtSlot?: number;
@@ -506,7 +506,7 @@ export interface RolePnl {
   /** Average paid a day, per operator, in each token (SOL includes a keeper's fee refund). */
   sol: number;
   usdc: number;
-  tao: number;
+  ziran: number;
   payUsd: number | null;
   plan: { name: string; usdPerMonth: number; estimate: boolean } | null;
   creditsPerMonth?: number;
@@ -529,7 +529,7 @@ export interface OperatorPnl {
   keeper: RolePnl;
   indexer: RolePnl;
   /** Each operator: its average pay a day over the last week's payout days, and everything recorded for it (base units). */
-  operators: { role: "keeper" | "indexer"; address: string; name: string | null; days: number; payUsd: number | null; total: { days: number; sol: string; usdc: string; tao: string; refund: string } }[];
+  operators: { role: "keeper" | "indexer"; address: string; name: string | null; days: number; payUsd: number | null; total: { days: number; sol: string; usdc: string; ziran: string; refund: string } }[];
 }
 
 /** 46A/46H: the simulation's bots. */

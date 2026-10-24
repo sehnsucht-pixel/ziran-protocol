@@ -7,7 +7,7 @@ import { PublicKey } from "@solana/web3.js";
 import { Confirm, Gate, signAndSend } from "../act";
 import { useData } from "../data";
 import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, accelerateInstruction, blessInstruction, transactionOf } from "../tx";
-import { currentChapter, taoPerParticipant, windowElapsed } from "../derive";
+import { currentChapter, ziranPerParticipant, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName } from "../format";
 import { winChance } from "../math";
 import { REST_GLYPH, restElapsed, restOf } from "../rest";
@@ -145,7 +145,7 @@ function Overview() {
       </div>
       <div className="g4">
         <Stat icon="users" label="Blessed wallets" value={s!.protocol.blessedWallets.toLocaleString()} sub={w ? `${w.participants.toLocaleString()} ${open ? "taking part now" : "took part in the last window"}` : "none taking part yet"} />
-        <Stat icon="mine" label="ZIRAN per participant" value={taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)} sub={last ? `window ${last.idx}, on average, before maturation` : "no window has settled yet"} />
+        <Stat icon="mine" label="ZIRAN per participant" value={ziranPerParticipant(last, app) === null ? "—" : amount(ziranPerParticipant(last, app)!)} sub={last ? `window ${last.idx}, on average, before maturation` : "no window has settled yet"} />
         <Stat icon="swap" label="ZIRAN per SOL given" value={given > 0 && mined > 0 ? amount(mined / given) : "—"} sub={wallet?.blessing ? "this wallet, all time (gift and boosts)" : "watch a blessed wallet"} />
         <Stat icon="clock" label="Avg chapter time" value={app?.chapters.avgSecs ? span(app.chapters.avgSecs) : "—"} sub={app?.chapters.finished ? `over ${app.chapters.finished} finished chapter${app.chapters.finished === 1 ? "" : "s"}` : "no chapter has finished yet"} />
       </div>
@@ -155,7 +155,7 @@ function Overview() {
 
 /** What a blessing takes in SOL besides the gift: Solana's deposits. The wallet's ZIRAN account
  *  is opened with the blessing unless it already has one (it does if it bought ZIRAN first). */
-const blessingDeposits = (hasTaoAccount: boolean | undefined) => BLESSING_RECORD_DEPOSIT + (hasTaoAccount ? 0 : TOKEN_ACCOUNT_DEPOSIT);
+const blessingDeposits = (hasZiranAccount: boolean | undefined) => BLESSING_RECORD_DEPOSIT + (hasZiranAccount ? 0 : TOKEN_ACCOUNT_DEPOSIT);
 
 /** Receiving a blessing with the practice wallet: the gate in front of the button. */
 function BlessButton({ onAsk }: { onAsk: () => void }) {
@@ -164,7 +164,7 @@ function BlessButton({ onAsk }: { onAsk: () => void }) {
   const resting = !!chapters && !!restOf(w, chapters, s!.protocol.windowOpen, s!.protocol.nextWindowEarliestAt, now);
   const open = !!w && w.status === "open";
   const giftLamports = BigInt(app?.constants.blessingLamports ?? "100000000");
-  const needs = giftLamports + BigInt(blessingDeposits(ownWallet?.hasTaoAccount) + SIGNATURE_FEE);
+  const needs = giftLamports + BigInt(blessingDeposits(ownWallet?.hasZiranAccount) + SIGNATURE_FEE);
   const closed = s!.protocol.paused ? "The protocol is paused" : s!.protocol.woundDown ? "The protocol has been wound down"
     : s!.protocol.phase !== "genesis" ? (s!.protocol.phase === "eternalJourney" ? "Blessing ended with Genesis" : "Blessings open when Genesis begins")
     : resting ? "Blessings rest during the meditation" : !open ? "Blessings open with the next window" : w!.blessingsUsed >= w!.blessingSlots ? "This window's blessing slots are all taken" : null;
@@ -183,7 +183,7 @@ function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
   const { s, app, own, ownWallet } = useData();
   const w = s!.current;
   // What it cost is fixed when the sheet opens: afterwards the wallet has its ZIRAN account.
-  const [deposits] = useState(() => blessingDeposits(ownWallet?.hasTaoAccount));
+  const [deposits] = useState(() => blessingDeposits(ownWallet?.hasZiranAccount));
   const [slot] = useState(() => (w ? `slot ${w.blessingsUsed + 1} of ${w.blessingSlots} in window ${w.index}` : "—"));
   if (!own || !w) return null;
   return (
@@ -336,7 +336,7 @@ function Statistics() {
           <Row k="Blessed wallets">{s!.protocol.blessedWallets.toLocaleString()}</Row>
           <Row k="Attempts counted, all time">{c ? c.lifetime.attempts.toLocaleString() : "—"}</Row>
           <Row k="Hash wins (a wallet in a window)">{c ? c.lifetime.hashWins.toLocaleString() : "—"}</Row>
-          <Row k="ZIRAN per participant, last window">{taoPerParticipant(last, app) === null ? "—" : amount(taoPerParticipant(last, app)!)}</Row>
+          <Row k="ZIRAN per participant, last window">{ziranPerParticipant(last, app) === null ? "—" : amount(ziranPerParticipant(last, app)!)}</Row>
           <Row k={`Attempts in the last 24 h${pace !== 1 ? ` (${span(app!.constants.daySecs)} here)` : ""}`}>{c ? c.periods.day.attempts.toLocaleString() : "—"}</Row>
           <Row k="Busiest window">{busiest ? `${busiest.facts.toLocaleString()} attempts · window ${busiest.idx}` : "—"}</Row>
         </div></section>

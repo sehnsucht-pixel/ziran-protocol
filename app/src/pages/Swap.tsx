@@ -9,7 +9,7 @@ import { Confirm, Gate, signAndSend } from "../act";
 import { SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, minimumOut, swapTransaction } from "../tx";
 import { BarChart, ChartCard, MultiLineChart } from "../components/Charts";
 import { useData } from "../data";
-import { dayChange, pool, poolValueUsd, taoUsd, volumeUsd } from "../derive";
+import { dayChange, pool, poolValueUsd, ziranUsd, volumeUsd } from "../derive";
 import { amount, clock, compact, pct, stamp, units, usd } from "../format";
 import { swapOut, toUnits } from "../math";
 import { Icon, Loading, Row, Stat, Tabs, TokenDot } from "../ui";
@@ -32,15 +32,15 @@ export default function Swap() {
   const buy = side === "buy";
   const inDecimals = buy ? qd : 9, outDecimals = buy ? 9 : qd;
   const amountIn = toUnits(text, inDecimals);
-  const rIn = p ? BigInt(buy ? p.quoteReserve : p.taoReserve) : BigInt(0);
-  const rOut = p ? BigInt(buy ? p.taoReserve : p.quoteReserve) : BigInt(0);
+  const rIn = p ? BigInt(buy ? p.quoteReserve : p.ziranReserve) : BigInt(0);
+  const rOut = p ? BigInt(buy ? p.ziranReserve : p.quoteReserve) : BigInt(0);
   const q = p?.open && amountIn ? swapOut(amountIn, rIn, rOut, s.feeBps) : null;
   const out = q ? Number(q.out) / 10 ** outDecimals : null;
   const inNum = amountIn ? Number(amountIn) / 10 ** inDecimals : null;
   // Price impact: how much worse than the pool's price before the swap (the fee aside).
   const spot = Number(rOut) / 10 ** outDecimals / (Number(rIn) / 10 ** inDecimals || 1);
   const impact = q && inNum && out !== null && spot > 0 ? Math.max(0, 1 - out / (inNum * (1 - s.feeBps / 10_000) * spot)) : null;
-  const price = taoUsd(s);
+  const price = ziranUsd(s);
   const change = dayChange(hist, app, now);
   const pace = app?.constants.pace ?? 1;
   const secs = FRAME_SECS[frame];
@@ -50,14 +50,14 @@ export default function Swap() {
   const usdcPts = snaps.filter((x) => x.usdc_price !== null).map((x) => ({ x: x.at, y: x.usdc_price as number }));
   const wins = (hist?.trading.windows ?? []).slice(-40);
   const fmt = (v: number) => usd(v);
-  const balance = wallet ? (buy ? (quote === "SOL" ? units(wallet.sol, 9) : units(wallet.usdc, 6)) : units(wallet.tao, 9)) : null;
+  const balance = wallet ? (buy ? (quote === "SOL" ? units(wallet.sol, 9) : units(wallet.usdc, 6)) : units(wallet.ziran, 9)) : null;
   const inToken = buy ? quote : "ZIRAN", outToken = buy ? "ZIRAN" : quote;
-  const dot = (t: string) => <TokenDot t={t === "ZIRAN" ? "tao" : t === "SOL" ? "sol" : "usdc"} />;
+  const dot = (t: string) => <TokenDot t={t === "ZIRAN" ? "ziran" : t === "SOL" ? "sol" : "usdc"} />;
   // What the practice wallet needs for this swap. In SOL: the amount (when buying with SOL),
   // the network fee, the deposit for the wrapped-SOL account the swap opens and closes again,
   // and the deposit for an account the wallet doesn't have yet for the token it receives.
-  const held = wallet ? BigInt(buy ? (quote === "SOL" ? wallet.sol : wallet.usdc) : wallet.tao) : null;
-  const opens = wallet ? (buy ? wallet.hasTaoAccount === false : quote === "USDC" && wallet.hasUsdcAccount === false) : false;
+  const held = wallet ? BigInt(buy ? (quote === "SOL" ? wallet.sol : wallet.usdc) : wallet.ziran) : null;
+  const opens = wallet ? (buy ? wallet.hasZiranAccount === false : quote === "USDC" && wallet.hasUsdcAccount === false) : false;
   const solNeeded = (buy && quote === "SOL" ? amountIn ?? BigInt(0) : BigInt(0)) + BigInt(SIGNATURE_FEE)
     + BigInt(quote === "SOL" ? TOKEN_ACCOUNT_DEPOSIT : 0) + BigInt(opens ? TOKEN_ACCOUNT_DEPOSIT : 0);
   const short = !(buy && quote === "SOL") && held !== null && amountIn !== null && held < amountIn;

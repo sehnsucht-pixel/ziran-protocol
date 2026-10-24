@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# Checks that the Tao Protocol setup on this machine works (step 5e, decision FFFFFFF).
+# Checks that the Ziran Protocol setup on this machine works (step 5e, decision FFFFFFF).
 # Prints one PASS/FAIL line per check, and a summary. Paste the output to Claude.
 #
-#   sudo /opt/tao/tao-protocol/deploy/check-tower.sh
+#   sudo /opt/ziran/ziran-protocol/deploy/check-tower.sh
 #
 # It restarts one keeper on purpose, if one lives on this machine (a hard kill, to prove systemd brings it back)
 # and sends one test alert to your phone. Nothing else is changed.
 set -uo pipefail
-BASE=/opt/tao; CODE=$BASE/tao-protocol; DATA=/var/lib/tao
+BASE=/opt/ziran; CODE=$BASE/ziran-protocol; DATA=/var/lib/ziran
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
 fails=0
 pass() { printf 'PASS  %s\n' "$*"; }
 fail() { printf 'FAIL  %s\n' "$*"; fails=$((fails + 1)); }
-slot() { runuser -u tao -- $BASE/tools/solana-release/bin/solana slot -u http://127.0.0.1:8899 2>/dev/null; }
+slot() { runuser -u ziran -- $BASE/tools/solana-release/bin/solana slot -u http://127.0.0.1:8899 2>/dev/null; }
 
-echo "Tao Protocol tower check - $(date -Is) - code $(runuser -u tao -- git -C $CODE log --oneline -1 2>/dev/null)"
+echo "Ziran Protocol tower check - $(date -Is) - code $(runuser -u ziran -- git -C $CODE log --oneline -1 2>/dev/null)"
 
 # 1. the practice chain is up and producing blocks
 s1=$(slot); sleep 3; s2=$(slot)
@@ -22,8 +22,8 @@ if [ -n "$s1" ] && [ -n "$s2" ] && [ "$s2" -gt "$s1" ]; then pass "practice chai
 
 # 2. the operators installed on this machine from the download (13P: the chain has none
 #    of its own - they are people's, here or on other machines)
-OPDATA=/var/lib/tao-operator
-units=$(systemctl list-units --all --plain --no-legend 'tao-operator-keeper@*' 'tao-operator-indexer@*' 2>/dev/null | awk '{print $1}' || true)
+OPDATA=/var/lib/ziran-operator
+units=$(systemctl list-units --all --plain --no-legend 'ziran-operator-keeper@*' 'ziran-operator-indexer@*' 2>/dev/null | awk '{print $1}' || true)
 count=0
 for u in $units; do
   count=$((count + 1))
@@ -32,7 +32,7 @@ done
 [ "$count" -ge 1 ] && pass "$count operator(s) installed on this machine" || echo "INFO  no operators are installed on this machine (join from the site's Keepers page; they can also live on another machine)"
 
 # 2b. the results view (6a) is running and answering
-if systemctl is-active -q tao-dashboard.service; then
+if systemctl is-active -q ziran-dashboard.service; then
   if curl -fsS --max-time 10 http://127.0.0.1:8780/api/state 2>/dev/null | grep -q '"protocol"'; then
     ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     pass "results view answering - open http://${ip:-<tower-address>}:8780 on the home network"
@@ -41,7 +41,7 @@ if systemctl is-active -q tao-dashboard.service; then
     echo "INFO  the firewall (ufw) is on and doesn't allow port 8780 yet - to open it to the home network only:"
     echo "      sudo ufw allow from 192.168.0.0/16 to any port 8780 proto tcp"
   fi
-else fail "tao-dashboard.service is $(systemctl is-active tao-dashboard.service)"; fi
+else fail "ziran-dashboard.service is $(systemctl is-active ziran-dashboard.service)"; fi
 
 # 2c. where the protocol stands
 phase=$(curl -fsS --max-time 10 http://127.0.0.1:8780/api/state 2>/dev/null | python3 -c "import json,sys; s=json.load(sys.stdin); print(s['protocol']['phase'], len([k for k in s['keepers'] if k['status']=='active']), len([i for i in s['indexers'] if i['status']=='active']))" 2>/dev/null || true)
@@ -61,16 +61,16 @@ else echo "INFO  the firewall (ufw) is OFF: every machine on the home network re
 
 # 3. no readable signing keys on disk; every operator's key is an encrypted credential
 if ls $DATA/keys/*.json $OPDATA/keys/*.json >/dev/null 2>&1; then fail "readable key files in $DATA/keys or $OPDATA/keys"; else pass "no readable signing keys on disk"; fi
-ncred=$(ls /etc/credstore.encrypted/tao-operator-*.cred 2>/dev/null | wc -l)
+ncred=$(ls /etc/credstore.encrypted/ziran-operator-*.cred 2>/dev/null | wc -l)
 [ "$ncred" -ge "$count" ] && pass "$ncred encrypted signing key(s) for $count operator(s)" || fail "only $ncred encrypted signing keys for $count operators"
 
 # 4. each operator here: heartbeats in the last 10 minutes; each keeper's watcher all clear and current.
-#    One waiting for its owner's SOL is asked of the chain (tao-operator status), not looked
+#    One waiting for its owner's SOL is asked of the chain (ziran-operator status), not looked
 #    for in its log: it says so only once (22D).
-# --- waiting_operators: reads `tao-operator status` on stdin, prints the names not registered
+# --- waiting_operators: reads `ziran-operator status` on stdin, prints the names not registered
 waiting_operators() { awk '/^[^ ]+ \((keeper|indexer)\)$/ { n = $1 } /^  on the chain +not registered/ { print n }'; }
 # --- end waiting_operators
-waiting=$(command -v tao-operator >/dev/null && tao-operator status 2>/dev/null | waiting_operators || true)
+waiting=$(command -v ziran-operator >/dev/null && ziran-operator status 2>/dev/null | waiting_operators || true)
 for u in $units; do
   n=${u#*@}; n=${n%.service}
   if grep -qx "$n" <<<"$waiting" || journalctl -u "$u" --since "-10min" --no-pager -q 2>/dev/null | grep -q "not registered yet"; then echo "INFO  $n is waiting for its owner's SOL (not registered on this chain yet)"; continue; fi
@@ -91,7 +91,7 @@ w=$(grep -ho '"windowsCheckedUpTo": [-0-9]*' $DATA/status/*.json $OPDATA/status/
 [ -n "$w" ] && [ "$w" -ge 0 ] && pass "windows settled and checked up to window $w" || echo "INFO  no window settled yet (normal in the first few minutes)"
 
 # 5b. a simulation, if one is running (5f-ii)
-if [ -f $DATA/sim/status.json ] && systemctl list-units --plain --no-legend 'tao-sim@*' | grep -q running; then
+if [ -f $DATA/sim/status.json ] && systemctl list-units --plain --no-legend 'ziran-sim@*' | grep -q running; then
   s=$DATA/sim/status.json
   read -r scen seed users v misses finished < <(python3 -c "
 import json; s = json.load(open('$s')); r = s.get('violationsByRule', {})
@@ -106,7 +106,7 @@ print(s['scenario'], s['seed'], s['users'], other, r.get('5', 0) if stress else 
 fi
 
 # 6. a killed keeper comes back by itself within 30 seconds (if one lives on this machine)
-k=$(echo "$units" | tr ' ' '\n' | grep -m1 'tao-operator-keeper@' || true)
+k=$(echo "$units" | tr ' ' '\n' | grep -m1 'ziran-operator-keeper@' || true)
 if [ -z "$k" ]; then echo "INFO  no keeper lives on this machine: the kill-and-return check is skipped"
 else
   old=$(systemctl show -p MainPID --value $k)
@@ -121,8 +121,8 @@ else
 fi
 
 # 7. a test alert to your phone
-set -a; . /etc/tao/tao.env; set +a
-out=$(runuser -u tao -- env TAO_ALERT_URL="$TAO_ALERT_URL" $CODE/deploy/alert.sh test)
+set -a; . /etc/ziran/ziran.env; set +a
+out=$(runuser -u ziran -- env ZIRAN_ALERT_URL="$ZIRAN_ALERT_URL" $CODE/deploy/alert.sh test)
 case "$out" in "alert sent"*) pass "test alert sent - check that it arrived on your phone" ;; *) fail "test alert: $out" ;; esac
 
 echo

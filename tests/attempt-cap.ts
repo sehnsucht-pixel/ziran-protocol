@@ -1,6 +1,6 @@
 // 46B/49A-49B (dev, 2026-10-16): a wallet's first 50 transactions in a window count. The
-// daemons and the simulator use the same number as tao-mining, and the genesis record
-// carries it (tests/tao-mining.ts checks the record on a chain).
+// daemons and the simulator use the same number as ziran-mining, and the genesis record
+// carries it (tests/ziran-mining.ts checks the record on a chain).
 
 import { assert } from "chai";
 import * as fs from "fs";
@@ -8,8 +8,8 @@ import * as path from "path";
 import { MAX_ATTEMPTS_PER_WINDOW } from "../daemons/src/chain";
 
 describe("the attempt cap (49A)", () => {
-  it("is tao-mining's own number, 50, and in its genesis record", () => {
-    const src = (f: string) => fs.readFileSync(path.join(__dirname, "..", "programs", "tao-mining", "src", f), "utf8");
+  it("is ziran-mining's own number, 50, and in its genesis record", () => {
+    const src = (f: string) => fs.readFileSync(path.join(__dirname, "..", "programs", "ziran-mining", "src", f), "utf8");
     assert.include(src("constants.rs"), "pub const MAX_ATTEMPTS_PER_WINDOW: u32 = 50;");
     assert.equal(MAX_ATTEMPTS_PER_WINDOW, 50);
     assert.include(src("instructions/genesis_record.rs"), "g.max_attempts_per_window = MAX_ATTEMPTS_PER_WINDOW;");

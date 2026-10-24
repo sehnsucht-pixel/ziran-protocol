@@ -60,7 +60,7 @@ export const CRANK_BENIGN = [
   "NoSettledPrice",
 ];
 
-/** The upgradeable loader, and the six programs in tao-governance's PROGRAM_IDS order. */
+/** The upgradeable loader, and the six programs in ziran-governance's PROGRAM_IDS order. */
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const programData = (id: PublicKey) => PublicKey.findProgramAddressSync([id.toBuffer()], LOADER)[0];
 const PARAM = { AMM_FEE: 0, ROTATION_SIZE: 5, WIND_DOWN: 6, UPGRADE: 7, EMERGENCY_UPGRADE: 8, FREEZE: 9, LAST: 9 };
@@ -163,8 +163,8 @@ export class Cranks {
     return this.chore(c, `pair:${t.settlementsRecorded}`, 1, () =>
       c.p.treasury.methods.pairLiquidity().accounts({
         treasury: a.treasury, authority: a.treasuryAuthority, pendingSol: a.pendingSol, pairingSol: a.pairingSol,
-        usdcQueueSol: a.usdcQueueSol, usdcQueueTao: a.usdcQueueTao, waitingRoom: a.treasuryTao, ammConfig: a.ammConfig,
-        solPool, taoVault: a.poolAcct("tao_vault", solPool), quoteVault: a.poolAcct("quote_vault", solPool),
+        usdcQueueSol: a.usdcQueueSol, usdcQueueZiran: a.usdcQueueZiran, waitingRoom: a.treasuryZiran, ammConfig: a.ammConfig,
+        solPool, ziranVault: a.poolAcct("ziran_vault", solPool), quoteVault: a.poolAcct("quote_vault", solPool),
         lpMint: a.poolAcct("lp_mint", solPool), protocolLp: a.poolAcct("protocol_lp", solPool),
         solPriceLog: a.priceLog(solPool), depositFloat: a.depositFloat, floatBook: a.floatBook,
         ammProgram: c.p.amm.programId, tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
@@ -212,7 +212,7 @@ export class Cranks {
       const tag = quoteMint.equals(NATIVE_MINT) ? "sol" : "usdc";
       const r = await this.chore(c, `fees:${tag}:${epoch}`, 2, () =>
         c.p.amm.methods.collectProtocolFees().accounts({
-          pool, taoVault: a.poolAcct("tao_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
+          pool, ziranVault: a.poolAcct("ziran_vault", pool), quoteVault: a.poolAcct("quote_vault", pool),
           lpMint: a.poolAcct("lp_mint", pool), protocolLp: a.poolAcct("protocol_lp", pool),
           treasuryQuoteReserve: quoteMint.equals(NATIVE_MINT) ? a.solReserve : a.usdcReserve,
           indexerPoolQuote: a.opPool("indexer_pool", quoteMint), keeperPoolQuote: a.opPool("keeper_pool", quoteMint),
@@ -273,8 +273,8 @@ export class Cranks {
     const usdcPool = a.pool(t.usdcMint);
     return this.chore(c, `pair-usdc:${t.conversionsDone}`, 4, () =>
       c.p.treasury.methods.pairUsdcLiquidity().accounts({
-        treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueUsdc: a.usdcQueueUsdc, usdcQueueTao: a.usdcQueueTao,
-        ammConfig: a.ammConfig, usdcPool, pool: usdcPool, taoVault: a.poolAcct("tao_vault", usdcPool),
+        treasury: a.treasury, authority: a.treasuryAuthority, usdcQueueUsdc: a.usdcQueueUsdc, usdcQueueZiran: a.usdcQueueZiran,
+        ammConfig: a.ammConfig, usdcPool, pool: usdcPool, ziranVault: a.poolAcct("ziran_vault", usdcPool),
         quoteVault: a.poolAcct("quote_vault", usdcPool), lpMint: a.poolAcct("lp_mint", usdcPool),
         protocolLp: a.poolAcct("protocol_lp", usdcPool), usdcPriceLog: a.priceLog(usdcPool), solPool: a.pool(NATIVE_MINT),
         solPriceLog: a.priceLog(a.pool(NATIVE_MINT)), pythSolUsd: PYTH_SOL_USD,
@@ -496,7 +496,7 @@ export class Cranks {
     return out;
   }
 
-  /** The accounts `execute_proposal` needs for each kind of proposal (tao-governance's lib.rs). */
+  /** The accounts `execute_proposal` needs for each kind of proposal (ziran-governance's lib.rs). */
   private executionPlan(c: Ctx, p: any, ids: PublicKey[]): { target: PublicKey; program: PublicKey; remaining: [PublicKey, boolean][] } | null {
     const a = c.a;
     const param: number = p.param;
@@ -527,7 +527,7 @@ export class Cranks {
     const t: any = await c.p.treasury.account.treasury.fetch(a.treasury);
     if (t.eternalJourneyAt.toNumber() === 0) return "benign";
     const burnVault = PublicKey.findProgramAddressSync([Buffer.from("burn_vault")], c.p.treasury.programId)[0];
-    const common = { treasury: a.treasury, authority: a.treasuryAuthority, burnVault, taoMint: a.taoMint, tokenProgram: TOKEN_PROGRAM_ID };
+    const common = { treasury: a.treasury, authority: a.treasuryAuthority, burnVault, ziranMint: a.ziranMint, tokenProgram: TOKEN_PROGRAM_ID };
     if (!(await c.conn.getAccountInfo(burnVault))) {
       return this.chore(c, "burn-vault", 9, () =>
         c.p.treasury.methods.initializeBurnVault().accounts({ payer: c.me.publicKey, ...common, systemProgram: SystemProgram.programId }).rpc()
@@ -544,17 +544,17 @@ export class Cranks {
       if (r === false) result = false;
     }
     // Route ZIRAN that reached the waiting room since the last routing (to the pools, 26C).
-    const waiting = await tokenBalance(c.conn, a.treasuryTao);
+    const waiting = await tokenBalance(c.conn, a.treasuryZiran);
     // 39C: the program routes only once a whole ZIRAN has arrived.
-    if (waiting >= BigInt(t.ejTaoForPools.toString()) + BigInt(1_000_000_000)) {
+    if (waiting >= BigInt(t.ejZiranForPools.toString()) + BigInt(1_000_000_000)) {
       const r = await this.chore(c, `route:${waiting}`, 9, () =>
-        c.p.treasury.methods.routeEternalTao().accounts({ ...common, waitingRoom: a.treasuryTao }).rpc()
+        c.p.treasury.methods.routeEternalZiran().accounts({ ...common, waitingRoom: a.treasuryZiran }).rpc()
       );
       if (r === false) result = false;
     }
     if (t.chaptersEnded > t.chaptersBurned) {
       const r = await this.chore(c, `burn-chapter:${t.chaptersBurned + 1}`, 9, () =>
-        c.p.treasury.methods.burnChapter().accounts({ ...common, waitingRoom: a.treasuryTao }).rpc()
+        c.p.treasury.methods.burnChapter().accounts({ ...common, waitingRoom: a.treasuryZiran }).rpc()
       );
       if (r === false) result = false;
     }
@@ -571,7 +571,7 @@ export class Cranks {
     const dayEnd = (d: number) => (d + 1) * dayLen;
     const seed = role === KEEPER_ROLE ? "keeper_pool" : "indexer_pool";
     const pools = {
-      poolSol: a.opPool(seed as any, NATIVE_MINT), poolUsdc: a.opPool(seed as any, t.usdcMint), poolTao: a.opPool(seed as any, a.taoMint),
+      poolSol: a.opPool(seed as any, NATIVE_MINT), poolUsdc: a.opPool(seed as any, t.usdcMint), poolZiran: a.opPool(seed as any, a.ziranMint),
     };
     const dayPda = (d: number) =>
       PublicKey.findProgramAddressSync([Buffer.from("payout_day"), Buffer.from([role]), u64(d)], c.p.treasury.programId)[0];
@@ -637,10 +637,10 @@ export class Cranks {
           c.p.treasury.methods.payOperator(role, new anchor.BN(dn)).accounts({
             payer: c.me.publicKey, treasury: a.treasury, authority: a.treasuryAuthority, payoutDay: pdAcc.publicKey,
             entry: e.publicKey, rentPayer: (e.account as any).rentPayer, operator: opPda(auth), payee, signingKey: auth, unwrap: a.unwrap(e.publicKey), ...pools,
-            nativeMint: NATIVE_MINT, usdcMint: t.usdcMint, taoMint: a.taoMint,
+            nativeMint: NATIVE_MINT, usdcMint: t.usdcMint, ziranMint: a.ziranMint,
             destSol: anchor.utils.token.associatedAddress({ mint: NATIVE_MINT, owner: payee }),
             destUsdc: anchor.utils.token.associatedAddress({ mint: t.usdcMint, owner: payee }),
-            destTao: anchor.utils.token.associatedAddress({ mint: a.taoMint, owner: payee }),
+            destZiran: anchor.utils.token.associatedAddress({ mint: a.ziranMint, owner: payee }),
             tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
           }).preInstructions([PAY_ALLOWANCE]).rpc()
         ));

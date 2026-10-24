@@ -29,7 +29,7 @@ describe("results view: trading volume from fee totals (FFFFFFFF/GGGGGGGG)", () 
     const tr = tradingFrom(rows, []);
     const wantQ = buys.reduce((x, y) => x + y, BigInt(0));
     const wantT = sells.reduce((x, y) => x + y, BigInt(0));
-    const gotQ = BigInt(tr.totals.solPoolQuoteIn), gotT = BigInt(tr.totals.solPoolTaoIn);
+    const gotQ = BigInt(tr.totals.solPoolQuoteIn), gotT = BigInt(tr.totals.solPoolZiranIn);
     assert.isTrue(gotQ >= wantQ - BigInt(3) && gotQ - wantQ <= BigInt(334 * 3), `buys ${gotQ} vs ${wantQ}`);
     assert.isTrue(gotT >= wantT - BigInt(3) && gotT - wantT <= BigInt(334 * 2), `sells ${gotT} vs ${wantT}`);
     assert.equal(tr.totals.usdcPoolQuoteIn, "0");
@@ -86,17 +86,17 @@ describe("results view: where every ZIRAN is (2026-10-11)", () => {
     // subtraction, taking the two wallets at the 28,083 the pages showed; it wasn't read.)
     const supply = Z(888_804.841);
     const w = whereZiranIs(supply, {
-      pools: [{ name: "ZIRAN/SOL", tao: Z(508_150.469) }, { name: "ZIRAN/USDC", tao: Z(316_074.038) }],
+      pools: [{ name: "ZIRAN/SOL", ziran: Z(508_150.469) }, { name: "ZIRAN/USDC", ziran: Z(316_074.038) }],
       waitingRoom: Z(18_910.743), usdcQueue: Z(17_586.591), operatorPools: BigInt(0), burnVault: BigInt(0),
     });
     assert.equal(w.wallets, Z(28_083).toString(), "what the two blessed wallets hold is the rest");
-    const sum = [...w.pools.map((p) => p.tao), w.waitingRoom, w.usdcQueue, w.operatorPools, w.burnVault, w.wallets].reduce((x, v) => x + BigInt(v), BigInt(0));
+    const sum = [...w.pools.map((p) => p.ziran), w.waitingRoom, w.usdcQueue, w.operatorPools, w.burnVault, w.wallets].reduce((x, v) => x + BigInt(v), BigInt(0));
     assert.equal(sum, supply, "the lines add up to the supply exactly");
   });
   it("nothing minted: every line is zero; more held than exists shows as a negative, not as zero", () => {
     const none = whereZiranIs(BigInt(0), { pools: [], waitingRoom: BigInt(0), usdcQueue: BigInt(0), operatorPools: BigInt(0), burnVault: BigInt(0) });
     assert.equal(none.wallets, "0");
-    const wrong = whereZiranIs(BigInt(10), { pools: [{ name: "ZIRAN/SOL", tao: BigInt(8) }], waitingRoom: BigInt(5), usdcQueue: BigInt(0), operatorPools: BigInt(0), burnVault: BigInt(0) });
+    const wrong = whereZiranIs(BigInt(10), { pools: [{ name: "ZIRAN/SOL", ziran: BigInt(8) }], waitingRoom: BigInt(5), usdcQueue: BigInt(0), operatorPools: BigInt(0), burnVault: BigInt(0) });
     assert.equal(wrong.wallets, "-3");
   });
 });

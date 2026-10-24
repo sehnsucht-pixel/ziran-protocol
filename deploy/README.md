@@ -1,4 +1,4 @@
-# Running the Tao Protocol practice chain on the tower (step 5e)
+# Running the Ziran Protocol practice chain on the tower (step 5e)
 
 *Last updated 2026-10-09.*
 
@@ -7,19 +7,19 @@ on that machine:
 
 | What | Where |
 |---|---|
-| Code (a clone of GitHub's `main`) and tools | `/opt/tao` |
-| Data: the practice chain, the site's database, simulations | `/var/lib/tao` |
-| Settings (including your phone-alert channel) | `/etc/tao/tao.env` |
-| Operators installed from the download: software, data, settings | `/opt/tao-operator`, `/var/lib/tao-operator`, `/etc/tao-operator/operator.env` |
-| Operators' signing keys, encrypted and locked to the machine's TPM chip | `/etc/credstore.encrypted/tao-operator-*.cred` |
+| Code (a clone of GitHub's `main`) and tools | `/opt/ziran` |
+| Data: the practice chain, the site's database, simulations | `/var/lib/ziran` |
+| Settings (including your phone-alert channel) | `/etc/ziran/ziran.env` |
+| Operators installed from the download: software, data, settings | `/opt/ziran-operator`, `/var/lib/ziran-operator`, `/etc/ziran-operator/operator.env` |
+| Operators' signing keys, encrypted and locked to the machine's TPM chip | `/etc/credstore.encrypted/ziran-operator-*.cred` |
 
-The chain and the site run under a `tao` system account that can't log in. The services:
-`tao-localnet` (the practice chain), `tao-dashboard` (the site) and, during a simulation,
-`tao-sim@…`, grouped under `tao.target`.
+The chain and the site run under a `ziran` system account that can't log in. The services:
+`ziran-localnet` (the practice chain), `ziran-dashboard` (the site) and, during a simulation,
+`ziran-sim@…`, grouped under `ziran.target`.
 Since 2026-10-07 the chain has **no operators of its own** (decisions 13P, 19A-19C): keepers and
 indexers are people's, joined from the site's Keepers page with the operator download
-(`tao-operator-keeper@…`, `tao-operator-indexer@…` services, under their own
-`tao-operator` account) - on the tower or on any other machine. Once 3 keepers are active
+(`ziran-operator-keeper@…`, `ziran-operator-indexer@…` services, under their own
+`ziran-operator` account) - on the tower or on any other machine. Once 3 keepers are active
 and an indexer answers them, the keepers start Genesis themselves. The practice chain's
 node listens on every address the tower has (ports 8899, 8900 and the faucet's 9900; see
 "Operators on another machine" below), as does the site (8780): the tower's firewall,
@@ -43,7 +43,7 @@ minute, signed with its key.
 
 Since step 6b-i that address opens the **app**: Home (the unveiling) and the other pages,
 reading the same live numbers. The results view is the last entry in the menu (the
-**道 Tao Protocol** button, top left), or go straight to `http://<tower-address>:8780/#/results`.
+**道 Ziran Protocol** button, top left), or go straight to `http://<tower-address>:8780/#/results`.
 The **Wallet** button (top right) opens your practice wallet and **Watch another wallet**,
 which fills the "your wallet" parts of the pages with any wallet's numbers; during a
 simulation it lists the simulated users by type.
@@ -84,7 +84,7 @@ is on your phone.
 
 1. **Copy the install script to the tower** (from WSL on the laptop):
    ```bash
-   scp -P <ssh-port> ~/tao-protocol/deploy/install.sh <you>@<tower-address>:~/
+   scp -P <ssh-port> ~/ziran-protocol/deploy/install.sh <you>@<tower-address>:~/
    ```
 2. **On the tower, run it:**
    ```bash
@@ -92,7 +92,7 @@ is on your phone.
    ```
    The first run stops at step 2 and shows a **deploy key**: one line starting with
    `ssh-ed25519`. On GitHub open the repo → **Settings → Deploy keys → Add deploy key**,
-   title `tao tower`, paste the line, leave **"Allow write access" unchecked**, click
+   title `ziran tower`, paste the line, leave **"Allow write access" unchecked**, click
    **Add key**. Then run `sudo bash ~/install.sh` again. It downloads the tools, the
    code, and builds (10–20 minutes the first time).
 3. **Subscribe on your phone:** the install ends by printing your alert channel's name.
@@ -100,12 +100,12 @@ is on your phone.
    password.
 4. **Start a practice chain** (no operators on it yet - the script says how to join yours):
    ```bash
-   sudo /opt/tao/tao-protocol/deploy/setup-chain.sh
+   sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh
    ```
    Type `yes` when asked (or add `--yes` to skip the question). About a minute.
 5. **Wait 2–3 minutes, then check everything:**
    ```bash
-   sudo /opt/tao/tao-protocol/deploy/check-tower.sh
+   sudo /opt/ziran/ziran-protocol/deploy/check-tower.sh
    ```
    Every line should say `PASS` or `INFO`, ending in `ALL CHECKS PASSED`, and a test alert should
    appear on your phone. Before your operators have joined it says so (`INFO  Genesis not
@@ -116,18 +116,18 @@ is on your phone.
 
 | To… | Run |
 |---|---|
-| See what's running | `systemctl list-units 'tao*'` |
-| Watch one of your keepers (Ctrl-C to stop watching) | `sudo tao-operator logs keeper-1` |
-| How your operators stand (including their node lookups) | `sudo tao-operator status` |
-| Stop / start / restart the chain, the site and a simulation | `sudo systemctl stop tao.target` (or `start`, `restart`) |
-| Stop / start / restart the operators installed here (not part of `tao.target`) | `sudo systemctl stop 'tao-operator-*'` (or `start`, `restart`) |
-| Get the latest code from GitHub and rebuild (programs, the site, the operator download, and the service files) | `sudo /opt/tao/tao-protocol/deploy/update.sh` |
-| Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again) | `sudo /opt/tao/tao-protocol/deploy/setup-chain.sh` |
-| Write a readout of the run so far, with the site's alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/tao/tao-protocol/deploy/report.sh` |
-| Send yourself a test alert | `sudo -u tao bash -c 'set -a; . /etc/tao/tao.env; /opt/tao/tao-protocol/deploy/alert.sh test'` |
-| Get phone alerts about proposals that wait for *your* vote (6c) | `echo "TAO_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/tao/tao.env`, then `sudo /opt/tao/tao-protocol/deploy/update.sh` |
+| See what's running | `systemctl list-units 'ziran*'` |
+| Watch one of your keepers (Ctrl-C to stop watching) | `sudo ziran-operator logs keeper-1` |
+| How your operators stand (including their node lookups) | `sudo ziran-operator status` |
+| Stop / start / restart the chain, the site and a simulation | `sudo systemctl stop ziran.target` (or `start`, `restart`) |
+| Stop / start / restart the operators installed here (not part of `ziran.target`) | `sudo systemctl stop 'ziran-operator-*'` (or `start`, `restart`) |
+| Get the latest code from GitHub and rebuild (programs, the site, the operator download, and the service files) | `sudo /opt/ziran/ziran-protocol/deploy/update.sh` |
+| Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again) | `sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh` |
+| Write a readout of the run so far, with the site's alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/ziran/ziran-protocol/deploy/report.sh` |
+| Send yourself a test alert | `sudo -u ziran bash -c 'set -a; . /etc/ziran/ziran.env; /opt/ziran/ziran-protocol/deploy/alert.sh test'` |
+| Get phone alerts about proposals that wait for *your* vote (6c) | `echo "ZIRAN_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/ziran/ziran.env`, then `sudo /opt/ziran/ziran-protocol/deploy/update.sh` |
 
-**Speeds:** `TAO_BUILD_FEATURES` in `/etc/tao/tao.env` picks the program build: `test-timing`
+**Speeds:** `ZIRAN_BUILD_FEATURES` in `/etc/ziran/ziran.env` picks the program build: `test-timing`
 (60-second windows, for quick checks), `sim-timing` (10x: 18-minute windows, for long
 simulation runs), or empty for production timing. After changing it, run `update.sh`
 and then `setup-chain.sh` (a new speed needs a fresh practice chain).
@@ -135,7 +135,7 @@ and then `setup-chain.sh` (a new speed needs a fresh practice chain).
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
 old ones — start a fresh chain with `setup-chain.sh`. **A fresh chain stops the simulated users and does not start them again:** if a simulation was running, use `sim-start.sh <scenario>` instead, which does all of it (update, fresh chain, users). The operators installed on this
 machine from the download are brought up to the new download by `update.sh` and
-`setup-chain.sh` themselves (23K); on any other machine, run `sudo tao-operator update`
+`setup-chain.sh` themselves (23K); on any other machine, run `sudo ziran-operator update`
 there.
 If the practice chain's own settings changed (how much history it keeps, for example),
 `update.sh` restarts the chain once; it resumes where it was and nothing is wiped.
@@ -162,22 +162,22 @@ in words.
 **1. Download and check** (Linux, x86_64):
 
 ```bash
-curl -fsSLO http://<the site>/download/tao-operator-linux-x64.tar.gz
-echo "<the checksum the site shows>  tao-operator-linux-x64.tar.gz" | sha256sum -c -
-tar xzf tao-operator-linux-x64.tar.gz
-sudo ./tao-operator/install.sh --site http://<the site>
+curl -fsSLO http://<the site>/download/ziran-operator-linux-x64.tar.gz
+echo "<the checksum the site shows>  ziran-operator-linux-x64.tar.gz" | sha256sum -c -
+tar xzf ziran-operator-linux-x64.tar.gz
+sudo ./ziran-operator/install.sh --site http://<the site>
 ```
 
 The download (about 45 MB) holds the keeper and indexer daemons already built and their
-own copy of the runtime. The installer makes an account `tao-operator` that can't log in,
-and uses `/opt/tao-operator` (software), `/var/lib/tao-operator` (data) and
-`/etc/tao-operator` (settings). It takes the Solana node's address from the site; give
+own copy of the runtime. The installer makes an account `ziran-operator` that can't log in,
+and uses `/opt/ziran-operator` (software), `/var/lib/ziran-operator` (data) and
+`/etc/ziran-operator` (settings). It takes the Solana node's address from the site; give
 your own with `--rpc https://…`. It starts nothing.
 
 **2. Set up the operator**
 
 ```bash
-sudo tao-operator join keeper --owner <your wallet's address>      # or: join indexer
+sudo ziran-operator join keeper --owner <your wallet's address>      # or: join indexer
 ```
 
 It makes the signing key, locks it to the machine (no readable copy is kept), starts the
@@ -188,11 +188,11 @@ waiting.
 reports over the network, at the address the indexer records in its own record on the
 chain. The first time an indexer is set up on a machine, the command asks once for that
 machine's address (a name or an IP address) and offers the one it finds; give it up front
-with `--address <address>`, change it later with `sudo tao-operator address <address>`.
+with `--address <address>`, change it later with `sudo ziran-operator address <address>`.
 The indexer's port (8765 for the first, 8766 for the next) must be open to that address:
 for keepers on the same home network, the machine's own firewall must let it in; for
 keepers out on the internet, the router must also forward it to the machine. An indexer that can't be
-reached still runs and heartbeats, but no keeper reads it - `sudo tao-operator status`
+reached still runs and heartbeats, but no keeper reads it - `sudo ziran-operator status`
 says `NOT BEING READ BY KEEPERS` with the reason, and so does the Keepers page. It isn't
 paid for those periods either: a period counts for pay only once more than half of the
 keepers on duty have reached the indexer in it (`status` shows `reached`). And an indexer
@@ -208,7 +208,7 @@ mining records when the protocol's own float is short, and gets them back as the
 The operator registers itself
 within seconds of the SOL arriving, naming your wallet as the withdrawal address, and goes
 to work. The page then lists it under "Your keepers", with a **Send it more SOL** button;
-`sudo tao-operator status` on the machine shows the same.
+`sudo ziran-operator status` on the machine shows the same.
 
 **4. Leaving.** On the Keepers page, **Leave** on your operator's card (it asks twice);
 after the protocol's wait (7 days; 16.8 hours at 10x; 5 seconds on the test build),
@@ -216,7 +216,7 @@ after the protocol's wait (7 days; 16.8 hours at 10x; 5 seconds on the test buil
 deposit return to your wallet. Then, on the machine:
 
 ```bash
-sudo tao-operator remove keeper-1
+sudo ziran-operator remove keeper-1
 ```
 
 sends what the signing key still holds to your wallet and destroys the key. It refuses
@@ -226,13 +226,13 @@ again later.
 
 | To… | Run |
 |---|---|
-| See how your operators stand | `sudo tao-operator status` |
-| Read an operator's log | `sudo tao-operator logs keeper-1` |
-| See or change the address keepers read this machine's indexers at | `sudo tao-operator address [<address>]` |
-| Inside WSL: print the Windows commands for this machine's indexers again | `sudo tao-operator windows` |
-| Get the newest software from the site (and restart the operators on it) | `sudo tao-operator update` |
-| Phone alerts: show the channel, set one (a test alert is sent), or turn them off | `sudo tao-operator alerts [https://ntfy.sh/<a name only you know> \| off]` |
-| See the installed version | `tao-operator version` |
+| See how your operators stand | `sudo ziran-operator status` |
+| Read an operator's log | `sudo ziran-operator logs keeper-1` |
+| See or change the address keepers read this machine's indexers at | `sudo ziran-operator address [<address>]` |
+| Inside WSL: print the Windows commands for this machine's indexers again | `sudo ziran-operator windows` |
+| Get the newest software from the site (and restart the operators on it) | `sudo ziran-operator update` |
+| Phone alerts: show the channel, set one (a test alert is sent), or turn them off | `sudo ziran-operator alerts [https://ntfy.sh/<a name only you know> \| off]` |
+| See the installed version | `ziran-operator version` |
 
 **What `status` shows**, per operator: whether it is registered and active, its stake
 (and what is required today) and its balance, its heartbeat, whether it is on duty; for a keeper, the transactions of protocol work
@@ -246,11 +246,11 @@ five refusals in ten minutes also log `THE NODE IS REFUSING REQUESTS` and send a
 at most once an hour. Each operator also sends these counters to its site once a minute,
 signed with its key, for the site's cost figures.
 
-**Phone alerts for operators** (23L): `sudo tao-operator alerts https://ntfy.sh/<a name
+**Phone alerts for operators** (23L): `sudo ziran-operator alerts https://ntfy.sh/<a name
 only you know>` sets the channel for every operator on the machine, restarts them on it
-and sends a test alert; `sudo tao-operator alerts` shows it, `... alerts off` turns them
+and sends a test alert; `sudo ziran-operator alerts` shows it, `... alerts off` turns them
 off. Skipping it is allowed - the installer says how to turn them on. On a machine that
-already has a Tao Protocol alert channel (the tower, `/etc/tao/tao.env`), operators use that one
+already has a Ziran Protocol alert channel (the tower, `/etc/ziran/ziran.env`), operators use that one
 unless they have their own. An operator's service that keeps crashing (5 times in 10
 minutes) sends an urgent alert through the same channel. Whatever the phone gets, the
 site's alert list gets too (not the crash alerts: the operator isn't running to send them).
@@ -270,25 +270,25 @@ built from the public source, as an independent check.
 ## Simulations (5f)
 
 ```bash
-sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots     # 10x speed, a fresh chain with nobody running it, then the users
-sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                 # stop the users; the chain keeps running
-journalctl -fu tao-sim@grassroots                             # watch the users
+sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh grassroots     # 10x speed, a fresh chain with nobody running it, then the users
+sudo /opt/ziran/ziran-protocol/deploy/sim-stop.sh                 # stop the users; the chain keeps running
+journalctl -fu ziran-sim@grassroots                             # watch the users
 ```
 
 `sim-start.sh` wipes the current practice chain (a simulation always starts at window 0).
-The previous simulation's records are kept first, in `/var/lib/tao-runs/<date>-<scenario>/`.
+The previous simulation's records are kept first, in `/var/lib/ziran-runs/<date>-<scenario>/`.
 The simulated users then wait: **nobody runs the protocol until you join operators**.
 From your practice wallet, fund 3 keepers and an indexer on the Keepers page (operators
-already installed restart by themselves and wait for SOL; `sudo tao-operator status`
+already installed restart by themselves and wait for SOL; `sudo ziran-operator status`
 lists them). The keepers start Genesis, and the users bless when the first window opens
 (2.4 hours later at 10x). Details: `sim/README.md`.
 
 **The stress run:**
 ```bash
-sudo /opt/tao/tao-protocol/deploy/sim-stop.sh                 # stop whatever run is going
-sudo /opt/tao/tao-protocol/deploy/sim-start.sh stress         # fresh chain, then the stress users
-journalctl -fu tao-sim@stress                                 # watch it
-sudo python3 -m json.tool /var/lib/tao/sim/stress-summary.json   # the summary, once it has stopped itself
+sudo /opt/ziran/ziran-protocol/deploy/sim-stop.sh                 # stop whatever run is going
+sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh stress         # fresh chain, then the stress users
+journalctl -fu ziran-sim@stress                                 # watch it
+sudo python3 -m json.tool /var/lib/ziran/sim/stress-summary.json   # the summary, once it has stopped itself
 ```
 It stops itself (an alert tells you) once the keepers or the indexer fall behind, or after
 18 mining windows (about 6 hours at 10x). Like any run, it needs your operators joined
@@ -297,17 +297,17 @@ measures.
 
 ## What sends a phone alert
 
-**From the tower's own services** (the channel in `/etc/tao/tao.env`, set up at install):
+**From the tower's own services** (the channel in `/etc/ziran/ziran.env`, set up at install):
 
 - **urgent**: the chain, the site or a simulation crashed 5 times in 10 minutes and
   systemd stopped restarting it.
 - **high**: a simulation's user-level check failed (during simulations only).
 - **default**: a stress run finished; its summary is ready.
 - a proposal opened for voting, and a reminder near its end, unless your wallet
-  (`TAO_MY_WALLET`) has voted.
+  (`ZIRAN_MY_WALLET`) has voted.
 
 **From operators** - on the phone where the operator's machine has an alert channel
-(`sudo tao-operator alerts`; on the tower, the tower's own), and on the site's alert list
+(`sudo ziran-operator alerts`; on the tower, the tower's own), and on the site's alert list
 always:
 
 - **urgent**: an operator's service crashed 5 times in 10 minutes and systemd stopped
@@ -347,7 +347,7 @@ The same alert repeats at most once every 10 minutes, unless said otherwise abov
 ## Operators on another machine (a laptop)
 
 ```bash
-sudo /opt/tao/tao-protocol/deploy/open-chain.sh            # --close undoes it, --status shows it
+sudo /opt/ziran/ziran-protocol/deploy/open-chain.sh            # --close undoes it, --status shows it
 ```
 
 **How it really stands** (measured 2026-10-07; this file said otherwise before): Solana's
@@ -374,10 +374,10 @@ anything up.
 
 **A laptop running Linux inside Windows (WSL):** keepers there only call out and need
 nothing more. An **indexer** there has to be reachable by the tower's keepers, and Windows
-stands in between: when an indexer is set up, `tao-operator` prints the two commands to
+stands in between: when an indexer is set up, `ziran-operator` prints the two commands to
 paste into PowerShell *as administrator* (pass the port on to the Linux inside; let the
 home network in), and gives the Windows machine's address as the one for keepers.
-The Linux side's address changes when Windows restarts: `sudo tao-operator windows`
+The Linux side's address changes when Windows restarts: `sudo ziran-operator windows`
 prints the commands again with the new one.
 
 ## Practice chain only
@@ -394,13 +394,13 @@ holds nothing and is registered nowhere, so its daemon waits for its owner's SOL
 registers itself again. Its records of the old chain (which windows it settled, which
 transactions it read) would be wrong on the new one, so each daemon notes which chain
 its records are from and sets them aside by itself when it finds itself on another
-(they are kept, in `/var/lib/tao-operator/data/another-chain-…`).
+(they are kept, in `/var/lib/ziran-operator/data/another-chain-…`).
 
 ## Deploying to devnet (from your laptop, never the tower)
 
 `deploy/devnet-deploy.sh` (41E, 41F) runs on your laptop, in WSL, from the repository. It
-uses your keys: the seven program key files and a deploying wallet in `~/tao-keys/devnet-2`
-(since the fresh deploy of 2026-10-17, 50A; the first deploy's keys stay in `~/tao-keys/devnet`).
+uses your keys: the seven program key files and a deploying wallet in `~/ziran-keys/devnet-3`
+(since the rename's fresh deploy, 54I; `devnet-2` holds 50A's, `devnet` the first deploy's).
 The deploying wallet pays and holds the seven upgrade keys (41D), so it never goes near
 the tower.
 
@@ -414,13 +414,25 @@ devnet SOL in it.
 | 2 | `deploy/devnet-deploy.sh build` | The verifiable devnet build of a clean commit, inside Docker, and each program's hash (`deploy/devnet/build-hashes.txt`). Slow the first time. |
 | 3 | `deploy/devnet-deploy.sh deploy` | Checks again, works out the SOL it needs and stops if short, deploys the seven programs (or upgrades any that changed), confirms each deployed program's hash is the build's, runs the one-time setup (no operators; your founding keepers start Genesis), checks the genesis record says production timing and "not mainnet", and writes `deploy/devnet/deployment.json`. Safe to run again: what's already there is left alone. |
 
-| 4 | `deploy/devnet-deploy.sh retire` | Only after a fresh deploy to new addresses (50A-50B). Checks the new deploy is recorded and every new program is on devnet with its recorded build, then closes the earlier deploy's seven programs (their addresses are in `deploy/devnet/retired-2026-10-14/`) and returns their rent to the wallet. **Can't be undone**, and a closed program's address can never be used again. Records the old programs made (their accounts) are not refunded. |
+| 4 | `deploy/devnet-deploy.sh retire` | Only after a fresh deploy to new addresses (50A-50B). Checks the new deploy is recorded and every new program is on devnet with its recorded build, then closes the earlier deploy's seven programs (their addresses are in the newest `deploy/devnet/retired-*/` - since the rename, `retired-2026-10-17/`, under the programs' old names) and returns their rent to the wallet. **Can't be undone**, and a closed program's address can never be used again. Records the old programs made (their accounts) are not refunded. |
 
 Commit `deploy/devnet/` after step 3, not before: the deploy checks its build is of the
 commit you're on. Anyone can then rebuild that commit with `solana-verify` and compare.
 
-Settings, if yours differ: `TAO_KEYS` (the key folder), `TAO_DEPLOYER` (the wallet's key
-file), `TAO_RPC` (a devnet node; the public one by default).
+Settings, if yours differ: `ZIRAN_KEYS` (the key folder), `ZIRAN_DEPLOYER` (the wallet's key
+file), `ZIRAN_RPC` (a devnet node; the public one by default).
+
+### The rename's fresh deploy (54I, 2026-10-23), in order
+
+The programs' names and addresses changed, so devnet gets a fresh deploy; ZIRAN's metadata is
+written again as "Ziran Protocol" (54H). This time the metadata is uploaded first, so the deploy
+carries its link and nothing needs upgrading afterwards.
+
+1. `npm ci --prefix deploy/token`, then `node deploy/token/upload-metadata.mjs` - the new metadata file only; the logo already on Arweave is reused.
+2. Commit and push `deploy/token/`.
+3. `deploy/devnet-deploy.sh check`, `build`, `deploy`, `metadata`.
+4. Commit and push `deploy/devnet/`.
+5. `deploy/devnet-deploy.sh retire` - closes 2026-10-17's seven programs.
 
 ### ZIRAN's token metadata (once, 43A-43E)
 
@@ -431,10 +443,20 @@ What wallets and explorers show for ZIRAN: its name, ticker, logo and descriptio
 | 1 | `npm ci --prefix deploy/token` | The upload kit, in its own folder. |
 | 2 | `node deploy/token/upload-metadata.mjs` | Uploads the logo and the metadata file to Arweave - permanent, and free (both are under the 105 KiB free limit; it stops rather than pay). Writes the link to `deploy/token/metadata-uri.txt`. Once only. |
 | 3 | commit and push `deploy/token/` | The link becomes part of the code. |
-| 4 | `deploy/devnet-deploy.sh build`, then `deploy` | Builds with the link and upgrades tao-mining (making it more room first if it needs it). |
+| 4 | `deploy/devnet-deploy.sh build`, then `deploy` | Builds with the link and upgrades ziran-mining (making it more room first if it needs it). |
 | 5 | `deploy/devnet-deploy.sh metadata` | Writes the metadata, locked for good, and reads it back. |
 
 ## The site for devnet (on the tower, 51A-51I)
+
+**After the rename (54E, 2026-10-23), on a tower set up before it:** the devnet site moves to
+the new setup and nothing else does - the practice chain, simulator, practice site and
+practice operators keep running the old code under `/opt/tao`. Run once, after the repo is
+renamed on GitHub:
+
+| Run (on the tower) | What it does |
+|---|---|
+| `sudo bash ~/migrate-devnet-site.sh` | A `ziran` account and folders; Node and the GitHub deploy key copied over; the renamed code, its packages and the page; your settings carried over (Helius key, alert channel; names `TAO_*` → `ZIRAN_*`); `tao-devnet-site` off, `ziran-devnet-site` on, same port; the old `update.sh` retired. |
+| `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update` | From then on, how the devnet site takes new code. The full `deploy/update.sh` refuses on this machine while the old practice chain runs. |
 
 The same app as the practice site, reading devnet instead of the practice chain, on its own
 port (**8781**; the practice site stays on 8780). On devnet the page signs with the visitor's
@@ -449,7 +471,7 @@ chain. It holds no keys. If it stops, the protocol carries on; only the page goe
 
 | Run (on the tower) | What it does |
 |---|---|
-| `sudo deploy/devnet-site.sh setup` | Asks for your Helius API key (typed, not shown) - or press Enter for Solana's free public devnet node. Keeps it in `/etc/tao/devnet-site.env` (root only), starts `tao-devnet-site.service`, opens port 8781 to the home network if the firewall is on, and checks the site reads devnet. |
+| `sudo deploy/devnet-site.sh setup` | Asks for your Helius API key (typed, not shown) - or press Enter for Solana's free public devnet node. Keeps it in `/etc/ziran/devnet-site.env` (root only), starts `ziran-devnet-site.service`, opens port 8781 to the home network if the firewall is on, and checks the site reads devnet. |
 | `sudo deploy/devnet-site.sh status` | Running? On devnet? And what its own reading costs: credits an hour, and a month at that rate (`/api/site` on the site gives the same, split by part). |
 | `sudo deploy/devnet-site.sh stop` | Stops it and keeps it from starting at boot. |
 
@@ -472,8 +494,8 @@ Two settings, both optional until the site is hosted:
 
 | Setting | Where | What it does |
 |---|---|---|
-| `TAO_SITE_ORIGINS=https://devnet.<domain>` | `/etc/tao/devnet-site.env` | The hosted page's address(es), comma separated, `https://` only: the browser may read this server from there, and nowhere else. |
-| `VITE_TAO_API=https://<the server's public address>` | when the page is built for hosting | Where the hosted page finds this server. Left out, the page reads the server it came from, as on the tower today. |
+| `ZIRAN_SITE_ORIGINS=https://devnet.<domain>` | `/etc/ziran/devnet-site.env` | The hosted page's address(es), comma separated, `https://` only: the browser may read this server from there, and nowhere else. |
+| `VITE_ZIRAN_API=https://<the server's public address>` | when the page is built for hosting | Where the hosted page finds this server. Left out, the page reads the server it came from, as on the tower today. |
 
 **The Keepers page (52G, 52H):** "The deposit float" - what it holds, how many windows as busy as
 the busiest so far it covers, and a "Give to the float" button (a plain SOL transfer from your

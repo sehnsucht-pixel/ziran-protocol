@@ -7,7 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 daemons/scripts/start-localnet.sh || exit 1
-TAO_KEEPERS=9 NODE_OPTIONS=--no-deprecation npx ts-node daemons/scripts/e2e-liars.ts
+ZIRAN_KEEPERS=9 NODE_OPTIONS=--no-deprecation npx ts-node daemons/scripts/e2e-liars.ts
 code=$?
 daemons/scripts/stop-localnet.sh
 exit $code

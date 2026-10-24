@@ -112,7 +112,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
               `curl -fsSLO ${site}/download/${dl.file}`,
               `echo "${dl.sha256}  ${dl.file}" | sha256sum -c -`,
               `tar xzf ${dl.file}`,
-              `sudo ./tao-operator/install.sh --site ${site}`,
+              `sudo ./ziran-operator/install.sh --site ${site}`,
             ]} />
             <p className="small muted">
               <a className="cy" href={at(`/download/${dl.file}`)}>Or download it here</a> ({amount((dl.bytes ?? 0) / 1e6)} MB, version <span className="num">{dl.version}</span>).
@@ -128,7 +128,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
         ) : (
           <>
             <p className="small ink2">This command carries your wallet's address (not its key). It makes the {role}'s own signing key, locks it to that machine, starts it, and prints its <b>signing address</b>.</p>
-            <Cmd label={`Set up the ${role}`} lines={[`sudo tao-operator join ${role} --owner ${d.own}`]} />
+            <Cmd label={`Set up the ${role}`} lines={[`sudo ziran-operator join ${role} --owner ${d.own}`]} />
             {role === "indexer" && (
               <p className="small ink2">
                 It also asks once for <b>that machine's address</b>. Keepers read an indexer's reports over the network, so the machine needs an address they can reach, with the indexer's port open to it
@@ -165,7 +165,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
               <button className="btn btn-p block lg" onClick={() => setSending({ to: to.toBase58(), lamports: need })}><Icon name="arrowr" size={16} />Send {solOf(need)} to your {role}</button>
             </Gate>
           ) : (
-            <Note>It holds what it needs. Waiting for it to register itself… (on the machine: <span className="num">sudo tao-operator status</span>)</Note>
+            <Note>It holds what it needs. Waiting for it to register itself… (on the machine: <span className="num">sudo ziran-operator status</span>)</Note>
           )
         )}
       </Step>
@@ -225,7 +225,7 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
             {o.kind === "indexer" && o.status === "active" && o.readable && !o.readable.ok && (
               <p className="small" style={{ color: "#E5534B" }}>
                 Keepers can't read this indexer: {o.readable.why}. It still heartbeats, but its reports aren't used until this is fixed.
-                On its machine, <span className="num">sudo tao-operator status</span> shows the same, and <span className="num">sudo tao-operator address &lt;its address&gt;</span> changes the address it records.
+                On its machine, <span className="num">sudo ziran-operator status</span> shows the same, and <span className="num">sudo ziran-operator address &lt;its address&gt;</span> changes the address it records.
               </p>
             )}
             {can && own && (
@@ -278,8 +278,8 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
           title={`Withdraw your ${role}'s stake`}
           leaves={[["Transaction fee", solOf(SIGNATURE_FEE)]]}
           arrives={[["The stake", solOf(BigInt(act.op.stake))], ["Its record's deposit", "about 0.002 SOL"]]}
-          note={<>Afterwards, on its machine, <span className="num">sudo tao-operator remove &lt;its name&gt;</span> sends what its signing key still holds ({solOf(BigInt(act.op.balance))}) to this wallet and removes the key.</>}
-          done="Withdrawn. Now finish on its machine: sudo tao-operator remove <its name>"
+          note={<>Afterwards, on its machine, <span className="num">sudo ziran-operator remove &lt;its name&gt;</span> sends what its signing key still holds ({solOf(BigInt(act.op.balance))}) to this wallet and removes the key.</>}
+          done="Withdrawn. Now finish on its machine: sudo ziran-operator remove <its name>"
           run={() => signAndSend((info) => transactionOf(withdrawStakeInstruction(info.programs, role, own, new PublicKey(act.op.address)), own, info.blockhash))}
           close={() => setAct(null)}
         />

@@ -6,12 +6,12 @@ import { units } from "./format";
 export const pool = (s: State, name: "ZIRAN/SOL" | "ZIRAN/USDC"): Pool | undefined => s.pools.find((p) => p.name === name);
 
 /** ZIRAN's dollar price: the ZIRAN/USDC pool's once it's open, otherwise ZIRAN/SOL through SOL's price. */
-export function taoUsd(s: State): number | null {
+export function ziranUsd(s: State): number | null {
   const u = pool(s, "ZIRAN/USDC"), o = pool(s, "ZIRAN/SOL");
   return (u?.open ? u.priceUsd : null) ?? (o?.open ? o.priceUsd : null) ?? null;
 }
 
-/** ZIRAN's dollar price in each snapshot (the same choice as taoUsd). */
+/** ZIRAN's dollar price in each snapshot (the same choice as ziranUsd). */
 export function priceSeries(hist: History | null): { x: number; y: number }[] {
   return (hist?.snapshots ?? []).flatMap((x) => {
     const y = x.usdc_price ?? (x.sol_price !== null && x.sol_usd != null ? x.sol_price * x.sol_usd : null);
@@ -70,7 +70,7 @@ export function buildBadge(s: State): string | null {
 }
 
 /** What a window's participants received on average, before maturation: everything but the treasury's share. */
-export function taoPerParticipant(w: { expected: string; participants: number } | undefined, app: AppInfo | null): number | null {
+export function ziranPerParticipant(w: { expected: string; participants: number } | undefined, app: AppInfo | null): number | null {
   if (!w || !w.participants || !app) return null;
   return (units(w.expected, 9) * (1 - app.constants.splitBps.treasury / 10_000)) / w.participants;
 }

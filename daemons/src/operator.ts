@@ -5,16 +5,16 @@
 //   THE OWNER'S WALLET, on the site: sends the operator its SOL, and later leaves and
 //     withdraws. It is the only key that can take the stake out, and the stake comes back
 //     to it. It never comes near the operator's machine - only its address does.
-//   THE MACHINE, with one command (`tao-operator join <role> --owner <wallet address>`):
+//   THE MACHINE, with one command (`ziran-operator join <role> --owner <wallet address>`):
 //     makes the operator's SIGNING key, locks it to the machine, and starts the service.
 //     The daemon then waits until its signing address has been sent what registering takes,
 //     registers itself with the owner's wallet named as the withdrawal address, and goes
 //     to work. Nothing about money is typed into the machine.
-//   When the owner has left and withdrawn on the site, `tao-operator remove <name>` sends
+//   When the owner has left and withdrawn on the site, `ziran-operator remove <name>` sends
 //     what the signing key still holds to the owner's wallet and destroys the key - but not
 //     while mining records it paid deposits for are still open (their deposits return to it).
 //
-// Nothing here needs systemd or root: the `tao-operator` command (deploy/package/) does
+// Nothing here needs systemd or root: the `ziran-operator` command (deploy/package/) does
 // the machine's own parts. The end-to-end check (daemons/scripts/e2e-operator.ts) drives
 // these same functions against a real chain.
 
@@ -138,7 +138,7 @@ export function workingMoney(attemptsPerWindow: number | null, recordDeposit: nu
 /** What the signing key must hold beyond the stake and deposits before it registers itself:
  *  enough for the registration's own fee and its first transactions. */
 export const REGISTER_MARGIN_LAMPORTS = 10_000_000;
-/** The size of an indexer's record on the chain, address included. tao-indexer's own unit
+/** The size of an indexer's record on the chain, address included. ziran-indexer's own unit
  *  test (`record_size`) holds the program to this figure, and the operator end-to-end check
  *  compares it with a real record. */
 export const INDEXER_RECORD_BYTES = 699;
@@ -243,7 +243,7 @@ export interface MeasuredCosts {
  *  measured figures) sizes the running and working money, which otherwise are the floors. */
 export async function plan(c: Chain, role: OperatorRole, costs: MeasuredCosts | null = null): Promise<Plan> {
   const cfg: any = await c.p.mining.account.protocolConfig.fetchNullable(c.a.config);
-  if (!cfg) throw new Error("this node doesn't have the Tao Protocol on it (no protocol record found) - check the node's address");
+  if (!cfg) throw new Error("this node doesn't have the Ziran Protocol on it (no protocol record found) - check the node's address");
   const registry: any = await registryAccount(c, role).fetch(registryOf(c, role));
   const stake = n(registry.requiredStakeLamports);
   // An indexer's record carries its address (14A), a piece of text the client library
@@ -273,7 +273,7 @@ export function measuredFrom(costs: any, role: OperatorRole): MeasuredCosts | nu
 // ---- setting up ------------------------------------------------------------------------------
 
 /** Makes an operator on this machine: its signing key, written to `keyOut` (the
- *  `tao-operator` command then locks it to the machine and destroys that file), and its
+ *  `ziran-operator` command then locks it to the machine and destroys that file), and its
  *  record, with the owner's wallet address. */
 export function makeOperator(role: OperatorRole, name: string, owner: string, port?: number, keyOut: string = path.join(keysDir(), `${name}.json`)): OperatorRecord {
   const bad = ownerProblem(owner) ?? nameProblem(role, name, namesTaken());
@@ -434,7 +434,7 @@ export async function standing(c: Chain, role: OperatorRole, signing: PublicKey)
       };
     })() : { reachedNow: false, reachedBefore: false, marksNow: 0, strikes: 0 }),
     counted: role === "keeper" ? await (async () => {
-      // Two tallies, added together at the roll call: tao-mining's (17A) and the
+      // Two tallies, added together at the roll call: ziran-mining's (17A) and the
       // treasury's count of the chores done in the other programs (32B).
       const rec: any = await c.p.mining.account.keeperWork.fetchNullable(c.a.keeperWork(signing));
       const chores: any = await c.p.treasury.account.choreTally.fetchNullable(c.a.choreTally(signing));
@@ -614,8 +614,8 @@ export async function recordsForThisChain(name: string, log: (text: string) => v
  *  and nothing needs passing through - only letting in. */
 export function windowsSteps(port: number, wslIp: string, winIp: string | null): string[] {
   const mirrored = winIp !== null && winIp === wslIp;
-  const rule = `New-NetFirewallRule -DisplayName "Tao Protocol indexer ${port}" -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet`;
-  const hyperv = `New-NetFirewallHyperVRule -Name "TAO-indexer-${port}" -DisplayName "Tao Protocol indexer ${port}" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}`;
+  const rule = `New-NetFirewallRule -DisplayName "Ziran Protocol indexer ${port}" -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -RemoteAddress LocalSubnet`;
+  const hyperv = `New-NetFirewallHyperVRule -Name "ZIRAN-indexer-${port}" -DisplayName "Ziran Protocol indexer ${port}" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts ${port}`;
   const forward = `netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=${port} connectaddress=${wslIp} connectport=${port}`;
   const lines = [
     "This Linux runs inside Windows (WSL). Keepers on other machines reach the WINDOWS machine,",
@@ -627,7 +627,7 @@ export function windowsSteps(port: number, wslIp: string, winIp: string | null):
   else lines.push(`  ${forward}`, `  ${rule}`, "",
     `The first line passes port ${port} on to this Linux at ${wslIp}; the second lets the home network in.`,
     "NOTE: this Linux's address changes when Windows or WSL restarts. After a restart, run",
-    "  sudo tao-operator windows",
+    "  sudo ziran-operator windows",
     "again and paste what it prints (it replaces the first line's old address).");
   lines.push("", winIp
     ? `The address to give keepers is the Windows machine's: ${winIp}`

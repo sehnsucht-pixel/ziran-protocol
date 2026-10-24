@@ -2,7 +2,7 @@
 
 import { ChartCard, LineChart } from "../components/Charts";
 import { useData } from "../data";
-import { taoUsd } from "../derive";
+import { ziranUsd } from "../derive";
 import { amount, clock, pct, stamp, units, usd } from "../format";
 import { Icon, Loading, NeedsWallet, Row, TokenDot } from "../ui";
 
@@ -10,7 +10,7 @@ export default function AssetBacking() {
   const { s, hist } = useData();
   if (!s) return <Loading />;
   const b = s.backing;
-  const price = taoUsd(s);
+  const price = ziranUsd(s);
   const pts = (hist?.snapshots ?? []).filter((x) => x.backing != null && (x.backing as number) > 0).map((x) => ({ x: x.at, y: x.backing as number }));
   const wound = s.protocol.woundDown;
   const card = (icon: string, title: string, text: string) => (
@@ -22,8 +22,8 @@ export default function AssetBacking() {
       <div className="ph"><div><div className="eyebrow">What stands behind each token</div><h1>Asset backing</h1><p>Protocol assets divided by ZIRAN in existence. Every token has the same claim.</p></div></div>
       <section className="card hi g3" style={{ gap: 24 }}>
         <div className="stat"><span className="l">Backing per ZIRAN</span>
-          <span className="v num" style={{ fontSize: 40, fontWeight: 400, color: "#DDF7FF" }}>{usd(b?.perTaoUsd)}</span>
-          <span className="s">Market price <span className="num" style={{ color: "#E6F3F9" }}>{usd(price)}</span>{b?.perTaoUsd && price ? ` · backing is ${pct(b.perTaoUsd / price, 0)} of price` : ""}</span></div>
+          <span className="v num" style={{ fontSize: 40, fontWeight: 400, color: "#DDF7FF" }}>{usd(b?.perZiranUsd)}</span>
+          <span className="s">Market price <span className="num" style={{ color: "#E6F3F9" }}>{usd(price)}</span>{b?.perZiranUsd && price ? ` · backing is ${pct(b.perZiranUsd / price, 0)} of price` : ""}</span></div>
         <div className="stat"><span className="l">Reserves</span><span className="v num">{usd(b?.reservesUsd)}</span>
           <span className="s">{b ? `${amount(units(b.reserveSol, 9))} SOL + ${amount(units(b.reserveUsdc, 6))} USDC` : "—"}</span></div>
         <div className="stat"><span className="l">Protocol liquidity (SOL and USDC side)</span><span className="v num">{usd(b?.liquidityUsd)}</span>
@@ -56,7 +56,7 @@ export default function AssetBacking() {
         <div className="ch" style={{ margin: 0 }}><h3>Burn ZIRAN and claim</h3>
           <span className="tag"><Icon name="lock" size={11} />{wound ? "Opens when the withdrawal period ends" : "Opens only after a wind-down"}</span></div>
         <p className="small ink2">In the terminal state, burn any amount of ZIRAN and receive its share of the protocol's SOL and USDC at once.</p>
-        <div className="field"><label htmlFor="bt">ZIRAN to burn</label><div className="fin"><input id="bt" value="0" disabled readOnly /><span className="tok"><TokenDot t="tao" />ZIRAN</span></div></div>
+        <div className="field"><label htmlFor="bt">ZIRAN to burn</label><div className="fin"><input id="bt" value="0" disabled readOnly /><span className="tok"><TokenDot t="ziran" />ZIRAN</span></div></div>
         <NeedsWallet>{wound ? "Connect a wallet to claim" : "Not available while the protocol runs"}</NeedsWallet>
       </section>
     </div>

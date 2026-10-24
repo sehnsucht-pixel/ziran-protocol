@@ -2,7 +2,7 @@
 
 import { useData } from "../data";
 import { pool, protocolShare, volumeUsd } from "../derive";
-import { amount, pct, sol, tao, units, usd } from "../format";
+import { amount, pct, sol, ziran, units, usd } from "../format";
 import { BarRow, Icon, Loading, Note, Row, Stat } from "../ui";
 import type { Pool } from "../api";
 
@@ -19,10 +19,10 @@ export default function Treasury() {
       <section className="card">
         <div className="ch"><h3>{name.replace("/", " / ")} pool</h3>{p?.open ? <span className="tag g"><Icon name="check" size={12} />Open</span> : <span className="tag"><Icon name="clock" size={12} />Not open yet</span>}</div>
         <div className="rows">
-          <Row k="ZIRAN in pool">{p ? tao(p.taoReserve) : "—"}</Row>
+          <Row k="ZIRAN in pool">{p ? ziran(p.ziranReserve) : "—"}</Row>
           <Row k={`${q} in pool`}>{p ? amount(units(p.quoteReserve, p.quoteDecimals)) : "—"}</Row>
           <Row k="Protocol's share">{pct(protocolShare(p))}</Row>
-          <Row k="Fees so far">{p ? `${amount(units(p.feesQuote, p.quoteDecimals))} ${q} + ${tao(p.feesTao)} ZIRAN` : "—"}</Row>
+          <Row k="Fees so far">{p ? `${amount(units(p.feesQuote, p.quoteDecimals))} ${q} + ${ziran(p.feesZiran)} ZIRAN` : "—"}</Row>
           <Row k="Paid to operations">{p ? `${amount(units(p.opsQuote, p.quoteDecimals))} ${q}` : "—"}</Row>
         </div>
       </section>
@@ -49,7 +49,7 @@ export default function Treasury() {
             <Row k="Last 30 days">{usd(volumeUsd(hist, now, 30 * day))}</Row>
           </div>
           {t && <div className="col" style={{ marginTop: 16, gap: 10 }}>
-            <Note icon="vault"><b>ZIRAN waiting room:</b> <span className="num">{tao(t.waitingRoomTao)} ZIRAN</span> of protocol ZIRAN waiting to be paired into the pools.</Note>
+            <Note icon="vault"><b>ZIRAN waiting room:</b> <span className="num">{ziran(t.waitingRoomZiran)} ZIRAN</span> of protocol ZIRAN waiting to be paired into the pools.</Note>
             <Note icon="gift"><b>Blessing SOL waiting:</b> <span className="num">{sol(t.pendingSol)} SOL</span> to be paired. Settlements paired: <span className="num">{t.settlementsPaired} of {t.settlementsRecorded}</span>.</Note>
           </div>}
         </section>

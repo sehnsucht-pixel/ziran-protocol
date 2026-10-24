@@ -7,7 +7,7 @@ import * as path from "path";
 import { PROGRAMS, ageWords, codeAddresses, readPythPrice, readTokenMetadata, upgradeAuthorityOf } from "../daemons/scripts/devnet-check";
 
 describe("devnet deploy checks (41E, 41F)", () => {
-  it("reads Pyth's SOL/USD price and publish time, as tao-treasury's pyth.rs lays it out", () => {
+  it("reads Pyth's SOL/USD price and publish time, as ziran-treasury's pyth.rs lays it out", () => {
     // The test suite's stand-in price account: $150.00 (15,000,000,000 x 10^-8), fully verified.
     const f = JSON.parse(fs.readFileSync(path.join("tests", "fixtures", "pyth-sol-usd.json"), "utf8"));
     const data = Buffer.from(f.account.data[0], "base64");
@@ -34,13 +34,13 @@ describe("devnet deploy checks (41E, 41F)", () => {
   it("the code's addresses are the dev's seven program keys (41C), all distinct", () => {
     const got = codeAddresses(path.join("daemons", "idl"));
     assert.deepEqual(got, {
-      tao_mining: "D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W",
-      tao_keeper: "4eogG82YqtgtR4GRRpF9aKaEXRTbzWHcPTrAcAdx63mK",
-      tao_indexer: "AgHWa1TRJB4Wfa7iURPoeRhrhsfo3T3hEEgMawUqNhxF",
-      tao_treasury: "FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm",
-      tao_amm: "EZ7aTNrpgeSUN65q8Sfj6sFZyFqTmmjPyiBVwJuMvXWf",
-      tao_governance: "5W3HqGMrKCa7rHJypbdFk6qK8rpEZjyNsSwFXTsa3FM7",
-      tao_practice_exchange: "Br2majF95xPHubkwM1XdxZpZ1GUjbDin2CbMaJSgyUNm",
+      ziran_mining: "Fve1ehBmJbPb3gYt14n7KwrFUPXv8q5oxwf5zr59ZZtE",
+      ziran_keeper: "6F5D9eJAt1vRCxEwKUoby9YmXjzWztfqAsP9CPeUZwCY",
+      ziran_indexer: "BjkRYNzoRsG1sp6tiS9zSjHrQJzQTHcYBWzLDjX31xLE",
+      ziran_treasury: "6fSWMNx5js8J21BHLycRGEtTsazUAd7VvJn6YLXiVXWK",
+      ziran_amm: "E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB",
+      ziran_governance: "6h75Ljftre2Sg7PRmvFF38g5KVoQye1HjrLScQHBGkxt",
+      ziran_practice_exchange: "BGBgwJ918ZVbkt9RyPoXzA3AqS3fLK81DBrBD4TEWQJD",
     });
     assert.equal(new Set(PROGRAMS.map((p) => got[p])).size, 7);
     // ...and Anchor.toml, which the practice chain loads them from, says the same.
@@ -62,12 +62,12 @@ describe("devnet deploy checks (41E, 41F)", () => {
     // Metaplex pads the name to 32 bytes, the ticker to 10 and the link to 200.
     const data = Buffer.concat([
       Buffer.from([4]), authority.toBuffer(), mint.toBuffer(),
-      str("Tao Protocol", 32), str("ZIRAN", 10), str("https://arweave.net/abc", 200),
+      str("Ziran Protocol", 32), str("ZIRAN", 10), str("https://arweave.net/abc", 200),
       Buffer.from([0, 0]), Buffer.from([0]), Buffer.from([0]), Buffer.from([0]),
     ]);
     assert.deepEqual(readTokenMetadata(data), {
       updateAuthority: authority.toBase58(), mint: mint.toBase58(),
-      name: "Tao Protocol", symbol: "ZIRAN", uri: "https://arweave.net/abc", mutable: false,
+      name: "Ziran Protocol", symbol: "ZIRAN", uri: "https://arweave.net/abc", mutable: false,
     });
     data[data.length - 1] = 1;
     assert.isTrue(readTokenMetadata(data).mutable);

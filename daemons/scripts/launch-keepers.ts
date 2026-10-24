@@ -1,10 +1,10 @@
-// Starts one keeper daemon process per keeper key in $TAO_HOME/keys (decision OOOOO:
+// Starts one keeper daemon process per keeper key in $ZIRAN_HOME/keys (decision OOOOO:
 // one signing key per process, the way separate operators will run them).
 //
 //   npx ts-node daemons/scripts/launch-keepers.ts            # all keeper-*.json keys
 //   npx ts-node daemons/scripts/launch-keepers.ts keeper-1 keeper-2
 //
-// Ctrl-C stops them all. Each keeper also logs to $TAO_HOME/logs/<name>.log.
+// Ctrl-C stops them all. Each keeper also logs to $ZIRAN_HOME/logs/<name>.log.
 
 import { AccountInfo, Connection, PublicKey } from "@solana/web3.js";
 import { ChildProcess, spawn } from "child_process";
@@ -76,7 +76,7 @@ if (require.main === module) {
 }
 
 /** Lines where a daemon's own check or cycle failed (heartbeat, fact voting, watcher,
- *  a whole cycle), from $TAO_HOME/logs/<name>.log - an end-to-end run must have none
+ *  a whole cycle), from $ZIRAN_HOME/logs/<name>.log - an end-to-end run must have none
  *  (5f-ii-a hotfix: a broken heartbeat check once logged a failure every few seconds
  *  for hours while everything else looked fine). */
 export function daemonLogProblems(names: string[]): string[] {

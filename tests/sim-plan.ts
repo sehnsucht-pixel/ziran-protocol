@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, bestArb, outsideBuyChance, outsideProvidersDue, outsideTradersDue, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, taoToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, bestArb, outsideBuyChance, outsideProvidersDue, outsideTradersDue, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, ziranToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -346,20 +346,20 @@ describe("simulation plan (5f-ii-a)", () => {
   it("covering costs (12G): the ZIRAN to sell is just what brings the costs back, after the fee", () => {
     // A pool of 1,414,358 ZIRAN and 5.2466 SOL (the tower's, at window 210), fee 0.40%. A
     // user who has spent 0.13 SOL sells this much - and gets its 0.13 SOL, hardly more.
-    const pool: PoolView = { tao: 1_414_358, quote: 5.2466, quoteUsd: 150 };
-    const tao = taoToRaise(0.13, pool, 40);
-    const net = tao * (1 - 40 / 10_000);
-    const got = (pool.quote * net) / (pool.tao + net);
+    const pool: PoolView = { ziran: 1_414_358, quote: 5.2466, quoteUsd: 150 };
+    const ziran = ziranToRaise(0.13, pool, 40);
+    const net = ziran * (1 - 40 / 10_000);
+    const got = (pool.quote * net) / (pool.ziran + net);
     assert.approximately(got, 0.13, 1e-9);
-    assert.isAbove(tao, 35_000);
-    assert.isBelow(tao, 37_000);
+    assert.isAbove(ziran, 35_000);
+    assert.isBelow(ziran, 37_000);
     // Checked against the AMM's own arithmetic, in base units: never short by more than rounding.
-    const [out] = swapOutExact(BigInt(Math.ceil(tao * 1e9)), BigInt(Math.round(pool.tao * 1e9)), BigInt(Math.round(pool.quote * 1e9)), 40);
+    const [out] = swapOutExact(BigInt(Math.ceil(ziran * 1e9)), BigInt(Math.round(pool.ziran * 1e9)), BigInt(Math.round(pool.quote * 1e9)), 40);
     assert.isAtLeast(Number(out), 0.13e9 - 2);
     assert.isBelow(Number(out), 0.13e9 + 1000);
-    assert.equal(taoToRaise(0, pool, 40), 0, "nothing owed, nothing sold");
-    assert.equal(taoToRaise(6, pool, 40), Infinity, "more than the pool holds: everything it set aside goes");
-    assert.equal(taoToRaise(1, { tao: 0, quote: 0, quoteUsd: 1 }, 40), Infinity);
+    assert.equal(ziranToRaise(0, pool, 40), 0, "nothing owed, nothing sold");
+    assert.equal(ziranToRaise(6, pool, 40), Infinity, "more than the pool holds: everything it set aside goes");
+    assert.equal(ziranToRaise(1, { ziran: 0, quote: 0, quoteUsd: 1 }, 40), Infinity);
   });
 
   it("miners who also buy (12O) and holders who keep buying (12Q): about 20% of miners, every 2 to 5 days; a holder buys double after a 15% dip", () => {
@@ -416,14 +416,14 @@ describe("simulation plan (5f-ii-a)", () => {
     users.filter((u) => !u.pairs).forEach((u) => assert.isNull(u.withdrawAfterWindows));
     users.filter((u) => !SELLING_TYPES.includes(u.type)).forEach((u) => assert.isFalse(u.pairs, u.type));
     // The amounts: half the free ZIRAN, and the SOL that matches it at the pool's price.
-    const pool: PoolView = { tao: 1_000_000, quote: 5, quoteUsd: 150 };
-    assert.deepEqual(pairAmounts(100_000, 3, pool), { tao: 50_000, sol: 0.25 });
+    const pool: PoolView = { ziran: 1_000_000, quote: 5, quoteUsd: 150 };
+    assert.deepEqual(pairAmounts(100_000, 3, pool), { ziran: 50_000, sol: 0.25 });
     // Short of SOL: less of both, still at the pool's price.
     const short = pairAmounts(100_000, 0.1, pool);
     assert.approximately(short.sol, 0.1, 1e-12);
-    assert.approximately(short.tao, 20_000, 1e-6);
-    assert.deepEqual(pairAmounts(0, 3, pool), { tao: 0, sol: 0 });
-    assert.deepEqual(pairAmounts(100_000, 0, pool), { tao: 0, sol: 0 });
+    assert.approximately(short.ziran, 20_000, 1e-6);
+    assert.deepEqual(pairAmounts(0, 3, pool), { ziran: 0, sol: 0 });
+    assert.deepEqual(pairAmounts(100_000, 0, pool), { ziran: 0, sol: 0 });
     assert.equal(s.minerPairs!.minSol, 0.2, "worth pairing from 0.2 SOL a side");
   });
 
@@ -491,16 +491,16 @@ describe("simulation plan (5f-ii-a)", () => {
 
   it("arbitrage: buys in the cheaper pool, sells in the dearer, and leaves the prices about two fees apart", () => {
     // The tower's screen: ZIRAN/SOL at $0.0059, ZIRAN/USDC at $0.0032 (86% apart), SOL at $150.
-    const sol: PoolView = { tao: 26_810, quote: 1.05, quoteUsd: 150 };
-    const usdc: PoolView = { tao: 7_489, quote: 23.76, quoteUsd: 1 };
+    const sol: PoolView = { ziran: 26_810, quote: 1.05, quoteUsd: 150 };
+    const usdc: PoolView = { ziran: 7_489, quote: 23.76, quoteUsd: 1 };
     assert.approximately(priceGap(poolPriceUsd(sol), poolPriceUsd(usdc)), 0.85, 0.02);
     const plenty = { a: 1e9, b: 1e9 };
     const plan = planArb(sol, usdc, 30, 0.004, plenty)!;
     assert.equal(plan.buyIn, "b", "ZIRAN is cheaper in ZIRAN/USDC");
     assert.isAbove(plan.usdOut, plan.usdIn, "at a profit");
     // After the trade (fees stay in the pools) the prices are within about two fees.
-    const after = (p: PoolView, taoIn: number, quoteIn: number): PoolView => ({ ...p, tao: p.tao + taoIn, quote: p.quote + quoteIn });
-    const gapAfter = priceGap(poolPriceUsd(after(usdc, -plan.tao, plan.quoteIn)), poolPriceUsd(after(sol, plan.tao, -plan.quoteOut)));
+    const after = (p: PoolView, ziranIn: number, quoteIn: number): PoolView => ({ ...p, ziran: p.ziran + ziranIn, quote: p.quote + quoteIn });
+    const gapAfter = priceGap(poolPriceUsd(after(usdc, -plan.ziran, plan.quoteIn)), poolPriceUsd(after(sol, plan.ziran, -plan.quoteOut)));
     assert.isBelow(gapAfter, 0.007);
     assert.isAbove(gapAfter, 0.005, "it doesn't trade past the point the fees eat the profit");
     // The other way round is the mirror image.
@@ -508,8 +508,8 @@ describe("simulation plan (5f-ii-a)", () => {
     // A larger trade would earn less: the plan is the most profitable size.
     const profit = (usd: number) => {
       const net = (x: number) => x * 0.997;
-      const tao = (usdc.tao * net(usd)) / (usdc.quote + net(usd));
-      return ((sol.quote * net(tao)) / (sol.tao + net(tao))) * 150 - usd;
+      const ziran = (usdc.ziran * net(usd)) / (usdc.quote + net(usd));
+      return ((sol.quote * net(ziran)) / (sol.ziran + net(ziran))) * 150 - usd;
     };
     assert.approximately(profit(plan.usdIn), plan.usdOut - plan.usdIn, 1e-6);
     assert.isBelow(profit(plan.usdIn * 1.2), profit(plan.usdIn));
@@ -521,14 +521,14 @@ describe("simulation plan (5f-ii-a)", () => {
   });
 
   it("arbitrage leaves a gap alone when it's within both fees plus its margin, or a pool is empty", () => {
-    const a: PoolView = { tao: 100_000, quote: 10, quoteUsd: 150 }; // $0.015
-    const at = (gap: number): PoolView => ({ tao: 100_000, quote: 1500 * (1 + gap), quoteUsd: 1 });
+    const a: PoolView = { ziran: 100_000, quote: 10, quoteUsd: 150 }; // $0.015
+    const at = (gap: number): PoolView => ({ ziran: 100_000, quote: 1500 * (1 + gap), quoteUsd: 1 });
     const plenty = { a: 1e9, b: 1e9 };
     assert.isNull(planArb(a, at(0), 30, 0.004, plenty));
     assert.isNull(planArb(a, at(0.009), 30, 0.004, plenty), "0.9% apart: under 0.6% fees + 0.4% margin");
     assert.isNotNull(planArb(a, at(0.02), 30, 0.004, plenty));
     assert.isNull(planArb(a, at(0.02), 30, 0.004, { a: 0, b: 1e9 }), "nothing to buy with in the cheaper pool");
-    assert.isNull(planArb(a, { tao: 0, quote: 0, quoteUsd: 1 }, 30, 0.004, plenty));
+    assert.isNull(planArb(a, { ziran: 0, quote: 0, quoteUsd: 1 }, 30, 0.004, plenty));
   });
 
   it("traders lean against the price: even at the recent average, buying after a dip, selling after a rise", () => {
@@ -541,14 +541,14 @@ describe("simulation plan (5f-ii-a)", () => {
   });
 
   it("a seller picks the pool that pays more dollars for the sale", () => {
-    const sol: PoolView = { tao: 26_810, quote: 1.05, quoteUsd: 150 }; // dearer, but shallow
-    const usdc: PoolView = { tao: 7_489, quote: 23.76, quoteUsd: 1 };
+    const sol: PoolView = { ziran: 26_810, quote: 1.05, quoteUsd: 150 }; // dearer, but shallow
+    const usdc: PoolView = { ziran: 7_489, quote: 23.76, quoteUsd: 1 };
     assert.equal(betterSale(100, sol, usdc, 30), "a");
     assert.equal(betterSale(100, usdc, sol, 30), "b");
     assert.equal(betterSale(100, null, usdc, 30), "b", "only one pool open");
     assert.isNull(betterSale(100, null, null, 30));
     // A sale big enough to sink the dearer pool's price gets more in the other one.
-    const deep: PoolView = { tao: 7_489_000, quote: 23_760 * 0.9, quoteUsd: 1 }; // 10% cheaper, 1000x deeper
+    const deep: PoolView = { ziran: 7_489_000, quote: 23_760 * 0.9, quoteUsd: 1 }; // 10% cheaper, 1000x deeper
     assert.equal(betterSale(100, sol, deep, 30), "a");
     assert.equal(betterSale(50_000, sol, deep, 30), "b");
   });
@@ -565,7 +565,7 @@ describe("simulation plan (5f-ii-a)", () => {
     const DAY = 86_400, T0 = 1_800_000_000;
     const rule: MaturationRule = { start: BigInt(500_000_000), one: BigInt(1_000_000_000), periodSecs: 70 * DAY, bonus: BigInt(50_000_000), max: 8 };
     const pct = BigInt(10_000_000);
-    // The program's own unit-test values (tao-mining maturation.rs).
+    // The program's own unit-test values (ziran-mining maturation.rs).
     assert.equal(maturationAt(rule, T0, T0, 0), BigInt(50) * pct);
     assert.equal(maturationAt(rule, T0, T0 + 35 * DAY, 0), BigInt(75) * pct);
     assert.equal(maturationAt(rule, T0, T0 + 70 * DAY, 0), BigInt(100) * pct);
@@ -656,8 +656,8 @@ describe("simulation plan (5f-ii-a)", () => {
 
   it("arbitrage with two fees: the gap must beat both pools' own fees, and the plan uses each (47E)", () => {
     const solUsd = 150;
-    const amm: PoolView = { tao: 1_000_000, quote: 100, quoteUsd: solUsd }; // $0.015
-    const out: PoolView = { tao: 1_000_000, quote: 100.6, quoteUsd: solUsd }; // 0.6% dearer
+    const amm: PoolView = { ziran: 1_000_000, quote: 100, quoteUsd: solUsd }; // $0.015
+    const out: PoolView = { ziran: 1_000_000, quote: 100.6, quoteUsd: solUsd }; // 0.6% dearer
     // 0.30% + 0.25% + a 0.04% margin = 0.59%: worth it; with a 0.1% margin, not.
     assert.isNotNull(planArb(amm, out, 30, 0.0004, { a: 1e9, b: 1e9 }, 25));
     assert.isNull(planArb(amm, out, 30, 0.001, { a: 1e9, b: 1e9 }, 25));
@@ -666,14 +666,14 @@ describe("simulation plan (5f-ii-a)", () => {
     // Walking the plan through both pools with their own fees gives what it says.
     const p = planArb(amm, out, 30, 0.0004, { a: 1e9, b: 1e9 }, 25)!;
     assert.equal(p.buyIn, "a");
-    const taoOut = (amm.tao * p.quoteIn * 0.997) / (amm.quote + p.quoteIn * 0.997);
-    assert.closeTo(p.tao, taoOut, 1e-6);
-    assert.closeTo(p.quoteOut, (out.quote * p.tao * 0.9975) / (out.tao + p.tao * 0.9975), 1e-9);
+    const ziranOut = (amm.ziran * p.quoteIn * 0.997) / (amm.quote + p.quoteIn * 0.997);
+    assert.closeTo(p.ziran, ziranOut, 1e-6);
+    assert.closeTo(p.quoteOut, (out.quote * p.ziran * 0.9975) / (out.ziran + p.ziran * 0.9975), 1e-9);
     assert.isAbove(p.usdOut, p.usdIn);
   });
 
   it("the arbitrageur picks the pair that leaves the most among three pools, and none when no gap pays (47E)", () => {
-    const v = (quote: number, quoteUsd: number): PoolView => ({ tao: 1_000_000, quote, quoteUsd });
+    const v = (quote: number, quoteUsd: number): PoolView => ({ ziran: 1_000_000, quote, quoteUsd });
     const pools = [
       { key: "sol" as const, view: v(100, 150), feeBps: 30, maxUsd: 1e9 }, // $0.0150
       { key: "usdc" as const, view: v(15_150, 1), feeBps: 30, maxUsd: 1e9 }, // $0.01515 (+1%)

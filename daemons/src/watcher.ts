@@ -4,10 +4,10 @@
 // it needs in ONE call, so they're all from the same slot, and looks only for
 // accounting facts that can't be broken unless something is wrong - never market
 // conditions like price moves (HHHHHH):
-//   1. ZIRAN supply is never more than tao-mining minted minus what the protocol recorded
+//   1. ZIRAN supply is never more than ziran-mining minted minus what the protocol recorded
 //      as burned. (Less is fine: any holder may burn their own ZIRAN.)
 //   2. Minted never exceeds 100M.
-//   3. The mint's authority is tao-mining's PDA, or nobody once minting is retired -
+//   3. The mint's authority is ziran-mining's PDA, or nobody once minting is retired -
 //      never any other key.
 //   4. Every settled window minted exactly its reward (one character's reward, or 0
 //      for a ceremonial window).
@@ -19,7 +19,7 @@
 // update) makes this keeper signal a pause - once. The program pauses only when 2/3
 // of active keepers agree. Nothing ever resumes automatically (JJJJJJ): people running
 // keepers investigate, then signal resume. Every check writes
-// $TAO_HOME/status/<keeper>.json, and a violation is logged as an ALERT (KKKKKK).
+// $ZIRAN_HOME/status/<keeper>.json, and a violation is logged as an ALERT (KKKKKK).
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, PublicKey } from "@solana/web3.js";
@@ -29,7 +29,7 @@ import { NATIVE_MINT, Pdas, Programs, WINDOW_RETENTION_WINDOWS, homeDir } from "
 
 export const TOTAL_SUPPLY = BigInt(100_000_000) * BigInt(1_000_000_000);
 const TOTAL_CHARACTERS = 5288;
-/** tao-mining's flat reward per character (12,500,000 / 661 ZIRAN) in base units; the
+/** ziran-mining's flat reward per character (12,500,000 / 661 ZIRAN) in base units; the
  *  last character also gets the 8-unit remainder, so the total is exactly 100M. */
 export function rewardFor(characterIndex: number): bigint {
   const base = TOTAL_SUPPLY / BigInt(TOTAL_CHARACTERS);
@@ -42,11 +42,11 @@ export interface Snapshot {
   supply: bigint;
   mintAuthority: PublicKey | null;
   expectedMintAuthority: PublicKey;
-  taoMinted: bigint;
+  ziranMinted: bigint;
   recordedBurns: bigint; // chapter burns + terminal-state burns + burn-to-claim
   chapterBurns: bigint;
   burnFloor: bigint;
-  pools: { name: string; taoReserve: bigint; quoteReserve: bigint; taoVault: bigint; quoteVault: bigint }[];
+  pools: { name: string; ziranReserve: bigint; quoteReserve: bigint; ziranVault: bigint; quoteVault: bigint }[];
   pendingSol: bigint;
   pendingSolRentFloor: bigint;
   /** Newly settled windows: what each minted, and what it should have. */
@@ -63,23 +63,23 @@ export interface Violation {
 export function violations(s: Snapshot): Violation[] {
   const v: Violation[] = [];
   const add = (rule: number, detail: string) => v.push({ rule, detail });
-  if (s.supply > s.taoMinted - s.recordedBurns) {
-    add(1, `supply ${s.supply} is more than minted ${s.taoMinted} minus recorded burns ${s.recordedBurns}`);
+  if (s.supply > s.ziranMinted - s.recordedBurns) {
+    add(1, `supply ${s.supply} is more than minted ${s.ziranMinted} minus recorded burns ${s.recordedBurns}`);
   }
-  if (s.taoMinted > TOTAL_SUPPLY) add(2, `minted ${s.taoMinted} is more than 100M ZIRAN`);
+  if (s.ziranMinted > TOTAL_SUPPLY) add(2, `minted ${s.ziranMinted} is more than 100M ZIRAN`);
   if (s.mintAuthority && !s.mintAuthority.equals(s.expectedMintAuthority)) {
-    add(3, `the ZIRAN mint's authority is ${s.mintAuthority.toBase58()}, not tao-mining's PDA`);
+    add(3, `the ZIRAN mint's authority is ${s.mintAuthority.toBase58()}, not ziran-mining's PDA`);
   }
   for (const w of s.settledWindows) {
     if (w.minted !== w.expected) add(4, w.minted < BigInt(0) ? `window ${w.index} is missing` : `window ${w.index} minted ${w.minted}, not its reward ${w.expected}`);
   }
   for (const p of s.pools) {
-    if (p.taoVault < p.taoReserve) add(5, `${p.name} pool's ZIRAN vault holds ${p.taoVault}, less than its reserve ${p.taoReserve}`);
+    if (p.ziranVault < p.ziranReserve) add(5, `${p.name} pool's ZIRAN vault holds ${p.ziranVault}, less than its reserve ${p.ziranReserve}`);
     if (p.quoteVault < p.quoteReserve) add(5, `${p.name} pool's quote vault holds ${p.quoteVault}, less than its reserve ${p.quoteReserve}`);
   }
   if (s.pendingSol < s.pendingSolRentFloor) add(6, `pending SOL ${s.pendingSol} is below its rent floor ${s.pendingSolRentFloor}`);
-  if (s.chapterBurns > BigInt(0) && s.taoMinted - s.chapterBurns < s.burnFloor) {
-    add(7, `chapter burns took the protocol's accounting to ${s.taoMinted - s.chapterBurns}, below the floor ${s.burnFloor}`);
+  if (s.chapterBurns > BigInt(0) && s.ziranMinted - s.chapterBurns < s.burnFloor) {
+    add(7, `chapter burns took the protocol's accounting to ${s.ziranMinted - s.chapterBurns}, below the floor ${s.burnFloor}`);
   }
   return v;
 }
@@ -90,7 +90,7 @@ export class Watcher {
   private checkedUpTo = -1; // windows below this index are already checked
   private testBuild = false;
   private burnFloor = BigInt(0);
-  private readonly injectAt = Number(process.env.TAO_TEST_INJECT_VIOLATION_AT ?? 0);
+  private readonly injectAt = Number(process.env.ZIRAN_TEST_INJECT_VIOLATION_AT ?? 0);
   /** Settled windows never change: a wrong one stays wrong, so it's reported on every
    *  check from then on (otherwise it could never be seen "twice in a row"). */
   private sticky: Snapshot["settledWindows"] = [];
@@ -105,7 +105,7 @@ export class Watcher {
   ) {
     this.checkedUpTo = checkedUpTo;
     if (this.injectAt) {
-      this.log(`WARNING: TAO_TEST_INJECT_VIOLATION_AT is set - this keeper will report a FAKE violation after ${this.injectAt} (tests only)`);
+      this.log(`WARNING: ZIRAN_TEST_INJECT_VIOLATION_AT is set - this keeper will report a FAKE violation after ${this.injectAt} (tests only)`);
     }
   }
 
@@ -130,8 +130,8 @@ export class Watcher {
       { name: "ZIRAN/USDC", pool: a.pool(t0.usdcMint) },
     ];
     const keys = [
-      a.taoMint, a.config, a.treasury, a.pendingSol,
-      ...pools.flatMap((x) => [x.pool, a.poolAcct("tao_vault", x.pool), a.poolAcct("quote_vault", x.pool)]),
+      a.ziranMint, a.config, a.treasury, a.pendingSol,
+      ...pools.flatMap((x) => [x.pool, a.poolAcct("ziran_vault", x.pool), a.poolAcct("quote_vault", x.pool)]),
     ];
     const res = await this.conn.getMultipleAccountsInfoAndContext(keys, "confirmed");
     const [mint, cfgInfo, trInfo, pending, ...rest] = res.value;
@@ -139,24 +139,24 @@ export class Watcher {
     const tr: any = this.p.treasury.coder.accounts.decode("treasury", trInfo!.data);
     const snapPools: Snapshot["pools"] = [];
     pools.forEach((x, k) => {
-      const [poolInfo, taoVault, quoteVault] = rest.slice(3 * k, 3 * k + 3);
-      if (!poolInfo || !taoVault || !quoteVault) return;
+      const [poolInfo, ziranVault, quoteVault] = rest.slice(3 * k, 3 * k + 3);
+      if (!poolInfo || !ziranVault || !quoteVault) return;
       const pool: any = this.p.amm.coder.accounts.decode("pool", poolInfo.data);
       if (!pool.open) return;
       snapPools.push({
-        name: x.name, taoReserve: BigInt(pool.taoReserve.toString()), quoteReserve: BigInt(pool.quoteReserve.toString()),
-        taoVault: tokenAmount(taoVault.data), quoteVault: tokenAmount(quoteVault.data),
+        name: x.name, ziranReserve: BigInt(pool.ziranReserve.toString()), quoteReserve: BigInt(pool.quoteReserve.toString()),
+        ziranVault: tokenAmount(ziranVault.data), quoteVault: tokenAmount(quoteVault.data),
       });
     });
     const hasAuthority = mint!.data.readUInt32LE(0) === 1;
-    const chapterBurns = BigInt(tr.taoBurnedChapters.toString());
+    const chapterBurns = BigInt(tr.ziranBurnedChapters.toString());
     const snapshot: Snapshot = {
       slot: res.context.slot,
       supply: mint!.data.readBigUInt64LE(36),
       mintAuthority: hasAuthority ? new PublicKey(mint!.data.subarray(4, 36)) : null,
       expectedMintAuthority: a.mintAuthority,
-      taoMinted: BigInt(cfg.taoMinted.toString()),
-      recordedBurns: chapterBurns + BigInt(tr.protocolTaoBurned.toString()) + BigInt(tr.taoBurnedByClaims.toString()),
+      ziranMinted: BigInt(cfg.ziranMinted.toString()),
+      recordedBurns: chapterBurns + BigInt(tr.protocolZiranBurned.toString()) + BigInt(tr.ziranBurnedByClaims.toString()),
       chapterBurns,
       burnFloor: this.burnFloor,
       pools: snapPools,
@@ -168,7 +168,7 @@ export class Watcher {
     this.sticky.push(...fresh.filter((w) => w.minted !== w.expected));
     snapshot.settledWindows = [...this.sticky, ...fresh.filter((w) => w.minted === w.expected)];
     const problems = violations(snapshot);
-    if (this.injectAt && now >= this.injectAt) problems.push({ rule: 0, detail: "TEST-INJECTED violation (TAO_TEST_INJECT_VIOLATION_AT)" });
+    if (this.injectAt && now >= this.injectAt) problems.push({ rule: 0, detail: "TEST-INJECTED violation (ZIRAN_TEST_INJECT_VIOLATION_AT)" });
     this.writeStatus(now, snapshot, problems);
     return { snapshot, problems };
   }
@@ -223,7 +223,7 @@ export class Watcher {
       slot: s.slot,
       problems: problems.map((p) => `rule ${p.rule}: ${p.detail}`),
       supply: s.supply.toString(),
-      taoMinted: s.taoMinted.toString(),
+      ziranMinted: s.ziranMinted.toString(),
       recordedBurns: s.recordedBurns.toString(),
       windowsCheckedUpTo: this.checkedUpTo,
     };

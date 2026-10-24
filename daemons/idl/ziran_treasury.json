@@ -1,0 +1,6341 @@
+{
+  "address": "6fSWMNx5js8J21BHLycRGEtTsazUAd7VvJn6YLXiVXWK",
+  "metadata": {
+    "name": "ziran_treasury",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Ziran Protocol - ziran-treasury"
+  },
+  "instructions": [
+    {
+      "name": "begin_usdc_conversion",
+      "docs": [
+        "Step 1 of a USDC conversion (decisions NN, ZZ, AAA, BBB). Anyone may run",
+        "it. Lends `amount` of the queued SOL (wrapped) to the caller, who swaps it",
+        "however they like - normally through Jupiter - within the same transaction.",
+        "Only allowed if `finish_usdc_conversion` comes later in this same",
+        "transaction; that step takes back at least 99% of the SOL's value at Pyth's",
+        "SOL/USD price, in USDC. If it can't, the whole transaction - this loan",
+        "included - is undone. Any surplus stays with the caller as their pay."
+      ],
+      "discriminator": [
+        33,
+        228,
+        61,
+        72,
+        233,
+        207,
+        41,
+        205
+      ],
+      "accounts": [
+        {
+          "name": "converter",
+          "docs": [
+            "Whoever runs the conversion (normally a keeper with a Jupiter route)."
+          ],
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_queue_sol",
+          "writable": true
+        },
+        {
+          "name": "converter_sol",
+          "docs": [
+            "The converter's wrapped-SOL account, receiving the loan."
+          ],
+          "writable": true
+        },
+        {
+          "name": "pyth_sol_usd",
+          "docs": [
+            "the data is checked in pyth::read_sol_usd."
+          ],
+          "address": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "amm_config",
+          "docs": [
+            "ziran-amm's config, read for the emergency pause."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  109,
+                  109,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "burn_chapter",
+      "docs": [
+        "Permissionless, once per Eternal Journey chapter end (step 4e-ii, ZZZZ): burns",
+        "the whole burn vault - but never below the 10M floor; anything it can't burn is",
+        "earmarked for the pools instead."
+      ],
+      "discriminator": [
+        67,
+        255,
+        135,
+        135,
+        252,
+        1,
+        102,
+        8
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "burn_vault",
+          "writable": true
+        },
+        {
+          "name": "waiting_room",
+          "writable": true
+        },
+        {
+          "name": "ziran_mint",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "burn_to_claim",
+      "docs": [
+        "Anyone burns `amount` of their ZIRAN for amount / supply of each claim vault, in",
+        "kind (JJJJ): plain SOL and USDC. No deadline (MMMM); the 10M burn floor doesn't",
+        "apply to exits (KKKK)."
+      ],
+      "discriminator": [
+        220,
+        126,
+        64,
+        115,
+        235,
+        115,
+        7,
+        48
+      ],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "user_ziran",
+          "writable": true
+        },
+        {
+          "name": "user_usdc",
+          "docs": [
+            "The user's USDC account (created if missing, paid by the user)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "ziran_mint",
+          "writable": true
+        },
+        {
+          "name": "pending_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_reserve",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "close_chore_tally",
+      "docs": [
+        "A keeper that has left (or been slashed) closes its chore tally and takes the",
+        "deposit back to its signing key. Refused while it is still an active keeper."
+      ],
+      "discriminator": [
+        163,
+        124,
+        76,
+        206,
+        188,
+        203,
+        168,
+        56
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "docs": [
+            "may no longer exist. If it does, it must not be active."
+          ]
+        },
+        {
+          "name": "tally",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_payout_day",
+      "docs": [
+        "Permissionless, once every entry is settled: closes the day, returning its",
+        "rounding remainder to the pool's free balance and its rent to the opener."
+      ],
+      "discriminator": [
+        90,
+        235,
+        211,
+        237,
+        163,
+        168,
+        88,
+        219
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "payout_day",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  111,
+                  117,
+                  116,
+                  95,
+                  100,
+                  97,
+                  121
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "role"
+              },
+              {
+                "kind": "arg",
+                "path": "day"
+              }
+            ]
+          }
+        },
+        {
+          "name": "opener",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": "u8"
+        },
+        {
+          "name": "day",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "count_chore",
+      "docs": [
+        "Counts one transaction of chores for the keeper that signs it (32B). It stands",
+        "only in a transaction that also holds at least one chore from the list",
+        "(`chore_kind`) - each of which fails when it has nothing to do, taking this",
+        "count down with it - and only once per transaction: one fee, one count. Who is",
+        "paid for the count is settled at the roll call (active, seasoned keepers only)."
+      ],
+      "discriminator": [
+        205,
+        206,
+        45,
+        103,
+        106,
+        223,
+        230,
+        114
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "signer": true
+        },
+        {
+          "name": "tally",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "finish_usdc_conversion",
+      "docs": [
+        "Step 3 of a USDC conversion: the same caller hands over at least the minimum",
+        "USDC (exactly the minimum is taken) into the treasury's USDC queue."
+      ],
+      "discriminator": [
+        96,
+        150,
+        190,
+        107,
+        245,
+        242,
+        78,
+        44
+      ],
+      "accounts": [
+        {
+          "name": "converter",
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "converter_usdc",
+          "writable": true
+        },
+        {
+          "name": "usdc_queue_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "One-time setup, permissionless (decision W). Records the treasury's",
+        "accounts, creates the USDC and (wrapped) SOL reserves and opens the pending-SOL",
+        "account. Must run after ziran-mining's `initialize`, which creates the ZIRAN mint",
+        "and the waiting room."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_account",
+          "docs": [
+            "The ZIRAN waiting room: must be ziran-mining's `[b\"treasury_ziran\"]` PDA and must",
+            "already belong to this program's authority (decision Q)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  122,
+                  105,
+                  114,
+                  97,
+                  110
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "native_mint",
+          "address": "So11111111111111111111111111111111111111112"
+        },
+        {
+          "name": "usdc_reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  100,
+                  99,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "sol_reserve",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  111,
+                  108,
+                  95,
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_burn_vault",
+      "docs": [
+        "One-time, permissionless (step 4e-ii): creates the chapter burn vault (ZIRAN,",
+        "owned by the treasury's authority)."
+      ],
+      "discriminator": [
+        126,
+        37,
+        31,
+        85,
+        114,
+        97,
+        1,
+        83
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint"
+        },
+        {
+          "name": "burn_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  98,
+                  117,
+                  114,
+                  110,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_deposit_float",
+      "docs": [
+        "One-time, permissionless (MMMMMMMM): creates the deposit float's book. The float",
+        "itself is a plain SOL account at its PDA; pairing fills it."
+      ],
+      "discriminator": [
+        9,
+        79,
+        196,
+        151,
+        188,
+        73,
+        216,
+        226
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "deposit_float",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_operator_pools",
+      "docs": [
+        "One-time, permissionless: the keeper and indexer fee pools (decision VV), one",
+        "token account per mint - SOL, USDC, ZIRAN."
+      ],
+      "discriminator": [
+        63,
+        32,
+        71,
+        185,
+        148,
+        130,
+        94,
+        64
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "native_mint",
+          "address": "So11111111111111111111111111111111111111112"
+        },
+        {
+          "name": "keeper_pool_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "native_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "keeper_pool_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "keeper_pool_ziran",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ziran_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_pool_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "native_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_pool_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_pool_ziran",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ziran_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_pairing_accounts",
+      "docs": [
+        "One-time, permissionless: the accounts pairing works through - wrapped SOL",
+        "on its way into the ZIRAN/SOL pool, and the USDC side's SOL and ZIRAN queue."
+      ],
+      "discriminator": [
+        49,
+        4,
+        105,
+        21,
+        255,
+        44,
+        120,
+        105
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "native_mint",
+          "address": "So11111111111111111111111111111111111111112"
+        },
+        {
+          "name": "usdc_queue_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  100,
+                  99,
+                  95,
+                  113,
+                  117,
+                  101,
+                  117,
+                  101,
+                  95,
+                  117,
+                  115,
+                  100,
+                  99
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pairing_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  105,
+                  114,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_queue_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  100,
+                  99,
+                  95,
+                  113,
+                  117,
+                  101,
+                  117,
+                  101,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_queue_ziran",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  115,
+                  100,
+                  99,
+                  95,
+                  113,
+                  117,
+                  101,
+                  117,
+                  101,
+                  95,
+                  122,
+                  105,
+                  114,
+                  97,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "observe_price",
+      "docs": [
+        "Permissionless crank (LLLLLLLL, dev 2026-10-01): adds a reading of one of the",
+        "protocol's two pools to its price log, at most once per `OBS_INTERVAL_SECS`",
+        "(5 minutes in production). The pairing guard compares spot with the average since",
+        "the newest reading at least about 30 minutes old. Keepers crank it as a chore; the",
+        "first call for a pool creates its log (paid once by the caller, about 0.004 SOL)."
+      ],
+      "discriminator": [
+        147,
+        178,
+        4,
+        21,
+        14,
+        213,
+        81,
+        159
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "One of the protocol's two pools: ZIRAN/SOL or ZIRAN/USDC (seeds under ziran-amm)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "price_log",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_chore_tally",
+      "docs": [
+        "A registered keeper opens its chore tally, once (32B, 35B; it pays the record's",
+        "deposit, and has it back when it closes the record after leaving)."
+      ],
+      "discriminator": [
+        87,
+        167,
+        18,
+        227,
+        246,
+        86,
+        231,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator"
+        },
+        {
+          "name": "tally",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_claims",
+      "docs": [
+        "Terminal state, step 3 (permissionless): opens burn-to-claim once ZIRAN minting",
+        "has ended for good (ziran-mining's `retire_mint_authority`) and every treasury",
+        "account is swept - no protocol ZIRAN left, all SOL and USDC in the claim vaults -",
+        "so the first claimer and the last get the same share."
+      ],
+      "discriminator": [
+        111,
+        108,
+        90,
+        115,
+        178,
+        90,
+        24,
+        228
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint"
+        },
+        {
+          "name": "pending_sol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_reserve"
+        },
+        {
+          "name": "waiting_room"
+        },
+        {
+          "name": "usdc_queue_ziran"
+        },
+        {
+          "name": "keeper_pool_ziran",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.ziran_mint",
+                "account": "Treasury"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_pool_ziran",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.ziran_mint",
+                "account": "Treasury"
+              }
+            ]
+          }
+        },
+        {
+          "name": "sol_reserve"
+        },
+        {
+          "name": "pairing_sol"
+        },
+        {
+          "name": "usdc_queue_sol"
+        },
+        {
+          "name": "keeper_pool_sol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  155,
+                  136,
+                  87,
+                  254,
+                  171,
+                  129,
+                  132,
+                  251,
+                  104,
+                  127,
+                  99,
+                  70,
+                  24,
+                  192,
+                  53,
+                  218,
+                  196,
+                  57,
+                  220,
+                  26,
+                  235,
+                  59,
+                  85,
+                  152,
+                  160,
+                  240,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_pool_sol",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  155,
+                  136,
+                  87,
+                  254,
+                  171,
+                  129,
+                  132,
+                  251,
+                  104,
+                  127,
+                  99,
+                  70,
+                  24,
+                  192,
+                  53,
+                  218,
+                  196,
+                  57,
+                  220,
+                  26,
+                  235,
+                  59,
+                  85,
+                  152,
+                  160,
+                  240,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_queue_usdc"
+        },
+        {
+          "name": "keeper_pool_usdc",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  101,
+                  101,
+                  112,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.usdc_mint",
+                "account": "Treasury"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_pool_usdc",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  105,
+                  110,
+                  100,
+                  101,
+                  120,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.usdc_mint",
+                "account": "Treasury"
+              }
+            ]
+          }
+        },
+        {
+          "name": "burn_vault",
+          "docs": [
+            "The chapter burn vault (4e-ii) - or, if it was never created, any empty",
+            "account at the default address (the system program)."
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "open_payout_day",
+      "docs": [
+        "Step 4c-ii-a, step 1 of a payout day (permissionless): once `day` is over",
+        "(it must be the day just ended, during its roll call), sets aside 80% of what",
+        "the role's pool holds beyond what earlier days already set aside, in each of",
+        "SOL, USDC and ZIRAN. The other 20% rolls on as the runway reserve (III)."
+      ],
+      "discriminator": [
+        29,
+        47,
+        138,
+        248,
+        76,
+        62,
+        86,
+        132
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "payout_day",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  111,
+                  117,
+                  116,
+                  95,
+                  100,
+                  97,
+                  121
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "role"
+              },
+              {
+                "kind": "arg",
+                "path": "day"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_sol"
+        },
+        {
+          "name": "pool_usdc"
+        },
+        {
+          "name": "pool_ziran"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": "u8"
+        },
+        {
+          "name": "day",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "pair_liquidity",
+      "docs": [
+        "Permissionless crank, once per settled window (decisions GG, HH, XX): pairs",
+        "ALL pending SOL and ALL waiting-room ZIRAN.",
+        "- 60% of each goes into the ZIRAN/SOL pool now. The first pairing opens the pool",
+        "at whatever ratio came in (decision FF); later ones pair everything at the",
+        "pool's ratio, zapping the excess side.",
+        "- 40% of each is queued for the ZIRAN/USDC pool (converted in step 4c-i-b).",
+        "- Refused while the pool's price is more than 5% off its time-weighted average",
+        "over about the last 30 minutes (anti-manipulation; try again later). Since",
+        "LLLLLLLL (2026-10-01) the average comes from the pool's price log; it was",
+        "\"since the last pairing\", which a steady trend could block for good.",
+        "Several settlements since the last pairing are caught up in one go."
+      ],
+      "discriminator": [
+        255,
+        15,
+        42,
+        215,
+        117,
+        159,
+        86,
+        255
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pending_sol",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pairing_sol",
+          "writable": true
+        },
+        {
+          "name": "usdc_queue_sol",
+          "writable": true
+        },
+        {
+          "name": "usdc_queue_ziran",
+          "writable": true
+        },
+        {
+          "name": "waiting_room",
+          "writable": true
+        },
+        {
+          "name": "amm_config"
+        },
+        {
+          "name": "sol_pool",
+          "docs": [
+            "The protocol's ZIRAN/SOL pool (checked by seeds under ziran-amm's ID)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  155,
+                  136,
+                  87,
+                  254,
+                  171,
+                  129,
+                  132,
+                  251,
+                  104,
+                  127,
+                  99,
+                  70,
+                  24,
+                  192,
+                  53,
+                  218,
+                  196,
+                  57,
+                  220,
+                  26,
+                  235,
+                  59,
+                  85,
+                  152,
+                  160,
+                  240,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "sol_price_log",
+          "docs": [
+            "yet (no readings taken), which the guard reads as empty."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sol_pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "deposit_float",
+          "docs": [
+            "The deposit float (MMMMMMMM): topped up before pairing."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true
+        },
+        {
+          "name": "amm_program",
+          "address": "E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "pair_usdc_liquidity",
+      "docs": [
+        "Permissionless crank (decisions DDD, FFF): pairs the converted USDC and the",
+        "queued ZIRAN into the ZIRAN/USDC pool.",
+        "- Opening (FFF, dev 2026-09-25): the first deposit is priced at the ZIRAN/SOL",
+        "pool's time-weighted price x Pyth's SOL/USD, not by the queue's own ratio,",
+        "so the protocol doesn't hand arbitrageurs a gap between its two pools. Only",
+        "what matches that price goes in; the rest waits for later pairings.",
+        "- After that, once per completed conversion: everything at the pool's ratio,",
+        "zapping the excess side, behind the same 5% price guard as ZIRAN/SOL."
+      ],
+      "discriminator": [
+        250,
+        152,
+        57,
+        123,
+        154,
+        46,
+        221,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_queue_usdc",
+          "writable": true
+        },
+        {
+          "name": "usdc_queue_ziran",
+          "writable": true
+        },
+        {
+          "name": "amm_config"
+        },
+        {
+          "name": "usdc_pool",
+          "docs": [
+            "The protocol's ZIRAN/USDC pool (seeds under ziran-amm, with the treasury's USDC mint)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.usdc_mint",
+                "account": "Treasury"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "usdc_price_log",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "sol_pool",
+          "docs": [
+            "The ZIRAN/SOL pool, read for its time-weighted price when ZIRAN/USDC opens."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  155,
+                  136,
+                  87,
+                  254,
+                  171,
+                  129,
+                  132,
+                  251,
+                  104,
+                  127,
+                  99,
+                  70,
+                  24,
+                  192,
+                  53,
+                  218,
+                  196,
+                  57,
+                  220,
+                  26,
+                  235,
+                  59,
+                  85,
+                  152,
+                  160,
+                  240,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "sol_price_log",
+          "docs": [
+            "from it (39A). May not exist yet (then the opening waits)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sol_pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pyth_sol_usd",
+          "address": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"
+        },
+        {
+          "name": "ziran_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true
+        },
+        {
+          "name": "amm_program",
+          "address": "E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "pay_operator",
+      "docs": [
+        "Step 3 (permissionless crank, after the roll call): pays one operator its",
+        "share - weight / total weight of each set-aside token - straight to the token",
+        "accounts of its cold key (decision JJJJJ, J3), read from its registration at",
+        "payment time. A keeper's fee refund goes instead to its signing key - the key",
+        "that paid the fees - as plain SOL (32A, 35A). If it's no longer active, nothing",
+        "is paid and its share stays in the pool for future days (JJJ). The entry is",
+        "closed, refunding its rent."
+      ],
+      "discriminator": [
+        36,
+        20,
+        178,
+        101,
+        0,
+        154,
+        54,
+        15
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "payout_day",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  111,
+                  117,
+                  116,
+                  95,
+                  100,
+                  97,
+                  121
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "role"
+              },
+              {
+                "kind": "arg",
+                "path": "day"
+              }
+            ]
+          }
+        },
+        {
+          "name": "entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  111,
+                  117,
+                  116,
+                  95,
+                  101,
+                  110,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "payout_day"
+              },
+              {
+                "kind": "account",
+                "path": "entry.authority",
+                "account": "PayoutEntry"
+              }
+            ]
+          }
+        },
+        {
+          "name": "rent_payer",
+          "writable": true
+        },
+        {
+          "name": "operator",
+          "docs": [
+            "longer exist, in which case nothing is paid)."
+          ]
+        },
+        {
+          "name": "payee",
+          "docs": [
+            "into. Checked in the handler against the registration's `withdraw_authority`."
+          ]
+        },
+        {
+          "name": "signing_key",
+          "docs": [
+            "SOL (32A). Pinned to the entry."
+          ],
+          "writable": true
+        },
+        {
+          "name": "unwrap",
+          "docs": [
+            "and closed inside this instruction, only when there is a refund to pay."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  117,
+                  110,
+                  119,
+                  114,
+                  97,
+                  112
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "entry"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_sol",
+          "writable": true
+        },
+        {
+          "name": "pool_usdc",
+          "writable": true
+        },
+        {
+          "name": "pool_ziran",
+          "writable": true
+        },
+        {
+          "name": "native_mint",
+          "address": "So11111111111111111111111111111111111111112"
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "ziran_mint"
+        },
+        {
+          "name": "dest_sol",
+          "docs": [
+            "The cold key's token accounts (created if missing, paid by the cranker)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "payee"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "native_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "dest_usdc",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "payee"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "dest_ziran",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "payee"
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  221,
+                  246,
+                  225,
+                  215,
+                  101,
+                  161,
+                  147,
+                  217,
+                  203,
+                  225,
+                  70,
+                  206,
+                  235,
+                  121,
+                  172,
+                  28,
+                  180,
+                  133,
+                  237,
+                  95,
+                  91,
+                  55,
+                  145,
+                  58,
+                  140,
+                  245,
+                  133,
+                  126,
+                  255,
+                  0,
+                  169
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ziran_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                140,
+                151,
+                37,
+                143,
+                78,
+                36,
+                137,
+                241,
+                187,
+                61,
+                16,
+                41,
+                20,
+                142,
+                13,
+                131,
+                11,
+                90,
+                19,
+                153,
+                218,
+                255,
+                16,
+                132,
+                4,
+                142,
+                123,
+                216,
+                219,
+                233,
+                248,
+                89
+              ]
+            }
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": "u8"
+        },
+        {
+          "name": "day",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "record_chapter_end",
+      "docs": [
+        "Only ziran-mining's notifier PDA (step 4e-i): an Eternal Journey chapter has",
+        "ended. Each one allows one chapter burn (ZZZZ; built in 4e-ii)."
+      ],
+      "discriminator": [
+        73,
+        96,
+        13,
+        38,
+        207,
+        112,
+        164,
+        180
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "docs": [
+            "ziran-mining's notifier PDA - only ziran-mining can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "record_eternal_journey",
+      "docs": [
+        "Only ziran-mining's notifier PDA (step 4e-i): the 5,288th character has been",
+        "revealed and the Eternal Journey has begun. From here the treasury's ZIRAN goes",
+        "to the chapter burn vault instead of being paired (AAAAA; built in 4e-ii)."
+      ],
+      "discriminator": [
+        238,
+        20,
+        34,
+        173,
+        146,
+        239,
+        10,
+        175
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "docs": [
+            "ziran-mining's notifier PDA - only ziran-mining can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "record_float_shortfall",
+      "docs": [
+        "Only ziran-mining's notifier PDA (PPPPPPPP): records the float couldn't cover (their",
+        "keeper paid, and gets their refunds). Their rent still counts towards the window's",
+        "need, so the target grows to fit; and once the float has been funded at all (before",
+        "the first pairing it's empty by design, not short), it's counted for the alarm.",
+        "`records`: how many records the batch created (batch voting, XXXXXXXX)."
+      ],
+      "discriminator": [
+        17,
+        0,
+        103,
+        123,
+        154,
+        234,
+        133,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "records",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "record_settlement",
+      "docs": [
+        "ziran-mining tells the treasury a window has fully settled (all its ZIRAN minted).",
+        "Only ziran-mining's notifier PDA can sign this. Each settlement allows one",
+        "pairing (decision XX)."
+      ],
+      "discriminator": [
+        225,
+        116,
+        158,
+        209,
+        29,
+        96,
+        45,
+        32
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "docs": [
+            "ziran-mining's notifier PDA - only ziran-mining can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "record_wind_down",
+      "docs": [
+        "Only ziran-mining's notifier PDA (step 4d-ii-b): the wind-down has begun. Starts",
+        "the 7-day LP withdrawal period; the terminal state follows it."
+      ],
+      "discriminator": [
+        121,
+        61,
+        8,
+        13,
+        207,
+        173,
+        125,
+        199
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "docs": [
+            "ziran-mining's notifier PDA - only ziran-mining can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "refresh_stake_requirements",
+      "discriminator": [
+        108,
+        240,
+        19,
+        191,
+        156,
+        23,
+        32,
+        228
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "sol_reserve"
+        },
+        {
+          "name": "usdc_reserve"
+        },
+        {
+          "name": "sol_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  6,
+                  155,
+                  136,
+                  87,
+                  254,
+                  171,
+                  129,
+                  132,
+                  251,
+                  104,
+                  127,
+                  99,
+                  70,
+                  24,
+                  192,
+                  53,
+                  218,
+                  196,
+                  57,
+                  220,
+                  26,
+                  235,
+                  59,
+                  85,
+                  152,
+                  160,
+                  240,
+                  0,
+                  0,
+                  0,
+                  0,
+                  1
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "usdc_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "treasury.usdc_mint",
+                "account": "Treasury"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "sol_protocol_lp"
+        },
+        {
+          "name": "usdc_protocol_lp"
+        },
+        {
+          "name": "sol_price_log",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "sol_pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_price_log",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  105,
+                  99,
+                  101,
+                  95,
+                  108,
+                  111,
+                  103
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "pyth_sol_usd",
+          "address": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"
+        },
+        {
+          "name": "keeper_registry",
+          "writable": true
+        },
+        {
+          "name": "indexer_registry",
+          "writable": true
+        },
+        {
+          "name": "keeper_program",
+          "address": "6F5D9eJAt1vRCxEwKUoby9YmXjzWztfqAsP9CPeUZwCY"
+        },
+        {
+          "name": "indexer_program",
+          "address": "BjkRYNzoRsG1sp6tiS9zSjHrQJzQTHcYBWzLDjX31xLE"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "reimburse_deposit",
+      "docs": [
+        "Only ziran-mining's notifier PDA (MMMMMMMM): pays `amount` from the deposit float to",
+        "`recipient` - the rent `recipient` just paid for a record ziran-mining created in the",
+        "same instruction, which ziran-mining marks as paid by the float so its refund comes",
+        "back here. ziran-mining checks `float::can_cover` first; refused if it can't."
+      ],
+      "discriminator": [
+        138,
+        43,
+        172,
+        118,
+        249,
+        215,
+        151,
+        148
+      ],
+      "accounts": [
+        {
+          "name": "notifier",
+          "docs": [
+            "ziran-mining's notifier PDA - only ziran-mining can produce this signature."
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "deposit_float",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "recipient",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "roll_call",
+      "docs": [
+        "Step 2 (permissionless crank, during the roll call): puts one operator on the",
+        "day's roll - if it's active, (a keeper) seasoned, met its 7-day uptime threshold as of the day's",
+        "end, and was present for at least one of the day's 8 periods. Its weight is",
+        "the number of those periods (the dev's (c))."
+      ],
+      "discriminator": [
+        235,
+        74,
+        119,
+        175,
+        128,
+        47,
+        167,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "treasury",
+          "docs": [
+            "For the governed uptime thresholds (step 4d-i-b)."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "payout_day",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  111,
+                  117,
+                  116,
+                  95,
+                  100,
+                  97,
+                  121
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "role"
+              },
+              {
+                "kind": "arg",
+                "path": "day"
+              }
+            ]
+          }
+        },
+        {
+          "name": "operator_authority"
+        },
+        {
+          "name": "operator",
+          "docs": [
+            "owner and contents are checked in `operator_state`."
+          ]
+        },
+        {
+          "name": "entry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  97,
+                  121,
+                  111,
+                  117,
+                  116,
+                  95,
+                  101,
+                  110,
+                  116,
+                  114,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "payout_day"
+              },
+              {
+                "kind": "account",
+                "path": "operator_authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "address, so nobody can swap in another; it may not exist (then nothing was",
+            "tallied), and for an indexer it is not read."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator_authority"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                221,
+                193,
+                63,
+                161,
+                36,
+                7,
+                196,
+                106,
+                73,
+                54,
+                79,
+                11,
+                163,
+                221,
+                126,
+                47,
+                77,
+                11,
+                99,
+                231,
+                200,
+                11,
+                30,
+                111,
+                245,
+                152,
+                178,
+                192,
+                13,
+                175,
+                44,
+                219
+              ]
+            }
+          }
+        },
+        {
+          "name": "chores",
+          "docs": [
+            "it may not exist, and for an indexer it is not read."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  111,
+                  114,
+                  101,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "operator_authority"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": "u8"
+        },
+        {
+          "name": "day",
+          "type": "i64"
+        }
+      ]
+    },
+    {
+      "name": "route_eternal_ziran",
+      "docs": [
+        "Permissionless, Eternal Journey only (step 4e-ii; 26C): earmarks the ZIRAN that",
+        "has reached the waiting room since the last routing for the pools",
+        "(`pair_liquidity` pairs it). The burn itself comes straight from the pools'",
+        "carve-out (ziran-amm `collect_protocol_fees`), not from here."
+      ],
+      "discriminator": [
+        43,
+        131,
+        31,
+        18,
+        221,
+        164,
+        30,
+        163
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "waiting_room",
+          "writable": true
+        },
+        {
+          "name": "burn_vault",
+          "writable": true
+        },
+        {
+          "name": "ziran_mint"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "set_governed_param",
+      "docs": [
+        "Step 4c-ii-b (decisions LL, KKK, NNN, OOO), permissionless, at most once per",
+        "payout day: values protocol assets - the SOL/USDC reserves plus the SOL/USDC",
+        "side of the protocol's LP positions - with Pyth's averaged SOL/USD price, and",
+        "pushes the operator stake requirements:",
+        "required = max(floor, min(cap, assets x rate / SOL price))",
+        "(keepers 0.10%, 1-5 SOL; indexers 0.05%, 0.5-2.5 SOL - 31A).",
+        "Only ziran-governance (applying a passed proposal, step 4d-i-b): sets an operator",
+        "stake rate or uptime threshold, within its bounds (`stake::governed_bounds`).",
+        "Takes effect at the next stake refresh / roll call."
+      ],
+      "discriminator": [
+        227,
+        127,
+        237,
+        36,
+        58,
+        118,
+        251,
+        246
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "governance_authority",
+          "docs": [
+            "ziran-governance's signer PDA - nobody else can produce this signature. (The",
+            "treasury never depends on ziran-governance; the id and seed are the ones ziran-amm",
+            "hardcodes for `set_fee`.)"
+          ],
+          "signer": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  111,
+                  118,
+                  101,
+                  114,
+                  110,
+                  97,
+                  110,
+                  99,
+                  101,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                84,
+                144,
+                137,
+                44,
+                31,
+                25,
+                150,
+                220,
+                65,
+                81,
+                126,
+                237,
+                170,
+                177,
+                6,
+                13,
+                129,
+                112,
+                141,
+                234,
+                201,
+                188,
+                233,
+                61,
+                67,
+                22,
+                30,
+                38,
+                109,
+                194,
+                192,
+                237
+              ]
+            }
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "param",
+          "type": "u8"
+        },
+        {
+          "name": "value",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "sweep",
+      "docs": [
+        "Terminal state, step 2 (permissionless, IIII): empties one treasury token",
+        "account (any account the treasury's authority owns), once both pools' protocol",
+        "LP is out:",
+        "- wrapped SOL: the account is closed into pending SOL, the SOL claim vault",
+        "(plain SOL);",
+        "- USDC: moved into the USDC reserve, the USDC claim vault;",
+        "- ZIRAN: burned - protocol ZIRAN never takes a share of the claims."
+      ],
+      "discriminator": [
+        40,
+        23,
+        234,
+        175,
+        14,
+        61,
+        154,
+        177
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "source",
+          "docs": [
+            "Any token account the treasury's authority owns."
+          ],
+          "writable": true
+        },
+        {
+          "name": "pending_sol",
+          "docs": [
+            "The SOL claim vault."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  115,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "usdc_reserve",
+          "docs": [
+            "The USDC claim vault."
+          ],
+          "writable": true
+        },
+        {
+          "name": "ziran_mint",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "tell_amm_eternal",
+      "docs": [
+        "Permissionless, once (26B): tells the pools the Eternal Journey has begun, so the",
+        "ZIRAN carve-out of protocol-owned fees goes to the burn vault from now on. Signed",
+        "by the treasury's authority - the only key ziran-amm takes this from."
+      ],
+      "discriminator": [
+        140,
+        200,
+        192,
+        120,
+        96,
+        234,
+        133,
+        166
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "amm_config",
+          "writable": true
+        },
+        {
+          "name": "amm_program",
+          "address": "E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "withdraw_protocol_lp",
+      "docs": [
+        "Terminal state, step 1 (permissionless, IIII): takes ALL of the protocol's LP",
+        "out of one pool - ZIRAN into the waiting room (to be burned), SOL or USDC into",
+        "the matching reserve."
+      ],
+      "discriminator": [
+        54,
+        6,
+        205,
+        102,
+        225,
+        64,
+        92,
+        1
+      ],
+      "accounts": [
+        {
+          "name": "treasury",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool.quote_mint",
+                "account": "Pool"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                193,
+                96,
+                158,
+                172,
+                11,
+                224,
+                201,
+                214,
+                108,
+                102,
+                14,
+                113,
+                92,
+                90,
+                62,
+                108,
+                217,
+                2,
+                182,
+                174,
+                207,
+                30,
+                49,
+                255,
+                192,
+                100,
+                24,
+                205,
+                136,
+                247,
+                238,
+                246
+              ]
+            }
+          }
+        },
+        {
+          "name": "ziran_vault",
+          "writable": true
+        },
+        {
+          "name": "quote_vault",
+          "writable": true
+        },
+        {
+          "name": "lp_mint",
+          "writable": true
+        },
+        {
+          "name": "protocol_lp",
+          "writable": true
+        },
+        {
+          "name": "waiting_room",
+          "docs": [
+            "The waiting room: the LP's ZIRAN lands here, to be burned by `sweep`."
+          ],
+          "writable": true
+        },
+        {
+          "name": "quote_reserve",
+          "docs": [
+            "The reserve for this pool's quote token."
+          ],
+          "writable": true
+        },
+        {
+          "name": "amm_program",
+          "address": "E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AmmConfig",
+      "discriminator": [
+        218,
+        244,
+        33,
+        104,
+        203,
+        203,
+        43,
+        111
+      ]
+    },
+    {
+      "name": "ChoreTally",
+      "discriminator": [
+        9,
+        204,
+        157,
+        56,
+        231,
+        242,
+        241,
+        192
+      ]
+    },
+    {
+      "name": "FloatBook",
+      "discriminator": [
+        127,
+        12,
+        164,
+        245,
+        67,
+        32,
+        33,
+        9
+      ]
+    },
+    {
+      "name": "PayoutDay",
+      "discriminator": [
+        140,
+        85,
+        225,
+        128,
+        205,
+        117,
+        181,
+        234
+      ]
+    },
+    {
+      "name": "PayoutEntry",
+      "discriminator": [
+        231,
+        197,
+        27,
+        43,
+        58,
+        127,
+        58,
+        199
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    },
+    {
+      "name": "PriceLog",
+      "discriminator": [
+        93,
+        223,
+        109,
+        252,
+        68,
+        225,
+        23,
+        27
+      ]
+    },
+    {
+      "name": "Treasury",
+      "discriminator": [
+        238,
+        239,
+        123,
+        238,
+        89,
+        1,
+        168,
+        253
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "ChapterBurned",
+      "discriminator": [
+        108,
+        31,
+        138,
+        79,
+        64,
+        183,
+        238,
+        22
+      ]
+    },
+    {
+      "name": "Claimed",
+      "discriminator": [
+        217,
+        192,
+        123,
+        72,
+        108,
+        150,
+        248,
+        33
+      ]
+    },
+    {
+      "name": "ClaimsOpened",
+      "discriminator": [
+        126,
+        92,
+        24,
+        148,
+        242,
+        66,
+        8,
+        28
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "NotUsdc",
+      "msg": "Not the USDC mint"
+    },
+    {
+      "code": 6001,
+      "name": "UnknownGovernedParam",
+      "msg": "Not a governed operator setting"
+    },
+    {
+      "code": 6002,
+      "name": "NotTerminal",
+      "msg": "The terminal state has not begun (7 days after the wind-down)"
+    },
+    {
+      "code": 6003,
+      "name": "TerminalState",
+      "msg": "Operator payouts ended with the terminal state"
+    },
+    {
+      "code": 6004,
+      "name": "LpNotWithdrawn",
+      "msg": "Take the protocol's LP out of both pools first"
+    },
+    {
+      "code": 6005,
+      "name": "NotAllSwept",
+      "msg": "Not every treasury account has been swept yet"
+    },
+    {
+      "code": 6006,
+      "name": "MintingNotEnded",
+      "msg": "ZIRAN minting must end first (ziran-mining's retire_mint_authority)"
+    },
+    {
+      "code": 6007,
+      "name": "ClaimsNotOpen",
+      "msg": "Burn-to-claim is not open yet"
+    },
+    {
+      "code": 6008,
+      "name": "NothingToClaim",
+      "msg": "Nothing to claim for that amount"
+    },
+    {
+      "code": 6009,
+      "name": "UnknownMint",
+      "msg": "Not a SOL, USDC or ZIRAN account"
+    },
+    {
+      "code": 6010,
+      "name": "NotEternalJourney",
+      "msg": "Only in the Eternal Journey"
+    },
+    {
+      "code": 6011,
+      "name": "NothingToRoute",
+      "msg": "No new ZIRAN to route"
+    },
+    {
+      "code": 6012,
+      "name": "NoChapterToBurn",
+      "msg": "No chapter has ended since the last burn"
+    },
+    {
+      "code": 6013,
+      "name": "GovernedParamOutOfBounds",
+      "msg": "Value is outside the setting's fixed bounds"
+    },
+    {
+      "code": 6014,
+      "name": "NoNewSettlement",
+      "msg": "No window has settled since the last pairing"
+    },
+    {
+      "code": 6015,
+      "name": "PriceDeviates",
+      "msg": "The pool's price is more than 5% off its time-weighted average; try again later"
+    },
+    {
+      "code": 6016,
+      "name": "Overflow",
+      "msg": "Math overflow"
+    },
+    {
+      "code": 6017,
+      "name": "ConversionActive",
+      "msg": "A USDC conversion is already in progress in this transaction"
+    },
+    {
+      "code": 6018,
+      "name": "NoConversion",
+      "msg": "No USDC conversion in progress (or a different caller)"
+    },
+    {
+      "code": 6019,
+      "name": "NothingToConvert",
+      "msg": "Nothing queued to convert (or amount too large)"
+    },
+    {
+      "code": 6020,
+      "name": "FinishMissing",
+      "msg": "finish_usdc_conversion must come later in the same transaction"
+    },
+    {
+      "code": 6021,
+      "name": "PriceRefused",
+      "msg": "Pyth's SOL/USD price is missing, stale, unverified or too uncertain"
+    },
+    {
+      "code": 6022,
+      "name": "NothingToPair",
+      "msg": "Nothing queued to pair"
+    },
+    {
+      "code": 6023,
+      "name": "SolPoolNotReady",
+      "msg": "The ZIRAN/SOL pool must be open and observed before ZIRAN/USDC can open"
+    },
+    {
+      "code": 6024,
+      "name": "BadRole",
+      "msg": "Role must be 0 (keepers) or 1 (indexers)"
+    },
+    {
+      "code": 6025,
+      "name": "NotPayoutDay",
+      "msg": "Only the payout day that just ended can be opened"
+    },
+    {
+      "code": 6026,
+      "name": "RollCallOver",
+      "msg": "This payout day's roll call is over"
+    },
+    {
+      "code": 6027,
+      "name": "NotRollCall",
+      "msg": "Not during this payout day's roll call"
+    },
+    {
+      "code": 6028,
+      "name": "RollCallNotOver",
+      "msg": "The roll call isn't over yet"
+    },
+    {
+      "code": 6029,
+      "name": "NotEligible",
+      "msg": "Operator isn't active or didn't meet its uptime threshold"
+    },
+    {
+      "code": 6030,
+      "name": "NotPresent",
+      "msg": "Operator wasn't present for any of the day's periods"
+    },
+    {
+      "code": 6031,
+      "name": "PayoutsPending",
+      "msg": "Some of this day's payouts are still pending"
+    },
+    {
+      "code": 6032,
+      "name": "Paused",
+      "msg": "The protocol is paused (keepers' emergency pause)"
+    },
+    {
+      "code": 6033,
+      "name": "AlreadyRefreshed",
+      "msg": "Stake requirements were already refreshed today"
+    },
+    {
+      "code": 6034,
+      "name": "StakeGraceExpired",
+      "msg": "Stake has been below the requirement for longer than the 14-day grace"
+    },
+    {
+      "code": 6035,
+      "name": "WrongPayee",
+      "msg": "Operator pay goes only to the operator's cold (withdraw) key"
+    },
+    {
+      "code": 6036,
+      "name": "TooSoon",
+      "msg": "A price reading was taken less than the minimum interval ago"
+    },
+    {
+      "code": 6037,
+      "name": "NotProtocolPool",
+      "msg": "Not one of the protocol's two pools"
+    },
+    {
+      "code": 6038,
+      "name": "FloatShort",
+      "msg": "The deposit float can't cover this and keep its reserve"
+    },
+    {
+      "code": 6039,
+      "name": "NotSeasoned",
+      "msg": "This keeper is still seasoning: it is paid once it is on the duty list"
+    },
+    {
+      "code": 6040,
+      "name": "StillAKeeper",
+      "msg": "Still an active keeper: its chore tally stays open"
+    },
+    {
+      "code": 6041,
+      "name": "NoChoreToCount",
+      "msg": "A chore count needs a chore in the same transaction"
+    },
+    {
+      "code": 6042,
+      "name": "ChoreCountedTwice",
+      "msg": "One count per transaction"
+    },
+    {
+      "code": 6043,
+      "name": "NoSettledPrice",
+      "msg": "The pool's price log has no reading old enough yet (about 30 minutes): this waits"
+    },
+    {
+      "code": 6044,
+      "name": "WrongOperator",
+      "msg": "Not this operator's registration"
+    },
+    {
+      "code": 6045,
+      "name": "ConversionTooSmall",
+      "msg": "A conversion takes the whole queue or at least 0.1 SOL"
+    },
+    {
+      "code": 6046,
+      "name": "PoolNotOpen",
+      "msg": "The pool isn't open: nothing to read"
+    }
+  ],
+  "types": [
+    {
+      "name": "AmmConfig",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "ziran_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "fee_bps",
+            "docs": [
+              "Swap fee for both pools, in basis points (30 = 0.30%), 10..=50."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "paused",
+            "docs": [
+              "The keepers' emergency pause, relayed by ziran-mining (step 4c-ii-b)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "eternal_journey",
+            "docs": [
+              "Set once by ziran-treasury when the Eternal Journey begins (26B): from then on the",
+              "ZIRAN carve-out of protocol-owned fees is owed to the burn vault."
+            ],
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChapterBurned",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "chapter_end",
+            "type": "u32"
+          },
+          {
+            "name": "burned",
+            "type": "u64"
+          },
+          {
+            "name": "returned_to_pools",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChoreTally",
+      "docs": [
+        "PDA [b\"chores\", keeper]: the keeper's counted chore transactions in the current",
+        "payout day and the one before (the same two-day shape as ziran-mining's record)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "keeper",
+            "type": "pubkey"
+          },
+          {
+            "name": "day",
+            "type": "i64"
+          },
+          {
+            "name": "now",
+            "type": "u32"
+          },
+          {
+            "name": "prev",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Claimed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "ziran_burned",
+            "type": "u64"
+          },
+          {
+            "name": "sol_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_units",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ClaimsOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "sol_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_units",
+            "type": "u64"
+          },
+          {
+            "name": "ziran_supply",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FloatBook",
+      "docs": [
+        "The float's public record. PDA `[b\"float_book\"]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "current_window",
+            "docs": [
+              "The window the running total below belongs to, and that total (lamports): the rent",
+              "of every record created in it - those the float paid AND those it couldn't (so the",
+              "target learns the real need, not only what a too-small float managed to pay)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "current_sum",
+            "type": "u64"
+          },
+          {
+            "name": "max_window_sum",
+            "docs": [
+              "The busiest earlier window's total."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "topped_up",
+            "docs": [
+              "Everything ever moved into the float from pending SOL."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "reimbursed",
+            "docs": [
+              "Everything ever paid out for records (each refunded when its record closes)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "shortfalls",
+            "docs": [
+              "Records the float couldn't cover (their keeper paid, and gets their refund)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "float_bump",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Obs",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "at",
+            "type": "i64"
+          },
+          {
+            "name": "cumulative",
+            "type": "u128"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PayoutDay",
+      "docs": [
+        "One role's payout day. PDA [b\"payout_day\", role, day (i64 LE)]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "role",
+            "type": "u8"
+          },
+          {
+            "name": "day",
+            "type": "i64"
+          },
+          {
+            "name": "available",
+            "docs": [
+              "Set aside for this day: [SOL, USDC, ZIRAN]."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "settled",
+            "docs": [
+              "Settled so far (paid, or released back to the pool for inactive operators)."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "total_weight",
+            "type": "u32"
+          },
+          {
+            "name": "entries",
+            "type": "u32"
+          },
+          {
+            "name": "entries_settled",
+            "type": "u32"
+          },
+          {
+            "name": "opener",
+            "docs": [
+              "Whoever paid its rent (refunded when the day is closed)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "work_total",
+            "docs": [
+              "Keepers only (decision 17A): counted transactions of everyone on the day's roll,",
+              "and the refund per transaction as it stood when the day was opened."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "refund_lamports",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PayoutEntry",
+      "docs": [
+        "One operator's place in a payout day. PDA [b\"payout_entry\", payout_day, authority]."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "payout_day",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "weight",
+            "docs": [
+              "Periods of the day present (1-8)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "rent_payer",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "work",
+            "docs": [
+              "Keepers only: its counted transactions in the day (ziran-mining's tally plus one",
+              "for each period's heartbeat)."
+            ],
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "docs": [
+        "One pool, PDA `[b\"pool\", quote_mint]`. It is the authority of its vaults, LP",
+        "mint, the protocol's LP account and its fee vaults."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "quote_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "ziran_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "quote_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "lp_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "protocol_lp",
+            "docs": [
+              "The protocol-owned LP position (counted as treasury assets). No instruction",
+              "withdraws from it; `collect_protocol_fees` only cashes in the operations cut."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "ziran_reserve",
+            "docs": [
+              "Reserves as accounted by the pool (fees included). Tokens sent to a vault",
+              "directly are not reserves."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "quote_reserve",
+            "type": "u64"
+          },
+          {
+            "name": "lp_supply",
+            "docs": [
+              "All LP units, including MINIMUM_LIQUIDITY locked forever at the first deposit."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "open",
+            "docs": [
+              "False until the protocol's first deposit (decision FF)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "ops_owed_quote",
+            "docs": [
+              "Operations fees owed by protocol-owned liquidity, in quote units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "ops_settled_quote",
+            "docs": [
+              "Operations fees settled so far (public running total)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "burn_owed_ziran",
+            "docs": [
+              "Eternal Journey (25B): the ZIRAN carve-out owed to the burn vault, and what has",
+              "gone there so far."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "burn_settled_ziran",
+            "type": "u64"
+          },
+          {
+            "name": "quote_fees_total",
+            "docs": [
+              "All swap fees ever charged, by token (public running totals)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "ziran_fees_total",
+            "type": "u64"
+          },
+          {
+            "name": "price_cumulative_q64",
+            "docs": [
+              "Sum of (Q64.64 quote-per-ZIRAN price x seconds) - the time-weighted average",
+              "between two readings is their difference over the elapsed time."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "last_update",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PriceLog",
+      "docs": [
+        "One pool's recent price readings. PDA `[b\"price_log\", pool]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "obs",
+            "docs": [
+              "Readings, oldest overwritten first; `count` of them are valid."
+            ],
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "Obs"
+                  }
+                },
+                16
+              ]
+            }
+          },
+          {
+            "name": "next",
+            "type": "u8"
+          },
+          {
+            "name": "count",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Treasury",
+      "docs": [
+        "The treasury's public record. Singleton PDA `[b\"treasury\"]`. The accounts' own",
+        "balances are the authoritative figures."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "initializer",
+            "docs": [
+              "Whoever paid for setup. Provenance only - it has no authority over anything."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "ziran_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "ziran_account",
+            "docs": [
+              "The ZIRAN waiting room (created by ziran-mining, owned by `authority`)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_reserve",
+            "docs": [
+              "USDC reserve (backing). Owned by `authority`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "sol_reserve",
+            "docs": [
+              "SOL reserve (backing), wrapped SOL. Owned by `authority`."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_sol",
+            "docs": [
+              "Blessing / acceleration / slashed SOL waiting to be paired (system account)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_sol_rent_floor",
+            "docs": [
+              "Lamports pending SOL keeps only to exist on-chain; never paired out."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "pairing_sol",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_queue_sol",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_queue_ziran",
+            "type": "pubkey"
+          },
+          {
+            "name": "settlements_recorded",
+            "docs": [
+              "Windows fully settled (notified by ziran-mining) and paired so far."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "settlements_paired",
+            "type": "u32"
+          },
+          {
+            "name": "observed_cumulative",
+            "docs": [
+              "The ZIRAN/SOL pool's price accumulator and time at the last pairing."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "observed_at",
+            "type": "i64"
+          },
+          {
+            "name": "sol_paired",
+            "docs": [
+              "Public running totals."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "ziran_paired",
+            "type": "u64"
+          },
+          {
+            "name": "sol_queued_for_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "ziran_queued_for_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_queue_usdc",
+            "docs": [
+              "Converted USDC waiting to be paired into ZIRAN/USDC."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "conversion_active",
+            "docs": [
+              "A conversion in progress (only ever within one transaction)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "conversion_converter",
+            "type": "pubkey"
+          },
+          {
+            "name": "conversion_lamports",
+            "type": "u64"
+          },
+          {
+            "name": "conversion_min_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_observed_cumulative",
+            "docs": [
+              "The ZIRAN/USDC pool's price accumulator and time at the last USDC pairing."
+            ],
+            "type": "u128"
+          },
+          {
+            "name": "usdc_observed_at",
+            "type": "i64"
+          },
+          {
+            "name": "sol_converted",
+            "docs": [
+              "Public running totals (USDC side)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "usdc_received",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_paired",
+            "type": "u64"
+          },
+          {
+            "name": "ziran_paired_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "conversions_done",
+            "docs": [
+              "Conversions completed, and those whose USDC has been paired (after the pool",
+              "opens, each conversion allows one pairing - decision FFF)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "conversions_paired",
+            "type": "u32"
+          },
+          {
+            "name": "keeper_committed",
+            "docs": [
+              "Operator pool amounts set aside for payout days not yet settled:",
+              "[SOL, USDC, ZIRAN] (step 4c-ii-a)."
+            ],
+            "type": {
+              "array": [
+                "u64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "indexer_committed",
+            "type": {
+              "array": [
+                "u64",
+                3
+              ]
+            }
+          },
+          {
+            "name": "last_stake_refresh_day",
+            "docs": [
+              "Stake requirements (step 4c-ii-b): last refresh day, the asset value used,",
+              "and what was pushed to the registries."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "protocol_assets_micro_usdc",
+            "type": "u64"
+          },
+          {
+            "name": "keeper_required_stake",
+            "type": "u64"
+          },
+          {
+            "name": "indexer_required_stake",
+            "type": "u64"
+          },
+          {
+            "name": "authority_bump",
+            "type": "u8"
+          },
+          {
+            "name": "pending_sol_bump",
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "keeper_stake_rate_bps",
+            "docs": [
+              "Governed settings (step 4d-i-b), changed only by ziran-governance applying a",
+              "passed proposal (`set_governed_param`). Stake variable rates in bps of protocol",
+              "assets (used by the next daily stake refresh); uptime thresholds in bps (used by",
+              "the next roll call)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "indexer_stake_rate_bps",
+            "type": "u16"
+          },
+          {
+            "name": "keeper_uptime_bps",
+            "type": "u32"
+          },
+          {
+            "name": "indexer_uptime_bps",
+            "type": "u32"
+          },
+          {
+            "name": "wound_down_at",
+            "docs": [
+              "Terminal state (step 4d-ii-b): when ziran-mining's wind-down began (0 =",
+              "running); which pools' protocol LP is out (bits); whether burn-to-claim is open;",
+              "public running totals."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "lp_withdrawn",
+            "type": "u8"
+          },
+          {
+            "name": "claims_open",
+            "type": "bool"
+          },
+          {
+            "name": "protocol_ziran_burned",
+            "type": "u64"
+          },
+          {
+            "name": "ziran_burned_by_claims",
+            "type": "u64"
+          },
+          {
+            "name": "sol_claimed",
+            "type": "u64"
+          },
+          {
+            "name": "usdc_claimed",
+            "type": "u64"
+          },
+          {
+            "name": "eternal_journey_at",
+            "docs": [
+              "The Eternal Journey (step 4e-i): when it began (0 = still Genesis), and how many",
+              "of its chapters have ended (each allows one chapter burn, 4e-ii)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "chapters_ended",
+            "type": "u32"
+          },
+          {
+            "name": "burn_vault",
+            "docs": [
+              "Chapter burns (step 4e-ii): the vault, how many chapter ends have been burned,",
+              "ZIRAN earmarked for the pools (paired by `pair_liquidity`), and public totals."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "chapters_burned",
+            "type": "u32"
+          },
+          {
+            "name": "ej_ziran_for_pools",
+            "type": "u64"
+          },
+          {
+            "name": "ziran_to_burn_vault",
+            "type": "u64"
+          },
+          {
+            "name": "ziran_burned_chapters",
+            "type": "u64"
+          },
+          {
+            "name": "keeper_refund_lamports",
+            "docs": [
+              "Governed (decision 17C): lamports refunded to a keeper per counted transaction",
+              "of protocol work, out of the keepers' daily SOL (first, up to all of it - 32C)."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}

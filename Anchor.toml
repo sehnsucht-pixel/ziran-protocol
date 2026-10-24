@@ -6,16 +6,16 @@ resolution = true
 skip-lint = false
 
 [programs.localnet]
-tao_mining = "D3PmhNbVJKh8v1WpcQgaGGcdhQtP7Eab8PxmT4kxvL2W"
-tao_keeper = "4eogG82YqtgtR4GRRpF9aKaEXRTbzWHcPTrAcAdx63mK"
-tao_indexer = "AgHWa1TRJB4Wfa7iURPoeRhrhsfo3T3hEEgMawUqNhxF"
-tao_treasury = "FG5g6SejuRtJX6AiwmjG5GfgC5abQ6ojh8tQS6eL3wcm"
-tao_amm = "EZ7aTNrpgeSUN65q8Sfj6sFZyFqTmmjPyiBVwJuMvXWf"
-tao_governance = "5W3HqGMrKCa7rHJypbdFk6qK8rpEZjyNsSwFXTsa3FM7"
+ziran_mining = "Fve1ehBmJbPb3gYt14n7KwrFUPXv8q5oxwf5zr59ZZtE"
+ziran_keeper = "6F5D9eJAt1vRCxEwKUoby9YmXjzWztfqAsP9CPeUZwCY"
+ziran_indexer = "BjkRYNzoRsG1sp6tiS9zSjHrQJzQTHcYBWzLDjX31xLE"
+ziran_treasury = "6fSWMNx5js8J21BHLycRGEtTsazUAd7VvJn6YLXiVXWK"
+ziran_amm = "E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB"
+ziran_governance = "6h75Ljftre2Sg7PRmvFF38g5KVoQye1HjrLScQHBGkxt"
 # Practice chains and devnet only - never mainnet (decision 13Q).
-tao_practice_exchange = "Br2majF95xPHubkwM1XdxZpZ1GUjbDin2CbMaJSgyUNm"
+ziran_practice_exchange = "BGBgwJ918ZVbkt9RyPoXzA3AqS3fLK81DBrBD4TEWQJD"
 # Practice chains only - never mainnet, and not on devnet yet (decision 47A).
-tao_outside_dex = "EeiWD2eM9LPEdj8yQM5odAeDhGp9fBTzPwAARdCPnKVo"
+ziran_outside_dex = "EeiWD2eM9LPEdj8yQM5odAeDhGp9fBTzPwAARdCPnKVo"
 
 [registry]
 url = "https://api.apr.dev"

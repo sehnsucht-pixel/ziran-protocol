@@ -12,7 +12,7 @@
 //     nothing paused.
 // On test timing the keepers have only ~6 s after a close to vote, so misses here say
 // nothing about capacity - the real stress run is at 10x on the tower.
-// Writes $TAO_HOME/e2e-stress-report.json. Exit 0 = pass.
+// Writes $ZIRAN_HOME/e2e-stress-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-stress.sh
 
@@ -32,7 +32,7 @@ const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-stress]
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { programs: p } = connect(payer);
   const a = pdas(p);
   const failures: string[] = [];

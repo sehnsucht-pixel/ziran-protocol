@@ -156,7 +156,7 @@ export function giftsUnexplained(chain: bigint, simUsers: bigint, outside: bigin
   return chain - simUsers - outside;
 }
 
-/** The chain's acceleration price (tao-mining maturation.rs, from its genesis record):
+/** The chain's acceleration price (ziran-mining maturation.rs, from its genesis record):
  *  the first costs `base` lamports, each one after `num / den` times the one before. */
 export interface AccelerationPrice { base: bigint; num: bigint; den: bigint; max: number }
 
@@ -263,10 +263,10 @@ export function dipTimes(price: number, dayAverage: number | null, dip?: { drop:
 
 /** 12G: how much ZIRAN to sell into a pool to receive `quoteOut` of its quote token, after
  *  the fee (the swap, turned around). Infinity if the pool doesn't hold that much. */
-export function taoToRaise(quoteOut: number, p: PoolView, feeBps: number): number {
+export function ziranToRaise(quoteOut: number, p: PoolView, feeBps: number): number {
   if (!(quoteOut > 0)) return 0;
-  if (!(p.tao > 0 && p.quote > 0) || quoteOut >= p.quote) return Infinity;
-  return (quoteOut * p.tao) / (p.quote - quoteOut) / (1 - feeBps / 10_000);
+  if (!(p.ziran > 0 && p.quote > 0) || quoteOut >= p.quote) return Infinity;
+  return (quoteOut * p.ziran) / (p.quote - quoteOut) / (1 - feeBps / 10_000);
 }
 
 /** 12S: the share of what it holds a leaving user sells in window `k` (0-7) of its last
@@ -276,15 +276,15 @@ export const sellOutFraction = (k: number) => 1 / Math.max(1, WINDOWS_PER_DAY - 
 /** 12R: what a small provider adds to ZIRAN/SOL: half of the ZIRAN it holds free (not set
  *  aside to sell) and the SOL that matches it at the pool's price - less of both if it
  *  hasn't that much SOL. Whole tokens. */
-export function pairAmounts(taoFree: number, solSpendable: number, pool: PoolView): { tao: number; sol: number } {
-  if (!(taoFree > 0 && solSpendable > 0 && pool.tao > 0 && pool.quote > 0)) return { tao: 0, sol: 0 };
-  let tao = taoFree / 2;
-  let sol = (tao * pool.quote) / pool.tao;
+export function pairAmounts(ziranFree: number, solSpendable: number, pool: PoolView): { ziran: number; sol: number } {
+  if (!(ziranFree > 0 && solSpendable > 0 && pool.ziran > 0 && pool.quote > 0)) return { ziran: 0, sol: 0 };
+  let ziran = ziranFree / 2;
+  let sol = (ziran * pool.quote) / pool.ziran;
   if (sol > solSpendable) {
-    tao *= solSpendable / sol;
+    ziran *= solSpendable / sol;
     sol = solSpendable;
   }
-  return { tao, sol };
+  return { ziran, sol };
 }
 
 /** Stress runs: how many users should have arrived once window `window` is open
@@ -398,18 +398,18 @@ export const present = (u: PlannedUser, day: number) => day >= u.arrivalDay && (
 /** A pool as the planner sees it: reserves in whole tokens, and the quote token's dollar
  *  price (SOL's Pyth price for ZIRAN/SOL, 1 for ZIRAN/USDC). */
 export interface PoolView {
-  tao: number;
+  ziran: number;
   quote: number;
   quoteUsd: number;
 }
 
 /** ZIRAN's dollar price in a pool. */
-export const poolPriceUsd = (p: PoolView) => (p.quote * p.quoteUsd) / p.tao;
+export const poolPriceUsd = (p: PoolView) => (p.quote * p.quoteUsd) / p.ziran;
 
 /** How far apart two prices are: the dearer over the cheaper, minus 1 (0.86 = 86%). */
 export const priceGap = (x: number, y: number) => Math.max(x, y) / Math.min(x, y) - 1;
 
-/** The AMM's swap, exactly (programs/tao-amm/src/math.rs `swap_out`): the fee is rounded
+/** The AMM's swap, exactly (programs/ziran-amm/src/math.rs `swap_out`): the fee is rounded
  *  up and stays in the pool, the output rounded down. Returns [out, fee]. */
 export function swapOutExact(amountIn: bigint, reserveIn: bigint, reserveOut: bigint, feeBps: number): [bigint, bigint] {
   const fee = (amountIn * BigInt(feeBps) + BigInt(9_999)) / BigInt(10_000);
@@ -428,7 +428,7 @@ export interface ArbPlan {
   /** Paid into the cheaper pool, in whole units of its quote token. */
   quoteIn: number;
   /** ZIRAN expected out of it. */
-  tao: number;
+  ziran: number;
   /** Expected back from the dearer pool, in whole units of ITS quote token. */
   quoteOut: number;
   /** In dollars. */
@@ -444,7 +444,7 @@ export interface ArbPlan {
  *  never more than `maxUsd` (what the trader has of the cheaper pool's quote token).
  *  Trades only when the gap is more than both fees plus `minGap`. */
 export function planArb(a: PoolView, b: PoolView, feeBps: number, minGap: number, maxUsd: { a: number; b: number }, feeBpsB: number = feeBps): ArbPlan | null {
-  if (!(a.tao > 0 && a.quote > 0 && b.tao > 0 && b.quote > 0)) return null;
+  if (!(a.ziran > 0 && a.quote > 0 && b.ziran > 0 && b.quote > 0)) return null;
   const pa = poolPriceUsd(a);
   const pb = poolPriceUsd(b);
   const gap = priceGap(pa, pb);
@@ -454,8 +454,8 @@ export function planArb(a: PoolView, b: PoolView, feeBps: number, minGap: number
   const [cheap, dear] = buyIn === "a" ? [a, b] : [b, a];
   const [feeCheap, feeDear] = buyIn === "a" ? [feeBps, feeBpsB] : [feeBpsB, feeBps];
   const profit = (usd: number) => {
-    const tao = outF(usd / cheap.quoteUsd, cheap.quote, cheap.tao, feeCheap);
-    return outF(tao, dear.tao, dear.quote, feeDear) * dear.quoteUsd - usd;
+    const ziran = outF(usd / cheap.quoteUsd, cheap.quote, cheap.ziran, feeCheap);
+    return outF(ziran, dear.ziran, dear.quote, feeDear) * dear.quoteUsd - usd;
   };
   // Profit rises, peaks, then falls as the trade grows: narrow in on the peak.
   let lo = 0;
@@ -470,9 +470,9 @@ export function planArb(a: PoolView, b: PoolView, feeBps: number, minGap: number
   const usdIn = (lo + hi) / 2;
   if (!(profit(usdIn) > 0)) return null;
   const quoteIn = usdIn / cheap.quoteUsd;
-  const tao = outF(quoteIn, cheap.quote, cheap.tao, feeCheap);
-  const quoteOut = outF(tao, dear.tao, dear.quote, feeDear);
-  return { buyIn, quoteIn, tao, quoteOut, usdIn, usdOut: quoteOut * dear.quoteUsd, gap };
+  const ziran = outF(quoteIn, cheap.quote, cheap.ziran, feeCheap);
+  const quoteOut = outF(ziran, dear.ziran, dear.quote, feeDear);
+  return { buyIn, quoteIn, ziran, quoteOut, usdIn, usdOut: quoteOut * dear.quoteUsd, gap };
 }
 
 /** 47E: the arbitrage worth making among several pools: every pair compared, the one that
@@ -512,9 +512,9 @@ export function buyChance(price: number, recentAverage: number): number {
   return Math.min(0.9, Math.max(0.1, 0.5 - 2 * (price / recentAverage - 1)));
 }
 
-/** SSSSSSSS: which pool a seller gets more dollars from for `tao` ZIRAN ("a", "b"). */
-export function betterSale(tao: number, a: PoolView | null, b: PoolView | null, feeBps: number): "a" | "b" | null {
-  const usd = (p: PoolView | null) => (p && p.tao > 0 && p.quote > 0 ? outF(tao, p.tao, p.quote, feeBps) * p.quoteUsd : -1);
+/** SSSSSSSS: which pool a seller gets more dollars from for `ziran` ZIRAN ("a", "b"). */
+export function betterSale(ziran: number, a: PoolView | null, b: PoolView | null, feeBps: number): "a" | "b" | null {
+  const usd = (p: PoolView | null) => (p && p.ziran > 0 && p.quote > 0 ? outF(ziran, p.ziran, p.quote, feeBps) * p.quoteUsd : -1);
   const [ua, ub] = [usd(a), usd(b)];
   if (ua < 0 && ub < 0) return null;
   return ua >= ub ? "a" : "b";
@@ -532,7 +532,7 @@ export function accelerationAllowed(count: number, lastAt: number, now: number, 
   return count === 0 || now >= lastAt + cooldownSecs;
 }
 
-/** The chain's maturation rule (tao-mining maturation.rs), from its genesis record. */
+/** The chain's maturation rule (ziran-mining maturation.rs), from its genesis record. */
 export interface MaturationRule { start: bigint; one: bigint; periodSecs: number; bonus: bigint; max: number }
 
 /** 27C: a wallet's maturation at `now` (rule.one = 100%), rounded down as the chain does. */

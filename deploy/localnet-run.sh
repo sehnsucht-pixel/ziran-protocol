@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Runs the practice chain in the foreground, for tao-localnet.service (DDDDDDD).
-# A new ledger gets the six Tao Protocol programs (as built in target/deploy) and the Pyth
+# Runs the practice chain in the foreground, for ziran-localnet.service (DDDDDDD).
+# A new ledger gets the six Ziran Protocol programs (as built in target/deploy) and the Pyth
 # SOL/USD stand-in the tests use; an existing ledger is simply resumed, so a restart
 # never loses the chain. deploy/setup-chain.sh wipes it for a fresh start.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export PATH=/opt/tao/tools/solana-release/bin:$PATH
-LEDGER="${TAO_HOME:-/var/lib/tao}/ledger"
+export PATH=/opt/ziran/tools/solana-release/bin:$PATH
+LEDGER="${ZIRAN_HOME:-/var/lib/ziran}/ledger"
 ARGS=()
 if [ ! -f "$LEDGER/genesis.bin" ]; then
   AUTH=$(solana-keygen pubkey "$HOME/.config/solana/id.json")
-  for p in tao_mining tao_keeper tao_indexer tao_treasury tao_amm tao_governance tao_practice_exchange tao_outside_dex; do
+  for p in ziran_mining ziran_keeper ziran_indexer ziran_treasury ziran_amm ziran_governance ziran_practice_exchange ziran_outside_dex; do
     [ -f "target/deploy/$p.so" ] || { echo "missing target/deploy/$p.so - run deploy/update.sh"; exit 1; }
     id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2)
     ARGS+=(--upgradeable-program "$id" "target/deploy/$p.so" "$AUTH")
@@ -29,4 +29,4 @@ export RUST_LOG="${RUST_LOG:-solana=warn}"
 # Note which settings this chain was started with, so update.sh can tell when a change
 # to this script needs a chain restart (5f-ii-b, F).
 mkdir -p "$LEDGER" && sha256sum "$0" | cut -c1-16 > "$LEDGER/started-with"
-exec solana-test-validator --ledger "$LEDGER" --limit-ledger-size "${TAO_LEDGER_SHREDS:-45000000}" --log "${ARGS[@]}"
+exec solana-test-validator --ledger "$LEDGER" --limit-ledger-size "${ZIRAN_LEDGER_SHREDS:-45000000}" --log "${ARGS[@]}"

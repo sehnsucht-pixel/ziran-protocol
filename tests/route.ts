@@ -1,6 +1,6 @@
 // Which way a keeper takes to turn the treasury's SOL into USDC (daemons/src/route.ts;
 // decisions 13Q, 13R, 20F). Plain rules, no chain. The practice exchange itself is tested
-// on a chain in tests/tao-practice-exchange.ts, and a whole conversion through it in the
+// on a chain in tests/ziran-practice-exchange.ts, and a whole conversion through it in the
 // end-to-end checks.
 
 import { assert } from "chai";

@@ -76,8 +76,8 @@ export class BatchedReads {
   /** Puts the batch in front of the connection's requests. Call after the meter's `watch`,
    *  so the meter counts only what reaches the node. */
   attach(conn: Connection): this {
-    // TAO_BATCH=0 (checks only): reads one by one, as before 44B - for comparing the two.
-    if (process.env.TAO_BATCH === "0") return this;
+    // ZIRAN_BATCH=0 (checks only): reads one by one, as before 44B - for comparing the two.
+    if (process.env.ZIRAN_BATCH === "0") return this;
     const c = conn as any;
     const inner: Rpc = c._rpcRequest.bind(c);
     this.inner = inner;

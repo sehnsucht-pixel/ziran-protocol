@@ -1,0 +1,33 @@
+[package]
+name = "ziran-amm"
+version = "0.1.0"
+description = "Ziran Protocol - ziran-amm"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "ziran_amm"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+# Short window/meditation/countdown durations for local tests only - NEVER deploy a
+# build with this feature. See constants.rs.
+test-timing = []  # here: accept a stand-in USDC mint (a local validator has no real USDC)
+# Every duration 10x faster (production / 10) for long simulation runs on a practice
+# chain (step 5f-i). Like test-timing: NEVER deploy a build with this feature.
+sim-timing = []
+# 41B: the devnet build - production timing, with only the practice exchange's stand-in
+# USDC accepted where the real USDC would be. Never with a test timing (won't compile),
+# and never deployed to mainnet (deploy/devnet-deploy.sh refuses).
+devnet = []
+
+[dependencies]
+anchor-lang = "0.32.1"
+# Default features stay on: Anchor's generated code references anchor-spl's token_2022
+# module. The AMM uses classic SPL Token only.
+anchor-spl = "0.32.1"

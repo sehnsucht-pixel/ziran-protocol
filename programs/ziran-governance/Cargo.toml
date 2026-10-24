@@ -1,0 +1,41 @@
+[package]
+name = "ziran-governance"
+version = "0.1.0"
+description = "Ziran Protocol - ziran-governance"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "ziran_governance"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+idl-build = ["anchor-lang/idl-build", "ziran-mining/idl-build", "ziran-treasury/idl-build", "ziran-amm/idl-build"]
+# Short voting period and timelock for local tests only - NEVER deploy a build with
+# this feature. See rules.rs.
+test-timing = []
+# Every duration 10x faster (production / 10) for long simulation runs on a practice
+# chain (step 5f-i). Like test-timing: NEVER deploy a build with this feature.
+sim-timing = []
+# 41B: the devnet build - production timing, with only the practice exchange's stand-in
+# USDC accepted where the real USDC would be. Never with a test timing (won't compile),
+# and never deployed to mainnet (deploy/devnet-deploy.sh refuses).
+devnet = []
+
+[dependencies]
+# init-if-needed: a proposer's "one open proposal" marker is created on demand and
+# closed when the proposal closes (step 4d-i, decision WWW).
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
+# ziran-mining: who may propose and vote (blessing records), and the blessed-wallet
+# count for the quorum (step 4d-i). "cpi" builds it as a plain library; ziran-mining
+# never depends back on this crate.
+ziran-mining = { path = "../ziran-mining", features = ["cpi"] }
+# ziran-treasury: forfeited proposal bonds go to its pending SOL (decision WWW).
+ziran-treasury = { path = "../ziran-treasury", features = ["cpi"] }
+# ziran-amm: the fee setter's expected governance id and signer seed (step 4d-i-b
+# applies passed fee changes through it).
+ziran-amm = { path = "../ziran-amm", features = ["cpi"] }

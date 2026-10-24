@@ -5,12 +5,12 @@
 //     window's confirmed facts are exactly the counted transactions - nothing missed;
 //   - the simulator's own checks found nothing; the summary gives the transactions past the cap;
 //   - normally the daemons stop at 50 themselves (the indexer reports no more than 50 of the
-//     bot's a window); with TAO_TEST_IGNORE_CAP=1 they report and vote past it - the indexer
+//     bot's a window); with ZIRAN_TEST_IGNORE_CAP=1 they report and vote past it - the indexer
 //     reports more than 50 - and the chain alone holds the count to 50.
-// Writes $TAO_HOME/e2e-cap-report.json. Exit 0 = pass.
+// Writes $ZIRAN_HOME/e2e-cap-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-cap.sh
-//   TAO_TEST_IGNORE_CAP=1 daemons/scripts/e2e-cap.sh
+//   ZIRAN_TEST_IGNORE_CAP=1 daemons/scripts/e2e-cap.sh
 
 import { ChildProcess, spawn } from "child_process";
 import * as fs from "fs";
@@ -28,7 +28,7 @@ const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-cap] ${
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { programs: p } = connect(payer);
   const a = pdas(p);
   const failures: string[] = [];
@@ -41,7 +41,7 @@ async function main() {
     ["-r", "ts-node/register/transpile-only", path.join(__dirname, "..", "..", "sim", "src", "sim.ts"), "--scenario", "cap-quick", "--seed", "1"],
     { env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, stdio: ["ignore", simLog, simLog] }
   );
-  log(`simulator started (scenario "cap-quick")${TEST_IGNORE_CAP ? " - the daemons are told to ignore the cap (TAO_TEST_IGNORE_CAP=1)" : ""}; waiting for ${WINDOWS} settled windows`);
+  log(`simulator started (scenario "cap-quick")${TEST_IGNORE_CAP ? " - the daemons are told to ignore the cap (ZIRAN_TEST_IGNORE_CAP=1)" : ""}; waiting for ${WINDOWS} settled windows`);
   try {
     for (;;) {
       const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);

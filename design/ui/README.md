@@ -1,10 +1,10 @@
 # The UI look and layout (design reference, 2026-09-30)
 
-The agreed look for the Tao Protocol app: the old `tao-ui.jsx`'s 12 pages and their sections, in a sleeker, cleaner style taken from the token design. **Sample data only** — nothing here talks to the chain. Step 6b builds the real pages in `app/` from this reference. Decisions: ARCHITECTURE.md §1.23, "The UI look".
+The agreed look for the Ziran Protocol app: the old `ziran-ui.jsx`'s 12 pages and their sections, in a sleeker, cleaner style taken from the token design. **Sample data only** — nothing here talks to the chain. Step 6b builds the real pages in `app/` from this reference. Decisions: ARCHITECTURE.md §1.23, "The UI look".
 
 ## Look at it
 
-Open **`preview/index.html`** in a browser (double-click it in the file explorer, or from WSL: `explorer.exe "$(wslpath -w design/ui/preview/index.html)"`). The **道 Tao Protocol** button at the top left opens the page menu; tabs work on Mining, Swap, Liquidity, Community Stats and Governance. The fonts come from Google Fonts, so they need an internet connection (without it the page falls back to system fonts).
+Open **`preview/index.html`** in a browser (double-click it in the file explorer, or from WSL: `explorer.exe "$(wslpath -w design/ui/preview/index.html)"`). The **道 Ziran Protocol** button at the top left opens the page menu; tabs work on Mining, Swap, Liquidity, Community Stats and Governance. The fonts come from Google Fonts, so they need an internet connection (without it the page falls back to system fonts).
 
 ## What's here
 

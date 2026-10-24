@@ -2806,84 +2806,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tao-amm"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
-]
-
-[[package]]
-name = "tao-governance"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "tao-amm",
- "tao-mining",
- "tao-treasury",
-]
-
-[[package]]
-name = "tao-indexer"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
-]
-
-[[package]]
-name = "tao-keeper"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
-]
-
-[[package]]
-name = "tao-mining"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
- "solana-instruction",
- "solana-instructions-sysvar",
- "solana-sha256-hasher",
- "solana-sysvar",
- "tao-amm",
- "tao-indexer",
- "tao-keeper",
- "tao-treasury",
- "zeroize",
-]
-
-[[package]]
-name = "tao-outside-dex"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
-]
-
-[[package]]
-name = "tao-practice-exchange"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
- "tao-treasury",
-]
-
-[[package]]
-name = "tao-treasury"
-version = "0.1.0"
-dependencies = [
- "anchor-lang",
- "anchor-spl",
- "solana-instructions-sysvar",
- "tao-amm",
- "tao-indexer",
- "tao-keeper",
-]
-
-[[package]]
 name = "thiserror"
 version = "1.0.69"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3182,6 +3104,84 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "ziran-amm"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+]
+
+[[package]]
+name = "ziran-governance"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "ziran-amm",
+ "ziran-mining",
+ "ziran-treasury",
+]
+
+[[package]]
+name = "ziran-indexer"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+]
+
+[[package]]
+name = "ziran-keeper"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+]
+
+[[package]]
+name = "ziran-mining"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "solana-instruction",
+ "solana-instructions-sysvar",
+ "solana-sha256-hasher",
+ "solana-sysvar",
+ "zeroize",
+ "ziran-amm",
+ "ziran-indexer",
+ "ziran-keeper",
+ "ziran-treasury",
+]
+
+[[package]]
+name = "ziran-outside-dex"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+]
+
+[[package]]
+name = "ziran-practice-exchange"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "ziran-treasury",
+]
+
+[[package]]
+name = "ziran-treasury"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+ "solana-instructions-sysvar",
+ "ziran-amm",
+ "ziran-indexer",
+ "ziran-keeper",
 ]
 
 [[package]]

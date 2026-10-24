@@ -5,19 +5,23 @@
 #
 #   sudo deploy/devnet-site.sh setup    asks for your Helius devnet key (typed, not shown) -
 #                                       or nothing, for Solana's free public devnet node -
-#                                       keeps it in /etc/tao/devnet-site.env (root only),
+#                                       keeps it in /etc/ziran/devnet-site.env (root only),
 #                                       starts the site, opens 8781 to the home network
 #                                       (if the firewall is on), and checks it reads devnet
 #   sudo deploy/devnet-site.sh status   is it running, is it on devnet, and what its own
 #                                       reading costs (credits an hour, and a month at that rate)
 #   sudo deploy/devnet-site.sh stop     stops it and keeps it from starting at boot
+#   sudo deploy/devnet-site.sh update   the latest code from GitHub (main), its packages and the
+#                                       page, then a restart - the site only (54E: on the tower
+#                                       the practice chain stays on the old code, so the full
+#                                       deploy/update.sh isn't run there)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
 PORT=8781
-ENVF=/etc/tao/devnet-site.env
-UNIT=tao-devnet-site.service
-DATA=/var/lib/tao/devnet-site
+ENVF=/etc/ziran/devnet-site.env
+UNIT=ziran-devnet-site.service
+DATA=/var/lib/ziran/devnet-site
 say() { printf '\n== %s\n' "$*"; }
 die() { printf '\nSTOPPED: %s\n' "$*" >&2; exit 1; }
 view() { curl -fsS --max-time 10 "http://127.0.0.1:$PORT$1"; }
@@ -34,7 +38,7 @@ status() {
 }
 
 setup() {
-  [ -d /opt/tao/tao-protocol ] || die "the tower isn't installed (deploy/install.sh first)"
+  [ -d /opt/ziran/ziran-protocol ] || die "the tower isn't installed (deploy/install.sh first)"
   say "your Helius devnet node"
   if [ -f "$ENVF" ]; then
     echo "  already set ($ENVF). To change the key: sudo rm $ENVF, then run setup again."
@@ -49,11 +53,11 @@ setup() {
       RPC="https://devnet.helius-rpc.com/?api-key=$KEY"
     fi
     umask 077
-    printf 'TAO_RPC=%s\nTAO_HOME=%s\n' "$RPC" "$DATA" > "$ENVF"
+    printf 'ZIRAN_RPC=%s\nZIRAN_HOME=%s\n' "$RPC" "$DATA" > "$ENVF"
     chmod 600 "$ENVF"
     echo "  kept in $ENVF (root only): $(echo "$RPC" | sed 's/api-key=.*/api-key=(hidden)/')"
   fi
-  mkdir -p "$DATA"; chown tao:tao "$DATA"
+  mkdir -p "$DATA"; chown ziran:ziran "$DATA"
   install -m 644 deploy/systemd/$UNIT /etc/systemd/system/
   systemctl daemon-reload
   systemctl enable -q $UNIT
@@ -69,9 +73,31 @@ setup() {
   status
 }
 
+# 54E: the site's own update - the code, its packages, the page; nothing else on the machine.
+update() {
+  local BASE=/opt/ziran CODE=/opt/ziran/ziran-protocol
+  [ -d $CODE/.git ] || die "no $CODE - run the migration (deploy/migrate-devnet-site.sh) or install first"
+  run() { runuser -u ziran -- env HOME=$BASE PATH="$BASE/tools/node/bin:/usr/local/bin:/usr/bin:/bin" \
+    GIT_SSH_COMMAND="ssh -i $BASE/.ssh/ziran_deploy -o IdentitiesOnly=yes -o UserKnownHostsFile=$BASE/.ssh/known_hosts -o StrictHostKeyChecking=yes" \
+    bash -c "set -euo pipefail; cd $CODE; $1"; }
+  say "the latest code"
+  run "git fetch -q origin && git checkout -q --detach origin/main"
+  echo "  code: $(run 'git log --oneline -1')"
+  say "packages and the page"
+  run "npm ci --no-audit --no-fund --loglevel=error"
+  run "npm ci --prefix app --no-audit --no-fund --loglevel=error && npm run build --prefix app >$BASE/app-build.log 2>&1" || die "the page didn't build - see $BASE/app-build.log"
+  install -m 644 $CODE/deploy/systemd/$UNIT /etc/systemd/system/
+  systemctl daemon-reload
+  systemctl restart $UNIT
+  say "waiting for it to read devnet"
+  for i in $(seq 1 45); do [ "$(view /api/practice 2>/dev/null | field network || true)" = "devnet" ] && break; sleep 2; done
+  status
+}
+
 case "${1:-}" in
   setup) setup ;;
+  update) update ;;
   status) status ;;
   stop) systemctl disable --now -q $UNIT && echo "stopped; it won't start at boot (setup starts it again)" ;;
-  *) echo "usage: sudo deploy/devnet-site.sh setup | status | stop"; exit 1 ;;
+  *) echo "usage: sudo deploy/devnet-site.sh setup | status | stop | update"; exit 1 ;;
 esac

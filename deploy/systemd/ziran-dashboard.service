@@ -1,0 +1,32 @@
+# The app and the results view (steps 6a, 6b): a web page about the protocol, on port 8780.
+# It holds no keys; it reads the chain, the keepers' watcher status files and the alert
+# log, and keeps its own history in /var/lib/ziran/data. On a practice chain only, it also
+# passes on transactions a browser already signed and asks the chain's faucet for practice
+# SOL (step 6b-ii-a, daemons/src/relay.ts).
+# Open it from a computer on the home network:  http://<tower-address>:8780
+[Unit]
+Description=Ziran Protocol app and results view (port 8780)
+PartOf=ziran.target
+Wants=network-online.target
+After=network-online.target ziran-localnet.service
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=ziran-alert@%n.service
+
+[Service]
+User=ziran
+Group=ziran
+EnvironmentFile=/etc/ziran/ziran.env
+Environment=NODE_OPTIONS=--no-deprecation
+WorkingDirectory=/opt/ziran/ziran-protocol
+ExecStart=/opt/ziran/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/dashboard.ts --port 8780 --host 0.0.0.0
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/ziran
+
+[Install]
+WantedBy=ziran.target

@@ -1,4 +1,4 @@
-# TAO Protocol — Session Handoff (2026-10-02 → the app is built read-only; the wallet side is next)
+# Ziran Protocol — Session Handoff (2026-10-02 → the app is built read-only; the wallet side is next)
 
 Attach this file at the start of a fresh chat. It supersedes `docs/SESSION-HANDOFF-2026-09-30.md`, whose §1 ("How to work") and §3 ("Sandbox setup") still hold word for word; read them there. `ARCHITECTURE.md` is the permanent source of truth: read §1.3, §1.9, §1.23 (from "After the stress run stalled" on), §5 and §7 before proposing anything.
 
@@ -12,8 +12,8 @@ Attach this file at the start of a fresh chat. It supersedes `docs/SESSION-HANDO
 2. **Ask whether the dev confirms decisions EEEEEEEEE–MMMMMMMMM** (§1.23). They were Claude's choices, made while the dev was at work, on the dev's instruction to "connect all the UI points". Record the answer, dated; change whatever the dev wants changed before going further.
 3. **Where the tower stands.** It crashed on the night of 2026-10-01 and was being diagnosed in another chat. Nothing in this piece needs the tower. When it's back:
    ```bash
-   sudo /opt/tao/tao-protocol/deploy/update.sh
-   sudo /opt/tao/tao-protocol/deploy/sim-start.sh grassroots     # the fresh start still owed from batch voting
+   sudo /opt/ziran/ziran-protocol/deploy/update.sh
+   sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh grassroots     # the fresh start still owed from batch voting
    ```
    Then `http://<tower-address>:8780` opens the app; **Watch a wallet** lists the simulated users.
 4. **The next new letter is NNNNNNNNN** (nine Ns).
@@ -32,7 +32,7 @@ Attach this file at the start of a fresh chat. It supersedes `docs/SESSION-HANDO
    - where the practice wallet's key lives (recommended: in the browser, practice chain only, clearly labeled);
    - how the browser reaches the chain (recommended: the results server passes signed transactions on, as one narrow new route, so the chain stays closed to the network; the alternative is opening the chain's port to the home network). *This makes the results server no longer read-only; say so plainly when proposing it.*
    - which actions first (recommended: blessing and swapping, then liquidity, acceleration, voting, staking).
-3. **5f-iii, the simulation panel** (UUUUUUU): users by type, SOL spent and TAO earned by type, the BBBBB study, the written report. It belongs on the Results page. `/api/wallets` already reads the simulator's users.
+3. **5f-iii, the simulation panel** (UUUUUUU): users by type, SOL spent and ZIRAN earned by type, the BBBBB study, the written report. It belongs on the Results page. `/api/wallets` already reads the simulator's users.
 4. **A fresh grassroots run** on the tower with batch voting, then a stress run for the new ceiling.
 5. **Devnet** with production timing.
 

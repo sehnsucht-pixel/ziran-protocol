@@ -3,9 +3,9 @@
 # 14F, 19D), so operators on other machines (a laptop's keepers and indexers) can use it
 # the way they will use a node provider on devnet.
 #
-#   sudo /opt/tao/tao-protocol/deploy/open-chain.sh           # open to the home network
-#   sudo /opt/tao/tao-protocol/deploy/open-chain.sh --close   # back to this machine only
-#   sudo /opt/tao/tao-protocol/deploy/open-chain.sh --status  # who can reach it now
+#   sudo /opt/ziran/ziran-protocol/deploy/open-chain.sh           # open to the home network
+#   sudo /opt/ziran/ziran-protocol/deploy/open-chain.sh --close   # back to this machine only
+#   sudo /opt/ziran/ziran-protocol/deploy/open-chain.sh --status  # who can reach it now
 #
 # How it stands (found 2026-10-07, measured on the node itself): Solana's practice node
 # ALWAYS listens on every address its machine has - ports 8899, 8900 and its faucet's
@@ -47,7 +47,7 @@ HOW
 
 if [ "$MODE" = status ]; then
   echo "this machine: $IP on $NET"
-  answers 127.0.0.1 && echo "the node is running" || echo "the node is not answering on this machine (is tao-localnet running?)"
+  answers 127.0.0.1 && echo "the node is running" || echo "the node is not answering on this machine (is ziran-localnet running?)"
   if ufw_on; then
     echo "the firewall is on; what it lets $NET reach:"; ufw status | grep -F "$NET" || echo "  (nothing: the node is closed to other machines)"
   else
@@ -90,7 +90,7 @@ else
   echo; turn_on; echo
   LIMIT="NOT limited by this machine - the router alone"
 fi
-answers "$IP" || { echo "the node doesn't answer at http://$IP:8899 - see: journalctl -u tao-localnet -n 50"; exit 1; }
+answers "$IP" || { echo "the node doesn't answer at http://$IP:8899 - see: journalctl -u ziran-localnet -n 50"; exit 1; }
 cat <<DONE
 
 OPERATORS ON THE HOME NETWORK CAN USE THIS NODE.   Kept to: $LIMIT

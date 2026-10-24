@@ -1,7 +1,7 @@
 // Personal statistics: the watched wallet's balances, mining record and recent windows.
 
 import { useData } from "../data";
-import { taoUsd } from "../derive";
+import { ziranUsd } from "../derive";
 import { ago, amount, dateTime, day, pct, shortKey, span, units, usd } from "../format";
 import { Icon, Loading, Row, Stat } from "../ui";
 
@@ -17,27 +17,27 @@ export default function Personal() {
   }
   if (!wallet) return <div className="page"><Loading what={walletError ? `Can't read that wallet: ${walletError}` : "Reading the wallet…"} /></div>;
   const b = wallet.blessing;
-  const price = taoUsd(s);
-  const tao = units(wallet.tao, 9), sol = units(wallet.sol, 9) + units(wallet.wrappedSol, 9), usdc = units(wallet.usdc, 6);
+  const price = ziranUsd(s);
+  const ziran = units(wallet.ziran, 9), sol = units(wallet.sol, 9) + units(wallet.wrappedSol, 9), usdc = units(wallet.usdc, 6);
   const lpUsd = wallet.lp.reduce((a, x) => {
     const q = units(x.quote, x.quoteDecimals);
     return a + (x.pool === "ZIRAN/USDC" ? 2 * q : s.solUsd === null ? 0 : 2 * q * s.solUsd);
   }, 0);
-  const value = (price === null ? 0 : tao * price) + (s.solUsd === null ? 0 : sol * s.solUsd) + usdc + lpUsd;
+  const value = (price === null ? 0 : ziran * price) + (s.solUsd === null ? 0 : sol * s.solUsd) + usdc + lpUsd;
   const t = wallet.totals;
   const mined = units(t.matured, 9), gross = units(t.gross, 9);
   const given = b ? units(b.solGiven, 9) : 0;
   const perSol = given > 0 && mined > 0 ? mined / given : null;
-  const netAvg = app?.community.taoPerSolGiven ?? null;
+  const netAvg = app?.community.ziranPerSolGiven ?? null;
   const perAttempt = t.attempts > 0 ? mined / t.attempts : null;
-  const netPerAttempt = app && app.community.lifetime.attempts > 0 ? units(app.community.taoReceived, 9) / app.community.lifetime.attempts : null;
+  const netPerAttempt = app && app.community.lifetime.attempts > 0 ? units(app.community.ziranReceived, 9) / app.community.lifetime.attempts : null;
   return (
     <div className="page">
       <div className="ph"><div><div className="eyebrow">{"The wallet you're watching"}</div><h1>Personal statistics</h1>
         <p className="num">{shortKey(wallet.address)}{b ? ` · blessed ${day(b.blessedAt)}` : " · not blessed"}</p></div></div>
       <div className="g4">
         <Stat icon="wallet" label="Total value" value={usd(value)} sub="ZIRAN, SOL, USDC and liquidity" />
-        <Stat icon="mine" label="ZIRAN balance" value={amount(tao)} sub={price === null ? "no ZIRAN price yet" : `≈ ${usd(tao * price)}`} />
+        <Stat icon="mine" label="ZIRAN balance" value={amount(ziran)} sub={price === null ? "no ZIRAN price yet" : `≈ ${usd(ziran * price)}`} />
         <Stat icon="flame" label="ZIRAN mined" value={amount(mined)} sub={gross > mined ? `${amount(gross - mined)} more went to the treasury, unmatured` : "received as rewards"} />
         <Stat icon="users" label="Rank" value={t.rank ? `#${t.rank.toLocaleString()}` : "—"} sub={t.miners ? `of ${t.miners.toLocaleString()} miners, by ZIRAN mined` : "nobody has mined yet"} />
       </div>
@@ -101,9 +101,9 @@ export default function Personal() {
       )}
       <section className="card"><div className="ch"><h3>Balances</h3></div><div className="rows">
         <Row k="SOL">{amount(units(wallet.sol, 9))}{units(wallet.wrappedSol, 9) > 0 ? ` + ${amount(units(wallet.wrappedSol, 9))} wrapped` : ""}</Row>
-        <Row k="ZIRAN">{amount(tao)}</Row>
+        <Row k="ZIRAN">{amount(ziran)}</Row>
         <Row k="USDC">{amount(usdc)}</Row>
-        <Row k="Liquidity">{wallet.lp.length === 0 ? "none" : wallet.lp.map((x) => `${x.pool}: ${amount(units(x.tao, 9))} ZIRAN + ${amount(units(x.quote, x.quoteDecimals))} ${x.pool.split("/")[1]}`).join(" · ")}</Row>
+        <Row k="Liquidity">{wallet.lp.length === 0 ? "none" : wallet.lp.map((x) => `${x.pool}: ${amount(units(x.ziran, 9))} ZIRAN + ${amount(units(x.quote, x.quoteDecimals))} ${x.pool.split("/")[1]}`).join(" · ")}</Row>
       </div></section>
     </div>
   );

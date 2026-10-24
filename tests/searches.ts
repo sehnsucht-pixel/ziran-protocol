@@ -45,7 +45,7 @@ function kind(records: Map<string, any>) {
 describe("whole-program searches (44C)", () => {
   // --- 45B ----------------------------------------------------------------------------
   it("45B: the meter counts each search by what it looked for", () => {
-    const idl = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "daemons", "idl", "tao_indexer.json"), "utf8"));
+    const idl = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "daemons", "idl", "ziran_indexer.json"), "utf8"));
     const tag = anchor.utils.bytes.bs58.encode(Buffer.from(idl.accounts.find((a: any) => a.name === "IndexerOperator").discriminator));
     const search = (bytes: string) => ["prog", { encoding: "base64", filters: [{ memcmp: { offset: 0, bytes } }] }];
     assert.equal(searchName(search(tag)), "IndexerOperator");

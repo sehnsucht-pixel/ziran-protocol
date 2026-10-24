@@ -4,7 +4,7 @@
 // the chapter just completed is shown whole, with its own page to open (10M, 10N).
 
 import { useData } from "../data";
-import { currentChapter, dayChange, taoPerParticipant, taoUsd, waitingForOperators, windowElapsed } from "../derive";
+import { currentChapter, dayChange, ziranPerParticipant, ziranUsd, waitingForOperators, windowElapsed } from "../derive";
 import { ago, amount, chineseNumber, compact, countdown, pct, units, usd, words } from "../format";
 import { winChance } from "../math";
 import { REST_GLYPH, restElapsed, restOf } from "../rest";
@@ -38,7 +38,7 @@ export default function Home() {
   const untilGenesis = s.protocol.genesisStartsAt - now;
   const left = open ? w!.closesAt - now : Math.max(0, s.protocol.nextWindowEarliestAt - now);
   const recent = (hist?.windows ?? []).filter((x) => !x.ceremonial).slice(-5).reverse();
-  const price = taoUsd(s);
+  const price = ziranUsd(s);
   const change = dayChange(hist, app, now);
   const fullChapters = chapters.filter((c) => c.revealed >= c.length).length;
 
@@ -133,7 +133,7 @@ export default function Home() {
       <section className="card">
         <div className="ch"><h2>Recent unveilings</h2><a className="small" href="#/chapters">All chapters →</a></div>
         {recent.length === 0 ? <p className="empty">The first character appears when the first window closes and settles.</p> : recent.map((r) => {
-          const each = taoPerParticipant(r, app);
+          const each = ziranPerParticipant(r, app);
           return (
             <div className="rl" key={r.idx}>
               <span className="rc">{r.character}</span>

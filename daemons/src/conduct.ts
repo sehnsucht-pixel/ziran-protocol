@@ -1,5 +1,5 @@
 // A keeper's part in holding indexers to account (decisions 13K-13M, 15A-15G; dev
-// 2026-10-06; the programs' side is tao-mining's indexer_conduct.rs).
+// 2026-10-06; the programs' side is ziran-mining's indexer_conduct.rs).
 //
 //   - REACHED (13M): the keeper remembers which indexers gave it a properly signed
 //     answer lately and, while on duty, marks them once a period - in the same
@@ -103,8 +103,8 @@ export class TwoLooks {
   get size() { return this.first.size; }
 }
 
-const ACCUSATION_OPEN_WINDOWS = 2; // tao-mining's constant (15E)
-const ACCUSE_WITHIN_WINDOWS = 2; // tao-mining's constant (39N)
+const ACCUSATION_OPEN_WINDOWS = 2; // ziran-mining's constant (15E)
+const ACCUSE_WITHIN_WINDOWS = 2; // ziran-mining's constant (39N)
 const MAX_MARKS_PER_TX = 12; // with the heartbeat alongside, well inside one transaction
 const short = (k: string) => `${k.slice(0, 4)}..${k.slice(-4)}`;
 
@@ -119,7 +119,7 @@ export interface ConductDeps {
   alert: (key: string, title: string, message: string) => void;
   /** How long between the two looks (15D), and how fresh a good answer must be to mark. */
   recheckSecs: () => number;
-  /** tao-mining JUDGING_MAX_SECS for this build (39L). */
+  /** ziran-mining JUDGING_MAX_SECS for this build (39L). */
   judgingMaxSecs: () => number;
   freshMs: () => number;
   /** Staggers keepers so they don't all open the same accusation at once. */
@@ -198,7 +198,7 @@ export class Conduct {
     return p.mining.methods.markIndexers().accounts({
       keeper: hot.publicKey, keeperOperator: a.keeperOperator(hot.publicKey), config: a.config,
       window: newestWindow === null ? null : a.window(newestWindow), keeperRegistry: a.keeperRegistry,
-      slasher: this.slasher, taoIndexerProgram: p.indexer.programId,
+      slasher: this.slasher, ziranIndexerProgram: p.indexer.programId,
     }).remainingAccounts(signings.map((s) => ({ pubkey: a.indexerOperator(new PublicKey(s)), isSigner: false, isWritable: true }))).instruction();
   }
 
@@ -254,7 +254,7 @@ export class Conduct {
     const lapsed = (x: any) => !x.upheld && (newestWindow > Number(x.openedInWindow) + ACCUSATION_OPEN_WINDOWS || nowSecs >= Number(x.openedAt) + this.d.judgingMaxSecs());
     const strike = (x: any) => ({
       indexerOperator: a.indexerOperator(x.indexer as PublicKey), indexerRegistry: a.indexerRegistry, pendingSol: a.pendingSol,
-      slasher: this.slasher, taoIndexerProgram: p.indexer.programId,
+      slasher: this.slasher, ziranIndexerProgram: p.indexer.programId,
     });
 
     // Close this keeper's own, once decided or lapsed: the deposit comes back.

@@ -45,7 +45,7 @@ const variant = (e: any) => (e && typeof e === "object" ? Object.keys(e)[0] : St
 
 const Q = BigInt(62);
 const ONE_Q62 = BigInt(1) << Q;
-/** tao-mining's EXP2_TABLE: floor(2^(1/2^j) * 2^62), j = 1..62 (programs/tao-mining/src/rewards.rs). */
+/** ziran-mining's EXP2_TABLE: floor(2^(1/2^j) * 2^62), j = 1..62 (programs/ziran-mining/src/rewards.rs). */
 const EXP2_TABLE = [
   "6521908912666391106", "5484249825272419511", "5029079263719320435", "4815862801830788490", "4712668792719003883",
   "4661903986662671289", "4636727017470743990", "4624189567668517720", "4617933561212708776", "4614808732577250068",
@@ -62,7 +62,7 @@ const EXP2_TABLE = [
   "4611686018427387905", "4611686018427387904",
 ].map((x) => BigInt(x));
 
-/** attempts^0.7 in Q32, exactly as tao-mining's `participation_score` computes it. */
+/** attempts^0.7 in Q32, exactly as ziran-mining's `participation_score` computes it. */
 export function participationScore(attempts: number): bigint {
   if (attempts <= 0) return BigInt(0);
   const v = BigInt(attempts);
@@ -98,7 +98,7 @@ export interface WindowPools {
 
 const MATURATION_ONE = BigInt(1_000_000_000);
 
-/** A counted wallet's reward for a window, as tao-mining's `distribute_reward` pays it:
+/** A counted wallet's reward for a window, as ziran-mining's `distribute_reward` pays it:
  *  gross (before maturation) and the matured part the wallet receives. */
 export function rewardOf(w: WindowPools, p: { attempts: number; won: boolean; participantIndex: number; maturation: bigint }) {
   let gross = BigInt(0);
@@ -110,7 +110,7 @@ export function rewardOf(w: WindowPools, p: { attempts: number; won: boolean; pa
   return { gross, matured: (gross * m) / MATURATION_ONE, lottery };
 }
 
-/** tao-mining's `maturation` (MATURATION_ONE = 100%), from the genesis record's values. */
+/** ziran-mining's `maturation` (MATURATION_ONE = 100%), from the genesis record's values. */
 export function maturationAt(g: { start: bigint; one: bigint; periodSecs: number; bonus: bigint; max: number }, blessedAt: number, now: number, accelerations: number): bigint {
   const elapsed = BigInt(Math.max(0, Math.min(g.periodSecs, now - blessedAt)));
   const natural = ((g.one - g.start) * elapsed) / BigInt(g.periodSecs);
@@ -120,7 +120,7 @@ export function maturationAt(g: { start: bigint; one: bigint; periodSecs: number
 
 /** An attempt's guess: the last hex digit of sha256(signature || the window's roll). */
 /** 40A: what acceleration number `done + 1` costs, in lamports: base x num^done / den^done
- *  in one division, as tao-mining's `step_cost` works it out (0.1 SOL, then 1.5x each). */
+ *  in one division, as ziran-mining's `step_cost` works it out (0.1 SOL, then 1.5x each). */
 export function accelerationStepCost(p: { baseCostLamports: string; stepNum: string; stepDen: string }, done: number): bigint {
   return (BigInt(p.baseCostLamports) * BigInt(p.stepNum) ** BigInt(done)) / BigInt(p.stepDen) ** BigInt(done);
 }
@@ -135,7 +135,7 @@ export function paceOf(windowSecs: number): number {
   return windowSecs === SIM_WINDOW_SECS ? 10 : 1;
 }
 
-/** Governance's fixed values (programs/tao-governance/src/rules.rs), per build. */
+/** Governance's fixed values (programs/ziran-governance/src/rules.rs), per build. */
 export function governanceRules(windowSecs: number, testTiming: boolean) {
   const DAY = 86_400;
   const pace = paceOf(windowSecs);
@@ -149,7 +149,7 @@ export function governanceRules(windowSecs: number, testTiming: boolean) {
   };
 }
 
-/** tao-governance's `vote_weight`: 1-4 by time since blessing, plus 1 if it mined lately. */
+/** ziran-governance's `vote_weight`: 1-4 by time since blessing, plus 1 if it mined lately. */
 export function voteWeight(rules: { yearSecs: number; activitySecs: number }, blessedAt: number, lastMinedAt: number, now: number): number {
   const age = now - blessedAt;
   const base = age >= 2 * rules.yearSecs ? 4 : age >= rules.yearSecs ? 3 : age >= Math.floor(rules.yearSecs / 2) ? 2 : 1;
@@ -192,7 +192,7 @@ export function chaptersView(revealed: number) {
   });
 }
 
-/** The window's blessing slots in a chapter (tao-mining's `blessing_slots_for_chapter`). */
+/** The window's blessing slots in a chapter (ziran-mining's `blessing_slots_for_chapter`). */
 const slotsForChapter = (chapter: number) => 82 - chapter;
 
 /** Blessing slots still to come in Genesis after `revealed` characters. */
@@ -350,21 +350,21 @@ export class AppViews {
 
     // Everyone blessed, and what each holds.
     const blessings = (await this.p.mining.account.blessingRecord.all()).map((x: any) => x.account);
-    const held = await this.taoByOwner();
+    const held = await this.ziranByOwner();
     const balances = blessings.map((b: any) => held.get(b.wallet.toBase58()) ?? BigInt(0)).sort((x: bigint, y: bigint) => (x < y ? -1 : x > y ? 1 : 0));
-    const tao = (x: bigint) => Number(x) / 1e9;
+    const ziran = (x: bigint) => Number(x) / 1e9;
     const total = balances.reduce((x: bigint, y: bigint) => x + y, BigInt(0));
     const count = balances.length;
     // Gini coefficient over the blessed wallets' balances (0 = even, 1 = one holder).
     let weighted = 0;
-    balances.forEach((b: bigint, i: number) => { weighted += (i + 1) * tao(b); });
-    const gini = count > 0 && total > BigInt(0) ? (2 * weighted) / (count * tao(total)) - (count + 1) / count : null;
+    balances.forEach((b: bigint, i: number) => { weighted += (i + 1) * ziran(b); });
+    const gini = count > 0 && total > BigInt(0) ? (2 * weighted) / (count * ziran(total)) - (count + 1) / count : null;
     const holders = {
       wallets: count,
-      tiers: { t1000: balances.filter((b: bigint) => tao(b) >= 1000).length, t100: balances.filter((b: bigint) => tao(b) >= 100).length,
-        t10: balances.filter((b: bigint) => tao(b) >= 10).length, any: balances.filter((b: bigint) => b > BigInt(0)).length },
-      top: count ? tao(balances[count - 1]) : 0, average: count ? tao(total) / count : 0,
-      median: count ? tao(balances[Math.floor((count - 1) / 2)]) : 0, gini, total: total.toString(),
+      tiers: { t1000: balances.filter((b: bigint) => ziran(b) >= 1000).length, t100: balances.filter((b: bigint) => ziran(b) >= 100).length,
+        t10: balances.filter((b: bigint) => ziran(b) >= 10).length, any: balances.filter((b: bigint) => b > BigInt(0)).length },
+      top: count ? ziran(balances[count - 1]) : 0, average: count ? ziran(total) / count : 0,
+      median: count ? ziran(balances[Math.floor((count - 1) / 2)]) : 0, gini, total: total.toString(),
     };
 
     // Periods, from the settled windows the server has recorded (plus the open one).
@@ -407,7 +407,7 @@ export class AppViews {
       lifetime: { attempts: d.attempts ?? 0, hashWins: d.wins ?? 0, lotteries: d.lotteries ?? 0, windows: all.windows },
       slots: { offered: all.slots, used: all.newBlessings, left: slotsLeft(state.protocol.charactersRevealed) },
       holders, incompleteWindows: incomplete,
-      taoReceived: received.toString(), taoPerSolGiven: given > BigInt(0) ? Number(received) / Number(given) : null,
+      ziranReceived: received.toString(), ziranPerSolGiven: given > BigInt(0) ? Number(received) / Number(given) : null,
     };
     // Chapter pace: how long each finished chapter took (first window opened to last closed).
     const ch = this.store.all("SELECT chapter, MIN(opened_at) a, MAX(closed_at) b, COUNT(*) c FROM windows WHERE chapter IS NOT NULL AND ceremonial = 0 GROUP BY chapter ORDER BY chapter");
@@ -433,10 +433,10 @@ export class AppViews {
   }
 
   /** ZIRAN held, by owner: every ZIRAN token account (owner and amount only). */
-  private async taoByOwner(): Promise<Map<string, bigint>> {
+  private async ziranByOwner(): Promise<Map<string, bigint>> {
     const accts = await this.conn.getProgramAccounts(TOKEN_PROGRAM_ID, {
       commitment: "confirmed", dataSlice: { offset: 32, length: 40 },
-      filters: [{ dataSize: 165 }, { memcmp: { offset: 0, bytes: this.a.taoMint.toBase58() } }],
+      filters: [{ dataSize: 165 }, { memcmp: { offset: 0, bytes: this.a.ziranMint.toBase58() } }],
     });
     const out = new Map<string, bigint>();
     for (const x of accts) {
@@ -481,13 +481,13 @@ export class AppViews {
     const rules = this.maturationRules(g);
     const gov = governanceRules(state.build.windowSecs, !!state.build.testTiming);
 
-    const [sol, taoHeld, usdcHeld, wsol, b] = await Promise.all([
-      this.conn.getBalance(key, "confirmed"), this.tokenHeld(this.a.taoAccountOf(key)),
+    const [sol, ziranHeld, usdcHeld, wsol, b] = await Promise.all([
+      this.conn.getBalance(key, "confirmed"), this.tokenHeld(this.a.ziranAccountOf(key)),
       tr?.usdcMint ? this.tokenHeld(ata(tr.usdcMint)) : Promise.resolve(null), this.tokenAmount(ata(NATIVE_MINT)),
       this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(key)) as Promise<any>,
     ]);
 
-    const tao = taoHeld ?? BigInt(0), usdc = usdcHeld ?? BigInt(0);
+    const ziran = ziranHeld ?? BigInt(0), usdc = usdcHeld ?? BigInt(0);
     // Liquidity positions: the wallet's share of each pool, and what it would get back.
     const lp: any[] = [];
     // Whether the wallet has an account for each pool's LP units yet (opening one costs a refundable deposit).
@@ -503,7 +503,7 @@ export class AppViews {
       const supply = big(po.lpSupply);
       if (units === BigInt(0) || supply === BigInt(0)) continue;
       lp.push({ pool: name, quoteDecimals: decimals, lp: units.toString(), lpSupply: supply.toString(),
-        tao: ((big(po.taoReserve) * units) / supply).toString(), quote: ((big(po.quoteReserve) * units) / supply).toString() });
+        ziran: ((big(po.ziranReserve) * units) / supply).toString(), quote: ((big(po.quoteReserve) * units) / supply).toString() });
     }
 
     let blessing: any = null;
@@ -516,7 +516,7 @@ export class AppViews {
       // Fully matured (without further accelerations) when the natural curve fills the rest.
       const missing = m.one - m.start - m.bonus * BigInt(Math.min(acc, m.max));
       const fullAt = missing <= BigInt(0) ? blessedAt : blessedAt + Number((missing * BigInt(rules.periodSecs) + (m.one - m.start) - BigInt(1)) / (m.one - m.start));
-      // 40A: acceleration number done + 1 costs base x num^done / den^done, as tao-mining's step_cost works it out.
+      // 40A: acceleration number done + 1 costs base x num^done / den^done, as ziran-mining's step_cost works it out.
       const stepCost = (done: number) => accelerationStepCost(rules, done);
       // SOL given to the protocol: the blessing gift and each acceleration.
       let given = big(g?.blessingCostLamports ?? 100_000_000);
@@ -609,9 +609,9 @@ export class AppViews {
     const rank = byWallet.has(id) ? [...byWallet.values()].filter((v) => v > matured).length + 1 : null;
 
     const body = {
-      address: id, sol: sol.toString(), wrappedSol: wsol.toString(), tao: tao.toString(), usdc: usdc.toString(),
+      address: id, sol: sol.toString(), wrappedSol: wsol.toString(), ziran: ziran.toString(), usdc: usdc.toString(),
       // Whether the wallet has an account for each token yet (opening one costs a refundable deposit).
-      hasTaoAccount: taoHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, votes, openProposal, blessing, current,
+      hasZiranAccount: ziranHeld !== null, hasUsdcAccount: usdcHeld !== null, lpAccounts, lp, votes, openProposal, blessing, current,
       totals: { windows: t.windows ?? 0, attempts: t.attempts ?? 0, hashWinWindows: t.wins ?? 0, lotteryWins: t.lotteries ?? 0,
         gross: gross.toString(), matured: matured.toString(), rank, miners: byWallet.size },
       recent: recent.map((r: any) => ({ window: r.window, chapter: r.chapter, character: r.character, closedAt: r.closed_at, attempts: r.attempts,

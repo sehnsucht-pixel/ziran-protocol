@@ -2,7 +2,7 @@
 //
 // A daemon sends a short message to an ntfy channel (a free push-notification app:
 // the message pops up on the operator's phone). The channel's full URL comes from
-// TAO_ALERT_URL, e.g. https://ntfy.sh/<long-random-name>; without it, alerts are off
+// ZIRAN_ALERT_URL, e.g. https://ntfy.sh/<long-random-name>; without it, alerts are off
 // and only the log line remains.
 //
 // What is sent: an impossible state seen by the watcher, a pause signal, a low
@@ -13,7 +13,7 @@
 // that persists doesn't flood the phone. Sending never throws and never holds up the
 // daemon's work: a failed send is only logged.
 //
-// Every alert that isn't held back is also appended to $TAO_HOME/alerts.jsonl (one JSON
+// Every alert that isn't held back is also appended to $ZIRAN_HOME/alerts.jsonl (one JSON
 // line each), even with phone alerts off - the results view (6a) shows that history.
 // And it waits in `outbox` until the site has taken it: an operator's alerts reach its
 // site inside the signed reading it sends once a minute (23L, meter.ts), wherever the
@@ -42,7 +42,7 @@ export class Alerter {
   constructor(
     private readonly from: string,
     private readonly log: (s: string) => void,
-    private readonly url: string | undefined = process.env.TAO_ALERT_URL || undefined,
+    private readonly url: string | undefined = process.env.ZIRAN_ALERT_URL || undefined,
     private readonly now: () => number = () => Date.now() / 1000,
     /** Where the alert history goes; null: nowhere (tests). */
     private readonly historyFile: string | null = path.join(homeDir(), "alerts.jsonl")
@@ -69,7 +69,7 @@ export class Alerter {
       const res = await fetch(this.url, {
         method: "POST",
         body: `[${this.from}] ${message}`,
-        headers: { Title: `Tao Protocol: ${title}`, Priority: priority, Tags: priority === "default" ? "information_source" : "rotating_light" },
+        headers: { Title: `Ziran Protocol: ${title}`, Priority: priority, Tags: priority === "default" ? "information_source" : "rotating_light" },
         signal: AbortSignal.timeout(10_000),
       });
       if (!res.ok) {

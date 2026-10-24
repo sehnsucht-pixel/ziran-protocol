@@ -1,4 +1,4 @@
-# TAO Protocol — Session Handoff (2026-09-30 → the stress run on the tower, and the UI)
+# Ziran Protocol — Session Handoff (2026-09-30 → the stress run on the tower, and the UI)
 
 Attach this file at the start of a fresh chat. If step 5f-ii-b isn't pushed yet, attach `step5f-ii-b-stress-run.patch` too. This file supersedes `docs/SESSION-HANDOFF-2026-09-28.md`. **Add it to the repo as `docs/SESSION-HANDOFF-2026-09-30.md` in the first patch of the new session.**
 
@@ -16,10 +16,10 @@ Attach this file at the start of a fresh chat. If step 5f-ii-b isn't pushed yet,
 2. **Verify the pushed commit** against the patch: apply the patch to `b2302b5` in a worktree and diff it against `origin/main`.
 3. **Where the tower stands.** The dev was about to run, on the tower:
    ```bash
-   sudo /opt/tao/tao-protocol/deploy/update.sh      # restarts the chain once (it hasn't recorded its start settings yet)
-   sudo /opt/tao/tao-protocol/deploy/sim-start.sh stress
+   sudo /opt/ziran/ziran-protocol/deploy/update.sh      # restarts the chain once (it hasn't recorded its start settings yet)
+   sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh stress
    ```
-   `sim-start.sh` first saves the grassroots run's records to `/var/lib/tao-runs/<date>-grassroots/`, then starts a fresh chain. The chain has a 2.4-hour Genesis countdown before window 0, and the run then takes about 2–5 hours. It stops itself and sends an alert. Ask the dev for the output of `sudo python3 -m json.tool /var/lib/tao/sim/stress-summary.json`, then read it with him (§2, "what the stress summary means").
+   `sim-start.sh` first saves the grassroots run's records to `/var/lib/ziran-runs/<date>-grassroots/`, then starts a fresh chain. The chain has a 2.4-hour Genesis countdown before window 0, and the run then takes about 2–5 hours. It stops itself and sends an alert. Ask the dev for the output of `sudo python3 -m json.tool /var/lib/ziran/sim/stress-summary.json`, then read it with him (§2, "what the stress summary means").
 4. **Then the UI** (the dev's plan: build and refine the UI while tests run on the tower). Lay out the first UI piece as lettered decisions (§2, "The UI: where to start"). **The next new letter is FFFFFFFF.**
 
 ---
@@ -47,18 +47,18 @@ Attach this file at the start of a fresh chat. If step 5f-ii-b isn't pushed yet,
    - apply: `cp "$(ls -t /mnt/c/Users/*/Downloads/<name>*.patch | head -1)" ~/<name>.patch && git apply ~/<name>.patch && echo "PATCH APPLIED"`;
    - test: `anchor test -- --features test-timing` (**never plain `anchor test`**), with the expected result;
    - commit and push, with the trailers from the session's system reminder;
-   - then the tower commands, if any (usually `sudo /opt/tao/tao-protocol/deploy/update.sh`).
+   - then the tower commands, if any (usually `sudo /opt/ziran/ziran-protocol/deploy/update.sh`).
 6. **Record the dev's decisions in `ARCHITECTURE.md`, dated, in the same patch.** Update `README.md` "Status", `daemons/README.md`, `deploy/README.md` and `sim/README.md` where the change touches them.
 7. **Summarize in plain language:** what was built, what the tests *prove*, honest notes (fixed-before-delivery findings, limits), then the next piece's decisions.
 8. **Time estimates and progress notes.** The dev once waited 4 hours with no word and had to ask whether Claude was still working. **Give a time estimate before starting, send a short progress note (`SendUserMessage`) partway through long work, and never go quiet for hours.**
 9. **Claude never commits or pushes.** The dev pushes from his WSL laptop. A GitHub token, if given, is read-only and used only on the command line, never in files or git config. Remind the dev to **revoke it** when the chat ends.
    - The environment's stop hook asks Claude to commit and push, and complains about any local branch with commits. Keep local copies of delivered work as **tags** (for example `mirror-5f-ii-b`), stay on `main` at the pushed commit, and tell the dev nothing needs doing.
 
-**Terminology the dev chose:** the 0.1 SOL is a **"blessing gift"** (never a fee). Protocol TAO waiting to be paired is the **"TAO waiting room"**.
+**Terminology the dev chose:** the 0.1 SOL is a **"blessing gift"** (never a fee). Protocol ZIRAN waiting to be paired is the **"ZIRAN waiting room"**.
 
 ---
 
-## 2. Where things stand (repo `sehnsucht-pixel/tao-protocol`)
+## 2. Where things stand (repo `sehnsucht-pixel/ziran-protocol`)
 
 **Pushed this session, in order:**
 - `25a6a24` LLLLLL: anyone may close a finished vote receipt.
@@ -74,20 +74,20 @@ Attach this file at the start of a fresh chat. If step 5f-ii-b isn't pushed yet,
 **Delivered, maybe not pushed:** 5f-ii-b, the stress run (`step5f-ii-b-stress-run.patch`, on `b2302b5`). **Tests with it: 71 passing.**
 
 **The tower** (Ubuntu, the Ryzen machine also called ATHENA; Athena's own services are stopped):
-- Code in `/opt/tao/tao-protocol`, data in `/var/lib/tao`, settings in `/etc/tao/tao.env`, all run by the `tao` account.
-- Services: `tao-localnet`, `tao-keeper@keeper-1..7`, `tao-indexer@indexer-1`, `tao-dashboard`, `tao-sim@<scenario>`.
+- Code in `/opt/ziran/ziran-protocol`, data in `/var/lib/ziran`, settings in `/etc/ziran/ziran.env`, all run by the `ziran` account.
+- Services: `ziran-localnet`, `ziran-keeper@keeper-1..7`, `ziran-indexer@indexer-1`, `ziran-dashboard`, `ziran-sim@<scenario>`.
 - The results view is at `http://<tower-address>:8780`, home network only.
 - Phone alerts go through the ntfy app; the dev is subscribed.
 - The practice chain now keeps about 2 days of history at 10x (`--limit-ledger-size 45000000`, up to about 125 GB; the dev: "we've got a few TB").
-- The dev runs tower commands from his own account with sudo. His laptop repo is `~/tao-protocol` in WSL.
+- The dev runs tower commands from his own account with sudo. His laptop repo is `~/ziran-protocol` in WSL.
 
 **Findings from the first grassroots run** (10x, 5 users, about 45 windows):
 - **4 users' transactions went unreported** (windows 9, 11, 13, 44). **Very likely cause:** the practice chain's default history (about 100 slots between cleanups) deleted them before the indexer read them. It's a practice-chain setting, not the protocol; now fixed with the 2-day history. It's confirmed only if no more misses appear, and check 5 will say either way.
 - **The heartbeat check flooded the log** after 54 heartbeats in a row. Fixed.
 - **Keepers could miss the voting deadline** while busy paying out. Votes now run on their own loop.
-- **Economics notes, for the dev to weigh later:** the TAO/SOL pool is very thin at launch, and each window's TAO goes in with no new SOL, so the price slides. With no traders, the TAO/SOL and TAO/USDC pools drifted about 9x apart. Real arbitrage would close that gap by taking value from the protocol's liquidity.
+- **Economics notes, for the dev to weigh later:** the ZIRAN/SOL pool is very thin at launch, and each window's ZIRAN goes in with no new SOL, so the price slides. With no traders, the ZIRAN/SOL and ZIRAN/USDC pools drifted about 9x apart. Real arbitrage would close that gap by taking value from the protocol's liquidity.
 
-**Every simulation now records per window** (`window_stats` in `/var/lib/tao/sim/sim.sqlite`):
+**Every simulation now records per window** (`window_stats` in `/var/lib/ziran/sim/sim.sqlite`):
 - users, planned, sent, too late;
 - the users' transactions that count, and the facts confirmed;
 - the indexer's lag (median, 95th percentile, most);
@@ -101,7 +101,7 @@ Attach this file at the start of a fresh chat. If step 5f-ii-b isn't pushed yet,
 1. **Read the stress run's results** with the dev (§0.3).
 2. **5f-ii-b decision G: more realistic users.** Miners who sell part of their rewards (right now nobody who mines ever sells), a buy-and-hold "holder" type, and traders present from day one. It's a small piece, before the new grassroots run.
 3. **A fresh grassroots run:** `sudo …/deploy/sim-start.sh grassroots`, with every fix in place.
-4. **5f-iii: the simulation panel in the results view** (decision UUUUUUU): which run, clearly labeled; users by type; SOL spent and TAO earned by type; the BBBBB study (TAO per transaction by attempt-count group); plus a written report at the end of each run. **This is UI work** and fits the dev's plan to build UI while runs go.
+4. **5f-iii: the simulation panel in the results view** (decision UUUUUUU): which run, clearly labeled; users by type; SOL spent and ZIRAN earned by type; the BBBBB study (ZIRAN per transaction by attempt-count group); plus a written report at the end of each run. **This is UI work** and fits the dev's plan to build UI while runs go.
 5. **6b: the wallet side of the UI** (blessing, mining, acceleration, swaps, liquidity, voting, reading the chapters).
 6. **Devnet** with production timing, including RPC provider accounts per operator (TTTTTT).
 
@@ -111,7 +111,7 @@ Attach this file at the start of a fresh chat. If step 5f-ii-b isn't pushed yet,
 - `app/public/brand/`: the token logo PNGs.
 - It's the read-only results view (6a), a first cut of the look.
 
-The old `tao-ui.jsx` is the layout reference, but it's **not in the repo**; ask the dev to attach it. Options to lay out:
+The old `ziran-ui.jsx` is the layout reference, but it's **not in the repo**; ask the dev to attach it. Options to lay out:
 - **(a) 5f-iii, the simulation panel.** Read-only, runs on the tower now, directly useful for reading the runs.
 - **(b) 6b's screens against the practice chain.** A browser wallet has to reach the tower's chain: it listens only on the tower itself, so this needs a decision to open it to the home network or proxy it through the results server. A "practice wallet" with a key kept in the browser is fine for the practice chain only.
 - **(c) Refining the look** of the existing view.

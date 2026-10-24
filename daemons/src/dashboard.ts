@@ -1,7 +1,7 @@
 // The results view's server (step 6a, decisions IIIIIII-MMMMMMM).
 //
 // It holds no keys (its "wallet" is a throwaway that never signs) and its views only
-// read - the chain, the keepers' watcher status files, and the alert log in $TAO_HOME.
+// read - the chain, the keepers' watcher status files, and the alert log in $ZIRAN_HOME.
 // Since step 6b-ii-a it is no longer read-only: on a practice chain it also passes on
 // transactions a browser has already signed, and asks the practice chain's faucet for
 // practice SOL (two POST routes, at the end of this list; relay.ts has the rules).
@@ -41,7 +41,7 @@
 //
 // On the internet (52A-52E, publicsite.ts): the page is hosted elsewhere and reads this
 // server at its own address, which only the listed page addresses may do from a browser
-// (TAO_SITE_ORIGINS); requests through the Cloudflare Tunnel are "public" - the owner's own
+// (ZIRAN_SITE_ORIGINS); requests through the Cloudflare Tunnel are "public" - the owner's own
 // views refuse them, each visitor is held to a few reads a second, and nothing going out
 // carries the node's address or key.
 //
@@ -51,7 +51,7 @@
 // its own lookups (GET /api/site), since a public node charges for them.
 //
 //   daemons/src/dashboard.ts [--port 8780] [--host 0.0.0.0]
-// As a service: tao-dashboard.service. Listens on the home network (IIIIIII); the page
+// As a service: ziran-dashboard.service. Listens on the home network (IIIIIII); the page
 // shows nothing secret. What can change something is the two POST routes above, and only
 // with a transaction its wallet signed, or with the practice chain's own play money.
 
@@ -145,18 +145,18 @@ export function tradingFrom(snapshots: any[], windows: any[]) {
     const solUsd = c.row.sol_usd ?? null;
     const usd = solUsd === null ? null
       : units(d[0], 9) * solUsd + units(d[1], 9) * (c.row.sol_price ?? 0) * solUsd + units(d[2], 6) + units(d[3], 9) * (c.row.usdc_price ?? 0);
-    perWindow.push({ idx: w.idx, solIn: units(d[0], 9), solPoolTaoIn: units(d[1], 9), usdcIn: units(d[2], 6), usdcPoolTaoIn: units(d[3], 9), usd });
+    perWindow.push({ idx: w.idx, solIn: units(d[0], 9), solPoolZiranIn: units(d[1], 9), usdcIn: units(d[2], 6), usdcPoolZiranIn: units(d[3], 9), usd });
   }
   const last = cum.length ? cum[cum.length - 1].v : [BigInt(0), BigInt(0), BigInt(0), BigInt(0)];
   return {
     // Totals in base units (exact text): ZIRAN/SOL buys (SOL in) and sells (ZIRAN in), ZIRAN/USDC the same.
-    totals: { solPoolQuoteIn: last[0].toString(), solPoolTaoIn: last[1].toString(), usdcPoolQuoteIn: last[2].toString(), usdcPoolTaoIn: last[3].toString() },
+    totals: { solPoolQuoteIn: last[0].toString(), solPoolZiranIn: last[1].toString(), usdcPoolQuoteIn: last[2].toString(), usdcPoolZiranIn: last[3].toString() },
     since: cum.length ? cum[0].at : null,
     windows: perWindow,
   };
 }
 
-/** Backing per ZIRAN (the app's Asset Backing page; tao-amm's `quote_backing`, decision V):
+/** Backing per ZIRAN (the app's Asset Backing page; ziran-amm's `quote_backing`, decision V):
  *  the treasury's SOL and USDC reserves plus the SOL and USDC side of the protocol's own
  *  pool positions, over all ZIRAN in existence. ZIRAN held anywhere counts for nothing. SOL is
  *  valued as the program values it - by the two pools' own prices - or, until ZIRAN/USDC
@@ -167,11 +167,11 @@ export function tradingFrom(snapshots: any[], windows: any[]) {
  * to the supply; if the protocol's own places ever held more than the supply, `wallets`
  * would come out negative, and that is shown, not hidden.
  */
-export function whereZiranIs(supply: bigint, held: { pools: { name: string; tao: bigint }[]; waitingRoom: bigint; usdcQueue: bigint; operatorPools: bigint; burnVault: bigint }) {
-  const inPools = held.pools.reduce((x, p) => x + p.tao, BigInt(0));
+export function whereZiranIs(supply: bigint, held: { pools: { name: string; ziran: bigint }[]; waitingRoom: bigint; usdcQueue: bigint; operatorPools: bigint; burnVault: bigint }) {
+  const inPools = held.pools.reduce((x, p) => x + p.ziran, BigInt(0));
   const protocol = inPools + held.waitingRoom + held.usdcQueue + held.operatorPools + held.burnVault;
   return {
-    pools: held.pools.map((p) => ({ name: p.name, tao: p.tao.toString() })),
+    pools: held.pools.map((p) => ({ name: p.name, ziran: p.ziran.toString() })),
     waitingRoom: held.waitingRoom.toString(), usdcQueue: held.usdcQueue.toString(),
     operatorPools: held.operatorPools.toString(), burnVault: held.burnVault.toString(),
     wallets: (supply - protocol).toString(),
@@ -189,13 +189,13 @@ export function backingOf(pools: any[], treasury: any, supply: bigint, pythSolUs
   const reserveSol = BigInt(treasury.solReserve), reserveUsdc = BigInt(treasury.usdcReserve);
   const solSide = Number(lpSol + reserveSol) / 1e9, usdcSide = Number(lpUsdc + reserveUsdc) / 1e6;
   const totalUsd = solPrice === null ? null : usdcSide + solSide * solPrice;
-  const taoSupply = Number(supply) / 1e9;
+  const ziranSupply = Number(supply) / 1e9;
   return {
     solPriceUsd: solPrice, source: implied !== null ? "pools" : pythSolUsd !== null ? "pyth" : null,
     protocolLpSol: lpSol.toString(), protocolLpUsdc: lpUsdc.toString(), reserveSol: reserveSol.toString(), reserveUsdc: reserveUsdc.toString(),
     reservesUsd: solPrice === null ? null : Number(reserveUsdc) / 1e6 + (Number(reserveSol) / 1e9) * solPrice,
     liquidityUsd: solPrice === null ? null : Number(lpUsdc) / 1e6 + (Number(lpSol) / 1e9) * solPrice,
-    totalUsd, perTaoUsd: totalUsd === null || taoSupply <= 0 ? null : totalUsd / taoSupply,
+    totalUsd, perZiranUsd: totalUsd === null || ziranSupply <= 0 ? null : totalUsd / ziranSupply,
   };
 }
 
@@ -237,7 +237,7 @@ export class Dashboard {
   private readonly visitorReads = new Limiter(VISITOR_READS_PER_MIN, 0);
   private readonly visitorSends = new Limiter(VISITOR_SENDS_PER_MIN, 0);
   /** 52A: the hosted page's addresses, which may read this server from the browser. */
-  private readonly origins = siteOrigins(process.env.TAO_SITE_ORIGINS);
+  private readonly origins = siteOrigins(process.env.ZIRAN_SITE_ORIGINS);
 
   constructor(private readonly port: number, private readonly host: string) {
     const { conn, programs } = connect(Keypair.generate()); // never signs anything
@@ -271,13 +271,13 @@ export class Dashboard {
       CREATE TABLE IF NOT EXISTS cost_landed (name TEXT PRIMARY KEY, last_sig TEXT, landed INTEGER)`);
     // 46G: what operators are paid - each payout read from its transaction's log once its day
     // has been paid (pnl.ts), with the prices when it was read, to set against what they cost.
-    this.store.exec(`CREATE TABLE IF NOT EXISTS operator_pay (role INTEGER, day INTEGER, operator TEXT, sol TEXT, usdc TEXT, tao TEXT, refund TEXT,
-        sol_usd REAL, tao_usd REAL, PRIMARY KEY (role, day, operator));
+    this.store.exec(`CREATE TABLE IF NOT EXISTS operator_pay (role INTEGER, day INTEGER, operator TEXT, sol TEXT, usdc TEXT, ziran TEXT, refund TEXT,
+        sol_usd REAL, ziran_usd REAL, PRIMARY KEY (role, day, operator));
       CREATE TABLE IF NOT EXISTS pay_days (role INTEGER, day INTEGER, at_chain INTEGER, PRIMARY KEY (role, day))`);
-    if (process.env.TAO_MY_WALLET && !this.mine) this.log("TAO_MY_WALLET is set but isn't a Solana address - ignored");
+    if (process.env.ZIRAN_MY_WALLET && !this.mine) this.log("ZIRAN_MY_WALLET is set but isn't a Solana address - ignored");
     this.views = new AppViews(this.conn, this.p, this.a, this.store, (m) => this.log(m));
     const idl = (name: string) => JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8"));
-    this.actions = actionsFrom({ mining: idl("tao_mining"), amm: idl("tao_amm"), governance: idl("tao_governance"), keeper: idl("tao_keeper"), indexer: idl("tao_indexer") });
+    this.actions = actionsFrom({ mining: idl("ziran_mining"), amm: idl("ziran_amm"), governance: idl("ziran_governance"), keeper: idl("ziran_keeper"), indexer: idl("ziran_indexer") });
   }
 
   private lastCostSampleAt = 0;
@@ -293,7 +293,7 @@ export class Dashboard {
     const t = timingFor(state.build.windowSecs);
     const dayLen = 8 * t.heartbeatPeriodSecs;
     const today = Math.floor(state.now / dayLen);
-    const prices = { solUsd: state.solUsd ?? null, taoUsd: (state.pools ?? []).find((x: any) => x.name === "ZIRAN/SOL")?.priceUsd ?? null };
+    const prices = { solUsd: state.solUsd ?? null, ziranUsd: (state.pools ?? []).find((x: any) => x.name === "ZIRAN/SOL")?.priceUsd ?? null };
     for (const role of [0, 1]) {
       // From the oldest day not read yet (two weeks back when this site first looks).
       const key = `payFrom:${role}`;
@@ -306,7 +306,7 @@ export class Dashboard {
         const rec: any = await this.p.treasury.account.payoutDay.fetchNullable(payoutDayAddress(this.p.treasury.programId, role, d));
         if (rec && n(rec.entriesSettled) < n(rec.entries)) continue; // not paid in full yet
         for (const x of await payoutsOfDay(this.conn, this.p.treasury.programId, role, d)) {
-          this.store.run("INSERT OR IGNORE INTO operator_pay VALUES (?,?,?,?,?,?,?,?,?)", role, d, x.operator, x.sol.toString(), x.usdc.toString(), x.tao.toString(), x.refund.toString(), prices.solUsd, prices.taoUsd);
+          this.store.run("INSERT OR IGNORE INTO operator_pay VALUES (?,?,?,?,?,?,?,?,?)", role, d, x.operator, x.sol.toString(), x.usdc.toString(), x.ziran.toString(), x.refund.toString(), prices.solUsd, prices.ziranUsd);
         }
         this.store.run("INSERT OR IGNORE INTO pay_days VALUES (?,?,?)", role, d, state.now);
       }
@@ -322,7 +322,7 @@ export class Dashboard {
     for (const [role, key] of [[0, "keeper"], [1, "indexer"]] as const) {
       const days = (this.store.all("SELECT DISTINCT day FROM operator_pay WHERE role = ? ORDER BY day DESC LIMIT 7", role) as any[]).map((r) => r.day);
       const rows: any[] = days.length ? this.store.all(`SELECT * FROM operator_pay WHERE role = ? AND day >= ?`, role, Math.min(...days)) : [];
-      const usd = (r: any) => payoutUsd({ sol: BigInt(r.sol), usdc: BigInt(r.usdc), tao: BigInt(r.tao), refund: BigInt(r.refund) }, { solUsd: r.sol_usd, taoUsd: r.tao_usd });
+      const usd = (r: any) => payoutUsd({ sol: BigInt(r.sol), usdc: BigInt(r.usdc), ziran: BigInt(r.ziran), refund: BigInt(r.refund) }, { solUsd: r.sol_usd, ziranUsd: r.ziran_usd });
       const vals = rows.map(usd);
       const known = vals.filter((v): v is number => v !== null);
       // Per operator-day: an operator paid on 5 of the 7 days counts 5 times.
@@ -332,7 +332,7 @@ export class Dashboard {
         operatorDays: rows.length, daysPaid: days.length,
         sol: rows.reduce((x, r) => x + Number(BigInt(r.sol) + BigInt(r.refund)) / 1e9, 0) / Math.max(1, rows.length),
         usdc: rows.reduce((x, r) => x + Number(r.usdc) / 1e6, 0) / Math.max(1, rows.length),
-        tao: rows.reduce((x, r) => x + Number(r.tao) / 1e9, 0) / Math.max(1, rows.length),
+        ziran: rows.reduce((x, r) => x + Number(r.ziran) / 1e9, 0) / Math.max(1, rows.length),
         ...(cost ? pnl(payUsd, cost.credits ?? cost.lookups, cost.feesSol, state.solUsd ?? null) : { payUsd, plan: null, netUsd: null }),
       };
       const by = new Map<string, { days: number; usd: number; unknown: boolean }>();
@@ -343,17 +343,17 @@ export class Dashboard {
         by.set(r.operator, b);
       });
       // Everything recorded for each operator (base units), for checking against what it holds.
-      const totals = new Map<string, { sol: bigint; usdc: bigint; tao: bigint; refund: bigint; days: number }>();
+      const totals = new Map<string, { sol: bigint; usdc: bigint; ziran: bigint; refund: bigint; days: number }>();
       for (const r of this.store.all("SELECT * FROM operator_pay WHERE role = ?", role) as any[]) {
-        const t = totals.get(r.operator) ?? { sol: BigInt(0), usdc: BigInt(0), tao: BigInt(0), refund: BigInt(0), days: 0 };
-        t.sol += BigInt(r.sol); t.usdc += BigInt(r.usdc); t.tao += BigInt(r.tao); t.refund += BigInt(r.refund); t.days++;
+        const t = totals.get(r.operator) ?? { sol: BigInt(0), usdc: BigInt(0), ziran: BigInt(0), refund: BigInt(0), days: 0 };
+        t.sol += BigInt(r.sol); t.usdc += BigInt(r.usdc); t.ziran += BigInt(r.ziran); t.refund += BigInt(r.refund); t.days++;
         totals.set(r.operator, t);
       }
       for (const [address, t] of totals) {
         const b = by.get(address);
         operators.push({
           role: key, address, name: names.get(address) ?? null, days: b?.days ?? 0, payUsd: !b || b.unknown ? null : b.usd / b.days,
-          total: { days: t.days, sol: t.sol.toString(), usdc: t.usdc.toString(), tao: t.tao.toString(), refund: t.refund.toString() },
+          total: { days: t.days, sol: t.sol.toString(), usdc: t.usdc.toString(), ziran: t.ziran.toString(), refund: t.refund.toString() },
         });
       }
     }
@@ -471,7 +471,7 @@ export class Dashboard {
   }
 
   /** A phone alert when a proposal opens, and a reminder in its last tenth unless the
-   *  operator's wallet (TAO_MY_WALLET) has voted. Each goes out once, ever: the keys sent
+   *  operator's wallet (ZIRAN_MY_WALLET) has voted. Each goes out once, ever: the keys sent
    *  are kept in this server's own database, so a restart doesn't repeat them. */
   private async watchProposals(state: any) {
     const open = ((state.proposals ?? []) as any[]).filter((x) => x.status === "voting" && state.now < x.votingEndsAt);
@@ -501,7 +501,7 @@ export class Dashboard {
         this.genesisHash = await this.conn.getGenesisHash();
         const n = networkOf(this.genesisHash, TEST_AS_DEVNET);
         this.log(n === "practice" ? "this is a practice chain: the practice wallet's routes are open"
-          : n === "devnet" ? `this is devnet${TEST_AS_DEVNET ? " (a practice chain treated as devnet - TAO_TEST_AS_DEVNET, tests only)" : ""}: real wallets sign, the server passes their transactions on; no practice wallet or practice SOL`
+          : n === "devnet" ? `this is devnet${TEST_AS_DEVNET ? " (a practice chain treated as devnet - ZIRAN_TEST_AS_DEVNET, tests only)" : ""}: real wallets sign, the server passes their transactions on; no practice wallet or practice SOL`
           : `this is ${n}: the page only reads; nothing is passed on`);
       } catch {
         return null;
@@ -562,7 +562,7 @@ export class Dashboard {
     // local when both live on one machine, which would point a newcomer at itself.
     // 52D: from the internet, only a node the owner chose to publish - never this server's
     // own, which holds the provider's key. Null: bring your own node.
-    const rpc = isPublic ? publicRpc(process.env.TAO_PUBLIC_RPC) : nodeAddressFor(rpcUrl(), askedHost, process.env.TAO_PUBLIC_RPC || undefined);
+    const rpc = isPublic ? publicRpc(process.env.ZIRAN_PUBLIC_RPC) : nodeAddressFor(rpcUrl(), askedHost, process.env.ZIRAN_PUBLIC_RPC || undefined);
     return { rpc, practice: await this.practice(), network: await this.net(), genesisHash: this.genesisHash, indexers };
   }
 
@@ -743,10 +743,10 @@ export class Dashboard {
     }
 
     // Supply and burns.
-    const mintInfo = await this.conn.getAccountInfo(a.taoMint, "confirmed");
+    const mintInfo = await this.conn.getAccountInfo(a.ziranMint, "confirmed");
     const supply = mintInfo ? mintInfo.data.readBigUInt64LE(36) : BigInt(0);
     const burns = tr
-      ? { chapters: s(tr.taoBurnedChapters), protocol: s(tr.protocolTaoBurned), claims: s(tr.taoBurnedByClaims) }
+      ? { chapters: s(tr.ziranBurnedChapters), protocol: s(tr.protocolZiranBurned), claims: s(tr.ziranBurnedByClaims) }
       : { chapters: "0", protocol: "0", claims: "0" };
 
     // Pools.
@@ -757,18 +757,18 @@ export class Dashboard {
       if (!quote) continue;
       const pool: any = await p.amm.account.pool.fetchNullable(a.pool(quote));
       if (!pool) continue;
-      const taoR = n(pool.taoReserve) / 1e9;
+      const ziranR = n(pool.ziranReserve) / 1e9;
       const quoteR = n(pool.quoteReserve) / 10 ** quoteDecimals;
-      const price = pool.open && taoR > 0 ? quoteR / taoR : null;
+      const price = pool.open && ziranR > 0 ? quoteR / ziranR : null;
       pools.push({
-        name, open: !!pool.open, taoReserve: s(pool.taoReserve), quoteReserve: s(pool.quoteReserve), quoteDecimals,
+        name, open: !!pool.open, ziranReserve: s(pool.ziranReserve), quoteReserve: s(pool.quoteReserve), quoteDecimals,
         price, lpSupply: s(pool.lpSupply),
         // The protocol's own share of the pool (its LP units; the rest belongs to other providers).
         protocolLp: s(await this.tokenAmount(pool.protocolLp)),
         // ZIRAN's dollar price in this pool (ZIRAN/SOL through SOL's Pyth price).
         priceUsd: price === null ? null : name === "ZIRAN/SOL" ? (solUsd === null ? null : price * solUsd) : price,
         // Every swap fee ever charged, by the token paid in: quote = buys, ZIRAN = sells.
-        feesQuote: s(pool.quoteFeesTotal), feesTao: s(pool.taoFeesTotal),
+        feesQuote: s(pool.quoteFeesTotal), feesZiran: s(pool.ziranFeesTotal),
         // The protocol's operations share (decision AA), in the quote token: paid out + still owed.
         opsQuote: (BigInt(s(pool.opsSettledQuote)) + BigInt(s(pool.opsOwedQuote))).toString(),
       });
@@ -780,7 +780,7 @@ export class Dashboard {
           pendingSol: s(Math.max(0, (await this.conn.getBalance(a.pendingSol, "confirmed")) - n(tr.pendingSolRentFloor))),
           solReserve: s(await this.tokenAmount(a.solReserve)), // wrapped SOL, held as a token account
           usdcReserve: s(await this.tokenAmount(a.usdcReserve)),
-          waitingRoomTao: s(await this.tokenAmount(tr.taoAccount)),
+          waitingRoomZiran: s(await this.tokenAmount(tr.ziranAccount)),
           settlementsRecorded: n(tr.settlementsRecorded), settlementsPaired: n(tr.settlementsPaired),
           conversionsDone: n(tr.conversionsDone), keeperRequiredStake: s(tr.keeperRequiredStake),
           indexerRequiredStake: s(tr.indexerRequiredStake), chaptersEnded: n(tr.chaptersEnded), chaptersBurned: n(tr.chaptersBurned),
@@ -810,10 +810,10 @@ export class Dashboard {
     // room, which don't add up to what was minted - the ZIRAN queued for the USDC pool and
     // what miners hold were nowhere on it).
     const where = whereZiranIs(supply, {
-      pools: pools.map((x: any) => ({ name: x.name as string, tao: BigInt(x.taoReserve) })),
-      waitingRoom: tr ? await this.tokenAmount(tr.taoAccount) : BigInt(0),
-      usdcQueue: await this.tokenAmount(a.usdcQueueTao),
-      operatorPools: (await this.tokenAmount(a.opPool("keeper_pool", a.taoMint))) + (await this.tokenAmount(a.opPool("indexer_pool", a.taoMint))),
+      pools: pools.map((x: any) => ({ name: x.name as string, ziran: BigInt(x.ziranReserve) })),
+      waitingRoom: tr ? await this.tokenAmount(tr.ziranAccount) : BigInt(0),
+      usdcQueue: await this.tokenAmount(a.usdcQueueZiran),
+      operatorPools: (await this.tokenAmount(a.opPool("keeper_pool", a.ziranMint))) + (await this.tokenAmount(a.opPool("indexer_pool", a.ziranMint))),
       burnVault: await this.tokenAmount(a.burnVault),
     });
 
@@ -910,7 +910,7 @@ export class Dashboard {
         blessingSol: s(cfg.blessingLamportsCollected), accelerationSol: s(cfg.accelerationLamportsCollected),
       },
       current,
-      supply: { supply: s(supply), minted: s(cfg.taoMinted), cap: "100000000000000000", burns, where },
+      supply: { supply: s(supply), minted: s(cfg.ziranMinted), cap: "100000000000000000", burns, where },
       pools, treasury, feeBps, solUsd, backing,
       keepers: keepers.sort(byName), indexers: indexers.sort(byName),
       proposals,
@@ -981,8 +981,8 @@ export class Dashboard {
            sol_fees_q, sol_fees_t, usdc_fees_q, usdc_fees_t, fee_bps, sol_usd, backing) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
         state.now, state.supply.supply, state.supply.minted, burned.toString(), pool("ZIRAN/SOL")?.price ?? null, pool("ZIRAN/USDC")?.price ?? null,
         state.treasury?.pendingSol ?? "0", state.protocol.blessedWallets, state.protocol.windowsSettled,
-        pool("ZIRAN/SOL")?.feesQuote ?? "0", pool("ZIRAN/SOL")?.feesTao ?? "0", pool("ZIRAN/USDC")?.feesQuote ?? "0", pool("ZIRAN/USDC")?.feesTao ?? "0",
-        state.feeBps || null, state.solUsd, state.backing?.perTaoUsd ?? null
+        pool("ZIRAN/SOL")?.feesQuote ?? "0", pool("ZIRAN/SOL")?.feesZiran ?? "0", pool("ZIRAN/USDC")?.feesQuote ?? "0", pool("ZIRAN/USDC")?.feesZiran ?? "0",
+        state.feeBps || null, state.solUsd, state.backing?.perZiranUsd ?? null
       );
     }
   }
@@ -1189,7 +1189,7 @@ export class Dashboard {
         // The newest readout of the run (deploy/report.sh writes it), as plain text.
         if (url.pathname === "/api/report") {
           const file = path.join(homeDir(), "reports", "latest.txt");
-          if (!fs.existsSync(file)) return send(404, "No readout has been made yet. On this machine: sudo /opt/tao/tao-protocol/deploy/report.sh", "text/plain; charset=utf-8");
+          if (!fs.existsSync(file)) return send(404, "No readout has been made yet. On this machine: sudo /opt/ziran/ziran-protocol/deploy/report.sh", "text/plain; charset=utf-8");
           return send(200, fs.readFileSync(file), "text/plain; charset=utf-8");
         }
         if (url.pathname.startsWith("/api/")) return send(404, JSON.stringify({ error: "no such view" }));
@@ -1245,7 +1245,7 @@ if (require.main === module) {
     const i = process.argv.indexOf(`--${k}`);
     return i >= 0 ? process.argv[i + 1] : undefined;
   };
-  const d = new Dashboard(Number(arg("port") ?? process.env.TAO_DASHBOARD_PORT ?? 8780), arg("host") ?? process.env.TAO_DASHBOARD_HOST ?? "0.0.0.0");
+  const d = new Dashboard(Number(arg("port") ?? process.env.ZIRAN_DASHBOARD_PORT ?? 8780), arg("host") ?? process.env.ZIRAN_DASHBOARD_HOST ?? "0.0.0.0");
   process.on("SIGTERM", () => d.stop());
   process.on("SIGINT", () => d.stop());
   d.run().then(() => process.exit(0));

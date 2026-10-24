@@ -11,7 +11,7 @@ import { PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@
 export const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
-/** tao-mining's `bless_wallet`, as named in its interface file (daemons/idl/tao_mining.json). */
+/** ziran-mining's `bless_wallet`, as named in its interface file (daemons/idl/ziran_mining.json). */
 export const BLESS_WALLET = [210, 127, 209, 154, 59, 244, 135, 218];
 
 /** What a blessing costs besides the gift, in lamports. Solana holds a deposit ("rent") for
@@ -42,14 +42,14 @@ function u64(n: number): Uint8Array {
 const at = (program: PublicKey, ...seeds: Uint8Array[]) => PublicKey.findProgramAddressSync(seeds, program)[0];
 
 /** A wallet's ZIRAN account: its associated token account for the ZIRAN mint. */
-export function taoAccountOf(wallet: PublicKey, taoMint: PublicKey): PublicKey {
-  return at(ASSOCIATED_TOKEN_PROGRAM, wallet.toBytes(), TOKEN_PROGRAM.toBytes(), taoMint.toBytes());
+export function ziranAccountOf(wallet: PublicKey, ziranMint: PublicKey): PublicKey {
+  return at(ASSOCIATED_TOKEN_PROGRAM, wallet.toBytes(), TOKEN_PROGRAM.toBytes(), ziranMint.toBytes());
 }
 
 /** Blessing: the wallet gifts the protocol 0.1 SOL and takes a slot of the open window. */
 export function blessInstruction(programs: Programs, wallet: PublicKey, window: number): TransactionInstruction {
   const mining = new PublicKey(programs.mining);
-  const taoMint = at(mining, seed("tao_mint"));
+  const ziranMint = at(mining, seed("ziran_mint"));
   return new TransactionInstruction({
     programId: mining,
     keys: [
@@ -58,8 +58,8 @@ export function blessInstruction(programs: Programs, wallet: PublicKey, window: 
       { pubkey: at(mining, seed("window"), u64(window)), isSigner: false, isWritable: true },
       { pubkey: at(mining, seed("blessing"), wallet.toBytes()), isSigner: false, isWritable: true },
       { pubkey: at(new PublicKey(programs.treasury), seed("pending_sol")), isSigner: false, isWritable: true },
-      { pubkey: taoMint, isSigner: false, isWritable: false },
-      { pubkey: taoAccountOf(wallet, taoMint), isSigner: false, isWritable: true },
+      { pubkey: ziranMint, isSigner: false, isWritable: false },
+      { pubkey: ziranAccountOf(wallet, ziranMint), isSigner: false, isWritable: true },
       { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
       { pubkey: ASSOCIATED_TOKEN_PROGRAM, isSigner: false, isWritable: false },
       { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
@@ -80,7 +80,7 @@ export function transactionOf(ix: TransactionInstruction, wallet: PublicKey, blo
 // ---- swapping (step 6b-ii-b)
 
 export const NATIVE_MINT = new PublicKey("So11111111111111111111111111111111111111112");
-/** tao-amm's `swap`, as named in its interface file (daemons/idl/tao_amm.json). */
+/** ziran-amm's `swap`, as named in its interface file (daemons/idl/ziran_amm.json). */
 export const SWAP = [248, 198, 158, 145, 225, 117, 135, 200];
 
 /** A wallet's account for one token (its associated token account). */
@@ -122,12 +122,12 @@ function unwrap(wallet: PublicKey, account: PublicKey): TransactionInstruction {
   });
 }
 
-/** tao-amm's swap alone: `amountIn` of ZIRAN (a sale) or of the pool's other token (a buy). */
+/** ziran-amm's swap alone: `amountIn` of ZIRAN (a sale) or of the pool's other token (a buy). */
 export function swapInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, amountIn: bigint, minOut: bigint, sell: boolean): TransactionInstruction {
   const amm = new PublicKey(programs.amm);
-  const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
+  const ziranMint = at(new PublicKey(programs.mining), seed("ziran_mint"));
   const pool = at(amm, seed("pool"), quoteMint.toBytes());
-  const tao = tokenAccountOf(wallet, taoMint), quote = tokenAccountOf(wallet, quoteMint);
+  const ziran = tokenAccountOf(wallet, ziranMint), quote = tokenAccountOf(wallet, quoteMint);
   const data = new Uint8Array(8 + 8 + 8 + 1);
   data.set(SWAP, 0);
   const view = new DataView(data.buffer);
@@ -140,11 +140,11 @@ export function swapInstruction(programs: Programs, wallet: PublicKey, quoteMint
       { pubkey: wallet, isSigner: true, isWritable: false },
       { pubkey: at(amm, seed("amm_config")), isSigner: false, isWritable: false },
       { pubkey: pool, isSigner: false, isWritable: true },
-      { pubkey: at(amm, seed("tao_vault"), pool.toBytes()), isSigner: false, isWritable: true },
+      { pubkey: at(amm, seed("ziran_vault"), pool.toBytes()), isSigner: false, isWritable: true },
       { pubkey: at(amm, seed("quote_vault"), pool.toBytes()), isSigner: false, isWritable: true },
       { pubkey: at(amm, seed("protocol_lp"), pool.toBytes()), isSigner: false, isWritable: false },
-      { pubkey: sell ? tao : quote, isSigner: false, isWritable: true },
-      { pubkey: sell ? quote : tao, isSigner: false, isWritable: true },
+      { pubkey: sell ? ziran : quote, isSigner: false, isWritable: true },
+      { pubkey: sell ? quote : ziran, isSigner: false, isWritable: true },
       { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
     ],
     data: Buffer.from(data),
@@ -162,7 +162,7 @@ export function swapInstruction(programs: Programs, wallet: PublicKey, quoteMint
  * `usdcMint` is null for the ZIRAN/SOL pool.
  */
 export function swapTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, amountIn: bigint, minOut: bigint, sell: boolean, blockhash: string): Transaction {
-  const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
+  const ziranMint = at(new PublicKey(programs.mining), seed("ziran_mint"));
   const quoteMint = usdcMint ?? NATIVE_MINT;
   const tx = new Transaction();
   tx.feePayer = wallet;
@@ -171,14 +171,14 @@ export function swapTransaction(programs: Programs, wallet: PublicKey, usdcMint:
     const wrapped = tokenAccountOf(wallet, NATIVE_MINT);
     tx.add(openTokenAccount(wallet, NATIVE_MINT));
     if (!sell) {
-      tx.add(openTokenAccount(wallet, taoMint));
+      tx.add(openTokenAccount(wallet, ziranMint));
       tx.add(SystemProgram.transfer({ fromPubkey: wallet, toPubkey: wrapped, lamports: amountIn }));
       tx.add(syncWrapped(wrapped));
     }
     tx.add(swapInstruction(programs, wallet, quoteMint, amountIn, minOut, sell));
     tx.add(unwrap(wallet, wrapped));
   } else {
-    tx.add(openTokenAccount(wallet, sell ? usdcMint : taoMint));
+    tx.add(openTokenAccount(wallet, sell ? usdcMint : ziranMint));
     tx.add(swapInstruction(programs, wallet, quoteMint, amountIn, minOut, sell));
   }
   return tx;
@@ -190,7 +190,7 @@ export const minimumOut = (quotedOut: bigint, slippageBps: number): bigint => (q
 
 // ---- liquidity (step 6b-ii-c)
 
-/** tao-amm's `add_liquidity` and `remove_liquidity`, as named in its interface file. */
+/** ziran-amm's `add_liquidity` and `remove_liquidity`, as named in its interface file. */
 export const ADD_LIQUIDITY = [181, 157, 89, 67, 143, 182, 52, 72];
 export const REMOVE_LIQUIDITY = [80, 85, 209, 72, 24, 206, 177, 108];
 
@@ -199,16 +199,16 @@ export const maximumIn = (amount: bigint, slippageBps: number): bigint => (amoun
 
 function poolAccounts(programs: Programs, wallet: PublicKey, quoteMint: PublicKey) {
   const amm = new PublicKey(programs.amm);
-  const taoMint = at(new PublicKey(programs.mining), seed("tao_mint"));
+  const ziranMint = at(new PublicKey(programs.mining), seed("ziran_mint"));
   const pool = at(amm, seed("pool"), quoteMint.toBytes());
   const lpMint = at(amm, seed("lp_mint"), pool.toBytes());
   const w = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
   return {
-    amm, taoMint, lpMint,
+    amm, ziranMint, lpMint,
     user: { pubkey: wallet, isSigner: true, isWritable: false },
     config: { pubkey: at(amm, seed("amm_config")), isSigner: false, isWritable: false },
-    pool: w(pool), taoVault: w(at(amm, seed("tao_vault"), pool.toBytes())), quoteVault: w(at(amm, seed("quote_vault"), pool.toBytes())), lp: w(lpMint),
-    userTao: w(tokenAccountOf(wallet, taoMint)), userQuote: w(tokenAccountOf(wallet, quoteMint)), userLp: w(tokenAccountOf(wallet, lpMint)),
+    pool: w(pool), ziranVault: w(at(amm, seed("ziran_vault"), pool.toBytes())), quoteVault: w(at(amm, seed("quote_vault"), pool.toBytes())), lp: w(lpMint),
+    userZiran: w(tokenAccountOf(wallet, ziranMint)), userQuote: w(tokenAccountOf(wallet, quoteMint)), userLp: w(tokenAccountOf(wallet, lpMint)),
     token: { pubkey: TOKEN_PROGRAM, isSigner: false, isWritable: false },
   };
 }
@@ -223,23 +223,23 @@ function threeAmounts(name: number[], a: bigint, b: bigint, c: bigint): Buffer {
   return Buffer.from(data);
 }
 
-/** tao-amm's add_liquidity alone: exactly `lp` new LP units, for at most `maxTao` and `maxQuote`. */
-export function addLiquidityInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, lp: bigint, maxTao: bigint, maxQuote: bigint): TransactionInstruction {
+/** ziran-amm's add_liquidity alone: exactly `lp` new LP units, for at most `maxZiran` and `maxQuote`. */
+export function addLiquidityInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, lp: bigint, maxZiran: bigint, maxQuote: bigint): TransactionInstruction {
   const k = poolAccounts(programs, wallet, quoteMint);
   return new TransactionInstruction({
     programId: k.amm,
-    keys: [k.user, k.config, k.pool, k.taoVault, k.quoteVault, k.lp, k.userTao, k.userQuote, k.userLp, k.token],
-    data: threeAmounts(ADD_LIQUIDITY, lp, maxTao, maxQuote),
+    keys: [k.user, k.config, k.pool, k.ziranVault, k.quoteVault, k.lp, k.userZiran, k.userQuote, k.userLp, k.token],
+    data: threeAmounts(ADD_LIQUIDITY, lp, maxZiran, maxQuote),
   });
 }
 
-/** tao-amm's remove_liquidity alone: burns `lp` LP units for at least `minTao` and `minQuote`. */
-export function removeLiquidityInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, lp: bigint, minTao: bigint, minQuote: bigint): TransactionInstruction {
+/** ziran-amm's remove_liquidity alone: burns `lp` LP units for at least `minZiran` and `minQuote`. */
+export function removeLiquidityInstruction(programs: Programs, wallet: PublicKey, quoteMint: PublicKey, lp: bigint, minZiran: bigint, minQuote: bigint): TransactionInstruction {
   const k = poolAccounts(programs, wallet, quoteMint);
   return new TransactionInstruction({
     programId: k.amm,
-    keys: [k.user, k.pool, k.taoVault, k.quoteVault, k.lp, k.userLp, k.userTao, k.userQuote, k.token],
-    data: threeAmounts(REMOVE_LIQUIDITY, lp, minTao, minQuote),
+    keys: [k.user, k.pool, k.ziranVault, k.quoteVault, k.lp, k.userLp, k.userZiran, k.userQuote, k.token],
+    data: threeAmounts(REMOVE_LIQUIDITY, lp, minZiran, minQuote),
   });
 }
 
@@ -249,7 +249,7 @@ export function removeLiquidityInstruction(programs: Programs, wallet: PublicKey
  *             and wrap it, add, unwrap what wasn't needed
  *   ZIRAN/USDC: open the LP account, add
  */
-export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, maxTao: bigint, maxQuote: bigint, blockhash: string): Transaction {
+export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, maxZiran: bigint, maxQuote: bigint, blockhash: string): Transaction {
   const quoteMint = usdcMint ?? NATIVE_MINT;
   const k = poolAccounts(programs, wallet, quoteMint);
   const tx = new Transaction();
@@ -259,11 +259,11 @@ export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, u
     const wrapped = tokenAccountOf(wallet, NATIVE_MINT);
     tx.add(openTokenAccount(wallet, NATIVE_MINT), openTokenAccount(wallet, k.lpMint));
     tx.add(SystemProgram.transfer({ fromPubkey: wallet, toPubkey: wrapped, lamports: maxQuote }), syncWrapped(wrapped));
-    tx.add(addLiquidityInstruction(programs, wallet, quoteMint, lp, maxTao, maxQuote));
+    tx.add(addLiquidityInstruction(programs, wallet, quoteMint, lp, maxZiran, maxQuote));
     tx.add(unwrap(wallet, wrapped));
   } else {
     tx.add(openTokenAccount(wallet, k.lpMint));
-    tx.add(addLiquidityInstruction(programs, wallet, quoteMint, lp, maxTao, maxQuote));
+    tx.add(addLiquidityInstruction(programs, wallet, quoteMint, lp, maxZiran, maxQuote));
   }
   return tx;
 }
@@ -273,21 +273,21 @@ export function addLiquidityTransaction(programs: Programs, wallet: PublicKey, u
  *   ZIRAN/SOL:  open the wrapped-SOL and ZIRAN accounts, withdraw, unwrap the SOL
  *   ZIRAN/USDC: open the USDC and ZIRAN accounts, withdraw
  */
-export function removeLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, minTao: bigint, minQuote: bigint, blockhash: string): Transaction {
+export function removeLiquidityTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey | null, lp: bigint, minZiran: bigint, minQuote: bigint, blockhash: string): Transaction {
   const quoteMint = usdcMint ?? NATIVE_MINT;
   const k = poolAccounts(programs, wallet, quoteMint);
   const tx = new Transaction();
   tx.feePayer = wallet;
   tx.recentBlockhash = blockhash;
-  tx.add(openTokenAccount(wallet, quoteMint), openTokenAccount(wallet, k.taoMint));
-  tx.add(removeLiquidityInstruction(programs, wallet, quoteMint, lp, minTao, minQuote));
+  tx.add(openTokenAccount(wallet, quoteMint), openTokenAccount(wallet, k.ziranMint));
+  tx.add(removeLiquidityInstruction(programs, wallet, quoteMint, lp, minZiran, minQuote));
   if (!usdcMint) tx.add(unwrap(wallet, tokenAccountOf(wallet, NATIVE_MINT)));
   return tx;
 }
 
 // ---- acceleration and voting (step 6b-ii-d)
 
-/** tao-mining's `accelerate` and tao-governance's `cast_vote`, as named in their interface files. */
+/** ziran-mining's `accelerate` and ziran-governance's `cast_vote`, as named in their interface files. */
 export const ACCELERATE = [254, 9, 77, 75, 136, 200, 160, 61];
 export const CAST_VOTE = [20, 212, 15, 189, 69, 180, 69, 151];
 
@@ -333,7 +333,7 @@ export function castVoteInstruction(programs: Programs, wallet: PublicKey, propo
 
 // ---- making a proposal (step 6b-ii-e)
 
-/** tao-governance's `create_proposal`, as named in its interface file. */
+/** ziran-governance's `create_proposal`, as named in its interface file. */
 export const CREATE_PROPOSAL = [132, 116, 68, 174, 216, 160, 198, 22];
 
 /** Solana's deposits for a proposal's record (163 bytes) and the proposer's "one open
@@ -406,7 +406,7 @@ export function sendSolTransaction(wallet: PublicKey, to: PublicKey, lamports: b
 
 // ---- An operator's owner: leaving and withdrawing (operator kit, 11Q) --------------------
 
-/** tao-keeper's and tao-indexer's `begin_unstake` and `withdraw` (the same names in both
+/** ziran-keeper's and ziran-indexer's `begin_unstake` and `withdraw` (the same names in both
  *  programs' interface files). */
 export const BEGIN_UNSTAKE = [156, 67, 177, 83, 28, 111, 174, 132];
 export const WITHDRAW_STAKE = [183, 18, 70, 156, 148, 109, 161, 34];

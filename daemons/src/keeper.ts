@@ -21,8 +21,8 @@
 // site and no file keeps a list. One indexer answering is enough to run (13E).
 //
 // Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
-//   Keys: $TAO_HOME/keys/<name>.json (signing key only - the cold key never lives on
-//   the machine that runs the daemon). TAO_HOME defaults to ~/.tao/localnet.
+//   Keys: $ZIRAN_HOME/keys/<name>.json (signing key only - the cold key never lives on
+//   the machine that runs the daemon). ZIRAN_HOME defaults to ~/.ziran/localnet.
 
 import { BatchedReads } from "./batchreads";
 import { Meter } from "./meter";
@@ -67,7 +67,7 @@ import { stalls } from "./stall";
 import { SEASONING_UPTIME_PERCENT, Timing, heartbeatDone, nextLookMs, periodOf, timingFor, uptimePercent } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
-/** tao-mining's MIN_ACTIVE_KEEPERS (13G, 39M): with fewer keepers on the duty list no window opens. */
+/** ziran-mining's MIN_ACTIVE_KEEPERS (13G, 39M): with fewer keepers on the duty list no window opens. */
 const MIN_ACTIVE_KEEPERS = 3;
 
 /** One claim read from the indexers, and who signed it. */
@@ -78,9 +78,9 @@ interface Candidate { wallet: string; signature: string; slot: number; from: { i
 const MOST_FACT_BYTES = 64 * 1024 * 1024;
 
 /** What `verify` says when a report names something that may not be on the chain at all. */
-/** TAO_TEST_NO_CHALLENGES=1 (the false-facts check only): this keeper neither checks
+/** ZIRAN_TEST_NO_CHALLENGES=1 (the false-facts check only): this keeper neither checks
  *  confirmed facts nor judges challenges - it plays one of the keepers in on a lie. */
-const NO_CHALLENGES = process.env.TAO_TEST_NO_CHALLENGES === "1";
+const NO_CHALLENGES = process.env.ZIRAN_TEST_NO_CHALLENGES === "1";
 /** verify(): the node has the transaction, but it isn't finalized yet (37G). */
 const NOT_FINAL = "not final yet";
 const INVENTION_LIKE = ["no such transaction", "landed at slot", "wallet didn't pay the fee"];
@@ -235,7 +235,7 @@ export class KeeperDaemon {
     this.batch.ttlMs = this.timing.pollMs;
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, looking at the chain every ${this.timing.pollMs / 1000} s when something is due${this.timing.quietMs > this.timing.pollMs ? `, every ${this.timing.quietMs / 1000} s when nothing is` : ""}`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
-    this.meter.reportTo(process.env.TAO_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
+    this.meter.reportTo(process.env.ZIRAN_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
     // Heartbeats run on their own loop: a busy tick (many facts to vote, many payouts)
     // must never make the keeper miss a period and fall below the uptime threshold.
     const beats = this.heartbeatLoop();
@@ -447,7 +447,7 @@ export class KeeperDaemon {
   }
 
   /** Whether this keeper may mark indexers now: on duty in the newest window - or, before
-   *  any window's keepers are drawn, any seasoned keeper (tao-mining `mark_indexers`). */
+   *  any window's keepers are drawn, any seasoned keeper (ziran-mining `mark_indexers`). */
   private mayMark(): boolean {
     return this.seasoned && (this.newestWindow === null || this.newestDuty.length === 0 || this.newestDuty.some((k) => k.equals(this.hot.publicKey)));
   }
@@ -539,7 +539,7 @@ export class KeeperDaemon {
     const started = await this.act("start Genesis", now, () =>
       this.p.mining.methods.startGenesis().accounts({
         ...this.keeperAccounts(), keeperRegistry: a.keeperRegistry, indexerRegistry: a.indexerRegistry, config: a.config,
-        genesisMarker: a.genesisMarker, taoKeeperProgram: this.p.keeper.programId,
+        genesisMarker: a.genesisMarker, ziranKeeperProgram: this.p.keeper.programId,
       }).rpc());
     if (started) {
       const cfg: any = await this.p.mining.account.protocolConfig.fetch(a.config);
@@ -626,7 +626,7 @@ export class KeeperDaemon {
   private nodePlanCheck() {
     const n = this.meter.refusalAlertDue();
     if (n === null) return;
-    this.log(`THE NODE IS REFUSING REQUESTS: ${n} refusals in the last 10 minutes for being over its limit. This operator needs a larger node plan (or its own node); it falls behind while refused. sudo tao-operator status shows its lookups a day.`);
+    this.log(`THE NODE IS REFUSING REQUESTS: ${n} refusals in the last 10 minutes for being over its limit. This operator needs a larger node plan (or its own node); it falls behind while refused. sudo ziran-operator status shows its lookups a day.`);
     void this.alerts.send("node-limit", "the node is refusing requests", `${n} requests refused in 10 minutes for being over the node plan's limit - this operator needs a larger plan`, "high");
   }
 
@@ -899,8 +899,8 @@ export class KeeperDaemon {
         if (this.myTurn(`finalize:${i}`, now, i, duty, now)) {
           await this.act(`finalize:${i}`, now, () =>
             m.finalizeWindow().accounts({
-              ...this.keeperAccounts(), config: a.config, window: a.window(i), taoMint: a.taoMint,
-              treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID, ...this.notice(),
+              ...this.keeperAccounts(), config: a.config, window: a.window(i), ziranMint: a.ziranMint,
+              treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID, ...this.notice(),
             }).rpc()
           );
         }
@@ -923,8 +923,8 @@ export class KeeperDaemon {
           await this.act(`distribute:${i}:${rec.wallet.toBase58().slice(0, 8)}`, now, () =>
             m.distributeReward().accounts({
               payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
-              rentPayer: rec.rentPayer, wallet: rec.wallet, walletTao: a.taoAccountOf(rec.wallet), taoMint: a.taoMint,
-              treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
+              rentPayer: rec.rentPayer, wallet: rec.wallet, walletZiran: a.ziranAccountOf(rec.wallet), ziranMint: a.ziranMint,
+              treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
               associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
             }).rpc()
           );
@@ -940,8 +940,8 @@ export class KeeperDaemon {
         await this.act(`uncounted:${i}:${pr.account.wallet.toBase58().slice(0, 8)}`, now, () =>
           m.distributeReward().accounts({
             payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
-            rentPayer: pr.account.rentPayer, wallet: pr.account.wallet, walletTao: a.taoAccountOf(pr.account.wallet), taoMint: a.taoMint,
-            treasuryTao: a.treasuryTao, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
+            rentPayer: pr.account.rentPayer, wallet: pr.account.wallet, walletZiran: a.ziranAccountOf(pr.account.wallet), ziranMint: a.ziranMint,
+            treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
             associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
           }).rpc()
         );
@@ -1287,7 +1287,7 @@ export class KeeperDaemon {
 
   /**
    * 45G: a window's fact records. Facts (and the payout records their votes open) are made
-   * only until the window's reporting deadline (tao-mining submit_facts). After it the
+   * only until the window's reporting deadline (ziran-mining submit_facts). After it the
    * set can only shrink, so it is searched for once (`fixed`) and from then on its records
    * are read again at their addresses - all in one request, and fresh each time. A record
    * since closed is simply not there.
@@ -1340,7 +1340,7 @@ function u64(i: number): Buffer {
 if (require.main === module) {
   const name = arg("name");
   if (!name) {
-    console.error("usage: keeper.ts --name <keeper-name>   (key file: $TAO_HOME/keys/<name>.json)");
+    console.error("usage: keeper.ts --name <keeper-name>   (key file: $ZIRAN_HOME/keys/<name>.json)");
     process.exit(2);
   }
   const key = signingKey(name);

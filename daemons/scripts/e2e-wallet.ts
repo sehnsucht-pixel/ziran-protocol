@@ -1,6 +1,6 @@
 // The site with a real wallet, end to end (51A-51I; dev 2026-10-18), on test timing: a fresh
 // local chain, the 7 keepers and the indexer, and the results server told to treat the
-// chain as devnet (TAO_TEST_AS_DEVNET=1) - so the page signs with the browser's own wallet,
+// chain as devnet (ZIRAN_TEST_AS_DEVNET=1) - so the page signs with the browser's own wallet,
 // not the practice wallet. A headless browser opens the page with a STAND-IN WALLET: it
 // announces itself to the page exactly as Phantom, Solflare and Backpack do (the Wallet
 // Standard), and signs with a key this script holds. Through the page's own buttons:
@@ -12,13 +12,13 @@
 //   6. create a proposal, and vote for it;
 //   7. then, with one page left open on Home for a few minutes, what the server's own
 //      reading costs (its lookups, in a node provider's credits) - 51F's number.
-// Writes $TAO_HOME/e2e-wallet-report.json. Exit 0 = pass.
-// Needs a Chromium (the sandbox's /opt/pw-browsers/chromium, or TAO_CHROMIUM) and
+// Writes $ZIRAN_HOME/e2e-wallet-report.json. Exit 0 = pass.
+// Needs a Chromium (the sandbox's /opt/pw-browsers/chromium, or ZIRAN_CHROMIUM) and
 // playwright-core; e2e-wallet.sh installs playwright-core without saving it.
 //
 //   daemons/scripts/e2e-wallet.sh
 
-process.env.TAO_TEST_AS_DEVNET = "1"; // the results server (started below) inherits it
+process.env.ZIRAN_TEST_AS_DEVNET = "1"; // the results server (started below) inherits it
 
 import { ChildProcess } from "child_process";
 import * as fs from "fs";
@@ -31,7 +31,7 @@ import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const PORT = 8792;
 const BASE = `http://127.0.0.1:${PORT}`;
-const QUIET_MINUTES = Number(process.env.TAO_WALLET_QUIET_MINUTES ?? 5);
+const QUIET_MINUTES = Number(process.env.ZIRAN_WALLET_QUIET_MINUTES ?? 5);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-wallet] ${s}`);
 
@@ -70,7 +70,7 @@ const WALLET_SCRIPT = (address: string, publicKey: number[]) => `
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const failures: string[] = [];
@@ -99,7 +99,7 @@ async function main() {
 
     // ---- 2. the browser, the wallet sheet, connecting
     const { chromium } = require("playwright-core");
-    browser = await chromium.launch({ executablePath: process.env.TAO_CHROMIUM ?? "/opt/pw-browsers/chromium", headless: true });
+    browser = await chromium.launch({ executablePath: process.env.ZIRAN_CHROMIUM ?? "/opt/pw-browsers/chromium", headless: true });
     const page = await (await browser.newContext()).newPage();
     shown = page;
     const pageErrors: string[] = [];
@@ -170,8 +170,8 @@ async function main() {
     await page.getByRole("button", { name: "Buy ZIRAN" }).waitFor({ timeout: 60_000 });
     await page.getByRole("button", { name: "Buy ZIRAN" }).click();
     await confirmAndWait("the swap");
-    const tao = await conn.getTokenAccountBalance(PublicKey.findProgramAddressSync([me.publicKey.toBuffer(), new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA").toBuffer(), a.taoMint.toBuffer()], new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"))[0], "confirmed").catch(() => null);
-    if (tao && Number(tao.value.amount) > 0) ok(`bought ZIRAN through the page: the wallet holds ${tao.value.uiAmountString}`); else fail("the swap: no ZIRAN arrived");
+    const ziran = await conn.getTokenAccountBalance(PublicKey.findProgramAddressSync([me.publicKey.toBuffer(), new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA").toBuffer(), a.ziranMint.toBuffer()], new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"))[0], "confirmed").catch(() => null);
+    if (ziran && Number(ziran.value.amount) > 0) ok(`bought ZIRAN through the page: the wallet holds ${ziran.value.uiAmountString}`); else fail("the swap: no ZIRAN arrived");
 
     // ---- 6. a proposal, and a vote
     await page.goto(`${BASE}/#/governance`);

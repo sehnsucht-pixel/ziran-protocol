@@ -1,7 +1,7 @@
 // The site's alert history (6a, 23L, 27D): what /api/alerts and the readout show.
 //
 // Operators' alerts arrive inside their signed readings (23L) and go into
-// $TAO_HOME/alerts.jsonl, each one once. 27D (dev, 2026-10-09): an alert about the protocol
+// $ZIRAN_HOME/alerts.jsonl, each one once. 27D (dev, 2026-10-09): an alert about the protocol
 // itself rather than one operator - a short deposit float, a stall, a broken rule - is seen
 // by every keeper, so several report it. Within an hour of the first report those are one
 // line in the history, naming everyone who reported it. Each operator's own phone still

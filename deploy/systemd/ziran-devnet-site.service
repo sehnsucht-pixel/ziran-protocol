@@ -1,0 +1,35 @@
+# The site for DEVNET (51A, 51F; dev 2026-10-18): the same app and results server as
+# ziran-dashboard.service, reading devnet through the node in /etc/ziran/devnet-site.env
+# instead of the practice chain, on port 8781. On devnet the page signs with the browser's
+# own wallet (Phantom, Solflare, Backpack...); this server holds no keys, reads the chain
+# for everyone, keeps the history, and passes on transactions those wallets signed.
+# Not part of ziran.target: it runs whether or not the practice chain does.
+# Set up and checked with:  sudo deploy/devnet-site.sh setup | status | stop
+[Unit]
+Description=Ziran Protocol site for devnet (port 8781)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=ziran-alert@%n.service
+
+[Service]
+User=ziran
+Group=ziran
+EnvironmentFile=/etc/ziran/ziran.env
+# Read second, so its settings win over ziran.env's: the devnet node with its key (ZIRAN_RPC)
+# and this site's own folder (ZIRAN_HOME). Readable by root only; systemd reads it.
+EnvironmentFile=/etc/ziran/devnet-site.env
+Environment=NODE_OPTIONS=--no-deprecation
+WorkingDirectory=/opt/ziran/ziran-protocol
+ExecStart=/opt/ziran/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/dashboard.ts --port 8781 --host 0.0.0.0
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/ziran/devnet-site
+
+[Install]
+WantedBy=multi-user.target

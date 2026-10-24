@@ -1,4 +1,4 @@
-// Shared chain access for the Tao Protocol daemons (step 5): the connection, the six programs
+// Shared chain access for the Ziran Protocol daemons (step 5): the connection, the six programs
 // (from the interface files in daemons/idl - decision TTTTT), every PDA the daemons
 // use, key files, and the on-chain clock.
 
@@ -25,7 +25,7 @@ export { SystemProgram };
 
 /** Where keys, databases and logs live: outside the repo (decision RRRRR). */
 export function homeDir(): string {
-  return process.env.TAO_HOME ?? path.join(os.homedir(), ".tao", "localnet");
+  return process.env.ZIRAN_HOME ?? path.join(os.homedir(), ".ziran", "localnet");
 }
 export const keysDir = () => path.join(homeDir(), "keys");
 export const coldDir = () => path.join(homeDir(), "cold");
@@ -33,7 +33,7 @@ export const dataDir = () => path.join(homeDir(), "data");
 export const logsDir = () => path.join(homeDir(), "logs");
 
 export function rpcUrl(): string {
-  return process.env.TAO_RPC ?? "http://127.0.0.1:8899";
+  return process.env.ZIRAN_RPC ?? "http://127.0.0.1:8899";
 }
 
 export function loadKeypair(file: string): Keypair {
@@ -55,7 +55,7 @@ export function keyFile(dir: string, name: string, create = false): Keypair {
  * A daemon's signing key (step 5e, decision PPPPPP). Run as a systemd service, the key
  * is an encrypted credential that systemd decrypts at start into a private, memory-only
  * folder ($CREDENTIALS_DIRECTORY), under the daemon's own name - so no readable key
- * file sits on the disk. Otherwise (local runs, tests) it's $TAO_HOME/keys/<name>.json.
+ * file sits on the disk. Otherwise (local runs, tests) it's $ZIRAN_HOME/keys/<name>.json.
  */
 export function signingKey(name: string): Keypair {
   const creds = process.env.CREDENTIALS_DIRECTORY;
@@ -74,23 +74,23 @@ export function signingKey(name: string): Keypair {
 }
 
 /**
- * Whether daemons also write their own log files under $TAO_HOME/logs. Under systemd
- * (TAO_LOG_FILES=0) the system log already keeps every line, capped in size (SSSSSS);
+ * Whether daemons also write their own log files under $ZIRAN_HOME/logs. Under systemd
+ * (ZIRAN_LOG_FILES=0) the system log already keeps every line, capped in size (SSSSSS);
  * a second, never-trimmed copy would grow without limit on long runs.
  */
-export const logFilesEnabled = () => process.env.TAO_LOG_FILES !== "0";
+export const logFilesEnabled = () => process.env.ZIRAN_LOG_FILES !== "0";
 
 // Deliberately untyped, as in the tests: typed Anchor clients would need the build's
 // generated types, and `Program<any>` makes the TS compiler choke on Anchor's generics.
 /** 46B/49A (dev, 2026-10-16): the most of a wallet's transactions that count in one window -
- *  tao-mining's MAX_ATTEMPTS_PER_WINDOW (tests/attempt-cap.ts holds them equal). */
+ *  ziran-mining's MAX_ATTEMPTS_PER_WINDOW (tests/attempt-cap.ts holds them equal). */
 export const MAX_ATTEMPTS_PER_WINDOW = 50;
 /** Test only (the simulator's end-to-end check proves the CHAIN holds the cap): the indexer
  *  and keepers report and vote past it. Never set on a real network. */
-export const TEST_IGNORE_CAP = process.env.TAO_TEST_IGNORE_CAP === "1";
+export const TEST_IGNORE_CAP = process.env.ZIRAN_TEST_IGNORE_CAP === "1";
 /** 51I, tests only: the results server treats a practice chain as devnet (real wallets, no
  *  practice wallet or practice SOL), so the real-wallet path can be tested on a local chain. */
-export const TEST_AS_DEVNET = process.env.TAO_TEST_AS_DEVNET === "1";
+export const TEST_AS_DEVNET = process.env.ZIRAN_TEST_AS_DEVNET === "1";
 
 export interface Programs {
   mining: any;
@@ -99,10 +99,10 @@ export interface Programs {
   treasury: any;
   amm: any;
   governance: any;
-  /** The practice exchange (tao-practice-exchange): on practice chains and devnet only.
+  /** The practice exchange (ziran-practice-exchange): on practice chains and devnet only.
    *  The program object always exists; whether it is set up is the chain's to say. */
   exchange: any;
-  /** 47A: the outside DEX (tao-outside-dex): on practice chains only - a market the
+  /** 47A: the outside DEX (ziran-outside-dex): on practice chains only - a market the
    *  protocol doesn't own, for the simulator's outside providers, traders and arbitrage. */
   outside: any;
 }
@@ -128,14 +128,14 @@ export function connect(signer: Keypair): { conn: Connection; provider: anchor.A
   const load = (name: string): any =>
     new anchor.Program(JSON.parse(fs.readFileSync(path.join(IDL_DIR, `${name}.json`), "utf8")), provider);
   const programs: Programs = {
-    mining: load("tao_mining"),
-    keeper: load("tao_keeper"),
-    indexer: load("tao_indexer"),
-    treasury: load("tao_treasury"),
-    amm: load("tao_amm"),
-    governance: load("tao_governance"),
-    exchange: load("tao_practice_exchange"),
-    outside: load("tao_outside_dex"),
+    mining: load("ziran_mining"),
+    keeper: load("ziran_keeper"),
+    indexer: load("ziran_indexer"),
+    treasury: load("ziran_treasury"),
+    amm: load("ziran_amm"),
+    governance: load("ziran_governance"),
+    exchange: load("ziran_practice_exchange"),
+    outside: load("ziran_outside_dex"),
   };
   return { conn, provider, programs };
 }
@@ -143,7 +143,7 @@ export function connect(signer: Keypair): { conn: Connection; provider: anchor.A
 /** The chores the treasury counts toward a keeper's fee refund (32B) - the same list as
  *  the program's `chore_kind`, which is the one that decides. */
 export const COUNTED_CHORES: Record<"treasury" | "amm" | "keeper" | "governance", string[]> = {
-  treasury: ["pairLiquidity", "beginUsdcConversion", "pairUsdcLiquidity", "observePrice", "openPayoutDay", "rollCall", "payOperator", "closePayoutDay", "refreshStakeRequirements", "routeEternalTao", "burnChapter"],
+  treasury: ["pairLiquidity", "beginUsdcConversion", "pairUsdcLiquidity", "observePrice", "openPayoutDay", "rollCall", "payOperator", "closePayoutDay", "refreshStakeRequirements", "routeEternalZiran", "burnChapter"],
   amm: ["collectProtocolFees"],
   keeper: ["season", "standDown", "returnToDuty"],
   governance: ["finalizeProposal", "executeProposal", "closeVote"],
@@ -165,7 +165,7 @@ export function choreMatcher(p: Programs): (ix: { programId: PublicKey; data: Bu
 }
 
 /** A fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian),
- *  as tao-mining's `fact_seed`. */
+ *  as ziran-mining's `fact_seed`. */
 export function factSeed(sig: Buffer, wallet: PublicKey, slot: number | bigint): Buffer {
   return createHash("sha256").update(sig).update(wallet.toBuffer()).update(u64Le(slot)).digest();
 }
@@ -184,13 +184,13 @@ export function pdas(p: Programs) {
   const m = (...seeds: Buffer[]) => at(p.mining, ...seeds);
   const t = (...seeds: Buffer[]) => at(p.treasury, ...seeds);
   const a = (...seeds: Buffer[]) => at(p.amm, ...seeds);
-  const taoMint = m(s("tao_mint"));
+  const ziranMint = m(s("ziran_mint"));
   return {
     config: m(s("config")),
     genesis: m(s("genesis")),
-    taoMint,
+    ziranMint,
     mintAuthority: m(s("mint_authority")),
-    treasuryTao: m(s("treasury_tao")),
+    treasuryZiran: m(s("treasury_ziran")),
     treasuryNotifier: m(s("treasury_notifier")),
     /** The practice exchange, its stand-in USDC and the vault its SOL goes into (13Q). */
     exchange: at(p.exchange, s("exchange")),
@@ -212,7 +212,7 @@ export function pdas(p: Programs) {
     fact: (i: number | bigint, sig: Buffer, wallet: PublicKey, slot: number | bigint) => m(s("fact"), u64Le(i), factSeed(sig, wallet, slot)),
     keeperRegistry: at(p.keeper, s("registry")),
     keeperList: at(p.keeper, s("keeper_list")),
-    /** tao-mining's PDA that tells tao-keeper Genesis has started (29A). */
+    /** ziran-mining's PDA that tells ziran-keeper Genesis has started (29A). */
     genesisMarker: m(s("genesis_marker")),
     keeperOperator: (hot: PublicKey) => at(p.keeper, s("operator"), hot.toBuffer()),
     indexerRegistry: at(p.indexer, s("registry")),
@@ -222,26 +222,26 @@ export function pdas(p: Programs) {
     solReserve: t(s("sol_reserve")),
     usdcReserve: t(s("usdc_reserve")),
     pendingSol: t(s("pending_sol")),
-    /** tao-mining's PDA that signs slashes (double reports, false facts - 28C). */
+    /** ziran-mining's PDA that signs slashes (double reports, false facts - 28C). */
     slasher: m(s("slasher")),
     pairingSol: t(s("pairing_sol")),
     usdcQueueSol: t(s("usdc_queue_sol")),
-    usdcQueueTao: t(s("usdc_queue_tao")),
+    usdcQueueZiran: t(s("usdc_queue_ziran")),
     /** Where the Eternal Journey's ZIRAN fee share waits to be burned at a chapter's end. */
     burnVault: t(s("burn_vault")),
     usdcQueueUsdc: t(s("usdc_queue_usdc")),
     opPool: (role: "keeper_pool" | "indexer_pool", mint: PublicKey) => t(s(role), mint.toBuffer()),
-    /** The deposit float and its book (tao-treasury, MMMMMMMM), and tao-mining's notifier
+    /** The deposit float and its book (ziran-treasury, MMMMMMMM), and ziran-mining's notifier
      *  PDA that signs the float's reimbursements. */
     depositFloat: t(s("deposit_float")),
     floatBook: t(s("float_book")),
     miningNotifier: m(s("treasury_notifier")),
-    /** tao-treasury's price log for one pool (LLLLLLLL). */
+    /** ziran-treasury's price log for one pool (LLLLLLLL). */
     priceLog: (pool: PublicKey) => t(s("price_log"), pool.toBuffer()),
     ammConfig: a(s("amm_config")),
     pool: (quote: PublicKey) => a(s("pool"), quote.toBuffer()),
     poolAcct: (seed: string, pool: PublicKey) => a(s(seed), pool.toBuffer()),
-    taoAccountOf: (owner: PublicKey) => anchor.utils.token.associatedAddress({ mint: taoMint, owner }),
+    ziranAccountOf: (owner: PublicKey) => anchor.utils.token.associatedAddress({ mint: ziranMint, owner }),
   };
 }
 export type Pdas = ReturnType<typeof pdas>;
@@ -262,14 +262,14 @@ export function keeperSeasoned(op: any): boolean {
   return !!op && "active" in op.status && Number(op.listIndex) < STOOD_DOWN;
 }
 
-/** tao-mining's WINDOW_RETENTION_WINDOWS (33B): a window's record is retired - closed, its
+/** ziran-mining's WINDOW_RETENTION_WINDOWS (33B): a window's record is retired - closed, its
  *  deposit returned - once this many newer windows have opened. */
 export const WINDOW_RETENTION_WINDOWS = 56;
 
-/** tao-keeper's STOOD_DOWN: the `list_index` of a keeper taken off the duty list for
+/** ziran-keeper's STOOD_DOWN: the `list_index` of a keeper taken off the duty list for
  *  absence (30B). One more (0xffffffff) is a keeper not on the list for any other reason. */
 export const STOOD_DOWN = 0xfffffffe;
-/** tao-keeper's STAND_DOWN_PERIODS: heartbeat periods missed in a row before a keeper on
+/** ziran-keeper's STAND_DOWN_PERIODS: heartbeat periods missed in a row before a keeper on
  *  the duty list can be stood down; and MIN_ON_DUTY, the fewest the list is left with. */
 export const STAND_DOWN_PERIODS = 8;
 export const MIN_ON_DUTY = 3;
@@ -315,7 +315,7 @@ export function errorCode(e: any): string {
 // Each indexer records one web address in its own on-chain record; keepers read every
 // active indexer's address from the chain. No site keeps a list.
 
-/** The longest address the program accepts (tao-indexer's MAX_ENDPOINT_LEN). */
+/** The longest address the program accepts (ziran-indexer's MAX_ENDPOINT_LEN). */
 export const MAX_ENDPOINT_LEN = 128;
 
 /** The program's own rule for an address, so a bad one is caught before it costs a fee. */
@@ -325,14 +325,14 @@ export function endpointIsValid(url: string): boolean {
   return url.length <= MAX_ENDPOINT_LEN && /^[\x21-\x7e]+$/.test(url) && rest !== null && rest !== "" && !rest.startsWith("/");
 }
 
-/** The address this machine's indexer on `port` is read at: TAO_INDEXER_URL if given,
- *  otherwise this machine's address (TAO_PUBLIC_HOST, asked for once when the operator
+/** The address this machine's indexer on `port` is read at: ZIRAN_INDEXER_URL if given,
+ *  otherwise this machine's address (ZIRAN_PUBLIC_HOST, asked for once when the operator
  *  software is installed) with the port. With neither, the machine's own local address -
  *  right only when the keepers run on this same machine (a practice chain). */
 export function indexerUrl(port: number): string {
-  const whole = (process.env.TAO_INDEXER_URL ?? "").trim().replace(/\/+$/, "");
+  const whole = (process.env.ZIRAN_INDEXER_URL ?? "").trim().replace(/\/+$/, "");
   if (whole) return whole;
-  let host = (process.env.TAO_PUBLIC_HOST ?? "").trim() || "127.0.0.1";
+  let host = (process.env.ZIRAN_PUBLIC_HOST ?? "").trim() || "127.0.0.1";
   if (host.includes(":") && !host.startsWith("[")) host = `[${host}]`; // a bare IPv6 address
   return `http://${host}:${port}`;
 }
@@ -393,7 +393,7 @@ export function opsSplit(amm: { idl: any }): { treasuryPct: number; keeperPct: n
   return { treasuryPct: 100 - keeperPct - indexerPct, keeperPct, indexerPct };
 }
 /** Of the fees the protocol's own liquidity earns, the percent that pays for operations
- *  (tao-amm's OPS_SHARE_NUM / OPS_SHARE_DEN). */
+ *  (ziran-amm's OPS_SHARE_NUM / OPS_SHARE_DEN). */
 export const OPS_SHARE_PCT = 40;
 
 /** The Solana node's address as the machine ASKING reaches it (14F). The site uses a node

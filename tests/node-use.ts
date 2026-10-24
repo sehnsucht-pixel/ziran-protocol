@@ -24,20 +24,20 @@ describe("node use: looking at the chain only when there is reason to (21B)", ()
     assert.isAtLeast(prod.pollMs, 10_000);
   });
 
-  it("a check can run the slowed-down keeper on the test build (TAO_QUIET_MS), within bounds only", () => {
-    const was = process.env.TAO_QUIET_MS;
+  it("a check can run the slowed-down keeper on the test build (ZIRAN_QUIET_MS), within bounds only", () => {
+    const was = process.env.ZIRAN_QUIET_MS;
     try {
-      process.env.TAO_QUIET_MS = "6000";
+      process.env.ZIRAN_QUIET_MS = "6000";
       assert.equal(timingFor(60).quietMs, 6000);
       assert.equal(nextLookMs(timingFor(60), false, Infinity), 6000);
-      process.env.TAO_QUIET_MS = "60000"; // past the test build's step-in time: refused
+      process.env.ZIRAN_QUIET_MS = "60000"; // past the test build's step-in time: refused
       assert.equal(timingFor(60).quietMs, 2000);
-      process.env.TAO_QUIET_MS = "500"; // shorter than its ordinary look: refused
+      process.env.ZIRAN_QUIET_MS = "500"; // shorter than its ordinary look: refused
       assert.equal(timingFor(60).quietMs, 2000);
-      process.env.TAO_QUIET_MS = "nonsense";
+      process.env.ZIRAN_QUIET_MS = "nonsense";
       assert.equal(timingFor(10_800).quietMs, 60_000);
     } finally {
-      if (was === undefined) delete process.env.TAO_QUIET_MS; else process.env.TAO_QUIET_MS = was;
+      if (was === undefined) delete process.env.ZIRAN_QUIET_MS; else process.env.ZIRAN_QUIET_MS = was;
     }
   });
 
@@ -187,7 +187,7 @@ describe("operators' alerts reach the site, inside the signed reading (23L)", ()
     assert.notProperty(checkReading(signed, now), "why");
     // Eleven, signed by hand (signReading itself never sends more than ten).
     const { signWith } = require("../daemons/src/reports");
-    const msg = Buffer.concat([Buffer.from("TAO cost reading v1\n"), Buffer.from(key.publicKey.toBase58() + "\n"), Buffer.from(text)]);
+    const msg = Buffer.concat([Buffer.from("ZIRAN cost reading v1\n"), Buffer.from(key.publicKey.toBase58() + "\n"), Buffer.from(text)]);
     const bs58 = require("@coral-xyz/anchor").utils.bytes.bs58;
     assert.match((checkReading({ by: key.publicKey.toBase58(), reading: text, sig: bs58.encode(signWith(key, msg)) }, now) as any).why, /alerts/);
   });

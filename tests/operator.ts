@@ -59,10 +59,10 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
     // The usual case: this Linux has a private address of its own behind Windows.
     const nat = windowsSteps(8765, "172.28.112.5", "192.168.0.42").join("\n");
     assert.include(nat, "netsh interface portproxy add v4tov4 listenaddress=0.0.0.0 listenport=8765 connectaddress=172.28.112.5 connectport=8765");
-    assert.include(nat, 'New-NetFirewallRule -DisplayName "Tao Protocol indexer 8765" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet');
+    assert.include(nat, 'New-NetFirewallRule -DisplayName "Ziran Protocol indexer 8765" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress LocalSubnet');
     assert.include(nat, "The address to give keepers is the Windows machine's: 192.168.0.42");
     assert.include(nat, "AS ADMINISTRATOR");
-    assert.include(nat, "sudo tao-operator windows", "what to do after a restart changes this Linux's address");
+    assert.include(nat, "sudo ziran-operator windows", "what to do after a restart changes this Linux's address");
     assert.include(nat, "curl http://192.168.0.42:8765/health");
     assert.notInclude(nat, "HyperV");
     // Let in from the home network only - never from anywhere.
@@ -103,26 +103,26 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
   });
 
   it("an indexer's address for keepers: this machine's address with its port (13A, 14C)", () => {
-    const keep = { url: process.env.TAO_INDEXER_URL, host: process.env.TAO_PUBLIC_HOST };
+    const keep = { url: process.env.ZIRAN_INDEXER_URL, host: process.env.ZIRAN_PUBLIC_HOST };
     try {
-      delete process.env.TAO_INDEXER_URL; delete process.env.TAO_PUBLIC_HOST;
+      delete process.env.ZIRAN_INDEXER_URL; delete process.env.ZIRAN_PUBLIC_HOST;
       // Nothing given: the machine's own local address - right only when the keepers share the machine.
       assert.equal(indexerUrl(8765), "http://127.0.0.1:8765");
       assert.isTrue(isLocalUrl(indexerUrl(8765)));
-      process.env.TAO_PUBLIC_HOST = "192.168.0.60";
+      process.env.ZIRAN_PUBLIC_HOST = "192.168.0.60";
       assert.equal(indexerUrl(8766), "http://192.168.0.60:8766");
       assert.isFalse(isLocalUrl(indexerUrl(8766)));
-      process.env.TAO_PUBLIC_HOST = "indexer.example.org";
+      process.env.ZIRAN_PUBLIC_HOST = "indexer.example.org";
       assert.equal(indexerUrl(8765), "http://indexer.example.org:8765");
-      process.env.TAO_PUBLIC_HOST = "2001:db8::7";
+      process.env.ZIRAN_PUBLIC_HOST = "2001:db8::7";
       assert.equal(indexerUrl(8765), "http://[2001:db8::7]:8765", "a bare IPv6 address is bracketed");
       // A whole address, for a machine behind a proxy: used as given.
-      process.env.TAO_INDEXER_URL = "https://tao.example.org/indexer/";
-      assert.equal(indexerUrl(8765), "https://tao.example.org/indexer");
+      process.env.ZIRAN_INDEXER_URL = "https://ziran.example.org/indexer/";
+      assert.equal(indexerUrl(8765), "https://ziran.example.org/indexer");
       for (const local of ["http://127.0.0.1:8765", "http://localhost:8765", "http://[::1]:8765", "http://127.9.9.9:1"]) assert.isTrue(isLocalUrl(local), local);
       for (const not of ["http://192.168.0.60:8765", "https://indexer.example.org", "http://127.example.org:1", "nonsense"]) assert.isFalse(isLocalUrl(not), not);
     } finally {
-      for (const [k, v] of [["TAO_INDEXER_URL", keep.url], ["TAO_PUBLIC_HOST", keep.host]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+      for (const [k, v] of [["ZIRAN_INDEXER_URL", keep.url], ["ZIRAN_PUBLIC_HOST", keep.host]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
     }
     // The program's own rule, checked before a fee is spent on a refusal.
     for (const ok of ["", "http://192.168.0.60:8766", "https://indexer.example.org", `https://${"a".repeat(120)}`]) assert.isTrue(endpointIsValid(ok), ok);
@@ -213,9 +213,9 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
   });
 
   it("making an operator: one key, the signing key; the owner is an address; nothing else is kept", () => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), "tao-operator-"));
-    const old = process.env.TAO_HOME;
-    process.env.TAO_HOME = home;
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "ziran-operator-"));
+    const old = process.env.ZIRAN_HOME;
+    process.env.ZIRAN_HOME = home;
     try {
       assert.deepEqual(namesTaken(), []);
       const owner = Keypair.generate();
@@ -248,7 +248,7 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
       removeRecord("indexer-1");
       assert.deepEqual(allRecords(), []);
     } finally {
-      if (old === undefined) delete process.env.TAO_HOME; else process.env.TAO_HOME = old;
+      if (old === undefined) delete process.env.ZIRAN_HOME; else process.env.ZIRAN_HOME = old;
       fs.rmSync(home, { recursive: true, force: true });
     }
   });

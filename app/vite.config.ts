@@ -1,4 +1,4 @@
-// The TAO app (step 6: 6a the results view; 6b the wallet side later).
+// The ZIRAN app (step 6: 6a the results view; 6b the wallet side later).
 // `npm run dev` proxies /api to a results server on this machine (daemons/src/dashboard.ts).
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";

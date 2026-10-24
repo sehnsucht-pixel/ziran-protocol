@@ -5,9 +5,9 @@
 // live there.
 
 export interface Timing {
-  /** tao-keeper / tao-indexer heartbeat period (HEARTBEAT_PERIOD_SECS). */
+  /** ziran-keeper / ziran-indexer heartbeat period (HEARTBEAT_PERIOD_SECS). */
   heartbeatPeriodSecs: number;
-  /** tao-mining LIVENESS_FALLBACK_SECS: when an off-duty keeper may open/close. */
+  /** ziran-mining LIVENESS_FALLBACK_SECS: when an off-duty keeper may open/close. */
   livenessFallbackSecs: number;
   /** How long a chore may sit undone before a keeper that isn't its lead steps in
    *  (decision PPPPP - Claude's call on the length). */
@@ -29,24 +29,24 @@ export interface Timing {
   settleAfterSecs: number;
   /** Stall alarm: pairing waiting this long (one window-length; longer in test builds). */
   pairingWaitSecs: number;
-  /** tao-treasury prices::OBS_INTERVAL_SECS: how often a pool's price is read (LLLLLLLL). */
+  /** ziran-treasury prices::OBS_INTERVAL_SECS: how often a pool's price is read (LLLLLLLL). */
   priceObsSecs: number;
   /** How long a keeper waits between its two looks at the chain before calling an
    *  indexer's report false (decision 15D: a minute; seconds on the test build, where an
    *  accusation is only open for a couple of minutes). */
   recheckSecs: number;
-  /** tao-keeper SEASONING_SECS (28B): how long after registering a keeper joins the duty list. */
+  /** ziran-keeper SEASONING_SECS (28B): how long after registering a keeper joins the duty list. */
   seasoningSecs: number;
-  /** tao-mining FACT_CHALLENGE_SECS (28C): how long after a window's scheduled end its fact
+  /** ziran-mining FACT_CHALLENGE_SECS (28C): how long after a window's scheduled end its fact
    *  records stand before they can be closed - the time anyone has to challenge one. */
   factChallengeSecs: number;
-  /** tao-mining JUDGING_MAX_SECS (39L): a challenge or accusation also lapses this long
+  /** ziran-mining JUDGING_MAX_SECS (39L): a challenge or accusation also lapses this long
    *  after it was opened, windows or not (none open during a pause or after a wind-down). */
   judgingMaxSecs: number;
-  /** tao-governance EXECUTION_WINDOW_SECS (39R): a passed proposal not applied this long
+  /** ziran-governance EXECUTION_WINDOW_SECS (39R): a passed proposal not applied this long
    *  after its timelock ends can be closed by anyone. */
   executionWindowSecs: number;
-  /** tao-treasury's payout roll call (payouts::ROLL_CALL_SECS): how long after a payout day
+  /** ziran-treasury's payout roll call (payouts::ROLL_CALL_SECS): how long after a payout day
    *  ends its operators can be put on its roll; it is paid once this is over. Before
    *  2026-10-16 the keepers took production's 24 hours on the 10x build too, so they paid
    *  operators a whole real day late there (the program's is 2.4 hours) - found building 46G. */
@@ -64,15 +64,15 @@ export function timingFor(windowDurationSecs: number): Timing {
   return withQuiet(timingFrom(windowDurationSecs));
 }
 
-/** TAO_QUIET_MS (checks only): runs a build's daemons with a longer quiet interval than its
+/** ZIRAN_QUIET_MS (checks only): runs a build's daemons with a longer quiet interval than its
  *  own - so the end-to-end checks, which run on the 60-second test build where nothing is
  *  slowed, can run the slowed-down keeper too (21B). Taken only between `pollMs` and the
  *  step-in time. */
 function withQuiet(t: Timing): Timing {
-  const q = Number(process.env.TAO_QUIET_MS ?? "");
-  // TAO_VOUCH_AT (checks only): runs the test build's keepers at "finalized", as the
+  const q = Number(process.env.ZIRAN_QUIET_MS ?? "");
+  // ZIRAN_VOUCH_AT (checks only): runs the test build's keepers at "finalized", as the
   // production and 10x builds run (37G), to see that path work on a local chain.
-  const v = process.env.TAO_VOUCH_AT;
+  const v = process.env.ZIRAN_VOUCH_AT;
   if (v === "finalized" || v === "confirmed") t = { ...t, vouchAt: v };
   return Number.isFinite(q) && q > t.pollMs && q < t.stepInSecs * 1000 ? { ...t, quietMs: q } : t;
 }
@@ -109,10 +109,10 @@ export function heartbeatDone(op: { lastHeartbeatPeriod: { toString(): string };
   return Number(op.lastHeartbeatPeriod.toString()) === period && (BigInt(op.presenceBits.toString()) & BigInt(1)) === BigInt(1);
 }
 
-/** tao-keeper's KEEPER_UPTIME_THRESHOLD_BPS, in percent: the uptime `season` asks for (29C). */
+/** ziran-keeper's KEEPER_UPTIME_THRESHOLD_BPS, in percent: the uptime `season` asks for (29C). */
 export const SEASONING_UPTIME_PERCENT = 90;
 
-/** tao-keeper's `uptime_bps`, in percent: heartbeats in the last 56 periods, over the
+/** ziran-keeper's `uptime_bps`, in percent: heartbeats in the last 56 periods, over the
  *  number of those periods since registration. */
 export function uptimePercent(bits: bigint, lastPeriod: number, registeredPeriod: number, nowPeriod: number): number {
   const window = Math.max(1, Math.min(56, nowPeriod - registeredPeriod + 1));
@@ -125,7 +125,7 @@ export function uptimePercent(bits: bigint, lastPeriod: number, registeredPeriod
   return Math.floor((present * 10_000) / window) / 100;
 }
 
-/** tao-indexer's `combine_presence` (decision 13M): the periods an indexer is present in
+/** ziran-indexer's `combine_presence` (decision 13M): the periods an indexer is present in
  *  for pay - its heartbeat sent AND reached by a majority of the keepers on duty. The two
  *  64-bit records are lined up on the later of their newest periods. */
 export function payPresence(heartbeatBits: bigint, lastHeartbeat: number, reachedBits: bigint, lastReached: number): { bits: bigint; last: number } {

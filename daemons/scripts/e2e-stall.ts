@@ -10,7 +10,7 @@
 //      nobody signals a pause (a stall is not a safety breach);
 //   4. the keepers are refilled (as the dev did on the tower), and windows must close
 //      and settle again.
-//   Writes $TAO_HOME/e2e-stall-report.json. Exit 0 = pass.
+//   Writes $ZIRAN_HOME/e2e-stall-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-stall.sh
 
@@ -38,10 +38,10 @@ async function main() {
     });
   });
   await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r));
-  process.env.TAO_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`; // inherited by the keepers
+  process.env.ZIRAN_ALERT_URL = `http://127.0.0.1:${(receiver.address() as any).port}/e2e`; // inherited by the keepers
   await setup((s) => log(`setup: ${s}`));
   // (No indexer daemon runs in this scenario, so none records an address: keepers read nothing.)
-  const payer = loadKeypair(process.env.TAO_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
   const { conn, programs: p } = connect(payer);
   const a = pdas(p);
   const cfg = () => p.mining.account.protocolConfig.fetch(a.config) as Promise<any>;
@@ -49,7 +49,7 @@ async function main() {
   const keys = names.map((n) => keyFile(keysDir(), n));
   const failures: string[] = [];
   const started = Date.now();
-  const stallAlerts = () => alerts.filter((x) => x.title === "Tao Protocol: protocol stalled");
+  const stallAlerts = () => alerts.filter((x) => x.title === "Ziran Protocol: protocol stalled");
 
   const children = launchKeepers(names, true);
   try {
@@ -99,7 +99,7 @@ async function main() {
     if (first && first.priority !== "high") failures.push(`stall alert priority ${first.priority}, expected high`);
     if (first) log(`stall alert (${(first.at - t3) / 1000} s after draining): ${first.body}`);
     if (Number(c.pauseSignals) !== pauseSignalsBefore || c.paused) failures.push(`a stall made keepers signal a pause (signals ${pauseSignalsBefore} -> ${c.pauseSignals}, paused ${c.paused})`);
-    if (alerts.some((x) => x.title === "Tao Protocol: PAUSE signalled")) failures.push("a keeper sent a PAUSE alert for a stall");
+    if (alerts.some((x) => x.title === "Ziran Protocol: PAUSE signalled")) failures.push("a keeper sent a PAUSE alert for a stall");
 
     // 4. Refill (as on the tower): the clock runs again.
     for (const k of keys) await conn.confirmTransaction(await conn.requestAirdrop(k.publicKey, 5 * LAMPORTS_PER_SOL), "confirmed");

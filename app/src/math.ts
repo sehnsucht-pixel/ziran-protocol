@@ -1,4 +1,4 @@
-// The pools' arithmetic, as tao-amm computes it (programs/tao-amm/src/math.rs), in whole
+// The pools' arithmetic, as ziran-amm computes it (programs/ziran-amm/src/math.rs), in whole
 // numbers - so a quote on the page is the amount the program would give at these reserves.
 
 const BPS = BigInt(10_000);
@@ -18,14 +18,14 @@ export function swapOut(amountIn: bigint, reserveIn: bigint, reserveOut: bigint,
   return { out: (reserveOut * net) / (reserveIn + net), fee };
 }
 
-/** Adding liquidity with `tao` ZIRAN: the LP units it earns (rounded down) and the quote
+/** Adding liquidity with `ziran` ZIRAN: the LP units it earns (rounded down) and the quote
  *  token it must come with (rounded up), at the pool's ratio. */
-export function depositFor(tao: bigint, taoReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { lp: bigint; tao: bigint; quote: bigint } | null {
-  if (taoReserve <= ZERO || lpSupply <= ZERO || tao <= ZERO) return null;
-  const lp = (tao * lpSupply) / taoReserve;
+export function depositFor(ziran: bigint, ziranReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { lp: bigint; ziran: bigint; quote: bigint } | null {
+  if (ziranReserve <= ZERO || lpSupply <= ZERO || ziran <= ZERO) return null;
+  const lp = (ziran * lpSupply) / ziranReserve;
   if (lp <= ZERO) return null;
   const up = (a: bigint, b: bigint) => (a + b - BigInt(1)) / b;
-  return { lp, tao: up(lp * taoReserve, lpSupply), quote: up(lp * quoteReserve, lpSupply) };
+  return { lp, ziran: up(lp * ziranReserve, lpSupply), quote: up(lp * quoteReserve, lpSupply) };
 }
 
 /** Text typed by a person ("1,234.5") as base units; null if it isn't a number. */
@@ -47,16 +47,16 @@ export function lpFor(amount: bigint, reserve: bigint, lpSupply: bigint): bigint
   return lp > ZERO ? lp : null;
 }
 
-/** What `lp` new LP units must come with, each side rounded UP, as tao-amm's
+/** What `lp` new LP units must come with, each side rounded UP, as ziran-amm's
  *  `deposit_for_lp` does (a depositor never adds less than the share is worth). */
-export function depositOf(lp: bigint, taoReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { tao: bigint; quote: bigint } | null {
+export function depositOf(lp: bigint, ziranReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { ziran: bigint; quote: bigint } | null {
   if (lpSupply <= ZERO || lp <= ZERO) return null;
   const up = (a: bigint, b: bigint) => (a + b - BigInt(1)) / b;
-  return { tao: up(lp * taoReserve, lpSupply), quote: up(lp * quoteReserve, lpSupply) };
+  return { ziran: up(lp * ziranReserve, lpSupply), quote: up(lp * quoteReserve, lpSupply) };
 }
 
 /** What burning `lp` LP units gives back, each side rounded DOWN (`withdraw_for_lp`). */
-export function withdrawalOf(lp: bigint, taoReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { tao: bigint; quote: bigint } | null {
+export function withdrawalOf(lp: bigint, ziranReserve: bigint, quoteReserve: bigint, lpSupply: bigint): { ziran: bigint; quote: bigint } | null {
   if (lpSupply <= ZERO || lp <= ZERO) return null;
-  return { tao: (lp * taoReserve) / lpSupply, quote: (lp * quoteReserve) / lpSupply };
+  return { ziran: (lp * ziranReserve) / lpSupply, quote: (lp * quoteReserve) / lpSupply };
 }

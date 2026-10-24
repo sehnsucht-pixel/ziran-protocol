@@ -10,8 +10,8 @@
 //   metadata - once: writes ZIRAN's token metadata (43A) with the deploying wallet paying
 //           the rent, then reads it back: name, ticker, link and locked.
 //
-// Environment: TAO_RPC (the devnet node), TAO_KEYS (the folder of program key files),
-// TAO_DEPLOYER (the deploying wallet's key file), TAO_HASHES (post: the build's hashes).
+// Environment: ZIRAN_RPC (the devnet node), ZIRAN_KEYS (the folder of program key files),
+// ZIRAN_DEPLOYER (the deploying wallet's key file), ZIRAN_HASHES (post: the build's hashes).
 
 import { Connection, Keypair, PublicKey, SystemProgram, SYSVAR_RENT_PUBKEY } from "@solana/web3.js";
 import * as fs from "fs";
@@ -20,14 +20,14 @@ import { connect, loadKeypair, pdas, rpcUrl } from "../src/chain";
 import { PUBLIC_CLUSTERS } from "../src/relay";
 
 /** The seven programs, by the name their key files and builds carry. */
-export const PROGRAMS = ["tao_mining", "tao_keeper", "tao_indexer", "tao_treasury", "tao_amm", "tao_governance", "tao_practice_exchange"] as const;
+export const PROGRAMS = ["ziran_mining", "ziran_keeper", "ziran_indexer", "ziran_treasury", "ziran_amm", "ziran_governance", "ziran_practice_exchange"] as const;
 
 /** Pyth's sponsored SOL/USD price account (the same address on every cluster: it is derived
  *  from Pyth's programs, which have the same addresses on mainnet and devnet). */
 export const SOL_USD_PRICE_ACCOUNT = new PublicKey("7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE");
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
-/** A Pyth `PriceUpdateV2`'s price and when it was published (tao-treasury's pyth.rs has the
+/** A Pyth `PriceUpdateV2`'s price and when it was published (ziran-treasury's pyth.rs has the
  *  layout): 8-byte discriminator, write authority (32), verification level (1 byte, plus one
  *  more for "partial"), feed id (32), price i64, conf u64, exponent i32, publish time i64. */
 export function readPythPrice(data: Buffer): { price: bigint; exponent: number; publishTime: number } {
@@ -75,7 +75,7 @@ async function pythAge(conn: Connection): Promise<string> {
   const info = await conn.getAccountInfo(SOL_USD_PRICE_ACCOUNT, "confirmed");
   if (!info) return "MISSING: there is no Pyth SOL/USD price account on this cluster";
   const { price, exponent, publishTime } = readPythPrice(info.data);
-  // Measured against the chain's clock, as tao-treasury does - not this machine's.
+  // Measured against the chain's clock, as ziran-treasury does - not this machine's.
   const chainNow = (await conn.getBlockTime(await conn.getSlot("confirmed"))) ?? Math.floor(Date.now() / 1000);
   const age = chainNow - publishTime;
   const usd = Number(price) * 10 ** exponent;
@@ -92,7 +92,7 @@ async function pre(): Promise<number> {
   if (c === "devnet") say("  ok    the node is devnet");
   else bad(`the node is ${c}, not devnet - this script only deploys to devnet`);
 
-  const keys = process.env.TAO_KEYS ?? "";
+  const keys = process.env.ZIRAN_KEYS ?? "";
   const want = codeAddresses(idlDir);
   for (const p of PROGRAMS) {
     const f = path.join(keys, `${p}-keypair.json`);
@@ -102,7 +102,7 @@ async function pre(): Promise<number> {
     else bad(`${p}: the key file is ${have} but the code says ${want[p]}`);
   }
 
-  const dep = process.env.TAO_DEPLOYER ?? "";
+  const dep = process.env.ZIRAN_DEPLOYER ?? "";
   if (!fs.existsSync(dep)) bad(`no deploying wallet at ${dep}`);
   else {
     const me = loadKeypair(dep).publicKey;
@@ -118,10 +118,10 @@ async function post(): Promise<number> {
   let failed = 0;
   const bad = (s: string) => { say(`  FAIL  ${s}`); failed++; };
   if ((await cluster(conn)) !== "devnet") { bad("the node isn't devnet"); return failed; }
-  const deployer = loadKeypair(process.env.TAO_DEPLOYER ?? "").publicKey.toBase58();
+  const deployer = loadKeypair(process.env.ZIRAN_DEPLOYER ?? "").publicKey.toBase58();
   const hashes: Record<string, string> = {};
-  if (process.env.TAO_HASHES && fs.existsSync(process.env.TAO_HASHES)) {
-    for (const line of fs.readFileSync(process.env.TAO_HASHES, "utf8").split("\n")) {
+  if (process.env.ZIRAN_HASHES && fs.existsSync(process.env.ZIRAN_HASHES)) {
+    for (const line of fs.readFileSync(process.env.ZIRAN_HASHES, "utf8").split("\n")) {
       const [name, hash] = line.trim().split(/\s+/);
       if (name && hash) hashes[name] = hash;
     }
@@ -159,7 +159,7 @@ async function post(): Promise<number> {
   const record = {
     cluster: "devnet",
     recordedAt: new Date().toISOString(),
-    code: process.env.TAO_CODE ?? null,
+    code: process.env.ZIRAN_CODE ?? null,
     deployingWallet: deployer,
     build: "solana-verify build -- --features devnet",
     programs: deployed,
@@ -198,19 +198,19 @@ export function readTokenMetadata(d: Buffer): { updateAuthority: string; mint: s
 }
 
 async function metadata(): Promise<number> {
-  const payer = loadKeypair(process.env.TAO_DEPLOYER ?? "");
+  const payer = loadKeypair(process.env.ZIRAN_DEPLOYER ?? "");
   const { conn, programs } = connect(payer);
   let failed = 0;
   const bad = (s: string) => { say(`  FAIL  ${s}`); failed++; };
   if ((await cluster(conn)) !== "devnet") { bad("the node isn't devnet"); return failed; }
   const a = pdas(programs);
   const [mintAuthority] = PublicKey.findProgramAddressSync([Buffer.from("mint_authority")], programs.mining.programId);
-  const [account] = PublicKey.findProgramAddressSync([Buffer.from("metadata"), TOKEN_METADATA_PROGRAM.toBuffer(), a.taoMint.toBuffer()], TOKEN_METADATA_PROGRAM);
+  const [account] = PublicKey.findProgramAddressSync([Buffer.from("metadata"), TOKEN_METADATA_PROGRAM.toBuffer(), a.ziranMint.toBuffer()], TOKEN_METADATA_PROGRAM);
   const want = fs.readFileSync(path.join(__dirname, "..", "..", "deploy", "token", "metadata-uri.txt"), "utf8").trim();
   if (await conn.getAccountInfo(account, "confirmed")) say("  info  ZIRAN's metadata was already written - reading it back");
   else {
     const sig = await programs.mining.methods.writeTokenMetadata().accounts({
-      payer: payer.publicKey, config: a.config, taoMint: a.taoMint, mintAuthority, metadata: account,
+      payer: payer.publicKey, config: a.config, ziranMint: a.ziranMint, mintAuthority, metadata: account,
       tokenMetadataProgram: TOKEN_METADATA_PROGRAM, systemProgram: SystemProgram.programId, rent: SYSVAR_RENT_PUBKEY,
     } as any).rpc();
     say(`  ok    written: ${sig}`);
@@ -218,15 +218,15 @@ async function metadata(): Promise<number> {
   const info = await conn.getAccountInfo(account, "confirmed");
   if (!info) { bad("no metadata account"); return failed; }
   const m = readTokenMetadata(info.data);
-  if (m.name === "Tao Protocol" && m.symbol === "ZIRAN") say(`  ok    name "${m.name}", ticker "${m.symbol}"`);
+  if (m.name === "Ziran Protocol" && m.symbol === "ZIRAN") say(`  ok    name "${m.name}", ticker "${m.symbol}"`);
   else bad(`name "${m.name}", ticker "${m.symbol}"`);
   if (m.uri === want) say(`  ok    link ${m.uri}`);
   else bad(`the link is ${m.uri}, not the committed ${want}`);
-  if (m.mint === a.taoMint.toBase58()) say("  ok    for the ZIRAN mint");
+  if (m.mint === a.ziranMint.toBase58()) say("  ok    for the ZIRAN mint");
   else bad("for another mint");
   if (!m.mutable) say("  ok    locked: nothing can change it");
   else bad("it can still be changed");
-  say(`  info  see it: https://explorer.solana.com/address/${a.taoMint.toBase58()}?cluster=devnet`);
+  say(`  info  see it: https://explorer.solana.com/address/${a.ziranMint.toBase58()}?cluster=devnet`);
   return failed;
 }
 

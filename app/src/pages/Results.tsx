@@ -7,7 +7,7 @@ import { type Alert, type CostPerDay, type Costs, type History, type Operator, t
 import { BarChart, ChartCard, LineChart, MultiLineChart } from "../components/Charts";
 import { OperatorPnlTable } from "../components/OperatorPnl";
 import { useData, usePoll } from "../data";
-import { ago, amount, clock, compact, dateTime, duration, price, sol, stamp, tao, units, words } from "../format";
+import { ago, amount, clock, compact, dateTime, duration, price, sol, stamp, ziran, units, words } from "../format";
 import { waitingForOperators } from "../derive";
 
 type Tone = "good" | "warning" | "critical" | "neutral";
@@ -237,8 +237,8 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
   const wins = (tr?.windows ?? []).slice(-40);
   const totalUsd = (tr?.windows ?? []).reduce((a, w) => a + (w.usd ?? 0), 0);
   const rows = [
-    { p: solPool, quote: "SOL", d: 9, buys: tr?.totals.solPoolQuoteIn, sells: tr?.totals.solPoolTaoIn },
-    { p: usdcPool, quote: "USDC", d: 6, buys: tr?.totals.usdcPoolQuoteIn, sells: tr?.totals.usdcPoolTaoIn },
+    { p: solPool, quote: "SOL", d: 9, buys: tr?.totals.solPoolQuoteIn, sells: tr?.totals.solPoolZiranIn },
+    { p: usdcPool, quote: "USDC", d: 6, buys: tr?.totals.usdcPoolQuoteIn, sells: tr?.totals.usdcPoolZiranIn },
   ];
   const trades = s.sim?.trades ? Object.entries(s.sim.trades) : [];
   const pct = (v: number | null) => (v === null ? "—" : `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`);
@@ -271,8 +271,8 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
                 {!p?.open ? <td colSpan={5} className="muted">not open yet</td> : <>
                   <td className="num">{usd(p.priceUsd)}</td>
                   <td className="num">{buys ? `${amount(units(buys, d))} ${quote}` : "—"}</td>
-                  <td className="num">{sells ? `${tao(sells)} ZIRAN` : "—"}</td>
-                  <td className="num">{amount(units(p.feesQuote, d))} {quote} + {tao(p.feesTao)} ZIRAN</td>
+                  <td className="num">{sells ? `${ziran(sells)} ZIRAN` : "—"}</td>
+                  <td className="num">{amount(units(p.feesQuote, d))} {quote} + {ziran(p.feesZiran)} ZIRAN</td>
                   <td className="num">{amount(units(p.opsQuote, d))} {quote}</td>
                 </>}
               </tr>
@@ -281,17 +281,17 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
         </table>
       </div>
       <ChartCard title="Volume per window" subtitle={`in dollars at each window's prices · ${usd(totalUsd)} over ${tr?.windows.length ?? 0} window(s)`}
-        empty={wins.length === 0 || wins.every((w) => !w.solIn && !w.solPoolTaoIn && !w.usdcIn && !w.usdcPoolTaoIn) ? "Appears once a window with trading settles." : undefined}
+        empty={wins.length === 0 || wins.every((w) => !w.solIn && !w.solPoolZiranIn && !w.usdcIn && !w.usdcPoolZiranIn) ? "Appears once a window with trading settles." : undefined}
         table={
           <table><thead><tr><th className="num">Window</th><th className="num">ZIRAN/SOL: SOL in</th><th className="num">ZIRAN in</th>
             <th className="num">ZIRAN/USDC: USDC in</th><th className="num">ZIRAN in</th><th className="num">Dollars</th></tr></thead>
             <tbody>{wins.slice().reverse().map((w) => (
-              <tr key={w.idx}><td className="num">{w.idx}</td><td className="num">{amount(w.solIn)}</td><td className="num">{amount(w.solPoolTaoIn)}</td>
-                <td className="num">{amount(w.usdcIn)}</td><td className="num">{amount(w.usdcPoolTaoIn)}</td><td className="num">{usd(w.usd)}</td></tr>
+              <tr key={w.idx}><td className="num">{w.idx}</td><td className="num">{amount(w.solIn)}</td><td className="num">{amount(w.solPoolZiranIn)}</td>
+                <td className="num">{amount(w.usdcIn)}</td><td className="num">{amount(w.usdcPoolZiranIn)}</td><td className="num">{usd(w.usd)}</td></tr>
             ))}</tbody></table>
         }>
         <BarChart bars={wins.map((w) => ({ key: w.idx, label: String(w.idx), value: w.usd ?? 0,
-          note: `window ${w.idx} · ${amount(w.solIn)} SOL and ${amount(w.usdcIn)} USDC in, ${amount(w.solPoolTaoIn + w.usdcPoolTaoIn)} ZIRAN sold` }))}
+          note: `window ${w.idx} · ${amount(w.solIn)} SOL and ${amount(w.usdcIn)} USDC in, ${amount(w.solPoolZiranIn + w.usdcPoolZiranIn)} ZIRAN sold` }))}
           formatY={(v) => `$${compact(v)}`} label="Trading volume in dollars per settled window" />
       </ChartCard>
       {s.sim && (
@@ -306,8 +306,8 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
                 <tbody>
                   {trades.map(([type, t]) => (
                     <tr key={type}><td>{words(type)}</td><td className="num">{t.swaps}</td><td className="num">{t.buys}</td><td className="num">{t.sells}</td>
-                      <td className="num">{amount(t.solSpent)}</td><td className="num">{amount(t.usdcSpent ?? 0)}</td><td className="num">{amount(t.taoBought)}</td>
-                      <td className="num">{amount(t.taoSold)}</td><td className="num">{amount(t.solReceived)}</td><td className="num">{amount(t.usdcReceived ?? 0)}</td></tr>
+                      <td className="num">{amount(t.solSpent)}</td><td className="num">{amount(t.usdcSpent ?? 0)}</td><td className="num">{amount(t.ziranBought)}</td>
+                      <td className="num">{amount(t.ziranSold)}</td><td className="num">{amount(t.solReceived)}</td><td className="num">{amount(t.usdcReceived ?? 0)}</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -341,7 +341,7 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
             <p className="muted small">
               Outside pool (practice only, 47A): {s.sim.market.outside.open ? `ZIRAN at ${price(s.sim.market.outside.priceUsd, "USD")}, ${pct(s.sim.market.outside.gapNow)} from the protocol's ZIRAN/SOL now, typically ${pct(s.sim.market.outside.gapMedian)}` : "not made yet"}
               {" · "}{s.sim.market.outside.providers} provider(s), {s.sim.market.outside.traders} outside trader(s): {s.sim.market.outside.traderSwaps} swaps ({s.sim.market.outside.traderBuys} buys)
-              {s.sim.market.outside.reserves ? ` · holds ${amount(s.sim.market.outside.reserves.tao)} ZIRAN and ${amount(s.sim.market.outside.reserves.sol)} SOL` : ""}
+              {s.sim.market.outside.reserves ? ` · holds ${amount(s.sim.market.outside.reserves.ziran)} ZIRAN and ${amount(s.sim.market.outside.reserves.sol)} SOL` : ""}
             </p>
           )}
         </div>
@@ -463,12 +463,12 @@ function Money({ s }: { s: State }) {
         {s.pools.map((p) => (
           <div key={p.name}>
             <dt>{p.name} pool</dt>
-            <dd>{p.open ? `${tao(p.taoReserve)} ZIRAN + ${amount(units(p.quoteReserve, p.quoteDecimals))} ${p.name.split("/")[1]}` : <span className="muted">not open yet</span>}</dd>
+            <dd>{p.open ? `${ziran(p.ziranReserve)} ZIRAN + ${amount(units(p.quoteReserve, p.quoteDecimals))} ${p.name.split("/")[1]}` : <span className="muted">not open yet</span>}</dd>
           </div>
         ))}
         {t && <>
           <div><dt>Pending SOL (to be paired)</dt><dd>{sol(t.pendingSol)} SOL</dd></div>
-          <div><dt>ZIRAN waiting room</dt><dd>{tao(t.waitingRoomTao)} ZIRAN</dd></div>
+          <div><dt>ZIRAN waiting room</dt><dd>{ziran(t.waitingRoomZiran)} ZIRAN</dd></div>
           <div><dt>Reserves</dt><dd>{sol(t.solReserve)} SOL · {amount(units(t.usdcReserve, 6))} USDC</dd></div>
           <div><dt>Settlements paired</dt><dd>{t.settlementsPaired} of {t.settlementsRecorded}</dd></div>
           <div><dt>USDC conversions</dt><dd>{t.conversionsDone}</dd></div>
@@ -476,7 +476,7 @@ function Money({ s }: { s: State }) {
           {t.float && <div><dt title="Pays the rent of the records keepers create; refunded when they close">Deposit float</dt>
             <dd>{sol(t.float.balance)} SOL · {sol(t.float.reimbursed)} paid for records{t.float.shortfalls ? <> · <span className="warn-text">{t.float.shortfalls} short</span></> : null}</dd></div>}
         </>}
-        <div><dt>ZIRAN burned</dt><dd>{tao(burned.toString())} ZIRAN</dd></div>
+        <div><dt>ZIRAN burned</dt><dd>{ziran(burned.toString())} ZIRAN</dd></div>
       </dl>
       {s.supply.where && <WhereZiranIs s={s} />}
     </section>
@@ -489,7 +489,7 @@ function WhereZiranIs({ s }: { s: State }) {
   const total = BigInt(s.supply.supply);
   const share = (v: string) => (total > BigInt(0) ? `${((Number(BigInt(v)) / Number(total)) * 100).toFixed(1)}%` : "—");
   const rows: [string, string, string?][] = [
-    ...w.pools.map((p): [string, string, string?] => [`In the ${p.name} pool`, p.tao]),
+    ...w.pools.map((p): [string, string, string?] => [`In the ${p.name} pool`, p.ziran]),
     ["Waiting to be paired (the latest window's)", w.waitingRoom, "The protocol's ZIRAN from the window that just settled; it goes into the pools with the next pairing."],
     ["Queued for the ZIRAN/USDC pool", w.usdcQueue, "40% of the protocol's ZIRAN is meant for the ZIRAN/USDC pool. It waits here until SOL from a blessing or an acceleration has been converted to USDC to go in with it."],
     ...(BigInt(w.operatorPools) > BigInt(0) ? [["In the operator pools", w.operatorPools] as [string, string]] : []),
@@ -500,8 +500,8 @@ function WhereZiranIs({ s }: { s: State }) {
     <>
       <header className="card-head" style={{ marginTop: 14 }}><h3>Where every ZIRAN is</h3><span className="small muted">adds up to the supply</span></header>
       <dl className="kv">
-        {rows.map(([k, v, why]) => <div key={k}><dt title={why}>{k}</dt><dd>{tao(v)} ZIRAN · {share(v)}</dd></div>)}
-        <div><dt><b>All ZIRAN in existence</b></dt><dd><b>{tao(s.supply.supply)} ZIRAN</b></dd></div>
+        {rows.map(([k, v, why]) => <div key={k}><dt title={why}>{k}</dt><dd>{ziran(v)} ZIRAN · {share(v)}</dd></div>)}
+        <div><dt><b>All ZIRAN in existence</b></dt><dd><b>{ziran(s.supply.supply)} ZIRAN</b></dd></div>
       </dl>
     </>
   );
@@ -528,7 +528,7 @@ function WindowsTable({ hist }: { hist: History | null }) {
                     <td className="char-cell">{w.character}{w.ceremonial ? <span className="pill">ceremonial</span> : null}</td>
                     <td className="num">{w.participants}</td><td className="num">{w.hash_winners}</td><td className="num">{w.facts}</td>
                     <td className="num">{w.blessings}/{w.blessing_slots}</td>
-                    <td className="num">{ok ? tao(w.minted) : <Status tone="critical">{tao(w.minted)} (expected {tao(w.expected)})</Status>}</td>
+                    <td className="num">{ok ? ziran(w.minted) : <Status tone="critical">{ziran(w.minted)} (expected {ziran(w.expected)})</Status>}</td>
                     <td>{w.closed_at ? dateTime(w.closed_at) : "—"}</td>
                   </tr>
                 );

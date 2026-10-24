@@ -8,7 +8,7 @@ import { compact } from "../format";
  *  against the bills at this run's size: the node plan its credits need, and its fees. */
 export function OperatorPnlTable({ p, publicView = false }: { p: OperatorPnl; publicView?: boolean }) {
   const usd = (x: number | null | undefined) => (x === null || x === undefined ? "—" : `${x < 0 ? "-" : ""}$${Math.abs(x).toFixed(Math.abs(x) < 10 ? 2 : 0)}`);
-  const paidIn = (r: RolePnl) => [r.sol > 0 ? `${r.sol.toFixed(4)} SOL` : "", r.usdc > 0 ? `${r.usdc.toFixed(2)} USDC` : "", r.tao > 0 ? `${compact(r.tao)} ZIRAN` : ""].filter(Boolean).join(" + ") || "nothing";
+  const paidIn = (r: RolePnl) => [r.sol > 0 ? `${r.sol.toFixed(4)} SOL` : "", r.usdc > 0 ? `${r.usdc.toFixed(2)} USDC` : "", r.ziran > 0 ? `${compact(r.ziran)} ZIRAN` : ""].filter(Boolean).join(" + ") || "nothing";
   const rows = (["keeper", "indexer"] as const).map((k) => [k, p[k]] as const);
   return (
     <div style={{ marginTop: 12 }}>
