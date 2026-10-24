@@ -11,7 +11,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { Confirm, Gate, canAct, signAndSend } from "../act";
-import type { Download, Operator, OperatorPlan, WalletView } from "../api";
+import { API_BASE, at, type Download, type Operator, type OperatorPlan, type WalletView } from "../api";
 import { useData, usePoll } from "../data";
 import { ago, amount, countdown, duration, shortKey, span } from "../format";
 import { Icon, NeedsWallet, Note } from "../ui";
@@ -77,7 +77,8 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState<{ to: string; lamports: bigint } | null>(null);
-  const dl = usePoll<Download>(open ? "/api/download" : null, 60_000).data;
+  const dlPoll = usePoll<Download>(open ? "/api/download" : null, 60_000);
+  const dl = dlPoll.data;
   const plan = usePoll<OperatorPlan>(open ? `/api/operator-plan?role=${role}` : null, 15_000).data;
   const to = addressOf(text);
   const target = usePoll<WalletView>(open && to ? `/api/wallet?address=${to.toBase58()}` : null, 3000).data;
@@ -86,7 +87,8 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
   if (!canAct(d.practice, "send SOL")) return <NeedsWallet>Connect a wallet to stake and become {an(role)}</NeedsWallet>;
   if (!open) return <button className="btn btn-p block lg" onClick={() => setOpen(true)}><Icon name="plus" size={16} />Become {an(role)}</button>;
 
-  const site = window.location.origin;
+  // The operator reports to the results server (21A): its own address when the page is hosted elsewhere (52A).
+  const site = API_BASE ? API_BASE.replace(/\/+$/, "") : window.location.origin;
   const op = to ? ops.find((o) => o.address === to.toBase58()) : undefined;
   const held = target && to && target.address === to.toBase58() ? BigInt(target.sol) : null;
   const need = plan && held !== null ? BigInt(plan.total) - held : null;
@@ -103,7 +105,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
       </p>
 
       <Step n={1} title="Get the operator software onto the machine">
-        {!dl ? <p className="small muted">Reading…</p> : !dl.file ? <p className="small ink2">This site hasn't built its download yet.</p> : (
+        {!dl && dlPoll.error ? <p className="small ink2">The operator download isn't offered on the public site yet; it opens with the testers' piece.</p> : !dl ? <p className="small muted">Reading…</p> : !dl.file ? <p className="small ink2">This site hasn't built its download yet.</p> : (
           <>
             <p className="small ink2">For Linux (x86_64; also inside WSL on Windows). On the machine, in a terminal:</p>
             <Cmd label="Download and install" lines={[
@@ -113,7 +115,7 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
               `sudo ./tao-operator/install.sh --site ${site}`,
             ]} />
             <p className="small muted">
-              <a className="cy" href={`/download/${dl.file}`}>Or download it here</a> ({amount((dl.bytes ?? 0) / 1e6)} MB, version <span className="num">{dl.version}</span>).
+              <a className="cy" href={at(`/download/${dl.file}`)}>Or download it here</a> ({amount((dl.bytes ?? 0) / 1e6)} MB, version <span className="num">{dl.version}</span>).
               The second line checks the file against this checksum: <span className="num osum">{dl.sha256}</span>. Source code: published at launch.
             </p>
           </>

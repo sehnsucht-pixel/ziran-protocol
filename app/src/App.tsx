@@ -3,6 +3,7 @@
 // (wallet.ts, practice chain only) can act: blessing so far. Whatever isn't built yet is
 // shown switched off.
 
+import { insecurePage } from "./site";
 import { useEffect, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { Confirm, signAndSend } from "./act";
@@ -187,7 +188,8 @@ function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) =>
       await r.connect(w);
       d.watch(null);
     } catch (e: any) {
-      say({ ok: false, text: /reject|declin|denied|cancel/i.test(String(e?.message ?? e)) ? `You declined in ${name}.` : `${name} didn't connect: ${e?.message ?? e}` });
+      const m = String(e?.message ?? e);
+      say({ ok: false, text: /reject|declin|denied|cancel/i.test(m) ? `You declined in ${name}.` : m.startsWith(`${name} didn't answer`) ? m : `${name} didn't connect: ${m}` });
     }
     setBusy(null);
   };
@@ -199,6 +201,11 @@ function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) =>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
         <span className="sec" style={{ whiteSpace: "nowrap" }}>Your wallet</span><span className="ptag">Devnet</span>
       </div>
+      {!r.address && insecurePage(location.protocol, location.hostname) && (
+        <p className="small" style={{ color: "var(--warn, #c98a2b)" }}>
+          Wallets only connect on a secure page. This page's address starts with http:// - open the site's https:// address instead.
+        </p>
+      )}
       {!r.address ? (
         r.wallets.length === 0 ? (
           <p className="small ink2">

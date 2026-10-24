@@ -39,6 +39,12 @@
 // practice chain; /api/send is open on a practice chain and, since 51C (2026-10-18), on
 // devnet, where the browser's own wallet signed what it passes on.
 //
+// On the internet (52A-52E, publicsite.ts): the page is hosted elsewhere and reads this
+// server at its own address, which only the listed page addresses may do from a browser
+// (TAO_SITE_ORIGINS); requests through the Cloudflare Tunnel are "public" - the owner's own
+// views refuse them, each visitor is held to a few reads a second, and nothing going out
+// carries the node's address or key.
+//
 // On devnet (51A, 51F) this same server is the site's reader: it watches the chain for
 // everyone and keeps the history, so the page needs no node of its own and the node's key
 // stays here. It reads less often there (every 30 s, views shared for longer), and counts
@@ -58,7 +64,7 @@ import { readableAt } from "./reports";
 import { IDL_DIR, NATIVE_MINT, TEST_AS_DEVNET, OPS_SHARE_PCT, opsSplit, chainClock, connect, dataDir, errorCode, homeDir, indexerAddresses, keeperSeasoned, keeperStoodDown, listedKeepers, nodeAddressFor, pdas, rpcUrl } from "./chain";
 import {
   Action, FAUCET_CAP_LAMPORTS, FAUCET_LAMPORTS, Limiter, MAX_BODY_BYTES, actionNames, actionsFrom, checkTransaction, faucetDecision,
-  plainRefusal, sameOrigin, networkOf, sendsOpenOn, signingOn, programsIn, type Network,
+  plainRefusal, networkOf, sendsOpenOn, signingOn, programsIn, type Network,
 } from "./relay";
 import { PYTH_SOL_USD } from "./cranks";
 import { Alerter, type AlertRecord } from "./alerts";
@@ -69,6 +75,7 @@ import { AppViews, chaptersView, paceOf } from "./appviews";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { Meter, MeterFile, checkReading, costsDir, creditsOf } from "./meter";
 import { PassReads } from "./passreads";
+import { VISITOR_READS_PER_MIN, VISITOR_SENDS_PER_MIN, corsHeaders, homeOnly, originAllowed, preflight, publicRpc, redact, siteOrigins, visitorOf } from "./publicsite";
 import { payoutDayAddress, payoutUsd, payoutsOfDay, pnl } from "./pnl";
 import { measuredFrom, plan } from "./operator";
 import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor, uptimePercent } from "./timing";
@@ -226,6 +233,11 @@ export class Dashboard {
   /** Practice SOL: one press every 5 seconds a wallet, 60 a minute for everyone. */
   private readonly faucetLimit = new Limiter(6, 5000);
   private readonly allFaucet = new Limiter(60, 0);
+  /** 52E: from the internet, one visitor (by address): reads and transactions a minute. */
+  private readonly visitorReads = new Limiter(VISITOR_READS_PER_MIN, 0);
+  private readonly visitorSends = new Limiter(VISITOR_SENDS_PER_MIN, 0);
+  /** 52A: the hosted page's addresses, which may read this server from the browser. */
+  private readonly origins = siteOrigins(process.env.TAO_SITE_ORIGINS);
 
   constructor(private readonly port: number, private readonly host: string) {
     const { conn, programs } = connect(Keypair.generate()); // never signs anything
@@ -543,12 +555,14 @@ export class Dashboard {
   /** What a newcomer's machine needs to know about this network: the node this site
    *  itself uses. (`indexers` is what the chain says - each indexer's own recorded
    *  address, 13A; the site keeps no list of its own.) */
-  private async network(askedHost?: string) {
+  private async network(askedHost?: string, isPublic = false) {
     let indexers: string[] = [];
     try { indexers = (await indexerAddresses(this.p)).map((x) => x.url); } catch { /* shown empty */ }
     // The node as the asker's machine reaches it (14F): this site's own node address is
     // local when both live on one machine, which would point a newcomer at itself.
-    const rpc = nodeAddressFor(rpcUrl(), askedHost, process.env.TAO_PUBLIC_RPC || undefined);
+    // 52D: from the internet, only a node the owner chose to publish - never this server's
+    // own, which holds the provider's key. Null: bring your own node.
+    const rpc = isPublic ? publicRpc(process.env.TAO_PUBLIC_RPC) : nodeAddressFor(rpcUrl(), askedHost, process.env.TAO_PUBLIC_RPC || undefined);
     return { rpc, practice: await this.practice(), network: await this.net(), genesisHash: this.genesisHash, indexers };
   }
 
@@ -1066,18 +1080,34 @@ export class Dashboard {
       ".svg": "image/svg+xml", ".json": "application/json", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff",
     };
     this.server = http.createServer(async (req, res) => {
+      // 52A/52D/52E (publicsite.ts): who is asking - the internet (through the tunnel) or home.
+      const visitor = visitorOf(req.headers, req.socket.remoteAddress);
+      const origin = req.headers.origin;
+      const cors = corsHeaders(origin, this.origins);
       const send = (code: number, body: string | Buffer, type = "application/json") => {
-        res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-        res.end(body);
+        // Nothing going out to the internet carries the node's address or its key.
+        const out = visitor.public && typeof body === "string" ? redact(body, [rpcUrl()]) : body;
+        res.writeHead(code, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...cors });
+        res.end(out);
       };
       const url = new URL(req.url ?? "/", "http://x");
+      if (req.method === "OPTIONS") {
+        const p = preflight(origin, this.origins);
+        res.writeHead(p.code, p.headers);
+        return res.end();
+      }
+      if (visitor.public && homeOnly(url.pathname)) return send(403, JSON.stringify({ error: "This view is only on the site's home network." }));
+      if (visitor.public && url.pathname.startsWith("/api/") && url.pathname !== "/api/cost-reading") {
+        const limit = url.pathname === "/api/send" ? this.visitorSends : this.visitorReads;
+        if (!limit.allow(visitor.address, Date.now())) return send(429, JSON.stringify({ error: "Too many at once. Wait a moment and try again." }));
+      }
       // The routes that take a POST: the practice wallet's two (relay.ts), and an operator's
       // signed cost counters (21A). Nothing else does.
       const post = url.pathname === "/api/send" ? (b: any) => this.relay(b) : url.pathname === "/api/practice-sol" ? (b: any) => this.practiceSol(b)
         : url.pathname === "/api/cost-reading" ? (b: any) => this.costReading(b) : null;
       if (post) {
         if (req.method !== "POST") return send(405, JSON.stringify({ error: "this route takes a POST" }));
-        if (!sameOrigin(req.headers.origin, req.headers.host)) return send(403, JSON.stringify({ error: "not from this page" }));
+        if (!originAllowed(origin, req.headers.host, this.origins)) return send(403, JSON.stringify({ error: "not from this page" }));
         if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return send(415, JSON.stringify({ error: "send JSON" }));
         const chunks: Buffer[] = [];
         let size = 0;
@@ -1119,7 +1149,7 @@ export class Dashboard {
           return w ? send(200, JSON.stringify(w)) : send(400, JSON.stringify({ error: "that isn't a Solana address" }));
         }
         // For someone setting up an operator from the download (operator kit).
-        if (url.pathname === "/api/network") return send(200, JSON.stringify(await this.network(req.headers.host)));
+        if (url.pathname === "/api/network") return send(200, JSON.stringify(await this.network(req.headers.host, visitor.public)));
         if (url.pathname === "/api/operator-plan") {
           const role = url.searchParams.get("role");
           if (role !== "keeper" && role !== "indexer") return send(400, JSON.stringify({ error: "role is keeper or indexer" }));

@@ -1,5 +1,6 @@
 // What the results server (daemons/src/dashboard.ts) returns. Big numbers arrive as
 // text so nothing is rounded on the way; format.ts turns them into readable values.
+import { apiUrl } from "./site";
 
 export interface Operator {
   name: string;
@@ -272,8 +273,15 @@ export interface Alert {
   message: string;
 }
 
+/** 52A: the results server's own address when the page is hosted elsewhere (set when the
+ *  page is built: VITE_TAO_API=https://...); empty when the server serves the page itself. */
+export const API_BASE: string = String((import.meta as any).env?.VITE_TAO_API ?? "");
+
+/** A server path, at the results server's address. */
+export const at = (path: string) => apiUrl(API_BASE, path);
+
 export async function get<T>(path: string): Promise<T> {
-  const r = await fetch(path, { cache: "no-store" });
+  const r = await fetch(at(path), { cache: "no-store" });
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `HTTP ${r.status}`);
   return (await r.json()) as T;
 }
@@ -444,7 +452,7 @@ export interface Sent {
 
 /** A POST to one of the practice wallet's two routes. Throws the server's own words. */
 export async function post<T>(path: string, body: object): Promise<T> {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
+  const r = await fetch(at(path), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store" });
   const answer = await r.json().catch(() => null);
   if (!r.ok) throw new Error(answer?.error ?? `HTTP ${r.status}`);
   return answer as T;

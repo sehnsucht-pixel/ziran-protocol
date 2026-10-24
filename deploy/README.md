@@ -456,5 +456,24 @@ chain. It holds no keys. If it stops, the protocol carries on; only the page goe
 `deploy/update.sh` restarts it with the new code, like the practice site. For now it is for the
 home network only; public hosting (HTTPS, a domain) is the next piece.
 
+**Wallets need a secure page.** On a plain `http://` address (`http://192.168.0.60:8781`), a
+wallet lists itself but never answers "connect" (found 2026-10-23); the page now says so after
+30 seconds, and warns up front. Until the public site is up, open it over HTTPS through
+Tailscale - on the tower, `sudo tailscale serve --bg 8781`, then the `https://...ts.net`
+address it prints (your own devices only; `sudo tailscale serve --https=443 off` stops it).
+
+**Ready for the internet (52A-52E; hosting itself is set up in the next step).** The server
+treats a request that came through a Cloudflare Tunnel (it carries Cloudflare's
+`CF-Connecting-IP` header) as public: the owner's views - alerts, costs, the readout, the
+site's own reading cost, the operator download, practice SOL - answer only at home; each
+visitor may read about twice a second and send 20 transactions a minute; the node's address
+(it holds the Helius key) is never given out, and is taken out of any text that goes out.
+Two settings, both optional until the site is hosted:
+
+| Setting | Where | What it does |
+|---|---|---|
+| `TAO_SITE_ORIGINS=https://devnet.<domain>` | `/etc/tao/devnet-site.env` | The hosted page's address(es), comma separated, `https://` only: the browser may read this server from there, and nowhere else. |
+| `VITE_TAO_API=https://<the server's public address>` | when the page is built for hosting | Where the hosted page finds this server. Left out, the page reads the server it came from, as on the tower today. |
+
 **Your wallet on devnet:** set it to devnet (Phantom: its developer settings' testnet mode;
 Solflare and Backpack: their network setting), so what it shows matches the page.

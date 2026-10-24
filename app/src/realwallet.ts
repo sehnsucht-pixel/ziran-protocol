@@ -19,6 +19,7 @@ import {
   type StandardConnectFeature, type StandardDisconnectFeature, type StandardEventsFeature,
 } from "@wallet-standard/features";
 import { SolanaSignTransaction, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
+import { WALLET_WAIT_MS, noAnswer, withTimeout } from "./site";
 
 /** The chain the wallet is asked to sign for. */
 export const DEVNET = "solana:devnet";
@@ -56,7 +57,9 @@ function set(c: Connected | null) {
 /** Connects `w`. `silent`: only if the wallet already trusts this page (no window opens). */
 export async function connect(w: Wallet, silent = false): Promise<string | null> {
   const feature = w.features[StandardConnect] as StandardConnectFeature[typeof StandardConnect];
-  const { accounts } = await feature.connect(silent ? { silent: true } : undefined);
+  // 52I: a wallet that never answers (as Phantom does on a plain http page) is said so after 30 s.
+  const asked = feature.connect(silent ? { silent: true } : undefined);
+  const { accounts } = silent ? await asked : await withTimeout(asked, WALLET_WAIT_MS, noAnswer(w.name));
   const account = accounts.find((a) => a.chains.some((c) => c.startsWith("solana:"))) ?? null;
   if (!account) {
     if (!silent) throw new Error(`${w.name} didn't share a Solana account.`);
