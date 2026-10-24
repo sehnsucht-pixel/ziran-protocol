@@ -3198,6 +3198,9 @@ What the review of the code found:
 - **`e2e-eternal` FAILS - and fails the same way on the code before the rename** (run on 563c7c1 to check): after its test-only jump to the last Genesis window, no keeper opens the next window within 20 minutes. Not from the rename; open, in §7. *Sandbox notes:* this sandbox has no IPv6, so `anchor test` wrongly calls its port busy - the program tests ran on a chain started by `daemons/scripts/start-localnet.sh`, with `anchor test --skip-local-validator --skip-deploy`.
 - *Not run here:* the deploy itself, the metadata upload, the tower's migration (no systemd here; its settings carry-over was checked on sample files).
 
+**Decision of 2026-10-24: where testers get devnet SOL (55A; dev).** Solana's own faucet (51E's) now asks for a GitHub sign-in, which a tester may not have; the dev tried QuickNode's (`faucet.quicknode.com/solana/devnet`: no account, one claim every 12 hours) and it worked. **55A. The wallet sheet's "Get devnet SOL" opens QuickNode's faucet** (still copying the address first). Not taken for now: a faucet of the site's own paid from the dev's ~160 devnet SOL (it would be the first key the results server holds), or sending SOL by hand in Discord. A tester needs about 0.5 SOL for blessing, a few boosts, swaps and votes.
+- **Implemented (2026-10-24):** `dashboard.ts` gives QuickNode's address as `faucetUrl` on devnet; the wallet sheet's words say so (no account, every 12 hours, about 0.5 SOL is enough); `deploy/README.md`. *Tests:* `tests/relay.ts`, `tests/public-site.ts` and `tests/rename.ts` pass (three runs), the app builds. Also: `tests/rename.ts` accepts `.gitignore`'s rule for an old operator kit unpacked in the repo (the dev added it 2026-10-24 - it had been renamed with everything else).
+
 
 ---
 

@@ -462,7 +462,8 @@ The same app as the practice site, reading devnet instead of the practice chain,
 port (**8781**; the practice site stays on 8780). On devnet the page signs with the visitor's
 own wallet - Phantom, Solflare, Backpack, or any other standard Solana wallet - never with a
 key the page or the tower holds. There is no practice wallet and no practice SOL there:
-devnet SOL comes from Solana's own faucet (the wallet sheet links to it).
+devnet SOL comes from QuickNode's public faucet (55A - no account needed; the wallet sheet links
+to it). Solana's own faucet now wants a GitHub sign-in.
 
 The site's server is the website's backend, not part of the protocol: it reads the chain for
 everyone, keeps the history the pages show (windows, chapters, prices, participation), and

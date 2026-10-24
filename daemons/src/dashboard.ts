@@ -547,8 +547,9 @@ export class Dashboard {
       nextProposalId: build ? JSON.parse(await this.stateJson()).governance?.nextProposalId ?? null : null,
       blockhash: build ? (await this.conn.getLatestBlockhash("confirmed")).blockhash : null,
       faucet: { lamports: String(FAUCET_LAMPORTS), capLamports: String(FAUCET_CAP_LAMPORTS) },
-      // 51E: devnet SOL comes from Solana's own faucet, not from this site.
-      faucetUrl: network === "devnet" ? "https://faucet.solana.com" : null,
+      // 51E: devnet SOL comes from a public faucet, not from this site - QuickNode's since
+      // 55A (2026-10-24): Solana's own now wants a GitHub sign-in that testers may not have.
+      faucetUrl: network === "devnet" ? "https://faucet.quicknode.com/solana/devnet" : null,
     };
   }
 

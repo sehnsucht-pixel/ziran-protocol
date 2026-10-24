@@ -432,7 +432,7 @@ export interface PracticeInfo {
   network?: "practice" | "devnet" | "testnet" | "mainnet" | null;
   /** 51D: how this page signs here: the practice wallet, the browser's own wallet (devnet), or not at all. */
   signing?: "practice" | "wallet" | null;
-  /** 51E: where devnet SOL comes from (Solana's faucet), on devnet only. */
+  /** 51E, 55A: where devnet SOL comes from (QuickNode's public faucet), on devnet only. */
   faucetUrl?: string | null;
   /** The actions the server passes on so far ("bless", ...). */
   actions: string[];

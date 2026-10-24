@@ -170,7 +170,7 @@ function SendBox({ onSend, cancel }: { onSend: (to: string, lamports: bigint) =>
 
 /** 51B-51E: the browser's own wallet, on devnet: pick one of the wallets this browser has
  *  (any that follows the Wallet Standard - Phantom, Solflare, Backpack...), see what it
- *  holds, get devnet SOL from Solana's faucet, send SOL, disconnect. */
+ *  holds, get devnet SOL from a public faucet (55A: QuickNode's), send SOL, disconnect. */
 function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) => void }) {
   const d = useData();
   const r = d.real;
@@ -242,7 +242,8 @@ function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) =>
           )}
           {d.practice?.faucetUrl && !sending && (
             <p className="small muted">
-              Devnet SOL is free test money from Solana's own faucet: "Get devnet SOL" copies your address and opens it - paste the address there and ask for SOL.
+              Devnet SOL is free test money from QuickNode's faucet (no account needed; one claim every 12 hours): "Get devnet SOL" copies your address and opens it - paste the address there and ask for SOL.
+              About 0.5 SOL covers blessing, a few boosts, swaps and votes.
               Make sure your wallet is set to devnet (a "devnet" or "testnet mode" choice in its settings), so what it shows matches this page.
             </p>
           )}

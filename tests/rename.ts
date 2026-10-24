@@ -14,8 +14,9 @@ const KEPT = (p: string) => p === "ARCHITECTURE.md" || p === "data/chapters.json
   // The tower's one-time move from the old setup names the old one throughout (54E).
   || p === "deploy/migrate-devnet-site.sh";
 /** What may say "tao": the Tao itself, the chapter pages' file names, and a line that names
- *  the old setup on purpose (the tower's practice chain stays on it; the old devnet record). */
-const ALLOWED = /Tao Te Ching|Taois[mt]|tao_chapter|\bTao\b(?! [Pp]rotocol)|integrity"|sha512-|\bold\b|pre-rename|\/opt\/tao/;
+ *  the old setup on purpose (the tower's practice chain stays on it; the old devnet record;
+ *  .gitignore's rule for an old operator kit unpacked in the repo). */
+const ALLOWED = /Tao Te Ching|Taois[mt]|tao_chapter|\bTao\b(?! [Pp]rotocol)|integrity"|sha512-|\bold\b|pre-rename|\/opt\/tao|^\/tao-operator/;
 
 describe("the rename to Ziran Protocol (54A-54I)", () => {
   it("no file or folder is named for the old name (the chapter pages aside)", () => {
