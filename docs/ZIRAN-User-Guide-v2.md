@@ -395,7 +395,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 ## Links
 
 - **Website (devnet testing):** https://devnet.ziranprotocol.org - mainnet later at https://ziranprotocol.org
-- **Discord:** https://discord.gg/RGFrjFYA
+- **Discord:** https://discord.gg/WNVHTUjv8M
 - **GitHub:** github.com/sehnsucht-pixel/ziran-protocol (public at mainnet)
 
 ---

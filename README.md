@@ -41,7 +41,7 @@ This page says what the protocol is and where it stands today. Every decision, w
 - Devnet site: <https://devnet.ziranprotocol.org>
 - Domain: `ziranprotocol.org`
 - Code: `sehnsucht-pixel/ziran-protocol` on GitHub, made public at mainnet launch
-- Discord: <https://discord.gg/RGFrjFYA>
+- Discord: <https://discord.gg/WNVHTUjv8M>
 
 No other channels are official.
 
