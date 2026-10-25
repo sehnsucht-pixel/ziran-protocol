@@ -1,0 +1,33 @@
+# Arbitrage for the devnet shakedown (60E, first stage; 62A-62H, dev 2026-10-25): keeps the
+# protocol's ZIRAN/SOL and ZIRAN/USDC pools in line with each other and with the outside
+# ZIRAN pool on Raydium - one transaction per trade, refused unless it comes back with at
+# least what it paid in. Its own devnet-only wallet (not blessed), in
+# /var/lib/ziran/devnet-market/market/keys/arb.json. Devnet only.
+# Started and stopped with:  sudo deploy/market.sh arb-start | arb-stop
+[Unit]
+Description=Ziran Protocol arbitrage for devnet (protocol pools and Raydium)
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+OnFailure=ziran-alert@%n.service
+
+[Service]
+User=ziran
+Group=ziran
+EnvironmentFile=/etc/ziran/ziran.env
+# The devnet node with its key (ZIRAN_RPC), the same one the devnet site reads.
+EnvironmentFile=/etc/ziran/devnet-site.env
+Environment=NODE_OPTIONS=--no-deprecation
+WorkingDirectory=/opt/ziran/ziran-protocol
+ExecStart=/opt/ziran/tools/node/bin/node -r ts-node/register/transpile-only daemons/scripts/market.ts arb --home /var/lib/ziran/devnet-market
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/ziran/devnet-market
+
+[Install]
+WantedBy=multi-user.target

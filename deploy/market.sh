@@ -10,6 +10,11 @@
 #                                                               the pools stay
 #   sudo /opt/ziran/ziran-protocol/deploy/market.sh start       starts it again
 #   sudo /opt/ziran/ziran-protocol/deploy/market.sh logs        follows the bot's log
+#   sudo /opt/ziran/ziran-protocol/deploy/market.sh arb-start   the arbitrage daemon (62A-62H): its wallet funded
+#                                                               to 5 SOL from the market wallet, then started; it
+#                                                               keeps running through the testers' phase
+#   sudo /opt/ziran/ziran-protocol/deploy/market.sh arb-stop    stops it
+#   sudo /opt/ziran/ziran-protocol/deploy/market.sh arb-logs    follows its log
 #
 # It reads devnet through the devnet site's node (/etc/ziran/devnet-site.env), so the devnet
 # site must be set up first. Its keys - a market wallet and 3 activity wallets, devnet only -
@@ -51,6 +56,7 @@ case "${1:-}" in
     ;;
   status)
     systemctl is-active -q $UNIT && echo "activity bot: running" || echo "activity bot: stopped"
+    systemctl is-active -q ziran-arb.service && echo "arbitrage: running" || echo "arbitrage: stopped"
     market status
     ;;
   ziran-pool)
@@ -70,8 +76,28 @@ case "${1:-}" in
   logs)
     journalctl -fu $UNIT
     ;;
+  arb-start)
+    [ -d "$HOME_DIR/market" ] || die "the market isn't set up yet: sudo $CODE/deploy/market.sh setup"
+    say "the arbitrage wallet"
+    set +e; market arb-fund; code=$?; set -e
+    [ $code = 3 ] && { echo "  Send that devnet SOL to the market wallet, then run this again."; exit 0; }
+    [ $code = 0 ] || die "couldn't fund the arbitrage wallet"
+    install -m 644 deploy/systemd/ziran-arb.service /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl enable -q --now ziran-arb.service
+    sleep 3
+    systemctl is-active -q ziran-arb.service && echo "  arbitrage running (ziran-arb.service): a look every 30 seconds; trades only gaps that beat both pools' fees plus 0.4%" \
+      || die "it didn't stay up - see: sudo journalctl -u ziran-arb -n 50"
+    ;;
+  arb-stop)
+    systemctl disable -q --now ziran-arb.service 2>/dev/null || true
+    echo "arbitrage stopped ('arb-start' runs it again)"
+    ;;
+  arb-logs)
+    journalctl -fu ziran-arb.service
+    ;;
   *)
-    echo "usage: sudo deploy/market.sh setup | status | ziran-pool | stop | start | logs"
+    echo "usage: sudo deploy/market.sh setup | status | ziran-pool | stop | start | logs | arb-start | arb-stop | arb-logs"
     exit 1
     ;;
 esac

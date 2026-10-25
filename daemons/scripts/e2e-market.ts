@@ -10,7 +10,11 @@
 //   4. `ziran-pool` once the protocol's ZIRAN/SOL pool is open and mined ZIRAN has been swept
 //      to the market wallet: a Raydium ZIRAN/SOL pool at the protocol pool's price; then the
 //      bot trades there too;
-//   5. `status` runs; no daemon logged a problem.
+//   5. arbitrage (62A-62H), running beside the bot once the outside pool is open: every trade
+//      leaves its wallet no worse off (in SOL between the SOL pools, in dollars otherwise);
+//      once the bot stops, a few looks leave no gap worth trading; the protocol's pools
+//      earned fees from the volume; with ZIRAN/USDC open, it bought its stand-in USDC;
+//   6. `status` runs; no daemon logged a problem.
 // Writes $ZIRAN_HOME/e2e-market-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-market.sh
@@ -65,6 +69,7 @@ async function main(): Promise<boolean> {
   const keepers = launchKeepers(keeperNames(), true);
   // The market is loaded after the settings above are in place.
   const { Market, POOL_SOL, POOL_TOKENS, TEST_TOKENS } = await import("../src/market");
+  const { readPools, solUsd } = await import("../src/arb");
   try {
     // 1. Raydium's fee tiers as on devnet: a 1% one first (so the market must pick), then 0.25%.
     await sendTx(conn, new Transaction().add(
@@ -102,7 +107,15 @@ async function main(): Promise<boolean> {
       for (const r of m.records(0)) if (r.kind === "swap" && r.window !== null) open.add(r.window);
       return open;
     };
+    log(await m.fundArb());
+    const arb = m.arbitrage();
+    const feesAt = async () => {
+      const { pools } = await readPools(conn, p, a, null, await solUsd(conn));
+      return Object.fromEntries(pools.map((x) => [x.key, x.feesTotal!])) as Record<string, { quote: bigint; ziran: bigint }>;
+    };
+    let feesBefore: Record<string, { quote: bigint; ziran: bigint }> | null = null;
     let ziranPoolMade = false;
+    let refused = 0;
     let ziranSwaps = 0;
     for (;;) {
       if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out");
@@ -120,7 +133,11 @@ async function main(): Promise<boolean> {
         }
       }
       ziranSwaps = m.records(0).filter((r) => r.kind === "swap" && r.pool === "ZIRAN").length;
-      if (closedTraded.length >= 4 && ziranPoolMade && ziranSwaps >= 3) break;
+      if (ziranPoolMade) {
+        feesBefore ??= await feesAt();
+        await arb.pass().catch((e) => { refused++; log(`arbitrage pass: ${String(e?.message ?? e).split("\n")[0]}`); });
+      }
+      if (closedTraded.length >= 4 && ziranPoolMade && ziranSwaps >= 3 && arb.records(0).length >= 3) break;
       await sleep(1500);
     }
     // Let the last closed window's confirmations land, reading them as the bot does.
@@ -155,7 +172,37 @@ async function main(): Promise<boolean> {
     const madeLine = fs.readFileSync(path.join(m.dir, "transactions.jsonl"), "utf8");
     if (!madeLine.includes('"pool":"ZIRAN"')) failures.push("no ZIRAN swap recorded");
 
-    // 5. status reads.
+    // 5, checked: arbitrage.
+    const arbs = arb.records(0);
+    log(`arbitrage: ${arbs.length} trades - ${arbs.map((r) => `${r.cheap}->${r.dear} ${(r.gap * 100).toFixed(1)}%`).join(", ")}`);
+    for (const r of arbs) {
+      const solOnly = r.cheap !== "usdc" && r.dear !== "usdc";
+      if (solOnly && BigInt(r.solChange) < BigInt(0)) failures.push(`arbitrage ${r.sig.slice(0, 8)} (${r.cheap}->${r.dear}) lost ${-Number(r.solChange)} lamports`);
+      if (!solOnly && r.usdAfter < r.usdBefore - 0.001) failures.push(`arbitrage ${r.sig.slice(0, 8)} (${r.cheap}->${r.dear}) lost $${(r.usdBefore - r.usdAfter).toFixed(4)}`);
+    }
+    // A trade checked by both pools' arithmetic should land; a refusal means a pool moved in
+    // between (a keeper's pairing, the bot) - rare, not routine.
+    log(`arbitrage: ${refused} trade(s) refused by the chain`);
+    if (refused > 2) failures.push(`${refused} arbitrage trades were refused - they should be checked before sending`);
+    // With the bot stopped, the arbitrage closes what's left; then no gap is worth a trade.
+    for (let i = 0; i < 6; i++) { if (!(await arb.pass())) break; }
+    const g = await arb.gaps();
+    for (const l of g.lines) log(`gap: ${l}`);
+    if (g.worthTrading) failures.push("a gap worth trading was left after the arbitrage's last looks");
+    const feesAfter = await feesAt();
+    for (const k of new Set(arbs.flatMap((r) => [r.cheap, r.dear]).filter((k) => k !== "out"))) {
+      const [b, f] = [feesBefore?.[k], feesAfter[k]];
+      if (!f || (b && f.quote + f.ziran <= b.quote + b.ziran)) failures.push(`the protocol's ${k} pool earned no fees from the arbitrage`);
+    }
+    const usdcOpen = (await readPools(conn, p, a, null, await solUsd(conn))).pools.some((x) => x.key === "usdc");
+    if (usdcOpen) {
+      const { usdcMint } = await readPools(conn, p, a, null, null);
+      const h = await arb.holdings(usdcMint);
+      log(`the protocol's ZIRAN/USDC pool is open; the arbitrage wallet holds ${(Number(h.usdc) / 1e6).toFixed(2)} stand-in USDC`);
+      if (h.usdc === BigInt(0) && !arbs.some((r) => r.dear === "usdc")) failures.push("ZIRAN/USDC is open but the arbitrage wallet never got stand-in USDC");
+    } else log("the protocol's ZIRAN/USDC pool didn't open during the run (its conversion waits on the practice exchange) - the USDC side wasn't exercised");
+
+    // 6. status reads.
     const st = await m.status();
     for (const l of st) log(`status: ${l}`);
     if (!st.some((l) => l.startsWith("attempts:"))) failures.push("status has no attempts line");

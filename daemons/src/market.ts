@@ -29,6 +29,7 @@ import { connect, homeDir, keyFile, NATIVE_MINT, pdas, Pdas, Programs, TOKEN_PRO
 import { PUBLIC_CLUSTERS } from "./relay";
 import { sendTx } from "./send";
 import * as ray from "./raydium";
+import { ARB_SOL, Arbitrage, POOL_NAMES } from "./arb";
 
 // --- the settings (61C-61E) -------------------------------------------------------------
 
@@ -448,6 +449,36 @@ export class Market {
     this.log(`${w.publicKey.toBase58().slice(0, 8)} swapped ${shown} on Raydium${window === null ? " (no window open: not an attempt)" : ` in window ${window}`}`);
   }
 
+  // --- 62A-62H: arbitrage ---
+
+  /** The arbitrage daemon, on this market's keys folder and its outside ZIRAN pool. */
+  arbitrage(): Arbitrage {
+    return new Arbitrage(this.dir, this.conn, this.p, this.a,
+      () => {
+        // Read fresh each look: `ziran-pool` may have opened the outside pool since it started.
+        this.state = this.load();
+        return this.state.pools.ZIRAN ? { program: this.state.raydium.program, id: this.state.pools.ZIRAN.id } : null;
+      });
+  }
+
+  /** 62D: brings the arbitrage wallet up to 5 SOL from the market wallet. */
+  async fundArb(): Promise<string> {
+    await this.checkNetwork();
+    const arb = this.arbitrage();
+    // Its wrapped-SOL and ZIRAN accounts opened up front (paid by the market wallet), so no
+    // trade pays an account's deposit and each can be held to coming back no worse off.
+    const opens = [NATIVE_MINT, this.a.ziranMint].map((mint) =>
+      createAssociatedTokenAccountIdempotentInstruction(this.market.publicKey, getAssociatedTokenAddressSync(mint, arb.wallet.publicKey), arb.wallet.publicKey, mint));
+    await this.send(opens, this.market);
+    const has = BigInt(await this.conn.getBalance(arb.wallet.publicKey));
+    if (has >= ARB_SOL) return `the arbitrage wallet ${arb.wallet.publicKey.toBase58()} holds ${(Number(has) / 1e9).toFixed(3)} SOL - enough`;
+    const need = ARB_SOL - has;
+    const mine = BigInt(await this.conn.getBalance(this.market.publicKey));
+    if (mine < need + BigInt(LAMPORTS_PER_SOL) / BigInt(10)) throw new NeedsFunding(this.market.publicKey, need + BigInt(LAMPORTS_PER_SOL) / BigInt(10), mine);
+    await this.send([SystemProgram.transfer({ fromPubkey: this.market.publicKey, toPubkey: arb.wallet.publicKey, lamports: Number(need) })], this.market);
+    return `funded the arbitrage wallet ${arb.wallet.publicKey.toBase58()}: ${(Number(need) / 1e9).toFixed(3)} SOL from the market wallet (now ${(Number(ARB_SOL) / 1e9).toFixed(0)} SOL)`;
+  }
+
   // --- 61G: status ---
 
   async status(now = Math.floor(Date.now() / 1000)): Promise<string[]> {
@@ -477,7 +508,25 @@ export class Market {
     const swaps = day.filter((r) => r.kind === "swap");
     lines.push(`last 24 hours: ${swaps.length} swaps (${swaps.filter((r) => r.buy).length} buys, ${swaps.filter((r) => !r.buy).length} sells), ${day.filter((r) => r.kind === "bless").length} blessings, ${day.filter((r) => r.kind === "sweep").length} ZIRAN sweeps`);
     lines.push(...(await this.attemptsCounted(day)));
+    lines.push(...(await this.arbStatus(now)));
     return lines;
+  }
+
+  /** 62G: the gaps between the pools now, and the arbitrage over the last 24 hours. */
+  async arbStatus(now: number): Promise<string[]> {
+    const arb = this.arbitrage();
+    const out: string[] = [];
+    const h = await arb.holdings(null);
+    out.push(`arbitrage wallet ${arb.wallet.publicKey.toBase58()}: ${(Number(h.sol) / 1e9).toFixed(3)} SOL, ${(Number(h.ziran) / 1e9).toLocaleString("en-US")} ZIRAN`);
+    const g = await arb.gaps().catch(() => ({ lines: ["(pools unreadable)"], worthTrading: false }));
+    for (const l of g.lines) out.push(`gap: ${l}`);
+    const recs = arb.records(now - 24 * 3600);
+    if (recs.length === 0) { out.push("arbitrage: no trades in the last 24 hours"); return out; }
+    const profit = recs.reduce((t, r) => t + (r.usdAfter - r.usdBefore), 0);
+    const through: Record<string, number> = {};
+    for (const r of recs) { through[r.cheap] = (through[r.cheap] ?? 0) + 1; through[r.dear] = (through[r.dear] ?? 0) + 1; }
+    out.push(`arbitrage: ${recs.length} trades in the last 24 hours, $${profit.toFixed(4)} gained in all; ${Object.entries(through).map(([k, n]) => `${n} through ${POOL_NAMES[k as keyof typeof POOL_NAMES]}`).join(", ")}`);
+    return out;
   }
 
   /** 61G: the attempts the chain counted for each activity wallet, read while a window is

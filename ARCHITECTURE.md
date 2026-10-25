@@ -3273,6 +3273,23 @@ What the review of the code found:
   - *Seen, not a fault of this piece:* by the end of each run the outside ZIRAN pool was about 250% above the protocol's - the protocol's pool fell as windows' ZIRAN was paired into it while the outside pool only met the bot's buys and sells. Closing that gap is the arbitrage daemon's job (60E, the next piece).
   - *Building the programs here:* `anchor build` falls back to platform-tools v1.48, too old for the lockfile; the programs were built one at a time with `cargo-build-sbf --tools-version v1.56` (as on 2026-10-16 - building the workspace in one go merges features and leaves the called-into programs without an entry point). Raydium's program needs the Solana 3.x build tools (platform-tools v1.52), which `build-raydium.sh` says.
 
+**Decisions of 2026-10-25: arbitrage, piece 3 of 60 (62A-62H; dev: "all recommended").** Carries out 60E's first stage.
+- **62A. All three pools,** every pair compared (the simulator's `bestArb`, 47E): the protocol's ZIRAN/SOL, its ZIRAN/USDC once open, and the outside ZIRAN/SOL pool on Raydium, each with its own fee (0.30%, 0.30%, 0.25%).
+- **62B. One transaction that can't lose:** ZIRAN bought in the cheaper pool and sold in the dearer one, the sale with a minimum - at least the SOL paid in plus the transaction's fee between the two SOL pools; at least the dollars paid in, at Pyth's SOL price, between a SOL pool and the USDC pool. *Flagged (Claude):* exact only between the SOL pools; the USDC leg leans on Pyth's price at that moment - harmless on devnet, the same risk any arbitrager takes on mainnet.
+- **62C.** Trades only gaps that beat both pools' fees plus 0.4%; the pools rest about 0.6-1% apart.
+- **62D. Its own wallet** on the tower, devnet only, not blessed (its trades don't mine or count as attempts), funded to 5 SOL from the market wallet; stand-in USDC bought at the practice exchange for about a quarter of its value once ZIRAN/USDC is open, topped up when under a tenth.
+- **62E. Its own service,** `ziran-arb` (`market.sh arb-start | arb-stop | arb-logs`): it keeps running through the testers' phase, when the activity bot stops (61F).
+- **62F.** A look every 30 seconds: about 8 node lookups, about 23,000 a day.
+- **62G.** `market.sh status` shows the gap between each pair now and the arbitrage over 24 hours (trades, what they gained, which pools they went through). The site display is the next piece (60G).
+- **62H.** Tested on the local chain beside the activity bot, the USDC side through the local practice exchange.
+- *Found in testing, and changed (Claude's calls):*
+  - The sale first sold a hair less ZIRAN than the purchase brought (0.1% "in case the pool moved"); at the sizes the plan picks, the profit is about that size, so 22 of a run's trades were refused by the sale's own minimum. All the ZIRAN bought is now sold, and the trade is checked by both pools' own arithmetic before it's sent - smaller sizes tried if the plan's doesn't clear. Refused trades since: none.
+  - The arbitrage wallet's token accounts are opened when it's funded (paid by the market wallet), so no trade pays an account's deposit and each can be held to coming back no worse off.
+  - A running arbitrage daemon re-reads the market's records each look, so it finds an outside ZIRAN pool opened after it started.
+- **Implemented (2026-10-25): piece 3.** `daemons/src/arb.ts` (new); `daemons/src/market.ts` (the arbitrage, its funding, its status); `daemons/scripts/market.ts` (`arb`, `arb-fund`); `deploy/systemd/ziran-arb.service` (new), `deploy/market.sh`, `deploy/devnet-site.sh` (restarts it on new code); `deploy/README.md`, `daemons/README.md`, `docs/DEVNET-SHAKEDOWN.md`. No program changed.
+- *Tests:* `tests/market-plan.ts` (11, 3 new: the USDC share, the sale's minimum, the 0.4% margin) - three runs. `daemons/scripts/e2e-market.sh` now runs the arbitrage beside the bot once the outside pool is open and checks: every trade leaves its wallet no worse off (in SOL between the SOL pools, in dollars otherwise); no more than 2 refused by the chain (0 seen); after the bot stops, a few looks leave no gap worth trading (the three pools ended 0.2-0.6% apart); the protocol's pools earned fees from it; with ZIRAN/USDC open, it bought stand-in USDC and traded that pool. The gaps it closed were up to about 100% (ZIRAN/USDC opening at a different price) and 70% (the outside pool against windows' pairing). Passed twice in a row, after the change above (and twice before it, with the refusals).
+- *Still to build:* the arbitrage role in the operator kit before mainnet (60E's second stage); the site display (60G).
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -3399,7 +3416,7 @@ Three-tier ladder:
 - [x] **4c-i-b:** flash-fill USDC conversion (Pyth-checked), TAO/USDC pairing, depositor stand-in removed (2026-09-24, §1.15).
 - [ ] **Before mainnet:** exercise a real Jupiter route and the real Pyth SOL/USD account on devnet or a mainnet fork (confirm the account's owner program, §1.15).
 - [ ] **Jupiter routing for the protocol's pools (60H):** after the outside audit, implement Jupiter's AMM interface for `ziran-amm`, pass its quote test kit, and apply. Until then the arbitrage role (60E) keeps the pools in line.
-- [ ] **The devnet shakedown (60A):** run `docs/DEVNET-SHAKEDOWN.md`; then the testers' fresh deploy. Outside trading: the outside market (60C, 60D, 60F) built 2026-10-25 (61A-61H, `deploy/market.sh`); still to build: the arbitrage daemon (60E), the site display (60G), and the arbitrage role in the operator kit before mainnet.
+- [ ] **The devnet shakedown (60A):** run `docs/DEVNET-SHAKEDOWN.md`; then the testers' fresh deploy. Outside trading: the outside market (60C, 60D, 60F) built 2026-10-25 (61A-61H, `deploy/market.sh`); the arbitrage daemon (60E's first stage) built 2026-10-25 (62A-62H, `market.sh arb-start`); still to build: the site display (60G), and the arbitrage role in the operator kit before mainnet.
 - [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
 - [x] **Operator fee payouts** (4% / 16%): daily, by periods present (4c-ii-a, 2026-09-25, §1.16).
 - [x] **The split turned around** (keepers 16% / indexers 4%) **and keepers' transaction fees refunded** from counted work (16A, 17A-17E, 2026-10-07).

@@ -102,6 +102,12 @@ update() {
     systemctl restart ziran-market.service
     echo "  the outside market's bot restarted on the new code"
   fi
+  if systemctl is-active -q ziran-arb.service 2>/dev/null; then
+    install -m 644 $CODE/deploy/systemd/ziran-arb.service /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl restart ziran-arb.service
+    echo "  the arbitrage daemon restarted on the new code"
+  fi
   say "waiting for it to read devnet"
   for i in $(seq 1 45); do [ "$(view /api/practice 2>/dev/null | field network || true)" = "devnet" ] && break; sleep 2; done
   status

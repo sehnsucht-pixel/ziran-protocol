@@ -9,6 +9,8 @@ import {
   MEAN_SWAP_GAP_SECS, SWAP_SOL_MAX, SWAP_SOL_MIN, minOut, nextGapSecs, planSwap, swapSolLamports, ziranPoolAmounts,
 } from "../daemons/src/market";
 import { FeeTier, STANDARD_TRADE_FEE, ordered, standardTier } from "../daemons/src/raydium";
+import { ARB_MARGIN, ArbPool, TX_FEE, saleMinimum, usdcToBuy } from "../daemons/src/arb";
+import { bestArb } from "../sim/src/plan";
 
 /** A small seeded generator, so each test replays. */
 function rng(seed: number): () => number {
@@ -111,5 +113,42 @@ describe("the outside market's plan (61C-61G)", () => {
     const a = new PublicKey(Buffer.alloc(32, 1)), b = new PublicKey(Buffer.alloc(32, 2));
     assert.deepEqual(ordered(b, a).map(String), [a, b].map(String));
     assert.deepEqual(ordered(a, b).map(String), [a, b].map(String));
+  });
+
+  // --- arbitrage (62A-62H) ---
+
+  it("keeps about a quarter of its value in USDC, topping up only once it's under a tenth (62D)", () => {
+    // 5 SOL at $150 = $750, no USDC: buy up to a quarter of $750 = $187.50.
+    assert.equal(usdcToBuy(BigInt(5) * SOL, BigInt(0), 150), BigInt(187_500_000));
+    // $100 of USDC with $750 of SOL ($850 in all): over a tenth - nothing.
+    assert.equal(usdcToBuy(BigInt(5) * SOL, BigInt(100_000_000), 150), BigInt(0));
+    // $50 of USDC ($800): under a tenth - up to $200.
+    assert.equal(usdcToBuy(BigInt(5) * SOL, BigInt(50_000_000), 150), BigInt(150_000_000));
+    assert.equal(usdcToBuy(BigInt(0), BigInt(0), 150), BigInt(0));
+  });
+
+  const pool = (key: "sol" | "usdc" | "out", quoteUsd: number): ArbPool => ({ key, feeBps: 30, ziran: BigInt(0), quote: BigInt(0), view: { ziran: 1, quote: 1, quoteUsd }, quoteMint: PublicKey.default });
+
+  it("the sale must bring back at least what was paid in: in SOL between the SOL pools, in dollars otherwise (62B)", () => {
+    assert.equal(saleMinimum(pool("sol", 150), pool("out", 150), BigInt(1_000_000_000)), BigInt(1_000_000_000) + TX_FEE);
+    assert.equal(saleMinimum(pool("out", 150), pool("sol", 150), BigInt(7)), BigInt(7) + TX_FEE);
+    // 1 SOL at $150 in, out in USDC: at least $150.
+    assert.equal(saleMinimum(pool("sol", 150), pool("usdc", 1), BigInt(1_000_000_000)), BigInt(150_000_000));
+    // $150 of USDC in, out in SOL at $150: at least 1 SOL.
+    assert.equal(saleMinimum(pool("usdc", 1), pool("out", 150), BigInt(150_000_000)), BigInt(1_000_000_000));
+  });
+
+  it("trades only gaps that beat both pools' fees plus the margin (62C)", () => {
+    const v = (ziran: number, quote: number) => ({ ziran, quote, quoteUsd: 150 });
+    const fees = (30 + 25) / 10_000;
+    const at = (gap: number) => bestArb([
+      { key: "sol", view: v(1_000_000, 100), feeBps: 30, maxUsd: 1e6 },
+      { key: "out", view: v(1_000_000, 100 * (1 + gap)), feeBps: 25, maxUsd: 1e6 },
+    ], ARB_MARGIN);
+    assert.isNull(at(fees + ARB_MARGIN - 0.001), "just under: no trade");
+    const p = at(0.05)!;
+    assert.isNotNull(p);
+    assert.equal(p.cheap, "sol", "bought where ZIRAN is cheaper");
+    assert.isAbove(p.usdOut, p.usdIn);
   });
 });

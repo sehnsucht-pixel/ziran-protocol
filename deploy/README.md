@@ -552,6 +552,8 @@ through the devnet site's node, so the devnet site must be set up first.
 | `sudo /opt/ziran/ziran-protocol/deploy/market.sh ziran-pool` | The outside ZIRAN/SOL pool, at the protocol pool's price and a quarter of its size, from the ZIRAN the activity wallets mined (swept to the market wallet until the pool exists). Needs the protocol's ZIRAN/SOL pool open. After a fresh deploy (a new ZIRAN token) it makes the pool again. |
 | `sudo /opt/ziran/ziran-protocol/deploy/market.sh stop` / `start` | Stops or starts the bot. The pools stay. Stop it before the testers' deploy (61F). |
 | `sudo /opt/ziran/ziran-protocol/deploy/market.sh logs` | Follows the bot's log. |
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh arb-start` | The arbitrage daemon (62A-62H): funds its own wallet to 5 SOL from the market wallet (and opens its token accounts), then starts `ziran-arb.service`. Every 30 seconds it compares the protocol's ZIRAN/SOL, the protocol's ZIRAN/USDC (once open) and the outside ZIRAN pool, and trades the widest gap that beats both pools' fees plus 0.4% - in one transaction refused unless it comes back with at least what it paid in. Its wallet isn't blessed. It keeps about a quarter of its value in stand-in USDC, bought at the practice exchange. Keep it running through the testers' phase. |
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh arb-stop` / `arb-logs` | Stops it; follows its log. |
 
 **The bot:** each activity wallet blesses itself in the next open window (0.1 SOL), then
 swaps 0.01-0.05 SOL worth about every 20 minutes, at random - on the test-token pools, and
@@ -559,7 +561,8 @@ on the outside ZIRAN pool once it exists. Swaps made while a window is open are 
 attempts. It tops its wallets up from the market wallet when they run low. Running costs are
 the fees and the pools' 0.25%: well under 0.05 devnet SOL a day.
 
-**Updates:** `devnet-site.sh update` restarts the bot on the new code when it's running.
+**Updates:** `devnet-site.sh update` restarts the bot and the arbitrage daemon on the new code when they're running.
+**`status`** also shows the gap between each pair of pools now and the arbitrage over the last 24 hours (trades, what they gained, which pools they went through). Reading the three pools costs about 8 node lookups a look, about 23,000 a day.
 **The local check:** `daemons/scripts/build-raydium.sh` builds Raydium's program from its
 open-source code (pinned), and `daemons/scripts/e2e-market.sh` runs all of the above against
 it on a local chain.
