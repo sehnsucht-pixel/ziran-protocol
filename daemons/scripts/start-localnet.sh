@@ -26,6 +26,19 @@ for p in ziran_mining ziran_keeper ziran_indexer ziran_treasury ziran_amm ziran_
   id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2)
   ARGS+=(--upgradeable-program "$id" "target/deploy/$p.so" "$AUTH")
 done
+# A program from outside the repo, for a check that needs it (e2e-market: Raydium's, 61H):
+# ZIRAN_EXTRA_PROGRAM="<address> <path to .so>".
+if [ -n "${ZIRAN_EXTRA_PROGRAM:-}" ]; then
+  read -r xid xso <<<"$ZIRAN_EXTRA_PROGRAM"
+  [ -f "$xso" ] || { echo "ZIRAN_EXTRA_PROGRAM: no file $xso"; exit 1; }
+  ARGS+=(--upgradeable-program "$xid" "$xso" "$AUTH")
+fi
+# An account a check needs on the chain from the start: ZIRAN_EXTRA_ACCOUNT="<address> <json file>".
+if [ -n "${ZIRAN_EXTRA_ACCOUNT:-}" ]; then
+  read -r aid ajson <<<"$ZIRAN_EXTRA_ACCOUNT"
+  [ -f "$ajson" ] || { echo "ZIRAN_EXTRA_ACCOUNT: no file $ajson"; exit 1; }
+  ARGS+=(--account "$aid" "$ajson")
+fi
 nohup solana-test-validator --reset --quiet --ledger "$ZIRAN_HOME/ledger" "${ARGS[@]}" \
   --account 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE tests/fixtures/pyth-sol-usd.json \
   > "$ZIRAN_HOME/validator.log" 2>&1 &

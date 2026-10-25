@@ -95,6 +95,13 @@ update() {
   install -m 644 $CODE/deploy/systemd/$UNIT /etc/systemd/system/
   systemctl daemon-reload
   systemctl restart $UNIT
+  # 61B: the outside market's bot runs the same code; it takes the update too, if it's running.
+  if systemctl is-active -q ziran-market.service 2>/dev/null; then
+    install -m 644 $CODE/deploy/systemd/ziran-market.service /etc/systemd/system/
+    systemctl daemon-reload
+    systemctl restart ziran-market.service
+    echo "  the outside market's bot restarted on the new code"
+  fi
   say "waiting for it to read devnet"
   for i in $(seq 1 45); do [ "$(view /api/practice 2>/dev/null | field network || true)" = "devnet" ] && break; sleep 2; done
   status

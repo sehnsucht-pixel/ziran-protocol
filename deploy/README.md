@@ -536,3 +536,30 @@ costs to the site.
 
 **Your wallet on devnet:** set it to devnet (Phantom: its developer settings' testnet mode;
 Solflare and Backpack: their network setting), so what it shows matches the page.
+
+## The outside market (devnet shakedown, 61A-61H)
+
+Trading outside the protocol, on Raydium's devnet pools, so the shakedown sees two things:
+a blessed wallet's swap through a program the protocol knows nothing about counts as a
+mining attempt, and an outside ZIRAN pool drifts from the protocol's own until arbitrage
+(piece 3) closes the gap. Devnet only; it refuses mainnet and testnet. It reads devnet
+through the devnet site's node, so the devnet site must be set up first.
+
+| Run (on the tower) | What it does |
+|---|---|
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh setup` | Makes its keys (a market wallet and 3 activity wallets, in `/var/lib/ziran/devnet-market/market/keys`), two test tokens - Test Pine (TPINE) and Test Cedar (TCEDR) - and a Raydium pool for each against SOL (1,000,000 tokens and 5 SOL, Raydium's 0.25% tier); funds the activity wallets (1 SOL and 100,000 of each token); starts `ziran-market.service`. The first time, it asks for about 15 devnet SOL for the market wallet: send it from your own wallet and run `setup` again. Each step is done once; running it again does only what's missing. |
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh status` | Balances, each pool's depth and price, the protocol pool against the outside ZIRAN pool, swaps in the last 24 hours, and how many of the activity wallets' transactions the chain counted as attempts. |
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh ziran-pool` | The outside ZIRAN/SOL pool, at the protocol pool's price and a quarter of its size, from the ZIRAN the activity wallets mined (swept to the market wallet until the pool exists). Needs the protocol's ZIRAN/SOL pool open. After a fresh deploy (a new ZIRAN token) it makes the pool again. |
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh stop` / `start` | Stops or starts the bot. The pools stay. Stop it before the testers' deploy (61F). |
+| `sudo /opt/ziran/ziran-protocol/deploy/market.sh logs` | Follows the bot's log. |
+
+**The bot:** each activity wallet blesses itself in the next open window (0.1 SOL), then
+swaps 0.01-0.05 SOL worth about every 20 minutes, at random - on the test-token pools, and
+on the outside ZIRAN pool once it exists. Swaps made while a window is open are its mining
+attempts. It tops its wallets up from the market wallet when they run low. Running costs are
+the fees and the pools' 0.25%: well under 0.05 devnet SOL a day.
+
+**Updates:** `devnet-site.sh update` restarts the bot on the new code when it's running.
+**The local check:** `daemons/scripts/build-raydium.sh` builds Raydium's program from its
+open-source code (pinned), and `daemons/scripts/e2e-market.sh` runs all of the above against
+it on a local chain.

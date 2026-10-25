@@ -84,16 +84,22 @@ Keepers start Genesis themselves as soon as **3 keepers are active and an indexe
   Check: the new value shows on the Governance page.
 - [ ] **Stake refresh.** Check: the required stake shown for keepers and indexers updates (at most once a day, from Pyth's averaged price).
 
-## 5. Outside trading (when 60C–60G are built)
+## 5. Outside trading
 
-- [ ] **Generic test tokens on Raydium (60C).** The script makes two test tokens and a Raydium pool for each against SOL.
-  Check: a blessed wallet swapping them on Raydium counts as mining attempts, though the protocol knows nothing about Raydium.
-- [ ] **An outside ZIRAN pool (60D).** A Raydium ZIRAN/SOL pool, seeded with mined ZIRAN and devnet SOL.
-  Check: it trades; its price shows on the Results page (60G).
-- [ ] **Arbitrage (60E).** The arbitrage daemon runs on the tower.
+The outside market runs on the tower (`deploy/market.sh`; 61A-61H). It can start any time after Genesis. The protocol's ZIRAN/SOL pool must be open before the outside ZIRAN pool can be made.
+
+- [ ] **Set it up.** On the tower: `sudo /opt/ziran/ziran-protocol/deploy/market.sh setup`. The first time it stops and asks for devnet SOL for the market wallet (about 15 SOL; it prints the address). Send it from your Phantom wallet and run `setup` again.
+  Check: it makes Test Pine (TPINE) and Test Cedar (TCEDR), a Raydium pool for each against SOL (1,000,000 tokens and 5 SOL each), funds 3 activity wallets, and starts the bot. If it says devnet's Raydium has no 0.25% fee tier, or a Raydium step fails, nothing more is made: note what it said.
+- [ ] **The activity wallets bless themselves** in the next open window. Check: `sudo /opt/ziran/ziran-protocol/deploy/market.sh status` shows each one "blessed".
+- [ ] **Swaps through Raydium count as attempts (60C).** After a few windows, `market.sh status`.
+  Check: its `attempts:` line says the chain counted every one ("every one"). If it says "short in window …", indexers missed outside transactions: note which windows.
+- [ ] **The outside ZIRAN pool (60D).** Once the activity wallets have mined some ZIRAN (it's swept to the market wallet) and the protocol's ZIRAN/SOL pool is open: `sudo /opt/ziran/ziran-protocol/deploy/market.sh ziran-pool`.
+  Check: it opens at the protocol pool's price; `status` shows both prices and how far apart they are; the bot then trades there too, so the gap grows until arbitrage closes it.
+- [ ] **Arbitrage (60E, piece 3).** The arbitrage daemon runs on the tower.
   Check: the protocol's pools stay within a few tenths of a percent of the Raydium pool after trades; no round trip loses; the protocol's pools earn fees from the volume.
-- [ ] **Activity bot (60F).** A few wallets swap small amounts on a schedule.
-  Check: indexers keep up (no deadline misses), node costs stay within the plan. Switch it off before the testers' deploy.
+- [ ] **The site shows it (60G, piece 4).** Check: the Results page shows the Raydium pool's price and its gap to the protocol's.
+- [ ] **Load.** Check: indexers keep up (no deadline misses) and node costs stay within the plan with the bot running.
+- [ ] **Before the testers' deploy:** `sudo /opt/ziran/ziran-protocol/deploy/market.sh stop` (61F). The pools stay.
 
 ## 6. Go / no-go for the testers' deploy
 
@@ -112,7 +118,7 @@ Then the fresh deploy:
 2. A patch with the new addresses.
 3. `deploy/devnet-deploy.sh` with `build`, `deploy`, `metadata`, then `retire` for the shakedown's programs.
 4. The tower's devnet site updated, and the page rebuilt and sent to Vercel.
-5. The outside ZIRAN pool made again for the new token (60D). The generic test tokens carry over.
+5. The outside ZIRAN pool made again for the new token: `market.sh ziran-pool` (60D). The test tokens and their pools carry over.
 6. The founding operators joined again, the same way as section 1.
 
 ---
