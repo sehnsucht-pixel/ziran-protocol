@@ -5,7 +5,8 @@
 //   - lookups of the chain, sorted into what drives them:
 //       "wallets"  - made once per blessed wallet per pass, busy or idle (the indexer listing
 //                    each wallet's transactions);
-//       "facts"    - made once per mining attempt (reading the transaction itself);
+//       "facts"    - made once per mining attempt (reading the transaction itself, and since
+//                    58B whatever else checking it reads - its record, its wallet's blessing);
 //       "sending"  - made around each transaction sent (a blockhash, its confirmation);
 //       "steady"   - everything else: watching the chain on a timer, whatever is going on;
 //   - transactions handed to a node, and transactions that landed (counted from the chain,
@@ -35,7 +36,7 @@
 //
 // Plain arithmetic, no chain: tests/costs.ts checks it.
 
-import { creditsOf } from "./meter";
+import { countedForFacts, creditsOf } from "./meter";
 import type { MeterFile, Role } from "./meter";
 
 export type Bucket = "wallets" | "facts" | "sending" | "steady";
@@ -46,7 +47,7 @@ const DRIVEN: Record<Role, Record<string, Bucket>> = {
   keeper: { getTransaction: "facts", getLatestBlockhash: "sending", getSignatureStatuses: "sending" },
 };
 
-export const bucketOf = (role: Role, method: string): Bucket => DRIVEN[role][method] ?? "steady";
+export const bucketOf = (role: Role, method: string): Bucket => (countedForFacts(method) ? "facts" : DRIVEN[role][method] ?? "steady");
 
 export const LAMPORTS_PER_TX = 5_000;
 /** Production's rhythm (daemons/src/timing.ts and the programs). */

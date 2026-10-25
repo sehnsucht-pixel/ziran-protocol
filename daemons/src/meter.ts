@@ -19,6 +19,7 @@
 //     operator key - the site can't read another machine's files (or another account's).
 
 import { Connection, Keypair } from "@solana/web3.js";
+import { AsyncLocalStorage } from "async_hooks";
 import { PRIORITIES, type AlertRecord } from "./alerts";
 import * as fs from "fs";
 import * as path from "path";
@@ -36,7 +37,21 @@ export interface HourCount { hour: number; lookups: number; sent: number; refuse
  *  program (getProgramAccounts), 10. (Helius also charges 10 for "archival" requests - old
  *  history; a daemon here reads only recent transactions, so none are counted as such.) */
 export const CREDITS: Record<string, number> = { getProgramAccounts: 10 };
-export const creditsOf = (method: string) => CREDITS[method] ?? 1;
+export const creditsOf = (method: string) => CREDITS[methodOf(method)] ?? 1;
+
+// 58B (dev 2026-10-25): a lookup made while checking one fact - its record, its wallet's
+// blessing - grows with the facts, not with time, but its kind (getAccountInfo, say) is the
+// same as the steady watching's. Lookups made inside `forFacts` are counted under the kind
+// with FOR_FACTS after it ("getAccountInfoForFacts"), so the site's sums (costs.ts) put them
+// with the facts and project them as facts grow. (A read answered from a batch - 44B - is
+// no lookup at all, and isn't counted either way.)
+export const FOR_FACTS = "ForFacts";
+const factScope = new AsyncLocalStorage<true>();
+/** Runs `fn` with its lookups counted as made for a fact. */
+export const forFacts = <T>(fn: () => Promise<T>): Promise<T> => factScope.run(true, fn);
+/** The request's own kind, without FOR_FACTS. */
+export const methodOf = (counted: string) => (counted.endsWith(FOR_FACTS) ? counted.slice(0, -FOR_FACTS.length) : counted);
+export const countedForFacts = (counted: string) => counted.endsWith(FOR_FACTS);
 /** Credits for a set of counts by kind. */
 export const creditsFor = (lookups: Record<string, number>) => Object.entries(lookups).reduce((n, [m, k]) => n + k * creditsOf(m), 0);
 
@@ -220,7 +235,11 @@ export class Meter {
   count(method: string, args?: unknown) {
     const h = this.thisHour();
     if (method === "sendTransaction") { this.sent++; h.sent++; }
-    else { this.lookups[method] = (this.lookups[method] ?? 0) + 1; h.lookups++; h.credits = (h.credits ?? 0) + creditsOf(method); }
+    else {
+      // 58B: getTransaction is a fact's lookup wherever it's made; anything else inside a fact's check is counted as one.
+      const as = factScope.getStore() && method !== "getTransaction" ? method + FOR_FACTS : method;
+      this.lookups[as] = (this.lookups[as] ?? 0) + 1; h.lookups++; h.credits = (h.credits ?? 0) + creditsOf(method);
+    }
     if (method === "getProgramAccounts") {
       const what = searchName(args);
       this.searches[what] = (this.searches[what] ?? 0) + 1;

@@ -36,6 +36,16 @@ import { SignedReport, healthMessage, signAnswer, signReport, signWith } from ".
 import { ListedSignature, ScanChain, scanWallet } from "./scan";
 import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
 
+/** 58C: looks that found nothing new before a wallet counts as idle, and how often an idle
+ *  wallet is looked at then (every IDLE_EVERY-th pass). */
+export const QUIET_LOOKS = 3;
+export const IDLE_EVERY = 3;
+/** Whether a wallet is passed over this pass: idle (QUIET_LOOKS looks with nothing new), and
+ *  this isn't its pass (`spread`: a number from its address, so idle wallets take turns). */
+export function idleSkips(quietLooks: number, pass: number, spread: number): boolean {
+  return quietLooks >= QUIET_LOOKS && (pass + spread) % IDLE_EVERY !== 0;
+}
+
 export interface CandidateFact {
   window: number;
   wallet: string;
@@ -71,6 +81,19 @@ export class IndexerDaemon {
   private server?: http.Server;
   private wallets: { wallet: PublicKey; blessedAtSlot: number }[] = [];
   private cursor = 0;
+  /**
+   * 58C (dev 2026-10-25): idle wallets are looked at less often. Most blessed wallets do
+   * nothing most of the time, and each look is a lookup. A wallet whose last QUIET_LOOKS
+   * looks found nothing new is looked at every IDLE_EVERY-th pass instead of every pass -
+   * and, whatever it did, once in the pass after each window closes, so everything it did
+   * in that window is reported inside the reporting deadline as before (UUUUU: one pass fits
+   * inside it). Anything new puts it back on every pass.
+   */
+  private readonly quietLooks = new Map<string, number>();
+  private pass = 0;
+  /** Wallets to look at once whatever they've been doing: the pass after a window closed. */
+  private dueOnce = new Set<string>();
+  private newestClosed = -1;
   private lastWalletRefresh = 0;
   private spans: WindowSpan[] = [];
   /** The slot at which the spans were last read: a transaction newer than this may
@@ -383,7 +406,14 @@ export class IndexerDaemon {
     for (let k = 0; k < batch && k < this.wallets.length; k++) {
       const w = this.wallets[this.cursor % this.wallets.length];
       this.cursor = (this.cursor + 1) % this.wallets.length;
-      await this.scanWallet(w.wallet, w.blessedAtSlot);
+      if (this.cursor === 0) this.pass++;
+      // 58C: an idle wallet takes its turn in the pass without a look, but on its own pass
+      // (spread by its address, so the idle ones don't all come due at once).
+      const key = w.wallet.toBase58();
+      if (!this.dueOnce.has(key) && idleSkips(this.quietLooks.get(key) ?? 0, this.pass, w.wallet.toBytes()[0])) continue;
+      this.dueOnce.delete(key);
+      const unseen = await this.scanWallet(w.wallet, w.blessedAtSlot);
+      this.quietLooks.set(key, unseen > 0 ? 0 : (this.quietLooks.get(key) ?? 0) + 1);
     }
   }
 
@@ -486,6 +516,13 @@ export class IndexerDaemon {
     }
     this.graceSlots = cfg.reportingGraceSlots.toNumber();
     this.spans = [...known.values()].sort((x, y) => x.index - y.index).slice(-64);
+    // 58C: a window just closed - every wallet is looked at once in the pass that follows.
+    const closed = this.spans.filter((s) => s.closedAtSlot !== null).map((s) => s.index);
+    const newest = closed.length ? Math.max(...closed) : -1;
+    if (newest > this.newestClosed) {
+      if (this.newestClosed >= 0) this.dueOnce = new Set(this.wallets.map((w) => w.wallet.toBase58()));
+      this.newestClosed = newest;
+    }
   }
 
   private windowFor(slot: number): number | null {
@@ -495,7 +532,8 @@ export class IndexerDaemon {
     return null;
   }
 
-  private async scanWallet(wallet: PublicKey, blessedAtSlot: number) {
+  /** Looks at one wallet; how many of its transactions were new to this indexer (58C). */
+  private async scanWallet(wallet: PublicKey, blessedAtSlot: number): Promise<number> {
     const key = wallet.toBase58();
     const bookmark = (this.store.all("SELECT last_signature FROM scanned WHERE wallet = ?", key)[0] as any)?.last_signature;
     const r = await scanWallet(this.chain, key, bookmark, {
@@ -529,6 +567,7 @@ export class IndexerDaemon {
       );
     }
     if (r.candidates.length) this.log(`${key.slice(0, 8)}: ${r.candidates.length} new candidate fact(s)`);
+    return r.unseen;
   }
 
   /** The chain lookups the scan needs (see scan.ts). */

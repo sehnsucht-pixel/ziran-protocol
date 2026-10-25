@@ -26,7 +26,7 @@
 
 import { BatchedReads } from "./batchreads";
 import { CATCH_UP_GAP, windowsThere } from "./catchup";
-import { Meter } from "./meter";
+import { Meter, forFacts } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY } from "@solana/web3.js";
@@ -1185,6 +1185,13 @@ export class KeeperDaemon {
    */
   /** Claims this keeper can do nothing about for now, and until when it leaves them be. */
   private readonly notMine = new Map<string, number>();
+  /**
+   * 58A (dev 2026-10-25): claims this keeper has checked against the chain and found true,
+   * by window. Until its vote lands (a batch beaten to it, a vote that failed and goes
+   * again), a claim was checked again every round - its transaction read again each time.
+   * What the chain says about a finalized transaction doesn't change, so it is read once.
+   */
+  private readonly checkedTrue = new Map<string, number>();
   private leave(claim: string) {
     if (!this.holdMs) return;
     if (this.notMine.size > 50_000) this.notMine.clear();
@@ -1208,6 +1215,12 @@ export class KeeperDaemon {
       return trueSoFar.get(wallet)!;
     };
     const countTrue = (wallet: string) => trueSoFar.set(wallet, knownTrue(wallet) + 1);
+    // 58A: where only finalized transactions are vouched for, a claim newer than the newest
+    // finalized block isn't read yet - it would only come back "not final" (two reads, and
+    // the same again each round until it was). Asked once a round, only if there's a claim.
+    let finalized: number | null = null;
+    const finalizedSlot = async () => (finalized ??= await this.conn.getSlot("finalized"));
+    for (const [claim, window] of this.checkedTrue) if (window < i - 4) this.checkedTrue.delete(claim);
     const ordered = (await this.candidates(i, openedAtSlot)).sort((x, y) => x.slot - y.slot);
     for (const c of ordered) {
       const claim = `${c.signature}:${c.wallet}:${c.slot}`;
@@ -1234,7 +1247,7 @@ export class KeeperDaemon {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "rejected: bad wallet address", now);
         continue;
       }
-      const fact: any = await this.p.mining.account.miningFact.fetchNullable(factPda);
+      const fact: any = await forFacts(() => this.p.mining.account.miningFact.fetchNullable(factPda));
       if (fact?.consensusFinalized) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "confirmed without me", now);
         countTrue(c.wallet);
@@ -1250,7 +1263,14 @@ export class KeeperDaemon {
 
       // The chain itself is the judge (WWWWW) - and an agreeing vote signs the record as
       // written, so the record must say exactly what the chain says.
-      const why = (await this.verify(c, w)) ??
+      const known = this.checkedTrue.has(claim);
+      // (A slot far past the newest finalized one - over 1,000 slots, minutes on any network -
+      // is no transaction that will finalize soon: it's checked now, and refused.)
+      if (!known && this.timing.vouchAt === "finalized") {
+        const f = await finalizedSlot();
+        if (c.slot > f && c.slot <= f + 1_000) continue; // looked at once it's final
+      }
+      const why = (known ? null : await forFacts(() => this.verify(c, w))) ??
         (fact && (fact.wallet.toBase58() !== c.wallet || fact.landingSlot.toNumber() !== c.slot) ? "its on-chain record gives a different wallet or slot" : null);
       if (why === NOT_FINAL) continue; // looked at again next time round
       if (why) {
@@ -1262,8 +1282,10 @@ export class KeeperDaemon {
         if (INVENTION_LIKE.some((x) => why.startsWith(x))) for (const f of c.from) this.conduct.suspect(f.indexer, i, openedAtSlot, f.report);
         continue;
       }
-      // Checked and true: remembered, so the audit after the window (28C) knows it.
+      // Checked and true: remembered, so the audit after the window (28C) knows it - and
+      // not read again before this keeper's vote lands (58A).
       this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", factPda.toBase58(), i);
+      this.checkedTrue.set(claim, i);
       countTrue(c.wallet);
       ballots.push({
         claim, label: c.signature.slice(0, 8), wallet: new PublicKey(c.wallet), fact: factPda,

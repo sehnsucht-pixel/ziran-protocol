@@ -53,14 +53,18 @@ export interface ScanResult {
   bookmark: string | undefined;
   /** How many transactions were fetched (to keep the work visible in tests). */
   fetched: number;
+  /** 58C: transactions listed that hadn't been handled before - 0 means the wallet did
+   *  nothing new since the last look (the indexer then looks at it less often). */
+  unseen: number;
 }
 
 export async function scanWallet(chain: ScanChain, wallet: string, bookmark: string | undefined, v: ScanView): Promise<ScanResult> {
-  const out: ScanResult = { candidates: [], ruledOut: [], bookmark: undefined, fetched: 0, overCap: 0 };
+  const out: ScanResult = { candidates: [], ruledOut: [], bookmark: undefined, fetched: 0, overCap: 0, unseen: 0 };
   // 49A: per window, what this wallet has reported so far (before this pass, and in it).
   const reported = new Map<number, number>();
   const sofar = (w: number) => reported.get(w) ?? (v.reportedIn ? v.reportedIn(w) : 0);
   const listed = await chain.signatures(wallet, bookmark);
+  out.unseen = listed.filter((s) => !v.known(s.signature)).length;
   // Once something can't be settled this pass, the bookmark must not move past it.
   let held = false;
   for (const s of listed.reverse()) { // oldest first
