@@ -30,6 +30,7 @@ import { PUBLIC_CLUSTERS } from "./relay";
 import { sendTx } from "./send";
 import * as ray from "./raydium";
 import { ARB_SOL, Arbitrage, POOL_NAMES } from "./arb";
+import { countAttempts } from "./marketview";
 
 // --- the settings (61C-61E) -------------------------------------------------------------
 
@@ -136,6 +137,8 @@ export interface MarketState {
   tokens: Partial<Record<TokenSymbol, string>>;
   pools: Record<string, PoolRecord>;
   funded: string[];
+  /** Its wallets' public addresses, for the site's card (63C) - the site never reads keys. */
+  addresses?: { market: string; activity: string[]; arb: string };
 }
 
 export interface TxRecord { at: number; wallet: string; kind: "bless" | "swap" | "sweep"; pool?: string; buy?: boolean; window: number | null; sig: string }
@@ -162,6 +165,10 @@ export class Market {
     this.p = c.programs;
     this.a = pdas(this.p);
     this.state = this.load();
+    // 63A: the public addresses, written where the site reads (it never opens the keys folder).
+    const arbKey = keyFile(path.join(this.dir, "keys"), "arb", true);
+    const addresses = { market: this.market.publicKey.toBase58(), activity: this.wallets.map((w) => w.publicKey.toBase58()), arb: arbKey.publicKey.toBase58() };
+    if (JSON.stringify(this.state.addresses) !== JSON.stringify(addresses)) { this.state.addresses = addresses; this.save(); }
   }
 
   private file = (name: string) => path.join(this.dir, name);
@@ -555,29 +562,10 @@ export class Market {
   /** 61G: per closed window, each activity wallet's transactions made in it (after its
    *  blessing) against the attempts the chain counted for it (at most 50 count). */
   async attemptsCounted(recs: TxRecord[]): Promise<string[]> {
-    const made = new Map<string, number>();
-    for (const r of recs) {
-      if (r.window === null || r.kind === "bless") continue;
-      const k = `${r.window}|${r.wallet}`;
-      made.set(k, (made.get(k) ?? 0) + 1);
-    }
-    const open = await this.openWindow().catch(() => null);
-    const seen = this.counted();
-    const rows: { win: number; made: number; counted: number }[] = [];
-    const byWindow = new Map<number, { made: number; counted: number }>();
-    for (const [k, n] of made) {
-      const [win, wallet] = k.split("|");
-      if (open !== null && Number(win) === open) continue; // still being reported
-      const row = byWindow.get(Number(win)) ?? { made: 0, counted: 0 };
-      row.made += Math.min(n, 50);
-      row.counted += seen[win]?.[wallet] ?? 0;
-      byWindow.set(Number(win), row);
-    }
-    for (const [win, r] of [...byWindow].sort((a, b) => a[0] - b[0])) rows.push({ win, ...r });
-    if (rows.length === 0) return ["attempts: no closed window with activity-wallet transactions in the last 24 hours yet"];
-    const made2 = rows.reduce((t, r) => t + r.made, 0), counted2 = rows.reduce((t, r) => t + r.counted, 0);
-    const short = rows.filter((r) => r.counted < r.made).map((r) => `window ${r.win}: ${r.counted} of ${r.made}`);
-    return [`attempts: in ${rows.length} closed window(s) the activity wallets made ${made2} transactions that should count; the chain counted ${counted2}${short.length ? ` - short in ${short.join(", ")}` : " - every one"}`];
+    const c = countAttempts(recs, this.counted(), await this.openWindow().catch(() => null));
+    if (c.windows === 0) return ["attempts: no closed window with activity-wallet transactions in the last 24 hours yet"];
+    const short = c.short.map((r) => `window ${r.window}: ${r.counted} of ${r.made}`);
+    return [`attempts: in ${c.windows} closed window(s) the activity wallets made ${c.made} transactions that should count; the chain counted ${c.counted}${short.length ? ` - short in ${short.join(", ")}` : " - every one"}`];
   }
 }
 

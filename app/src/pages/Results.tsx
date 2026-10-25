@@ -3,7 +3,7 @@
 // Since step 6b-i it is one page of the app (the app's menu and header are above it), and
 // reads through the app's shared data (data.tsx) instead of fetching for itself.
 
-import { type Alert, type CostPerDay, type Costs, type History, type Operator, type State } from "../api";
+import { type Alert, type CostPerDay, type Costs, type History, type Operator, type OutsideMarketView, type State } from "../api";
 import { BarChart, ChartCard, LineChart, MultiLineChart } from "../components/Charts";
 import { OperatorPnlTable } from "../components/OperatorPnl";
 import { useData, usePoll } from "../data";
@@ -74,6 +74,8 @@ export default function Results() {
           <Charts hist={hist.data} />
 
           <Trading s={s} hist={hist.data} />
+
+          <OutsideMarket />
 
           <div className="two-col">
             <Operators title="Keepers" ops={s.keepers} now={now} />
@@ -345,6 +347,55 @@ function Trading({ s, hist }: { s: State; hist: History | null }) {
             </p>
           )}
         </div>
+      )}
+    </section>
+  );
+}
+
+/** 63A-63G: trading outside the protocol - the devnet shakedown's market. Shown only where
+ *  the site has one (the tower's devnet site, once deploy/market.sh is set up). */
+function OutsideMarket() {
+  const m = usePoll<OutsideMarketView>("/api/outside-market", 30000).data;
+  if (!m || !m.ready) return null;
+  const pct = (x: number) => `${(x * 100).toFixed(x < 0.1 ? 2 : 1)}%`;
+  const link = (addr: string, text?: string) => (
+    <a className="cy num" href={`https://explorer.solana.com/address/${addr}${m.network === "devnet" ? "?cluster=devnet" : ""}`} target="_blank" rel="noreferrer">{text ?? `${addr.slice(0, 4)}…${addr.slice(-4)}`}</a>
+  );
+  const a = m.activity.attempts;
+  return (
+    <section className="card">
+      <header className="card-head"><h3>Trading outside the protocol</h3>
+        <span className="muted small">the dev's shakedown tools on {m.network}: test tokens, an activity bot and an arbitrager · last 24 hours</span></header>
+      {m.outside ? (
+        <p>
+          ZIRAN on Raydium ({link(m.outside.id, "its pool")}): {price(m.outside.priceSol, "SOL")}{m.outside.priceUsd !== null ? ` (${price(m.outside.priceUsd, "USD")})` : ""}
+          <span className="muted"> · holds {amount(m.outside.ziran)} ZIRAN and {amount(m.outside.sol)} SOL</span>
+        </p>
+      ) : <p className="muted">No outside ZIRAN pool yet - it's made once there's mined ZIRAN to seed it.</p>}
+      {m.gaps.length > 0 && (
+        <div className="table-scroll">
+          <table>
+            <thead><tr><th>Pools</th><th className="num">Apart now</th><th className="num">Arbitrage trades above</th></tr></thead>
+            <tbody>
+              {m.gaps.map((g) => (
+                <tr key={`${g.a}|${g.b}`}><td>{g.a} and {g.b}</td><td className="num">{pct(g.gap)}</td><td className="num">{pct(g.tradesAbove)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="small" style={{ marginTop: 10 }}>
+        Arbitrage{m.wallets.arb ? <> ({link(m.wallets.arb)})</> : null}: {m.arbitrage.trades} trade{m.arbitrage.trades === 1 ? "" : "s"}, {m.arbitrage.throughProtocol} through the protocol's pools (fees for its liquidity and operators), ${m.arbitrage.gainedUsd.toFixed(2)} gained
+        {m.arbitrage.lastAt ? <span className="muted"> · last {ago(Math.max(0, Math.floor(Date.now() / 1000) - m.arbitrage.lastAt))}</span> : null}
+      </p>
+      <p className="small">
+        Activity bot ({m.wallets.activity.map((w, i) => <span key={w}>{i ? ", " : ""}{link(w)}</span>)}): {m.activity.swaps} swaps on Raydium ({m.activity.buys} buys, {m.activity.sells} sells)
+        {a.windows > 0
+          ? <> · in {a.windows} closed window{a.windows === 1 ? "" : "s"}, the chain counted {a.counted} of its {a.made} transactions as mining attempts{a.short.length ? <span className="warn-text"> - short in window {a.short.map((r) => r.window).join(", ")}</span> : " - every one"}</>
+          : <span className="muted"> · no closed window with its transactions yet</span>}
+      </p>
+      {m.testPools.length > 0 && (
+        <p className="muted small">Test tokens: {m.testPools.map((t, i) => <span key={t.id}>{i ? " · " : ""}{t.symbol} at {price(t.priceSol, "SOL")} ({link(t.id, "pool")})</span>)} - not the protocol's, and worth nothing.</p>
       )}
     </section>
   );

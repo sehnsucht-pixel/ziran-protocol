@@ -21,6 +21,8 @@ EnvironmentFile=/etc/ziran/ziran.env
 # and this site's own folder (ZIRAN_HOME). Readable by root only; systemd reads it.
 EnvironmentFile=/etc/ziran/devnet-site.env
 Environment=NODE_OPTIONS=--no-deprecation
+# 63A: the outside market's records (deploy/market.sh), read-only, for the Results page's card.
+Environment=ZIRAN_MARKET_DIR=/var/lib/ziran/devnet-market/market
 WorkingDirectory=/opt/ziran/ziran-protocol
 ExecStart=/opt/ziran/tools/node/bin/node -r ts-node/register/transpile-only daemons/src/dashboard.ts --port 8781 --host 0.0.0.0
 Restart=always

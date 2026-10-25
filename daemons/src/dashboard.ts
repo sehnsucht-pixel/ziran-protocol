@@ -72,6 +72,7 @@ import { Mine, alertsDue, myWallet, standing } from "./proposalwatch";
 import { Store } from "./store";
 import { alertTables, readAlerts, takeOperatorAlerts } from "./sitealerts";
 import { AppViews, chaptersView, paceOf } from "./appviews";
+import { readMarketView } from "./marketview";
 import { Reading, SIZES, Stretch, measure, project } from "./costs";
 import { Meter, MeterFile, checkReading, costsDir, creditsOf } from "./meter";
 import { PassReads } from "./passreads";
@@ -1079,6 +1080,17 @@ export class Dashboard {
     return body;
   }
 
+  /** 63D: the outside-market card, worked out at most every 30 seconds whoever is looking.
+   *  ZIRAN_MARKET_DIR names the market's records (the tower's devnet site); none, no card. */
+  private marketCached: { at: number; body: string } | null = null;
+  private async outsideMarketJson(): Promise<string> {
+    if (this.marketCached && Date.now() - this.marketCached.at < 30_000) return this.marketCached.body;
+    const view = await this.part("page: outside market", () => readMarketView(process.env.ZIRAN_MARKET_DIR, this.conn, this.p, this.a))
+      .catch((e: any) => ({ ready: false, why: `couldn't read the outside market: ${String(e?.message ?? e).slice(0, 200)}` }));
+    this.marketCached = { at: Date.now(), body: JSON.stringify(view) };
+    return this.marketCached.body;
+  }
+
   private async stateJson(): Promise<string> {
     // Many open pages share one read of the chain per second. On a public network (51F) they
     // share the reading cycle's (every 30 s), and read for themselves only if it is late.
@@ -1156,6 +1168,8 @@ export class Dashboard {
         if (url.pathname === "/api/history") return send(200, JSON.stringify(this.history()));
         // 52H: is operating paying? Open to everyone (the cost table itself stays home-only).
         if (url.pathname === "/api/operator-pnl") return send(200, await this.operatorPnlJson());
+        // 63A-63G: trading outside the protocol (the devnet shakedown's market). Open to everyone.
+        if (url.pathname === "/api/outside-market") return send(200, await this.outsideMarketJson());
         if (url.pathname === "/api/alerts") return send(200, JSON.stringify(this.alerts()));
         if (url.pathname === "/api/costs") return send(200, JSON.stringify(this.costs(JSON.parse(await this.stateJson()))));
         // The app's views (appviews.ts).

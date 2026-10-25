@@ -97,7 +97,8 @@ The outside market runs on the tower (`deploy/market.sh`; 61A-61H). It can start
   Check: it opens at the protocol pool's price; `status` shows both prices and how far apart they are; the bot then trades there too, so the gap grows until arbitrage closes it.
 - [ ] **Arbitrage (60E).** On the tower: `sudo /opt/ziran/ziran-protocol/deploy/market.sh arb-start` (it funds its wallet with 5 SOL from the market wallet).
   Check: `market.sh status` shows the gaps between the pools staying under about 1% (both fees plus the 0.4% margin), its trades in the last 24 hours with what they gained (never a loss), and trades going through the protocol's pools - which is fee income for operators. Once ZIRAN/USDC is open, it also holds stand-in USDC and keeps that pool in line.
-- [ ] **The site shows it (60G, piece 4).** Check: the Results page shows the Raydium pool's price and its gap to the protocol's.
+- [ ] **The site shows it (60G).** After `devnet-site.sh update`, the Results page has a "Trading outside the protocol" card (public, at devnet.ziranprotocol.org too).
+  Check: it shows the Raydium ZIRAN pool's price, how far apart each pair of pools is against the gap where arbitrage trades, the arbitrage and the bot over 24 hours, and "the chain counted N of its N transactions as mining attempts - every one". It matches `market.sh status`.
 - [ ] **Load.** Check: indexers keep up (no deadline misses) and node costs stay within the plan with the bot running.
 - [ ] **Before the testers' deploy:** `sudo /opt/ziran/ziran-protocol/deploy/market.sh stop` (61F) stops the activity bot. The pools stay, and the arbitrage keeps running.
 

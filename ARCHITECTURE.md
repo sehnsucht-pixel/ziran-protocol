@@ -3290,6 +3290,18 @@ What the review of the code found:
 - *Tests:* `tests/market-plan.ts` (11, 3 new: the USDC share, the sale's minimum, the 0.4% margin) - three runs. `daemons/scripts/e2e-market.sh` now runs the arbitrage beside the bot once the outside pool is open and checks: every trade leaves its wallet no worse off (in SOL between the SOL pools, in dollars otherwise); no more than 2 refused by the chain (0 seen); after the bot stops, a few looks leave no gap worth trading (the three pools ended 0.2-0.6% apart); the protocol's pools earned fees from it; with ZIRAN/USDC open, it bought stand-in USDC and traded that pool. The gaps it closed were up to about 100% (ZIRAN/USDC opening at a different price) and 70% (the outside pool against windows' pairing). Passed twice in a row, after the change above (and twice before it, with the refusals).
 - *Still to build:* the arbitrage role in the operator kit before mainnet (60E's second stage); the site display (60G).
 
+**Decisions of 2026-10-25: the outside market on the site, piece 4 of 60 (63A-63G; dev: "all recommended").** Carries out 60G.
+- **63A.** The devnet site's server reads the market's own records on the tower, read-only (`ZIRAN_MARKET_DIR`, set in `ziran-devnet-site.service`): `state.json`, `transactions.jsonl`, `arbs.jsonl`, `attempts.json` - and the pools from the chain. It never opens the market's keys folder: the market now writes its wallets' public addresses into `state.json` for it.
+- **63B.** A "Trading outside the protocol" card on the Results page: the Raydium ZIRAN pool's price and depth, the gap between each pair of pools against the gap where arbitrage trades, the arbitrage over 24 hours (trades, those through the protocol's pools, what they gained), and the activity bot over 24 hours (swaps, and the attempts the chain counted against its transactions).
+- **63C.** For everyone on the public site, labelled as the dev's shakedown tools on devnet, the wallets linked to the explorer.
+- **63D.** Worked out at most every 30 seconds whoever is looking (`/api/outside-market`): about 8,600 node lookups a day.
+- **63E.** The Swap page is unchanged.
+- **63F.** No market set up (or no `ZIRAN_MARKET_DIR`, as on the practice chain): no card. The practice chain keeps its simulator card.
+- **63G.** Tested by unit tests of the card's data and in the local end-to-end check.
+- *Claude's call, flagged:* the attempt count is now one function (`countAttempts`, `daemons/src/marketview.ts`) shared by the card and `market.sh status`, so the two can't disagree.
+- **Implemented (2026-10-25): piece 4.** `daemons/src/marketview.ts` (new); `daemons/src/dashboard.ts` (`/api/outside-market`); `daemons/src/market.ts` (public addresses in its records; the shared count); `app/src/pages/Results.tsx` (the card), `app/src/api.ts`; `deploy/systemd/ziran-devnet-site.service`; `deploy/README.md`, `daemons/README.md`, `docs/DEVNET-SHAKEDOWN.md`. No program changed.
+- *Tests:* `tests/market-view.ts` (new, 4: the attempt count - at most 50 a wallet, no blessings, not the open window; each pair's gap and threshold; the last 24 hours only; trades through the protocol's pools) - three runs, with `tests/market-plan.ts` (15 in all). `daemons/scripts/e2e-market.sh` now starts the site server on the market's records and checks its card against them and the chain: the outside pool, a gap for each pair of open pools, the arbitrage trades, the attempts (76 of 76, then 77 of 77), only public addresses - passed twice in a row. The app type-checks and builds.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -3416,7 +3428,7 @@ Three-tier ladder:
 - [x] **4c-i-b:** flash-fill USDC conversion (Pyth-checked), TAO/USDC pairing, depositor stand-in removed (2026-09-24, §1.15).
 - [ ] **Before mainnet:** exercise a real Jupiter route and the real Pyth SOL/USD account on devnet or a mainnet fork (confirm the account's owner program, §1.15).
 - [ ] **Jupiter routing for the protocol's pools (60H):** after the outside audit, implement Jupiter's AMM interface for `ziran-amm`, pass its quote test kit, and apply. Until then the arbitrage role (60E) keeps the pools in line.
-- [ ] **The devnet shakedown (60A):** run `docs/DEVNET-SHAKEDOWN.md`; then the testers' fresh deploy. Outside trading: the outside market (60C, 60D, 60F) built 2026-10-25 (61A-61H, `deploy/market.sh`); the arbitrage daemon (60E's first stage) built 2026-10-25 (62A-62H, `market.sh arb-start`); still to build: the site display (60G), and the arbitrage role in the operator kit before mainnet.
+- [ ] **The devnet shakedown (60A):** run `docs/DEVNET-SHAKEDOWN.md`; then the testers' fresh deploy. Outside trading: the outside market (60C, 60D, 60F) built 2026-10-25 (61A-61H, `deploy/market.sh`); the arbitrage daemon (60E's first stage) built 2026-10-25 (62A-62H, `market.sh arb-start`); the site display (60G) built 2026-10-25 (63A-63G); still to build: the arbitrage role in the operator kit before mainnet.
 - [x] **TAO/USDC opening price:** anchored to TAO/SOL × Pyth (FFF, dev 2026-09-25, §1.15).
 - [x] **Operator fee payouts** (4% / 16%): daily, by periods present (4c-ii-a, 2026-09-25, §1.16).
 - [x] **The split turned around** (keepers 16% / indexers 4%) **and keepers' transaction fees refunded** from counted work (16A, 17A-17E, 2026-10-07).

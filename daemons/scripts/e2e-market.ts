@@ -14,7 +14,8 @@
 //      leaves its wallet no worse off (in SOL between the SOL pools, in dollars otherwise);
 //      once the bot stops, a few looks leave no gap worth trading; the protocol's pools
 //      earned fees from the volume; with ZIRAN/USDC open, it bought its stand-in USDC;
-//   6. `status` runs; no daemon logged a problem.
+//   6. `status` runs; the site's outside-market card (63A-63G), read by the site server from
+//      the market's records and the chain, agrees with them; no daemon logged a problem.
 // Writes $ZIRAN_HOME/e2e-market-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-market.sh
@@ -27,7 +28,7 @@ import { PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@
 import { getCpmmPdaAmmConfigId } from "@raydium-io/raydium-sdk-v2";
 import { connect, homeDir, loadKeypair, pdas } from "../src/chain";
 import { sendTx } from "../src/send";
-import { daemonLogProblems, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const TIMEOUT_MS = 25 * 60 * 1000;
@@ -67,6 +68,7 @@ async function main(): Promise<boolean> {
   const started = Date.now();
   const indexer = launchIndexer(INDEXER_NAME, 8765, true);
   const keepers = launchKeepers(keeperNames(), true);
+  let dashboard: ReturnType<typeof launchDashboard> | null = null;
   // The market is loaded after the settings above are in place.
   const { Market, POOL_SOL, POOL_TOKENS, TEST_TOKENS } = await import("../src/market");
   const { readPools, solUsd } = await import("../src/arb");
@@ -206,6 +208,27 @@ async function main(): Promise<boolean> {
     const st = await m.status();
     for (const l of st) log(`status: ${l}`);
     if (!st.some((l) => l.startsWith("attempts:"))) failures.push("status has no attempts line");
+    // The site's card (63A-63G): the server reads the market's records (never its keys).
+    process.env.ZIRAN_MARKET_DIR = m.dir;
+    dashboard = launchDashboard(8791, true);
+    let card: any = null;
+    for (let i = 0; i < 60 && !card; i++) {
+      await sleep(1000);
+      card = await fetch("http://127.0.0.1:8791/api/outside-market").then((r) => r.json()).catch(() => null);
+    }
+    if (!card?.ready) failures.push(`the site's outside-market card isn't ready: ${JSON.stringify(card)}`);
+    else {
+      const nowS = Math.floor(Date.now() / 1000);
+      const arbsDay = arb.records(nowS - 24 * 3600).length;
+      const openPools = (await readPools(conn, p, a, { program: m.state.raydium.program, id: m.state.pools.ZIRAN!.id }, await solUsd(conn))).pools.length;
+      log(`site card: outside pool ${card.outside?.id?.slice(0, 8)}, ${card.gaps.length} gap(s), ${card.arbitrage.trades} arbitrage trades, bot ${card.activity.swaps} swaps, attempts ${card.activity.attempts.counted} of ${card.activity.attempts.made}`);
+      if (card.outside?.id !== m.state.pools.ZIRAN?.id) failures.push(`the card's outside pool ${card.outside?.id} isn't the market's ${m.state.pools.ZIRAN?.id}`);
+      if (card.arbitrage.trades !== arbsDay) failures.push(`the card shows ${card.arbitrage.trades} arbitrage trades, the records ${arbsDay}`);
+      if (card.gaps.length !== (openPools * (openPools - 1)) / 2) failures.push(`the card shows ${card.gaps.length} gaps for ${openPools} open pools`);
+      if (card.activity.attempts.counted !== card.activity.attempts.made) failures.push(`the card's attempts: ${card.activity.attempts.counted} of ${card.activity.attempts.made}`);
+      if (JSON.stringify(card).includes("secretKey") || !card.wallets?.arb) failures.push("the card's wallets aren't just public addresses");
+      if (card.wallets.arb !== arb.wallet.publicKey.toBase58()) failures.push("the card names a different arbitrage wallet");
+    }
     failures.push(...daemonLogProblems([...keeperNames(), INDEXER_NAME]));
 
     const report = { result: failures.length === 0 ? "PASS" : "FAIL", failures, minutes: Math.round((Date.now() - started) / 6000) / 10 };
@@ -216,7 +239,7 @@ async function main(): Promise<boolean> {
     log(`FAIL: ${e?.stack ?? e?.message ?? e}`);
     return false;
   } finally {
-    await stopAll([...keepers, indexer]);
+    await stopAll([...keepers, indexer, ...(dashboard ? [dashboard] : [])]);
   }
 }
 

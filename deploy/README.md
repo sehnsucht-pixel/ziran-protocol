@@ -562,6 +562,7 @@ attempts. It tops its wallets up from the market wallet when they run low. Runni
 the fees and the pools' 0.25%: well under 0.05 devnet SOL a day.
 
 **Updates:** `devnet-site.sh update` restarts the bot and the arbitrage daemon on the new code when they're running.
+**On the site (63A-63G):** the devnet site's Results page shows a "Trading outside the protocol" card - the Raydium ZIRAN pool, the gaps between the pools, the arbitrage and the bot over 24 hours - for everyone, labelled as the dev's shakedown tools. The site's server reads the market's records read-only (`ZIRAN_MARKET_DIR`, set in `ziran-devnet-site.service`; it never opens the keys folder) and the pools from the chain, at most every 30 seconds. No market set up: no card.
 **`status`** also shows the gap between each pair of pools now and the arbitrage over the last 24 hours (trades, what they gained, which pools they went through). Reading the three pools costs about 8 node lookups a look, about 23,000 a day.
 **The local check:** `daemons/scripts/build-raydium.sh` builds Raydium's program from its
 open-source code (pinned), and `daemons/scripts/e2e-market.sh` runs all of the above against

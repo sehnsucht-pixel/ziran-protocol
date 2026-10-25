@@ -515,6 +515,23 @@ export interface RolePnl {
   netUsd: number | null;
 }
 
+/** 63A-63G: GET /api/outside-market - trading outside the protocol (the devnet shakedown's
+ *  market: Raydium pools, the activity bot, the arbitrage). Same shape as the server's
+ *  daemons/src/marketview.ts. */
+export type OutsideMarketView =
+  | { ready: false; why: string }
+  | {
+      ready: true;
+      network: string;
+      wallets: { market: string | null; activity: string[]; arb: string | null };
+      testPools: { symbol: string; id: string; priceSol: number }[];
+      outside: { id: string; ziran: number; sol: number; priceSol: number; priceUsd: number | null } | null;
+      gaps: { a: string; b: string; gap: number; tradesAbove: number }[];
+      arbitrage: { trades: number; throughProtocol: number; gainedUsd: number; lastAt: number | null };
+      activity: { swaps: number; buys: number; sells: number; attempts: { windows: number; made: number; counted: number; short: { window: number; counted: number; made: number }[] } };
+      at: number;
+    };
+
 /** 52H: GET /api/operator-pnl - the Keepers page's "is operating paying?". */
 export interface OperatorPnlView {
   ready: boolean;
