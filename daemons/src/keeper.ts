@@ -25,6 +25,7 @@
 //   the machine that runs the daemon). ZIRAN_HOME defaults to ~/.ziran/localnet.
 
 import { BatchedReads } from "./batchreads";
+import { CATCH_UP_GAP, windowsThere } from "./catchup";
 import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
@@ -363,6 +364,17 @@ export class KeeperDaemon {
   private async retireWindows(next: number, now: number, listed: PublicKey[]) {
     const a = this.a;
     let from = Number(this.store.get("lowestUnretired") ?? "0");
+    // Far behind (57B): straight to the oldest window still there - the ones before it are
+    // retired already (or never there), and needn't be read one by one, four a round.
+    const lastReady = next - WINDOW_RETENTION_WINDOWS - 1;
+    if (lastReady - from + 1 > CATCH_UP_GAP) {
+      const there = await windowsThere(this.conn, (i) => a.window(i), from, lastReady, true);
+      const first = there.size ? Math.min(...there) : lastReady + 1;
+      if (first > from) {
+        from = first;
+        this.store.set("lowestUnretired", from);
+      }
+    }
     for (let done = 0; done < 4 && from + WINDOW_RETENTION_WINDOWS < next; done++) {
       const i = from;
       const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
@@ -814,8 +826,11 @@ export class KeeperDaemon {
     // --- settling closed windows, oldest first ----------------------------------
     const lastClosed = cfg.windowOpen ? next - 2 : next - 1;
     let lowest = Number(this.store.get("lowestUnsettled") ?? "0");
+    // Far behind (57B): which of them exist, asked 100 at a time; the ones that don't (retired,
+    // or skipped by a test build) are settled as far as this goes, and aren't read one by one.
+    const there = lastClosed - lowest + 1 > CATCH_UP_GAP ? await windowsThere(this.conn, (i) => this.a.window(i), lowest, lastClosed) : null;
     for (let i = lowest; i <= lastClosed; i++) {
-      const settled = await this.settle(i, slot, now, cfg, listed);
+      const settled = there && !there.has(i) ? true : await this.settle(i, slot, now, cfg, listed);
       if (settled && i === lowest) {
         lowest = i + 1;
         this.store.set("lowestUnsettled", lowest);
@@ -861,7 +876,7 @@ export class KeeperDaemon {
       this.factsStandUntil.delete(i);
     }
     const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
-    if (!w) return true; // (fast-forwarded test stubs aside, every index has a window)
+    if (!w) return true; // retired already, or never there (a test build's skipped windows)
     const duty = this.onDuty(w).length ? this.onDuty(w) : listed;
     const status = Object.keys(w.status)[0];
     try {

@@ -18,6 +18,11 @@
 //     few rounds. A record read for the first time goes to the node, and is batched from
 //     the next round on. A record a loop stopped reading drops out after `keepRounds`.
 //   - Records that don't exist are batched too (the answer "none" is as true as any other).
+//   - A record new to the round while its batch is still good (57A, dev 2026-10-24) is read
+//     on its own and added to the batch - not the whole batch again. Reads asked for at once
+//     share one request. Before 57A every new record re-read everything held, so a round
+//     reading many new records one after another (a keeper catching up on thousands of
+//     windows) cost reads growing with the square of their number and never finished.
 //
 // The cost meter (meter.ts) sits underneath: answers from the batch aren't requests, and
 // aren't counted; the batched request is, once.
@@ -38,6 +43,12 @@ class Round {
   takenAt = 0;
   /** The batch being read (reads made meanwhile wait for it). */
   filling: Promise<void> | null = null;
+  /** New records waiting to be added to the batch (57A), and the read that adds them. */
+  readonly wanted = new Set<string>();
+  adding: Promise<void> | null = null;
+  /** Counts each time the batch is thrown away, so a read that was under way then can't
+   *  put what it saw before into the new one. */
+  generation = 0;
   constructor(readonly loop: string, readonly commitment: string, readonly known: string[]) {}
 }
 
@@ -91,17 +102,21 @@ export class BatchedReads {
       if (method === "sendTransaction") {
         r.held.clear(); // what the round reads next may have just changed
         r.takenAt = 0;
+        r.generation++;
       } else {
         const address = batchable(method, args, r.commitment);
         if (address) {
           r.used.add(address);
           const fresh = () => Date.now() - r.takenAt < this.ttlMs;
+          if (r.filling) await r.filling;
           // No batch yet, or it was thrown away or grew old: read it now - everything this
           // loop read lately, and this record with it - in as few requests as it takes.
-          if (!r.held.has(address) || !fresh()) {
+          if (!fresh()) {
             if (!r.filling) r.filling = this.fill(r, [...new Set([...r.known, ...r.used])]).finally(() => { r.filling = null; });
             await r.filling;
           }
+          // The batch is good but hasn't got this record (57A): read just the new ones.
+          if (!r.held.has(address) && fresh()) await this.add(r, address);
           const h = r.held.get(address);
           if (h && fresh()) {
             this.stats.answered++;
@@ -138,6 +153,29 @@ export class BatchedReads {
   private async fill(r: Round, addresses: string[]) {
     r.held.clear();
     r.takenAt = Date.now();
+    r.generation++;
+    await this.read(r, addresses);
+  }
+
+  /** Adds `address` to the round's batch (57A). New records asked for at once - before the
+   *  read starts - go in the same request. */
+  private add(r: Round, address: string): Promise<void> {
+    r.wanted.add(address);
+    if (!r.adding) {
+      r.adding = Promise.resolve().then(() => {
+        const addresses = [...r.wanted];
+        r.wanted.clear();
+        r.adding = null;
+        return this.read(r, addresses);
+      });
+    }
+    return r.adding;
+  }
+
+  /** Reads `addresses` into the batch, in requests of up to 100. A request that isn't
+   *  answered leaves its records out: those reads go to the node one by one. */
+  private async read(r: Round, addresses: string[]) {
+    const generation = r.generation;
     for (let i = 0; i < addresses.length; i += MAX_PER_REQUEST) {
       const chunk = addresses.slice(i, i + MAX_PER_REQUEST);
       try {
@@ -145,6 +183,7 @@ export class BatchedReads {
         const values = res?.result?.value;
         if (!Array.isArray(values) || values.length !== chunk.length) continue;
         this.stats.batches++;
+        if (r.generation !== generation) return; // thrown away meanwhile: this is out of date
         chunk.forEach((addr, k) => r.held.set(addr, { context: res.result.context, value: values[k] }));
       } catch {
         // Not answered: this round's reads go to the node one by one, as before.

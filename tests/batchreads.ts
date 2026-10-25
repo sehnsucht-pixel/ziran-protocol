@@ -140,6 +140,60 @@ describe("batched reads (44B)", () => {
     assert.deepEqual(seen, ["A", "A4"]);
   });
 
+  it("new records read one after another cost one request each, not the whole batch again (57A)", async () => {
+    // A keeper catching up on windows reads thousands of records it hasn't read before, one
+    // after another, in one round. Before 57A each re-read everything held: 500 records cost
+    // ~125,000 record reads. Now: the batch once, then one request per new record.
+    const many: Record<string, any> = {};
+    for (let i = 0; i < 500; i++) many[`w${i}`] = i % 3 ? null : { lamports: i, data: String(i) };
+    const n = node({ ...ACCTS, ...many });
+    const b = new BatchedReads(60_000).attach(n.conn);
+    await b.round("main", async () => { await n.read("a"); await n.read("b"); });
+    const before = n.sent.length;
+    const got = await b.round("main", async () => {
+      await n.read("a");
+      const out: any[] = [];
+      for (let i = 0; i < 500; i++) out.push((await n.read(`w${i}`)).result.value);
+      return out;
+    });
+    const sent = n.sent.slice(before);
+    assert.isAtMost(sent.length, 501, "the batch, then one per new record");
+    const recordsRead = sent.reduce((t, x) => t + (x.method === "getMultipleAccounts" ? x.args[0].length : 1), 0);
+    assert.isAtMost(recordsRead, 502, "each record read once");
+    assert.deepEqual(got.map((v: any) => v?.lamports ?? null), Object.keys(many).map((k) => many[k]?.lamports ?? null), "the right answers");
+    // A record added this way is answered from the batch when read again in the round.
+    const again = n.sent.length;
+    await b.round("main", async () => { await n.read("a"); await n.read("zz"); await n.read("zz"); });
+    const zz = n.sent.slice(again).filter((x) => JSON.stringify(x.args[0]).includes("zz"));
+    assert.equal(zz.length, 1, "zz read once; its second read from the batch");
+  });
+
+  it("new records asked for at once share one request (57A)", async () => {
+    const n = node(ACCTS);
+    const b = new BatchedReads(60_000).attach(n.conn);
+    await b.round("main", async () => { await n.read("a"); });
+    const before = n.sent.length;
+    await b.round("main", async () => { await n.read("a"); await Promise.all([n.read("b"), n.read("c"), n.balance("none")]); });
+    const sent = n.sent.slice(before);
+    assert.equal(sent.length, 2, "the batch, then b, c and none together");
+    assert.sameMembers(sent[1].args[0], ["b", "c", "none"]);
+  });
+
+  it("a record added while a transaction is sent isn't kept from before it (57A)", async () => {
+    const n = node({ ...ACCTS });
+    const b = new BatchedReads(60_000).attach(n.conn);
+    await b.round("main", async () => { await n.read("a"); });
+    const seen = await b.round("main", async () => {
+      await n.read("a");
+      const early = n.read("b"); // its read is under way...
+      await n.send(); // ...when the round sends a transaction that changes b
+      n.accounts.b = { lamports: 7, data: "B2" };
+      await early;
+      return (await n.read("b")).result.value.data;
+    });
+    assert.equal(seen, "B2");
+  });
+
   it("if the batch can't be read, each read goes to the node one by one", async () => {
     const n = node(ACCTS);
     const inner = n.conn._rpcRequest;
