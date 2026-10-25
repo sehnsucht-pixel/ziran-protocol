@@ -294,7 +294,7 @@ How a proposal works:
 These are fixed in the protocol's genesis record:
 
 - Total supply (100M ZIRAN)
-- Blessing cost (0.1 SOL)
+- Blessing gift (0.1 SOL)
 - Reward rate (flat 18,911 ZIRAN per character — no decay)
 - Reward percentages (54/31.5/4.5 split)
 - Treasury cut (10%)
@@ -362,8 +362,8 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 
 - All code is open source
 - No key that can move funds: no person can move protocol funds, mint ZIRAN or change the rules
-- The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed in the genesis record at deployment; no vote or key can change them
-- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, at least 100 wallets voting, a 7-day vote and a 2-day timelock. For the first 12 months only, while the keepers have paused the protocol or it is winding down, an emergency fix can land in about 3 days (2-day vote, 1-day timelock) with the same 2/3 and 10% bar. Governance holds every upgrade key; no person does (from the mainnet launch: on devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch). A freeze vote removes the upgrade keys for good
+- The economic constants (supply, blessing gift, reward split, maturation, burn floor) are fixed in the genesis record at deployment; no vote or key can change them
+- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, at least 100 wallets voting, a 7-day vote and a 2-day timelock. For the first 12 months only, while the keepers have paused the protocol or it is winding down, an emergency fix can land in about 3 days (2-day vote, 1-day timelock) with the same 2/3 and 10% bar. From mainnet launch, governance holds every upgrade key and no person does; on devnet the deploying wallet still holds them until that handover. A freeze vote removes the upgrade keys for good
 - Every keeper checks the protocol's books each cycle; a broken rule seen by 2/3 of the keepers pauses the protocol, and it never resumes on its own
 - Protocol runs autonomously
 
@@ -374,7 +374,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 | Parameter | Value |
 |-----------|-------|
 | Total Supply | 100,000,000 ZIRAN |
-| Blessing Cost | 0.1 SOL |
+| Blessing Gift | 0.1 SOL |
 | Max Blessed Wallets | 215,859 |
 | Mining Probability | 1/16 (6.25%) |
 | Attempts Counted per Wallet per Window | 50 (fixed) |
