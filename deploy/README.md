@@ -491,8 +491,9 @@ chain. It holds no keys. If it stops, the protocol carries on; only the page goe
 | `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh status` | Running? On devnet? And what its own reading costs: credits an hour, and a month at that rate (`/api/site` on the site gives the same, split by part). |
 | `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh stop` | Stops it and keeps it from starting at boot. |
 
-`sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update` takes new code (on a tower
-installed fresh on the renamed code, `deploy/update.sh` also restarts it). It is public through
+`sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update` takes new code and, since 60A,
+builds the operator download the site offers at home and on Tailscale (on a tower installed
+fresh on the renamed code, `deploy/update.sh` also restarts it). It is public through
 the Cloudflare Tunnel - see "The public site" below.
 
 **Wallets need a secure page.** On a plain `http://` address (`http://192.168.0.60:8781`), a

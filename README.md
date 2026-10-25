@@ -56,6 +56,7 @@ No other channels are official.
 | [`docs/ZIRAN-Technical-Architecture-v2.md`](./docs/ZIRAN-Technical-Architecture-v2.md) | How the programs and off-chain software fit together. |
 | [`docs/THREAT-MODEL.md`](./docs/THREAT-MODEL.md) | Who might attack the protocol, what defends it, and what's still to build. |
 | [`docs/BUILD-HISTORY.md`](./docs/BUILD-HISTORY.md) | The build log up to 2026-10-12, kept as written. |
+| [`docs/DEVNET-SHAKEDOWN.md`](./docs/DEVNET-SHAKEDOWN.md) | The private devnet run before testers: what to check, when, and the go/no-go. |
 | [`docs/WALKTHROUGHS.md`](./docs/WALKTHROUGHS.md) | Setting up a machine, building, testing, and git. |
 | [`daemons/README.md`](./daemons/README.md) | The keeper and indexer software and the site's server. |
 | [`deploy/README.md`](./deploy/README.md) | Installing and running on a machine; the operator download; devnet deploys and the devnet site. |

@@ -11,7 +11,7 @@
 #   sudo deploy/devnet-site.sh status   is it running, is it on devnet, and what its own
 #                                       reading costs (credits an hour, and a month at that rate)
 #   sudo deploy/devnet-site.sh stop     stops it and keeps it from starting at boot
-#   sudo deploy/devnet-site.sh update   the latest code from GitHub (main), its packages and the
+#   sudo deploy/devnet-site.sh update   the latest code from GitHub (main), its packages, the operator download and the
 #                                       page, then a restart - the site only (54E: on the tower
 #                                       the practice chain stays on the old code, so the full
 #                                       deploy/update.sh isn't run there)
@@ -86,6 +86,12 @@ update() {
   say "packages and the page"
   run "npm ci --no-audit --no-fund --loglevel=error"
   run "npm ci --prefix app --no-audit --no-fund --loglevel=error && npm run build --prefix app >$BASE/app-build.log 2>&1" || die "the page didn't build - see $BASE/app-build.log"
+  # 60A (Claude's call): the operator download, built from the same code. Only update.sh
+  # built it, and update.sh doesn't run on a tower that keeps the old practice chain (54E),
+  # so the devnet site offered none. Served at home and on Tailscale only (52D).
+  say "the operator download"
+  run "deploy/package.sh >$BASE/package.log 2>&1" || die "the operator download didn't build - see $BASE/package.log"
+  echo "  $(run 'sed -n "s/.*\"version\": \"\([^\"]*\)\".*/version \1/p" download/manifest.json')"
   install -m 644 $CODE/deploy/systemd/$UNIT /etc/systemd/system/
   systemctl daemon-reload
   systemctl restart $UNIT
