@@ -33,10 +33,10 @@ export default function AssetBacking() {
         SOL is valued at {usd(b.solPriceUsd)}: {b.source === "pools" ? "the price the two pools imply, as the program's own backing figure uses" : b.source === "pyth" ? "the Pyth price the treasury uses, until the ZIRAN / USDC pool opens" : "no price is available yet"}.
       </p>}
       <div className="g2">
-        {card("lock", "No one can rug you", "There is no team, no admin key and no withdrawal function. The protocol's assets belong to ZIRAN holders, and the code enforces it.")}
+        {card("lock", "No one can rug you", `There is no team, no key that can move funds and no withdrawal function. The protocol's assets belong to ZIRAN holders, and the code enforces it.${s.build.speed === "devnet" ? " On devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch." : ""}`)}
         {card("users", "Equal treatment, always", "100 ZIRAN or a million, every token has the same claim. No insiders, no vesting, no team allocation.")}
-        {card("drop", "Assets grow with activity", "Every blessing gift becomes protocol liquidity, and trading fees add to the reserve, so backing grows as the protocol is used.")}
-        {card("flame", "Wind-down: the last resort", "If 60% of all blessed wallets vote for it, or 2/3 of keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn ZIRAN and receive your share of SOL and USDC.")}
+        {card("drop", "Assets grow with activity", "Every blessing gift becomes protocol liquidity (part may first top up the deposit float), and trading fees add to the reserve, so backing grows as the protocol is used.")}
+        {card("flame", "Wind-down: the last resort", "After the first 12 months from Genesis, if 60% of all blessed wallets vote for it, or 2/3 of the seasoned keepers call an emergency, the protocol winds down. After a 7-day withdrawal period, you burn ZIRAN and receive your share of SOL and USDC.")}
       </div>
       <section className="card"><div className="ch"><h3>What counts as protocol assets?</h3></div><div className="rows">
         <Row k="Treasury SOL reserve">Counted</Row>
@@ -57,7 +57,7 @@ export default function AssetBacking() {
           <span className="tag"><Icon name="lock" size={11} />{wound ? "Opens when the withdrawal period ends" : "Opens only after a wind-down"}</span></div>
         <p className="small ink2">In the terminal state, burn any amount of ZIRAN and receive its share of the protocol's SOL and USDC at once.</p>
         <div className="field"><label htmlFor="bt">ZIRAN to burn</label><div className="fin"><input id="bt" value="0" disabled readOnly /><span className="tok"><TokenDot t="ziran" />ZIRAN</span></div></div>
-        <NeedsWallet>{wound ? "Connect a wallet to claim" : "Not available while the protocol runs"}</NeedsWallet>
+        <NeedsWallet>{wound ? "Claiming from this page isn't built yet" : "Not available while the protocol runs"}</NeedsWallet>
       </section>
     </div>
   );

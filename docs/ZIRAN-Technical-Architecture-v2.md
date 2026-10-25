@@ -4,7 +4,7 @@
 > "The Tao is like a well: used but never used up.
 > It is like the eternal void: filled with infinite possibilities."
 
-**Last updated:** 2026-10-12
+**Last updated:** 2026-10-25
 
 ---
 
@@ -25,7 +25,7 @@ Earlier versions of this document carried Python code from the legacy simulation
 
 ### Status
 
-The programs, daemons, site and operator kit are built and tested on a local practice chain. Nothing is on devnet or mainnet yet. Before mainnet come a devnet run, a real Jupiter route for the USDC conversion (not built), mainnet-copy tests of Jupiter and Pyth, and an outside security audit.
+The programs, daemons, site and operator kit are built and tested on a local practice chain. Since 2026-10-24 the six protocol programs and the practice exchange run on Solana devnet (a `devnet` build: production timing, the practice exchange's stand-in USDC; addresses in section 2), and the public devnet site is at https://devnet.ziranprotocol.org (section 12.3). Nothing is on mainnet yet. On devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch (section 8.3). Before mainnet come a real Jupiter route for the USDC conversion (not built), mainnet-copy tests of Jupiter and Pyth, and an outside security audit.
 
 ---
 
@@ -73,6 +73,7 @@ Neither keepers nor indexers decide who wins. They only establish facts ("wallet
 | Blessing gift | 0.1 SOL (100,000,000 lamports), once per wallet | `BLESSING_COST_LAMPORTS` |
 | Blessed wallets, lifetime cap | 215,859 | `MAX_BLESSED_WALLETS` |
 | Mining odds | 1 in 16 per counted transaction | `MINING_ODDS_DENOMINATOR` |
+| Attempts that count | a wallet's first 50 transactions per window (by slot order); fixed, not governable | `MAX_ATTEMPTS_PER_WINDOW` |
 | Window | 3 hours | `WINDOW_DURATION_SECS` |
 | Meditation between chapters | 12 hours | `MEDITATION_DURATION_SECS` |
 | Genesis countdown | 8 windows (24 hours) | `GENESIS_COUNTDOWN_SECS` |
@@ -87,7 +88,22 @@ These economic constants are also written once, at launch, into a permanent **ge
 
 ## 2. The Programs
 
-The protocol is seven Anchor programs (Rust). Six make up the protocol. The seventh, `ziran-practice-exchange`, exists only on practice chains and devnet (section 14).
+The repository holds eight Anchor programs (Rust). Six make up the protocol. Two exist only for practice: `ziran-practice-exchange` (practice chains and devnet) and `ziran-outside-dex` (practice chains only), both in section 14.
+
+**Program addresses** (devnet, the 2026-10-24 deploy; the same as each program's `declare_id!`, `Anchor.toml` and `deploy/devnet/deployment.json`):
+
+| Program | Address | Where |
+|---|---|---|
+| `ziran-mining` | `Fve1ehBmJbPb3gYt14n7KwrFUPXv8q5oxwf5zr59ZZtE` | devnet |
+| `ziran-keeper` | `6F5D9eJAt1vRCxEwKUoby9YmXjzWztfqAsP9CPeUZwCY` | devnet |
+| `ziran-indexer` | `BjkRYNzoRsG1sp6tiS9zSjHrQJzQTHcYBWzLDjX31xLE` | devnet |
+| `ziran-treasury` | `6fSWMNx5js8J21BHLycRGEtTsazUAd7VvJn6YLXiVXWK` | devnet |
+| `ziran-amm` | `E1s8vvjPCaxbEUc4jfY2PsnS9cnyGvW97aRQFYqbVkHB` | devnet |
+| `ziran-governance` | `6h75Ljftre2Sg7PRmvFF38g5KVoQye1HjrLScQHBGkxt` | devnet |
+| `ziran-practice-exchange` | `BGBgwJ918ZVbkt9RyPoXzA3AqS3fLK81DBrBD4TEWQJD` | devnet (never mainnet) |
+| `ziran-outside-dex` | `EeiWD2eM9LPEdj8yQM5odAeDhGp9fBTzPwAARdCPnKVo` | practice chains only, not on devnet |
+
+A fresh deploy can change these. Mainnet addresses come at launch.
 
 No program has an admin key. Every instruction is signed by the participant it concerns, or by another program's PDA (a program-derived address only that program can sign for), or is open to anyone ("permissionless"), with the program checking that the moment is right.
 
@@ -97,7 +113,7 @@ The heart of the protocol. It owns the ZIRAN mint.
 
 | Purpose | Instructions |
 |---|---|
-| Setup | `initialize` (creates the ZIRAN mint and the treasury's ZIRAN waiting room), `record_genesis` (once; the permanent genesis record) |
+| Setup | `initialize` (creates the ZIRAN mint and the treasury's ZIRAN waiting room), `record_genesis` (once; the permanent genesis record), `write_token_metadata` (once, anyone; ZIRAN's name, ticker and logo link, then locked for good; devnet and mainnet builds only) |
 | Wallets | `bless_wallet`, `accelerate` |
 | The clock | `start_genesis`, `open_window`, `draw_rotation`, `close_window` |
 | Facts and outcomes | `submit_facts` (batched votes), `capture_outcome_roll`, `resolve_outcomes` (batched), `close_facts` (batched) |
@@ -109,7 +125,7 @@ The heart of the protocol. It owns the ZIRAN mint.
 | False facts | `challenge_fact` (anyone, with a bond), `vote_challenge` (seasoned keepers that didn't vouch), `slash_false_voucher` (anyone, once upheld), `close_challenge`, `close_jury_vote` |
 | Wind-down | `wind_down_by_governance`, `signal_wind_down`, `wind_down_expired_pause`, `retire_mint_authority` |
 | Governed setting | `set_rotation_size` |
-| Test builds only | `test_fast_forward` (always refused in a production build) |
+| Test builds only | `test_fast_forward`, `test_end_first_year` (always refused in a production build) |
 
 Key accounts (PDA seeds):
 
@@ -164,6 +180,7 @@ Holds everything the protocol owns that isn't in a pool. Its authority PDA `[b"a
 | Pairing | `pair_liquidity`, `begin_usdc_conversion` + `finish_usdc_conversion`, `pair_usdc_liquidity`, `observe_price` |
 | Deposit float | `reimburse_deposit`, `record_float_shortfall` (both `ziran-mining` only) |
 | Operator pay | `open_payout_day`, `roll_call`, `pay_operator`, `close_payout_day` |
+| Keeper chore counting | `open_chore_tally`, `count_chore`, `close_chore_tally` |
 | Stake and settings | `refresh_stake_requirements`, `set_governed_param` (governance only) |
 | Eternal Journey | `tell_amm_eternal` (anyone, once), `route_eternal_ziran`, `burn_chapter` |
 | Sunset | `withdraw_protocol_lp`, `sweep`, `open_claims`, `burn_to_claim` |
@@ -202,9 +219,9 @@ Each pool owns its ZIRAN and quote vaults (`[b"ziran_vault"]`, `[b"quote_vault"]
 | Purpose | Instructions |
 |---|---|
 | Setup | `initialize` |
-| Proposals | `create_proposal`, `cast_vote`, `finalize_proposal`, `execute_proposal`, `close_vote` |
+| Proposals | `create_proposal`, `cast_vote`, `finalize_proposal`, `execute_proposal`, `expire_proposal`, `close_vote` |
 
-Accounts: config `[b"governance"]`, proposal `[b"proposal", ...]`, a proposer marker `[b"proposer", ...]` (one open proposal per wallet), a vote receipt `[b"vote", ...]` per wallet per proposal. Governance signs as `[b"governance_authority"]`. That is the only key each program's setters accept, and, after the launch handover, the upgrade authority of all six programs.
+Accounts: config `[b"governance"]`, proposal `[b"proposal", ...]`, a proposer marker `[b"proposer", ...]` (one open proposal per wallet), a vote receipt `[b"vote", ...]` per wallet per proposal. Governance signs as `[b"governance_authority"]`. That is the only key each program's setters accept, and, after the launch handover, the upgrade authority of all six programs. (On devnet the deploying wallet still holds the upgrade keys; section 8.3.)
 
 ### 2.6 `ziran-practice-exchange` - practice chains and devnet only
 
@@ -221,7 +238,8 @@ A transaction counts for a window if all of these hold:
 - it succeeded;
 - the blessed wallet paid its fee (a transaction the wallet only co-signed does not count; one transaction counts for at most one wallet);
 - it landed strictly after the slot the window opened in and strictly before the slot it closed in;
-- the wallet was blessed in an earlier slot than the transaction.
+- the wallet was blessed in an earlier slot than the transaction;
+- it is among the wallet's first 50 such transactions in the window, in slot order. After 50, keepers stop voting on that wallet's facts for the window, and `submit_facts` skips any that arrive. Only confirmed facts use up a place, so a false report can't use up someone's places. At 1 in 16, 50 transactions give about a 96% chance of a hash win.
 
 The indexer filters by these rules, every keeper checks them again on the chain before voting, and the program checks the blessing and the window slots itself.
 
@@ -281,8 +299,8 @@ Settlement runs after close and never blocks the next window.
 5. `draw_lottery` (anyone) from the first produced slot at least 32 slots later (re-arms if that hash ages out).
 6. `distribute_reward` (anyone; keepers crank it) per wallet: the matured share to the wallet's own ZIRAN account (if the wallet has handed that account to another owner, the matured share goes to the treasury as unclaimed, 39H), the unmatured share to the treasury. Each participation record is closed and its rent refunded. The last payout sends rounding dust to the treasury, so each window mints exactly its reward.
 7. `close_facts` returns each fact's rent - not before one window's length after the window's scheduled end (3 hours), so that a fact can still be challenged (section 7.5).
-8. `retire_window`, once 56 newer windows have opened and its payout records that never reached consensus have been closed: the window's own record is closed and its deposit (0.0076 SOL) goes back to whoever paid it, normally the deposit float. From then on the chain holds that window's transactions but not its record; the site keeps its own history of every window.
 8. When the window has fully settled, `ziran-mining` tells the treasury (`record_settlement`), which allows one pairing (section 6).
+9. `retire_window`, once 56 newer windows have opened and its payout records that never reached consensus have been closed: the window's own record is closed and its deposit (0.0076 SOL) goes back to whoever paid it, normally the deposit float. From then on the chain holds that window's transactions but not its record; the site keeps its own history of every window.
 
 ---
 
@@ -307,9 +325,9 @@ Character reward: 18,910.741301059 ZIRAN (100%)
 
 ### 5.2 Whales and many wallets
 
-What holds per wallet: participation pays `attempts^0.7`, so each extra transaction from the same wallet earns less than the last; each wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction.
+What holds per wallet: participation pays `attempts^0.7`, so each extra transaction from the same wallet earns less than the last; each wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction; and at most 50 transactions per window count (section 3.1).
 
-What is not settled: whether spreading the same attempts across many blessed wallets pays more than one wallet does. Each extra wallet costs a 0.1 SOL gift and takes a scarce blessing slot. This is being measured in the simulator before any claim is made either way.
+Per-wallet counting helps someone who splits the same activity across many wallets: participation weight grows slower than attempts, so 10 wallets with 2 attempts each outweigh 1 wallet with 20, and the hash pool and the lottery count wallets, so more wallets mean more chances. The 50-attempt cap gives a very heavy user another reason to split. What stands against splitting is cost: each extra wallet costs a 0.1 SOL blessing gift, takes a scarce blessing slot, and starts at 50% maturation. Whether splitting pays overall is being measured in the simulator; no claim is made either way.
 
 ### 5.3 Maturation
 
@@ -321,7 +339,7 @@ maturation = min(100%, 50% + 50% × (seconds since blessing ÷ 70 days) + 5% × 
 
 - The rate is exactly 50% over 70 days (about 0.714% a day), in integer fixed point, rounding down.
 - Time is measured from the blessing's on-chain timestamp, to the second.
-- A window's payout uses the wallet's maturation read when its latest attempt in that window is confirmed (`submit_facts`, up to the reporting deadline 30 minutes after the close). A boost bought between the close and that confirmation still counts for the window; one bought after doesn't.
+- Maturation is read each time keepers confirm one of the wallet's attempts in a window (`submit_facts`), and the window's payout uses the last reading. Confirmations can come up to the reporting deadline, 30 minutes after the close, so a boost bought in that half hour counts for the window only if one of the wallet's attempts is confirmed after it. A boost bought after the reporting deadline never counts for that window.
 - Maturation belongs to the wallet, not the tokens.
 
 **Acceleration** (`accelerate`): up to 7 boosts of +5% each. The n-th costs `0.1 SOL × 1.5^(n-1)`, worked as `0.1 SOL × 3^(n-1) ÷ 2^(n-1)` so every step is a whole number of lamports: 0.1, 0.15, 0.225, 0.3375, 0.50625, 0.759375, 1.1390625 SOL (about 3.217 SOL for all 7). The base, the 3/2 step and the maximum are all in the genesis record. There is a 3-day cooldown between boosts, none before the first. A boost is capped at 100%, and a wallet already at 100% is refused. The SOL goes to the treasury's pending SOL, like a blessing gift. The fastest route to 100% is 21 days.
@@ -391,6 +409,7 @@ Each window has a record of its own, each confirmed transaction creates a fact r
 - Pairing tops it up first, never with more than half of the SOL being paired, so every pairing still adds SOL to the pools and they open at the first one; early pairings just add less. That SOL isn't spent; it comes back as records close.
 - When the float can't cover a record, the keeper pays as before and gets that record's refund. The shortfall is counted, and keepers send a "deposit float short" alert.
 - Only records created in the same instruction are reimbursed, for exactly their deposit, and a reimbursed record's refund can only go back to the float, so no operator can take float SOL for itself.
+- Anyone can add SOL to the float from the site's Keepers page ("Give to the float"). It is a plain SOL transfer; only `reimburse_deposit` pays out of the float.
 - **Open question:** the float is not swept into the claim vaults at wind-down and is not counted as backing. It is small (a few windows' record deposits), but what happens to it at the sunset is to be decided before mainnet.
 
 ### 6.6 Backing
@@ -409,10 +428,12 @@ required stake = max(floor, min(cap, protocol assets × rate ÷ SOL price))
 
 | | Keeper | Indexer |
 |---|---|---|
-| Floor | 0.5 SOL | 1.0 SOL |
-| Rate (governable) | 0.05% (0-0.10%) | 0.10% (0-0.20%) |
-| Cap | 2.5 SOL | 5.0 SOL |
+| Floor | 1.0 SOL | 0.5 SOL |
+| Rate (governable) | 0.10% (0-0.20%) | 0.05% (0-0.10%) |
+| Cap | 5.0 SOL | 2.5 SOL |
 | Uptime threshold (governable) | 90% (85-99%) | 95% (90-99%) |
+
+Stake follows responsibility: keepers decide which transactions count, so theirs is twice an indexer's (31A).
 
 - Protocol assets are counted as for backing, with SOL valued at Pyth's averaged (EMA) price. The protocol's LP is valued at each pool's average price over about the last 30 minutes from its price log, not at spot, so a swap just before the refresh can't move the requirement (39E).
 - `refresh_stake_requirements` (anyone; keepers run it once a day) recomputes the requirement and pushes it to both registries. New registrations must meet it.
@@ -475,7 +496,7 @@ Any blessed wallet votes, with 1-4 votes by time since blessing (under 6 months:
 | 5 | Keeper rotation size | 3-11 | `ziran-mining` |
 | 10 | Keeper fee refund per transaction | 1,000-50,000 lamports | `ziran-treasury` |
 
-The stake floors and caps are fixed, not governable. Fixed in code with no governance path: supply, the blessing gift, the reward and its split, maturation, the 1-in-16 odds, the text, and the burn floor.
+The stake floors and caps are fixed, not governable. Fixed in code with no governance path: supply, the blessing gift, the reward and its split, maturation, the 1-in-16 odds, the 50-attempt cap, the text, and the burn floor.
 
 A setting change:
 - Any blessed wallet proposes it, with a 2 SOL bond; one open proposal per wallet and per setting (upgrades excepted: several can be open side by side).
@@ -487,7 +508,7 @@ A setting change:
 
 ### 8.3 Upgrades: "deployed once", honestly
 
-The economic constants are fixed, in the genesis record and in each program's code. **Program code can still be upgraded, but only through governance.** At launch each program's upgrade authority is handed to governance's PDA; from then on no person holds it. There are no team keys and no admin.
+The economic constants are fixed, in the genesis record and in each program's code. **Program code can still be upgraded, but only through governance.** At launch each program's upgrade authority is handed to governance's PDA; from then on no person holds it. There are no team keys and no admin. On devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch.
 
 - **Upgrade (code 7):** anyone uploads a patched program as a buffer; its uploader proposes it, and proposing hands the buffer's write authority to governance's PDA, so its bytes can't change and no second proposal can use it. The vote is on exactly that buffer. Several upgrades can be open at once. It needs 2/3 of weighted votes FOR, a 10% quorum, and at least 100 wallets voting. Voting lasts 7 days, with a 2-day timelock. Anyone can dump the buffer and check it.
 - **Emergency upgrade (code 8):** only in the first 12 months after Genesis starts, and only while keepers have the protocol paused (no wind-down is possible in those months) - when it is proposed and again when it is installed. Same 2/3 and 10% bar (no 100-voter minimum); 2-day vote, 1-day timelock.
@@ -541,7 +562,7 @@ ZIRAN burned per day (in ZIRAN)   = that ÷ ZIRAN price
 
 When 2/3 of the seasoned keepers (those on the duty list) send `signal_pause` (one signal per keeper per round; a round ends when the state flips or a day after its first signal, so old signals stop counting), the protocol pauses. A pause stops `open_window`, `bless_wallet`, `submit_facts` and `accelerate`. Through the AMM it also stops swaps, new liquidity (outside or protocol), pairing and USDC conversions. LP withdrawals and fee collection always work. Windows already open still close, settle and pay, so earned rewards are never frozen.
 
-The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. A pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever - after the first 12 months; in them it continues until the keepers resume (LP withdrawals and fee collection work throughout).
+The same 2/3 resume with `signal_resume`. **Resuming is never automatic:** the people running keepers investigate first. After the first 12 months, a pause still in force after **14 days** lets anyone start the emergency wind-down (section 11), so the protocol can't sit paused forever; in the first 12 months a pause continues until the keepers resume. LP withdrawals and fee collection work throughout.
 
 ### 10.2 The auto-pause watcher
 
@@ -555,7 +576,7 @@ Every keeper runs a watcher. It reads the mint, the config, the treasury, pendin
 6. Pending SOL never drops below its rent floor.
 7. Chapter burns never took the protocol's accounting below the 10M floor.
 
-Market conditions are never violations. A keeper that sees a rule broken on two checks in a row logs `ALERT` and signals a pause with its own key; the program still needs 2/3 of keepers. The watcher runs once per keeper round, so in production it notices within about two minutes. It never signals resume.
+Market conditions are never violations. A keeper that sees a rule broken on two checks in a row logs `ALERT` and signals a pause with its own key; the program still needs 2/3 of the seasoned keepers. The watcher runs once per keeper round, so in production it notices within about two minutes. It never signals resume.
 
 ### 10.3 Stall alarms
 
@@ -588,7 +609,7 @@ On the machine running the site, every alert is also written to an alert log tha
 
 ## 11. Wind-Down and the Terminal State
 
-**Starting a wind-down** (any one of; none in the first 12 months after Genesis starts):
+**Starting a wind-down** (any one of; none before Genesis starts or in the first 12 months after):
 - **By vote:** a wind-down proposal (2 SOL bond, 7-day vote, only wallets blessed before it opened, one wallet one vote) passes when wallets voting FOR reach **60% of all eligible wallets**. No timelock.
 - **By the keepers:** during a pause, 2/3 of the seasoned keepers send `signal_wind_down`. Signals count only within that pause, and only for a day after the round's first signal.
 - **By an expired pause:** anyone, once a pause has lasted 14 days. In the first 12 months an expired pause just continues until the keepers resume.
@@ -632,32 +653,37 @@ One keeper per process, holding one signing key. Each round it:
 
 **Who does a chore.** Each chore has one lead among the keepers on duty, picked by window number. Back-ups step in one at a time after a delay (2 minutes in production); off-duty keepers come last, and only where the program allows. Every item is re-read just before acting, and "someone already did it" counts as done. A crank that keeps failing is retried with growing delays (up to an hour) and never holds up window work.
 
-**Node use.** Keepers check the chain rather than holding live subscriptions. When nothing is due, a keeper looks about **once a minute** in production (the "quiet interval"; 10 seconds at 10x). It works out from the chain's clock when the next thing is due (a window closing, the next opening, the reporting deadline, the roll and lottery slots) and wakes early for it. Right after acting, or while something is overdue, it looks at the ordinary pace (10 seconds in production). Idle maintenance chores rest for five quiet intervals. Measured at 10x, this cut an idle keeper's lookups to about a sixth. The production figure is estimated at 30,000-40,000 lookups a day per idle keeper; it has not been measured yet.
+**Node use.** Keepers check the chain rather than holding live subscriptions. When nothing is due, a keeper looks about **once a minute** in production (the "quiet interval"; 10 seconds at 10x). It works out from the chain's clock when the next thing is due (a window closing, the next opening, the reporting deadline, the roll and lottery slots) and wakes early for it. Right after acting, or while something is overdue, it looks at the ordinary pace (10 seconds in production). Idle maintenance chores rest for five quiet intervals. Measured at 10x, this cut an idle keeper's lookups to about a sixth. A keeper reads each claimed transaction once: it waits, without reading, on a claim newer than the newest finalized block, and remembers claims it found true (for 4 windows) so it doesn't read them again (58A). The production figure is estimated at 30,000-40,000 lookups a day per idle keeper; that estimate predates these reductions and has not been measured yet.
 
 ### 12.2 The indexer (`indexer.ts`)
 
 - Keeps the list of blessed wallets current from their blessing records.
 - Walks the list in batches, asking each wallet only for its own new transactions. A full pass takes about 20 minutes in production, so one last pass after a close fits before the 30-minute deadline.
+- Wallets whose last 3 looks found nothing new are looked at every 3rd pass, spread by address. Every wallet is looked at in the pass right after a window closes, so a window's activity is still reported before its deadline (58C).
 - A wallet's bookmark moves only past transactions in finalized blocks, so a transaction the node lists late is not skipped.
-- Signs each report: 142 bytes covering the window, the window's opening slot (which ties it to this chain), the wallet, the signature and the slot. Each answer is also signed as a whole.
+- Signs each report: 144 bytes covering the window, the window's opening slot (which ties it to this chain), the wallet, the signature and the slot. Each answer is also signed as a whole.
 - Serves `GET /facts?window=N` and `GET /health` on port 8765 (8766 for a second indexer on the same machine), and records its own address on the chain with `set_endpoint`.
 - Logs `NOT BEING READ BY KEEPERS`, with the reason, when nobody reads it, and `NOT COUNTED FOR PAY` for a period it heartbeated without being reached.
 - Once a window's reporting deadline has passed, reads its confirmed facts (one read a window) and looks up any it never found itself; one that is false on two looks it challenges, with the bond from its signing key (section 7.5).
 
 ### 12.3 The site (`dashboard.ts`)
 
-A read-only server (port 8780), reachable from the home network only. It serves the web app and holds no keys, so it can't sign anything.
+A read-only results server that serves the web app's data and holds no keys, so it can't sign anything. On a practice chain it runs on port 8780 and is reached from the home network only.
+
+**The public devnet site.** The page is hosted on Vercel at https://devnet.ziranprotocol.org. It reads a results server on the operator's machine (port 8781), reached at devnet-api.ziranprotocol.org through a Cloudflare Tunnel, so nothing is opened on the router. Public visitors get the protocol's views, rate-limited per visitor (about 120 reads and 20 sends a minute); the owner's views (alerts, costs, the readout, the operator download) are refused to them, and the server never hands out the node's address. Visitors connect their own wallet (Phantom, Solflare, Backpack or any standard Solana wallet), which signs; the server checks the transaction and passes it on (`/api/send`). Testers get devnet SOL from QuickNode's faucet. Setup steps are in `deploy/README.md`.
 
 | Route | What |
 |---|---|
 | `GET /api/state` | the protocol: windows, supply, pools, treasury, operators (including whether each indexer answers, signed, at its address), proposals |
 | `GET /api/history`, `/api/alerts`, `/api/costs`, `/api/report` | charts, the alert log, operator costs and projections, the latest run readout |
+| `GET /api/operator-pnl` | operators' pay against their measured costs |
 | `GET /api/chapters`, `/api/app`, `/api/wallets`, `/api/wallet?address=` | the app's views; chapters show only characters already revealed |
 | `GET /api/network`, `/api/operator-plan?role=`, `/api/download` | for someone setting up an operator |
 | `POST /api/cost-reading` | an operator's cost counters, signed (section 12.5) |
-| `POST /api/send`, `POST /api/practice-sol` | practice chain only: pass on a transaction the browser's practice wallet already signed; ask the practice faucet for SOL |
+| `POST /api/send` | pass on a transaction the visitor's wallet already signed, after checking it is one of the app's own actions (practice chain and devnet) |
+| `POST /api/practice-sol` | ask the practice faucet for SOL (practice chain only) |
 
-On a real network, wallets talk to the chain directly. Blessing, swapping, voting and the rest are transactions the wallet signs, not server endpoints.
+Blessing, swapping, voting and the rest are transactions the wallet signs, not server endpoints. On a practice chain and on devnet the site passes them on; on testnet and mainnet `/api/send` answers "not here", and wallets will send directly.
 
 ### 12.4 The simulator (`sim/`)
 
@@ -674,18 +700,18 @@ Simulated users are real wallets doing real transactions on a practice chain: bl
 
 ## 13. Running an Operator
 
-Anyone can become a keeper or indexer from the site's **Keepers** page (**Become a keeper** / **Become an indexer**). The full walkthrough is in `deploy/README.md`. In short:
+Anyone can become a keeper or indexer from the site's **Keepers** page (**Become a keeper** / **Become an indexer**). (On the public devnet site the operator download isn't offered to visitors yet; it is served on the site's home network.) The full walkthrough is in `deploy/README.md`. In short:
 
 1. **Download and check** the operator kit (Linux x86_64, about 45 MB, with its own runtime) against the checksum the site shows, and install it with `sudo ./ziran-operator/install.sh --site http://<the site>`. The installer checks that the node answers from that machine.
 2. **Join:** `sudo ziran-operator join keeper --owner <wallet address>` (or `join indexer`). It makes the signing key, locks it to the machine, starts the service and prints the signing address. No wallet key is ever typed into the machine. An indexer also needs an address keepers can reach; it is asked once, and the port must be open.
 3. **Fund it from the wallet** on the Keepers page: the stake, record deposits, running money for fees, and for a keeper, working money for record deposits when the float is short. The operator registers itself, naming the wallet as its cold key, within seconds of the SOL arriving.
 4. **Leave:** on the Keepers page, **Leave**, then after 7 days **Withdraw stake**. `sudo ziran-operator remove <name>` on the machine then sends what the signing key still holds to the wallet and destroys the key.
 
-Other commands: `status`, `logs <name>`, `address [<address>]`, `windows` (inside WSL: print the Windows port-forward and firewall commands again), `update` (get the newest software from the site), `version`.
+Other commands: `status`, `logs <name>`, `alerts [<address> | off]` (section 10.4), `address [<address>]`, `windows` (inside WSL: print the Windows port-forward and firewall commands again), `update` (get the newest software from the site), `version`.
 
 **Operators on another machine.** On a practice chain, operators can run on any machine on the same home network.
 - `deploy/open-chain.sh` adds firewall rules letting the home network, and nothing else, reach the node (8899-8900), the site (8780) and indexers on that machine (8765-8799).
-- The practice node itself listens on every address, so the firewall is the only thing limiting who reaches it. Whether to turn that firewall on is still to be decided, before devnet.
+- The practice node itself listens on every address. The tower's firewall is on (52F) and lets in only the home network and Tailscale.
 - The site gives each newcomer the node's address as that machine reaches it.
 - Inside WSL, the kit offers the Windows machine's address and prints the two PowerShell commands to run once as administrator.
 
@@ -698,6 +724,7 @@ Hardware requirements for operators are **to be measured on devnet**.
 ## 14. Practice-Only Parts
 
 - **Timing builds.** `test-timing` (60-second windows, for the test suite) and `sim-timing` (every duration exactly 10 times faster: 18-minute windows, a 3-minute reporting deadline, 7-day maturation). Both mark the genesis record "not a production build". `test_fast_forward` works only in `test-timing`. A build with both timings is refused at compile time.
+- **The `devnet` build.** Production timing; `ziran-treasury`'s `initialize` and `ziran-amm`'s `create_pool` accept only the practice exchange's stand-in USDC; the genesis record says "not a mainnet build". A build with `devnet` and either test timing is refused at compile time. The live devnet deploy uses it (41B).
 - **`ziran-practice-exchange`** (practice chains and devnet):
   - It is the stand-in USDC's only mint authority and mints what it pays out, so it can't run dry.
   - Its price is Pyth's SOL/USD, read with the treasury's own Pyth reader, less 0.30%.
@@ -705,10 +732,11 @@ Hardware requirements for operators are **to be measured on devnet**.
   - It has no owner and no settings, and the SOL it takes in never comes back out.
   - A keeper converting through it keeps about 0.7% of the value, at its signing key.
   - The setup hands nobody stand-in USDC.
-- **The practice wallet and faucet.** The site's own practice wallet signs in the browser, and the site passes on only a short list of the app's own actions (`/api/send`). The faucet gives 5 practice SOL a press, and refuses a wallet already holding 25 or more.
+- **`ziran-outside-dex`** (practice chains only, not on devnet): plain constant-product pools anyone can open for any two tokens (`create_pool`, `add_liquidity`, `remove_liquidity`, `swap`), with a 0.25% fee that stays with the pool's providers and no admin or settings. The simulator uses it for outside liquidity and arbitrage between three pools.
+- **The practice wallet and faucet.** The site's own practice wallet signs in the browser, and the site passes on only a short list of the app's own actions (`/api/send`). The faucet gives 5 practice SOL a press, and refuses a wallet already holding 25 or more. Neither exists on devnet, where visitors use their own wallets and QuickNode's faucet (section 12.3).
 - **A fixed SOL price.** The practice chain's Pyth account is fixed at $150, so stake requirements and conversion values don't follow SOL's price there.
 
-**Not decided yet:** a production-timing devnet build accepts only real USDC, which devnet doesn't have. Moving to devnet needs a decision on accepting the exchange's stand-in.
+**Devnet** uses the `devnet` build above, which takes the practice exchange's stand-in USDC (41B).
 
 ---
 
@@ -717,11 +745,9 @@ Hardware requirements for operators are **to be measured on devnet**.
 These are open, not oversights:
 
 - **The keeper/indexer split** (section 6.4): how it moves with the number of blessed wallets, and its limits, set on devnet.
-- **Jupiter:** the mainnet conversion route isn't built; it is tested only on a mainnet copy. Whether Jupiter runs on devnet is to be verified. A keeper's kept USDC is to be swept to its owner in the same piece.
-- **Devnet USDC:** whether a devnet build accepts the practice exchange's stand-in.
+- **Jupiter:** the mainnet conversion route isn't built; it is tested only on a mainnet copy (devnet uses the practice exchange: Jupiter has no usable liquidity there). A keeper's kept USDC is to be swept to its owner in the same piece.
 - **The deposit float at the sunset** (section 6.5): whether it is swept and counted as backing.
 - **Whether many wallets beat one** (section 5.2): being measured.
-- **The practice machine's firewall** (section 13): to be decided before devnet, when real keys live there.
 - **Costs and hardware:** an operator's real node bill and machine needs, measured on devnet.
 
 ---
@@ -732,6 +758,7 @@ These are open, not oversights:
 Reward per character    = 100,000,000 / 5,288 = 12,500,000 / 661 ≈ 18,910.741301 ZIRAN
 Blessing slots (window) = 82 − chapter          (chapter 1: 81; chapter 81: 1; 215,859 in all)
 Mining odds             = 1/16 per counted transaction
+Counted attempts        = a wallet's first 50 per window (fixed)
 Outcome                 = last nibble of SHA256(tx_signature ‖ window_roll)
 Participation weight    = attempts^0.7          (non-winners only)
 Maturation              = min(100%, 50% + 50% × t/70 days + 5% × boosts)
@@ -740,7 +767,7 @@ Required stake          = max(floor, min(cap, assets × rate ÷ SOL price))
 Ops share per swap      = 40% × fee × protocol LP ÷ all LP   (SOL/USDC-in swaps; paid as SOL/USDC)
 Burn carve-out per swap = 40% × fee × protocol LP ÷ all LP   (ZIRAN-in swaps, Eternal Journey only)
 Ops split               = treasury 50% / keepers 40% / indexers 10%
-Payout day              = 80% of the role's pool, by periods present; keepers' refunds first (at most half the SOL)
+Payout day              = 80% of the role's pool, by periods present; keepers' fee refunds come first and may take all of the day's keeper SOL
 Backing per ZIRAN         = (reserves + protocol LP's SOL/USDC side) ÷ ZIRAN supply
 Claim                   = amount ÷ ZIRAN supply × each claim vault, in kind
 LP at first deposit     = √(ZIRAN × quote), of which 1,000 locked; later deposits in proportion
@@ -755,5 +782,5 @@ Before the rebuild, the protocol's economics were prototyped in a Python/Flask s
 ---
 
 **Ziran Protocol - Technical Architecture v2**
-**Last updated 2026-10-09**
+**Last updated 2026-10-25**
 **道**

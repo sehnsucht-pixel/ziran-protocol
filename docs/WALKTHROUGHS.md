@@ -1,6 +1,6 @@
 # Walkthroughs: WSL setup, building, testing, and git
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-25.*
 
 This doc is the standing reference for "how do I actually run/push this." I'll link back to specific sections here instead of re-explaining each time. Everything below assumes **WSL2 with Ubuntu**, since that's the standard way to do Solana dev on Windows (the Solana/Anchor toolchain is Linux/macOS-first).
 
@@ -131,7 +131,7 @@ anchor build
 
 First run will download the platform-tools toolchain (~a few hundred MB) — that's normal, it's cached after.
 
-The program addresses are fixed in `Anchor.toml` and each program's `declare_id!()`. A local chain (`anchor test`, the practice chain) loads the programs at those addresses without their key files, so nothing more is needed for local work. The program key files are not in the repo; deploying to devnet or mainnet will need keys (and so new addresses), decided at that move.
+The program addresses are fixed in `Anchor.toml` and each program's `declare_id!()`. A local chain (`anchor test`, the practice chain) loads the programs at those addresses without their key files, so nothing more is needed for local work. The program key files are not in the repo. The devnet keys live outside it, in `~/ziran-keys/devnet-3` (54I; their addresses are the ones in `Anchor.toml`); mainnet's keys are decided at that move.
 
 ### 3.3 Run the local validator + tests
 
@@ -139,9 +139,9 @@ The program addresses are fixed in `Anchor.toml` and each program's `declare_id!
 anchor test -- --features test-timing
 ```
 
-**Always include `-- --features test-timing` for tests.** It builds the programs with short durations (60-second windows, 30-second meditation, 8-second Genesis countdown) so a full window lifecycle runs in about a minute instead of 3 hours (the whole suite, 180 tests, took about 17 minutes when last timed). Plain `anchor test` builds real production timing, and the first test fails on purpose with a message telling you to add the flag. **Never deploy a `test-timing` build** — for devnet/mainnet, run plain `anchor build` (the deployed program records its durations on-chain in `ProtocolConfig`, so a wrong build would be publicly visible).
+**Always include `-- --features test-timing` for tests.** It builds the programs with short durations (60-second windows, 30-second meditation, 8-second Genesis countdown) so a full window lifecycle runs in about a minute instead of 3 hours (the whole suite is about 290 tests now; 276 of them took about 30 minutes when last timed, 2026-10-23). Plain `anchor test` builds real production timing, and the first test fails on purpose with a message telling you to add the flag. **Never deploy a `test-timing` build** — for devnet use `deploy/devnet-deploy.sh build` (the verifiable build: production timing with the `devnet` feature); mainnet's build is decided at that move (the deployed program records its durations on-chain in `ProtocolConfig`, so a wrong build would be publicly visible).
 
-This spins up a fresh `solana-test-validator`, deploys all seven programs to it (the six real ones and the practice exchange, which exists only on practice chains and devnet), runs everything in `tests/*.ts`, and tears the validator down when done. This is "tier 1" from ARCHITECTURE.md §6 — where ~90% of iteration should happen, free and unlimited.
+This spins up a fresh `solana-test-validator`, deploys all eight programs to it (the six real ones; the practice exchange, which exists only on practice chains and devnet; and the outside DEX, practice chains only), runs everything in `tests/*.ts`, and tears the validator down when done. This is "tier 1" from ARCHITECTURE.md §6 — where ~90% of iteration should happen, free and unlimited.
 
 To keep the validator running and poke at it manually instead of the one-shot `anchor test`:
 
@@ -153,17 +153,11 @@ anchor deploy
 
 ### 3.4 End-to-end checks
 
-The daemons, the site, the simulator and the operator download have their own checks, each on a fresh local chain: `daemons/scripts/e2e.sh` (the main one, with a lying indexer), `e2e-genesis.sh` (a chain with nobody on it, operators joining from the download and starting Genesis), `e2e-operator.sh`, `e2e-sim.sh`, `e2e-stress.sh`, `e2e-watcher.sh`, `e2e-stall.sh` and `e2e-eternal.sh`. Each prints PASS or FAIL. They take several minutes each.
+The daemons, the site, the simulator and the operator download have their own checks, each on a fresh local chain: `daemons/scripts/e2e.sh` (the main one, with a lying indexer), `e2e-genesis.sh` (a chain with nobody on it, operators joining from the download and starting Genesis), `e2e-operator.sh`, `e2e-sim.sh`, `e2e-stress.sh`, `e2e-watcher.sh`, `e2e-stall.sh`, `e2e-eternal.sh`, `e2e-liars.sh` (false facts and slashing), `e2e-cap.sh` (the attempt cap, 49A) and `e2e-wallet.sh` (the devnet page in a headless browser, signing with a stand-in wallet; needs a Chromium, `ZIRAN_CHROMIUM`). Each prints PASS or FAIL. They take several minutes each.
 
-### 3.5 Devnet (tier 2 — not ready yet)
+### 3.5 Devnet (tier 2)
 
-```bash
-solana config set --url devnet
-solana airdrop 2                 # devnet SOL is free; rate-limited
-anchor deploy --provider.cluster devnet
-```
-
-These are the commands, but a devnet deploy won't work as-is yet: the programs need deploy keys (and so new addresses), a devnet build must accept the practice exchange's stand-in USDC (today only the practice builds do), and the Jupiter route isn't built. See the open items in ARCHITECTURE.md.
+The programs are on devnet (the rename's fresh deploy, 54I, 2026-10-23), deployed from the laptop with `deploy/devnet-deploy.sh` (`check`, `build`, `deploy`, `metadata`, `retire`) and the keys in `~/ziran-keys/devnet-3`; the steps are in `deploy/README.md`, "Deploying to devnet". The `devnet` build accepts the practice exchange's stand-in USDC. Devnet SOL for testing: QuickNode's faucet (`faucet.quicknode.com/solana/devnet`, 55A). Still open: the Jupiter route, for mainnet (see the open items in ARCHITECTURE.md).
 
 ---
 

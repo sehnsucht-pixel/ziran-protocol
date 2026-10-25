@@ -67,7 +67,7 @@ export default function Treasury() {
         </section>
         <section className="card"><div className="ch"><h3>Protocol economics</h3></div><div className="rows">
           <Row k="Blessing gift">{app ? `${sol(app.constants.blessingLamports)} SOL · fixed forever` : "—"}</Row>
-          <Row k="Where the gift goes">100% into protocol liquidity</Row>
+          <Row k="Where the gift goes">Into protocol liquidity (some may first top up the deposit float)</Row>
           <Row k="Swap fee">{(s.feeBps / 100).toFixed(2)}% · governance 0.10–0.50%</Row>
           <Row k="Reward per character">{app ? `${amount(units(app.constants.rewardPerCharacter, 9))} ZIRAN` : "—"}</Row>
           <Row k="Treasury share of each reward">{app ? pct(app.constants.splitBps.treasury / 10_000, 0) : "—"}</Row>

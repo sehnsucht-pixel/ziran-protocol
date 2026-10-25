@@ -1,7 +1,7 @@
 # Ziran Protocol
 ## Vision Whitepaper v2.0: The Path of Autonomous Digital Philosophy
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-25.*
 
 > "The Tao does nothing, yet nothing is left undone."  
 > *— Lao Tzu, Tao Te Ching, Chapter 37*
@@ -10,7 +10,7 @@
 
 ## Abstract
 
-Ziran Protocol is a fully autonomous passive mining system built on Solana that progressively reveals the 5,288 characters of the Wang Bi edition of the Tao Te Ching across 81 chapters. Every successful transaction a blessed wallet pays for while a mining window is open becomes a mining attempt. Every attempt has the same 1/16 chance. Every chapter revealed educates the world about Taoist philosophy.
+Ziran Protocol is a fully autonomous passive mining system built on Solana that progressively reveals the 5,288 characters of the Wang Bi edition of the Tao Te Ching across 81 chapters. Every successful transaction a blessed wallet pays for while a mining window is open becomes a mining attempt, up to the first 50 in each window. Every attempt has the same 1/16 chance. Every chapter revealed educates the world about Taoist philosophy.
 
 This is not another DeFi project competing for your attention and capital. This is an autonomous protocol designed to operate indefinitely. Its economic constants are fixed at launch in a permanent genesis record. Its code has no team keys and no admin: it can change only through a public governance vote, until the community votes to freeze it for good.
 
@@ -96,7 +96,7 @@ Lao Tzu taught three treasures. Ziran Protocol embodies all three:
 
 **1. Compassion (慈)** — Fair distribution to all participants. No insider advantages or pre-mines. The same 1/16 chance on every attempt.
 
-**2. Frugality (俭)** — No energy-intensive mining. 0.1 SOL one-time blessing cost. Infrastructure-only treasury spending.
+**2. Frugality (俭)** — No energy-intensive mining. 0.1 SOL one-time blessing gift. Infrastructure-only treasury spending.
 
 **3. Humility (不敢为天下先)** — Not claiming to "revolutionize" anything. Learning from failures of others. Community builds on top, not from within.
 
@@ -116,6 +116,7 @@ Lao Tzu taught three treasures. Ziran Protocol embodies all three:
 - Send transactions as you normally would
 - A transaction counts as a mining attempt when it succeeds, your blessed wallet pays its fee, and it lands while a window is open
 - Failed transactions, transactions your wallet only co-signs, and transactions during a meditation don't count
+- Only your wallet's first 50 counted transactions in a window count; any more are ignored
 - Your transaction's signature, mixed with a roll taken after the window, determines your "guess"
 - Each character has an expected hex value (0-f)
 
@@ -153,13 +154,15 @@ More attempts raise your chance of at least one match in a window, with diminish
 | 5 | 27.58% | +5.16% |
 | 10 | 47.55% | +3.99% |
 | 20 | 72.49% | +2.49% |
+| 50 (the cap) | 96.03% | +0.78% |
 
 What holds for a single wallet:
+- Only a wallet's first 50 transactions in a window count (in slot order). The cap is in the genesis record, and no vote can change it.
 - The participation pool is shared by `attempts^0.7`, so each extra attempt earns less than the one before.
 - The lottery gives one entry per wallet, however many attempts it made.
 - The hash pool is split equally among winning wallets, not by how many times each matched.
 
-What isn't settled yet: those last two rules count wallets, so spreading attempts across many blessed wallets (0.1 SOL each, and blessing slots are scarce) might pay better than one busy wallet. That is being measured before any claim is made about whale resistance.
+What about many wallets? These rules count wallets, and that helps someone who spreads attempts across many blessed wallets. Because of `attempts^0.7`, 10 wallets with 2 attempts each outweigh 1 wallet with 20. The hash pool and the lottery count wallets, so more wallets mean more chances. The 50-attempt cap gives a very heavy user one more reason to split. What stands against splitting is cost: every wallet takes a 0.1 SOL blessing gift and one of the scarce blessing slots, and every new wallet starts at 50% maturation. Whether splitting pays overall is still being measured. No claim is made either way.
 
 ---
 
@@ -267,7 +270,7 @@ New blessed wallets don't receive 100% of earned rewards immediately—this prev
 - Fastest full maturation: 21 days
 - Acceleration SOL goes into the protocol's liquidity, like blessing gifts
 
-A window's payout uses the wallet's maturation when keepers confirm its last attempt in that window (they have until 30 minutes after the window closes), so a boost bought in that half hour still counts for that window; one bought later doesn't.
+A window's payout uses the wallet's maturation as read each time keepers confirm one of its attempts in that window; the last reading is used. Confirmations can come up to 30 minutes after the window closes, so a boost bought in that half hour counts for that window only if one of the wallet's attempts is confirmed after it. A boost bought after the reporting deadline never counts for that window.
 
 **Unmatured Rewards:** Flow to treasury (increases protocol-owned liquidity).
 
@@ -338,27 +341,28 @@ Governance can change bounded settings, start a wind-down, and approve public co
 | Rotation Size | 7 | 3 | 11 | keepers/window |
 | Keeper Fee Refund | 5,000 | 1,000 | 50,000 | lamports per counted transaction |
 
-**Hybrid Stake Model:** Operator stakes use `max(floor, min(cap, assets × variable_rate ÷ SOL price))`, with SOL valued at Pyth's averaged SOL/USD price. This ensures accessible entry (SOL floors) while scaling with protocol growth (variable rate), with caps preventing excessive requirements at maturity. Only the variable rate is governable; the SOL floors (0.5 keeper / 1.0 indexer) and caps (2.5 / 5.0) are fixed.
+**Hybrid Stake Model:** Operator stakes use `max(floor, min(cap, assets × variable_rate ÷ SOL price))`, with SOL valued at Pyth's averaged SOL/USD price. This ensures accessible entry (SOL floors) while scaling with protocol growth (variable rate), with caps preventing excessive requirements at maturity. Only the variable rate is governable; the SOL floors (1.0 keeper / 0.5 indexer) and caps (5.0 / 2.5) are fixed.
 
 ### What Is Fixed
 
 These are written into the genesis record at launch, and no setting or vote changes them:
 
 - Total supply (100M)
-- Blessing cost (0.1 SOL)
+- Blessing gift (0.1 SOL)
 - Reward rate (flat 18,910.74 ZIRAN per character — no decay)
 - Reward distribution percentages
 - Maturation timeline (70 days)
 - Mining probability (1/16)
+- Attempts that count per wallet per window (50)
 - Character sequence (Wang Bi text)
 - Burn floor (10M)
 
 ### Code Changes
 
-There are no team keys and no admin. At launch, every program's upgrade key is handed to the governance program, and no person holds one after that. Anyone may submit a fix, and the vote is on exactly that code.
+There are no team keys and no admin. At launch, every program's upgrade key is handed to the governance program, and no person holds one after that. On devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch. Anyone may submit a fix, and the vote is on exactly that code.
 
 - **Normal upgrade:** 2/3 of weighted votes FOR, a 10% quorum of blessed wallets, at least 100 wallets voting, a 7-day vote, then a 2-day timelock.
-- **Emergency lane:** for the first 12 months only, and only while keepers have the protocol paused, both when proposed and when installed. The same 2/3 and 10% quorum but no 100-voter minimum, a 2-day vote and a 1-day timelock.
+- **Emergency lane:** before Genesis and for the first 12 months after it starts, and only while the protocol is stopped (a keeper pause or a wind-down), both when proposed and when installed. The same 2/3 and 10% quorum but no 100-voter minimum, a 2-day vote and a 1-day timelock.
 - **Freeze:** with the same bar as a normal upgrade, a freeze vote removes every upgrade key for good. After that the code can never change.
 
 The honest caveat: the genesis record binds only code that honours it. The real protection is the public patch, the vote and the timelock, which give everyone time to read the code and leave.
@@ -369,8 +373,8 @@ The honest caveat: the genesis record binds only code that honours it. The real 
 2. Voting runs 7 days; only wallets blessed before the proposal opened can vote, once and finally
 3. Setting changes need a simple majority of weighted votes (a tie fails), with a quorum of 5% of blessed wallets
 4. The bond is returned if quorum is reached and at least 25% vote FOR; otherwise it goes to the protocol's liquidity
-5. A wind-down needs 60% of all blessed wallets voting FOR, one wallet one vote - and none is possible in the first 12 months after Genesis starts
-6. 2/3 (67%) of active keepers can start an emergency wind-down during a pause
+5. A wind-down needs 60% of all blessed wallets voting FOR, one wallet one vote - and none is possible before Genesis or in the first 12 months after it starts
+6. 2/3 (67%) of the seasoned keepers on the duty list can start an emergency wind-down during a pause (not in the first 12 months after Genesis starts)
 7. A passed setting change waits a 2-day timelock, then anyone can apply it (keepers do it automatically); if it isn't applied within 30 days it can be closed, bond returned. A wind-down has no timelock: its 7-day LP withdrawal period is the time to react
 
 Proposing and voting keep working while keepers have mining paused.
@@ -385,15 +389,16 @@ Proposing and voting keep working while keepers have mining paused.
 2. **Acceleration Payments:** paired the same way
 3. **AMM Trading Fees:** the treasury's part of the SOL/USDC fees earned by the protocol's own liquidity, paid as SOL/USDC to the reserve (0.30% swap fee by default, governable 0.10%-0.50%)
 4. **ZIRAN from Mining:** the 10% allocation, unmatured remainders and unclaimed pools, paired into the pools during Genesis
-5. **Slashed Operator Stakes and Forfeited Proposal Bonds:** paired like blessing gifts
+5. **Slashed Operator Stakes and Forfeited Bonds (proposal and challenge bonds):** paired like blessing gifts
 
 ### The Deposit Float
 
-Keepers create small on-chain records as they confirm attempts, and each needs a refundable rent deposit. The protocol fronts those deposits from a deposit float, so keepers aren't out of pocket.
+Keepers create small on-chain records as they confirm attempts and run windows: one per confirmed transaction, one per wallet per window, and one per window. Each needs a refundable rent deposit. The protocol fronts those deposits from a deposit float, so keepers aren't out of pocket.
 
 - Before blessing SOL is paired, the float is topped up from it. It takes at most half of each pairing's SOL.
+- Anyone can also give SOL to the float from the Keepers page.
 - Its target is three times the busiest window's record rent, and at least 1 SOL. Early on, this means the pools get somewhat less SOL at each pairing until the float has filled; they still open at the first pairing.
-- The SOL isn't spent. It returns to the float as each record closes.
+- The SOL isn't spent. It returns to the float as each record closes. A window's own record is closed once it has settled and 56 newer windows (7 days) have opened, and its deposit returns to the float.
 - Its balance and its books are public on the site.
 
 Open question: what happens to the float at wind-down, and whether it counts as backing, isn't decided yet.
@@ -457,7 +462,7 @@ At sunset both go into two claim vaults, and every ZIRAN claims the same share o
 
 ## Operator Network: Keepers & Indexers
 
-Anyone can run a keeper or an indexer. Each operator has a signing key on its machine and a separate withdrawal key held by its owner; only the withdrawal key can unstake, withdraw or receive pay. Unstaking takes an operator off duty at once and returns the stake after 7 days.
+Anyone can run a keeper or an indexer. Each operator has a signing key on its machine and a separate withdrawal key held by its owner; only the withdrawal key can unstake, withdraw or receive pay (a keeper's fee refund goes to its signing key, which paid the fees). Unstaking takes an operator off duty at once and returns the stake after 7 days.
 
 **Operator pay:** keepers get 40% and indexers 10% of the operations share today (16% and 4% of the SOL/USDC fees the protocol's own liquidity earns), paid in SOL/USDC only. The split is planned to move with the number of blessed wallets, within limits set on devnet.
 
@@ -470,16 +475,19 @@ Keepers run the protocol. They open and close windows, check every reported tran
 **Requirements:**
 - Stake: Hybrid model (1.0 SOL floor, 0.10% variable, 5.0 SOL cap)
 - Uptime: 90% minimum
-- Hardware and node costs: to be measured on devnet
+- Hardware and node costs: to be measured on devnet; the site's pay-vs-costs panel shows each operator's pay against its node costs
 
 **Operations:**
-- Random rotation per window (7 keepers on duty; all of them if fewer are active)
+- Keepers that join before Genesis starts are the founding keepers and serve from the first day
+- A keeper that joins later works for 14 days (seasoning) before it can be drawn for duty, count toward a pause, or be paid
+- Random rotation per window, drawn from the keepers on the duty list (7 on duty; all of them if fewer are listed)
 - 2/3 of the keepers on duty confirm each attempt
 - At least 3 keepers on the duty list are needed to start Genesis or open any window
+- A keeper on the duty list that misses 8 heartbeat periods in a row (a day) can be stood down by anyone, never leaving fewer than 3; it goes back on with its next heartbeat
 - Grace period: 14 days for underfunded stake
-- Slashing: only for provable dishonesty (vouching for two different versions of the same transaction), never for downtime; the whole stake goes to the protocol's liquidity
+- Slashing: only for provable dishonesty, never for downtime. That means vouching for two versions of the same transaction, or vouching for a transaction that a challenge shows is false. Anyone may challenge, with a 0.05 SOL bond that is returned if the challenge is upheld; 2/3 of the seasoned keepers on the duty list who didn't vouch decide. The whole stake goes to the protocol's liquidity and the keeper is barred for good.
 
-**Rewards:** 16% of the SOL/USDC trading fees earned by protocol-owned liquidity (40% of the operations share), paid in SOL/USDC. Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it).
+**Rewards:** 16% of the SOL/USDC trading fees earned by protocol-owned liquidity (40% of the operations share), paid in SOL/USDC. Keepers also get the transaction fees of their protocol work back first: 5,000 lamports per counted transaction by default, paid as plain SOL to the keeper's signing key. This comes out of the keepers' daily SOL and may take all of it; if it can't cover every refund, each keeper gets the same fraction.
 
 ### Indexers (Data Layer)
 
@@ -488,7 +496,7 @@ Indexers watch blessed wallets' transactions and report candidate attempts to ke
 **Requirements:**
 - Stake: Hybrid model (0.5 SOL floor, 0.05% variable, 2.5 SOL cap)
 - Uptime: 95% minimum (stricter than keepers); a period counts only if the indexer sent its heartbeat and more than half of the keepers on duty reached it
-- Hardware and node costs: to be measured on devnet (an indexer's reading grows with the number of blessed wallets)
+- Hardware and node costs: to be measured on devnet (an indexer's reading grows with the number of blessed wallets); the site's pay-vs-costs panel shows each operator's pay against its node costs
 
 **Operations:**
 - Continuous operation (not rotated)
@@ -502,7 +510,7 @@ Indexers watch blessed wallets' transactions and report candidate attempts to ke
 ### Pre-Genesis Requirements
 
 Mining cannot begin until:
-- At least 3 keepers are registered and staked
+- At least 3 keepers are registered, staked and on the duty list (keepers registered before Genesis are the founding keepers)
 - At least 1 indexer is registered and staked, and answers the keepers with signed reports
 - Then any keeper starts Genesis, and a 24-hour countdown runs before the first window
 
@@ -524,23 +532,25 @@ ZIRAN monitors mechanical integrity, not price movements. Every keeper runs a wa
 6. The treasury's pending SOL never drops below its minimum
 7. Chapter burns never go below the 10M floor
 
-A keeper that sees a rule broken on two checks in a row signals a pause on its own. The protocol pauses only when 2/3 of active keepers signal. Resuming is never automatic: people running keepers investigate, then signal to resume. Stalls (a window overdue, a window not settling, pairing waiting too long) send alerts to operators, not pauses.
+A keeper that sees a rule broken on two checks in a row signals a pause on its own. The protocol pauses only when 2/3 of the seasoned keepers on the duty list signal (only they can signal, and signals count for one day). Resuming is never automatic: people running keepers investigate, then signal to resume. Stalls (a window overdue, a window not settling, pairing waiting too long) send alerts to operators, not pauses.
 
 ### The Emergency Pause
 
-When 2/3 of active keepers signal, the protocol pauses at once. A pause stops new windows, blessings, mining reports, accelerations, swaps, new liquidity and USDC conversions. It never stops LP withdrawals or fee collection, and windows already closed still settle and pay. Governance keeps working. The same 2/3 can resume.
+When 2/3 of the seasoned keepers on the duty list signal, the protocol pauses at once. A pause stops new windows, blessings, mining reports, accelerations, swaps, new liquidity and USDC conversions. It never stops LP withdrawals or fee collection, and windows already closed still settle and pay. Governance keeps working. The same 2/3 can resume.
 
 ### Wind-Down Governance
 
 **Voluntary Wind-Down (Community Initiated):**
 - Requires 60% of all blessed wallets voting FOR (one wallet, one vote; wallets that don't vote count as no), during a 7-day vote with a 2 SOL bond
+- Not possible before Genesis or in the first 12 months after it starts
 - 7-day LP withdrawal grace period
 - Then terminal state begins
 
 **Emergency Wind-Down (Keeper Initiated):**
-- Requires 2/3 (67%) of active keepers signaling, during an emergency pause
+- Requires 2/3 (67%) of the seasoned keepers on the duty list signaling, during an emergency pause
+- Not possible in the first 12 months after Genesis starts
 - For critical failures only (exploits, unrecoverable bugs)
-- A pause still in force after 14 days also lets anyone start it, so the protocol never sits paused forever - after the first 12 months, when no wind-down of any kind is possible; in them a pause continues until the keepers resume
+- A pause still in force after 14 days also lets anyone start it, so the protocol never sits paused forever. In the first 12 months after Genesis starts no wind-down of any kind is possible, so there a pause simply continues until the keepers resume.
 - Immediate protection for users
 
 Once a wind-down begins, new blessings, accelerations, windows, swaps and new liquidity stop for good. LP withdrawals always work. Minting ends once every opened window has settled. Code fixes can still be proposed.
@@ -584,7 +594,7 @@ Wu wei means "effortless action"—working with natural flow rather than against
 ✅ **Natural Flow:**
 - Good protocol attracts users organically
 - Mathematics enforce fairness automatically
-- Diminishing returns and scarce blessings temper sybils
+- A 0.1 SOL gift per wallet and scarce blessing slots temper sybils
 - Fixed economics, code that changes only by public vote, and a freeze when the community is ready
 
 ### The Water Principle
@@ -676,6 +686,8 @@ A journey that educates as it distributes.
 **The journey is two years of character revelation.**  
 **The destination is a fairer, more sustainable, more enlightened crypto ecosystem.**
 
+Ziran Protocol is running on Solana devnet today. You can watch it and try it at https://devnet.ziranprotocol.org.
+
 ---
 
 ## Quick Reference
@@ -684,10 +696,11 @@ A journey that educates as it distributes.
 |--------|-------|
 | Total Supply | 100,000,000 ZIRAN |
 | Chapter Burn Floor | 10,000,000 ZIRAN |
-| Blessing Cost | 0.1 SOL |
+| Blessing Gift | 0.1 SOL |
 | Blessing Slots | 82 minus the chapter, per window (81 → 1) |
 | Max Blessed Wallets | 215,859 |
 | Mining Probability | 1/16 (6.25%) per attempt |
+| Attempt Cap | First 50 per wallet per window |
 | Window Duration | 3 hours |
 | Results Known | After the reporting deadline, about 30 minutes after the window closes |
 | Chapters | 81 |
@@ -699,8 +712,8 @@ A journey that educates as it distributes.
 | Operator Pay | Keepers 16%, indexers 4% of protocol-liquidity SOL/USDC fees, paid in SOL/USDC (planned to move with wallet count) |
 | Eternal Journey Burn | 40% of protocol-liquidity ZIRAN fees, burned each chapter |
 | Minimum Keepers | 3 |
-| Wind-Down Threshold | 60% of blessed wallets |
-| Emergency Threshold | 67% (2/3 keepers) |
+| Wind-Down Threshold | 60% of blessed wallets (not in the first 12 months) |
+| Emergency Threshold | 67% (2/3 of seasoned keepers on the duty list) |
 | Code Upgrades | 2/3 of weighted votes, 10% quorum, 100+ voters, 7-day vote, 2-day timelock |
 
 ---

@@ -140,7 +140,7 @@ function Overview() {
             <Row k="Lottery ticket">{w && cur?.counted ? `1 of ${Math.max(1, w.participants).toLocaleString()}` : "—"}</Row>
             <Row k="Maturation applied to the reward">{wallet?.blessing ? pct(wallet.blessing.maturation) : "—"}</Row>
           </div>
-          <p className="small muted" style={{ marginTop: 12 }}>More attempts raise the chance of a hash win, but every winner splits the same pool. Attempts that don't match still earn participation.</p>
+          <p className="small muted" style={{ marginTop: 12 }}>More attempts raise the chance of a hash win, but every winner splits the same pool. A wallet with no match this window still earns participation, by its attempts^0.7.</p>
         </section>
       </div>
       <div className="g4">
@@ -197,7 +197,7 @@ function BlessConfirm({ gift, close }: { gift: number; close: () => void }) {
             ["A blessed wallet, for good", slot],
             ["Maturation starts at", app ? pct(Number(app.constants.maturation.start) / Number(app.constants.maturation.one), 0) : "50%"],
           ]}
-          note={<>You hold {ownWallet ? amount(units(ownWallet.sol, 9)) : "—"} SOL. The gift isn't refundable. From then on, every transaction this wallet makes while a window is open is a mining attempt.</>}
+          note={<>You hold {ownWallet ? amount(units(ownWallet.sol, 9)) : "—"} SOL. The gift isn't refundable. From then on, every successful transaction this wallet pays the fee for while a window is open is a mining attempt (its first {app?.constants.maxAttemptsPerWindow ?? 50} in a window count).</>}
           done="Your wallet is blessed."
           run={() => signAndSend((info) => transactionOf(blessInstruction(info.programs, new PublicKey(own), w.index), new PublicKey(own), info.blockhash))} />
   );
@@ -256,8 +256,8 @@ function BlessingBody({ onAsk, onBoost }: { onAsk: () => void; onBoost: (b: Boos
           <p className="ink2">{watched && wallet && !isOwn ? `The wallet you're watching (${shortKey(watched)}) isn't blessed.` : "Begin your journey on the path"}</p>
         </div>
         <div className="g3">
-          <div className="feat"><span className="chipc"><Icon name="gift" /></span><div><h3>A one-time gift</h3><p>{amount(gift)} SOL blesses your wallet for good. All of it becomes the protocol's own liquidity.</p></div></div>
-          <div className="feat"><span className="chipc"><Icon name="bolt" /></span><div><h3>Passive mining</h3><p>Every transaction you make after blessing is an attempt. Nothing to run.</p></div></div>
+          <div className="feat"><span className="chipc"><Icon name="gift" /></span><div><h3>A one-time gift</h3><p>{amount(gift)} SOL blesses your wallet for good. It becomes the protocol's own liquidity (part may first top up the deposit float).</p></div></div>
+          <div className="feat"><span className="chipc"><Icon name="bolt" /></span><div><h3>Passive mining</h3><p>Every successful transaction you pay the fee for while a window is open, after blessing, is an attempt. Nothing to run.</p></div></div>
           <div className="feat"><span className="chipc"><Icon name="book" /></span><div><h3>Reveal wisdom</h3><p>Help reveal the Tao Te Ching, one character each window.</p></div></div>
         </div>
         <div className="giftbox">
@@ -389,13 +389,13 @@ function Monitor() {
             </div>
           </form>
           {walletError && watched && <p className="small down">Can't read that wallet: {walletError}</p>}
-          <Note>A transaction counts if it lands while the window is open, after the wallet's blessing. Its outcome is rolled once the window's reporting deadline has passed.</Note>
+          <Note>A transaction counts if it succeeds, the wallet pays its fee, and it lands while the window is open, after the wallet's blessing; only the first {app?.constants.maxAttemptsPerWindow ?? 50} in a window count. Its outcome is rolled once the window's reporting deadline has passed.</Note>
         </section>
         <section className="card hi" style={{ display: "flex", gap: 24, alignItems: "center", flexWrap: "wrap" }}>
           <div className={open ? "ring sm wait" : "ring sm"}><span className="gl">{!w ? "道" : open ? "?" : w.character || "道"}</span></div>
           <div className="rows" style={{ flex: 1, minWidth: 220 }}>
             <Row k={open ? "Now mining" : "Last revealed"}>{w ? (open ? `character ${(s!.protocol.charactersRevealed + 1).toLocaleString()}` : `${w.character} · window ${w.index}`) : "—"}</Row>
-            <Row k="Hex target">{open ? "revealed at close" : lf && lf.window === w?.index ? hex(lf.target) : "—"}</Row>
+            <Row k="Hex target">{open ? "shown at close" : lf && lf.window === w?.index ? hex(lf.target) : "—"}</Row>
             <Row k="Attempts counted">{wallet ? n : "—"}</Row>
             <Row k="Chance of a hash win">{n > 0 ? pct(winChance(n, odds), 0) : "—"}</Row>
           </div>

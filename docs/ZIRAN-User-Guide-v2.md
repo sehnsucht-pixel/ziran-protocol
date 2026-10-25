@@ -1,6 +1,6 @@
 # Ziran Protocol User Guide
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-25.*
 
 ## What is ZIRAN?
 
@@ -14,13 +14,15 @@ No team allocation. No VC funding. No presale. Just the text, the code, and the 
 
 ### What You Need
 
-- A Solana wallet (such as Phantom or Solflare)
+- A Solana wallet: Phantom, Solflare, Backpack, or any other standard Solana wallet
 - 0.1 SOL for the one-time blessing gift
-- A small amount of additional SOL for transaction fees
+- A little more SOL for transaction fees and Solana's small deposits (about 0.004 SOL with the blessing)
 
 ### Step 1: Connect Your Wallet
 
 Visit the Ziran Protocol website, press the wallet button in the top right, and connect your wallet.
+
+Testing on devnet: set your wallet to devnet, then use **Get devnet SOL** in the wallet panel (it copies your address and opens QuickNode's free faucet; one claim every 12 hours). About 0.5 SOL covers a blessing, a few accelerations, swaps and votes.
 
 ### Step 2: Bless Your Wallet
 
@@ -45,6 +47,8 @@ Once blessed, **every successful transaction your wallet pays the fee for, while
 What doesn't count: failed transactions, transactions someone else pays the fee for (even if your wallet co-signs), and anything sent before your blessing or between windows (the Genesis countdown and the meditations between chapters).
 
 Each attempt has a 1/16 (6.25%) chance of matching the expected hex digit for the current character.
+
+Only your wallet's first 50 transactions in a window count; more add nothing (50 already give about a 96% chance of at least one match).
 
 ---
 
@@ -121,7 +125,7 @@ Scarcity comes from shrinking blessing-slot availability, not from bigger early 
 
 ### Does Splitting Across Many Wallets Pay?
 
-Some rules work against one person spreading activity over many wallets: participation weight grows more slowly than attempts (attempts^0.7), each wallet has one lottery entry, and the hash pool is split per winning wallet. On the other hand, ten wallets making 2 attempts each weigh more in the participation pool than one wallet making 20, at a cost of 0.1 SOL per blessing. Whether splitting pays overall is still being measured; no claim is made either way until it has been.
+What stands against splitting is the cost: a 0.1 SOL blessing gift for each wallet, and each new wallet starts at 50% maturation. Counting by wallet helps a splitter: participation weight grows more slowly than attempts (attempts^0.7), so ten wallets making 2 attempts each weigh more than one wallet making 20, and the hash pool and the lottery count wallets, so more wallets mean more chances. The 50-transaction limit per window gives very heavy users another reason to split. Whether splitting pays overall is still being measured; no claim is made either way until it has been.
 
 ---
 
@@ -214,7 +218,7 @@ Keepers run the protocol:
 **Requirements:**
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets). The larger of the two stakes, because keepers decide what counts
 - Uptime: 90% of the last 7 days
-- Earn: 16% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to half of it)
+- Earn: 16% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to all of it on a thin day; what is left is shared by time present)
 - A keeper caught vouching for the same transaction twice loses its whole stake; so does one that vouched for a transaction other keepers find was never on the chain
 
 ### Indexers
@@ -233,7 +237,9 @@ Indexers watch blessed wallets and report their transactions to the keepers:
 
 ### Pay
 
-Operators are paid daily and automatically, in SOL and USDC, to the owner's wallet. Each day 80% of each operator pool is paid out and 20% is kept as a reserve.
+Operators are paid daily and automatically, in SOL and USDC, to the owner's wallet - except a keeper's fee refund, which goes as plain SOL to the keeper's own signing key, so it can keep paying its fees. Each day 80% of each operator pool is paid out and 20% is kept as a reserve.
+
+The Keepers page shows whether operating is paying (each role's pay a day against the costs operators report), and lets anyone give SOL to the deposit float.
 
 ### Stake Calculation
 
@@ -293,11 +299,12 @@ These are fixed in the protocol's genesis record:
 - Reward percentages (54/31.5/4.5 split)
 - Treasury cut (10%)
 - Maturation timeline (70 days)
+- Attempts counted per wallet per window (50)
 - Burn floor (10M ZIRAN)
 
 ### Wind-Down
 
-If the community decides to end the protocol. No wind-down of any kind is possible in the first 12 months after Genesis starts.
+The protocol can end if the community decides so, or in an emergency. No wind-down of any kind is possible in the first 12 months after Genesis starts.
 
 **Voluntary Wind-Down:**
 - Requires 60% of all blessed wallets voting FOR (one wallet, one vote; wallets that don't vote count as no), during a 7-day vote with a 2 SOL bond
@@ -305,9 +312,9 @@ If the community decides to end the protocol. No wind-down of any kind is possib
 - Then terminal state begins
 
 **Emergency Wind-Down:**
-- Requires 2/3 (67%) of active keepers signaling, during an emergency pause
+- Requires 2/3 of the seasoned keepers on the duty list signaling (within one day), during an emergency pause
 - For critical failures only (exploits, unrecoverable bugs)
-- A pause still in force after 14 days lets anyone start it, so the protocol never sits paused forever - after the first 12 months; in them a pause continues until the keepers resume
+- After the first 12 months, a pause still in force after 14 days lets anyone start it, so the protocol never sits paused forever. In the first 12 months a pause simply lasts until the keepers resume
 
 ### Terminal State
 
@@ -333,7 +340,7 @@ Approximately 2 years (5,288 characters × 3-hour windows + meditation periods).
 
 ### Do I need to actively click something to mine?
 
-No. Every successful transaction your blessed wallet pays for during a window is automatically a mining attempt. Just use Solana normally.
+No. Every successful transaction your blessed wallet pays for during a window is automatically a mining attempt (its first 50 in a window count). Just use Solana normally.
 
 ### What if I miss a mining window?
 
@@ -354,9 +361,9 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 ### How do I know this is safe?
 
 - All code is open source
-- No admin keys: no person can move protocol funds, mint ZIRAN or change the rules
+- No key that can move funds: no person can move protocol funds, mint ZIRAN or change the rules
 - The economic constants (supply, blessing cost, reward split, maturation, burn floor) are fixed in the genesis record at deployment; no vote or key can change them
-- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, at least 100 wallets voting, a 7-day vote and a 2-day timelock. For the first 12 months only, while the keepers have paused the protocol or it is winding down, an emergency fix can land in about 3 days (2-day vote, 1-day timelock) with the same 2/3 and 10% bar. Governance holds every upgrade key; no person does. A freeze vote removes the upgrade keys for good
+- Program code can be upgraded only through a public patch approved by governance: 2/3 of weighted votes, a 10% quorum, at least 100 wallets voting, a 7-day vote and a 2-day timelock. For the first 12 months only, while the keepers have paused the protocol or it is winding down, an emergency fix can land in about 3 days (2-day vote, 1-day timelock) with the same 2/3 and 10% bar. Governance holds every upgrade key; no person does (from the mainnet launch: on devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch). A freeze vote removes the upgrade keys for good
 - Every keeper checks the protocol's books each cycle; a broken rule seen by 2/3 of the keepers pauses the protocol, and it never resumes on its own
 - Protocol runs autonomously
 
@@ -370,6 +377,7 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 | Blessing Cost | 0.1 SOL |
 | Max Blessed Wallets | 215,859 |
 | Mining Probability | 1/16 (6.25%) |
+| Attempts Counted per Wallet per Window | 50 (fixed) |
 | Window Duration | 3 hours |
 | Meditation Period | 12 hours |
 | Chapters | 81 |
@@ -380,15 +388,15 @@ It goes to the protocol's own liquidity, not to anyone. After each window settle
 | Burn Floor | 10,000,000 ZIRAN |
 | Minimum Keepers on the Duty List | 3 |
 | Wind-Down Threshold | 60% of blessed wallets |
-| Emergency Threshold | 67% of keepers |
+| Emergency Threshold | 2/3 of seasoned keepers |
 
 ---
 
 ## Links
 
-- **Website:** [Coming Soon]
+- **Website (devnet testing):** https://devnet.ziranprotocol.org - mainnet later at https://ziranprotocol.org
 - **Discord:** https://discord.gg/RGFrjFYA
-- **GitHub:** [Coming Soon - public at mainnet]
+- **GitHub:** github.com/sehnsucht-pixel/ziran-protocol (public at mainnet)
 
 ---
 

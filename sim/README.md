@@ -1,6 +1,6 @@
 # The simulator (step 5f)
 
-*Last updated 2026-10-16.*
+*Last updated 2026-10-25.*
 
 Simulated users on a **practice chain**: real wallets doing real transactions —
 blessings, mining attempts, accelerations, swaps, liquidity, proposals and votes —
@@ -23,6 +23,10 @@ practice chain (wiping the old one and its results), then the users. The chain h
 the site's Keepers page (funded from your practice wallet; see `deploy/README.md`). The
 keepers then start Genesis themselves. At 10x the first window opens after the 2.4-hour
 Genesis countdown; the day-one users are there already and bless as soon as it opens.
+
+On the current tower (54E) the practice chain and the simulator run the pre-rename code under
+`/opt/tao`, and the `/opt/ziran` commands above refuse there; see the "This tower today" note
+at the top of `deploy/README.md`.
 
 ## Scenarios (`scenarios/*.json`)
 
@@ -53,7 +57,7 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 | regular | active in ~80% of windows, 1–4 transactions |
 | heavy | every window, 10–30 transactions |
 | hopingToLose | every window, a fixed count per user: 1, 2, 3, 5, 8, 13 or 20 (the BBBBB study) |
-| accelerator | like regular; accelerates right after blessing and whenever allowed (up to 8) |
+| accelerator | like regular; accelerates right after blessing and whenever allowed (up to 7, the protocol's limit) |
 | trader | never blesses; swaps a few times a day in either pool, buying and selling, 0.5–3% of the pool a swap |
 | whale | blesses, adds liquidity once, makes occasional large swaps (5–15% of the pool) |
 | voter | like regular; votes on every proposal; now and then proposes a small AMM fee change |
@@ -133,9 +137,9 @@ A "day" is a protocol day: 8 windows (24 h in production, 2.4 h at 10x).
 - **What it shows** (`status.json` `market.outside` and `market.arbitrage`, the results page,
   the readout): the outside pool's price and its gap to the protocol's ZIRAN/SOL, its
   providers and traders; the fees arbitrage paid the protocol's pools beside all their swap
-  fees, what the protocol's own liquidity earned of them, and the operators' part (during
-  Genesis 20% of what the protocol's liquidity earns in SOL or USDC; its ZIRAN-side fees go
-  back into the pool). In dollars at today's prices.
+  fees, what the protocol's own liquidity earned of them, and the operators' part (20% of
+  what the protocol's liquidity earns in SOL or USDC, in both phases; its ZIRAN-side fees stay
+  in the pool in Genesis, and in the Eternal Journey 40% of them go to the chapter burn). In dollars at today's prices.
 - Trades there are in `trades` with pool `out`; each deposit in `outside_lp`; arbitrage
   round trips in `arbs` with the pool bought in and the one sold in.
 

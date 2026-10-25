@@ -88,7 +88,7 @@ export default function Liquidity() {
 
   return (
     <div className="page">
-      <div className="ph"><div><div className="eyebrow">Earn</div><h1>Liquidity</h1><p>Add to a pool at its current ratio and keep every fee your share earns.</p></div></div>
+      <div className="ph"><div><div className="eyebrow">Earn</div><h1>Liquidity</h1><p>Add to a pool at its current ratio and keep every fee your share earns.{s.build.speed === "devnet" ? " On devnet the USDC pool uses a stand-in USDC; use the SOL pool to test." : ""}</p></div></div>
       <div className="g2">{card("ZIRAN/SOL", pool(s, "ZIRAN/SOL"))}{card("ZIRAN/USDC", pool(s, "ZIRAN/USDC"))}</div>
       <div className="split">
         <section className="card hi col" style={{ gap: 14 }}>

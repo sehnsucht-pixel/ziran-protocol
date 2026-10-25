@@ -41,7 +41,7 @@ export default function HowTo() {
       <Sec id="what" title="What is Ziran Protocol?" intro={`An experiment in revealing a text together. The Tao Te Ching's ${(c?.totalCharacters ?? 5288).toLocaleString()} characters are revealed one per ${win} window, over about two years in production, by the ordinary transactions of blessed wallets. Every ZIRAN in existence is mined this way.`} />
       <Sec id="mining" title="How mining works" items={[
         ["1. Receive your blessing", `Give a one-time ${gift} SOL blessing gift while a window is open. Each window offers a limited number of blessing slots, fewer in each chapter, and unused slots are gone for good.`],
-        ["2. Mine passively", "Every transaction your wallet makes while a window is open is an attempt. Indexers find it; keepers confirm it. There is nothing to run and no button to press."],
+        ["2. Mine passively", "Every successful transaction your wallet pays the fee for while a window is open is an attempt. Indexers find it; keepers confirm it. There is nothing to run and no button to press."],
         ["3. The outcome", `After the window's reporting deadline, a roll from later blocks is combined with each attempt's signature. If the result's last hex digit matches the character's target, that attempt wins: a 1 in ${odds} chance. A wallet's first ${cap} transactions in a window count; more than that add nothing (${cap} already give about a ${Math.round((1 - Math.pow((odds - 1) / odds, cap)) * 100)}% chance of a win).`],
         ["4. Maturation", m ? `A wallet starts at ${pct(Number(m.start) / Number(m.one), 0)} and reaches 100% after ${span(m.periodSecs)}. Each payout is scaled by it. Up to ${m.max} accelerations add ${pct(Number(m.bonus) / Number(m.one), 0)} each.` : "A wallet starts at 50% and reaches 100% at day 70. Each payout is scaled by it. Up to 7 accelerations add 5% each."],
       ]} />
@@ -54,8 +54,8 @@ export default function HowTo() {
       <Sec id="economics" title="Token economics" items={[
         ["Fixed supply", "100,000,000 ZIRAN, capped in code. Minting ends for good after the last character."],
         ["Fair distribution", `No pre-mine, no team allocation, no presale. At most ${(c?.maxBlessedWallets ?? 215859).toLocaleString()} wallets can ever be blessed.`],
-        ["The Eternal Journey", `After Genesis, mining becomes ceremonial. Half the ZIRAN from fees goes to a burn vault, burned at each chapter's end, down to a floor of ${c ? amount(units(c.burnFloor, 9)) : "10,000,000"} ZIRAN.`],
-        ["Blessing gifts build liquidity", "All blessing and acceleration SOL goes into the protocol's pools, never to a person."],
+        ["The Eternal Journey", `After Genesis, mining becomes ceremonial. Of the ZIRAN fees the protocol's own liquidity earns, 40% goes to a burn vault, burned at each chapter's end, never below a floor of ${c ? amount(units(c.burnFloor, 9)) : "10,000,000"} ZIRAN; the rest stays in the pools.`],
+        ["Blessing gifts build liquidity", "Blessing and acceleration SOL goes to the protocol's pools (part of it may first top up the deposit float, which pays keepers' record deposits), never to a person."],
       ]} />
       <Sec id="operators" title="The keeper and indexer network" intro={`Indexers watch blessed wallets and report attempts; keepers vote on each report, and ${needed} of the ${rotation} on duty must agree. Both stake SOL, send heartbeats, and are paid daily from the protocol's own trading fees.`} />
       <Sec id="trading" title="Trading and liquidity" items={[

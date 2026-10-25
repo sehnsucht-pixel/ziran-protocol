@@ -1,7 +1,7 @@
 # Ziran Protocol
 ## Tokenomics v2.0: Complete Economic Specification
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-25.*
 
 > "Know contentment, and you will not be disgraced.  
 > Know when to stop, and you will not be in danger."  
@@ -100,7 +100,7 @@ Every character pays the same flat reward. Chapter position doesn't change it. S
 - One window per character: 3 hours.
 - A 12-hour meditation after each chapter: no mining, no blessing.
 - Genesis lasts about 701.5 days (5,288 windows × 3 hours = 661 days, plus 81 meditations of 12 hours = 40.5 days, the last after chapter 81), a little under two years.
-- Genesis can start only once at least 3 keepers are active and at least one indexer has joined; then a 24-hour countdown runs.
+- Genesis can start only once at least 3 keepers are on the duty list and at least one indexer has joined; then a 24-hour countdown runs.
 
 ### Character Length by Chapter (Wang Bi Edition)
 
@@ -142,7 +142,7 @@ TOTAL: 5,288 characters
 
 ### What counts as a mining attempt
 
-Any successful transaction that a blessed wallet pays the fee for, landing while a window is open, after the wallet was blessed. Failed transactions and transactions the wallet only co-signed don't count. Indexers report these; the keepers on duty check each one against the chain and confirm it by a 2/3 vote. Once the window's reporting deadline (about 30 minutes after it closes) has passed, the program takes one outcome roll from the next 32 blocks. Each attempt matches when the last hex digit of SHA-256(transaction signature ‖ roll) equals the character's digit: 1 chance in 16.
+Any successful transaction that a blessed wallet pays the fee for, landing while a window is open, after the wallet was blessed. Failed transactions and transactions the wallet only co-signed don't count. Indexers report these; the keepers on duty check each one against the chain and confirm it by a 2/3 vote. Only a wallet's first 50 confirmed transactions in a window count (in practice its first 50 by slot); any more are ignored. The cap is fixed and recorded in the genesis record. Once the window's reporting deadline (about 30 minutes after it closes) has passed, the program takes one outcome roll from the next 32 blocks. Each attempt matches when the last hex digit of SHA-256(transaction signature ‖ roll) equals the character's digit: 1 chance in 16.
 
 ### Per-Character Allocation
 
@@ -172,12 +172,12 @@ A wallet counts once as a winner however many of its attempts matched. If nobody
 ### Participation Pool (31.5%)
 
 ```
-Score(wallet)     = attempts ^ 0.7         (attempts = its confirmed attempts in the window)
+Score(wallet)     = attempts ^ 0.7         (attempts = its confirmed attempts in the window, at most 50)
 Share(wallet)     = Score / sum of all non-winners' scores × Participation pool
 Paid to wallet    = Share × wallet maturation
 ```
 
-The 0.7 power gives diminishing returns per wallet: twice the attempts earns about 1.6 times the score.
+The 0.7 power gives diminishing returns per wallet: twice the attempts earns about 1.6 times the score. At most 50 attempts count, so the score tops out at 50^0.7 ≈ 15.5.
 
 ### Lottery Pool (4.5%)
 
@@ -189,8 +189,9 @@ If a window has no non-winning participants, the participation pool goes to the 
 
 ### What holds against one large player
 
-- Per wallet: attempts^0.7 shrinks each extra attempt's weight; a wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction.
-- A person can bless many wallets (0.1 SOL each, within the window's slots) and spread attempts across them. Whether that pays overall is not yet known. On paper splitting helps: the hash pool is shared per winning wallet and the lottery gives one entry per wallet, so more wallets mean more chances on both, while the participation share's curve (attempts^0.7) also favours spreading. Against that, each wallet costs a 0.1 SOL blessing and takes one of the window's slots. It is being measured before any claim is made.
+- Per wallet: at most 50 attempts count in a window; attempts^0.7 shrinks each extra attempt's weight; a wallet has one lottery entry; the hash pool is split per winning wallet, not per matching transaction.
+- A person can bless many wallets (within the window's slots) and spread attempts across them. Per-wallet counting helps that person. The participation weight grows slower than attempts (attempts^0.7), so 10 wallets with 2 attempts each outweigh 1 wallet with 20. The hash pool and the lottery count wallets, so more wallets mean more chances on both. The 50-attempt cap gives a very heavy user one more reason to split.
+- What stands against splitting is cost: each wallet takes a 0.1 SOL blessing gift and one of the window's slots, and each new wallet starts at 50% maturation. Whether splitting pays overall is still being measured. No claim is made either way.
 
 ### Example Distribution (any character)
 
@@ -219,7 +220,7 @@ Natural maturation = 50% + 50% × (time since blessing / 70 days)     (about 0.7
 Total maturation   = min(100%, natural maturation + 5% × accelerations bought)
 ```
 
-Time is measured from on-chain timestamps, to the second. The rate is exactly 50% over 70 days, so a wallet reaches exactly 100% on day 70. For a payout, the wallet's maturation is read when keepers confirm its latest attempt in that window - up to 30 minutes after the window closes - so a boost bought in that half hour still counts for that window; one bought after can't. Maturation belongs to the wallet, not to the tokens.
+Time is measured from on-chain timestamps, to the second. The rate is exactly 50% over 70 days, so a wallet reaches exactly 100% on day 70. For a payout, the wallet's maturation is read each time keepers confirm one of its attempts in that window, and the last reading is used. Confirmations can come up to 30 minutes after the window closes, so a boost bought in that half hour counts for that window only if one of the wallet's attempts is confirmed after it. A boost bought after the reporting deadline never counts for that window. Maturation belongs to the wallet, not to the tokens.
 
 ### Maturation Timeline (Natural)
 
@@ -276,7 +277,7 @@ Estimate: 1,000,000 ZIRAN paid out to wallets averaging 55% maturation
 └─ To treasury: 450,000 ZIRAN → paired into the pools
 ```
 
-Early in Genesis, the 10% allocation plus unmatured parts can be close to half of each character's reward.
+Early in Genesis, the 10% allocation plus unmatured parts can be more than half of each character's reward: 55% when every wallet paid is fresh at 50% maturation.
 
 ---
 
@@ -467,6 +468,7 @@ Supply falls only while the Eternal Journey runs, by the amounts above, plus wha
 | Accelerations | Pending SOL → pools, as blessing gifts |
 | Slashed operator stakes | Pending SOL → pools |
 | Forfeited proposal bonds (2 SOL) | Pending SOL → pools |
+| Forfeited challenge bonds (0.05 SOL) | Pending SOL → pools |
 | 10% of each character's reward | ZIRAN waiting room → paired into the pools |
 | Unmatured parts of payouts | ZIRAN waiting room → paired into the pools |
 | Pools with nobody to pay, rounding dust | ZIRAN waiting room → paired into the pools |
@@ -498,6 +500,7 @@ Keepers create three kinds of records: one for each window itself, one per confi
 
 - **Target:** three times the busiest window's record rent so far, at least 1 SOL.
 - **Topped up at pairing,** from pending SOL, before the 60/40 split, taking at most half of what is about to be paired. The other half (at least) is paired at once, so the pools open at the first pairing; early on they simply get less SOL until the float has filled.
+- **Gifts:** anyone may also give SOL to the float directly (the Keepers page's "Give to the float"). It is spent only on record rent and returns as records close.
 - **When the float can't cover a record,** the keeper pays, and that record's refund goes to the keeper.
 - No keeper can keep float SOL: refunds return only to whoever paid. The float's balance, top-ups, payouts and shortfalls are public.
 - **Open question:** what happens to the float's SOL at wind-down, and whether it counts as backing, is not yet decided. Today it is neither swept into the claim vaults nor counted.
@@ -534,7 +537,9 @@ No admin key exists. No instruction pays out the reserves for marketing, grants,
 
 ### Who operates
 
-- **Keepers** take turns on duty. They check every reported transaction against the chain, vote, open and close windows, settle and pay rewards, and run the treasury and governance chores. 7 are on duty per window (governable 3-11). At least 3 must be active for Genesis to start or a window to open.
+- **Keepers** take turns on duty. They check every reported transaction against the chain, vote, open and close windows, settle and pay rewards, and run the treasury and governance chores. 7 are on duty per window (governable 3-11). At least 3 must be on the duty list for Genesis to start or a window to open.
+- **Seasoning:** keepers registered before Genesis starts are the founding keepers and go on duty at once. A keeper that joins later works for 14 days (seasoning) before it can be drawn for duty, vote on challenges or pauses, or be paid.
+- **Standing down:** a keeper that misses 8 heartbeats in a row (a whole day) can be stood down from duty by anyone until its next heartbeat. At least 3 always stay on the duty list.
 - **Indexers** watch the blessed wallets, report candidate transactions (signed), and serve them to keepers. One indexer is enough to run, since keepers verify everything; more is better.
 
 ### Stake
@@ -561,7 +566,7 @@ Examples, with SOL at $200:
 - At $100,000 of protocol assets, the keeper requirement is 0.5 SOL, so the floor applies: 1.0 SOL (about $200). The indexer requirement is 0.25 SOL, so its floor applies: 0.5 SOL (about $100).
 - At $10,000,000 of assets, the requirements are 50 SOL and 25 SOL, so the caps apply: 5.0 SOL and 2.5 SOL.
 
-Stake is never slashed for downtime; low uptime only costs pay. Each operator has a separate withdrawal (cold) key: only it can unstake and withdraw, and pay goes to it.
+Stake is never slashed for downtime; low uptime only costs pay. Each operator has a separate withdrawal (cold) key: only it can unstake and withdraw, and the share of pay goes to it (a keeper's fee refund goes to its signing key, which paid the fees).
 
 ### Slashing
 
@@ -575,7 +580,7 @@ Slashed stake goes to the treasury's pending SOL and is paired into the pools. N
 A payout day is 8 periods of 3 hours. After each day, keepers crank a roll call and then the payouts:
 
 - Each role's day pays **80%** of its pool's free balance (in SOL and USDC); 20% rolls on as a reserve.
-- To be paid for a day, an operator must be active, meet its uptime threshold over the last 56 periods, be present in at least one of the day's periods, and not be past its stake grace.
+- To be paid for a day, an operator must be active (a keeper must also be seasoned), meet its uptime threshold over the last 56 periods, be present in at least one of the day's periods, and not be past its stake grace.
 - Pay is shared by **periods present** (1–8 of the day's 8).
 - An indexer counts as present in a period only if it heartbeated *and* more than half of the keepers on duty marked that they reached it.
 - **Keeper fee refund:** out of the keepers' SOL for the day, each keeper is first paid back 5,000 lamports for each counted transaction of protocol work (governable 1,000–50,000) - window work and the treasury, pool and governance chores alike - up to all of the day's SOL. The refund goes to the keeper's signing key, which paid the fees. If the day can't cover all refunds, every keeper gets the same fraction. The rest of the SOL, and all the USDC, is shared by periods present.
@@ -596,7 +601,7 @@ These are inflows. Each day pays 80% of the pool, so the pay settles at about th
 
 ### Costs
 
-An operator's costs are its node provider's plan (the chain lookups it needs) and transaction fees; keepers carry most of both. The fee refund covers counted transaction fees, as far as the day's keeper SOL reaches. It doesn't cover lookups. Real break-even figures will be measured on devnet; none are claimed here.
+An operator's costs are its node provider's plan (the chain lookups it needs) and transaction fees; keepers carry most of both. The fee refund covers counted transaction fees, as far as the day's keeper SOL reaches. It doesn't cover lookups. Real break-even figures will be measured on devnet; none are claimed here. The results site's pay-vs-costs panel shows each operator's pay against its reported node costs as they run.
 
 ---
 
@@ -610,29 +615,31 @@ An operator's costs are its node provider's plan (the chain lookups it needs) an
 
 ### Setting Changes
 
-- **Governable:** swap fee (0.10–0.50%), keeper stake rate (0–0.10%), indexer stake rate (0–0.20%), keeper uptime (85–99%), indexer uptime (90–99%), keepers on duty (3–11), keeper fee refund (1,000–50,000 lamports).
-- **Proposing:** any blessed wallet, one open proposal per wallet and per setting, with a 2 SOL bond.
+- **Governable:** swap fee (0.10–0.50%), keeper stake rate (0–0.20%), indexer stake rate (0–0.10%), keeper uptime (85–99%), indexer uptime (90–99%), keepers on duty (3–11), keeper fee refund (1,000–50,000 lamports).
+- **Proposing:** any blessed wallet, one open proposal per wallet, and one per setting (upgrade proposals may be open side by side), with a 2 SOL bond.
 - **Voting:** 7 days. Passes with a simple majority of weighted votes and a quorum of 5% of blessed wallets voting.
-- **Timelock:** 2 days, then anyone applies it.
+- **Timelock:** 2 days, then anyone applies it. A passed change not applied within 30 days after its timelock ends can be closed by anyone.
 - **The bond** comes back if quorum is reached and at least 25% of the weighted vote is FOR. Otherwise it goes to pending SOL.
 
 ### Code Upgrades
 
-The economic constants (supply, reward and split, blessing gift and cap, maturation and acceleration, odds, timing, the burn floor, the text) are recorded once in a permanent genesis record. Program code can still be upgraded, but only through governance:
+The economic constants (supply, reward and split, blessing gift and cap, maturation and acceleration, odds, the 50-attempt cap, timing, the burn floor, the text) are recorded once in a permanent genesis record. Program code can still be upgraded, but only through governance:
 
 - 2/3 of weighted votes FOR, a quorum of 10% of blessed wallets, and at least 100 wallets voting.
 - A 7-day vote, then a 2-day timelock.
-- **Emergency lane:** for the first 12 months after Genesis starts, and only while keepers have paused the protocol or it is winding down. The vote lasts 2 days and the timelock 1 day, with the same 2/3 and 10% bar, and no 100-voter minimum.
+- **Emergency lane:** before Genesis and for the first 12 months after it starts, and only while keepers have paused the protocol or it is winding down. The vote lasts 2 days and the timelock 1 day, with the same 2/3 and 10% bar, and no 100-voter minimum.
 - A **freeze** vote, with the same bar, removes every upgrade key for good.
 
-No team key and no admin key can change anything. The genesis record binds only code that honours it. The real protection is that every change is public, voted on, and delayed long enough for anyone to read it and leave.
+No team key and no admin key can change anything. On devnet the deploying wallet still holds the programs' upgrade keys; they are handed to governance at mainnet launch. The genesis record binds only code that honours it. The real protection is that every change is public, voted on, and delayed long enough for anyone to read it and leave.
 
 ### Wind-Down and Sunset
 
-There are two ways in:
+No wind-down can start before Genesis or in the first 12 months after it starts, by any route. In that year a long pause simply lasts until the keepers resume.
+
+After that, there are two ways in:
 
 - **Voluntary:** a wind-down proposal passes when wallets voting FOR reach 60% of all wallets blessed when the vote opened. Each wallet has one vote, and wallets that don't vote count as no. There's no timelock.
-- **Emergency:** 2/3 of active keepers signal during a pause. A pause that lasts 14 days also lets anyone start it.
+- **Emergency (after the first 12 months):** 2/3 of the seasoned keepers signal during a pause, within one day. A pause that lasts 14 days also lets anyone start it.
 
 What happens then:
 1. **It stops:** new blessings, accelerations, windows, swaps and new liquidity. The open window still settles and pays. LP withdrawals always work.
@@ -714,6 +721,7 @@ These are recorded once at launch, with no instruction to change them. Code upgr
 | Reward Rate | Flat 12,500,000/661 ≈ 18,910.74 ZIRAN per character |
 | Reward Split | Treasury 10%, hash winners 54%, participation 31.5%, lottery 4.5% |
 | Mining Odds | 1/16 |
+| Attempt Cap | First 50 counted transactions per wallet per window |
 | Maturation | Starts at 50%, 100% at 70 days |
 | Acceleration | 7 × 5%, from 0.1 SOL rising 1.5x, 3 days apart |
 | Timing | 3-hour windows, 12-hour meditations, 24-hour countdown |
@@ -767,6 +775,7 @@ BURN_FLOOR               = 10,000,000 ZIRAN (chapter burns only)
 REWARD_PER_CHARACTER     = 12,500,000 / 661 ≈ 18,910.741301 ZIRAN
 REWARD_SPLIT             = 10% / 54% / 31.5% / 4.5%
 MINING_ODDS              = 1/16
+MAX_ATTEMPTS_PER_WINDOW  = 50 per wallet (fixed, in the genesis record)
 PARTICIPATION_SCORE      = attempts ^ 0.7
 REPORTING_DEADLINE       = 4,500 slots after close (about 30 minutes)
 OUTCOME_ROLL             = 32 blocks after the deadline
@@ -808,7 +817,7 @@ INDEXER_UPTIME           = 95% (governable 90 – 99%), over 56 three-hour perio
 KEEPERS_ON_DUTY          = 7 (governable 3 – 11)
 DAILY_PAYOUT             = 80% of each operator pool
 KEEPER_FEE_REFUND        = 5,000 lamports per counted transaction (governable 1,000 – 50,000),
-                           at most half of the keepers' daily SOL
+                           paid first, up to all of the keepers' daily SOL
 STAKE_GRACE              = 14 days
 UNSTAKE_COOLDOWN         = 7 days
 INDEXER_SLASH            = 3 strikes within 56 periods
@@ -817,9 +826,11 @@ INDEXER_SLASH            = 3 strikes within 56 periods
 PROPOSAL_BOND            = 2 SOL
 SETTINGS                 = 7-day vote, majority, 5% quorum, 2-day timelock
 UPGRADES / FREEZE        = 7-day vote, 2/3 FOR, 10% quorum, ≥ 100 voters, 2-day timelock
-EMERGENCY_LANE           = first 12 months, while paused or winding down; 2-day vote, 1-day timelock
-WIND_DOWN                = 60% of all wallets blessed when the vote opened (one wallet, one vote)
-EMERGENCY_WIND_DOWN      = 2/3 of active keepers, during a pause; or a pause lasting 14 days
+EMERGENCY_LANE           = before Genesis and its first 12 months, while paused or winding down; 2-day vote, 1-day timelock
+WIND_DOWN                = 60% of all wallets blessed when the vote opened (one wallet, one vote);
+                           none before Genesis or in the first 12 months after it starts
+EMERGENCY_WIND_DOWN      = 2/3 of seasoned keepers during a pause, or a pause lasting 14 days
+                           (both only after the first 12 months)
 LP_WITHDRAWAL_PERIOD     = 7 days, then burn-to-claim in kind
 
 # Text
@@ -830,5 +841,5 @@ TOTAL_CHAPTERS           = 81
 ---
 
 **Ziran Protocol — Tokenomics v2.0**  
-**Last updated 2026-10-09; describes the programs as built**  
+**Last updated 2026-10-25; describes the programs as built**\
 **道**

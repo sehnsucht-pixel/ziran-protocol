@@ -429,7 +429,7 @@ function OperatorCosts() {
             <p className="muted small" style={{ marginTop: 12 }}>
               At this run's size, a keeper's credits are {part(now.keeper, "steady")} steady watching, {part(now.keeper, "facts")} reading attempts and {part(now.keeper, "sending")} around its own transactions;
               an indexer's are {part(now.indexer, "wallets")} listing each wallet's transactions, {part(now.indexer, "facts")} reading attempts and {part(now.indexer, "steady")} steady watching.
-              What operators are paid from: keepers share {c.split.keeperPct}% of the fees the protocol's own liquidity earns, indexers {c.split.indexerPct}%. A keeper's transaction fees for protocol work come back to it first, out of the keepers' daily SOL (up to half of it).
+              What operators are paid from: keepers share {c.split.keeperPct}% of the fees the protocol's own liquidity earns, indexers {c.split.indexerPct}%. A keeper's transaction fees for protocol work come back to it first, out of the keepers' daily SOL (up to all of it).
             </p>
           )}
           {c.pnl && <OperatorPnlTable p={c.pnl} />}
@@ -443,7 +443,7 @@ function OperatorCosts() {
             ) : null;
           })}
           <p className="muted small" style={{ marginTop: 8 }}>
-            The first row is measured, scaled to production's pace; the others are a model. It assumes: steady watching doesn't grow; an indexer lists every blessed wallet 72 times a day whether it's busy or not;
+            The first row is measured, scaled to production's pace; the others are a model. It assumes: steady watching doesn't grow; an indexer lists every blessed wallet 72 times a day whether it's busy or not (since 58C a quiet wallet is looked at only every 3rd pass, so this runs high; the model is updated after the tower readout);
             each wallet mines as often per window as in this run; at volume a mining attempt costs the keepers on duty about 1.2 transactions between them. "Lookups" are requests to a Solana node; providers bill them in credits - 1 each, except a search of a whole program, which costs 10 (Helius's rates). Helius's free plan is 1,000,000 credits a month, about 33,000 a day. A transaction costs its sender 0.000005 SOL.
           </p>
         </>

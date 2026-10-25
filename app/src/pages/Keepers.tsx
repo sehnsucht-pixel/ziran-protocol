@@ -42,7 +42,7 @@ export default function Keepers() {
       <Note>If a rising requirement leaves your stake short, you have 14 days to top up; after that, pay stops until you do. Stake is never slashed for downtime.
         {name === "Indexer"
           ? " A period counts for pay only if more than half of the keepers on duty reached the indexer in it. An indexer signs what it reports: three reports that 2/3 of the keepers on duty find false, within 56 periods, cost its whole stake."
-          : " Vouching for two versions of the same transaction costs a keeper its whole stake."}</Note>
+          : " Vouching for two versions of the same transaction costs a keeper its whole stake. So does vouching for a transaction that other keepers find was never on the chain."}</Note>
       <Mine role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} windowSecs={s.build.windowSecs} />
       <Become role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} />
     </section>
@@ -96,7 +96,7 @@ export default function Keepers() {
           <div className="fbox"><b>Indexers</b><span className="small ink2">find and report each attempt</span></div><span className="farr"><Icon name="arrowr" size={20} /></span>
           <div className="fbox" style={{ borderColor: "rgba(127,227,255,.3)" }}><b>Keepers</b><span className="small ink2">{needed} of {s.protocol.rotationSize} confirm · rewards paid</span></div>
         </div>
-        <p className="small ink2" style={{ marginTop: 18 }}>Every keeper checks each reported attempt against the chain itself, so an indexer can't get an invented one counted - and one that signs inventions loses its stake at the third. An indexer that leaves attempts out is covered by the others reporting them. Vouching for two versions of the same transaction costs a keeper its whole stake.</p>
+        <p className="small ink2" style={{ marginTop: 18 }}>Every keeper on duty checks each reported attempt against the chain itself, so an indexer can't get an invented one counted - and one that signs inventions loses its stake at the third. An indexer that leaves attempts out is covered by the others reporting them. Vouching for two versions of the same transaction costs a keeper its whole stake; so does vouching for a transaction that other keepers find was never on the chain.</p>
       </section>
     </div>
   );

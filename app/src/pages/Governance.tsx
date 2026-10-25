@@ -50,12 +50,28 @@ const SETTINGS: { param: number; key: string; name: string; unit: string; scale:
 ];
 const WIND_DOWN = 6;
 
+/** 39U: no wind-down in the first 12 months after Genesis starts, nor before it; the chain
+ *  refuses the proposal (ziran-governance wind_down_allowed; ziran-mining FIRST_YEAR_SECS).
+ *  A year on production timing - devnet and the test-timing build too - and a tenth of
+ *  that on the 10x sim build (sim-timing). */
+const YEAR_SECS = 365 * 86_400;
+export const firstYearSecs = (build: State["build"]) => (build.speed === "sim-10x" ? YEAR_SECS / 10 : YEAR_SECS);
+
+/** Why a wind-down can't be proposed yet (59H), or null when it can. */
+export function windDownBlocked(s: State, now: number): string | null {
+  const start = s.protocol.genesisStartsAt;
+  if (!start) return "Not possible in the first 12 months after Genesis starts";
+  const opens = start + firstYearSecs(s.build);
+  return now < opens ? `Not possible in the first 12 months after Genesis starts (allowed in ${span(opens - now)})` : null;
+}
+
 interface Proposing { param: number; value: number; what: string; windDown: boolean }
 
 /** The form for a new proposal: pick a setting, enter a value inside its range (HHHHHHHHHH:
  *  nothing outside the range can be sent), or propose a wind-down. */
 function ProposeForm({ start, now, close, onContinue }: { start: number; now: Record<string, number | undefined>; close: () => void; onContinue: (p: Proposing) => void }) {
-  const { s, app, signing } = useData();
+  const { s, app, signing, now: clock } = useData();
+  const blocked = s ? windDownBlocked(s, clock) : null;
   const [param, setParam] = useState(start);
   const [text, setText] = useState("");
   const taken = s?.governance?.openByParam ?? [];
@@ -67,7 +83,7 @@ function ProposeForm({ start, now, close, onContinue }: { start: number; now: Re
   // The typed value in the chain's own units; null unless it is a number on the setting's own step.
   const typed = set && /^\d+(\.\d+)?$/.test(text.trim()) ? Math.round(Number(text) * set.scale) : null;
   const exact = typed !== null && set ? Math.abs(Number(text) * set.scale - typed) < 1e-6 : false;
-  const problem = param === WIND_DOWN ? null
+  const problem = param === WIND_DOWN ? blocked
     : !set || !range ? "Reading the allowed range…"
     : text.trim() === "" ? "Enter the new value"
     : typed === null || !exact ? `Enter a number${set.decimals ? ` with at most ${set.decimals} decimals` : ", no decimals"}`
@@ -83,7 +99,7 @@ function ProposeForm({ start, now, close, onContinue }: { start: number; now: Re
         <label className="small ink2" htmlFor="pset">What to change</label>
         <select id="pset" className="txt" value={param} onChange={(e) => { setParam(Number(e.target.value)); setText(""); }}>
           {SETTINGS.map((x) => <option key={x.param} value={x.param}>{x.name}{taken[x.param] ? ` (open proposal #${taken[x.param]})` : ""}</option>)}
-          <option value={WIND_DOWN}>Wind-down: end the protocol{taken[WIND_DOWN] ? ` (open proposal #${taken[WIND_DOWN]})` : ""}</option>
+          <option value={WIND_DOWN} disabled={!!blocked && param !== WIND_DOWN}>Wind-down: end the protocol{blocked ? " (not in the first 12 months)" : ""}{taken[WIND_DOWN] ? ` (open proposal #${taken[WIND_DOWN]})` : ""}</option>
         </select>
         {set ? (
           <>
@@ -95,7 +111,7 @@ function ProposeForm({ start, now, close, onContinue }: { start: number; now: Re
             <input id="pval" className="txt num" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} placeholder={range ? `${(range[0] / set.scale).toFixed(set.decimals)} to ${(range[1] / set.scale).toFixed(set.decimals)}` : ""} autoFocus />
           </>
         ) : (
-          <div className="note bad" role="alert"><Icon name="alert" size={16} /><span>A wind-down ends the protocol: mining stops for good and the assets become claimable. It needs 60% of <b>all</b> blessed wallets to vote for it, one wallet one vote.</span></div>
+          <div className="note bad" role="alert"><Icon name="alert" size={16} /><span>A wind-down ends the protocol: mining stops for good and the assets become claimable. It needs 60% of <b>all</b> blessed wallets to vote for it, one wallet one vote.{blocked ? " Not possible in the first 12 months after Genesis starts." : ""}</span></div>
         )}
         {(busy || problem) && <p className="small muted" role="status">{busy ?? problem}</p>}
         <div style={{ display: "flex", gap: 10 }}>
@@ -111,11 +127,12 @@ function ProposeForm({ start, now, close, onContinue }: { start: number; now: Re
 }
 
 /** The button that starts a proposal, or why this wallet can't make one. */
-function ProposeButton({ label, lg, onOpen }: { label: string; lg?: boolean; onOpen: () => void }) {
+function ProposeButton({ label, lg, onOpen, blocked }: { label: string; lg?: boolean; onOpen: () => void; blocked?: string | null }) {
   const { s, wallet, isOwn, practice, app } = useData();
   if (!canAct(practice, "propose")) return <NeedsWallet lg={!!lg}>Connect a wallet to {label.toLowerCase()}</NeedsWallet>;
   const off = (why: string) => <button className={`btn btn-d${lg ? " block lg" : ""}`} disabled>{why}</button>;
   if (s?.protocol.woundDown) return off("The protocol has been wound down");
+  if (blocked) return off(blocked);
   if (isOwn && wallet && !wallet.blessing) return off("Only blessed wallets make proposals");
   if (isOwn && wallet?.openProposal) return off(`You already have an open proposal (#${wallet.openProposal})`);
   const needs = BigInt(app?.constants.governance.bondLamports ?? "2000000000") + BigInt(PROPOSAL_DEPOSIT + PROPOSER_MARKER_DEPOSIT + SIGNATURE_FEE);
@@ -194,14 +211,14 @@ export default function Governance() {
           <div className="g2">
             <section className="card"><div className="ch"><h3>What can change</h3><span className="small muted">now · allowed range</span></div>
               <div className="rows">{bounds.map(([name, range, key]) => <Row key={key} k={name}>{cur[key] ?? "—"} <span className="muted">· {range}</span></Row>)}</div>
-              <p className="small muted" style={{ marginTop: 14 }}>The core mechanics can't be changed by a vote. The treasury pays for operations only.</p>
+              <p className="small muted" style={{ marginTop: 14 }}>The core mechanics can't be changed by a vote. The treasury's reserve pays no one: it backs ZIRAN, and operators are paid from their own share of the fees.</p>
             </section>
             <div className="col" style={{ gap: 20 }}>
               <section className="card"><div className="ch"><h3>Wind-down vote</h3><span className="tag w">Last resort</span></div>
-                <p className="small ink2">Ends the protocol and makes its assets claimable. Needs 60% of all blessed wallets voting for, one wallet one vote. Then a 7-day withdrawal period.</p>
-                <div style={{ marginTop: 16 }}><ProposeButton label="Create a wind-down proposal" onOpen={() => openForm(WIND_DOWN)} /></div></section>
+                <p className="small ink2">Ends the protocol and makes its assets claimable. Not possible in the first 12 months after Genesis starts. Needs 60% of all blessed wallets voting for, one wallet one vote. Then a 7-day withdrawal period.</p>
+                <div style={{ marginTop: 16 }}><ProposeButton label="Create a wind-down proposal" blocked={windDownBlocked(s, now)} onOpen={() => openForm(WIND_DOWN)} /></div></section>
               <section className="card"><div className="ch"><h3>Emergency signal</h3><span className="tag r">Keepers only</span></div>
-                <p className="small ink2">For a critical flaw: when 2/3 of active keepers signal a pause, mining stops; during a pause, 2/3 can start the wind-down.</p>
+                <p className="small ink2">For a critical flaw: when 2/3 of the seasoned keepers signal a pause, mining stops; during a pause, 2/3 can start the wind-down (not in the first 12 months after Genesis starts; after them, a pause still in force after 14 days lets anyone start it).</p>
                 <div className="rows" style={{ marginTop: 10 }}>
                   <Row k="Protocol">{s.protocol.woundDown ? "wound down" : s.protocol.paused ? "paused" : "running"}</Row>
                   <Row k="Pause signals now">{s.protocol.pauseSignals}</Row>

@@ -66,7 +66,7 @@ export default function Swap() {
 
   return (
     <div className="page">
-      <div className="ph"><div><div className="eyebrow">Trade</div><h1>Swap</h1><p>Swap ZIRAN against SOL or USDC in the protocol's own pools.</p></div></div>
+      <div className="ph"><div><div className="eyebrow">Trade</div><h1>Swap</h1><p>Swap ZIRAN against SOL or USDC in the protocol's own pools.{s.build.speed === "devnet" ? " On devnet the USDC pool uses a stand-in USDC; trade against SOL to test." : ""}</p></div></div>
       <div className="split">
         <div className="col">
           <div className="viz">

@@ -10,9 +10,18 @@
 #   sudo /opt/ziran/ziran-protocol/deploy/sim-start.sh quick --speed test    # 60-second windows
 #
 # Stop the users (the chain keeps running):  sudo /opt/ziran/ziran-protocol/deploy/sim-stop.sh
+# It refuses on a tower that still runs the pre-rename practice chain (tao-*, 54E).
 set -euo pipefail
 CODE=/opt/ziran/ziran-protocol; DATA=/var/lib/ziran; ENV=/etc/ziran/ziran.env
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
+# 54E (59K): a tower that still runs the pre-rename practice chain (tao-*) keeps it on the old
+# code; here only the devnet site is updated (deploy/devnet-site.sh update). Checked before
+# anything changes (the build setting below, the update, the fresh chain).
+if systemctl is-active -q tao.target 2>/dev/null || systemctl is-active -q tao-localnet.service 2>/dev/null; then # the old practice chain
+  echo "This machine still runs the pre-rename practice chain (tao-*), which stays on the old code."
+  echo "Nothing changed. To update the devnet site only:  sudo $CODE/deploy/devnet-site.sh update"
+  exit 1
+fi
 SCENARIO="${1:-}"; shift || true
 SPEED=10x; SEED=""
 while [ $# -gt 0 ]; do

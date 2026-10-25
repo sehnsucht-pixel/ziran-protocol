@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts a FRESH practice chain with nobody running it (decisions 13N, 13P):
 #   1. stops every Ziran Protocol service and wipes the old chain and its data
+#      (the devnet site's data, /var/lib/ziran/devnet-site, is kept - 59K)
 #   2. starts the practice chain (ziran-localnet) and sets it up: all seven programs
 #      initialized - and that is all. No keeper, no indexer, Genesis not started.
 #   3. starts the site (the results view)
@@ -11,6 +12,8 @@
 #   sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh          # asks before wiping
 #   sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh --yes    # doesn't ask
 #
+# It refuses on a tower that still runs the pre-rename practice chain (tao-*, 54E).
+#
 # Operators already installed with the download (ziran-operator-* services, here or on
 # another machine) are left as they are: their keys stay theirs. On the new chain they
 # hold nothing and are registered nowhere, so each waits for its owner's SOL again and
@@ -18,12 +21,21 @@
 set -euo pipefail
 BASE=/opt/ziran; TOOLS=$BASE/tools; CODE=$BASE/ziran-protocol; DATA=/var/lib/ziran; STORE=/etc/credstore.encrypted
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
+# 54E (59K): a tower that still runs the pre-rename practice chain (tao-*) keeps it on the old
+# code; here only the devnet site is updated (deploy/devnet-site.sh update). A fresh chain from
+# this script would start ziran-* practice services beside the old ones, on the same port.
+if systemctl is-active -q tao.target 2>/dev/null || systemctl is-active -q tao-localnet.service 2>/dev/null; then # the old practice chain
+  echo "This machine still runs the pre-rename practice chain (tao-*), which stays on the old code."
+  echo "Nothing changed. To update the devnet site only:  sudo $CODE/deploy/devnet-site.sh update"
+  exit 1
+fi
 as_ziran() { runuser -u ziran -- env HOME=$BASE PATH="$TOOLS/node/bin:$TOOLS/bin:$TOOLS/solana-release/bin:/usr/local/bin:/usr/bin:/bin" \
   ZIRAN_HOME=$DATA NODE_OPTIONS=--no-deprecation bash -c "set -euo pipefail; cd $CODE; $1"; }
 say() { printf '\n== %s\n' "$*"; }
 
 if [ "${1:-}" != "--yes" ]; then
-  echo "This stops all Ziran Protocol services and WIPES the practice chain and all daemon data in $DATA."
+  echo "This stops all Ziran Protocol services and WIPES the practice chain and all daemon data in $DATA"
+  echo "(the devnet site's data, $DATA/devnet-site, is kept)."
   read -r -p "Type yes to continue: " answer
   [ "${answer,,}" = "yes" ] || { echo "nothing changed"; exit 0; }
 fi
@@ -34,8 +46,11 @@ for u in $(systemctl list-unit-files --plain --no-legend 'ziran-keeper@*' 'ziran
 # (a simulation belongs to its chain: a fresh chain stops it - sim-start.sh starts a new one;
 #  the chain's own keepers and indexer of earlier setups are gone for good - 13P)
 for u in $(ls /etc/systemd/system/ziran.target.wants/ 2>/dev/null | grep -E '^ziran-(keeper|indexer|sim)@'); do systemctl disable -q "$u"; done
-rm -rf "${DATA:?}"/* $STORE/ziran-keeper-*.cred $STORE/ziran-indexer-*.cred
-echo "wiped"
+# --- wipe: everything in $DATA but the devnet site's data (59K: never deleted, on any machine)
+if [ -d "${DATA:?}" ]; then find "$DATA" -mindepth 1 -maxdepth 1 ! -name devnet-site -exec rm -rf {} +; fi
+rm -rf $STORE/ziran-keeper-*.cred $STORE/ziran-indexer-*.cred
+# --- end wipe
+echo "wiped (the devnet site's data kept)"
 
 say "2/3 starting the practice chain and setting it up (no operators, Genesis not started)"
 systemctl enable -q --now ziran-localnet

@@ -1,6 +1,22 @@
 # Running the Ziran Protocol practice chain on the tower (step 5e)
 
-*Last updated 2026-10-09.*
+*Last updated 2026-10-25.*
+
+> **This tower today (54E).** On the tower, the practice chain, the simulator, the practice
+> site (port 8780) and the practice operators still run the code from before the rename, as
+> the `tao-*` services under `/opt/tao`, `/etc/tao` and `/var/lib/tao`, with the old operator
+> command. They are updated from the repo's `practice` branch (563c7c1, the code from before
+> the rename, plus only the changes made to measure on the practice chain - 58A-58C so far),
+> with a copy of the retired update script pointed at that branch (the migration kept the
+> old script as `/opt/tao/tao-protocol/deploy/update.sh.retired`). Nothing on `main` reaches
+> them.
+>
+> The `/opt/ziran/...` commands below describe a tower installed fresh on the renamed code.
+> On this tower the devnet site is the only part on it, and it updates with
+> `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update`. `/opt/ziran/.../update.sh`,
+> `setup-chain.sh` and `sim-start.sh` refuse while the old practice chain runs (59K), so they
+> can't start a second practice chain beside it. If the practice chain is wanted on the new
+> code later, it is set up fresh then.
 
 Everything ZIRAN runs on the tower lives in its own space, separate from anything else
 on that machine:
@@ -66,10 +82,9 @@ comes back out. Nobody is handed any. Keepers convert the treasury's SOL through
 the middle of a transaction, as they will through Jupiter on mainnet (not built yet), and
 the simulated users buy theirs there.
 
-The server holds no keys. Its views only read. Three routes do more: on a practice chain
-only, one passes on a transaction your browser already signed (only the actions built so
-far - blessing, swapping, liquidity, acceleration, voting, making a proposal, sending SOL - for the
-wallet that signed), and another asks the practice chain's faucet for practice
+The server holds no keys. Its views only read. Three routes do more: on a practice chain, one passes on a transaction your browser already signed (only the actions built so
+far - blessing, swapping, liquidity, acceleration, voting, making a proposal, sending SOL, an
+operator's owner leaving and withdrawing - for the wallet that signed; on devnet too, 51C), and another (practice chains only) asks the practice chain's faucet for practice
 SOL (5 a press, none for a wallet holding 25 or more - enough for one wallet to fund
 a full set of operators, 19F); the third takes each operator's cost counters, accepted
 only when signed by a registered operator's key (21A). If the page
@@ -102,7 +117,8 @@ is on your phone.
    ```bash
    sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh
    ```
-   Type `yes` when asked (or add `--yes` to skip the question). About a minute.
+   Type `yes` when asked (or add `--yes` to skip the question). About a minute. The devnet
+   site's data (`/var/lib/ziran/devnet-site`) is never wiped (59K).
 5. **Wait 2–3 minutes, then check everything:**
    ```bash
    sudo /opt/ziran/ziran-protocol/deploy/check-tower.sh
@@ -122,7 +138,7 @@ is on your phone.
 | Stop / start / restart the chain, the site and a simulation | `sudo systemctl stop ziran.target` (or `start`, `restart`) |
 | Stop / start / restart the operators installed here (not part of `ziran.target`) | `sudo systemctl stop 'ziran-operator-*'` (or `start`, `restart`) |
 | Get the latest code from GitHub and rebuild (programs, the site, the operator download, and the service files) | `sudo /opt/ziran/ziran-protocol/deploy/update.sh` |
-| Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again) | `sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh` |
+| Start over with a fresh practice chain (your operators keep their keys; each waits for SOL and registers again; the devnet site's data is kept) | `sudo /opt/ziran/ziran-protocol/deploy/setup-chain.sh` |
 | Write a readout of the run so far, with the site's alerts taken apart (then open `http://<tower>:8780/api/report`) | `sudo /opt/ziran/ziran-protocol/deploy/report.sh` |
 | Send yourself a test alert | `sudo -u ziran bash -c 'set -a; . /etc/ziran/ziran.env; /opt/ziran/ziran-protocol/deploy/alert.sh test'` |
 | Get phone alerts about proposals that wait for *your* vote (6c) | `echo "ZIRAN_MY_WALLET=<your practice wallet's address>" \| sudo tee -a /etc/ziran/ziran.env`, then `sudo /opt/ziran/ziran-protocol/deploy/update.sh` |
@@ -413,7 +429,6 @@ devnet SOL in it.
 | 1 | `deploy/devnet-deploy.sh check` | Spends nothing. Checks the node is devnet, the key files are the addresses in the code, the wallet's balance, and how fresh Pyth's SOL/USD price is on devnet. |
 | 2 | `deploy/devnet-deploy.sh build` | The verifiable devnet build of a clean commit, inside Docker, and each program's hash (`deploy/devnet/build-hashes.txt`). Slow the first time. |
 | 3 | `deploy/devnet-deploy.sh deploy` | Checks again, works out the SOL it needs and stops if short, deploys the seven programs (or upgrades any that changed), confirms each deployed program's hash is the build's, runs the one-time setup (no operators; your founding keepers start Genesis), checks the genesis record says production timing and "not mainnet", and writes `deploy/devnet/deployment.json`. Safe to run again: what's already there is left alone. |
-
 | 4 | `deploy/devnet-deploy.sh retire` | Only after a fresh deploy to new addresses (50A-50B). Checks the new deploy is recorded and every new program is on devnet with its recorded build, then closes the earlier deploy's seven programs (their addresses are in the newest `deploy/devnet/retired-*/` - since the rename, `retired-2026-10-17/`, under the programs' old names) and returns their rent to the wallet. **Can't be undone**, and a closed program's address can never be used again. Records the old programs made (their accounts) are not refunded. |
 
 Commit `deploy/devnet/` after step 3, not before: the deploy checks its build is of the
@@ -455,8 +470,8 @@ renamed on GitHub:
 
 | Run (on the tower) | What it does |
 |---|---|
-| `sudo bash ~/migrate-devnet-site.sh` | A `ziran` account and folders; Node and the GitHub deploy key copied over; the renamed code, its packages and the page; your settings carried over (Helius key, alert channel; names `TAO_*` → `ZIRAN_*`); `tao-devnet-site` off, `ziran-devnet-site` on, same port; the old `update.sh` retired. |
-| `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update` | From then on, how the devnet site takes new code. The full `deploy/update.sh` refuses on this machine while the old practice chain runs. |
+| `sudo bash ~/migrate-devnet-site.sh` (copy it over first: `scp -P <ssh-port> ~/ziran-protocol/deploy/migrate-devnet-site.sh <you>@<tower-address>:~/`; done on the tower 2026-10-23) | A `ziran` account and folders; Node and the GitHub deploy key copied over; the renamed code, its packages and the page; your settings carried over (Helius key, alert channel; names `TAO_*` → `ZIRAN_*`); `tao-devnet-site` off, `ziran-devnet-site` on, same port; the old `update.sh` retired. |
+| `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update` | From then on, how the devnet site takes new code. The full `deploy/update.sh` refuses on this machine while the old practice chain runs, and so do `setup-chain.sh` and `sim-start.sh` (59K). |
 
 The same app as the practice site, reading devnet instead of the practice chain, on its own
 port (**8781**; the practice site stays on 8780). On devnet the page signs with the visitor's
@@ -472,18 +487,19 @@ chain. It holds no keys. If it stops, the protocol carries on; only the page goe
 
 | Run (on the tower) | What it does |
 |---|---|
-| `sudo deploy/devnet-site.sh setup` | Asks for your Helius API key (typed, not shown) - or press Enter for Solana's free public devnet node. Keeps it in `/etc/ziran/devnet-site.env` (root only), starts `ziran-devnet-site.service`, opens port 8781 to the home network if the firewall is on, and checks the site reads devnet. |
-| `sudo deploy/devnet-site.sh status` | Running? On devnet? And what its own reading costs: credits an hour, and a month at that rate (`/api/site` on the site gives the same, split by part). |
-| `sudo deploy/devnet-site.sh stop` | Stops it and keeps it from starting at boot. |
+| `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh setup` | Asks for your Helius API key (typed, not shown) - or press Enter for Solana's free public devnet node. Keeps it in `/etc/ziran/devnet-site.env` (root only), starts `ziran-devnet-site.service`, opens port 8781 to the home network if the firewall is on, and checks the site reads devnet. |
+| `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh status` | Running? On devnet? And what its own reading costs: credits an hour, and a month at that rate (`/api/site` on the site gives the same, split by part). |
+| `sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh stop` | Stops it and keeps it from starting at boot. |
 
-`deploy/update.sh` restarts it with the new code, like the practice site. For now it is for the
-home network only; public hosting (HTTPS, a domain) is the next piece.
+`sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update` takes new code (on a tower
+installed fresh on the renamed code, `deploy/update.sh` also restarts it). It is public through
+the Cloudflare Tunnel - see "The public site" below.
 
 **Wallets need a secure page.** On a plain `http://` address (`http://192.168.0.60:8781`), a
 wallet lists itself but never answers "connect" (found 2026-10-23); the page now says so after
-30 seconds, and warns up front. Until the public site is up, open it over HTTPS through
-Tailscale - on the tower, `sudo tailscale serve --bg 8781`, then the `https://...ts.net`
-address it prints (your own devices only; `sudo tailscale serve --https=443 off` stops it).
+30 seconds, and warns up front. Use `https://devnet.ziranprotocol.org` - or, on your own
+devices, HTTPS through Tailscale: on the tower, `sudo tailscale serve --bg 8781`, then the
+`https://...ts.net` address it prints (`sudo tailscale serve --https=443 off` stops it).
 
 **The public site (2026-10-24):** the page at `https://devnet.ziranprotocol.org` (Vercel), its
 server at `https://devnet-api.ziranprotocol.org` (this tower, through a Cloudflare Tunnel). After
@@ -494,22 +510,22 @@ pushing changes to the page, update it from the laptop:
 | `VITE_ZIRAN_API=https://devnet-api.ziranprotocol.org npm run build --prefix app` | Builds the page, pointed at the server. |
 | `npx vercel deploy app/dist --prod` | Sends it to Vercel (project `ziran-devnet`; no Git connection - Vercel never sees the repo). |
 
-The server's side updates on the tower as before (`deploy/devnet-site.sh update`). If the page
+The server's side updates on the tower as before (`sudo /opt/ziran/ziran-protocol/deploy/devnet-site.sh update`). If the page
 ever says "Can't reach the results server", check first that `devnet-api.ziranprotocol.org`
 resolves (Cloudflare's DNS must list it, type Tunnel, proxied).
 
-**Ready for the internet (52A-52E; hosting itself is set up in the next step).** The server
+**Ready for the internet (52A-52E; online since 2026-10-24).** The server
 treats a request that came through a Cloudflare Tunnel (it carries Cloudflare's
 `CF-Connecting-IP` header) as public: the owner's views - alerts, costs, the readout, the
 site's own reading cost, the operator download, practice SOL - answer only at home; each
 visitor may read about twice a second and send 20 transactions a minute; the node's address
 (it holds the Helius key) is never given out, and is taken out of any text that goes out.
-Two settings, both optional until the site is hosted:
+Two settings, both needed for the hosted page:
 
 | Setting | Where | What it does |
 |---|---|---|
-| `ZIRAN_SITE_ORIGINS=https://devnet.<domain>` | `/etc/ziran/devnet-site.env` | The hosted page's address(es), comma separated, `https://` only: the browser may read this server from there, and nowhere else. |
-| `VITE_ZIRAN_API=https://<the server's public address>` | when the page is built for hosting | Where the hosted page finds this server. Left out, the page reads the server it came from, as on the tower today. |
+| `ZIRAN_SITE_ORIGINS=https://devnet.ziranprotocol.org` | `/etc/ziran/devnet-site.env` | The hosted page's address(es), comma separated, `https://` only: the browser may read this server from there, and nowhere else. |
+| `VITE_ZIRAN_API=https://<the server's public address>` | when the page is built for hosting | Where the hosted page finds this server. For the hosted page, `https://devnet-api.ziranprotocol.org`. Left out, the page reads the server it came from (as when it is opened on the tower's own port). |
 
 **The Keepers page (52G, 52H):** "The deposit float" - what it holds, how many windows as busy as
 the busiest so far it covers, and a "Give to the float" button (a plain SOL transfer from your
