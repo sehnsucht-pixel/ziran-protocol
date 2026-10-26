@@ -155,6 +155,9 @@ async function main() {
   };
 
   log("starting the indexer and 7 keeper daemons");
+  // The uptime check counts from here: setup registered the operators a few periods before
+  // their software starts, which in real use registers itself (no gap) - see below.
+  const launchedPeriod = Math.floor((await chainClock(conn)).now / 8) + 1;
   const indexer = launchIndexer(INDEXER_NAME, INDEXER_PORT, true);
   const children = launchKeepers(keeperNames(), true);
   const DASHBOARD_PORT = 18780;
@@ -466,12 +469,17 @@ async function main() {
     const supply = BigInt((await conn.getTokenSupply(a.ziranMint, "confirmed")).value.amount);
     if (supply !== mintedAll) failures.push(`ZIRAN supply ${supply} != minted by windows ${mintedAll}`);
 
-    // Uptime as the programs count it: periods with a heartbeat, out of the last 56
-    // periods since registration (test periods are 8 s).
+    // Uptime as the programs count it: periods with a heartbeat, out of the last 56 (test
+    // periods are 8 s) - counted from when the software started, not from registration.
+    // Setup registers the operators before this check launches them, so the program's own
+    // count (from registration) held the first 2-3 periods against the indexer and about
+    // half the runs ended at 94.3-94.6% against its 95% (§7, seen since 44B). In real use an
+    // operator's software registers itself, so there is no such gap; the program is unchanged.
     const { now: tEnd } = await chainClock(conn);
     const uptime = (op: any) => {
       const current = Math.floor(tEnd / 8);
-      const span = Math.min(56, current - op.registeredPeriod.toNumber() + 1);
+      const from = Math.max(op.registeredPeriod.toNumber(), launchedPeriod);
+      const span = Math.min(56, current - from + 1);
       const shift = current - op.lastHeartbeatPeriod.toNumber();
       const bits = shift >= 64 ? BigInt(0) : BigInt(op.presenceBits.toString()) << BigInt(shift);
       let n = 0;

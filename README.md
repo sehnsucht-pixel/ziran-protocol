@@ -32,7 +32,7 @@ This page says what the protocol is and where it stands today. Every decision, w
 - an outside security audit, and a bug bounty at launch;
 - handing every upgrade key to governance, rehearsed at the end of devnet, and the stricter lane for code upgrades (higher quorum, longer timelock; numbers not set yet), settled with that rehearsal;
 - the remaining security items in [`docs/THREAT-MODEL.md`](./docs/THREAT-MODEL.md): independent sentinels, outflow circuit breakers, fuzzing, development tokens revoked, branch protection once the repo is public;
-- `e2e-liars` brought up to date with the programs, and keeper throughput measured;
+- keeper throughput measured;
 - whether anyone may fill in for missing seasoned keepers, and what happens to the deposit float at a wind-down;
 - burn-to-claim from the site (the programs have it; the page doesn't yet).
 

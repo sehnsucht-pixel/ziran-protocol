@@ -133,10 +133,13 @@ async function main() {
     else {
       trueChallenge = challengePda(p.mining.programId, trueTarget);
       outsiderBefore = await conn.getBalance(outsider.publicKey);
+      // Item 14: every voucher's registration, in order, as the keeper software sends them.
+      const target: any = await p.mining.account.miningFact.fetch(trueTarget);
       await p.mining.methods.challengeFact().accounts({
         challenger: outsider.publicKey, config: a.config, fact: trueTarget, keeperRegistry: a.keeperRegistry,
         challenge: trueChallenge, systemProgram: SystemProgram.programId,
-      }).signers([outsider]).rpc();
+      }).remainingAccounts((target.votes as PublicKey[]).map((v) => ({ pubkey: a.keeperOperator(v), isSigner: false, isWritable: false })))
+        .signers([outsider]).rpc();
       const tc: any = await p.mining.account.challenge.fetch(trueChallenge);
       trueVouchers = tc.vouchers.slice(0, tc.vouchersLen);
       log(`an outsider challenged a TRUE fact (${trueTarget.toBase58().slice(0, 8)}): no keeper should vote for it`);
@@ -159,8 +162,8 @@ async function main() {
           vouchers = drawn.slice(0, 5);
           const sig = Keypair.generate().secretKey; // 64 bytes: a signature nobody ever made
           const landing = await conn.getSlot("confirmed");
-          const factSeed = require("crypto").createHash("sha256").update(Buffer.from(sig)).digest();
-          fakeFact = PublicKey.findProgramAddressSync([Buffer.from("fact"), u64(i), factSeed], p.mining.programId)[0];
+          // 39I: a fact's address is its signature, wallet and landing slot (the program's fact_seed).
+          fakeFact = a.fact(i, Buffer.from(sig), wallet.publicKey, landing);
           for (const [n, liar] of vouchers.entries()) {
             const lp = connect(liar).programs;
             await lp.mining.methods.submitFacts(new anchor.BN(i), n === 0 ? [{ txSignature: Array.from(sig), landingSlot: new anchor.BN(landing) }] : [])
@@ -275,12 +278,6 @@ async function main() {
   log(JSON.stringify(result));
   log(failures.length ? `FAIL (${failures.length})` : "PASS");
   process.exit(failures.length ? 1 : 0);
-}
-
-function u64(i: number): Buffer {
-  const b = Buffer.alloc(8);
-  b.writeBigUInt64LE(BigInt(i));
-  return b;
 }
 
 main().catch((e) => {

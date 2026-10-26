@@ -54,7 +54,7 @@ Keepers start Genesis themselves as soon as **3 keepers are active and an indexe
 - [ ] **Swap and liquidity** with a test wallet: buy and sell ZIRAN, add and remove a little liquidity.
   Check: the confirmation sheet shows what leaves and arrives; balances match.
 - [ ] **Give to the float** a small amount from the Keepers page.
-  Check: the float's balance goes up by it.
+  Check: the float's balance goes up by it. Until enough blessings have been paired in, the float can't cover every record, so keepers pay some themselves (and get it back when the records close) and a "deposit float short" alert goes out. That's expected in the first windows; giving about 1 SOL to the float before Genesis avoids it.
 - [ ] **Daily operator pay** (every 24 hours).
   Check: each keeper's fee refund arrives at its signing key as plain SOL; the rest of the day's pay goes to the owner wallet, by periods present; Results' "Is operating paying?" shows pay against costs.
 - [ ] **Node costs.** Once a day: `sudo ziran-operator status` on each machine.
