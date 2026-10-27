@@ -33,6 +33,7 @@ This page says what the protocol is and where it stands today. Every decision, w
 - handing every upgrade key to governance, rehearsed at the end of devnet, and the stricter lane for code upgrades (higher quorum, longer timelock; numbers not set yet), settled with that rehearsal;
 - the remaining security items in [`docs/THREAT-MODEL.md`](./docs/THREAT-MODEL.md): independent sentinels, outflow circuit breakers, fuzzing, development tokens revoked, branch protection once the repo is public;
 - keeper throughput measured;
+- operators' node use cut: the standing reads that repeat on a timer first (found on devnet 2026-10-27), then growth with users (streaming, and the watchers idea);
 - whether anyone may fill in for missing seasoned keepers, and what happens to the deposit float at a wind-down;
 - burn-to-claim from the site (the programs have it; the page doesn't yet).
 
