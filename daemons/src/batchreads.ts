@@ -75,14 +75,23 @@ export function answerFrom(method: string, held: Held): any {
 
 export class BatchedReads {
   private readonly scope = new AsyncLocalStorage<Round>();
-  /** Per loop: each address, and the round it was last read in. */
-  private readonly learned = new Map<string, Map<string, number>>();
+  /** Per loop: each address, and the round it was last read in (and when). */
+  private readonly learned = new Map<string, Map<string, { round: number; at: number }>>();
+  /** 64A: a record is also kept in its loop's batch while it was read within this long - a
+   *  loop that holds what it reads for a quiet interval reads it only once a stretch, many
+   *  rounds apart, and would otherwise lose it from the batch and read it on its own. */
+  keepMs = 0;
   private readonly rounds = new Map<string, number>();
   private inner: Rpc | null = null;
   /** Answers given from batches, and batched requests made (for the tests and the log). */
   readonly stats = { answered: 0, batches: 0 };
 
   constructor(public ttlMs: number, private readonly commitment = "confirmed", private readonly keepRounds = 5) {}
+
+  /** 64A: which loop's round is running here (the meter counts lookups by loop). */
+  currentLoop(): string | undefined {
+    return this.scope.getStore()?.loop;
+  }
 
   /** Puts the batch in front of the connection's requests. Call after the meter's `watch`,
    *  so the meter counts only what reaches the node. */
@@ -133,14 +142,15 @@ export class BatchedReads {
     if (!this.inner) return fn();
     const n = (this.rounds.get(loop) ?? 0) + 1;
     this.rounds.set(loop, n);
-    const known = this.learned.get(loop) ?? new Map<string, number>();
+    const known = this.learned.get(loop) ?? new Map<string, { round: number; at: number }>();
     this.learned.set(loop, known);
-    for (const [addr, last] of known) if (n - last > this.keepRounds) known.delete(addr);
+    const now = Date.now();
+    for (const [addr, last] of known) if (n - last.round > this.keepRounds && now - last.at >= this.keepMs) known.delete(addr);
     const r = new Round(loop, this.commitment, [...known.keys()]);
     try {
       return await this.scope.run(r, fn);
     } finally {
-      for (const addr of r.used) known.set(addr, n);
+      for (const addr of r.used) known.set(addr, { round: n, at: Date.now() });
     }
   }
 

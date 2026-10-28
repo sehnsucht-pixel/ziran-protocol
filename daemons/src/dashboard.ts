@@ -83,8 +83,22 @@ import { SIM_WINDOW_SECS, payPresence, presentIn, timingFor, uptimePercent } fro
 import { rewardFor } from "./watcher";
 
 const ROOT = path.join(__dirname, "..", "..");
-/** 51F: on a public network, how often the lists that take a whole-program search are found again. */
-const LIST_EVERY_MS = 5 * 60_000;
+/** 51F: on a public network, how often the lists that take a whole-program search are found
+ *  again (64E: every 30 minutes; was 5). */
+const LIST_EVERY_MS = 30 * 60_000;
+/** 64E: on a public network, the reading cycle runs every 30 seconds while someone has looked
+ *  at the site in the last 5 minutes; with nobody looking, every 10 minutes - and at the
+ *  window's close and the next one's opening, so the history misses nothing. */
+const VISITED_WITHIN_MS = 5 * 60_000;
+const NOBODY_LOOKING_MS = 10 * 60_000;
+
+/** 64E: how long the site's reading cycle waits on a public network (pure: tests/node-use.ts). */
+export function siteCycleMs(sinceVisitMs: number, nowSecs: number, windowOpen: boolean, closesAt: number | null, nextOpensAt: number | null): number {
+  if (sinceVisitMs < VISITED_WITHIN_MS) return 30_000;
+  const next = windowOpen ? closesAt : nextOpensAt;
+  const untilNext = next !== null && next > nowSecs ? (next - nowSecs) * 1000 + 5_000 : Infinity;
+  return Math.max(30_000, Math.min(NOBODY_LOOKING_MS, untilNext));
+}
 const DIST = path.join(ROOT, "app", "dist");
 /** The operator download (deploy/package.sh builds it here): the package and its manifest. */
 const DOWNLOAD = path.join(ROOT, "download");
@@ -519,6 +533,10 @@ export class Dashboard {
   /** 51F: on a public network the site reads the chain less often and shares its views for
    *  longer - a public node charges by the lookup. */
   private slow = false;
+  /** 64E: when someone last asked the site for anything (an operator's cost counters aside). */
+  private lastVisitAt = 0;
+  /** 64E: wakes the reading cycle early (a visitor after a quiet stretch). */
+  private wake: (() => void) | null = null;
 
   /** What the browser needs to build a transaction itself. */
   private async practiceView(light = false) {
@@ -1122,6 +1140,12 @@ export class Dashboard {
         res.end(out);
       };
       const url = new URL(req.url ?? "/", "http://x");
+      // 64E: someone is looking - the reading cycle goes back to every 30 seconds, at once.
+      if (url.pathname !== "/api/cost-reading" && req.method !== "OPTIONS") {
+        const quiet = Date.now() - this.lastVisitAt >= VISITED_WITHIN_MS;
+        this.lastVisitAt = Date.now();
+        if (quiet) this.wake?.();
+      }
       if (req.method === "OPTIONS") {
         const p = preflight(origin, this.origins);
         res.writeHead(p.code, p.headers);
@@ -1237,7 +1261,9 @@ export class Dashboard {
         const state = await this.part("cycle: the state", () => this.readState());
         // On a public network the pages share this reading (51F).
         if (this.slow) this.cached = { at: Date.now(), body: JSON.stringify(state) };
-        everyMs = this.slow ? 30_000 : state.build.windowSecs <= 120 ? 2000 : 5000;
+        everyMs = this.slow
+          ? siteCycleMs(Date.now() - this.lastVisitAt, state.now, state.protocol.windowOpen, state.current?.closesAt ?? null, state.protocol.nextWindowEarliestAt || null)
+          : state.build.windowSecs <= 120 ? 2000 : 5000;
         this.logSiteCost();
         await this.part("cycle: windows and snapshots", () => this.record(state));
         await this.part("cycle: the app's records", () => this.views.record(state));
@@ -1248,7 +1274,8 @@ export class Dashboard {
       } catch (e: any) {
         this.log(`recording failed: ${errorCode(e)}`);
       }
-      await new Promise((r) => setTimeout(r, everyMs));
+      await new Promise<void>((r) => { const t = setTimeout(r, everyMs); this.wake = () => { clearTimeout(t); r(); }; });
+      this.wake = null;
     }
     this.store.close();
   }

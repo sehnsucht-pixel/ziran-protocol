@@ -9,14 +9,15 @@ import { assert } from "chai";
 import { countingFetch, nodeStats } from "../daemons/src/chain";
 import { Meter, READING_MAX_ALERTS, REFUSALS_THAT_MATTER, checkReading, lastDay, signReading } from "../daemons/src/meter";
 import { Alerter, OUTBOX_MAX } from "../daemons/src/alerts";
-import { nextLookMs, timingFor } from "../daemons/src/timing";
+import { indexerPace, nextLookMs, timingFor } from "../daemons/src/timing";
+import { siteCycleMs } from "../daemons/src/dashboard";
 
 describe("node use: looking at the chain only when there is reason to (21B)", () => {
   const prod = timingFor(10_800), sim = timingFor(1_080), test = timingFor(60);
 
-  it("nothing due: a keeper's round runs a minute apart, not every 10 seconds; on the test build nothing changes", () => {
-    assert.equal(nextLookMs(prod, false, Infinity), 60_000);
-    assert.equal(nextLookMs(sim, false, Infinity), 10_000);
+  it("nothing due: a keeper's round runs 5 minutes apart (64A; 21B: a minute), not every 10 seconds; on the test build nothing changes", () => {
+    assert.equal(nextLookMs(prod, false, Infinity), 300_000);
+    assert.equal(nextLookMs(sim, false, Infinity), 30_000);
     assert.equal(nextLookMs(test, false, Infinity), test.pollMs);
     assert.equal(nextLookMs(test, false, 500_000), test.pollMs);
     // A lead that is one quiet interval late is still ahead of its back-ups.
@@ -35,7 +36,7 @@ describe("node use: looking at the chain only when there is reason to (21B)", ()
       process.env.ZIRAN_QUIET_MS = "500"; // shorter than its ordinary look: refused
       assert.equal(timingFor(60).quietMs, 2000);
       process.env.ZIRAN_QUIET_MS = "nonsense";
-      assert.equal(timingFor(10_800).quietMs, 60_000);
+      assert.equal(timingFor(10_800).quietMs, 300_000);
     } finally {
       if (was === undefined) delete process.env.ZIRAN_QUIET_MS; else process.env.ZIRAN_QUIET_MS = was;
     }
@@ -43,11 +44,61 @@ describe("node use: looking at the chain only when there is reason to (21B)", ()
 
   it("it wakes for what it knows is coming, looks again soon after acting, and soon while something is overdue", () => {
     assert.equal(nextLookMs(prod, false, 25_000), 25_000, "a window closes in 25 seconds");
-    assert.equal(nextLookMs(prod, false, 3_600_000), 60_000, "an hour off: still a look a minute");
+    assert.equal(nextLookMs(prod, false, 3_600_000), 300_000, "an hour off: still a look every 5 minutes");
     assert.equal(nextLookMs(prod, false, 300), 1_000, "never a busy loop");
     assert.equal(nextLookMs(prod, true, Infinity), prod.pollMs, "it just acted: something usually follows");
     assert.equal(nextLookMs(prod, false, 0), prod.pollMs, "due and not done yet (a back-up waiting its turn)");
     assert.equal(nextLookMs(prod, false, -90_000), prod.pollMs);
+  });
+});
+
+describe("node use: paced by what's due (64A-64G)", () => {
+  const prod = timingFor(10_800), sim = timingFor(1_080), test = timingFor(60);
+  const windowMs = (t: typeof prod, secs: number) => secs * 1000;
+
+  it("64F: with nothing due, each loop looks at most about 36 times a window, the same on the 10x build as in production", () => {
+    for (const [t, secs] of [[prod, 10_800], [sim, 1_080]] as const) {
+      const looks = (ms: number) => windowMs(t, secs) / ms;
+      assert.isAtMost(looks(nextLookMs(t, false, Infinity)), 36, "a keeper's main round");
+      // The indexer's heartbeat round and a keeper's re-reading of the indexers' addresses.
+      assert.isAtMost(looks(Math.max(t.pollMs, Math.min(t.quietMs, (1000 * t.heartbeatPeriodSecs) / 4))), 36, "an indexer's heartbeat round");
+      assert.isAtMost(looks(Math.max(t.pollMs, Math.min(t.quietMs, 250 * t.heartbeatPeriodSecs))), 36, "a keeper reading the indexers' addresses");
+      // An indexer with a handful of wallets: rounds as far apart as the quiet interval.
+      assert.isAtMost(looks(indexerPace(t, 5, Infinity).waitMs), 36, "an indexer's pass with 5 wallets");
+    }
+    assert.equal(test.quietMs, test.pollMs, "on the test build nothing is slowed");
+  });
+
+  it("64A: the quiet interval stays inside the step-in time, so a late lead is still ahead of its back-ups", () => {
+    for (const t of [prod, sim, test]) assert.isBelow(t.quietMs / 1000, t.stepInSecs);
+    assert.equal(prod.quietMs, 300_000);
+    assert.equal(prod.stepInSecs, 330);
+  });
+
+  it("64A: the indexer looks at a share of the wallets each round, so a pass takes about its pass time; it wakes just after the window closes", () => {
+    // 5 wallets in production: rounds 5 minutes apart, 2 wallets each - a pass in 15 minutes.
+    assert.deepEqual(indexerPace(prod, 5, Infinity), { waitMs: 300_000, perRound: 2 });
+    // 100 wallets: still 5 minutes apart, 25 each.
+    assert.deepEqual(indexerPace(prod, 100, Infinity), { waitMs: 300_000, perRound: 25 });
+    // 1,200 wallets: a round every 25 seconds, 25 wallets each - a pass in 20 minutes.
+    assert.deepEqual(indexerPace(prod, 1_200, Infinity), { waitMs: 25_000, perRound: 25 });
+    // 100,000 wallets: its ordinary look (10 seconds), more each round so the pass still fits.
+    assert.deepEqual(indexerPace(prod, 100_000, Infinity), { waitMs: 10_000, perRound: 834 });
+    // The open window closes in a minute: it looks again just after, not 5 minutes on.
+    assert.equal(indexerPace(prod, 5, 60_000).waitMs, 61_000);
+    assert.equal(indexerPace(prod, 5, 2_000).waitMs, prod.pollMs, "never sooner than its ordinary look");
+    // The test build is as before: every 2 seconds, half the wallets each (a 4-second pass).
+    assert.deepEqual(indexerPace(test, 5, Infinity), { waitMs: 2_000, perRound: 3 });
+    assert.equal(indexerPace(test, 0, Infinity).waitMs, 2_000);
+  });
+
+  it("64E: the site reads every 30 seconds while someone is looking; otherwise every 10 minutes, waking for the window's close or the next opening", () => {
+    assert.equal(siteCycleMs(60_000, 1_000, true, 5_000, null), 30_000, "a visitor a minute ago");
+    assert.equal(siteCycleMs(Infinity, 1_000, true, 100_000, null), 600_000, "nobody looking, the close far off");
+    assert.equal(siteCycleMs(Infinity, 1_000, true, 1_120, null), 125_000, "the open window closes in 2 minutes");
+    assert.equal(siteCycleMs(Infinity, 1_000, false, null, 1_060), 65_000, "the next window opens in a minute");
+    assert.equal(siteCycleMs(Infinity, 1_000, false, null, 1_001), 30_000, "never more often than every 30 seconds");
+    assert.equal(siteCycleMs(Infinity, 1_000, false, null, null), 600_000);
   });
 });
 

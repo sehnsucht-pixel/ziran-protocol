@@ -34,7 +34,7 @@ import { Store } from "./store";
 import { CHALLENGE_OPEN_WINDOWS, ChallengeCtx, Suspicions, challengePda } from "./challenges";
 import { SignedReport, healthMessage, signAnswer, signReport, signWith } from "./reports";
 import { ListedSignature, ScanChain, scanWallet } from "./scan";
-import { Timing, heartbeatDone, periodOf, timingFor } from "./timing";
+import { Timing, heartbeatDone, indexerPace, periodOf, timingFor } from "./timing";
 
 /** 58C: looks that found nothing new before a wallet counts as idle, and how often an idle
  *  wallet is looked at then (every IDLE_EVERY-th pass). */
@@ -136,6 +136,7 @@ export class IndexerDaemon {
     const { conn, programs } = connect(hot);
     this.meter = new Meter(name, "indexer").watch(conn).start();
     this.batch.attach(conn);
+    this.meter.loopOf = () => this.batch.currentLoop();
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -256,7 +257,9 @@ export class IndexerDaemon {
         said = now;
         saidAt = Date.now();
       }
-      for (let i = 0; i < 30 && !this.stopped; i++) await new Promise((r) => setTimeout(r, 1000));
+      // 64A: every 30 seconds, or once a quiet interval where that is longer (5 minutes in production).
+      const waitSecs = Math.max(30, Math.round(this.timing.quietMs / 1000));
+      for (let i = 0; i < waitSecs && !this.stopped; i++) await new Promise((r) => setTimeout(r, 1000));
     }
   }
 
@@ -329,7 +332,8 @@ export class IndexerDaemon {
         this.log(`THE NODE IS REFUSING REQUESTS: ${refusals} refusals in the last 10 minutes for being over its limit. This indexer needs a larger node plan (or its own node); wallets go unread while refused. sudo ziran-operator status shows its lookups a day.`);
         void this.alerts.send("node-limit", "the node is refusing requests", `${refusals} requests refused in 10 minutes for being over the node plan's limit - this indexer needs a larger plan`, "high");
       }
-      await new Promise((r) => setTimeout(r, this.timing.pollMs));
+      // 64A: paced by how many wallets there are and when the open window closes.
+      await new Promise((r) => setTimeout(r, this.pace().waitMs));
     }
     await beats;
     this.meter.stop();
@@ -370,25 +374,43 @@ export class IndexerDaemon {
           this.log(`heartbeat check failed: ${errorCode(e)}`);
         }
       });
-      await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000 * this.timing.heartbeatPeriodSecs / 4)));
+      // 64A: one look per quiet interval (5 minutes in production; was every 10 seconds) -
+      // a heartbeat is due once a period (3 hours), and a strike or a slashing is said
+      // within minutes.
+      await new Promise((r) => setTimeout(r, Math.max(this.timing.pollMs, Math.min(this.timing.quietMs, 1000 * this.timing.heartbeatPeriodSecs / 4))));
     }
   }
 
+  /** 64A: this round's pace (timing.ts indexerPace). */
+  private pace() {
+    const open = this.spans.find((s) => s.closedAtSlot === null);
+    const closesIn = open ? open.closesAt * 1000 - (Date.now() + this.clockSkewMs) : Infinity;
+    return indexerPace(this.timing, this.wallets.length, closesIn);
+  }
+  /** The chain's clock less this machine's, as last read (so the close can be waited for). */
+  private clockSkewMs = 0;
+  /** ziran-mining's count of blessed wallets, as last read (64A: the wallets are searched
+   *  for again only when it changes - blessings are never undone). */
+  private blessedCount = -1;
+
   async tick() {
     const { now } = await chainClock(this.conn);
+    this.clockSkewMs = now * 1000 - Date.now();
     const a = this.a;
 
     // (Heartbeats: see heartbeatLoop.)
 
-    // The blessed wallets (refreshed every pass) and the windows' slot spans.
-    if (now - this.lastWalletRefresh >= this.timing.indexerPassSecs || this.wallets.length === 0) {
+    // The windows' slot spans, and the blessed wallets: searched for again only when the
+    // protocol's count of them changed (64A; was every pass, and every round while there
+    // were none) - and once a heartbeat period regardless.
+    await this.refreshSpans();
+    if (this.wallets.length !== this.blessedCount || now - this.lastWalletRefresh >= this.timing.heartbeatPeriodSecs) {
       const recs = await this.p.mining.account.blessingRecord.all();
       this.wallets = recs
         .map((r: any) => ({ wallet: r.account.wallet as PublicKey, blessedAtSlot: r.account.blessedAtSlot.toNumber() }))
         .sort((x: any, y: any) => x.wallet.toBase58().localeCompare(y.wallet.toBase58()));
       this.lastWalletRefresh = now;
     }
-    await this.refreshSpans();
     try {
       await this.audit(now);
       const newest = this.spans[this.spans.length - 1]?.index ?? 0;
@@ -396,13 +418,13 @@ export class IndexerDaemon {
     } catch (e: any) {
       this.log(`checking confirmed facts failed: ${errorCode(e)}`);
     }
+    if (this.wallets.length === 0) return;
     this.finalizedSlot = await this.conn.getSlot("finalized");
     for (const [sig, slot] of this.handled) if (slot < this.finalizedSlot - 1000) this.handled.delete(sig);
-    if (this.wallets.length === 0) return;
 
-    // This tick's batch: enough wallets that a full pass takes about `indexerPassSecs`.
-    const ticksPerPass = Math.max(1, Math.floor((this.timing.indexerPassSecs * 1000) / this.timing.pollMs));
-    const batch = Math.max(1, Math.ceil(this.wallets.length / ticksPerPass));
+    // This tick's batch: enough wallets that a full pass takes about `indexerPassSecs` (64A:
+    // at this round's pace).
+    const batch = this.pace().perRound;
     for (let k = 0; k < batch && k < this.wallets.length; k++) {
       const w = this.wallets[this.cursor % this.wallets.length];
       this.cursor = (this.cursor + 1) % this.wallets.length;
@@ -500,6 +522,7 @@ export class IndexerDaemon {
   private async refreshSpans() {
     this.spansSlot = (await chainClock(this.conn)).slot;
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
+    this.blessedCount = Number(cfg.blessedWalletCount);
     const next = cfg.nextWindowIndex.toNumber();
     const known = new Map(this.spans.map((s) => [s.index, s]));
     // Re-read the newest few windows (the open one, and closed ones still in their

@@ -10,15 +10,20 @@ export interface Timing {
   /** ziran-mining LIVENESS_FALLBACK_SECS: when an off-duty keeper may open/close. */
   livenessFallbackSecs: number;
   /** How long a chore may sit undone before a keeper that isn't its lead steps in
-   *  (decision PPPPP - Claude's call on the length). */
+   *  (decision PPPPP - Claude's call on the length; 64A: 5.5 minutes in production, from 2,
+   *  so it stays longer than `quietMs`). */
   stepInSecs: number;
   /** How often the daemon checks the chain (decision QQQQQ). */
   pollMs: number;
-  /** How long a keeper with nothing due goes between looks at the chain (decision 21B):
-   *  it reads the slow-changing records at most this often, and its main round runs this
-   *  far apart, until something is due or it has just acted. Always shorter than
-   *  `stepInSecs`, so a lead that is this late is still ahead of its back-ups. On the test
-   *  build it equals `pollMs`: nothing is slowed there. */
+  /** How long a daemon with nothing due goes between looks at the chain (decision 21B;
+   *  64A: 5 minutes in production, a tenth of that on the 10x build): a keeper reads the
+   *  slow-changing records at most this often, and its main round runs this far apart,
+   *  until something is due or it has just acted; an indexer's heartbeat round, and its
+   *  pass when it has few wallets, run this far apart too. What is on the schedule - a
+   *  window closing, a deadline, a back-up's turn - wakes it on time whatever this is.
+   *  Always shorter than `stepInSecs`, so a lead that is this late with something nobody
+   *  could foresee is still ahead of its back-ups. On the test build it equals `pollMs`:
+   *  nothing is slowed there. */
   quietMs: number;
   /** How long the indexer takes for one full pass over the blessed wallets (UUUUU). */
   indexerPassSecs: number;
@@ -85,13 +90,13 @@ function timingFrom(windowDurationSecs: number): Timing {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
     // reporting deadline, as the 20-minute pass fits inside 30 minutes in production.
     return {
-      heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 12, pollMs: 5_000, quietMs: 10_000, indexerPassSecs: 2 * 60,
+      heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 33, pollMs: 5_000, quietMs: 30_000, indexerPassSecs: 2 * 60,
       stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
       seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10, judgingMaxSecs: 24 * 60 * 60 / 10, executionWindowSecs: 30 * 24 * 60 * 60 / 10, rollCallSecs: 24 * 60 * 60 / 10, vouchAt: "finalized",
     };
   }
   return {
-    heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 120, pollMs: 10_000, quietMs: 60_000, indexerPassSecs: 20 * 60,
+    heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 330, pollMs: 10_000, quietMs: 300_000, indexerPassSecs: 20 * 60,
     stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
     seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60, judgingMaxSecs: 24 * 60 * 60, executionWindowSecs: 30 * 24 * 60 * 60, rollCallSecs: 24 * 60 * 60, vouchAt: "finalized",
   };
@@ -150,4 +155,31 @@ export function nextLookMs(t: Timing, acted: boolean, dueInMs: number): number {
   if (!Number.isFinite(dueInMs)) return t.quietMs;
   if (dueInMs <= 0) return t.pollMs;
   return Math.max(Math.min(t.quietMs, dueInMs), 1000);
+}
+
+/** 64A: the most wallets the indexer looks at in one round, unless a pass couldn't fit otherwise. */
+export const INDEXER_PER_ROUND = 25;
+
+/** 64A: how long the indexer waits between its rounds, and how many wallets each looks at.
+ *  A full pass over the blessed wallets takes about `indexerPassSecs`. Rounds are as far
+ *  apart as they can be - the quiet interval - while each looks at no more than
+ *  INDEXER_PER_ROUND wallets; with more wallets they come closer together, down to `pollMs`.
+ *  (Each round costs a few reads of its own whatever it looks at, so fewer, fuller rounds
+ *  cost less.) It also wakes just after the open window's scheduled close (`closesInMs`), so
+ *  the pass that looks at every wallet once more (58C) starts at once, well inside the
+ *  reporting period. */
+export function indexerPace(t: Timing, wallets: number, closesInMs: number): { waitMs: number; perRound: number } {
+  const n = Math.max(1, wallets);
+  const passMs = t.indexerPassSecs * 1000;
+  let waitMs: number, perRound: number;
+  const atQuiet = Math.ceil(n / Math.max(1, Math.floor(passMs / t.quietMs)));
+  if (atQuiet <= INDEXER_PER_ROUND) {
+    waitMs = t.quietMs;
+    perRound = atQuiet;
+  } else {
+    waitMs = Math.max(t.pollMs, Math.floor((passMs * INDEXER_PER_ROUND) / n));
+    perRound = Math.ceil(n / Math.max(1, Math.floor(passMs / waitMs)));
+  }
+  if (Number.isFinite(closesInMs) && closesInMs > 0) waitMs = Math.min(waitMs, Math.max(t.pollMs, closesInMs + 1000));
+  return { waitMs, perRound };
 }

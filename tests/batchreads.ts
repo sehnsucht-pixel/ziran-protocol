@@ -127,6 +127,16 @@ describe("batched reads (44B)", () => {
     assert.deepEqual(n.sent.at(-1)!.args[0], ["a"], "b is no longer batched");
   });
 
+  it("64A: a record the loop holds for a quiet interval stays in its batch while it was read within keepMs, however many rounds go by", async () => {
+    const n = node(ACCTS);
+    const b = new BatchedReads(10_000, "confirmed", 2).attach(n.conn);
+    b.keepMs = 60_000;
+    await b.round("votes", async () => { await n.read("a"); await n.read("b"); });
+    for (let i = 0; i < 6; i++) await b.round("votes", async () => { await n.read("a"); });
+    await b.round("votes", async () => { await n.read("a"); });
+    assert.deepEqual(n.sent.at(-1)!.args[0], ["a", "b"], "b read 7 rounds ago but within keepMs: still batched");
+  });
+
   it("reads marked outside the batch go to the node, even inside a round (the watcher)", async () => {
     const n = node({ ...ACCTS });
     const b = new BatchedReads(10_000).attach(n.conn);

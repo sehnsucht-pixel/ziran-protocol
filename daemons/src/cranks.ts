@@ -99,6 +99,8 @@ interface Ctx {
 }
 
 export class Cranks {
+  /** 64B: operators found not eligible for a day's roll call (role, day, operator). */
+  private readonly notEligible = new Set<string>();
   /** Per crank: consecutive real failures and when it may run next (CCCCCC). */
   private backoff = new Map<string, { failures: number; until: number }>();
 
@@ -599,14 +601,28 @@ export class Cranks {
           if (!("active" in (op.account as any).status)) continue;
           // A keeper still seasoning isn't paid (28B): the roll call would refuse it.
           if (role === KEEPER_ROLE && !keeperSeasoned(op.account)) continue;
+          // 64B: an operator the program found not eligible for a day (its uptime over that
+          // day, which can't change once the day is over) isn't put to it again every round.
+          const once = `${role}:${d}:${auth.toBase58()}`;
+          if (this.notEligible.has(once)) continue;
           const entry = entryPda(pd, auth);
           if (await c.conn.getAccountInfo(entry)) continue;
-          note(await this.chore(c, `rollcall:${role}:${d}:${auth.toBase58().slice(0, 8)}`, 6 + role, () =>
-            c.p.treasury.methods.rollCall(role, new anchor.BN(d)).accounts({
-              payer: c.me.publicKey, treasury: a.treasury, payoutDay: pd, operatorAuthority: auth, operator: opPda(auth),
-              entry, work: a.keeperWork(auth), chores: a.choreTally(auth), systemProgram: SystemProgram.programId,
-            }).rpc()
-          ));
+          let refused = "";
+          note(await this.chore(c, `rollcall:${role}:${d}:${auth.toBase58().slice(0, 8)}`, 6 + role, async () => {
+            try {
+              return await c.p.treasury.methods.rollCall(role, new anchor.BN(d)).accounts({
+                payer: c.me.publicKey, treasury: a.treasury, payoutDay: pd, operatorAuthority: auth, operator: opPda(auth),
+                entry, work: a.keeperWork(auth), chores: a.choreTally(auth), systemProgram: SystemProgram.programId,
+              }).rpc();
+            } catch (e) {
+              refused = errorCode(e);
+              throw e;
+            }
+          }));
+          if (refused.includes("NotEligible")) {
+            this.notEligible.add(once);
+            if (this.notEligible.size > 10_000) this.notEligible.clear();
+          }
         }
       }
     }

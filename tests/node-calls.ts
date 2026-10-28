@@ -110,7 +110,9 @@ describe("58C: idle wallets are looked at less often", () => {
     assert.match(ix, /if \(!this\.dueOnce\.has\(key\) && idleSkips\(this\.quietLooks\.get\(key\) \?\? 0, this\.pass, w\.wallet\.toBytes\(\)\[0\]\)\) continue;/);
     assert.match(ix, /this\.quietLooks\.set\(key, unseen > 0 \? 0 : \(this\.quietLooks\.get\(key\) \?\? 0\) \+ 1\);/);
     assert.match(ix, /if \(this\.newestClosed >= 0\) this\.dueOnce = new Set\(this\.wallets\.map\(\(w\) => w\.wallet\.toBase58\(\)\)\);/);
-    // The batch is still sized on every wallet, so busy wallets are looked at once a pass.
-    assert.match(ix, /const batch = Math\.max\(1, Math\.ceil\(this\.wallets\.length \/ ticksPerPass\)\);/);
+    // The batch is still sized on every wallet, so busy wallets are looked at once a pass
+    // (64A: at the round's pace - timing.ts indexerPace, tests/node-use.ts).
+    assert.match(ix, /const batch = this\.pace\(\)\.perRound;/);
+    assert.match(ix, /return indexerPace\(this\.timing, this\.wallets\.length, closesIn\);/);
   });
 });

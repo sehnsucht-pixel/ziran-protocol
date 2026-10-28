@@ -86,7 +86,7 @@ case "${1:-}" in
     systemctl daemon-reload
     systemctl enable -q --now ziran-arb.service
     sleep 3
-    systemctl is-active -q ziran-arb.service && echo "  arbitrage running (ziran-arb.service): a look every 30 seconds; trades only gaps that beat both pools' fees plus 0.4%" \
+    systemctl is-active -q ziran-arb.service && echo "  arbitrage running (ziran-arb.service): a look every 2 minutes; trades only gaps that beat both pools' fees plus 0.4%" \
       || die "it didn't stay up - see: sudo journalctl -u ziran-arb -n 50"
     ;;
   arb-stop)

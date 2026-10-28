@@ -10,12 +10,15 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 ZIRAN_HOME="${ZIRAN_HOME:-$HOME/.ziran/localnet}"
+# 64F: the programs' folder - target/deploy (the test-timing build), or another build's
+# (ZIRAN_DEPLOY_DIR=target/sim-deploy: the 10x build, for measuring the daemons' reads).
+DEPLOY="${ZIRAN_DEPLOY_DIR:-target/deploy}"
 if pgrep -x solana-test-val >/dev/null || pgrep -f "solana-test-validator" >/dev/null; then
   echo "a solana-test-validator is already running - stop it first (daemons/scripts/stop-localnet.sh)"
   exit 1
 fi
 for p in ziran_mining ziran_keeper ziran_indexer ziran_treasury ziran_amm ziran_governance ziran_practice_exchange ziran_outside_dex; do
-  [ -f "target/deploy/$p.so" ] || { echo "missing target/deploy/$p.so - run: anchor build -- --features test-timing"; exit 1; }
+  [ -f "$DEPLOY/$p.so" ] || { echo "missing $DEPLOY/$p.so - run: anchor build -- --features test-timing"; exit 1; }
 done
 
 rm -rf "$ZIRAN_HOME"
@@ -24,7 +27,7 @@ AUTH=$(solana-keygen pubkey ~/.config/solana/id.json)
 ARGS=()
 for p in ziran_mining ziran_keeper ziran_indexer ziran_treasury ziran_amm ziran_governance ziran_practice_exchange ziran_outside_dex; do
   id=$(grep "^$p = " Anchor.toml | cut -d'"' -f2)
-  ARGS+=(--upgradeable-program "$id" "target/deploy/$p.so" "$AUTH")
+  ARGS+=(--upgradeable-program "$id" "$DEPLOY/$p.so" "$AUTH")
 done
 # A program from outside the repo, for a check that needs it (e2e-market: Raydium's, 61H):
 # ZIRAN_EXTRA_PROGRAM="<address> <path to .so>".

@@ -14,7 +14,7 @@
 // Its own wallet (62D), devnet only, not blessed (its trades shouldn't mine or count as
 // attempts), funded from the market wallet with 5 SOL; it buys stand-in USDC at the practice
 // exchange for about a quarter of its value once the ZIRAN/USDC pool is open. It looks every
-// 30 seconds (62F) and records each trade (`arbs.jsonl`); `market.sh status` shows them (62G).
+// 2 minutes (62F, 64E) and records each trade (`arbs.jsonl`); `market.sh status` shows them (62G).
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
@@ -37,8 +37,9 @@ export const USDC_LOW_SHARE = 0.1;
 export const SOL_RESERVE = BigInt(50_000_000);
 /** What one transaction costs: the minimum a same-currency round trip must come back above. */
 export const TX_FEE = BigInt(10_000);
-/** 62F: how often it looks. */
-export const ARB_PASS_MS = 30_000;
+/** 62F: how often it looks (64E: every 2 minutes; was 30 seconds - plenty with few traders,
+ *  and a quarter of the node lookups). */
+export const ARB_PASS_MS = 120_000;
 
 export type PoolKey = "sol" | "usdc" | "out";
 export const POOL_NAMES: Record<PoolKey, string> = { sol: "the protocol's ZIRAN/SOL", usdc: "the protocol's ZIRAN/USDC", out: "Raydium's ZIRAN/SOL" };

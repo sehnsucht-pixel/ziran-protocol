@@ -123,6 +123,7 @@ export class KeeperDaemon {
     const { conn, programs } = connect(hot);
     this.meter = new Meter(name, "keeper").watch(conn).start();
     this.batch.attach(conn);
+    this.meter.loopOf = () => this.batch.currentLoop();
     this.conn = conn;
     this.p = programs;
     this.a = pdas(programs);
@@ -160,10 +161,12 @@ export class KeeperDaemon {
   private lastIndexers: IndexerAddress[] = [];
   /** 45C: every keeper and indexer on the chain (operators.ts). */
   private readonly books: { keeper: OperatorBook; indexer: OperatorBook };
-  /** How often the indexers' addresses are looked at: every 30 seconds - or a quarter of a
-   *  heartbeat period, if that is shorter. */
+  /** How often the indexers' addresses are looked at: once per quiet interval (64A: 5
+   *  minutes in production; was every 30 seconds) - or a quarter of a heartbeat period, if
+   *  that is shorter - and never more often than the build's ordinary look. */
   private indexersEveryMs() {
-    return Math.min(30_000, 250 * (this.timing?.heartbeatPeriodSecs ?? 120));
+    if (!this.timing) return 30_000;
+    return Math.max(this.timing.pollMs, Math.min(this.timing.quietMs, 250 * this.timing.heartbeatPeriodSecs));
   }
   private indexersReadAt = 0;
   private indexersSaid = "";
@@ -234,6 +237,7 @@ export class KeeperDaemon {
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     this.timing = timingFor(cfg.windowDurationSecs.toNumber());
     this.batch.ttlMs = this.timing.pollMs;
+    this.batch.keepMs = 2 * this.timing.quietMs + 5000; // 64A
     this.log(`started: signing key ${this.hot.publicKey.toBase58()}, looking at the chain every ${this.timing.pollMs / 1000} s when something is due${this.timing.quietMs > this.timing.pollMs ? `, every ${this.timing.quietMs / 1000} s when nothing is` : ""}`);
     // 21A: its cost counters go to its site, signed, wherever this machine is.
     this.meter.reportTo(process.env.ZIRAN_SITE, this.hot, this.timing.pollMs <= 2000, this.alerts);
@@ -573,10 +577,12 @@ export class KeeperDaemon {
     const lead = n > 0 ? index % n : 0;
     if (pos === lead && n > 0) return true; // the lead
     // Back-ups step in one at a time, in rotation order after the lead, so they don't
-    // all pile in together (Claude's call on the spacing).
-    if (pos >= 0) return now >= seen + ((pos - lead + n) % n) * this.timing.stepInSecs;
+    // all pile in together (Claude's call on the spacing). 64A: a back-up's turn is on the
+    // schedule - the round wakes for it, rather than looking every few seconds until then.
+    const turn = (at: number) => { if (now < at) this.due((at - now) * 1000); return now >= at; };
+    if (pos >= 0) return turn(seen + ((pos - lead + n) % n) * this.timing.stepInSecs);
     if (offDutyAllowedAt === null) return false;
-    return now >= Math.max(offDutyAllowedAt, seen + (n + 1) * this.timing.stepInSecs);
+    return turn(Math.max(offDutyAllowedAt, seen + (n + 1) * this.timing.stepInSecs));
   }
 
   private onDuty(w: any): PublicKey[] {
@@ -603,10 +609,16 @@ export class KeeperDaemon {
   private wakeIn = Infinity;
 
   private get holdMs() { return this.timing.quietMs > this.timing.pollMs ? this.timing.quietMs : 0; }
-  /** A slow-changing record: as last read, if that was within `quietMs`; else read now. */
+  /** A slow-changing record: as last read, if that was in this quiet interval; else read now.
+   *  64A: the intervals are the same fixed stretches of the clock for every record (not each
+   *  record's own age), so everything held runs out at once and is read again in the same
+   *  round - in one batched request - rather than each on its own as it happens to age,
+   *  which cost a request every few seconds. What the main round reads meanwhile is held to
+   *  the end of the stretch. */
+  private stretch(at: number) { return this.holdMs ? Math.floor(at / this.holdMs) : at; }
   private async slow<T>(key: string, read: () => Promise<T>): Promise<T> {
     const h = this.held.get(key);
-    if (h && Date.now() - h.at < this.holdMs) return h.value as T;
+    if (h && this.holdMs && this.stretch(h.at) === this.stretch(Date.now())) return h.value as T;
     return this.hold(key, await read());
   }
   private hold<T>(key: string, value: T): T {
@@ -624,7 +636,7 @@ export class KeeperDaemon {
    *  deciding what to look at; anything that matters is checked by the programs themselves. */
   private async clock(): Promise<{ slot: number; now: number }> {
     const c = this.clockRead;
-    if (c && Date.now() - c.at < this.holdMs) {
+    if (c && this.holdMs && this.stretch(c.at) === this.stretch(Date.now())) {
       const gone = Date.now() - c.at;
       return { slot: c.slot + Math.floor(gone / 400), now: c.now + Math.floor(gone / 1000) };
     }
@@ -754,7 +766,7 @@ export class KeeperDaemon {
     // --- indexers' false reports: accuse, judge, close (13K; conduct.ts) ---------
     if (next > 0) {
       try {
-        const newest: any = await this.p.mining.account.miningWindow.fetch(a.window(next - 1));
+        const newest: any = this.hold(`window:${next - 1}`, await this.p.mining.account.miningWindow.fetch(a.window(next - 1)));
         this.newestDuty = this.onDuty(newest);
         this.newestWindow = next - 1;
         await this.conduct.tick(next - 1, this.newestDuty);
@@ -776,7 +788,8 @@ export class KeeperDaemon {
     // --- the open window: rotation draw and close -------------------------------
     if (cfg.windowOpen) {
       const i = next - 1;
-      const w: any = await this.p.mining.account.miningWindow.fetch(a.window(i));
+      // (64A: what the main round reads is held for the vote loop too - it is the freshest.)
+      const w: any = this.hold(`window:${i}`, await this.p.mining.account.miningWindow.fetch(a.window(i)));
       const duty = this.onDuty(w);
       if (!w.rotationDrawn && slot > w.rotationTargetSlot.toNumber()) {
         const group = duty.length ? duty : listed;
@@ -875,7 +888,7 @@ export class KeeperDaemon {
       }
       this.factsStandUntil.delete(i);
     }
-    const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
+    const w: any = this.hold(`window:${i}`, await this.p.mining.account.miningWindow.fetchNullable(a.window(i)));
     if (!w) return true; // retired already, or never there (a test build's skipped windows)
     const duty = this.onDuty(w).length ? this.onDuty(w) : listed;
     const status = Object.keys(w.status)[0];

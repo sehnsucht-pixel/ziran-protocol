@@ -22,8 +22,12 @@ describe("operator costs: what is counted, and how it is projected", () => {
     await conn._rpcRequest("sendTransaction", []);
     await conn._rpcBatchRequest([{ methodName: "getTransaction" }, { methodName: "getTransaction" }, { methodName: "getSlot" }]);
     t = 160;
-    assert.deepEqual(m.snapshot(), { name: "keeper-9", role: "keeper", since: 100, at: 160, lookups: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, sent: 1, refused: 0, hours: [{ hour: 0, lookups: 5, sent: 1, refused: 0, credits: 5 }], searches: {} });
+    assert.deepEqual(m.snapshot(), { name: "keeper-9", role: "keeper", since: 100, at: 160, lookups: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, sent: 1, refused: 0, hours: [{ hour: 0, lookups: 5, sent: 1, refused: 0, credits: 5 }], searches: {}, byLoop: { other: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 } } });
     assert.equal(calls.length, 6, "every request still reaches the node");
+    // 64A: counted by the loop that made them, when the daemon says which.
+    m.loopOf = () => "votes";
+    await conn._rpcRequest("getAccountInfo", []);
+    assert.deepEqual(m.snapshot().byLoop, { other: { getAccountInfo: 2, getTransaction: 2, getSlot: 1 }, votes: { getAccountInfo: 1 } });
   });
 
   it("lookups are sorted by what drives them", () => {

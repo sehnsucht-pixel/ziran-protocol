@@ -97,6 +97,9 @@ export interface MeterFile {
   hours?: HourCount[];
   /** 45B: whole-program searches so far, by what they looked for ("IndexerOperator" ...). */
   searches?: Record<string, number>;
+  /** 64A: lookups so far by the daemon's loop that made them ("main", "votes", ...), then by
+   *  kind - where a daemon's lookups go, so its pacing can be checked. "other" is outside any loop. */
+  byLoop?: Record<string, Record<string, number>>;
 }
 
 export const costsDir = () => path.join(homeDir(), "costs");
@@ -188,6 +191,10 @@ export class Meter {
   readonly lookups: Record<string, number> = {};
   /** 45B: whole-program searches, by what they looked for. */
   readonly searches: Record<string, number> = {};
+  /** 64A: lookups by loop, then kind (see MeterFile.byLoop). */
+  readonly byLoop: Record<string, Record<string, number>> = {};
+  /** 64A: tells the meter which loop is running (the daemon's batched reads know). */
+  loopOf: () => string | undefined = () => undefined;
   sent = 0;
   refused = 0;
   private hours: HourCount[] = [];
@@ -209,6 +216,7 @@ export class Meter {
         if (old.name === name && old.role === role) {
           Object.assign(this.lookups, old.lookups);
           if (old.searches) Object.assign(this.searches, old.searches);
+          if (old.byLoop) for (const [k, v] of Object.entries(old.byLoop)) this.byLoop[k] = { ...v };
           this.sent = old.sent;
           this.since = old.since;
           this.refused = old.refused ?? 0;
@@ -239,6 +247,9 @@ export class Meter {
       // 58B: getTransaction is a fact's lookup wherever it's made; anything else inside a fact's check is counted as one.
       const as = factScope.getStore() && method !== "getTransaction" ? method + FOR_FACTS : method;
       this.lookups[as] = (this.lookups[as] ?? 0) + 1; h.lookups++; h.credits = (h.credits ?? 0) + creditsOf(method);
+      const loop = this.loopOf() ?? "other";
+      const l = (this.byLoop[loop] ??= {});
+      l[as] = (l[as] ?? 0) + 1;
     }
     if (method === "getProgramAccounts") {
       const what = searchName(args);
@@ -284,7 +295,7 @@ export class Meter {
 
   snapshot(): MeterFile {
     this.foldRefusals();
-    return { name: this.name, role: this.role, since: this.since, at: this.now(), lookups: { ...this.lookups }, sent: this.sent, refused: this.refused, hours: this.hours.map((h) => ({ ...h, ...(h.searches ? { searches: { ...h.searches } } : {}) })), searches: { ...this.searches } };
+    return { name: this.name, role: this.role, since: this.since, at: this.now(), lookups: { ...this.lookups }, sent: this.sent, refused: this.refused, hours: this.hours.map((h) => ({ ...h, ...(h.searches ? { searches: { ...h.searches } } : {}) })), searches: { ...this.searches }, byLoop: Object.fromEntries(Object.entries(this.byLoop).map(([k, v]) => [k, { ...v }])) };
   }
 
   /** Writes the totals now (whole file at once, so a reader never sees half of one). */
