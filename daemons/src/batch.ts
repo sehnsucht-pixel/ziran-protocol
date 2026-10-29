@@ -13,12 +13,16 @@ export const TX_LIMIT = 1232;
  *  with the keeper's work record riding along (decision 17A). Votes
  *  are left to the size limit; outcomes and closings stop short of it, to stay well inside
  *  a transaction's computing allowance. */
-export const MOST = { votes: 8, outcomes: 12, closings: 20 } as const;
+export const MOST = { votes: 8, outcomes: 12, closings: 20, payments: 6 } as const;
 
 /** Sent with every vote batch: a larger computing allowance than a transaction's default
  *  200,000 units (a full batch creating records and confirming facts can pass it). The fee
  *  is per signature, so this costs nothing extra; it takes about 40 bytes of the transaction. */
 export const VOTE_ALLOWANCE = ComputeBudgetProgram.setComputeUnitLimit({ units: 600_000 });
+
+/** 65C: sent with every group of reward payments - each may open the wallet's token account
+ *  and mint its reward, more than a transaction's default allowance holds for several. */
+export const PAY_ALLOWANCE = ComputeBudgetProgram.setComputeUnitLimit({ units: 1_000_000 });
 
 /** The size of a transaction carrying these instructions, signed by `payer` alone
  *  (Infinity if it can't be built at all, e.g. too many accounts). */

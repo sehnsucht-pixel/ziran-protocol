@@ -56,7 +56,7 @@ import {
 } from "./chain";
 import { Alerter } from "./alerts";
 import { LandingWatch, sendStats, setChoreCount } from "./send";
-import { MOST, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
+import { MOST, PAY_ALLOWANCE, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
 import { ChallengeCtx, Jury, Suspicions } from "./challenges";
@@ -97,6 +97,9 @@ const BENIGN = [
   "OutcomesPending", "LotteryNotPending", "LotteryNotYetDue", "AlreadyPaid", "AccountNotInitialized",
   "WindowNotSettled", "NotOnDuty", "ProtocolPaused",
   "FactsTooRecent", "FactAlreadyFinalized", "DuplicateVote", "NotInRotation", "FactSubmissionClosed", "RotationNotDrawn", "NothingToClose",
+  // 65D: a vote batch whose wallets are all at the cap - nothing to do; next round's read of
+  // their payout records leaves them out.
+  "AttemptCapReached",
   "lost a race on-chain",
 ];
 
@@ -476,6 +479,7 @@ export class KeeperDaemon {
         await new Promise((r) => setTimeout(r, 2000));
         continue;
       }
+      let urgent = false;
       await this.batch.round("votes", async () => {
         try {
           // (21B: the registration, the settings and the windows are read at most once per
@@ -493,6 +497,9 @@ export class KeeperDaemon {
               if (!w) continue;
               const open = "open" in w.status;
               if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
+              // Its reporting deadline is coming (closed), or will be soon (closing within a few rounds).
+              if (!open || w.closesAt.toNumber() - now <= Math.ceil((3 * this.timing.pollMs) / 1000)) urgent = true;
+
               await this.voteOnFacts(i, w, now);
             }
           }
@@ -500,7 +507,11 @@ export class KeeperDaemon {
           this.log(`fact voting failed: ${errorCode(e)}`);
         }
       });
-      await new Promise((r) => setTimeout(r, Math.min(this.timing.pollMs, 1000)));
+      // 65A: a round a second only while a closed window's reporting deadline is coming;
+      // while a window is open, at the ordinary pace (10 s in production) - a claim waits
+      // for its transaction to be final (about 13 s) anyway, and each round with claims
+      // waiting asks the node how far finality has got.
+      await new Promise((r) => setTimeout(r, urgent ? Math.min(this.timing.pollMs, 1000) : this.timing.pollMs));
     }
   }
 
@@ -873,6 +884,45 @@ export class KeeperDaemon {
     }
   }
 
+  /** 65E: the lead of a window's chore works through its list from the start, a back-up
+   *  from the end - so when both are at it they meet in the middle rather than trip over
+   *  each other all the way down (each a refused send). */
+  private inTurnOrder<T>(index: number, duty: PublicKey[], items: T[]): T[] {
+    const n = duty.length;
+    const pos = duty.findIndex((k) => k.equals(this.hot.publicKey));
+    return n > 0 && pos === index % n ? items : [...items].reverse();
+  }
+
+  /** 65E: of a planned group, the records still there and still needing `due`, read again
+   *  in one request (none where another keeper got there first). */
+  private async stillDue(kind: any, group: { publicKey: PublicKey; account: any }[], due: (account: any) => boolean): Promise<{ publicKey: PublicKey; account: any }[]> {
+    const now: any[] = await readMany(kind, group.map((g) => g.publicKey));
+    return group.map((g, n) => ({ publicKey: g.publicKey, account: now[n] })).filter((g) => g.account && due(g.account));
+  }
+
+  /** 65C: pays a window's participants several to a transaction (as many as fit), each
+   *  group read again just before sending and the ones already paid and closed left out
+   *  (65E). A group that fails goes one by one, so one bad record can't hold up the rest. */
+  private async pay(i: number, chore: string, records: { publicKey: PublicKey; account: any }[], now: number) {
+    const a = this.a;
+    const m = this.p.mining.methods;
+    const ix = (pr: { publicKey: PublicKey; account: any }) => m.distributeReward().accounts({
+      payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
+      rentPayer: pr.account.rentPayer, wallet: pr.account.wallet, walletZiran: a.ziranAccountOf(pr.account.wallet), ziranMint: a.ziranMint,
+      treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
+      associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
+    }).instruction();
+    const build = async (group: { publicKey: PublicKey; account: any }[]) => [PAY_ALLOWANCE, ...(await Promise.all(group.map(ix)))];
+    const send = (group: { publicKey: PublicKey; account: any }[]) =>
+      this.act(`${chore}:${group[0].account.wallet.toBase58().slice(0, 8)}${group.length > 1 ? `+${group.length - 1}` : ""}`, now, async () =>
+        this.p.mining.provider.sendAndConfirm!(new anchor.web3.Transaction().add(...(await build(group)))));
+    for (const planned of await fitBatches(records, MOST.payments, this.hot.publicKey, build)) {
+      const group = await this.stillDue(this.p.mining.account.participation, planned, () => true);
+      if (!group.length) continue;
+      if (!(await send(group)) && group.length > 1) for (const pr of group) await send([pr]);
+    }
+  }
+
   /** Does the next due step for window `i`; returns true once it is fully settled
    *  and its facts are closed. */
   private async settle(i: number, slot: number, now: number, cfg: any, listed: PublicKey[]): Promise<boolean> {
@@ -911,14 +961,17 @@ export class KeeperDaemon {
         } else if (this.myTurn(`resolve:${i}`, now, i, duty, now)) {
           // Many outcomes per transaction (ZZZZZZZZ); one already resolved by someone
           // else is skipped by the program.
-          const due = (await this.facts(i, slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber())).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved);
+          const due = this.inTurnOrder(i, duty, (await this.facts(i, slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber())).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved));
           const build = (group: any[]) =>
             m.resolveOutcomes(new anchor.BN(i)).accounts({ ...this.worker(), window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
               { pubkey: f.publicKey, isSigner: false, isWritable: true },
               { pubkey: a.participation(i, f.account.wallet), isSigner: false, isWritable: true },
             ]));
           const send = (group: any[]) => this.act(`resolve:${i}:${group[0].publicKey.toBase58().slice(0, 8)}+${group.length - 1}`, now, () => build(group).rpc());
-          for (const group of await fitBatches<any>(due, MOST.outcomes, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+          for (const planned of await fitBatches<any>(due, MOST.outcomes, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+            // 65E: read again just before sending - another keeper may have resolved them meanwhile.
+            const group = await this.stillDue(this.p.mining.account.miningFact, planned, (f) => f.consensusFinalized && !f.outcomeResolved);
+            if (!group.length) continue;
             // A batch that fails is retried one fact at a time, so one bad fact can't hold up settling.
             if (!(await send(group)) && group.length > 1) for (const f of group) await send([f]);
           }
@@ -946,17 +999,7 @@ export class KeeperDaemon {
       if (this.myTurn(`distribute:${i}`, now, i, duty, now)) {
         // 45G: searched for once a window (none can be added after its reporting deadline);
         // after that read at their addresses, all in one request.
-        for (const pr of await this.parts(i)) {
-          const rec: any = pr.account;
-          await this.act(`distribute:${i}:${rec.wallet.toBase58().slice(0, 8)}`, now, () =>
-            m.distributeReward().accounts({
-              payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
-              rentPayer: rec.rentPayer, wallet: rec.wallet, walletZiran: a.ziranAccountOf(rec.wallet), ziranMint: a.ziranMint,
-              treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
-              associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
-            }).rpc()
-          );
-        }
+        await this.pay(i, `distribute:${i}`, this.inTurnOrder(i, duty, await this.parts(i)), now);
       }
       return false;
     }
@@ -964,16 +1007,7 @@ export class KeeperDaemon {
     // deposit back to whoever paid it (the window can't be retired before - the review,
     // item 16). Counted ones were closed as they were paid.
     if (w.participationsOpen > 0 && this.myTurn(`uncounted:${i}`, now, i, duty, now)) {
-      for (const pr of await this.parts(i)) {
-        await this.act(`uncounted:${i}:${pr.account.wallet.toBase58().slice(0, 8)}`, now, () =>
-          m.distributeReward().accounts({
-            payer: this.hot.publicKey, config: a.config, window: a.window(i), participation: pr.publicKey,
-            rentPayer: pr.account.rentPayer, wallet: pr.account.wallet, walletZiran: a.ziranAccountOf(pr.account.wallet), ziranMint: a.ziranMint,
-            treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID,
-            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, ...this.notice(), ...this.worker(),
-          }).rpc()
-        );
-      }
+      await this.pay(i, `uncounted:${i}`, this.inTurnOrder(i, duty, await this.parts(i)), now);
     }
     // Settled: close its facts, refunding their rent to whoever paid it - once they may
     // be (28C: one window's length after the window's scheduled end).
@@ -988,7 +1022,7 @@ export class KeeperDaemon {
     // up only when it is this keeper's turn to close them.
     if (w.factsOpen === 0) { this.forgetWindow(i); return true; }
     if (this.myTurn(`closefacts:${i}`, now, i, duty, now)) {
-      const facts = await this.facts(i, true);
+      const facts = this.inTurnOrder(i, duty, await this.facts(i, true));
       if (facts.length === 0) { this.forgetWindow(i); return true; }
       // Many closings per transaction (ZZZZZZZZ); one already closed is skipped by the program.
       const build = (group: any[]) =>
@@ -997,7 +1031,10 @@ export class KeeperDaemon {
           { pubkey: f.account.rentPayer, isSigner: false, isWritable: true },
         ]));
       const send = (group: any[]) => this.act(`closefacts:${i}:${group[0].publicKey.toBase58().slice(0, 8)}+${group.length - 1}`, now, () => build(group).rpc());
-      for (const group of await fitBatches<any>(facts, MOST.closings, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+      for (const planned of await fitBatches<any>(facts, MOST.closings, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+        // 65E: read again just before sending - another keeper may have closed them meanwhile.
+        const group = await this.stillDue(this.p.mining.account.miningFact, planned, () => true);
+        if (!group.length) continue;
         if (!(await send(group)) && group.length > 1) for (const f of group) await send([f]);
       }
     }
@@ -1163,7 +1200,7 @@ export class KeeperDaemon {
    * Checks a candidate fact against the chain itself (WWWWW) - never trusting the
    * indexer that reported it. Returns null if it holds up, or why it doesn't.
    */
-  private async verify(c: { wallet: string; signature: string; slot: number }, w: any): Promise<string | null> {
+  private async verify(c: { wallet: string; signature: string; slot: number }, w: any, blessings?: Map<string, any>): Promise<string | null> {
     let wallet: PublicKey;
     try {
       wallet = new PublicKey(c.wallet);
@@ -1184,7 +1221,7 @@ export class KeeperDaemon {
     const openedAt = w.openedAtSlot.toNumber();
     if (tx.slot <= openedAt) return "landed before the window opened";
     if (!("open" in w.status) && tx.slot >= w.closedAtSlot.toNumber()) return "landed after the window closed";
-    const rec: any = await this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(wallet));
+    const rec: any = blessings?.has(c.wallet) ? blessings.get(c.wallet) : await this.p.mining.account.blessingRecord.fetchNullable(this.a.blessing(wallet));
     if (!rec) return "wallet not blessed";
     if (rec.blessedAtSlot.toNumber() >= tx.slot) return "wallet blessed after the transaction";
     return null;
@@ -1211,6 +1248,41 @@ export class KeeperDaemon {
     this.notMine.set(claim, Date.now() + this.holdMs);
   }
 
+  /** 65A: a vote round's records, read together - by fact address (null: no record yet), by
+   *  wallet (its blessing, null if none), and each wallet's counted attempts in the window
+   *  (65D). Claims already settled here, or left for now, aren't read. */
+  private async preRead(i: number, claims: { wallet: string; signature: string; slot: number }[]) {
+    const facts = new Map<string, any>();
+    const blessings = new Map<string, any>();
+    const attempts = new Map<string, number>();
+    const factKeys: PublicKey[] = [];
+    const wallets = new Set<string>();
+    for (const c of claims) {
+      const claim = `${c.signature}:${c.wallet}:${c.slot}`;
+      if ((this.notMine.get(claim) ?? 0) > Date.now()) continue;
+      if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
+      try {
+        const sig = Buffer.from(anchor.utils.bytes.bs58.decode(c.signature));
+        if (sig.length !== 64) continue;
+        factKeys.push(this.a.fact(i, sig, new PublicKey(c.wallet), c.slot));
+        wallets.add(c.wallet);
+      } catch { /* a bad claim: the vote loop rejects it on its own */ }
+    }
+    if (!factKeys.length) return { facts, blessings, attempts };
+    const walletKeys = [...wallets].map((x) => new PublicKey(x));
+    const [f, b, pr] = await Promise.all([
+      readMany(this.p.mining.account.miningFact, factKeys),
+      readMany(this.p.mining.account.blessingRecord, walletKeys.map((x) => this.a.blessing(x))),
+      readMany(this.p.mining.account.participation, walletKeys.map((x) => this.a.participation(i, x))),
+    ]);
+    factKeys.forEach((k, n) => facts.set(k.toBase58(), f[n] ?? null));
+    walletKeys.forEach((k, n) => {
+      blessings.set(k.toBase58(), b[n] ?? null);
+      if (pr[n]) attempts.set(k.toBase58(), Number(pr[n].attempts));
+    });
+    return { facts, blessings, attempts };
+  }
+
   private async voteOnFacts(i: number, w: any, now: number) {
     const me = this.hot.publicKey;
     const a = this.a;
@@ -1235,10 +1307,18 @@ export class KeeperDaemon {
     const finalizedSlot = async () => (finalized ??= await this.conn.getSlot("finalized"));
     for (const [claim, window] of this.checkedTrue) if (window < i - 4) this.checkedTrue.delete(claim);
     const ordered = (await this.candidates(i, openedAtSlot)).sort((x, y) => x.slot - y.slot);
+    // 65A (dev 2026-10-28): the records this round needs - each new claim's fact record, its
+    // wallet's blessing and its wallet's payout record for the window - read all at once, a
+    // hundred to a request, instead of two requests a claim as it came up. 65D: the payout
+    // record carries the wallet's counted attempts, so a wallet already at the cap (counted
+    // by other keepers' votes this keeper hasn't seen) is left out before any vote is built.
+    const pre = await forFacts(() => this.preRead(i, ordered));
     for (const c of ordered) {
       const claim = `${c.signature}:${c.wallet}:${c.slot}`;
       if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", claim).length) continue;
-      if (!TEST_IGNORE_CAP && knownTrue(c.wallet) >= MAX_ATTEMPTS_PER_WINDOW) {
+      // (65D: or the chain already counts the wallet's 50 - confirmed facts only, so exact. Not
+      // added to this keeper's own tally: the two count some of the same facts.)
+      if (!TEST_IGNORE_CAP && (knownTrue(c.wallet) >= MAX_ATTEMPTS_PER_WINDOW || (pre.attempts.get(c.wallet) ?? 0) >= MAX_ATTEMPTS_PER_WINDOW)) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "over the cap: not checked", now);
         continue;
       }
@@ -1260,7 +1340,8 @@ export class KeeperDaemon {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "rejected: bad wallet address", now);
         continue;
       }
-      const fact: any = await forFacts(() => this.p.mining.account.miningFact.fetchNullable(factPda));
+      const key = factPda.toBase58();
+      const fact: any = pre.facts.has(key) ? pre.facts.get(key) : await forFacts(() => this.p.mining.account.miningFact.fetchNullable(factPda));
       if (fact?.consensusFinalized) {
         this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, "confirmed without me", now);
         countTrue(c.wallet);
@@ -1283,7 +1364,7 @@ export class KeeperDaemon {
         const f = await finalizedSlot();
         if (c.slot > f && c.slot <= f + 1_000) continue; // looked at once it's final
       }
-      const why = (known ? null : await forFacts(() => this.verify(c, w))) ??
+      const why = (known ? null : await forFacts(() => this.verify(c, w, pre.blessings))) ??
         (fact && (fact.wallet.toBase58() !== c.wallet || fact.landingSlot.toNumber() !== c.slot) ? "its on-chain record gives a different wallet or slot" : null);
       if (why === NOT_FINAL) continue; // looked at again next time round
       if (why) {
@@ -1379,6 +1460,14 @@ export class KeeperDaemon {
     this.fixedFacts.delete(i);
     this.fixedParts.delete(i);
   }
+}
+
+/** 65A: records of one kind at these addresses, a hundred to a request (the node's limit);
+ *  null where there is none. */
+export async function readMany(kind: { fetchMultiple(keys: PublicKey[]): Promise<any[]> }, keys: PublicKey[]): Promise<any[]> {
+  const out: any[] = [];
+  for (let n = 0; n < keys.length; n += 100) out.push(...(await kind.fetchMultiple(keys.slice(n, n + 100))));
+  return out;
 }
 
 function u64(i: number): Buffer {

@@ -20,7 +20,7 @@ describe("58A: a keeper reads a fact's transaction once", () => {
   const keeper = src("keeper.ts");
   it("a claim found true is remembered, and isn't checked against the chain again before its vote lands", () => {
     assert.match(keeper, /const known = this\.checkedTrue\.has\(claim\);/);
-    assert.match(keeper, /const why = \(known \? null : await forFacts\(\(\) => this\.verify\(c, w\)\)\) \?\?/);
+    assert.match(keeper, /const why = \(known \? null : await forFacts\(\(\) => this\.verify\(c, w, pre\.blessings\)\)\) \?\?/);
     assert.match(keeper, /this\.checkedTrue\.set\(claim, i\);/);
     // The record it votes on is still compared with what it saw, every time.
     assert.match(keeper, /\(fact && \(fact\.wallet\.toBase58\(\) !== c\.wallet \|\| fact\.landingSlot\.toNumber\(\) !== c\.slot\)/);
@@ -116,3 +116,33 @@ describe("58C: idle wallets are looked at less often", () => {
     assert.match(ix, /return indexerPace\(this\.timing, this\.wallets\.length, closesIn\);/);
   });
 });
+
+describe("65A-65E: a keeper's work, cheaper per fact", () => {
+  const keeper = src("keeper.ts");
+  it("65A: a vote round's fact records, blessings and payout records are read together, a hundred to a request", () => {
+    assert.match(keeper, /const pre = await forFacts\(\(\) => this\.preRead\(i, ordered\)\);/);
+    assert.match(keeper, /readMany\(this\.p\.mining\.account\.miningFact, factKeys\)/);
+    assert.match(keeper, /for \(let n = 0; n < keys\.length; n \+= 100\)/);
+    // The fact record comes from that read, not one request a claim.
+    assert.match(keeper, /pre\.facts\.has\(key\) \? pre\.facts\.get\(key\)/);
+  });
+  it("65D: a wallet's counted attempts on the chain are taken into the cap before any vote is built", () => {
+    assert.match(keeper, /knownTrue\(c\.wallet\) >= MAX_ATTEMPTS_PER_WINDOW \|\| \(pre\.attempts\.get\(c\.wallet\) \?\? 0\) >= MAX_ATTEMPTS_PER_WINDOW/);
+    // Never added to the keeper's own tally: a fact counted by both would be counted twice,
+    // and the wallet's last counted transactions left without this keeper's vote (found by e2e-cap).
+    assert.notMatch(keeper, /trueSoFar\.set\(wallet, attempts\)/);
+    assert.match(keeper, /"AttemptCapReached",/, "a batch whose wallets are all at the cap isn't retried one by one");
+  });
+  it("65E: outcomes, closings and payments are read again just before sending; back-ups work from the end", () => {
+    assert.match(keeper, /const group = await this\.stillDue\(this\.p\.mining\.account\.miningFact, planned, \(f\) => f\.consensusFinalized && !f\.outcomeResolved\);/);
+    assert.match(keeper, /const group = await this\.stillDue\(this\.p\.mining\.account\.miningFact, planned, \(\) => true\);/);
+    assert.match(keeper, /const group = await this\.stillDue\(this\.p\.mining\.account\.participation, planned, \(\) => true\);/);
+    assert.match(keeper, /return n > 0 && pos === index % n \? items : \[\.\.\.items\]\.reverse\(\);/);
+  });
+  it("65C: payments go several to a transaction", () => {
+    assert.match(keeper, /await this\.pay\(i, `distribute:\$\{i\}`/);
+    assert.match(keeper, /await this\.pay\(i, `uncounted:\$\{i\}`/);
+    assert.match(keeper, /fitBatches\(records, MOST\.payments/);
+  });
+});
+

@@ -5,8 +5,37 @@
 import * as anchor from "@coral-xyz/anchor";
 import { Keypair, PublicKey, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { assert } from "chai";
-import { MOST, TX_LIMIT, VOTE_ALLOWANCE, fitBatches, reportsFirst, txSize } from "../daemons/src/batch";
+import { MOST, PAY_ALLOWANCE, TX_LIMIT, VOTE_ALLOWANCE, fitBatches, reportsFirst, txSize } from "../daemons/src/batch";
 import { connect, pdas } from "../daemons/src/chain";
+
+describe("daemons: reward payments - several to a transaction (65C)", () => {
+  const me = Keypair.generate();
+  const { programs: p } = connect(me);
+  const a = pdas(p);
+  const W = 7;
+  const payIx = () => {
+    const wallet = Keypair.generate().publicKey;
+    return p.mining.methods.distributeReward().accounts({
+      payer: me.publicKey, config: a.config, window: a.window(W), participation: a.participation(W, wallet),
+      rentPayer: a.depositFloat, wallet, walletZiran: a.ziranAccountOf(wallet), ziranMint: a.ziranMint,
+      treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
+      associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID, systemProgram: SystemProgram.programId,
+      treasury: a.treasury, treasuryNotifier: a.treasuryNotifier, treasuryProgram: p.treasury.programId,
+      worker: me.publicKey, work: a.keeperWork(me.publicKey),
+    }).instruction();
+  };
+  it("payments to different wallets, with their computing allowance: how many fit, and the keeper packs to it", async () => {
+    let n = 0;
+    while (txSize([PAY_ALLOWANCE, ...(await Promise.all(Array.from({ length: n + 1 }, payIx)))], me.publicKey) <= TX_LIMIT) n++;
+    console.log(`      payments in one transaction: ${n}`);
+    assert.isAtLeast(n, 3, "several to a transaction");
+    assert.isAtMost(n, MOST.payments, "the most tried is no fewer than fit");
+    const items = Array.from({ length: 10 }, (_, k) => k);
+    const ixs = await Promise.all(items.map(payIx));
+    const groups = await fitBatches(items, MOST.payments, me.publicKey, async (g) => [PAY_ALLOWANCE, ...g.map((k) => ixs[k])]);
+    assert.deepEqual(groups.map((g) => g.length).slice(0, 2), [n, n].slice(0, Math.min(2, groups.length)));
+  });
+});
 
 describe("daemons: batch voting - what fits in a transaction (XXXXXXXX-ZZZZZZZZ)", () => {
   const me = Keypair.generate();

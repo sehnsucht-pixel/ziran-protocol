@@ -39,6 +39,70 @@ export const FAILED_WHEN_RAN = "failed after passing simulation";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// 65B (dev 2026-10-28): a recent blockhash, kept and reused. Every transaction used to ask
+// the node for a fresh one - the largest kind of a busy keeper's lookups after its facts. A
+// blockhash stays good for about a minute (150 blocks); one is kept for `BLOCKHASH_KEEP_MS`
+// and every transaction sent meanwhile uses it. The same chore sent twice with it is the
+// very same transaction, which the chain takes only once: a second send of bytes it already
+// has is answered with how the first one went. One that never landed, or that the node calls
+// stale, lets the blockhash go.
+export const BLOCKHASH_KEEP_MS = 20_000;
+interface Held { at: number; blockhash: string; lastValidBlockHeight: number }
+const blockhashes = new WeakMap<Connection, Held>();
+/** Per connection: the messages already sent with each recent blockhash (kept by blockhash,
+ *  not with the held one - asking the node again can give back the same blockhash). */
+const sentWith = new WeakMap<Connection, Map<string, Set<string>>>();
+export async function recentBlockhash(conn: Connection): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
+  const held = blockhashes.get(conn);
+  if (held && Date.now() - held.at < BLOCKHASH_KEEP_MS) return held;
+  const fresh = await conn.getLatestBlockhash("confirmed");
+  blockhashes.set(conn, { at: Date.now(), ...fresh });
+  return fresh;
+}
+
+/** 65B: stamps `tx` with the kept blockhash - unless this very message (the same chore with
+ *  nothing in it to tell it apart, such as the next period's heartbeat, or a simulated user's
+ *  repeated transfer) already went out with it: the chain would take it as the one before.
+ *  Then a newer blockhash, waiting for the next block if need be. Found by the end-to-end
+ *  checks: a heartbeat 8 seconds after the last, on the test build, was the same transaction
+ *  and never landed; and asking the node again within the same block gives back the same
+ *  blockhash, so what was sent with it is remembered by blockhash. */
+export async function stamp(conn: Connection, tx: Transaction): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
+  let bh = await recentBlockhash(conn);
+  let byHash = sentWith.get(conn);
+  if (!byHash) sentWith.set(conn, (byHash = new Map()));
+  for (let tries = 0; ; tries++) {
+    tx.recentBlockhash = bh.blockhash;
+    const message = tx.serializeMessage().toString("base64");
+    let sent = byHash.get(bh.blockhash);
+    if (!sent) {
+      byHash.set(bh.blockhash, (sent = new Set()));
+      // Only the last few blockhashes matter: older ones have run out.
+      while (byHash.size > 16) byHash.delete(byHash.keys().next().value as string);
+    }
+    if (!sent.has(message)) {
+      sent.add(message);
+      return bh;
+    }
+    if (tries >= 50) throw new Error("couldn't get a newer blockhash for a transaction already sent with the last one");
+    if (tries > 0) await sleep(400);
+    const fresh = await conn.getLatestBlockhash("confirmed");
+    blockhashes.set(conn, { at: Date.now(), ...fresh });
+    bh = fresh;
+  }
+}
+
+/** Lets the kept blockhash go after a send that never landed or that the node says has a
+ *  stale blockhash. (A refusal in simulation keeps it: nothing went through, and the same
+ *  bytes again would simply be simulated again.) */
+export function dropBlockhash(conn: Connection, e?: unknown) {
+  if (e === undefined || e instanceof NeverLanded || /blockhash/i.test(String((e as any)?.message ?? e))) blockhashes.delete(conn);
+}
+/** A transaction's own signature, from its signed bytes (the first signature). */
+export function signatureOf(raw: Buffer | Uint8Array): string {
+  return anchor.utils.bytes.bs58.encode(Buffer.from(raw).subarray(1, 65));
+}
+
 /**
  * Sends signed `raw` bytes and returns once the chain has them at "confirmed". Throws the
  * node's simulation error at once on a refusal, a SendTransactionError carrying the logs
@@ -51,7 +115,15 @@ export async function sendRawUntilLanded(
   opts: { skipPreflight?: boolean } = {}
 ): Promise<TransactionSignature> {
   const started = Date.now();
-  const sig = await conn.sendRawTransaction(raw, { skipPreflight: !!opts.skipPreflight, preflightCommitment: "confirmed" });
+  let sig: TransactionSignature;
+  try {
+    sig = await conn.sendRawTransaction(raw, { skipPreflight: !!opts.skipPreflight, preflightCommitment: "confirmed" });
+  } catch (e: any) {
+    // 65B: the very same signed bytes went before (the same chore, the same kept blockhash):
+    // the chain took them once - see how that one went, rather than call this a failure.
+    if (!/already been processed/i.test(String(e?.message ?? e))) throw e;
+    sig = signatureOf(raw);
+  }
   let lastSent = Date.now();
   let resends = 0;
   for (;;) {
@@ -142,12 +214,16 @@ export function withChoreCount(tx: Transaction, payer: PublicKey): Transaction {
 /** Signs a legacy transaction with a fresh blockhash and sends it until it lands. The
  *  first signer pays the fee unless the transaction names a fee payer already. */
 export async function sendTx(conn: Connection, tx: Transaction, signers: Signer[], opts: { skipPreflight?: boolean } = {}): Promise<TransactionSignature> {
-  const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
-  tx.recentBlockhash = blockhash;
   tx.feePayer ??= signers[0].publicKey;
   withChoreCount(tx, tx.feePayer);
+  const { lastValidBlockHeight } = await stamp(conn, tx);
   tx.sign(...signers);
-  return sendRawUntilLanded(conn, tx.serialize(), lastValidBlockHeight, opts);
+  try {
+    return await sendRawUntilLanded(conn, tx.serialize(), lastValidBlockHeight, opts);
+  } catch (e) {
+    dropBlockhash(conn, e);
+    throw e;
+  }
 }
 
 /** web3.js's sendAndConfirmTransaction, the same call, landing as above. */
@@ -163,14 +239,18 @@ export function sendAndConfirmTransaction(conn: Connection, tx: Transaction, sig
 export class SteadyProvider extends anchor.AnchorProvider {
   async sendAndConfirm(tx: any, signers?: Signer[], opts?: any): Promise<TransactionSignature> {
     if (!(tx instanceof Transaction)) return super.sendAndConfirm(tx, signers, opts);
-    const { blockhash, lastValidBlockHeight } = await this.connection.getLatestBlockhash("confirmed");
     tx.feePayer ??= this.wallet.publicKey;
-    tx.recentBlockhash = blockhash;
     // Only this wallet's own transactions: the count needs the keeper's signature.
     if (tx.feePayer.equals(this.wallet.publicKey)) withChoreCount(tx, tx.feePayer);
+    const { lastValidBlockHeight } = await stamp(this.connection, tx);
     for (const s of signers ?? []) tx.partialSign(s);
     const signed = await this.wallet.signTransaction(tx);
-    return sendRawUntilLanded(this.connection, signed.serialize(), lastValidBlockHeight, { skipPreflight: opts?.skipPreflight ?? this.opts.skipPreflight });
+    try {
+      return await sendRawUntilLanded(this.connection, signed.serialize(), lastValidBlockHeight, { skipPreflight: opts?.skipPreflight ?? this.opts.skipPreflight });
+    } catch (e) {
+      dropBlockhash(this.connection, e);
+      throw e;
+    }
   }
 }
 
