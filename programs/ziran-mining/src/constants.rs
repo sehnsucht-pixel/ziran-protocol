@@ -88,6 +88,20 @@ pub const FACT_REPORTING_GRACE_SLOTS: u64 = 15;
 #[cfg(feature = "sim-timing")]
 pub const FACT_REPORTING_GRACE_SLOTS: u64 = 4_500 / 10;
 
+/// 67D: how long after a window's outcome roll is captured its winners can be proven
+/// (`prove_wins`), before the window can be finalized and paid. The same length as the
+/// reporting deadline: about 30 minutes in production.
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const PROOF_GRACE_SLOTS: u64 = 4_500;
+#[cfg(feature = "test-timing")]
+pub const PROOF_GRACE_SLOTS: u64 = 15;
+#[cfg(feature = "sim-timing")]
+pub const PROOF_GRACE_SLOTS: u64 = 4_500 / 10;
+
+/// 67F: a practice-chain build (a test timing) keeps the per-transaction way next to the
+/// per-wallet one; a devnet or mainnet build has only the per-wallet way.
+pub const PRACTICE_BUILD: bool = cfg!(any(feature = "test-timing", feature = "sim-timing"));
+
 /// Produced slots mixed into a window's outcome roll (dev, MMMMM). Each block producer
 /// gets 4 slots in a row, so 32 slots span about 8 producers.
 pub const OUTCOME_ROLL_SLOTS: usize = 32;

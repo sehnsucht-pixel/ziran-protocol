@@ -256,4 +256,26 @@ pub enum MiningError {
     TokenMetadataNotReady,
     #[msg("This wallet already has the most transactions that count in this window (50; 49A).")]
     AttemptCapReached,
+    #[msg("This window is confirmed one wallet at a time: use submit_tallies (66A).")]
+    WindowUsesTallies,
+    #[msg("This window is confirmed one transaction at a time: use submit_facts.")]
+    WindowUsesFacts,
+    #[msg("Per-transaction voting isn't in this build: windows are confirmed one wallet at a time (67F).")]
+    PerTransactionRetired,
+    #[msg("Wallet votes open when the window closes (67B).")]
+    TallyBeforeClose,
+    #[msg("A wallet's tally must count 1 to 50 attempts, with slots in order (67A).")]
+    BadTally,
+    #[msg("Another version of this wallet's tally is already confirmed.")]
+    TallyAlreadyConfirmed,
+    #[msg("This entry isn't in the wallet's confirmed tally (67D).")]
+    BadProof,
+    #[msg("This attempt didn't match the window's character.")]
+    NoMatch,
+    #[msg("This wallet is already a hash winner in this window.")]
+    AlreadyWon,
+    #[msg("Winners can still be proven: the window can't be finalized yet (67D).")]
+    ProofsPending,
+    #[msg("Only the program's upgrade key can set where per-wallet tallies start, once, in a practice build (67F).")]
+    TallyStartNotAllowed,
 }

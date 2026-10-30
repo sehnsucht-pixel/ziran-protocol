@@ -123,6 +123,12 @@ pub struct ProtocolConfig {
     /// 39K: the same for the emergency wind-down's signals (always within one pause).
     pub wind_down_round: u32,
     pub wind_down_round_started_at: i64,
+
+    /// 66A-66H / 67F: the first window confirmed one wallet at a time (`submit_tallies`)
+    /// instead of one transaction at a time (`submit_facts`). 0 in devnet and mainnet
+    /// builds - every window, from the first. A practice-chain build starts at u64::MAX
+    /// (the per-transaction way) and `start_tallies` sets it once, to a future window.
+    pub tally_from_window: u64,
 }
 
 /// 39U (D1): within the first 12 months after Genesis starts, or before it: no wind-down.
@@ -299,6 +305,16 @@ pub struct MiningWindow {
     /// `distribute_reward` once the window has settled, and the window can't be retired
     /// before - closing one needs its window, so it would otherwise hold its deposit for good.
     pub participations_open: u32,
+
+    /// 66A: this window is confirmed one wallet at a time (WalletTally records), not one
+    /// transaction at a time. Fixed when it opens, from `ProtocolConfig.tally_from_window`.
+    pub tallies: bool,
+    /// 67D: the slot the outcome roll was captured in. Winners are proven against the
+    /// roll for PROOF_GRACE_SLOTS after it; the window can't be finalized before then.
+    pub roll_captured_at_slot: u64,
+    /// Wallet tallies created for this window and not yet closed (like `facts_open`;
+    /// the window's own record can't be retired while any is open).
+    pub tallies_open: u32,
 }
 
 /// A single reported mining fact awaiting/holding keeper consensus, and - once
@@ -316,6 +332,47 @@ pub struct MiningWindow {
 /// itself, after consensus, by reading SlotHashes directly. This split is the entire
 /// point of the anti-grinding fix; do not collapse it for convenience.
 /// The fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian).
+/// One wallet's counted attempts in one window, as keepers vote on them (66A, 67A).
+/// PDA at seeds = [b"tally", window_index.to_le_bytes(), tally_seed(...)]: the address
+/// comes from the wallet and every detail voted on, so a false version can't take the
+/// true one's place (as facts, 39I). At 2/3 of its committee it confirms the wallet's
+/// attempt count into the wallet's Participation record, which pays out as before.
+#[account]
+#[derive(InitSpace)]
+pub struct WalletTally {
+    pub initialized: bool,
+    pub window_index: u64,
+    pub wallet: Pubkey,
+    /// Attempts that count: the wallet's first transactions in the window by slot order,
+    /// at most MAX_ATTEMPTS_PER_WINDOW (49A).
+    pub attempts: u32,
+    /// Merkle root (merkle.rs) of those attempts, each (signature, landing slot), in
+    /// slot order (67A).
+    pub root: [u8; 32],
+    /// The first and last of those attempts' landing slots. The program checks both
+    /// against the window and the wallet's blessing; every proven entry is checked too.
+    pub first_slot: u64,
+    pub last_slot: u64,
+    #[max_len(MAX_FACT_VOTES)]
+    pub votes: Vec<Pubkey>,
+    pub consensus_finalized: bool,
+    pub committee: Committee,
+    /// Who paid this record's rent; refunded by `close_tallies` after settlement.
+    pub rent_payer: Pubkey,
+    pub bump: u8,
+}
+
+pub fn tally_seed(wallet: &Pubkey, attempts: u32, root: &[u8; 32], first_slot: u64, last_slot: u64) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[
+        wallet.as_ref(),
+        &attempts.to_le_bytes(),
+        root,
+        &first_slot.to_le_bytes(),
+        &last_slot.to_le_bytes(),
+    ])
+    .to_bytes()
+}
+
 pub fn fact_seed(tx_signature: &[u8; 64], wallet: &Pubkey, landing_slot: u64) -> [u8; 32] {
     solana_sha256_hasher::hashv(&[tx_signature, wallet.as_ref(), &landing_slot.to_le_bytes()]).to_bytes()
 }

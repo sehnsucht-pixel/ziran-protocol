@@ -2002,6 +2002,16 @@
           {
             "name": "wind_down_round_started_at",
             "type": "i64"
+          },
+          {
+            "name": "tally_from_window",
+            "docs": [
+              "66A-66H / 67F: the first window confirmed one wallet at a time (`submit_tallies`)",
+              "instead of one transaction at a time (`submit_facts`). 0 in devnet and mainnet",
+              "builds - every window, from the first. A practice-chain build starts at u64::MAX",
+              "(the per-transaction way) and `start_tallies` sets it once, to a future window."
+            ],
+            "type": "u64"
           }
         ]
       }

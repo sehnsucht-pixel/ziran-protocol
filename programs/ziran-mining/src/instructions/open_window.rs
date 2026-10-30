@@ -167,6 +167,9 @@ pub fn open_window_handler(ctx: Context<OpenWindow>) -> Result<()> {
     window.bump = ctx.bumps.window;
     window.facts_open = 0;
     window.participations_open = 0;
+    window.tallies = window.window_index >= config.tally_from_window;
+    window.roll_captured_at_slot = 0;
+    window.tallies_open = 0;
 
     config.window_open = true;
     config.next_window_index = config

@@ -100,6 +100,9 @@ pub fn initialize_handler(ctx: Context<Initialize>) -> Result<()> {
     config.genesis_windows_settled = 0;
     config.eternal_journey_at = 0;
     config.open_challenges = 0;
+    // 67F: devnet and mainnet confirm every window one wallet at a time; a practice
+    // build starts the per-transaction way until `start_tallies`.
+    config.tally_from_window = if crate::constants::PRACTICE_BUILD { u64::MAX } else { 0 };
 
     #[cfg(feature = "test-timing")]
     msg!("WARNING: test-timing build - short windows, NOT for deployment");

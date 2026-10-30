@@ -79,6 +79,7 @@ pub fn capture_outcome_roll_handler(ctx: Context<CaptureOutcomeRoll>) -> Result<
             window.roll_first_slot = first_slot;
             window.roll = roll;
             window.roll_captured = true;
+            window.roll_captured_at_slot = clock.slot;
             msg!("Window {} outcome roll captured from slots from {}", window.window_index, first_slot);
         }
         RollLookup::NotYetAvailable => return err!(MiningError::OutcomeRollNotYetDue),

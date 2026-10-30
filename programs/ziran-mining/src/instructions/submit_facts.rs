@@ -99,7 +99,7 @@ pub struct SubmitFacts<'info> {
 /// what the payer paid: the rent minimum, less anything already sitting at the address
 /// (someone can send SOL to an address before its record exists; the record still gets
 /// created, and that SOL becomes part of its refund).
-fn create_record<'info>(
+pub(crate) fn create_record<'info>(
     payer: &AccountInfo<'info>,
     target: &AccountInfo<'info>,
     system: &AccountInfo<'info>,
@@ -151,6 +151,7 @@ pub fn submit_facts_handler<'info>(
         window_index,
         MiningError::WindowMismatch
     );
+    require!(!ctx.accounts.window.tallies, MiningError::WindowUsesTallies);
     let rem = ctx.remaining_accounts;
     require!(
         !rem.is_empty() && rem.len() % 3 == 0 && reports.len() <= rem.len() / 3,

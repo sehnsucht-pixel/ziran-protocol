@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::constants::{FACT_REPORTING_GRACE_SLOTS, LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
+use crate::constants::{FACT_REPORTING_GRACE_SLOTS, LOTTERY_DELAY_SLOTS, PROOF_GRACE_SLOTS, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::rewards::{reward_for_character, split_reward, treasury_allocation};
@@ -83,6 +83,15 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
             && (window.facts_confirmed == 0 || window.roll_captured),
         MiningError::OutcomesPending
     );
+    // 67D: a window confirmed by wallet tallies waits for its roll (if anyone took part)
+    // and then PROOF_GRACE_SLOTS more, so its winners can be proven before it pays.
+    if window.tallies && window.participants > 0 {
+        require!(window.roll_captured, MiningError::OutcomesPending);
+        require!(
+            clock.slot > window.roll_captured_at_slot.saturating_add(PROOF_GRACE_SLOTS),
+            MiningError::ProofsPending
+        );
+    }
 
     // Ceremonial (Eternal Journey) windows mint and pay nothing (XXXX).
     let reward = if window.ceremonial { 0 } else { reward_for_character(window.target_character_index) };

@@ -1,0 +1,309 @@
+// One vote per wallet per window, end to end on a fresh chain (66A-66H, piece 1: 67A-67G).
+// The keeper and indexer daemons run the windows as usual. This script plays the part
+// the daemons take on in piece 3: it builds each wallet's tally, votes it with the
+// keepers' own keys and proves the winners. It checks:
+//   - a window before the switch still works the per-transaction way, and the off-chain
+//     match rule here agrees with the program's own on every confirmed fact;
+//   - `start_tallies` works once, only with the upgrade key, only for a window ahead;
+//   - in the first per-wallet window: no vote before close; 4 wallets (1, 6, 55 and 3
+//     transactions) confirmed with 2/3 of the committee, many in one transaction; the
+//     55 counted as 50; a malformed tally, a second version and a late vote refused;
+//     per-transaction votes refused;
+//   - after the roll: winners proven (a non-matching entry, a broken proof and a repeat
+//     refused), the window's tallies equal what the rule gives off-chain, finalize waits
+//     out the proof time, and the window settles and pays every participant;
+//   - the tallies close after settlement with their deposits back to whoever paid them.
+// Also measures how many wallets fit in one vote (67C). Writes
+// $ZIRAN_HOME/e2e-tallies-report.json. Exit 0 = pass.
+//
+//   daemons/scripts/e2e-tallies.sh
+
+import * as anchor from "@coral-xyz/anchor";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { participationScore } from "../src/appviews";
+import { chainClock, connect, homeDir, keysDir, loadKeypair, pdas, u64Le } from "../src/chain";
+import { sendAndConfirmTransaction } from "../src/send";
+import { Attempt, Tally, decodeWalletTally, guessOf, proof, tallyOf, tallySeed, winningEntry } from "../src/tally";
+import { daemonLogProblems, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-tallies] ${s}`);
+const ROOT = path.join(__dirname, "..", "..");
+const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "chapters.json"), "utf8"));
+const TEXT = [...(DATA.full_text as string)];
+const expectedHex = (character: number) => parseInt(DATA.hex_mappings[TEXT[character]], 16);
+const PLAN = [1, 6, 55, 3]; // transactions each wallet sends in the per-wallet window
+const writable = (pubkey: PublicKey) => ({ pubkey, isSigner: false, isWritable: true });
+const readTally = async (conn: any, at: PublicKey) => decodeWalletTally((await conn.getAccountInfo(at, "processed"))!.data);
+
+async function main() {
+  await setup((s) => log(`setup: ${s}`));
+  const payer = loadKeypair(process.env.ZIRAN_PAYER ?? path.join(os.homedir(), ".config", "solana", "id.json"));
+  const { conn, programs: p } = connect(payer);
+  const a = pdas(p);
+  const m: any = p.mining;
+  const cfg = () => m.account.protocolConfig.fetch(a.config, "processed") as Promise<any>;
+  const win = (i: number) => m.account.miningWindow.fetch(a.window(i), "processed") as Promise<any>;
+  const keys = keeperNames().map((n) => loadKeypair(path.join(keysDir(), `${n}.json`)));
+  const failures: string[] = [];
+  const report: any = {};
+  const check = (ok: boolean, what: string) => { if (!ok) failures.push(what); log(`${ok ? "ok" : "FAIL"}: ${what}`); };
+  /** Runs `f`, which must fail with this program error (by name). */
+  async function refused(what: string, name: string, f: () => Promise<unknown>) {
+    try { await f(); check(false, `${what}: went through (expected ${name})`); }
+    catch (e: any) { const got = String(e?.error?.errorCode?.code ?? e?.message ?? e); check(got.includes(name), `${what}: refused with ${name}${got.includes(name) ? "" : ` - got ${got.slice(0, 200)}`}`); }
+  }
+  const children = [launchIndexer(INDEXER_NAME, 8765, true), ...launchKeepers(keeperNames(), true)];
+  try {
+    // --- the wallets ---------------------------------------------------------------------
+    const wallets = PLAN.map(() => Keypair.generate());
+    for (const w of wallets)
+      await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: w.publicKey, lamports: 2 * LAMPORTS_PER_SOL })), [payer]);
+    /** One transaction the wallet pays for (a 1-lamport transfer to itself). */
+    const send = async (w: Keypair, n: number): Promise<Attempt> => {
+      const sig = await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: w.publicKey, toPubkey: w.publicKey, lamports: 1 + n })), [w]);
+      const st = (await conn.getSignatureStatuses([sig])).value[0];
+      return { signature: Buffer.from(anchor.utils.bytes.bs58.decode(sig)), slot: st!.slot };
+    };
+    const openWindowNow = async (): Promise<number> => {
+      for (;;) {
+        const c = await cfg();
+        if (c.windowOpen) {
+          const i = c.nextWindowIndex.toNumber() - 1;
+          const { now } = await chainClock(conn);
+          if (now < (await win(i)).closesAt.toNumber() - 25) return i;
+        }
+        await sleep(1500);
+      }
+    };
+
+    // --- 1. a per-transaction window ---------------------------------------------------
+    const L = await openWindowNow();
+    for (const w of wallets)
+      await m.methods.blessWallet().accounts({
+        wallet: w.publicKey, config: a.config, window: a.window(L), blessingRecord: a.blessing(w.publicKey),
+        pendingSol: a.pendingSol, ziranMint: a.ziranMint, walletZiran: a.ziranAccountOf(w.publicKey),
+        tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID, associatedTokenProgram: anchor.utils.token.ASSOCIATED_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      }).signers([w]).rpc();
+    log(`4 wallets blessed in window ${L}`);
+    let legacySent = 0;
+    for (const w of wallets) for (let k = 0; k < 2; k++) { await send(w, k); legacySent++; }
+    check(!(await win(L)).tallies, `window ${L} (before the switch) is confirmed per transaction`);
+
+    // --- 2. the switch -------------------------------------------------------------------
+    const programData = PublicKey.findProgramAddressSync([m.programId.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
+    const startTallies = (authority: Keypair, from: number) =>
+      m.methods.startTallies(new anchor.BN(from)).accounts({ authority: authority.publicKey, config: a.config, program: m.programId, programData }).signers([authority]).rpc();
+    const T = L + 1;
+    await refused("start_tallies signed by someone other than the upgrade key", "TallyStartNotAllowed", () => startTallies(keys[0], T));
+    await refused("start_tallies for a window already open", "TallyStartNotAllowed", () => startTallies(payer, L));
+    await startTallies(payer, T);
+    check((await cfg()).tallyFromWindow.toNumber() === T, `per-wallet tallies start at window ${T}`);
+    await refused("start_tallies a second time", "TallyStartNotAllowed", () => startTallies(payer, T + 5));
+
+    // --- 3. the first per-wallet window: transactions ----------------------------------
+    for (;;) { const c = await cfg(); if (c.windowOpen && c.nextWindowIndex.toNumber() - 1 === T) break; await sleep(1000); }
+    let w = await win(T);
+    check(w.tallies, `window ${T} is confirmed one wallet at a time`);
+    // The per-transaction window's facts, read in the background as soon as they are all
+    // resolved (it settles while this window runs; its records close a window's length later).
+    const legacyRead = (async () => {
+      while (["open", "closed"].includes(Object.keys((await win(L)).status)[0])) await sleep(500);
+      const lw = await win(L);
+      const facts = (await m.account.miningFact.all()).filter((f: any) => f.account.windowIndex.toNumber() === L && f.account.outcomeResolved);
+      return { lw, facts };
+    })();
+    // All at once (a test window is 60 seconds): every transaction sent, then confirmed.
+    const sent: Attempt[][] = await Promise.all(wallets.map((wk, j) => Promise.all(Array.from({ length: PLAN[j] }, (_, r) => send(wk, 100 + r)))));
+    const { now: sentAt } = await chainClock(conn);
+    check(sentAt < w.closesAt.toNumber(), `every transaction landed while window ${T} was open (${w.closesAt.toNumber() - sentAt} s to spare)`);
+    const tallies: Tally[] = sent.map((s) => tallyOf(s));
+    log(`window ${T}: sent ${sent.map((s) => s.length).join(", ")}; counted ${tallies.map((t) => t.attempts).join(", ")}`);
+    check(tallies[2].attempts === 50, "55 transactions: the first 50 by slot count");
+    const tallyPda = (i: number, wallet: PublicKey, t: Tally) => PublicKey.findProgramAddressSync([Buffer.from("tally"), u64Le(i), tallySeed(wallet, t)], m.programId)[0];
+    const reportOf = (t: Pick<Tally, "attempts" | "root" | "firstSlot" | "lastSlot">) => ({ attempts: t.attempts, root: Array.from(t.root), firstSlot: new anchor.BN(t.firstSlot), lastSlot: new anchor.BN(t.lastSlot) });
+    const voteIx = (k: Keypair, i: number, group: { wallet: PublicKey; t: Tally }[], withDetails = true) =>
+      m.methods.submitTallies(new anchor.BN(i), withDetails ? group.map((g) => reportOf(g.t)) : []).accounts({
+        payer: k.publicKey, keeper: k.publicKey, keeperOperator: a.keeperOperator(k.publicKey), work: a.keeperWork(k.publicKey),
+        config: a.config, window: a.window(i), treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook,
+        treasuryProgram: p.treasury.programId, systemProgram: SystemProgram.programId,
+      }).remainingAccounts(group.flatMap((g) => [writable(tallyPda(i, g.wallet, g.t)), writable(a.participation(i, g.wallet)), writable(a.blessing(g.wallet))]));
+    const vote = (k: Keypair, i: number, group: { wallet: PublicKey; t: Tally }[], withDetails = true) =>
+      voteIx(k, i, group, withDetails).signers([k]).rpc();
+    const all = wallets.map((wk, j) => ({ wallet: wk.publicKey, t: tallies[j] }));
+
+    // 67C: how many wallets fit in one vote transaction (legacy transaction, 1,232 bytes).
+    const fits = async (withDetails: boolean) => {
+      let n = 1;
+      for (; n < 40; n++) {
+        const group = Array.from({ length: n + 1 }, () => ({ wallet: Keypair.generate().publicKey, t: tallies[1] }));
+        const tx = new Transaction().add(await voteIx(keys[0], T, group, withDetails).instruction());
+        tx.feePayer = keys[0].publicKey;
+        tx.recentBlockhash = (await conn.getLatestBlockhash()).blockhash;
+        try { tx.serialize({ requireAllSignatures: false, verifySignatures: false }); } catch { break; }
+      }
+      return n;
+    };
+    report.walletsPerVote = { firstVote: await fits(true), agreeingVote: await fits(false) };
+    log(`67C: ${report.walletsPerVote.firstVote} wallets fit in a first vote (with details), ${report.walletsPerVote.agreeingVote} in an agreeing vote`);
+
+    await refused("a wallet vote while the window is open", "TallyBeforeClose", () => vote(keys[0], T, all.slice(0, 1)));
+    // Per-transaction voting is refused in a per-wallet window.
+    const f0 = sent[0][0];
+    const factSeedPda = a.fact(T, f0.signature, wallets[0].publicKey, f0.slot);
+    await refused("a per-transaction vote in a per-wallet window", "WindowUsesTallies", () =>
+      m.methods.submitFacts(new anchor.BN(T), [{ txSignature: Array.from(f0.signature), landingSlot: new anchor.BN(f0.slot) }]).accounts({
+        payer: keys[0].publicKey, keeper: keys[0].publicKey, keeperOperator: a.keeperOperator(keys[0].publicKey), work: a.keeperWork(keys[0].publicKey),
+        config: a.config, window: a.window(T), treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook,
+        treasuryProgram: p.treasury.programId, systemProgram: SystemProgram.programId,
+      }).remainingAccounts([writable(factSeedPda), writable(a.participation(T, wallets[0].publicKey)), writable(a.blessing(wallets[0].publicKey))]).signers([keys[0]]).rpc());
+
+    // --- 4. close: the committee votes --------------------------------------------------
+    while (!("closed" in (w = await win(T)).status)) {
+      if (!("open" in w.status)) throw new Error(`window ${T} went past closed (${Object.keys(w.status)[0]}) before the votes`);
+      await sleep(250);
+    }
+    const grace = (await cfg()).reportingGraceSlots.toNumber();
+    const committee: PublicKey[] = (w.rotationDrawn ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen));
+    const voters = keys.filter((k) => committee.some((c) => c.equals(k.publicKey)));
+    const need = Math.ceil((committee.length * 2) / 3);
+    log(`window ${T} closed at slot ${w.closedAtSlot.toNumber()}; votes until slot ${w.closedAtSlot.toNumber() + grace}; committee ${committee.length}, ${need} votes confirm`);
+    const per = Math.max(1, report.walletsPerVote.firstVote);
+    const groups: typeof all[] = [];
+    for (let i = 0; i < all.length; i += per) groups.push(all.slice(i, i + per));
+    const t0 = Date.now();
+    await Promise.all(voters.slice(0, need).map(async (k) => { for (const g of groups) await vote(k, T, g); }));
+    report.voteSecs = (Date.now() - t0) / 1000;
+    report.voteTransactions = need * groups.length;
+    log(`${need} keepers voted ${all.length} wallets in ${groups.length} transaction(s) each (${report.voteSecs.toFixed(1)} s)`);
+    // A malformed tally, a second version of a confirmed one, and (below) a late vote.
+    const extra = voters[need] ?? voters[0];
+    await refused("a tally of 51 attempts", "BadTally", () => vote(extra, T, [{ wallet: wallets[1].publicKey, t: { ...tallies[1], attempts: 51 } as Tally }]));
+    const other = tallyOf(sent[1].slice(0, 5));
+    await refused("a second version of a confirmed wallet's tally", "TallyAlreadyConfirmed", () => vote(extra, T, [{ wallet: wallets[1].publicKey, t: other }]));
+
+    for (let j = 0; j < wallets.length; j++) {
+      const t = await readTally(conn, tallyPda(T, wallets[j].publicKey, tallies[j]));
+      const pr: any = await m.account.participation.fetch(a.participation(T, wallets[j].publicKey), "processed");
+      check(t.consensusFinalized && t.votes.length === need, `wallet ${j + 1}'s tally confirmed with ${t.votes.length} votes`);
+      check(t.wallet.equals(wallets[j].publicKey) && t.windowIndex === T && t.attempts === tallies[j].attempts && t.root.equals(tallies[j].root)
+        && t.firstSlot === tallies[j].firstSlot && t.lastSlot === tallies[j].lastSlot, `wallet ${j + 1}'s tally record reads back as voted`);
+      check(pr.counted && pr.attempts === tallies[j].attempts, `wallet ${j + 1} takes part with ${pr.attempts} attempts (expected ${tallies[j].attempts})`);
+    }
+    w = await win(T);
+    check(w.participants === wallets.length, `window ${T}: ${w.participants} participants`);
+    check(w.factsConfirmed === 0, `window ${T}: no per-transaction facts`);
+    report.tallyRecordLamports = await conn.getBalance(tallyPda(T, wallets[0].publicKey, tallies[0]), "processed");
+    // A late vote, after the reporting deadline.
+    while ((await conn.getSlot("processed")) <= w.closedAtSlot.toNumber() + grace) await sleep(200);
+    const late = voters[need + 1] ?? voters[1];
+    await refused("a wallet vote after the reporting deadline", "FactSubmissionClosed", () => vote(late, T, all.slice(0, 1)));
+
+    // --- 5. the roll: prove the winners -------------------------------------------------
+    while (!(w = await win(T)).rollCaptured) {
+      if ((await conn.getSlot("processed")) > w.rollTargetSlot.toNumber() + 32)
+        await m.methods.captureOutcomeRoll().accounts({ worker: null, work: null, window: a.window(T) }).rpc().catch(() => undefined);
+      await sleep(300);
+    }
+    const roll = Buffer.from(w.roll);
+    const hex = expectedHex(w.targetCharacterIndex);
+    const proveIx = (items: { j: number; idx: number; t: Tally; siblings?: Buffer[]; sig?: Buffer }[]) =>
+      m.methods.proveWins(new anchor.BN(T), items.map((x) => ({
+        index: x.idx, txSignature: Array.from(x.sig ?? x.t.counted[x.idx].signature), landingSlot: new anchor.BN(x.t.counted[x.idx].slot),
+        siblings: (x.siblings ?? proof(x.t.leaves, x.idx)).map((s) => Array.from(s)),
+      }))).accounts({ worker: null, work: null, window: a.window(T) })
+        .remainingAccounts(items.flatMap((x) => [writable(tallyPda(T, wallets[x.j].publicKey, x.t)), writable(a.participation(T, wallets[x.j].publicKey))]));
+    const winners = tallies.map((t, j) => ({ j, t, idx: winningEntry(t, roll, hex) })).filter((x) => x.idx !== null) as { j: number; t: Tally; idx: number }[];
+    log(`roll captured at slot ${w.rollCapturedAtSlot.toNumber()}; character ${w.targetCharacterIndex} (hex ${hex.toString(16)}); off-chain, ${winners.length} of ${wallets.length} wallets matched`);
+    if (winners.length) await proveIx(winners).rpc();
+    // A non-matching entry, a broken proof, a repeat.
+    const loser = tallies.flatMap((t, j) => t.counted.map((c, idx) => ({ j, t, idx, c }))).find((x) => guessOf(x.c.signature, roll) !== hex);
+    if (loser) await refused("proving an entry that didn't match", "NoMatch", () => proveIx([loser]).rpc());
+    // A broken proof, on a wallet that didn't win (a winner is refused as AlreadyWon first):
+    // a wrong sibling where it has some, else a signature that isn't the entry's.
+    const nonWinner = tallies.map((t, j) => ({ j, t })).filter((x) => !winners.some((y) => y.j === x.j)).sort((x, y) => y.t.attempts - x.t.attempts)[0];
+    if (nonWinner && nonWinner.t.attempts > 1) {
+      const badSib = proof(nonWinner.t.leaves, 0).map((s, k) => (k === 0 ? Buffer.from(s.map((b, n) => (n === 0 ? b ^ 1 : b))) : s));
+      await refused("a proof with a wrong sibling", "BadProof", () => proveIx([{ j: nonWinner.j, t: nonWinner.t, idx: 0, siblings: badSib }]).rpc());
+    } else if (nonWinner) {
+      const other = Buffer.from(nonWinner.t.counted[0].signature.map((b, n) => (n === 0 ? b ^ 1 : b)));
+      await refused("a proof for a signature that isn't the entry's", "BadProof", () => proveIx([{ j: nonWinner.j, t: nonWinner.t, idx: 0, sig: other }]).rpc());
+    } else log("(every wallet won: no wallet to try a broken proof on)");
+    if (winners.length) await refused("proving a winner twice", "AlreadyWon", () => proveIx([winners[0]]).rpc());
+    // Finalize waits out the proof time.
+    const k0 = voters[0];
+    const finalize = () => m.methods.finalizeWindow().accounts({
+      keeper: k0.publicKey, keeperOperator: a.keeperOperator(k0.publicKey), work: a.keeperWork(k0.publicKey), config: a.config, window: a.window(T),
+      ziranMint: a.ziranMint, treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
+      treasury: a.treasury, treasuryNotifier: a.miningNotifier, treasuryProgram: p.treasury.programId,
+    }).signers([k0]).rpc();
+    if ((await conn.getSlot("processed")) <= w.rollCapturedAtSlot.toNumber() + grace)
+      await refused("finalizing during the proof time", "ProofsPending", finalize);
+
+    w = await win(T);
+    const winSet = new Set(winners.map((x) => x.j));
+    const score = tallies.reduce((s, t, j) => (winSet.has(j) ? s : s + participationScore(t.attempts)), BigInt(0));
+    check(w.hashWinners === winners.length, `window ${T}: ${w.hashWinners} hash winners on the chain, ${winners.length} by the rule off-chain`);
+    check(BigInt(w.totalScore.toString()) === score, `window ${T}: participation score ${w.totalScore.toString()} on the chain, ${score} by the rule off-chain`);
+    for (let j = 0; j < wallets.length; j++) {
+      const pr: any = await m.account.participation.fetch(a.participation(T, wallets[j].publicKey), "processed");
+      check(pr.won === winSet.has(j), `wallet ${j + 1}: ${pr.won ? "a hash winner" : "not a winner"}, as the rule gives`);
+    }
+    report.window = { index: T, sent: sent.map((s) => s.length), counted: tallies.map((t) => t.attempts), winners: winners.map((x) => x.j + 1) };
+
+    // --- the per-transaction window agreed with the rule too ---------------------------
+    {
+      const { lw, facts } = await legacyRead;
+      const lhex = expectedHex(lw.targetCharacterIndex);
+      const agree = facts.filter((f: any) => (guessOf(Buffer.from(f.account.txSignature), Buffer.from(lw.roll)) === lhex) === f.account.won).length;
+      check(facts.length === legacySent, `window ${L}: ${facts.length} of the ${legacySent} transactions confirmed and resolved per transaction`);
+      check(agree === facts.length && facts.length > 0, `window ${L}: the off-chain rule agrees with the program on ${agree} of ${facts.length} facts`);
+    }
+
+    // --- 7. settlement, then the tallies close ------------------------------------------
+    const tSettle = Date.now();
+    while (!("settled" in (w = await win(T)).status)) {
+      if (Date.now() - tSettle > 6 * 60_000) throw new Error(`window ${T} didn't settle (status ${Object.keys(w.status)[0]})`);
+      await sleep(2000);
+    }
+    check(w.participantsPaid === wallets.length, `window ${T} settled: ${w.participantsPaid} of ${wallets.length} participants paid`);
+    for (let j = 0; j < wallets.length; j++) {
+      const bal = await conn.getTokenAccountBalance(a.ziranAccountOf(wallets[j].publicKey)).catch(() => null);
+      check(!!bal && Number(bal.value.amount) > 0, `wallet ${j + 1} holds ${bal?.value.uiAmountString ?? "no"} ZIRAN`);
+    }
+    const pdasT = all.map((g) => tallyPda(T, g.wallet, g.t));
+    const payers = await Promise.all(pdasT.map(async (q) => (await readTally(conn, q)).rentPayer));
+    report.tallyRentPayer = payers[0].equals(a.depositFloat) ? "deposit float" : payers[0].toBase58();
+    const closeTallies = () => m.methods.closeTallies(new anchor.BN(T)).accounts({ worker: null, work: null, window: a.window(T) })
+      .remainingAccounts(pdasT.flatMap((q, k) => [writable(q), writable(payers[k])])).rpc();
+    const before = await conn.getBalance(payers[0], "processed");
+    for (let k = 0; ; k++) {
+      try { await closeTallies(); break; } catch (e: any) {
+        if (!String(e).includes("FactsTooRecent") || k > 60) throw e;
+        await sleep(2000);
+      }
+    }
+    w = await win(T).catch(() => null);
+    check(!w || w.talliesOpen === 0, `window ${T}: every tally closed`);
+    const after = await conn.getBalance(payers[0], "processed");
+    check(after > before, `the tallies' deposits went back to their payer (${report.tallyRentPayer}): +${after - before} lamports`);
+
+    const problems = daemonLogProblems([INDEXER_NAME, ...keeperNames()]);
+    report.daemonLogProblems = problems.slice(0, 20);
+    if (problems.length) log(`(daemon log lines flagged, for reading - not failures in piece 1, where the daemons don't vote tallies yet: ${problems.length})`);
+  } finally {
+    await stopAll(children);
+  }
+  report.failures = failures;
+  fs.writeFileSync(path.join(homeDir(), "e2e-tallies-report.json"), JSON.stringify(report, null, 2));
+  if (failures.length) { log(`FAIL (${failures.length}):\n  ${failures.join("\n  ")}`); process.exit(1); }
+  log("PASS");
+  process.exit(0);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

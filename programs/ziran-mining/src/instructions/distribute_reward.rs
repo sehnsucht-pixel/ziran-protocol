@@ -305,6 +305,9 @@ mod tests {
             rent_payer: Pubkey::default(),
             facts_open: 0,
             participations_open: 0,
+            tallies: false,
+            roll_captured_at_slot: 0,
+            tallies_open: 0,
         }
     }
 

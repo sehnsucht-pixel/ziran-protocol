@@ -16,6 +16,7 @@ pub mod errors;
 pub mod instructions;
 pub mod keepers;
 pub mod maturation;
+pub mod merkle;
 pub mod rewards;
 pub mod rotation;
 pub mod state;
@@ -206,7 +207,24 @@ pub mod ziran_mining {
             let a = &mut *ctx.accounts;
             instructions::count_worker(&a.worker, &mut a.work)?;
         }
-        instructions::close_facts_handler(ctx, window_index)
+        // 67F: per-transaction records exist only in a practice-chain build.
+        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
+        return instructions::close_facts_handler(ctx, window_index);
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        {
+            let _ = (ctx, window_index);
+            err!(errors::MiningError::PerTransactionRetired)
+        }
+    }
+
+    /// Permissionless: once a window is settled, closes its wallet tallies - many in one
+    /// transaction - and refunds each one's rent to whoever paid it (67E).
+    pub fn close_tallies<'info>(ctx: Context<'_, '_, 'info, 'info, CloseTallies<'info>>, window_index: u64) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
+        instructions::close_tallies_handler(ctx, window_index)
     }
 
     /// Keepers report facts `(wallet, signature, landing_slot)` only - never a win/loss
@@ -217,8 +235,49 @@ pub mod ziran_mining {
         window_index: u64,
         reports: Vec<FactReport>,
     ) -> Result<()> {
+        // 67F: per-transaction voting exists only in a practice-chain build.
+        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
+        {
+            instructions::count_signed(&ctx.accounts.work)?;
+            instructions::submit_facts_handler(ctx, window_index, reports)
+        }
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        {
+            let _ = (ctx, window_index, reports);
+            err!(errors::MiningError::PerTransactionRetired)
+        }
+    }
+
+    /// Keepers vote on each wallet's window once - its attempt count and the fingerprint
+    /// of its transactions, never a win/loss result - many wallets in one transaction,
+    /// after the window closes (66A-66C, 67A-67C). See instructions::submit_tallies.
+    pub fn submit_tallies<'info>(
+        ctx: Context<'_, '_, 'info, 'info, SubmitTallies<'info>>,
+        window_index: u64,
+        reports: Vec<TallyReport>,
+    ) -> Result<()> {
         instructions::count_signed(&ctx.accounts.work)?;
-        instructions::submit_facts_handler(ctx, window_index, reports)
+        instructions::submit_tallies_handler(ctx, window_index, reports)
+    }
+
+    /// Permissionless: proves wallets' matching attempts against their confirmed tallies
+    /// and the window's roll, many in one transaction (66D, 67D).
+    pub fn prove_wins<'info>(
+        ctx: Context<'_, '_, 'info, 'info, ProveWins<'info>>,
+        window_index: u64,
+        proofs: Vec<WinProof>,
+    ) -> Result<()> {
+        {
+            let a = &mut *ctx.accounts;
+            instructions::count_worker(&a.worker, &mut a.work)?;
+        }
+        instructions::prove_wins_handler(ctx, window_index, proofs)
+    }
+
+    /// Practice-chain builds only, signed by the upgrade key, once: the first window
+    /// confirmed one wallet at a time (67F).
+    pub fn start_tallies(ctx: Context<StartTallies>, from_window: u64) -> Result<()> {
+        instructions::start_tallies_handler(ctx, from_window)
     }
 
     /// Only ziran-governance (applying a passed proposal): keepers drawn per window,
@@ -286,6 +345,13 @@ pub mod ziran_mining {
             let a = &mut *ctx.accounts;
             instructions::count_worker(&a.worker, &mut a.work)?;
         }
-        instructions::resolve_outcomes_handler(ctx, window_index)
+        // 67F: per-transaction records exist only in a practice-chain build.
+        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
+        return instructions::resolve_outcomes_handler(ctx, window_index);
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        {
+            let _ = (ctx, window_index);
+            err!(errors::MiningError::PerTransactionRetired)
+        }
     }
 }

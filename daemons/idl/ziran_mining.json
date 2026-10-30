@@ -1392,6 +1392,64 @@
       "args": []
     },
     {
+      "name": "close_tallies",
+      "docs": [
+        "Permissionless: once a window is settled, closes its wallet tallies - many in one",
+        "transaction - and refunds each one's rent to whoever paid it (67E)."
+      ],
+      "discriminator": [
+        68,
+        172,
+        142,
+        244,
+        133,
+        39,
+        31,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "window",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "window_index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worker",
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "close_window",
       "docs": [
         "Keeper-triggered once the window's 3 hours are up; reveals its character."
@@ -3203,6 +3261,77 @@
       "args": []
     },
     {
+      "name": "prove_wins",
+      "docs": [
+        "Permissionless: proves wallets' matching attempts against their confirmed tallies",
+        "and the window's roll, many in one transaction (66D, 67D)."
+      ],
+      "discriminator": [
+        251,
+        228,
+        124,
+        98,
+        247,
+        49,
+        59,
+        39
+      ],
+      "accounts": [
+        {
+          "name": "window",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "window_index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "worker",
+          "docs": [
+            "Counted work (17A), both or neither (66D: proving is keeper work)."
+          ],
+          "signer": true,
+          "optional": true
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "optional": true
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        },
+        {
+          "name": "proofs",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "WinProof"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "record_genesis",
       "docs": [
         "Once, by anyone: writes the permanent genesis record of the fixed economics",
@@ -4967,6 +5096,61 @@
       "args": []
     },
     {
+      "name": "start_tallies",
+      "docs": [
+        "Practice-chain builds only, signed by the upgrade key, once: the first window",
+        "confirmed one wallet at a time (67F)."
+      ],
+      "discriminator": [
+        60,
+        110,
+        187,
+        252,
+        12,
+        214,
+        62,
+        187
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "program",
+          "address": "Fve1ehBmJbPb3gYt14n7KwrFUPXv8q5oxwf5zr59ZZtE"
+        },
+        {
+          "name": "program_data"
+        }
+      ],
+      "args": [
+        {
+          "name": "from_window",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "submit_facts",
       "docs": [
         "Keepers report facts `(wallet, signature, landing_slot)` only - never a win/loss",
@@ -5301,6 +5485,334 @@
             "vec": {
               "defined": {
                 "name": "FactReport"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "submit_tallies",
+      "docs": [
+        "Keepers vote on each wallet's window once - its attempt count and the fingerprint",
+        "of its transactions, never a win/loss result - many wallets in one transaction,",
+        "after the window closes (66A-66C, 67A-67C). See instructions::submit_tallies."
+      ],
+      "discriminator": [
+        199,
+        233,
+        245,
+        143,
+        181,
+        129,
+        96,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper",
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                77,
+                229,
+                83,
+                91,
+                162,
+                167,
+                152,
+                22,
+                61,
+                108,
+                146,
+                0,
+                160,
+                75,
+                176,
+                112,
+                240,
+                215,
+                85,
+                61,
+                72,
+                24,
+                0,
+                231,
+                126,
+                250,
+                104,
+                245,
+                68,
+                132,
+                159,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "name": "work",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "window",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "window_index"
+              }
+            ]
+          }
+        },
+        {
+          "name": "treasury_notifier",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  116,
+                  114,
+                  101,
+                  97,
+                  115,
+                  117,
+                  114,
+                  121,
+                  95,
+                  110,
+                  111,
+                  116,
+                  105,
+                  102,
+                  105,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "deposit_float",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  100,
+                  101,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  95,
+                  102,
+                  108,
+                  111,
+                  97,
+                  116
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                84,
+                35,
+                88,
+                92,
+                239,
+                248,
+                36,
+                162,
+                252,
+                107,
+                212,
+                123,
+                194,
+                9,
+                104,
+                119,
+                115,
+                82,
+                159,
+                183,
+                180,
+                235,
+                166,
+                93,
+                97,
+                19,
+                91,
+                51,
+                32,
+                58,
+                44,
+                204
+              ]
+            }
+          }
+        },
+        {
+          "name": "float_book",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  108,
+                  111,
+                  97,
+                  116,
+                  95,
+                  98,
+                  111,
+                  111,
+                  107
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                84,
+                35,
+                88,
+                92,
+                239,
+                248,
+                36,
+                162,
+                252,
+                107,
+                212,
+                123,
+                194,
+                9,
+                104,
+                119,
+                115,
+                82,
+                159,
+                183,
+                180,
+                235,
+                166,
+                93,
+                97,
+                19,
+                91,
+                51,
+                32,
+                58,
+                44,
+                204
+              ]
+            }
+          }
+        },
+        {
+          "name": "treasury_program",
+          "address": "6fSWMNx5js8J21BHLycRGEtTsazUAd7VvJn6YLXiVXWK"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window_index",
+          "type": "u64"
+        },
+        {
+          "name": "reports",
+          "type": {
+            "vec": {
+              "defined": {
+                "name": "TallyReport"
               }
             }
           }
@@ -6962,6 +7474,61 @@
       "code": 6090,
       "name": "AttemptCapReached",
       "msg": "This wallet already has the most transactions that count in this window (50; 49A)."
+    },
+    {
+      "code": 6091,
+      "name": "WindowUsesTallies",
+      "msg": "This window is confirmed one wallet at a time: use submit_tallies (66A)."
+    },
+    {
+      "code": 6092,
+      "name": "WindowUsesFacts",
+      "msg": "This window is confirmed one transaction at a time: use submit_facts."
+    },
+    {
+      "code": 6093,
+      "name": "PerTransactionRetired",
+      "msg": "Per-transaction voting isn't in this build: windows are confirmed one wallet at a time (67F)."
+    },
+    {
+      "code": 6094,
+      "name": "TallyBeforeClose",
+      "msg": "Wallet votes open when the window closes (67B)."
+    },
+    {
+      "code": 6095,
+      "name": "BadTally",
+      "msg": "A wallet's tally must count 1 to 50 attempts, with slots in order (67A)."
+    },
+    {
+      "code": 6096,
+      "name": "TallyAlreadyConfirmed",
+      "msg": "Another version of this wallet's tally is already confirmed."
+    },
+    {
+      "code": 6097,
+      "name": "BadProof",
+      "msg": "This entry isn't in the wallet's confirmed tally (67D)."
+    },
+    {
+      "code": 6098,
+      "name": "NoMatch",
+      "msg": "This attempt didn't match the window's character."
+    },
+    {
+      "code": 6099,
+      "name": "AlreadyWon",
+      "msg": "This wallet is already a hash winner in this window."
+    },
+    {
+      "code": 6100,
+      "name": "ProofsPending",
+      "msg": "Winners can still be proven: the window can't be finalized yet (67D)."
+    },
+    {
+      "code": 6101,
+      "name": "TallyStartNotAllowed",
+      "msg": "Only the program's upgrade key can set where per-wallet tallies start, once, in a practice build (67F)."
     }
   ],
   "types": [
@@ -8326,6 +8893,30 @@
               "before - closing one needs its window, so it would otherwise hold its deposit for good."
             ],
             "type": "u32"
+          },
+          {
+            "name": "tallies",
+            "docs": [
+              "66A: this window is confirmed one wallet at a time (WalletTally records), not one",
+              "transaction at a time. Fixed when it opens, from `ProtocolConfig.tally_from_window`."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "roll_captured_at_slot",
+            "docs": [
+              "67D: the slot the outcome roll was captured in. Winners are proven against the",
+              "roll for PROOF_GRACE_SLOTS after it; the window can't be finalized before then."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "tallies_open",
+            "docs": [
+              "Wallet tallies created for this window and not yet closed (like `facts_open`;",
+              "the window's own record can't be retired while any is open)."
+            ],
+            "type": "u32"
           }
         ]
       }
@@ -8717,6 +9308,16 @@
           {
             "name": "wind_down_round_started_at",
             "type": "i64"
+          },
+          {
+            "name": "tally_from_window",
+            "docs": [
+              "66A-66H / 67F: the first window confirmed one wallet at a time (`submit_tallies`)",
+              "instead of one transaction at a time (`submit_facts`). 0 in devnet and mainnet",
+              "builds - every window, from the first. A practice-chain build starts at u64::MAX",
+              "(the per-transaction way) and `start_tallies` sets it once, to a future window."
+            ],
+            "type": "u64"
           }
         ]
       }
@@ -8737,6 +9338,80 @@
           },
           {
             "name": "EternalJourney"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TallyReport",
+      "docs": [
+        "One wallet's window as a keeper reports it (67A): how many of its transactions count,",
+        "the fingerprint of them, and the first and last of their landing slots."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "attempts",
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "first_slot",
+            "type": "u64"
+          },
+          {
+            "name": "last_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WinProof",
+      "docs": [
+        "One entry of a wallet's confirmed tally, offered as a match (67D): where it sits in",
+        "the tally, the transaction's signature and landing slot, and the sibling hashes that",
+        "lead from it to the tally's fingerprint."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "index",
+            "type": "u32"
+          },
+          {
+            "name": "tx_signature",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "landing_slot",
+            "type": "u64"
+          },
+          {
+            "name": "siblings",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
           }
         ]
       }
