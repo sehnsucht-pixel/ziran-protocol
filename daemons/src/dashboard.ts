@@ -277,6 +277,11 @@ export class Dashboard {
     for (const col of ["sol_fees_q TEXT", "sol_fees_t TEXT", "usdc_fees_q TEXT", "usdc_fees_t TEXT", "fee_bps INTEGER", "sol_usd REAL", "backing REAL"]) {
       try { this.store.exec(`ALTER TABLE snapshots ADD COLUMN ${col}`); } catch { /* already there */ }
     }
+    // 70D: whether a window was counted one wallet at a time (66). For those, `facts` holds the
+    // attempts its wallets' tallies counted, filled in when its books are closed (appviews.ts).
+    try { this.store.exec("ALTER TABLE windows ADD COLUMN tallies INTEGER"); } catch { /* already there */ }
+    // 71F: in a tally window, wallets an indexer listed that were left without a confirmed tally.
+    try { this.store.exec("ALTER TABLE windows ADD COLUMN missed INTEGER"); } catch { /* already there */ }
     this.store.exec("CREATE TABLE IF NOT EXISTS sent_alerts (key TEXT PRIMARY KEY, at INTEGER)");
     // 23L: operators' alerts, taken with their signed readings - each one once.
     alertTables(this.store);
@@ -756,6 +761,10 @@ export class Dashboard {
           openedAt: n(w.openedAt), closesAt: n(w.closesAt), closedAt: n(w.closedAt),
           participants: n(w.participants), blessingSlots: n(w.blessingSlots), blessingsUsed: n(w.blessingsUsed),
           factsConfirmed: n(w.factsConfirmed), hashWinners: n(w.hashWinners),
+          // 70A: a window counted one wallet at a time keeps no attempt total of its own (its
+          // facts_confirmed stays 0); its wallets' confirmed tallies, as copied, are added up.
+          tallies: !!w.tallies,
+          attemptsCounted: w.tallies ? this.views.attemptsCounted(next - 1) : n(w.factsConfirmed),
           // The character stays hidden until the window closes and reveals it.
           character: revealed ? TEXT[ci] ?? "" : "?", characterIndex: revealed ? ci : null,
         };
@@ -978,10 +987,11 @@ export class Dashboard {
         }
         const ci = n(w.targetCharacterIndex);
         this.store.run(
-          "INSERT OR REPLACE INTO windows VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+          `INSERT OR REPLACE INTO windows (idx, chapter, character, ceremonial, participants, hash_winners, facts, blessings, blessing_slots,
+            minted, expected, lottery_winner, opened_at, closed_at, tallies) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           idx[k], n(w.chapter), TEXT[ci] ?? "", w.ceremonial ? 1 : 0, n(w.participants), n(w.hashWinners), n(w.factsConfirmed),
           n(w.blessingsUsed), n(w.blessingSlots), s(w.minted), w.ceremonial ? "0" : rewardFor(ci).toString(),
-          n(w.lotteryWinnerIndex), n(w.openedAt), n(w.closedAt)
+          n(w.lotteryWinnerIndex), n(w.openedAt), n(w.closedAt), w.tallies ? 1 : 0
         );
       }
       if (stop) break;

@@ -44,7 +44,8 @@ import * as path from "path";
 import { Alerter } from "../../daemons/src/alerts";
 import { holdVote, myWallet, standing } from "../../daemons/src/proposalwatch";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, indexerAddresses, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
-import { readIndexer } from "../../daemons/src/reports";
+import { readIndexer, readTallies } from "../../daemons/src/reports";
+import { tallyOf } from "../../daemons/src/tally";
 import { sendAndConfirmTransaction } from "../../daemons/src/send";
 import { Store } from "../../daemons/src/store";
 import { timingFor } from "../../daemons/src/timing";
@@ -52,7 +53,7 @@ import { MAX_ATTEMPTS_PER_WINDOW } from "../../daemons/src/chain";
 import { PYTH_SOL_USD } from "../../daemons/src/cranks";
 import {
   Arrivals, PlannedUser, PoolView, STALL_WINDOWS, WINDOWS_PER_DAY, WindowResult, accelerationAllowed, accelerationCost, accelerationsCost, ACCELERATION_PRICE, AccelerationPrice, MaturationRule, worthAccelerating, admit, attemptsInWindow, betterSale,
-  bestArb, buyChance, buysInWindow, dipTimes, outsideBuyChance, outsideProvidersDue, outsideTradersDue, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, loadFactor, median, pairAmounts,
+  bestArb, buyChance, buysInWindow, dipTimes, outsideBuyChance, outsideProvidersDue, outsideTradersDue, factsVerdict, tallyVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, loadFactor, median, pairAmounts,
   planArb, planFollower, planUser, poolPriceUsd, present, priceGap, SELLING_TYPES, sellOutFraction, stalledFor, stressTarget, stressVerdict, swapOutExact, ziranToRaise,
 } from "./plan";
 import { Rng, randomSeed } from "./rng";
@@ -250,6 +251,7 @@ export class Simulator {
       -- Check 5's evidence: each user transaction a window's confirmed facts don't cover,
       -- recorded as soon as the window's voting closes (while the chain still has it).
       CREATE TABLE IF NOT EXISTS missed_facts (window INTEGER, user INTEGER, sig TEXT, slot INTEGER, indexer TEXT, votes TEXT, on_chain TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS missed_tallies (window INTEGER, user INTEGER, wallet TEXT, sim INTEGER, chain INTEGER, indexer TEXT, votes TEXT, differ TEXT, at INTEGER);
       -- Each start or restart of the simulator: when, from which window, which code.
       CREATE TABLE IF NOT EXISTS starts (at INTEGER, window INTEGER, code TEXT);
       -- How many actions were planned for each window.
@@ -1607,9 +1609,25 @@ export class Simulator {
         // Voting still open: note when its confirmed facts last grew (how close the
         // keepers come to the deadline, decision D).
         const t = this.confirmTrack.get(i);
-        const n = Number(w.factsConfirmed);
+        // (70G: a tally window's facts_confirmed stays 0 - its wallets joining is what grows.)
+        const n = Number(w.tallies ? w.participants : w.factsConfirmed);
         if (!t || n !== t.n) this.confirmTrack.set(i, { n, slot });
         break;
+      }
+      if (w.tallies) {
+        // 70F: counted one wallet at a time - checked wallet by wallet.
+        await this.checkTallies(i, w);
+        k = i;
+        this.store.set("factsCheckedUpTo", k);
+        this.judgeHold(i);
+        if (this.scenario.stress) {
+          const v = stressVerdict(this.scenario, this.store.all("SELECT window, counted, confirmed FROM window_stats ORDER BY window"));
+          if (v.stop) {
+            this.finish(v.reason, v.ceiling);
+            return;
+          }
+        }
+        continue;
       }
       const users = Number(this.store.all("SELECT COALESCE(SUM(counted), 0) n FROM window_tx WHERE window = ?", i)[0].n);
       const facts = Number(w.factsConfirmed);
@@ -1636,6 +1654,77 @@ export class Simulator {
         }
       }
     }
+  }
+
+  /** 70F: check 5 for a window counted one wallet at a time. Each simulated user's
+   *  transactions that count must equal its confirmed tally - the attempts its payout record
+   *  holds, read while the window's records exist (from its votes closing until it is paid). */
+  private async checkTallies(i: number, w: any) {
+    const sim = new Map<string, number>((this.store.all(
+      "SELECT u.pubkey, t.counted FROM window_tx t JOIN users u ON u.id = t.user WHERE t.window = ? AND t.counted > 0", i) as any[]).map((r) => [r.pubkey, Number(r.counted)]));
+    const users = [...sim.values()].reduce((x, y) => x + y, 0);
+    const listed = await this.indexerList(i);
+    if ("settled" in w.status) {
+      // Paid out already (a look back after a pause): the payout records are closed, so the
+      // wallets can't be told apart any more. Not counted as a failed check; the row records
+      // the users' count as confirmed, unchecked.
+      this.log(`window ${i}: counted one wallet at a time and already paid out - its wallets' tallies can't be checked any more (${users} user transactions)`);
+      await this.recordWindowStats(i, w, users, users, listed, 0);
+      return;
+    }
+    const wbuf = Buffer.alloc(8);
+    wbuf.writeBigUInt64LE(BigInt(i));
+    // Participation: 8 (tag) + 32 (wallet) + 8 (window) ...
+    const parts = await this.p.mining.account.participation.all([{ memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(wbuf) } }]);
+    const chain = new Map<string, number>();
+    for (const x of parts) if ((x.account as any).counted) chain.set((x.account as any).wallet.toBase58(), Number((x.account as any).attempts));
+    const v = tallyVerdict(sim, chain, this.pubkeys);
+    await this.recordWindowStats(i, w, users, v.confirmed, listed, v.outside);
+    if (!v.ok) {
+      const why = await this.explainMissedTallies(i, w, v.off);
+      this.violation(5, `window ${i}: users made ${users} transactions that count, ${v.confirmed - v.outside} were confirmed in their wallets' tallies` +
+        (v.outside ? ` (${v.outside} more belong to wallets the simulator doesn't run)` : "") + `; ${v.off.length} wallet(s) off: ${why.join("; ")}`);
+    }
+  }
+
+  /** 70F: for each wallet whose tally doesn't match, what the simulator counted, what the
+   *  chain confirmed, the tally versions and their votes, and how the indexer's list differs
+   *  from the simulator's own first 50 (by slot, then signature). */
+  private async explainMissedTallies(i: number, w: any, off: { wallet: string; sim: number; chain: number }[]): Promise<string[]> {
+    const out: string[] = [];
+    const wbuf = Buffer.alloc(8);
+    wbuf.writeBigUInt64LE(BigInt(i));
+    let urls: { url: string; signing: string }[] = [];
+    try { urls = await indexerAddresses(this.p); } catch { /* none readable */ }
+    for (const o of off.slice(0, 20)) {
+      const user = this.store.all("SELECT id FROM users WHERE pubkey = ?", o.wallet)[0]?.id ?? null;
+      const versions = await this.p.mining.account.walletTally.all([
+        { memcmp: { offset: 9, bytes: anchor.utils.bytes.bs58.encode(wbuf) } }, { memcmp: { offset: 17, bytes: o.wallet } }]);
+      const votes = versions.length ? versions.map((x: any) => `${x.account.attempts} attempts: ${x.account.votes.length} vote(s)${x.account.consensusFinalized ? ", confirmed" : ""}`).join(" / ") : "no tally voted on";
+      let indexer = "unknown (no indexer answered)";
+      let differ = "";
+      for (const u of urls) {
+        try {
+          const t = (await readTallies(u.url, u.signing, i, o.wallet)).tallies.find((x) => x.wallet === o.wallet);
+          if (!t) { indexer = "no tally for it"; break; }
+          indexer = `${t.attempts} attempts`;
+          const mine = tallyOf((this.store.all(
+            `SELECT t.sig, t.slot FROM txs t JOIN users u ON u.id = t.user WHERE u.pubkey = ? AND t.kind != 'bless' AND t.slot > u.blessed_slot AND t.slot > ? AND t.slot < ?`,
+            o.wallet, w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber()) as any[])
+            .map((r) => ({ signature: Buffer.from(anchor.utils.bytes.bs58.decode(r.sig)), slot: Number(r.slot) }))).counted
+            .map((a) => anchor.utils.bytes.bs58.encode(a.signature));
+          const theirs = t.entries.map((e) => e[0]);
+          const onlyMine = mine.filter((x) => !theirs.includes(x)), onlyTheirs = theirs.filter((x) => !mine.includes(x));
+          differ = `${onlyMine.length} of the simulator's not in the indexer's list${onlyMine.length ? ` (${onlyMine.slice(0, 3).map((x) => x.slice(0, 12)).join(", ")})` : ""}, ` +
+            `${onlyTheirs.length} of the indexer's not the simulator's${onlyTheirs.length ? ` (${onlyTheirs.slice(0, 3).map((x) => x.slice(0, 12)).join(", ")})` : ""}`;
+          break;
+        } catch { /* the next one */ }
+      }
+      this.store.run("INSERT INTO missed_tallies VALUES (?,?,?,?,?,?,?,?,?)", i, user, o.wallet, o.sim, o.chain, indexer, votes, differ, Math.floor(Date.now() / 1000));
+      out.push(`user ${user ?? "?"} (${o.wallet.slice(0, 8)}): simulator ${o.sim}, confirmed ${o.chain}; indexer ${indexer}; ${votes}${differ ? `; ${differ}` : ""}`);
+    }
+    if (off.length > 20) out.push(`and ${off.length - 20} more (all in missed_tallies)`);
+    return out;
   }
 
   /** The indexer's list for window `i` (signature and when it found each), or null if

@@ -1,7 +1,7 @@
 # Ziran Protocol
 ## Tokenomics v2.0: Complete Economic Specification
 
-*Last updated 2026-10-25.*
+*Last updated 2026-10-31.*
 
 > "Know contentment, and you will not be disgraced.  
 > Know when to stop, and you will not be in danger."  
@@ -496,7 +496,7 @@ The price must be no older than 60 seconds, with a confidence band within 1%. Th
 
 ### The Deposit Float
 
-Keepers create three kinds of records: one for each window itself, one per confirmed transaction, and one payout record per wallet per window. Each needs a small rent deposit. The treasury's **deposit float** fronts that rent, and gets it back when each record closes - facts and payout records after their window settles, the window's own record 56 windows (7 days) later.
+Keepers create three kinds of records: one for each window itself, one tally per wallet per window (in older windows, one per confirmed transaction instead), and one payout record per wallet per window. Each needs a small rent deposit. The treasury's **deposit float** fronts that rent, and gets it back when each record closes - tallies, facts and payout records after their window settles, the window's own record 56 windows (7 days) later.
 
 - **Target:** three times the busiest window's record rent so far, at least 1 SOL.
 - **Topped up at pairing,** from pending SOL, before the 60/40 split, taking at most half of what is about to be paired. The other half (at least) is paired at once, so the pools open at the first pairing; early on they simply get less SOL until the float has filled.
@@ -540,7 +540,7 @@ No admin key exists. No instruction pays out the reserves for marketing, grants,
 - **Keepers** take turns on duty. They check every reported transaction against the chain, vote, open and close windows, settle and pay rewards, and run the treasury and governance chores. 7 are on duty per window (governable 3-11). At least 3 must be on the duty list for Genesis to start or a window to open.
 - **Seasoning:** keepers registered before Genesis starts are the founding keepers and go on duty at once. A keeper that joins later works for 14 days (seasoning) before it can be drawn for duty, vote on challenges or pauses, or be paid.
 - **Standing down:** a keeper that misses 8 heartbeats in a row (a whole day) can be stood down from duty by anyone until its next heartbeat. At least 3 always stay on the duty list.
-- **Indexers** watch the blessed wallets, report candidate transactions (signed), and serve them to keepers. One indexer is enough to run, since keepers verify everything; more is better.
+- **Indexers** watch the blessed wallets, sign each wallet's list of transactions for every window, and serve them to keepers. One indexer is enough to run, since keepers verify everything; more is better.
 
 ### Stake
 
@@ -570,8 +570,8 @@ Stake is never slashed for downtime; low uptime only costs pay. Each operator ha
 
 ### Slashing
 
-- **Keeper:** the whole stake, for provable double-reporting (vouching for two versions of one transaction), or for vouching for a fact that a challenge finds false (2/3 of the seasoned keepers who didn't vouch; anyone may challenge, with a 0.05 SOL bond that returns if they are right).
-- **Indexer:** the whole stake, after 3 upheld "bad facts" within 56 three-hour periods, at most one per window. A bad fact is a signed report that 2/3 of the keepers on duty vote is invented: no such transaction, the wrong wallet, or the wrong slot.
+- **Keeper:** the whole stake, for vouching for a wallet's tally (or, in older windows, a transaction) that a challenge finds false, or for provable double-reporting in older windows (vouching for two versions of one transaction) (2/3 of the seasoned keepers who didn't vouch; anyone may challenge, with a 0.05 SOL bond that returns if they are right).
+- **Indexer:** the whole stake, after 3 upheld bad reports within 56 three-hour periods, at most one per window. A bad report is a signed wallet list that 2/3 of the keepers on duty vote is false - an entry that isn't the wallet's, failed, or landed elsewhere - or that the indexer won't hand over (in older windows: a signed transaction report that was invented).
 
 Slashed stake goes to the treasury's pending SOL and is paired into the pools. Nobody is paid for catching it.
 
@@ -841,5 +841,5 @@ TOTAL_CHAPTERS           = 81
 ---
 
 **Ziran Protocol — Tokenomics v2.0**  
-**Last updated 2026-10-25; describes the programs as built**\
+**Last updated 2026-10-31; describes the programs as built**\
 **道**

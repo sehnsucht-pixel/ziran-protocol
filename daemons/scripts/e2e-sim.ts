@@ -22,22 +22,31 @@
 //     users in the summary;
 //   - 12A: newcomers come in only while the line of users waiting to bless is short
 //     enough (the "quick" scenario: a quarter of a window's slots), and all arrive.
+//
+// With ZIRAN_E2E_TALLIES=1 (daemons/scripts/e2e-sim-tallies.sh; 70H) the chain switches to one
+// vote per wallet per window from window 1, and the same checks run on the simulator's own
+// check 5 wallet by wallet (70F) - a tally window keeps no attempt total of its own (70A);
+// the site runs too, and its history must agree, every window's books complete; and the
+// report (70G) is written at the end, to be read.
 // Writes $ZIRAN_HOME/e2e-sim-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-sim.sh
+//   daemons/scripts/e2e-sim-tallies.sh
 
 import * as anchor from "@coral-xyz/anchor";
-import { Keypair, LAMPORTS_PER_SOL, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { ChildProcess, spawn } from "child_process";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { ChildProcess, execFileSync, spawn } from "child_process";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import Database from "better-sqlite3";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
-import { daemonLogProblems, floatBooks, keeperSends, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { daemonLogProblems, floatBooks, keeperSends, launchDashboard, launchIndexer, launchKeepers, stopAll, tallySends } from "./launch-keepers";
+
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 import { timingFor } from "../src/timing";
 import { USER_TYPES } from "../../sim/src/scenario";
+import { Attempt, expectedHexAt, tallyOf, winningEntry } from "../src/tally";
 
 // With this seed the first 30 arrivals include every type in the mix - one splitter among the
 // first 40, one bot (69 transactions a day: 8 or 9 a window, over the quick check's ceiling of 8
@@ -55,6 +64,8 @@ const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-sim] ${
 const FEE_START = 30; // ziran-amm's DEFAULT_FEE_BPS
 /** Batch voting: the most keeper transactions per confirmed fact (7 one at a time). */
 const SENDS_PER_FACT_LIMIT = 3;
+const TALLIES = process.env.ZIRAN_E2E_TALLIES === "1";
+const SITE = 8783;
 /** With an arbitrageur, the two pools' dollar prices typically (the middle reading of the
  *  whole run) stay within this of each other. On test timing a window's rewards are sold
  *  into pools holding about 1 SOL, so single sales move a price 10% and more until the
@@ -69,8 +80,16 @@ async function main() {
   const failures: string[] = [];
   const started = Date.now();
 
+  // 70H: one vote per wallet per window from window 1 (the upgrade key is the payer here).
+  if (TALLIES) {
+    const m: any = p.mining;
+    const programData = PublicKey.findProgramAddressSync([m.programId.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
+    await m.methods.startTallies(new anchor.BN(1)).accounts({ authority: payer.publicKey, config: a.config, program: m.programId, programData }).rpc();
+    log("tallies: windows from 1 on are counted one wallet at a time");
+  }
   const indexer = launchIndexer(INDEXER_NAME, 8765, true);
   const keepers = launchKeepers(keeperNames(), true);
+  const site = TALLIES ? launchDashboard(SITE) : null;
   const simLog = fs.openSync(path.join(homeDir(), "sim.log"), "w");
   const sim: ChildProcess = spawn(
     process.execPath,
@@ -83,7 +102,7 @@ async function main() {
   // accelerates once, and sends a small transfer about every ten seconds while a window is open
   // (clear of the window's last 25 seconds, so a late one can't be a missed fact).
   const outsider = Keypair.generate();
-  const out = { funded: false, blessedSlot: null as number | null, accelerated: false, txs: [] as number[], lastAt: 0 };
+  const out = { funded: false, blessedSlot: null as number | null, accelerated: false, txs: [] as number[], sigs: [] as { sig: string; slot: number }[], lastAt: 0 };
   const landedSlot = async (sig: string) => (await conn.getSignatureStatuses([sig])).value[0]?.slot ?? -1;
   const outsiderStep = async () => {
     try {
@@ -96,7 +115,12 @@ async function main() {
         await sendAndConfirmTransaction(conn, new Transaction().add(SystemProgram.transfer({ fromPubkey: payer.publicKey, toPubkey: outsider.publicKey, lamports: 2 * LAMPORTS_PER_SOL })), [payer], { commitment: "confirmed" });
         out.funded = true;
       }
-      const send = async (ix: any) => landedSlot(await sendAndConfirmTransaction(conn, new Transaction().add(ix), [outsider], { commitment: "confirmed" }));
+      const send = async (ix: any) => {
+        const sig = await sendAndConfirmTransaction(conn, new Transaction().add(ix), [outsider], { commitment: "confirmed" });
+        const slot = await landedSlot(sig);
+        out.sigs.push({ sig, slot });
+        return slot;
+      };
       if (out.blessedSlot === null) {
         out.blessedSlot = await send(await p.mining.methods.blessWallet().accounts({
           wallet: outsider.publicKey, config: a.config, window: a.window(i), blessingRecord: a.blessing(outsider.publicKey),
@@ -405,11 +429,15 @@ async function main() {
       const outside = out.blessedSlot === null ? 0 : out.txs.filter((slot) => slot > out.blessedSlot! && slot > lo && slot < hi).length;
       const outsideUser = outside > 0 ? 1 : 0;
       outsideFacts += outside;
-      rows.push({ window: i, participants: w.participants, activeUsers: counted.users, paidUsers: paid, facts: w.factsConfirmed, usersTxs: counted.n, outsideTxs: outside, hashWinners: w.hashWinners });
+      // 70A: a tally window keeps no attempt total; the simulator read its wallets' tallies
+      // while they existed (its check 5, wallet by wallet - 70F), and kept the total.
+      const confirmedHere = w.tallies ? Number(q("SELECT confirmed FROM window_stats WHERE window = ?", i)[0]?.confirmed ?? -1) : Number(w.factsConfirmed);
+      rows.push({ window: i, tallies: !!w.tallies, participants: w.participants, activeUsers: counted.users, paidUsers: paid, facts: confirmedHere, usersTxs: counted.n, outsideTxs: outside, hashWinners: w.hashWinners });
+      if (TALLIES && i >= 1 && !w.tallies) failures.push(`window ${i} isn't counted one wallet at a time`);
       if (paid + outsideUser !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, the simulator saw ${paid} users paid (and the outside wallet ${outsideUser ? "took part" : "didn't"})`);
       if (counted.users + outsideUser !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, ${counted.users} users transacted in it (and the outside wallet ${outsideUser ? "did" : "didn't"})`);
       // Every fact is a simulated user's transaction or the outside wallet's - and every one of those a fact.
-      if (w.factsConfirmed !== counted.n + outside) failures.push(`window ${i}: ${counted.n} user transactions and ${outside} of the outside wallet's landed in it, ${w.factsConfirmed} facts confirmed`);
+      if (confirmedHere !== counted.n + outside) failures.push(`window ${i}: ${counted.n} user transactions and ${outside} of the outside wallet's landed in it, ${confirmedHere} ${w.tallies ? "attempts confirmed in its tallies" : "facts confirmed"}`);
       // The simulator left exactly the outside wallet's facts out of its own count.
       const stat = q("SELECT COALESCE(outside, 0) outside FROM window_stats WHERE window = ?", i)[0];
       if (!stat) failures.push(`window ${i}: the simulator never checked it`);
@@ -436,7 +464,7 @@ async function main() {
     const cfgNow: any = await p.mining.account.protocolConfig.fetch(a.config);
     for (let i = Number(cfgNow.windowsSettled); i < cfgNow.nextWindowIndex.toNumber(); i++) {
       const w: any = await p.mining.account.miningWindow.fetchNullable(a.window(i));
-      if (!w || !("open" in w.status || "closed" in w.status)) continue;
+      if (!w || !("open" in w.status || "closed" in w.status) || w.tallies) continue;
       const idx = Buffer.alloc(8);
       idx.writeBigUInt64LE(BigInt(i));
       const parts = await p.mining.account.participation.all([{ memcmp: { offset: 40, bytes: anchor.utils.bytes.bs58.encode(idx) } }]);
@@ -455,8 +483,64 @@ async function main() {
     const sends = keeperSends(keeperNames());
     const perFact = sends.total / Math.max(1, confirmed);
     log(`batch voting: ${sends.total} keeper transactions (${sends.votes} votes, ${sends.outcomes} outcomes, ${sends.closings} closings) for ${confirmed} confirmed facts = ${perFact.toFixed(2)} per fact (7 one at a time: 5 votes, an outcome, a closing); the biggest vote carried ${sends.biggestVote} facts`);
-    if (!(perFact <= SENDS_PER_FACT_LIMIT)) failures.push(`the keepers sent ${perFact.toFixed(2)} transactions per confirmed fact (limit ${SENDS_PER_FACT_LIMIT}; 7 one at a time)`);
-    if (sends.biggestVote < 2) failures.push("no vote carried more than one fact");
+    if (!TALLIES) {
+      if (!(perFact <= SENDS_PER_FACT_LIMIT)) failures.push(`the keepers sent ${perFact.toFixed(2)} transactions per confirmed fact (limit ${SENDS_PER_FACT_LIMIT}; 7 one at a time)`);
+      if (sends.biggestVote < 2) failures.push("no vote carried more than one fact");
+    } else {
+      // In tally windows: no per-transaction votes at all, and the tallies voted in batches.
+      let tv = 0, fv = 0, biggest = 0;
+      for (let i = 1; i < WINDOWS; i++) { const t = tallySends(keeperNames(), i); tv += t.tallyVotes; fv += t.factVotes + t.factTries; biggest = Math.max(biggest, t.biggestTallyVote); }
+      log(`tallies: windows 1-${WINDOWS - 1}: ${tv} tally votes (the biggest carried ${biggest} wallets), ${fv} per-transaction votes sent or tried`);
+      if (fv !== 0) failures.push(`${fv} per-transaction vote(s) sent or tried in tally windows`);
+      // 71F: the keepers' own look once each deadline passed.
+      const alarms = keeperNames().flatMap((n) => { const f = path.join(homeDir(), "logs", `${n}.log`); return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n") : []; })
+        .filter((l) => /ALERT: window \d+: .*listed wallets' tallies confirmed/.test(l));
+      const missedAlarms = alarms.filter((l) => /earn nothing/.test(l));
+      log(`71F: ${alarms.length} keeper warning(s) about tally voting (${missedAlarms.length} about wallets left uncounted)`);
+      if (missedAlarms.length) failures.push(`keepers found wallets left uncounted: ${missedAlarms[0].slice(0, 220)}`);
+      if (tv === 0) failures.push("no tally vote was sent");
+      // 66D: every winner proven. Each wallet's first 50 in a window (the simulator's records
+      // and the outside wallet's), set against the window's roll by the rule: the wallets with
+      // a matching entry must be exactly the window's hash winners - a winner nobody proved in
+      // time would be missing.
+      for (let i = 1; i < WINDOWS; i++) {
+        const w: any = await p.mining.account.miningWindow.fetch(a.window(i));
+        const hex = expectedHexAt(Number(w.targetCharacterIndex));
+        if (hex === null || !w.rollCaptured) continue;
+        const roll = Buffer.from(w.roll);
+        const [lo, hi] = [w.openedAtSlot.toNumber(), w.closedAtSlot.toNumber()];
+        const byWallet = new Map<string, Attempt[]>();
+        for (const t of q(`SELECT u.pubkey, t.sig, t.slot FROM txs t JOIN users u ON u.id = t.user
+          WHERE t.kind != 'bless' AND u.blessed_slot IS NOT NULL AND t.slot > u.blessed_slot AND t.slot > ? AND t.slot < ?`, lo, hi))
+          byWallet.set(t.pubkey, [...(byWallet.get(t.pubkey) ?? []), { signature: Buffer.from(anchor.utils.bytes.bs58.decode(t.sig)), slot: Number(t.slot) }]);
+        const mine = out.blessedSlot === null ? [] : out.sigs.filter((x) => x.slot > out.blessedSlot! && x.slot > lo && x.slot < hi);
+        if (mine.length) byWallet.set(outsider.publicKey.toBase58(), mine.map((x) => ({ signature: Buffer.from(anchor.utils.bytes.bs58.decode(x.sig)), slot: x.slot })));
+        const expected = [...byWallet.values()].filter((xs) => winningEntry(tallyOf(xs), roll, hex) !== null).length;
+        if (w.hashWinners !== expected) failures.push(`window ${i}: ${w.hashWinners} hash winner(s) proven, the rule gives ${expected} - a winner nobody proved in time isn't counted (66D)`);
+        else log(`window ${i}: ${expected} hash winner(s), every one proven`);
+      }
+      // 70A-70D: the site's history agrees window by window, and every window's books are complete.
+      const h: any = await fetch(`http://127.0.0.1:${SITE}/api/history`).then((r) => r.json()).catch(() => null);
+      const ap: any = await fetch(`http://127.0.0.1:${SITE}/api/app`).then((r) => r.json()).catch(() => null);
+      for (const r of rows) {
+        const row = (h?.windows ?? []).find((x: any) => x.idx === r.window);
+        if (!row) { failures.push(`the site has no row for window ${r.window}`); continue; }
+        if (row.missed) failures.push(`the site counts ${row.missed} wallet(s) left uncounted in window ${r.window}`);
+        if (row.facts !== r.facts || !!row.tallies !== r.tallies) failures.push(`the site's window ${r.window}: ${row.facts} attempts, ${row.tallies ? "each wallet" : "each transaction"}; the chain: ${r.facts}, ${r.tallies ? "each wallet" : "each transaction"}`);
+      }
+      if (ap?.community?.incompleteWindows !== 0) failures.push(`the site marks ${ap?.community?.incompleteWindows ?? "?"} window(s) incomplete (its books didn't add up)`);
+      else log(`the site: ${rows.length} windows in its history agree with the chain; no window's books incomplete`);
+      // 70G: the report, written for reading (it reads the simulator's and the keepers' records).
+      try {
+        const out = execFileSync(process.execPath, ["-r", "ts-node/register/transpile-only", path.join(__dirname, "report.ts"), "--site", `http://127.0.0.1:${SITE}`],
+          { env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, encoding: "utf8", timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
+        fs.writeFileSync(path.join(homeDir(), "e2e-sim-tallies-report.txt"), out);
+        if (!/tallies voted/.test(out)) failures.push("the report's keeper table has no tally work");
+        log(`the report: ${out.split("\n").length} lines, in ${path.join(homeDir(), "e2e-sim-tallies-report.txt")}`);
+      } catch (e: any) {
+        failures.push(`the report didn't run: ${String(e?.message ?? e).slice(0, 200)}`);
+      }
+    }
 
     // The deposit float (MMMMMMMM): funded by pairing, paying for the keepers' records,
     // and its books balance to the lamport - nothing taken out any other way.
@@ -509,7 +593,7 @@ async function main() {
     return false;
   } finally {
     sim.kill("SIGTERM");
-    await stopAll([...keepers, indexer]);
+    await stopAll([...keepers, indexer, ...(site ? [site] : [])]);
   }
 }
 

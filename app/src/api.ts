@@ -156,6 +156,10 @@ export interface State {
     blessingsUsed: number;
     factsConfirmed: number;
     hashWinners: number;
+    /** 66: counted one wallet at a time (left out by older servers). */
+    tallies?: boolean;
+    /** 70A: attempts counted so far, either way (a tally window's factsConfirmed stays 0). */
+    attemptsCounted?: number;
     character: string;
     characterIndex: number | null;
   };
@@ -230,7 +234,12 @@ export interface WindowRow {
   ceremonial: number;
   participants: number;
   hash_winners: number;
+  /** Attempts counted (for a tally window, filled in once its books are closed). */
   facts: number;
+  /** 1 = counted one wallet at a time (66); null on servers before it. */
+  tallies?: number | null;
+  /** 71F: in a tally window, wallets listed but left without a confirmed tally (they earned nothing). */
+  missed?: number | null;
   blessings: number;
   blessing_slots: number;
   minted: string;
@@ -368,6 +377,22 @@ export interface WalletFact {
   won: boolean | null;
 }
 
+/** 70B: a wallet in a window counted one wallet at a time. */
+export interface WalletTallyView {
+  /** While the window is open: the transactions the indexers have seen so far (null if none answers). */
+  seen: { sig: string; slot: number }[] | null;
+  /** After close: the tally the keepers are voting on (the confirmed one, else the most voted). */
+  record: null | { attempts: number; votes: number; confirmed: boolean; versions: number };
+  /** The list behind the confirmed tally, in counted order, each with its guess once rolled. */
+  entries: { sig: string; slot: number; guess: number | null; match: boolean | null }[] | null;
+  target: number | null;
+  rolled: boolean;
+  /** Whether any counted entry matches the target (null before the roll or without the list). */
+  matched: boolean | null;
+  /** Whether a match has been proven on the chain (the win counts only then). */
+  proven: boolean;
+}
+
 export interface WalletView {
   address: string;
   sol: string;
@@ -409,13 +434,18 @@ export interface WalletView {
     committee: number;
     facts: WalletFact[];
     factCount: number;
+    counting?: "wallet" | "transaction";
+    tally?: WalletTallyView | null;
+    /** 70B: the window before, while it is still being counted one wallet at a time (the
+     *  next window opens the moment one closes). */
+    previous?: null | { window: number; status: string; attempts: number; committee: number; votesNeeded: number; tally: WalletTallyView };
   };
   totals: { windows: number; attempts: number; hashWinWindows: number; lotteryWins: number; gross: string; matured: string; rank: number | null; miners: number };
   recent: {
     window: number; chapter: number; character: string; closedAt: number; attempts: number; won: boolean; lottery: boolean;
     maturation: number; gross: string | null; matured: string | null; participants: number; hashWinners: number; complete: boolean;
   }[];
-  lastFacts: null | { window: number; character: string; target: number | null; facts: { sig: string; slot: number; confirmed: boolean; won: boolean | null; guess: number | null }[] };
+  lastFacts: null | { window: number; character: string; target: number | null; counting?: "wallet" | "transaction"; listKept?: boolean; proven?: boolean; facts: { sig: string; slot: number; confirmed: boolean; won: boolean | null; guess: number | null }[] };
 }
 
 export interface WalletList {

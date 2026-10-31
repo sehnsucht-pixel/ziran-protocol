@@ -20,6 +20,12 @@
 // window's books: the wallets' count, their hash wins and their attempts must equal the
 // window's own totals, and the rewards must add up to the window's reward less rounding.
 // A window that doesn't check out is marked incomplete and shown as such - never guessed.
+//
+// Windows counted one wallet at a time (66) have no per-transaction facts: the server copies
+// each wallet's tally record instead, and keeps the wallet's list behind its confirmed tally
+// as an indexer hands it over - only a list that matches the tally the keepers confirmed
+// (70C) - since indexers delete theirs after 7 days. A tally window's books compare the
+// wallets' scores with the window's total score, as its own attempt total stays 0 (70A).
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, PublicKey } from "@solana/web3.js";
@@ -27,9 +33,11 @@ import Database from "better-sqlite3";
 import * as crypto from "crypto";
 import * as fs from "fs";
 import * as path from "path";
-import { NATIVE_MINT, Pdas, Programs, TOKEN_PROGRAM_ID, homeDir } from "./chain";
+import { NATIVE_MINT, Pdas, Programs, TOKEN_PROGRAM_ID, homeDir, indexerAddresses } from "./chain";
 import { Store } from "./store";
 import { SIM_WINDOW_SECS } from "./timing";
+import { SignedTally, readIndexer, readTallies } from "./reports";
+import { tallyFromList } from "./tallywork";
 
 const ROOT = path.join(__dirname, "..", "..");
 const DATA = JSON.parse(fs.readFileSync(path.join(ROOT, "data", "chapters.json"), "utf8"));
@@ -236,7 +244,140 @@ export class AppViews {
       -- Each settled window's books: 1 = the copied records add up to the window's totals.
       CREATE TABLE IF NOT EXISTS winfo (
         window INTEGER PRIMARY KEY, complete INTEGER, detail TEXT, roll TEXT, target INTEGER, hash_pool TEXT,
-        part_pool TEXT, lottery_pool TEXT, lottery_winner TEXT);`);
+        part_pool TEXT, lottery_pool TEXT, lottery_winner TEXT);
+      -- 70C: each wallet's tally records (every version keepers voted on), copied while they
+      -- exist; and the list behind its confirmed one, as an indexer handed it over.
+      CREATE TABLE IF NOT EXISTS tallies (
+        window INTEGER, wallet TEXT, root TEXT, attempts INTEGER, first_slot INTEGER, last_slot INTEGER, votes INTEGER, confirmed INTEGER,
+        PRIMARY KEY (window, wallet, root));
+      CREATE INDEX IF NOT EXISTS tallies_wallet ON tallies (wallet, window);
+      CREATE TABLE IF NOT EXISTS tally_lists (window INTEGER, wallet TEXT, root TEXT, entries TEXT, PRIMARY KEY (window, wallet));
+      -- When the lists of a window were first and last asked for (given up on after 8 days).
+      CREATE TABLE IF NOT EXISTS tally_list_tries (window INTEGER PRIMARY KEY, first_at INTEGER, last_at INTEGER);
+      -- 71F: every wallet an indexer listed for a tally window - set against the confirmed
+      -- ones when the window's books are closed (a wallet left without one earned nothing).
+      CREATE TABLE IF NOT EXISTS tally_listed (window INTEGER, wallet TEXT, PRIMARY KEY (window, wallet));`);
+  }
+
+  /** 70A: the attempts a tally window's confirmed tallies counted, from the copied records. */
+  attemptsCounted(window: number): number {
+    return Number(this.store.all("SELECT COALESCE(SUM(attempts), 0) n FROM parts WHERE window = ? AND counted = 1", window)[0].n);
+  }
+
+  // ---- the indexers, for wallets' lists (70B, 70C)
+
+  private indexers: { at: number; list: { url: string; signing: string }[] } | null = null;
+  private async indexerList() {
+    if (!this.indexers || Date.now() - this.indexers.at > 60_000) {
+      let list: { url: string; signing: string }[] = [];
+      try { list = (await indexerAddresses(this.p)).map((x) => ({ url: x.url, signing: x.signing })); } catch { /* none readable */ }
+      this.indexers = { at: Date.now(), list };
+    }
+    return this.indexers.list;
+  }
+
+  /** Signed tallies for a window (or one wallet in it), from the first indexer that answers. */
+  private async tallyAnswer(window: number, wallet?: string): Promise<SignedTally[] | null> {
+    for (const ix of await this.indexerList()) {
+      try { return (await readTallies(ix.url, ix.signing, window, wallet)).tallies; } catch { /* the next one */ }
+    }
+    return null;
+  }
+
+  /** Keeps a wallet's list if it is the one behind the tally the keepers confirmed. */
+  private keepList(window: number, t: SignedTally): boolean {
+    const row = this.store.all("SELECT root FROM tallies WHERE window = ? AND wallet = ? AND confirmed = 1", window, t.wallet)[0];
+    if (!row || row.root !== t.root || !tallyFromList(t)) return false;
+    this.store.run("INSERT OR REPLACE INTO tally_lists VALUES (?,?,?,?)", window, t.wallet, t.root, JSON.stringify(t.entries));
+    return true;
+  }
+
+  /** 70C: for windows with confirmed tallies whose lists aren't kept yet, asks an indexer
+   *  for the window's lists (every 20 s; 5 minutes on a public network), until all are
+   *  kept or 8 days have passed (indexers keep them for 7). */
+  private async saveLists() {
+    const now = Date.now();
+    const due = this.store.all(`SELECT DISTINCT t.window FROM tallies t
+      LEFT JOIN tally_lists l ON l.window = t.window AND l.wallet = t.wallet
+      LEFT JOIN tally_list_tries r ON r.window = t.window
+      WHERE t.confirmed = 1 AND l.wallet IS NULL AND (r.first_at IS NULL OR r.first_at > ?) AND (r.last_at IS NULL OR r.last_at < ?)
+      ORDER BY t.window DESC LIMIT 3`, now - 8 * 86_400_000, now - (this.slow ? 300_000 : 20_000));
+    for (const { window } of due) {
+      this.store.run(`INSERT INTO tally_list_tries VALUES (?,?,?) ON CONFLICT (window) DO UPDATE SET last_at = excluded.last_at`, window, now, now);
+      const answer = await this.tallyAnswer(window);
+      for (const t of answer ?? []) this.store.run("INSERT OR IGNORE INTO tally_listed VALUES (?, ?)", window, t.wallet);
+      let kept = 0;
+      for (const t of answer ?? []) if (this.keepList(window, t)) kept++;
+      if (kept) this.log(`window ${window}: kept ${kept} wallet list(s) behind confirmed tallies`);
+    }
+  }
+
+  /** 70B: the open window's transactions the indexers have seen so far, by wallet (one read
+   *  of the window shared by every wallet asked about, for 10 s; 60 s on a public network). */
+  private seen: { window: number; at: number; byWallet: Map<string, [string, number][]> } | null = null;
+  private async seenSoFar(window: number, wallet: string): Promise<[string, number][] | null> {
+    if (!this.seen || this.seen.window !== window || Date.now() - this.seen.at > (this.slow ? 60_000 : 10_000)) {
+      let facts: { wallet: string; signature: string; slot: number }[] | null = null;
+      for (const ix of await this.indexerList()) {
+        try { facts = (await readIndexer(ix.url, ix.signing, window)).facts; break; } catch { /* the next one */ }
+      }
+      if (!facts) return null;
+      const byWallet = new Map<string, [string, number][]>();
+      for (const f of facts) byWallet.set(f.wallet, [...(byWallet.get(f.wallet) ?? []), [f.signature, f.slot]]);
+      this.seen = { window, at: Date.now(), byWallet };
+    }
+    return (this.seen.byWallet.get(wallet) ?? []).slice().sort((x, y) => x[1] - y[1]);
+  }
+
+  /** 70B: a wallet's tally in a window counted one wallet at a time - what the indexers have
+   *  seen while it is open; then its tally record(s) and the votes; then, after the roll,
+   *  each counted entry's guess against the target, and whether a match has been proven. */
+  private async tallyView(w: any, window: number, wallet: string, part: any) {
+    const status = variant(w.status);
+    if (status === "open") {
+      const seen = await this.seenSoFar(window, wallet);
+      return { seen: seen === null ? null : seen.map(([sig, slot]) => ({ sig, slot })), record: null, entries: null, target: null, rolled: false, matched: null, proven: false };
+    }
+    // Its tally records: read live, or from this site's copy on a public network (51F).
+    let versions: { root: string; attempts: number; votes: number; confirmed: boolean }[];
+    if (this.slow) {
+      versions = (this.store.all("SELECT root, attempts, votes, confirmed FROM tallies WHERE window = ? AND wallet = ?", window, wallet) as any[])
+        .map((r) => ({ root: r.root, attempts: r.attempts, votes: r.votes, confirmed: !!r.confirmed }));
+    } else {
+      const wbuf = Buffer.alloc(8);
+      wbuf.writeBigUInt64LE(BigInt(window));
+      // WalletTally: 8 (tag) + 1 (initialized) + 8 (window) + 32 (wallet) ...
+      const found = await this.p.mining.account.walletTally.all([{ memcmp: { offset: 9, bytes: bs58.encode(wbuf) } }, { memcmp: { offset: 17, bytes: wallet } }]);
+      versions = found.map((x: any) => ({ root: Buffer.from(x.account.root).toString("hex"), attempts: n(x.account.attempts), votes: x.account.votes.length, confirmed: !!x.account.consensusFinalized }));
+      if (!versions.length) versions = (this.store.all("SELECT root, attempts, votes, confirmed FROM tallies WHERE window = ? AND wallet = ?", window, wallet) as any[])
+        .map((r) => ({ root: r.root, attempts: r.attempts, votes: r.votes, confirmed: !!r.confirmed }));
+    }
+    const best = versions.find((v) => v.confirmed) ?? versions.slice().sort((x, y) => y.votes - x.votes)[0];
+    const record = best ? { attempts: best.attempts, votes: best.votes, confirmed: best.confirmed, versions: versions.length } : null;
+    // The list behind the confirmed tally: kept, or asked for now (and kept if it matches).
+    let entries: [string, number][] | null = null;
+    if (best?.confirmed) {
+      const kept = this.store.all("SELECT root, entries FROM tally_lists WHERE window = ? AND wallet = ?", window, wallet)[0];
+      if (kept && kept.root === best.root) entries = JSON.parse(kept.entries);
+      else {
+        // The copy of the tally records may lag: make sure the confirmed one is there to match.
+        this.store.run(`INSERT INTO tallies (window, wallet, root, attempts, first_slot, last_slot, votes, confirmed) VALUES (?,?,?,?,0,0,?,1)
+          ON CONFLICT (window, wallet, root) DO UPDATE SET votes = excluded.votes, confirmed = 1`, window, wallet, best.root, best.attempts, best.votes);
+        const t = (await this.tallyAnswer(window, wallet))?.find((x) => x.wallet === wallet);
+        if (t && this.keepList(window, t)) entries = t.entries;
+      }
+    }
+    const rolled = !!w.rollCaptured;
+    const roll = Buffer.from(w.roll);
+    const target = rolled && !w.ceremonial ? parseInt(DATA.hex_mappings[TEXT[n(w.targetCharacterIndex)]] ?? "", 16) : null;
+    const list = entries?.map(([sig, slot]) => {
+      const guess = rolled ? outcomeNibble(Buffer.from(bs58.decode(sig)), roll) : null;
+      return { sig, slot, guess, match: guess !== null && target !== null && !Number.isNaN(target) ? guess === target : null };
+    }) ?? null;
+    return {
+      seen: null, record, entries: list, target: target !== null && !Number.isNaN(target) ? target : null, rolled,
+      matched: list && rolled ? list.some((e) => e.match) : null, proven: !!part?.won,
+    };
   }
 
   /** Copies the wallets' window records and the facts that exist right now, then closes
@@ -251,6 +392,7 @@ export class AppViews {
     const quiet = this.slow && mark === this.lastMark && Date.now() - this.lastSearchAt < 300_000;
     if (!quiet) await this.copyRecords();
     this.lastMark = mark;
+    await this.saveLists();
     // Settled windows whose books aren't closed yet (the windows table is the results
     // view's own record of settled windows).
     const due = this.store.all(
@@ -265,7 +407,19 @@ export class AppViews {
   /** Copies the wallets' window records and the facts that exist right now. */
   private async copyRecords() {
     this.lastSearchAt = Date.now();
-    const [parts, facts] = await Promise.all([this.p.mining.account.participation.all(), this.p.mining.account.miningFact.all()]);
+    const [parts, facts, tallies] = await Promise.all([
+      this.p.mining.account.participation.all(), this.p.mining.account.miningFact.all(), this.p.mining.account.walletTally.all(),
+    ]);
+    for (const x of tallies) {
+      const o: any = x.account;
+      if (!o.initialized) continue;
+      this.store.run(
+        `INSERT INTO tallies (window, wallet, root, attempts, first_slot, last_slot, votes, confirmed) VALUES (?,?,?,?,?,?,?,?)
+         ON CONFLICT (window, wallet, root) DO UPDATE SET votes = excluded.votes, confirmed = excluded.confirmed`,
+        n(o.windowIndex), o.wallet.toBase58(), Buffer.from(o.root).toString("hex"), n(o.attempts), n(o.firstSlot), n(o.lastSlot),
+        o.votes.length, o.consensusFinalized ? 1 : 0
+      );
+    }
     for (const x of parts) {
       const o: any = x.account;
       this.store.run(
@@ -317,7 +471,18 @@ export class AppViews {
     const problems: string[] = [];
     if (counted !== n(w.participants)) problems.push(`${counted} wallets recorded, the window counted ${n(w.participants)}`);
     if (winners !== n(w.hashWinners)) problems.push(`${winners} hash winners recorded, the window counted ${n(w.hashWinners)}`);
-    if (attempts !== n(w.factsConfirmed)) problems.push(`${attempts} attempts recorded, the window confirmed ${n(w.factsConfirmed)}`);
+    if (w.tallies) {
+      // 70A: a tally window keeps no attempt total; its total score is what the program
+      // keeps instead - every counted wallet's attempts^0.7, less the hash winners'.
+      let score = BigInt(0);
+      for (const r of rows) if (r.counted && !r.won) score += participationScore(r.attempts);
+      if (score !== big(w.totalScore)) problems.push(`the wallets' scores add up to ${score}, the window's total score is ${s(w.totalScore)}`);
+      // 71F: wallets an indexer listed that have no confirmed tally - left uncounted.
+      const missed = Number(this.store.all(`SELECT COUNT(*) n FROM tally_listed l LEFT JOIN parts p ON p.window = l.window AND p.wallet = l.wallet AND p.counted = 1
+        WHERE l.window = ? AND p.wallet IS NULL`, idx)[0].n);
+      this.store.run("UPDATE windows SET facts = ?, missed = ? WHERE idx = ?", attempts, missed, idx);
+      if (missed) this.log(`window ${idx}: ${missed} wallet(s) an indexer listed had no confirmed tally - left uncounted (71F)`);
+    } else if (attempts !== n(w.factsConfirmed)) problems.push(`${attempts} attempts recorded, the window confirmed ${n(w.factsConfirmed)}`);
     if (paid > due || due - paid > BigInt(counted + 1)) problems.push(`rewards add up to ${paid}, the window's pools to ${due}`);
     const ci = n(w.targetCharacterIndex);
     this.store.run("INSERT OR REPLACE INTO winfo VALUES (?,?,?,?,?,?,?,?,?)", idx, problems.length ? 0 : 1, problems.join("; "),
@@ -399,7 +564,7 @@ export class AppViews {
       accelerations: blessings.reduce((x: number, b: any) => x + n(b.accelerations), 0),
       periods: {
         window: cur ? { windows: 1, participating: cur.participants, hashWinners: cur.status === "open" ? null : cur.hashWinners,
-          attempts: cur.factsConfirmed, avgAttempts: liveNow?.rows ? (liveNow.attempts ?? 0) / liveNow.rows : null,
+          attempts: cur.attemptsCounted ?? cur.factsConfirmed, avgAttempts: liveNow?.rows ? (liveNow.attempts ?? 0) / liveNow.rows : null,
           newBlessings: cur.blessingsUsed, slots: cur.blessingSlots } : null,
         day: period(daySecs), week: period(7 * daySecs), month: period(30 * daySecs),
       },
@@ -554,12 +719,14 @@ export class AppViews {
       const part: any = await this.p.mining.account.participation.fetchNullable(this.a.participation(cur.index, key));
       const w: any = await this.p.mining.account.miningWindow.fetchNullable(this.a.window(cur.index));
       const committee = w ? (w.rotationDrawn ? n(w.rotationLen) : n(w.inheritedLen)) : 0;
+      // 70B: a window counted one wallet at a time has no facts - its tally instead.
+      const tally = w?.tallies ? await this.tallyView(w, cur.index, id, part) : null;
       const wbuf = Buffer.alloc(8);
       wbuf.writeBigUInt64LE(BigInt(cur.index));
       // MiningFact: 8 (tag) + 1 (initialized) + 8 (window) + 32 (wallet) ...
       // On a public network (51F) from this site's own copy, made every reading cycle - not a
       // whole-program search for every look at a wallet.
-      const facts = this.slow
+      const facts = tally ? [] : this.slow
         ? (this.store.all("SELECT sig, slot, votes, confirmed, resolved, won FROM facts WHERE window = ? AND wallet = ?", cur.index, id) as any[]).map((r) => ({ stored: r }))
         : await this.p.mining.account.miningFact.all([
           { memcmp: { offset: 9, bytes: bs58.encode(wbuf) } }, { memcmp: { offset: 17, bytes: id } },
@@ -578,7 +745,23 @@ export class AppViews {
           confirmed: !!x.account.consensusFinalized, resolved: !!x.account.outcomeResolved, won: x.account.outcomeResolved ? !!x.account.won : null,
         }).sort((x: any, y: any) => y.slot - x.slot).slice(0, 50),
         factCount: facts.length,
+        counting: tally ? "wallet" : "transaction", tally,
+        previous: null as any,
       };
+      // 70B: the next window opens the moment one closes, so a window counted one wallet at a
+      // time is voted, rolled and proven while the next one is open: shown beside it until it
+      // settles.
+      if (cur.status === "open" && cur.index > 0) {
+        const pw: any = await this.p.mining.account.miningWindow.fetchNullable(this.a.window(cur.index - 1));
+        if (pw?.tallies && variant(pw.status) !== "settled") {
+          const pp: any = await this.p.mining.account.participation.fetchNullable(this.a.participation(cur.index - 1, key));
+          const pc = pw.rotationDrawn ? n(pw.rotationLen) : n(pw.inheritedLen);
+          current.previous = {
+            window: cur.index - 1, status: variant(pw.status), attempts: pp ? n(pp.attempts) : 0, committee: pc, votesNeeded: Math.ceil((pc * 2) / 3),
+            tally: await this.tallyView(pw, cur.index - 1, id, pp),
+          };
+        }
+      }
     }
 
     // History: every settled window the wallet was counted in.
@@ -594,13 +777,28 @@ export class AppViews {
     let lastFacts: any = null;
     if (recent.length > 0) {
       const info = this.store.all("SELECT roll, target FROM winfo WHERE window = ?", recent[0].window)[0];
-      const rows = this.store.all("SELECT sig, slot, confirmed, resolved, won FROM facts WHERE window = ? AND wallet = ? ORDER BY slot DESC LIMIT 50", recent[0].window, id);
       const roll = Buffer.from(info?.roll ?? "", "hex");
-      lastFacts = {
-        window: recent[0].window, character: recent[0].character, target: info?.target ?? null,
-        facts: rows.map((r: any) => ({ sig: r.sig, slot: r.slot, confirmed: !!r.confirmed, won: r.resolved ? !!r.won : null,
-          guess: r.resolved && roll.length === 32 ? outcomeNibble(Buffer.from(bs58.decode(r.sig)), roll) : null })),
-      };
+      const byWallet = !!this.store.all("SELECT tallies FROM windows WHERE idx = ?", recent[0].window)[0]?.tallies;
+      if (byWallet) {
+        // 70C: the list behind the wallet's confirmed tally, as this site kept it - every entry
+        // counted, each with its guess. Without a kept list, only the count is known.
+        const kept = this.store.all("SELECT entries FROM tally_lists WHERE window = ? AND wallet = ?", recent[0].window, id)[0];
+        const entries: [string, number][] = kept ? JSON.parse(kept.entries) : [];
+        lastFacts = {
+          window: recent[0].window, character: recent[0].character, target: info?.target ?? null, counting: "wallet", listKept: !!kept, proven: !!recent[0].won,
+          facts: entries.slice().sort((x, y) => y[1] - x[1]).map(([sig, slot]) => {
+            const guess = roll.length === 32 ? outcomeNibble(Buffer.from(bs58.decode(sig)), roll) : null;
+            return { sig, slot, confirmed: true, won: guess !== null && info?.target !== null && info?.target !== undefined ? guess === info.target : null, guess };
+          }),
+        };
+      } else {
+        const rows = this.store.all("SELECT sig, slot, confirmed, resolved, won FROM facts WHERE window = ? AND wallet = ? ORDER BY slot DESC LIMIT 50", recent[0].window, id);
+        lastFacts = {
+          window: recent[0].window, character: recent[0].character, target: info?.target ?? null, counting: "transaction",
+          facts: rows.map((r: any) => ({ sig: r.sig, slot: r.slot, confirmed: !!r.confirmed, won: r.resolved ? !!r.won : null,
+            guess: r.resolved && roll.length === 32 ? outcomeNibble(Buffer.from(bs58.decode(r.sig)), roll) : null })),
+        };
+      }
     }
     // Rank among everyone who has mined, by ZIRAN received.
     const ranks = this.store.all("SELECT wallet, gross IS NOT NULL ok, matured FROM parts WHERE counted = 1 AND gross IS NOT NULL");

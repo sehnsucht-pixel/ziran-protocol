@@ -81,9 +81,9 @@ export default function Keepers() {
         <p>Choose to be an <span className="cy">indexer</span>, a <span className="cy">keeper</span>, or both. Operators are paid only from the protocol's own trading fees.</p></div></div>
       {waitingForOperators(s) && <Note icon="alert"><b>Nobody runs the protocol yet.</b> {waitingForOperators(s)} Operators are people's own: join below, on any machine. Genesis then starts by itself.</Note>}
       <div className="g2">
-        {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and report them to the keepers, who find each indexer by the address it records on the chain. They stake, send a heartbeat each period, and earn.",
+        {card("Indexer", "data collection", "Indexers watch every blessed wallet for transactions and sign each wallet's list for the keepers, who find each indexer by the address it records on the chain. They stake, send a heartbeat each period, and earn.",
           "0.5", "2.5", s.indexers, t?.indexerRequiredStake, t?.indexerStakeRateBps, t?.indexerUptimeBps, `${s.protocol.opsSplit.indexerPct}%`)}
-        {card("Keeper", "validation and consensus", `Keepers check indexer reports and vote on each one; ${needed} of the ${s.protocol.rotationSize} on duty must agree. They open and close windows and crank payouts.`,
+        {card("Keeper", "validation and consensus", `Keepers check each wallet's list from the indexers and vote on it once per window; ${needed} of the ${s.protocol.rotationSize} on duty must agree. They prove winning attempts, open and close windows and crank payouts.`,
           "1.0", "5.0", s.keepers, t?.keeperRequiredStake, t?.keeperStakeRateBps, t?.keeperUptimeBps, `${s.protocol.opsSplit.keeperPct}%`)}
       </div>
       <OperatorPay />
@@ -96,7 +96,7 @@ export default function Keepers() {
           <div className="fbox"><b>Indexers</b><span className="small ink2">find and report each attempt</span></div><span className="farr"><Icon name="arrowr" size={20} /></span>
           <div className="fbox" style={{ borderColor: "rgba(127,227,255,.3)" }}><b>Keepers</b><span className="small ink2">{needed} of {s.protocol.rotationSize} confirm · rewards paid</span></div>
         </div>
-        <p className="small ink2" style={{ marginTop: 18 }}>Every keeper on duty checks each reported attempt against the chain itself, so an indexer can't get an invented one counted - and one that signs inventions loses its stake at the third. An indexer that leaves attempts out is covered by the others reporting them. Vouching for two versions of the same transaction costs a keeper its whole stake; so does vouching for a transaction that other keepers find was never on the chain.</p>
+        <p className="small ink2" style={{ marginTop: 18 }}>Every keeper on duty checks each wallet's list against the chain itself - the wallet's own list of transactions, and some of the transactions opened at random, a different few for each keeper - so an indexer can't get an invented one counted, and one that signs a false list loses its stake at the third. An indexer that leaves attempts out is covered by the others listing them: the longer true list wins. Vouching for a list that other keepers find false costs a keeper its whole stake. (In windows confirmed one transaction at a time, from before the switch, each transaction was checked the same way, and vouching for two versions of one transaction cost a keeper its stake too.)</p>
       </section>
     </div>
   );

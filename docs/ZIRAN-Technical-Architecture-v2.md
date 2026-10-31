@@ -4,7 +4,7 @@
 > "The Tao is like a well: used but never used up.
 > It is like the eternal void: filled with infinite possibilities."
 
-**Last updated:** 2026-10-25
+**Last updated:** 2026-10-31
 
 ---
 
@@ -13,6 +13,8 @@
 This document describes Ziran Protocol as it is built: the on-chain programs, the accounts they keep, how a mining window runs from opening to payout, how operators are paid, how governance and upgrades work, how the protocol ends if it is ever wound down, and the off-chain software (daemons, the site, the operator kit) that keeps it running.
 
 Every name and number here is taken from the code. Where something is not decided yet, it says so.
+
+> **Note (2026-10-31): one vote per wallet per window (66).** Sections 2 and 3 below describe confirming attempts one transaction at a time - a `MiningFact` per transaction, voted on, resolved and closed. That is now the older way. From a set window onward (`start_tallies`, signed by the upgrade key; older windows finish the old way), a window is confirmed one wallet at a time: indexers sign each wallet's list of attempts (`ZIRAN indexer tally v1`) and keep it 7 days; after the window closes, keepers check each list (the wallet's own list from their node, 3 of its transactions opened at random, and the first-50 rule) and vote on a `WalletTally` record - attempts, a Merkle root of the counted (signature, slot) entries, the first and last slots - which at 2/3 of the committee confirms the wallet's attempts into its payout record. After the roll, anyone proves a winning entry against the root (`prove_wins`); the window is finalized `PROOF_GRACE_SLOTS` after the roll, and a winner nobody proved by then isn't counted. Maturation is read as of the window's close. Challenges (`challenge_tally`, one entry or the whole list) and indexer accusations (`accuse_indexer_tally`) work as for facts. The decisions are 66A-66H and 67A-70I in `ARCHITECTURE.md`; this document will be rewritten around them once the practice chain has run on it.
 
 For more detail:
 
@@ -782,5 +784,5 @@ Before the rebuild, the protocol's economics were prototyped in a Python/Flask s
 ---
 
 **Ziran Protocol - Technical Architecture v2**
-**Last updated 2026-10-25**
+**Last updated 2026-10-31**
 **道**

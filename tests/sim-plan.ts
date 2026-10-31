@@ -3,7 +3,7 @@
 // (QQQQQQQ); the mix and each type's behavior match the settings (PPPPPPP, BBBBBBBB).
 
 import { assert } from "chai";
-import { Arrivals, PoolView, bestArb, outsideBuyChance, outsideProvidersDue, outsideTradersDue, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, ziranToRaise } from "../sim/src/plan";
+import { Arrivals, PoolView, bestArb, outsideBuyChance, outsideProvidersDue, outsideTradersDue, SELLING_TYPES, WINDOWS_PER_DAY, accelerationAllowed, accelerationCost, accelerationsCost, MaturationRule, maturationAt, worthAccelerating, admit, attemptsInWindow, betterSale, buyChance, buysInWindow, dipTimes, factsVerdict, tallyVerdict, giftsUnexplained, habitOf, holdArrivals, holdBots, isExtraWallet, pairAmounts, planArb, planFollower, planUser, rhythmTimes, splitAttempts, poolPriceUsd, present, priceGap, sellOutFraction, swapOutExact, ziranToRaise } from "../sim/src/plan";
 import { Rng } from "../sim/src/rng";
 import { USER_TYPES, loadScenario } from "../sim/src/scenario";
 
@@ -151,6 +151,22 @@ describe("simulation plan (5f-ii-a)", () => {
     assert.isFalse(holdArrivals([bad, bad, ...Array(8).fill(ok)], h, true));
     assert.isTrue(holdArrivals([...Array(7).fill(ok), slight], h, true), "any miss keeps the hold");
     assert.isTrue(holdArrivals([ok, ok], h, true), "not enough windows yet");
+  });
+
+  it("70F: check 5 in a tally window goes wallet by wallet", () => {
+    const ours = new Set(["a", "b", "c"]);
+    const m = (o: Record<string, number>) => new Map(Object.entries(o));
+    // Every user's tally as the simulator counted it; a practice wallet's tally is its own.
+    const fine = tallyVerdict(m({ a: 5, b: 50 }), m({ a: 5, b: 50, x: 3 }), ours);
+    assert.deepEqual({ ...fine, off: fine.off.length }, { ok: true, users: 55, confirmed: 58, outside: 3, missed: 0, extra: 0, off: 0 });
+    // The totals agree but two wallets are off - one short, one over: both listed.
+    const swapped = tallyVerdict(m({ a: 5, b: 7 }), m({ a: 6, b: 6 }), ours);
+    assert.isFalse(swapped.ok);
+    assert.deepEqual(swapped.off, [{ wallet: "a", sim: 5, chain: 6 }, { wallet: "b", sim: 7, chain: 6 }]);
+    assert.deepEqual([swapped.missed, swapped.extra], [1, 1]);
+    // A user with no confirmed tally at all, and one of ours confirmed with nothing counted.
+    const lost = tallyVerdict(m({ a: 4 }), m({ c: 2 }), ours);
+    assert.deepEqual(lost.off, [{ wallet: "a", sim: 4, chain: 0 }, { wallet: "c", sim: 0, chain: 2 }]);
   });
 
   it("checks 4 and 5 leave out wallets the simulator doesn't run (12L)", () => {

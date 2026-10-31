@@ -160,7 +160,8 @@ function CurrentWindow({ s, now }: { s: State; now: number }) {
         <dl className="facts">
           <div><dt>Blessing slots</dt><dd>{w.blessingsUsed} / {w.blessingSlots}</dd></div>
           <div><dt>Participants</dt><dd>{w.participants}</dd></div>
-          <div><dt>Facts confirmed</dt><dd>{w.factsConfirmed}</dd></div>
+          <div><dt>Attempts counted</dt><dd>{w.tallies && open ? "at close" : w.attemptsCounted ?? w.factsConfirmed}</dd></div>
+          <div><dt>Counted</dt><dd>{w.tallies ? "each wallet" : "each transaction"}</dd></div>
           {!open && <div><dt>Hash winners</dt><dd>{w.hashWinners}</dd></div>}
         </dl>
         {w.blessingSlots > 0 && (
@@ -568,7 +569,7 @@ function WindowsTable({ hist }: { hist: History | null }) {
           <table>
             <thead><tr>
               <th className="num">Window</th><th className="num">Chapter</th><th>Character</th><th className="num">Participants</th>
-              <th className="num">Hash winners</th><th className="num">Facts</th><th className="num">Blessings</th><th className="num">ZIRAN minted</th><th>Closed</th>
+              <th className="num">Hash winners</th><th className="num">Attempts</th><th>Counted</th><th className="num">Blessings</th><th className="num">ZIRAN minted</th><th>Closed</th>
             </tr></thead>
             <tbody>
               {rows.map((w) => {
@@ -577,7 +578,7 @@ function WindowsTable({ hist }: { hist: History | null }) {
                   <tr key={w.idx}>
                     <td className="num">{w.idx}</td><td className="num">{w.chapter}</td>
                     <td className="char-cell">{w.character}{w.ceremonial ? <span className="pill">ceremonial</span> : null}</td>
-                    <td className="num">{w.participants}</td><td className="num">{w.hash_winners}</td><td className="num">{w.facts}</td>
+                    <td className="num">{w.participants}</td><td className="num">{w.hash_winners}</td><td className="num">{w.facts}</td><td>{w.tallies ? "each wallet" : "each transaction"}{w.missed ? <> <Status tone="critical">{w.missed} wallet{w.missed === 1 ? "" : "s"} left uncounted</Status></> : null}</td>
                     <td className="num">{w.blessings}/{w.blessing_slots}</td>
                     <td className="num">{ok ? ziran(w.minted) : <Status tone="critical">{ziran(w.minted)} (expected {ziran(w.expected)})</Status>}</td>
                     <td>{w.closed_at ? dateTime(w.closed_at) : "—"}</td>

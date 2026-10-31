@@ -13,7 +13,11 @@
 //   - after the roll: the daemons prove exactly the winners the rule gives off-chain (a
 //     non-matching entry and a broken proof refused), finalize waits out the proof time,
 //     and the window settles and pays every participant;
-//   - the daemons close the tallies after settlement, their deposits back to whoever paid.
+//   - the daemons close the tallies after settlement, their deposits back to whoever paid;
+//   - piece 4 (70A-70D): what the site serves - the open window's transactions the indexer
+//     has seen; the closed window's tally and votes beside the next open one; after the
+//     roll, each wallet's match; once settled, its kept list with every entry's guess, the
+//     window's attempts counted, "each wallet", and its books complete.
 // Also measures how many wallets fit in one vote (67C). Writes
 // $ZIRAN_HOME/e2e-tallies-report.json. Exit 0 = pass.
 //
@@ -28,7 +32,7 @@ import { participationScore } from "../src/appviews";
 import { chainClock, connect, homeDir, keysDir, loadKeypair, pdas, u64Le } from "../src/chain";
 import { sendAndConfirmTransaction } from "../src/send";
 import { Attempt, Tally, decodeWalletTally, expectedHexAt, guessOf, proof, tallyOf, tallySeed, winningEntry } from "../src/tally";
-import { daemonLogProblems, launchIndexer, launchKeepers, stopAll, tallySends } from "./launch-keepers";
+import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll, tallySends } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -58,7 +62,18 @@ async function main() {
     try { await f(); check(false, `${what}: went through (expected ${name})`); }
     catch (e: any) { const got = String(e?.error?.errorCode?.code ?? e?.message ?? e); check(got.includes(name), `${what}: refused with ${name}${got.includes(name) ? "" : ` - got ${got.slice(0, 200)}`}`); }
   }
-  const children = [launchIndexer(INDEXER_NAME, 8765, true), ...launchKeepers(keeperNames(), true)];
+  const SITE = 8782;
+  const children = [launchIndexer(INDEXER_NAME, 8765, true), ...launchKeepers(keeperNames(), true), launchDashboard(SITE)];
+  const siteGet = async (view: string): Promise<any | null> => {
+    try { const r = await fetch(`http://127.0.0.1:${SITE}${view}`, { signal: AbortSignal.timeout(10_000) }); return r.ok ? await r.json() : null; } catch { return null; }
+  };
+  /** Asks the site until `ok` holds (or `ms` pass); returns the last answer. */
+  const siteUntil = async (view: string, ok: (x: any) => boolean, ms: number) => {
+    const t = Date.now();
+    let x: any = null;
+    while (Date.now() - t < ms) { x = await siteGet(view); if (x && ok(x)) return x; await sleep(1000); }
+    return x;
+  };
   try {
     // --- the wallets ---------------------------------------------------------------------
     const wallets = PLAN.map(() => Keypair.generate());
@@ -126,6 +141,14 @@ async function main() {
     const tallies: Tally[] = sent.map((s) => tallyOf(s));
     log(`window ${T}: sent ${sent.map((s) => s.length).join(", ")}; counted ${tallies.map((t) => t.attempts).join(", ")}`);
     check(tallies[2].attempts === 50, "55 transactions: the first 50 by slot count");
+    // 70B: while the window is open the site shows what the indexer has seen, not counted yet.
+    {
+      const st = await siteUntil("/api/state", (x) => x.current?.index === T, 20_000);
+      check(st?.current?.tallies === true, `the site's state says window ${T} is counted one wallet at a time`);
+      const v = await siteUntil(`/api/wallet?address=${wallets[1].publicKey.toBase58()}`, (x) => x.current?.window === T && (x.current?.tally?.seen?.length ?? 0) >= sent[1].length, 20_000);
+      check(v?.current?.counting === "wallet" && v.current.tally?.seen?.length === sent[1].length && v.current.attempts === 0,
+        `the site shows wallet 2's ${v?.current?.tally?.seen?.length ?? 0} of ${sent[1].length} transactions seen while window ${T} is open, none counted yet`);
+    }
     const tallyPda = (i: number, wallet: PublicKey, t: Tally) => PublicKey.findProgramAddressSync([Buffer.from("tally"), u64Le(i), tallySeed(wallet, t)], m.programId)[0];
     const reportOf = (t: Pick<Tally, "attempts" | "root" | "firstSlot" | "lastSlot">) => ({ attempts: t.attempts, root: Array.from(t.root), firstSlot: new anchor.BN(t.firstSlot), lastSlot: new anchor.BN(t.lastSlot) });
     const voteIx = (k: Keypair, i: number, group: { wallet: PublicKey; t: Tally }[], withDetails = true) =>
@@ -216,6 +239,12 @@ async function main() {
     w = await win(T);
     check(w.participants === wallets.length, `window ${T}: ${w.participants} participants`);
     check(w.factsConfirmed === 0, `window ${T}: no per-transaction facts`);
+    // 70B: with the next window open, the site shows the closed one's tally beside it.
+    {
+      const v = await siteUntil(`/api/wallet?address=${wallets[2].publicKey.toBase58()}`, (x) => x.current?.previous?.window === T && !!x.current.previous.tally?.record?.confirmed, 20_000);
+      const r = v?.current?.previous?.tally?.record;
+      check(!!r && r.confirmed && r.attempts === 50 && r.votes >= need, `the site shows wallet 3's tally for window ${T} confirmed: ${r ? `${r.attempts} attempts, ${r.votes} votes` : "not shown"} (beside window ${v?.current?.window ?? "?"})`);
+    }
     report.tallyRecordLamports = await conn.getBalance(tallyPda(T, wallets[0].publicKey, tallies[0]), "processed");
     // A late vote, after the reporting deadline.
     // (A couple of slots past it: the node's newest slot can run ahead of the one a sent
@@ -239,6 +268,16 @@ async function main() {
         .remainingAccounts(items.flatMap((x) => [writable(tallyPda(T, wallets[x.j].publicKey, x.t)), writable(a.participation(T, wallets[x.j].publicKey))]));
     const winners = tallies.map((t, j) => ({ j, t, idx: winningEntry(t, roll, hex) })).filter((x) => x.idx !== null) as { j: number; t: Tally; idx: number }[];
     log(`roll captured at slot ${w.rollCapturedAtSlot.toNumber()}; character ${w.targetCharacterIndex} (hex ${hex.toString(16)}); off-chain, ${winners.length} of ${wallets.length} wallets matched`);
+    // 70B: after the roll, the site works out each wallet's match from the confirmed list
+    // (read once, while the window is still being counted; proofs may already be landing).
+    {
+      const matches = await Promise.all(wallets.map((wk) => siteGet(`/api/wallet?address=${wk.publicKey.toBase58()}`)));
+      const seen = matches.map((v) => v?.current?.previous?.window === T && v.current.previous.tally?.rolled ? v.current.previous.tally : null);
+      if (seen.every((x) => x)) {
+        const agree = seen.filter((x, j) => x!.matched === (winningEntry(tallies[j], roll, hex) !== null) && x!.target === hex).length;
+        check(agree === wallets.length, `the site's match for each wallet agrees with the rule off-chain (${agree} of ${wallets.length})`);
+      } else log("(the site's view after the roll wasn't read in time: the history check below covers the matches)");
+    }
     // While the proof time runs: a non-matching entry (of a wallet that didn't win) and a
     // broken proof are refused whoever sends them.
     const nonWinners = tallies.map((t, j) => ({ j, t })).filter((x) => !winners.some((y) => y.j === x.j)).sort((x, y) => y.t.attempts - x.t.attempts);
@@ -292,6 +331,25 @@ async function main() {
       const bal = await conn.getTokenAccountBalance(a.ziranAccountOf(wallets[j].publicKey)).catch(() => null);
       check(!!bal && Number(bal.value.amount) > 0, `wallet ${j + 1} holds ${bal?.value.uiAmountString ?? "no"} ZIRAN`);
     }
+    // 70A, 70C, 70D: once settled, the site's history - each wallet's kept list with every
+    // entry's guess, the window's attempts and how it was counted, and its books complete.
+    {
+      const total = tallies.reduce((x, t) => x + t.attempts, 0);
+      const h = await siteUntil("/api/history", (x) => (x.windows ?? []).some((r: any) => r.idx === T && r.facts === total), 30_000);
+      const row = (h?.windows ?? []).find((r: any) => r.idx === T);
+      check(!!row && row.facts === total && row.tallies === 1, `the site's history: window ${T} counted ${row?.facts ?? "?"} attempts (expected ${total}), each wallet (${row?.tallies})`);
+      for (let j = 0; j < wallets.length; j++) {
+        const v = await siteUntil(`/api/wallet?address=${wallets[j].publicKey.toBase58()}`, (x) => x.lastFacts?.window === T && x.lastFacts.listKept && x.recent?.[0]?.window === T, 30_000);
+        const lf = v?.lastFacts;
+        const guesses = lf?.facts?.map((f: any) => f.guess) ?? [];
+        const want = tallies[j].counted.map((c) => guessOf(c.signature, roll));
+        const sameGuesses = lf?.facts?.length === tallies[j].attempts
+          && lf.facts.every((f: any) => { const k = tallies[j].counted.findIndex((c) => anchor.utils.bytes.bs58.encode(c.signature) === f.sig); return k >= 0 && f.guess === want[k] && f.won === (want[k] === hex); });
+        check(!!lf && lf.counting === "wallet" && lf.listKept && sameGuesses && lf.proven === winSet.has(j),
+          `the site kept wallet ${j + 1}'s list for window ${T}: ${guesses.length} entries, each with its guess${sameGuesses ? "" : " - NOT the rule's"}; ${lf?.proven ? "won" : "no win"}, as the chain says`);
+        check(v?.recent?.[0]?.attempts === tallies[j].attempts && v.recent[0].complete === true, `the site's record of wallet ${j + 1} in window ${T}: ${v?.recent?.[0]?.attempts ?? "?"} attempts, books ${v?.recent?.[0]?.complete ? "complete" : "NOT complete"}`);
+      }
+    }
     const pdasT = all.map((g) => tallyPda(T, g.wallet, g.t));
     const payers = await Promise.all(pdasT.map(async (q) => (await readTally(conn, q)).rentPayer));
     report.tallyRentPayer = payers[0].equals(a.depositFloat) ? "deposit float" : payers[0].toBase58();
@@ -318,6 +376,12 @@ async function main() {
     const indexerKept = path.join(homeDir(), "data", `${INDEXER_NAME}.sqlite`);
     report.indexerData = fs.existsSync(indexerKept) ? "kept" : "not found";
 
+    // 71F: every keeper looked once the deadline passed, and none was alarmed.
+    {
+      const lines = keeperNames().flatMap((n) => { const f = path.join(homeDir(), "logs", `${n}.log`); return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n") : []; });
+      const alarms = lines.filter((l) => l.includes(`ALERT: window ${T}:`));
+      check(alarms.length === 0, `no keeper found wallets left uncounted or votes near the deadline in window ${T}${alarms.length ? `: ${alarms[0].slice(0, 200)}` : ""}`);
+    }
     const problems = daemonLogProblems([INDEXER_NAME, ...keeperNames()]);
     report.daemonLogProblems = problems.slice(0, 20);
     failures.push(...problems);

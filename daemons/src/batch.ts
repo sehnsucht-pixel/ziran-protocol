@@ -46,7 +46,12 @@ export async function fitBatches<T>(
   const out: T[][] = [];
   for (let i = 0; i < items.length; ) {
     let n = Math.min(most, items.length - i);
-    while (n > 1 && txSize(await build(items.slice(i, i + n)), payer) > TX_LIMIT) n--;
+    // (A group whose instruction can't even be encoded is too big as well: Anchor encodes an
+    // instruction's data into 1,000 bytes, so several win proofs - about 276 bytes each -
+    // fail there before the transaction's own limit is reached. Found by piece 4's
+    // simulator run on tallies.)
+    const size = async (g: T[]) => { try { return txSize(await build(g), payer); } catch { return Infinity; } };
+    while (n > 1 && (await size(items.slice(i, i + n))) > TX_LIMIT) n--;
     out.push(items.slice(i, i + n));
     i += n;
   }
@@ -58,3 +63,28 @@ export async function fitBatches<T>(
 export function reportsFirst<T extends { report: unknown | null }>(items: T[]): T[] {
   return [...items.filter((x) => x.report !== null), ...items.filter((x) => x.report === null)];
 }
+
+/** 71A: tally votes go out after a window closes, all inside its reporting deadline - so a
+ *  keeper keeps this many in flight at once rather than waiting for each to confirm. More
+ *  than a free node plan's send rate allows would just be turned away by the node; set
+ *  ZIRAN_TALLY_IN_FLIGHT to change it. Lists are checked this many at once, times two. */
+export const TALLY_IN_FLIGHT = Math.max(1, Math.min(32, Number(process.env.ZIRAN_TALLY_IN_FLIGHT) || 4));
+
+/** Runs `fn` over `items` with at most `limit` running at once; results in the items' order. */
+export async function inFlight<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const k = next++;
+      if (k >= items.length) return;
+      out[k] = await fn(items[k], k);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(Math.max(1, limit), items.length) }, worker));
+  return out;
+}
+
+/** 71A: how many wallets the indexer looks at at once right after a tally window closes
+ *  (ZIRAN_INDEXER_IN_FLIGHT to change it). */
+export const INDEXER_IN_FLIGHT = Math.max(1, Math.min(32, Number(process.env.ZIRAN_INDEXER_IN_FLIGHT) || 8));

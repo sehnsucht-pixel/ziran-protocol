@@ -1,7 +1,7 @@
 # Ziran Protocol
 ## Vision Whitepaper v2.0: The Path of Autonomous Digital Philosophy
 
-*Last updated 2026-10-25.*
+*Last updated 2026-10-31.*
 
 > "The Tao does nothing, yet nothing is left undone."  
 > *— Lao Tzu, Tao Te Ching, Chapter 37*
@@ -270,7 +270,7 @@ New blessed wallets don't receive 100% of earned rewards immediately—this prev
 - Fastest full maturation: 21 days
 - Acceleration SOL goes into the protocol's liquidity, like blessing gifts
 
-A window's payout uses the wallet's maturation as read each time keepers confirm one of its attempts in that window; the last reading is used. Confirmations can come up to 30 minutes after the window closes, so a boost bought in that half hour counts for that window only if one of the wallet's attempts is confirmed after it. A boost bought after the reporting deadline never counts for that window.
+A window's payout uses the wallet's maturation as of the moment the window closes, so a boost bought after a window closes counts from the next window on. (In older windows, confirmed one transaction at a time, it was read each time keepers confirmed one of the wallet's attempts, so a boost bought in the half hour after close could still count.)
 
 **Unmatured Rewards:** Flow to treasury (increases protocol-owned liquidity).
 
@@ -470,7 +470,7 @@ Pay goes out daily, with no claiming. Each day pays 80% of each pool; 20% rolls 
 
 ### Keepers (Consensus Layer)
 
-Keepers run the protocol. They open and close windows, check every reported transaction against the chain themselves, vote on it, settle windows and pay rewards, and run the treasury, pool and governance chores. Keepers report facts; the program, not the keepers, computes every outcome.
+Keepers run the protocol. They open and close windows, check each wallet's list of transactions against the chain themselves and vote on it once per window, prove the winning attempts, settle windows and pay rewards, and run the treasury, pool and governance chores. Keepers establish facts - who sent which transaction, and when; the program, not the keepers, computes every outcome.
 
 **Requirements:**
 - Stake: Hybrid model (1.0 SOL floor, 0.10% variable, 5.0 SOL cap)

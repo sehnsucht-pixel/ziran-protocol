@@ -1,6 +1,6 @@
 # Ziran Protocol User Guide
 
-*Last updated 2026-10-25.*
+*Last updated 2026-10-31.*
 
 ## What is ZIRAN?
 
@@ -59,12 +59,12 @@ Only your wallet's first 50 transactions in a window count; more add nothing (50
 ZIRAN decides outcomes with a value that doesn't exist yet when you send your transaction, so there's no way to predict or pre-compute a winning transaction:
 
 ```
-During the window:   indexers report your transactions; keepers check each one on the chain and confirm it
+During the window:   indexers list your transactions; once it closes, keepers check your wallet's list on the chain and confirm it in one vote
 After the window:    reporting closes 30 minutes after the window ends
 The roll:            32 Solana block hashes produced after that deadline, mixed into one value
 Your result:         SHA-256(your transaction's signature + the roll) → last hex digit (0-f)
 Expected digit:      the current character's fixed hex digit (a published table covering all 5,288 characters)
-Match? → You're a hash winner!
+Match? → Keepers prove it on the chain against your confirmed list → You're a hash winner!
 ```
 
 Every attempt in a window is decided against the same roll, so results arrive together once the window's reporting deadline has passed and the roll is taken—not right after your transaction. Since hex values range 0-f (16 values), each attempt has exactly a 1/16 chance of matching, regardless of hardware, wealth, or sophistication.
@@ -207,7 +207,7 @@ To start, open the site's **Keepers** page and press **Become a keeper** (or **B
 
 Keepers run the protocol:
 
-- Check every reported transaction against the chain and vote to confirm it
+- Check each wallet's list of transactions against the chain and vote to confirm it, once per window; then prove each winning attempt
 - Open and close mining windows, settle them and pay out rewards
 - Run the treasury and pool chores, and watch the protocol's books (signaling a pause if a rule is broken)
 - 7 keepers are drawn at random to be on duty for each window
@@ -219,13 +219,13 @@ Keepers run the protocol:
 - Stake: 1.0 - 5.0 SOL (scales with protocol assets). The larger of the two stakes, because keepers decide what counts
 - Uptime: 90% of the last 7 days
 - Earn: 16% of the SOL/USDC fees earned by the protocol's own liquidity, paid in SOL/USDC (split among eligible keepers by time present). Keepers also get the transaction fees of their protocol work back first, out of the keepers' daily SOL (up to all of it on a thin day; what is left is shared by time present)
-- A keeper caught vouching for the same transaction twice loses its whole stake; so does one that vouched for a transaction other keepers find was never on the chain
+- A keeper that vouched for a wallet's list that other keepers find false loses its whole stake (in older windows, confirmed one transaction at a time, so did one caught vouching for the same transaction twice)
 
 ### Indexers
 
-Indexers watch blessed wallets and report their transactions to the keepers:
+Indexers watch blessed wallets and sign each wallet's list of transactions for the keepers:
 
-- Each report is signed, so a false one is evidence against the indexer that made it
+- Each list is signed, so a false one is evidence against the indexer that made it; each is kept 7 days and handed to anyone who asks
 - Each indexer records its own web address on the chain, and keepers read its reports there. Its machine must be reachable by the keepers (on a home network that usually means opening a port on the router)
 - Continuous operation (not rotated)
 

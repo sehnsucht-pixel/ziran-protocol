@@ -6,9 +6,10 @@ import { useEffect, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { Confirm, Gate, signAndSend } from "../act";
 import { useData } from "../data";
+import type { WalletTallyView, WalletView } from "../api";
 import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, accelerateInstruction, blessInstruction, transactionOf } from "../tx";
 import { currentChapter, ziranPerParticipant, windowElapsed } from "../derive";
-import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName } from "../format";
+import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName, words } from "../format";
 import { winChance } from "../math";
 import { REST_GLYPH, restElapsed, restOf } from "../rest";
 import { BarRow, Icon, Loading, Note, Ring, Row, Stat, Tabs } from "../ui";
@@ -48,6 +49,64 @@ export default function Mining() {
 function factTag(f: { confirmed: boolean; resolved: boolean; won: boolean | null }) {
   if (f.resolved) return f.won ? <span className="tag g"><Icon name="check" size={12} />Match</span> : <span className="tag">No match</span>;
   return f.confirmed ? <span className="tag">Awaiting the roll</span> : <span className="tag w">Confirming</span>;
+}
+
+/** 70B: a wallet's attempts in a window counted one wallet at a time - what the indexers
+ *  have seen while it's open; then, while it is counted (the next window already open), its
+ *  tally and the keepers' votes, each counted transaction's guess after the roll, and
+ *  whether a match has been proven (the win counts only then). */
+function TallyPanel({ cur, open }: { cur: NonNullable<WalletView["current"]>; open: boolean }) {
+  const { s, app } = useData();
+  const t = cur.tally!;
+  const prev = cur.previous;
+  if (!open) return <CountedTally t={t} committee={cur.committee} votesNeeded={cur.votesNeeded} />;
+  const seen = t.seen ?? [];
+  return <>
+    {t.seen === null ? <p className="empty">No indexer answers right now, so this window's transactions can't be listed.</p>
+      : seen.length === 0 ? <p className="empty">No transaction seen yet this window. Indexers look within their next pass.</p>
+      : <>
+        {seen.slice(-8).reverse().map((f) => (
+          <div className="tx" key={f.sig}>
+            <span className="num ink2" title={f.sig}>{shortKey(f.sig)}</span>
+            <span className="small">Seen by the indexers</span>
+            <span className="small muted">{ago(Math.max(0, (s!.slot - f.slot) * 0.4))}</span>
+            <span className="tag w">Counted at close</span>
+          </div>
+        ))}
+        {seen.length > 8 && <div className="small muted" style={{ paddingTop: 12 }}>+ {seen.length - 8} more</div>}
+      </>}
+    <p className="small muted" style={{ marginTop: 12 }}>This window is counted one wallet at a time: when it closes, keepers check the wallet's whole list and vote on it once. Only the first {app?.constants.maxAttemptsPerWindow ?? 50} transactions count.</p>
+    {prev && <div style={{ marginTop: 18 }}>
+      <div className="ch"><h3>Window {prev.window.toLocaleString()}, being counted</h3><span className="tag">{words(prev.status)}</span></div>
+      <CountedTally t={prev.tally} committee={prev.committee} votesNeeded={prev.votesNeeded} />
+    </div>}
+  </>;
+}
+
+/** A closed window's tally for one wallet: the votes, the roll, each entry's guess, the proof. */
+function CountedTally({ t, committee, votesNeeded }: { t: WalletTallyView; committee: number; votesNeeded: number }) {
+  const hex = (v: number | null) => (v === null ? "?" : v.toString(16));
+  const r = t.record;
+  return <>
+    <div className="rows">
+      <Row k="The wallet's tally">{r ? `${r.attempts} attempt${r.attempts === 1 ? "" : "s"}` : "none voted on yet"}</Row>
+      <Row k="Keepers' votes">{!r ? "—" : r.confirmed ? `confirmed (${r.votes} of ${committee})` : `${r.votes} of the ${votesNeeded} it needs`}</Row>
+      {r && r.versions > 1 && <Row k="Versions voted on">{r.versions} (only one can be confirmed)</Row>}
+      <Row k="Roll">{!t.rolled ? "after the reporting deadline" : `target ${hex(t.target)}`}</Row>
+      <Row k="Hash win">{!t.rolled ? "—" : t.proven ? "proven" : t.matched === null ? (r?.confirmed ? "list not to hand" : "—") : t.matched ? "matched - waiting for a keeper to prove it" : "no match"}</Row>
+    </div>
+    {t.entries && t.entries.length > 0 && <div style={{ marginTop: 12 }}>
+      {t.entries.slice().reverse().slice(0, 8).map((e) => (
+        <div className="tx" key={e.sig}>
+          <span className="num ink2" title={e.sig}>{shortKey(e.sig)}</span>
+          <span className="small">{e.guess === null ? "Counted" : <>Outcome <span className={e.match ? "nib m" : "nib"}>{hex(e.guess)}</span></>}</span>
+          <span className="small muted num">slot {e.slot.toLocaleString()}</span>
+          {e.match ? <span className="tag g"><Icon name="check" size={12} />Match</span> : <span className="tag">{e.guess === null ? "Awaiting the roll" : "No match"}</span>}
+        </div>
+      ))}
+      {t.entries.length > 8 && <div className="small muted" style={{ paddingTop: 12 }}>+ {t.entries.length - 8} more</div>}
+    </div>}
+  </>;
 }
 
 function Overview() {
@@ -105,7 +164,7 @@ function Overview() {
             </div>
             {w && <div className="rows">
               <Row k={open ? "Taking part so far" : "Took part"}>{w.participants.toLocaleString()} wallet{w.participants === 1 ? "" : "s"}</Row>
-              <Row k={open ? "Attempts counted so far" : "Attempts counted"}>{w.factsConfirmed.toLocaleString()}</Row>
+              <Row k={open ? "Attempts counted so far" : "Attempts counted"}>{w.tallies && open ? "counted at close" : (w.attemptsCounted ?? w.factsConfirmed).toLocaleString()}</Row>
               {!open && <Row k="Hash winners">{w.hashWinners.toLocaleString()}</Row>}
               <Row k="Reward this character">{w.ceremonial ? "none (ceremonial)" : reward !== null ? `${amount(reward)} ZIRAN` : "—"}</Row>
             </div>}
@@ -114,10 +173,11 @@ function Overview() {
       </section>
       <div className="split">
         <section className="card">
-          <div className="ch"><h3>{watched ? "This wallet's attempts this window" : "Your attempts this window"}</h3>{cur && <span className="tag c">{n} counted</span>}</div>
+          <div className="ch"><h3>{watched ? "This wallet's attempts this window" : "Your attempts this window"}</h3>{cur && <span className="tag c">{cur.counting === "wallet" && open ? `${cur.tally?.seen?.length ?? 0} seen` : `${n} counted`}</span>}</div>
           {!watched ? <p className="empty">Watch a wallet (top right) to see its attempts as the keepers count them.</p>
             : !wallet ? <p className="empty">Reading the wallet…</p>
             : !wallet.blessing ? <p className="empty">This wallet isn't blessed, so its transactions aren't attempts.</p>
+            : cur?.counting === "wallet" && cur.tally ? <TallyPanel cur={cur} open={open} />
             : !cur || cur.facts.length === 0 ? <p className="empty">{open ? "No transaction reported yet this window. Indexers report within their next pass." : "No attempts in this window."}</p>
             : <>
               {cur.facts.slice(0, 8).map((f) => (
@@ -410,6 +470,7 @@ function Monitor() {
       <section className="card">
         <div className="ch"><h3>Transaction history</h3>{lf && <span className="small muted">Window {lf.window} · settled · revealed {lf.character}</span>}</div>
         {!watched ? <p className="empty">Start monitoring a wallet to see its transactions and their outcomes.</p>
+          : lf && lf.counting === "wallet" && !lf.listKept ? <p className="empty">This site didn't keep the list behind the wallet's tally for window {lf.window} (no indexer handed it over in time), so its transactions can't be shown - only its count.</p>
           : !lf || lf.facts.length === 0 ? <p className="empty">{wallet ? "No settled window with this wallet's transactions on record yet." : "Reading the wallet…"}</p>
           : lf.facts.map((f) => (
             <div className="tx" key={f.sig}>
@@ -419,6 +480,7 @@ function Monitor() {
               {f.won ? <span className="tag g"><Icon name="check" size={12} />Match</span> : <span className="tag">{f.guess === null ? "Not counted" : "No match"}</span>}
             </div>
           ))}
+        {lf && lf.counting === "wallet" && lf.listKept && lf.facts.some((f) => f.won) && !lf.proven && <p className="small down" style={{ marginTop: 12 }}>A transaction matched, but no keeper proved it before the window was finalized, so it wasn't counted as a hash win.</p>}
       </section>
     </>
   );

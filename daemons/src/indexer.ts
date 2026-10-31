@@ -25,6 +25,7 @@
 // Its address: ZIRAN_INDEXER_URL, or ZIRAN_PUBLIC_HOST with the port (chain.ts indexerUrl).
 
 import { BatchedReads } from "./batchreads";
+import { INDEXER_IN_FLIGHT, inFlight } from "./batch";
 import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
 import * as anchor from "@coral-xyz/anchor";
@@ -274,6 +275,9 @@ export class IndexerDaemon {
    * transactions in it that has been looked at past the window's close. Each is signed
    * once and kept as signed - the list behind a report never changes afterwards.
    */
+  /** 71A: tally windows whose wallets have all been looked at once more since the close. */
+  private readonly rushed = new Set<number>();
+
   private makeTallies(s: WindowSpan) {
     if (!s.tallies || s.closedAtSlot === null) return;
     const done = new Set(this.store.all("SELECT wallet FROM tallies WHERE window = ?", s.index).map((r: any) => r.wallet));
@@ -529,6 +533,29 @@ export class IndexerDaemon {
     // the next look, scan.ts).
     const lookFrom = Math.min(await this.conn.getSlot("confirmed"), this.spansSlot - 1);
     for (const [sig, slot] of this.handled) if (slot < this.finalizedSlot - 1000) this.handled.delete(sig);
+
+    // 71A: a tally window has just closed - its votes all fall inside the reporting deadline,
+    // so every wallet seen transacting in it is looked at once more at once, several at a
+    // time (not at the pass's pace: up to 20 minutes in production), and its list signed.
+    for (const s of this.spans) {
+      if (!s.tallies || s.closedAtSlot === null || lookFrom < s.closedAtSlot || this.rushed.has(s.index)) continue;
+      const closed = s.closedAtSlot;
+      const byKey = new Map(this.wallets.map((w) => [w.wallet.toBase58(), w]));
+      const due = (this.store.all("SELECT DISTINCT wallet FROM candidates WHERE window = ?", s.index) as any[])
+        .map((r) => r.wallet as string).filter((k) => byKey.has(k) && this.lookedThrough(k) < closed);
+      let failed = 0;
+      await inFlight(due, INDEXER_IN_FLIGHT, async (key) => {
+        try {
+          const w = byKey.get(key)!;
+          const unseen = await this.scanWallet(w.wallet, w.blessedAtSlot);
+          this.store.run("UPDATE scanned SET looked_through = ? WHERE wallet = ?", lookFrom, key);
+          this.dueOnce.delete(key);
+          this.quietLooks.set(key, unseen > 0 ? 0 : (this.quietLooks.get(key) ?? 0) + 1);
+        } catch { failed++; }
+      });
+      this.makeTallies(s);
+      if (!failed) this.rushed.add(s.index);
+    }
 
     // This tick's batch: enough wallets that a full pass takes about `indexerPassSecs` (64A:
     // at this round's pace).

@@ -8,6 +8,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Keypair } from "@solana/web3.js";
 import { Attempt, MAX_COUNTED, expectedHexAt, tallyOf } from "../daemons/src/tally";
 import { TALLY_DOMAIN, TALLY_MESSAGE_LEN, checkTallies, signTallies, signTally, tallyMessage, tallySignedBy } from "../daemons/src/reports";
+import { fitBatches, inFlight } from "../daemons/src/batch";
 import { Opened, TallyChain, checkTally, chooseVersion, entryTruth, tallyFromList, unpackTally, wholeTallyTruth } from "../daemons/src/tallywork";
 
 const b58 = (b: Buffer) => anchor.utils.bytes.bs58.encode(b);
@@ -173,5 +174,34 @@ describe("wallet tallies: the character table the keepers prove wins with (66D)"
     assert.equal(table.length, 5288);
     for (let i = 0; i < table.length; i++) assert.equal(expectedHexAt(i), table[i], `character ${i}`);
     assert.isNull(expectedHexAt(table.length));
+  });
+});
+
+describe("wallet tallies: votes kept in flight (71A)", () => {
+  it("runs at most the limit at once, every item once, results in order", async () => {
+    let running = 0, most = 0;
+    const ran: number[] = [];
+    const out = await inFlight(Array.from({ length: 23 }, (_, k) => k), 4, async (x) => {
+      running++; most = Math.max(most, running); ran.push(x);
+      await new Promise((r) => setTimeout(r, 5 + (x % 3) * 5));
+      running--;
+      return x * 2;
+    });
+    assert.equal(most, 4);
+    assert.deepEqual(ran.slice().sort((x, y) => x - y), Array.from({ length: 23 }, (_, k) => k));
+    assert.deepEqual(out, Array.from({ length: 23 }, (_, k) => k * 2));
+    assert.deepEqual(await inFlight([], 4, async () => 1), []);
+  });
+});
+
+describe("batches whose instruction can't be encoded (found in piece 4)", () => {
+  it("a group too big to encode is treated as too big, not as an error", async () => {
+    const payer = Keypair.generate().publicKey;
+    // Stand-in: building more than 3 throws, as Anchor's 1,000-byte encoder does for 4+ win proofs.
+    const groups = await fitBatches([1, 2, 3, 4, 5, 6, 7], 12, payer, async (g) => {
+      if (g.length > 3) throw new RangeError('The value of "offset" is out of range. It must be >= 0 and <= 999. Received 1000');
+      return [new (require("@solana/web3.js").TransactionInstruction)({ programId: payer, keys: [], data: Buffer.alloc(10 * g.length) })];
+    });
+    assert.deepEqual(groups, [[1, 2, 3], [4, 5, 6], [7]]);
   });
 });

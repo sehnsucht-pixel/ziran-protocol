@@ -34,7 +34,7 @@ export function FloatCard() {
     <section className="card col" style={{ gap: 14 }}>
       <div className="ch"><h3>The deposit float</h3></div>
       <p className="small ink2">
-        Keepers open a record on the chain for every transaction they confirm and for every wallet in a window, and each record holds a little SOL as rent.
+        Keepers open records on the chain for every wallet in a window - its tally and its payout record (and, in windows counted one transaction at a time, one for every transaction) - and each record holds a little SOL as rent.
         The float pays that rent so operators don't have to, and gets it back when each record closes. It is filled from blessings before they are paired - and anyone can give to it.
       </p>
       <div className="rows">

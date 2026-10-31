@@ -192,7 +192,13 @@ async function main() {
 
     // ---- check 5 ----
     sub("1d. CHECK 5 - \"users made N transactions that count, M facts were confirmed\"");
-    const v5 = violations.filter((v) => v.rule === 5).map((v) => { const m = /window (\d+): users made (\d+) transactions that count, (\d+) facts/.exec(v.detail); return m ? { at: v.at, window: Number(m[1]), users: Number(m[2]), facts: Number(m[3]), detail: v.detail } : null; }).filter(Boolean) as any[];
+    // 70G: a window counted one wallet at a time words it "... N were confirmed in their wallets' tallies".
+    const v5 = violations.filter((v) => v.rule === 5).map((v) => {
+      const m = /window (\d+): users made (\d+) transactions that count, (\d+) facts/.exec(v.detail);
+      if (m) return { at: v.at, window: Number(m[1]), users: Number(m[2]), facts: Number(m[3]), detail: v.detail, byWallet: false };
+      const t = /window (\d+): users made (\d+) transactions that count, (\d+) were confirmed in their wallets' tallies/.exec(v.detail);
+      return t ? { at: v.at, window: Number(t[1]), users: Number(t[2]), facts: Number(t[3]), detail: v.detail, byWallet: true } : null;
+    }).filter(Boolean) as any[];
     const stats = all(sim, "SELECT window, counted, confirmed FROM window_stats ORDER BY window");
     say(`  Windows the simulator checked: ${stats.length}; failed: ${v5.length} (${pct(v5.length, stats.length)}).`);
     say(`  Facts MORE than the users' count: ${v5.filter((v) => v.facts > v.users).length} windows; FEWER: ${v5.filter((v) => v.facts < v.users).length} windows.`);
@@ -236,11 +242,18 @@ async function main() {
       }
     };
     const detailed = v5.slice(-DETAIL_WINDOWS);
-    for (const v of v5.slice(0, v5.length - detailed.length)) explain(v.window, false);
+    for (const v of v5.slice(0, v5.length - detailed.length)) if (!v.byWallet) explain(v.window, false);
     if (detailed.length) { say(); say(`  The last ${detailed.length} failed windows, each taken apart (+ = facts the users' count doesn't have, - = counted but not confirmed):`); }
     for (const v of detailed) {
-      say(`    window ${v.window}  (${when(v.at)}): users ${v.users}, facts ${v.facts}, difference ${v.facts - v.users > 0 ? "+" : ""}${v.facts - v.users}`);
-      explain(v.window, true);
+      say(`    window ${v.window}  (${when(v.at)}): users ${v.users}, ${v.byWallet ? "confirmed in tallies" : "facts"} ${v.facts}, difference ${v.facts - v.users > 0 ? "+" : ""}${v.facts - v.users}`);
+      if (!v.byWallet) { explain(v.window, true); continue; }
+      // Counted one wallet at a time: the simulator recorded each wallet that was off.
+      const rows = all(sim, "SELECT user, wallet, sim, chain, indexer, votes, differ FROM missed_tallies WHERE window = ?", v.window);
+      if (!rows.length) say("      (the simulator recorded no wallet for this window)");
+      for (const r of rows) {
+        if (r.chain < r.sim) tally.missing += r.sim - r.chain;
+        say(`      ${r.chain > r.sim ? "+" : "-"} sim user ${r.user ?? "?"} (${String(r.wallet).slice(0, 8)}): ${r.chain} confirmed, the simulator counted ${r.sim}; indexer ${r.indexer}; ${r.votes}${r.differ ? `; ${r.differ}` : ""}`);
+      }
     }
     say();
     say(`  ADDED UP over all ${v5.length} failed windows:`);
@@ -252,11 +265,15 @@ async function main() {
     if (kindsExtra.size) say(`    kinds of the simulated users' confirmed transactions in those windows: ${[...kindsExtra].map(([k, c]) => `${k} ${c}`).join(", ")}`);
     const missed = all(sim, "SELECT window, user, sig, slot, indexer, votes, on_chain FROM missed_facts ORDER BY at DESC LIMIT 15");
     if (missed.length) { say(); say("  The simulator's own evidence for transactions that did NOT become facts (newest 15):"); table(missed.map((m) => ({ ...m, sig: String(m.sig).slice(0, 16) + ".." }))); }
+    const missedT = all(sim, "SELECT window, user, wallet, sim, chain, indexer, votes, differ FROM missed_tallies ORDER BY at DESC LIMIT 15");
+    if (missedT.length) { say(); say("  The simulator's own evidence for wallets whose confirmed tally wasn't its count (newest 15):"); table(missedT.map((m) => ({ ...m, wallet: String(m.wallet).slice(0, 8) + ".." }))); }
     say();
     say("  READING: a '+' from a wallet the simulator doesn't run is that wallet's own activity being mined,");
     say("  as it should be - the check assumes only simulated users are blessed. A '+' for a simulated user is");
     say("  the simulator under-counting its own transactions. A '-' is a transaction that should have become");
     say("  a fact and didn't: that one would be the protocol's fault, and is the line to look at first.");
+    say("  In windows counted one wallet at a time there are no facts: a '-' is a wallet whose confirmed tally");
+    say("  is short of what it sent (the protocol's fault), with how the indexer's list differs from the simulator's.");
 
     sub("1e. Everything else that alerted (the newest of each kind, in full)");
     const others = [...kinds.entries()].filter(([kind]) => !/simulation check failed/i.test(kind));
@@ -309,10 +326,15 @@ async function main() {
       const d = db(path.join(dataDir(), f));
       const acts = all(d, "SELECT substr(chore, 1, instr(chore || ':', ':') - 1) kind, ok, COUNT(*) c FROM actions GROUP BY 1, 2");
       const ok = acts.filter((x) => x.ok).reduce((x, y) => x + y.c, 0), failed = acts.filter((x) => !x.ok).reduce((x, y) => x + y.c, 0);
-      const votes = all(d, "SELECT result, COUNT(*) c FROM votes GROUP BY 1");
-      const voted = votes.filter((v) => v.result === "voted").reduce((x, y) => x + y.c, 0);
+      const votes = all(d, "SELECT result, fact LIKE 'tally:%' tally, COUNT(*) c FROM votes GROUP BY 1, 2");
+      const voted = votes.filter((v) => v.result === "voted" && !v.tally).reduce((x, y) => x + y.c, 0);
+      // 70G: the tally work (66) - tallies voted on; wins proven and tallies closed, from the
+      // chores that did them (each names its first record, "+N" more).
+      const talliesVoted = votes.filter((v) => v.result === "voted" && v.tally).reduce((x, y) => x + y.c, 0);
+      const many = (like: string) => all(d, "SELECT chore FROM actions WHERE ok = 1 AND chore LIKE ?", like)
+        .reduce((x, r) => x + 1 + Number(/\+(\d+)$/.exec(String(r.chore))?.[1] ?? 0), 0);
       const rejected = votes.filter((v) => String(v.result).startsWith("rejected")).reduce((x, y) => x + y.c, 0);
-      perKeeper.push({ keeper: f.replace(".sqlite", ""), "chores done": ok, failed, "failed %": pct(failed, ok + failed), "facts voted": voted, "claims rejected": rejected, "failed, by kind": acts.filter((x) => !x.ok).sort((x, y) => y.c - x.c).slice(0, 6).map((x) => `${x.kind} ${x.c}`).join(", ") });
+      perKeeper.push({ keeper: f.replace(".sqlite", ""), "chores done": ok, failed, "failed %": pct(failed, ok + failed), "facts voted": voted, "tallies voted": talliesVoted, "wins proven": many("prove:%"), "tallies closed": many("closetallies:%"), "claims rejected": rejected, "failed, by kind": acts.filter((x) => !x.ok).sort((x, y) => y.c - x.c).slice(0, 6).map((x) => `${x.kind} ${x.c}`).join(", ") });
       for (const r of all(d, "SELECT detail, COUNT(*) c FROM actions WHERE ok = 0 GROUP BY 1 ORDER BY 2 DESC LIMIT 12")) {
         const why = String(r.detail ?? "").replace(/[1-9A-HJ-NP-Za-km-z]{32,}/g, "<address>").replace(/\d+/g, "#").slice(0, 110);
         failures.set(why, (failures.get(why) ?? 0) + r.c);
@@ -327,6 +349,24 @@ async function main() {
     sub("why chores failed and claims were rejected, all keepers together (most common first; numbers as #)");
     table([...failures].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([why, c]) => ({ count: c, why })));
     say("  (\"lost a race\" and \"already done\" kinds are keepers doing the same chore at once: expected, and each costs one fee.)");
+    // 71F: windows counted one wallet at a time - were all their wallets' tallies confirmed in
+    // time, and how close did the keepers' votes come to the deadline?
+    const watch: { window: number; ok: number; detail: string; keeper: string }[] = [];
+    for (const f of files) {
+      const d = db(path.join(dataDir(), f));
+      for (const r of all(d, "SELECT chore, ok, detail FROM actions WHERE chore LIKE 'tallywatch:%'")) watch.push({ window: Number(String(r.chore).split(":")[1]), ok: r.ok, detail: String(r.detail ?? ""), keeper: f.replace(".sqlite", "") });
+      d?.close();
+    }
+    if (watch.length) {
+      sub("tally windows: confirmed in time? (each keeper's look once the deadline passed - 71F)");
+      const missedRows = all(dash, "SELECT idx, missed FROM windows WHERE tallies = 1 AND missed > 0 ORDER BY idx");
+      const bad = watch.filter((x) => !x.ok);
+      say(`  ${new Set(watch.map((x) => x.window)).size} tally window(s) looked at; ${bad.length ? `${new Set(bad.map((x) => x.window)).size} with wallets left uncounted or votes in the deadline's last quarter` : "every listed wallet confirmed, every keeper's votes well inside the deadline"}.`);
+      if (missedRows.length) say(`  The site's count of wallets left uncounted: ${missedRows.map((r: any) => `window ${r.idx}: ${r.missed}`).join(", ")}.`);
+      const latest = new Map<number, string>();
+      for (const x of bad) latest.set(x.window, `${x.keeper}: ${x.detail}`);
+      for (const [, d] of [...latest].sort((x, y) => x[0] - y[0]).slice(-10)) say(`    ${d}`);
+    }
     sub("the indexer");
     const ix = db(path.join(dataDir(), "indexer-1.sqlite"));
     const c = all(ix, "SELECT COUNT(*) c, MIN(window) lo, MAX(window) hi FROM candidates")[0];
@@ -335,7 +375,7 @@ async function main() {
     if (lag.length) {
       say(`  how long after a transaction landed the indexer listed it (seconds, as the simulator saw): typical ${median(lag.map((l) => l.lag_p50)).toFixed(1)}, 95th ${median(lag.map((l) => l.lag_p95)).toFixed(1)}, worst ever ${Math.max(...lag.map((l) => l.lag_max)).toFixed(1)}`);
       const margins = lag.map((l) => l.margin_secs).filter((m) => m !== null);
-      if (margins.length) say(`  how long before the voting deadline the last fact of a window was confirmed (seconds): typical ${median(margins).toFixed(1)}, closest ever ${Math.min(...margins).toFixed(1)}  (negative would be after it)`);
+      if (margins.length) say(`  how long before the voting deadline the last fact (or, in windows counted one wallet at a time, the last tally) of a window was confirmed (seconds): typical ${median(margins).toFixed(1)}, closest ever ${Math.min(...margins).toFixed(1)}  (negative would be after it)`);
     }
   });
 

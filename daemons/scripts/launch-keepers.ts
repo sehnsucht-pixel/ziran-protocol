@@ -130,8 +130,8 @@ export async function floatBooks(conn: Connection, p: any, a: any) {
 async function floatBooksOnce(conn: Connection, p: any, a: any) {
   const book: any = await p.treasury.account.floatBook.fetch(a.floatBook, "confirmed");
   const keys: PublicKey[] = [];
-  // (Facts, payout records and - since 33A - the windows' own records.)
-  for (const kind of ["miningFact", "participation", "miningWindow"]) {
+  // (Facts, payout records, the windows' own records - since 33A - and wallet tallies - 66.)
+  for (const kind of ["miningFact", "participation", "miningWindow", "walletTally"]) {
     for (const r of await p.mining.account[kind].all()) if (r.account.rentPayer.equals(a.depositFloat)) keys.push(r.publicKey);
   }
   // The float and the records it paid for, read together (100 accounts a call).

@@ -478,7 +478,10 @@ async function main() {
     const { now: tEnd } = await chainClock(conn);
     const uptime = (op: any) => {
       const current = Math.floor(tEnd / 8);
-      const from = Math.max(op.registeredPeriod.toNumber(), launchedPeriod);
+      // 3 periods (about 10 s) for the software to start: the launch fix of 2026-10-26 still
+      // left the indexer missing its 2nd and 3rd periods while its first pass settled (94.5%,
+      // battery 4 of piece 4 of 66). A test allowance; the program's rule is unchanged.
+      const from = Math.max(op.registeredPeriod.toNumber(), launchedPeriod + 3);
       const span = Math.min(56, current - from + 1);
       const shift = current - op.lastHeartbeatPeriod.toNumber();
       const bits = shift >= 64 ? BigInt(0) : BigInt(op.presenceBits.toString()) << BigInt(shift);

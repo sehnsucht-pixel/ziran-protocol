@@ -149,6 +149,30 @@ export function factsVerdict(users: number, facts: number, outside: number | nul
   return { ok: theirs === users, missed: Math.max(0, users - theirs), extra: Math.max(0, theirs - users), unsure: false };
 }
 
+/** 70F, check 5 in a window counted one wallet at a time (66): each simulated user's
+ *  transactions that count (`sim`, by wallet: at most 50, as the rule) against its confirmed
+ *  tally (`chain`, by wallet: the attempts its payout record holds). Wallets the simulator
+ *  doesn't run (`ours` doesn't hold them) are theirs, not a miscount. A user may be off in
+ *  either direction; each one off is listed. */
+export function tallyVerdict(sim: Map<string, number>, chain: Map<string, number>, ours: Set<string>): {
+  ok: boolean; users: number; confirmed: number; outside: number; missed: number; extra: number; off: { wallet: string; sim: number; chain: number }[];
+} {
+  let users = 0, confirmed = 0, outside = 0, missed = 0, extra = 0;
+  const off: { wallet: string; sim: number; chain: number }[] = [];
+  for (const [, k] of sim) users += k;
+  for (const [wallet, k] of chain) {
+    confirmed += k;
+    if (!ours.has(wallet)) outside += k;
+  }
+  for (const wallet of new Set([...sim.keys(), ...[...chain.keys()].filter((x) => ours.has(x))])) {
+    const a = sim.get(wallet) ?? 0, b = chain.get(wallet) ?? 0;
+    if (a === b) continue;
+    off.push({ wallet, sim: a, chain: b });
+    if (b < a) missed += a - b; else extra += b - a;
+  }
+  return { ok: off.length === 0, users, confirmed, outside, missed, extra, off };
+}
+
 /** 12L, check 4: what the chain collected should be what the simulated users paid plus
  *  what wallets the simulator doesn't run paid. Returns the amount nobody accounts for
  *  (0 = fine; negative = the chain has less than was paid). */

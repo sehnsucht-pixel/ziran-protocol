@@ -66,7 +66,7 @@ import {
 } from "./chain";
 import { Alerter } from "./alerts";
 import { LandingWatch, sendStats, setChoreCount } from "./send";
-import { MOST, PAY_ALLOWANCE, VOTE_ALLOWANCE, fitBatches, reportsFirst } from "./batch";
+import { MOST, PAY_ALLOWANCE, TALLY_IN_FLIGHT, VOTE_ALLOWANCE, fitBatches, inFlight, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
 import { ChallengeCtx, Jury, Suspicions } from "./challenges";
@@ -1582,6 +1582,9 @@ export class KeeperDaemon {
     const me = this.hot.publicKey;
     const a = this.a;
     if (!this.onDuty(w).some((k) => k.equals(me))) return;
+    // 71F: when the window last gained a participant - its last tally confirmed so far.
+    const seen = this.lastConfirmed.get(i);
+    if (!seen || seen.n !== w.participants) this.lastConfirmed.set(i, { n: w.participants, slot: await this.conn.getSlot("confirmed") });
     const openedAtSlot = w.openedAtSlot.toNumber(), closedAtSlot = w.closedAtSlot.toNumber();
     const { answers } = await this.tallyAnswers(i);
     const byWallet = new Map<string, Version[]>();
@@ -1611,23 +1614,25 @@ export class KeeperDaemon {
     const versionKeys = wallets.map((x, n) => byWallet.get(x)!.map((v) => this.tallyPda(i, walletKeys[n], v.tally)));
     const recs = await this.readTallyRecords(versionKeys.flat());
     interface TallyBallot { claim: string; label: string; wallet: PublicKey; tally: PublicKey; report: { attempts: number; root: number[]; firstSlot: anchor.BN; lastSlot: anchor.BN } | null }
-    const ballots: TallyBallot[] = [];
-    let r = 0;
-    for (const [n, wallet] of wallets.entries()) {
+    // Each wallet's versions in the records read above (several per wallet when indexers differ).
+    const starts: number[] = [];
+    { let r = 0; for (const x of wallets) { starts.push(r); r += byWallet.get(x)!.length; } }
+    // 71A: lists are checked several at once - each check is a few reads, and all of a
+    // window's tally votes must go out inside its reporting deadline.
+    const checked = await inFlight(wallets, TALLY_IN_FLIGHT * 2, async (wallet, n): Promise<TallyBallot | null> => {
       const versions = byWallet.get(wallet)!;
-      const records = recs.slice(r, r + versions.length);
-      r += versions.length;
+      const records = recs.slice(starts[n], starts[n] + versions.length);
       const claim = `tally:${i}:${wallet}`;
       const settle = (result: string) => this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, result, now);
       // Only one version of a wallet's tally is ever confirmed.
-      if (parts[n]?.counted || records.some((x) => x?.consensusFinalized)) { settle("confirmed without me"); continue; }
-      if (!bless[n]) { settle("rejected: wallet not blessed"); continue; }
-      if (records.some((x) => x?.votes.some((k) => k.equals(me)))) { this.leave(claim); continue; }
+      if (parts[n]?.counted || records.some((x) => x?.consensusFinalized)) { settle("confirmed without me"); return null; }
+      if (!bless[n]) { settle("rejected: wallet not blessed"); return null; }
+      if (records.some((x) => x?.votes.some((k) => k.equals(me)))) { this.leave(claim); return null; }
       let k = versions.findIndex((v) => v.tally.root.toString("hex") === this.tallyPicked.get(claim));
       if (k < 0) {
         const rejected = this.tallyRejected.get(claim) ?? new Set<string>();
         const open = versions.filter((v) => !rejected.has(v.tally.root.toString("hex")));
-        if (!open.length) continue;
+        if (!open.length) return null;
         const choice = await forFacts(() => chooseVersion(this.tallyChain, wallet, { openedAtSlot, closedAtSlot }, bless[n].blessedAtSlot.toNumber(), open));
         choice.verdicts.forEach((v, j) => {
           if (v.ok !== false) return;
@@ -1640,7 +1645,7 @@ export class KeeperDaemon {
           if (v.bad !== undefined && !/failed/.test(v.why)) open[j].from.forEach((ind, m) => this.conduct.suspectTally(ind, i, openedAtSlot, open[j].signed[m], v.bad!));
         });
         this.tallyRejected.set(claim, rejected);
-        if (choice.pick === null) continue;
+        if (choice.pick === null) return null;
         k = versions.indexOf(open[choice.pick]);
         const t = versions[k].tally;
         this.tallyPicked.set(claim, t.root.toString("hex"));
@@ -1649,11 +1654,12 @@ export class KeeperDaemon {
         this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", versionKeys[n][k].toBase58(), i);
       }
       const t = versions[k].tally;
-      ballots.push({
+      return {
         claim, label: wallet.slice(0, 8), wallet: walletKeys[n], tally: versionKeys[n][k],
         report: records[k] ? null : { attempts: t.attempts, root: Array.from(t.root), firstSlot: new anchor.BN(t.firstSlot), lastSlot: new anchor.BN(t.lastSlot) },
-      });
-    }
+      };
+    });
+    const ballots = checked.filter((b): b is TallyBallot => b !== null);
     if (!ballots.length) return;
     const build = (group: TallyBallot[]) => {
       const ordered = reportsFirst(group);
@@ -1672,8 +1678,48 @@ export class KeeperDaemon {
       if (ok === true) for (const b of group) { this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", b.claim, i, "voted", now); this.tallyPicked.delete(b.claim); }
       return ok;
     };
-    for (const group of await fitBatches(reportsFirst(ballots), MOST.votes, me, async (g) => [...(await build(g).transaction()).instructions])) {
+    // 71A: several batches in flight at once, not one confirmed after another. (Each batch
+    // stands alone: a wallet whose record didn't exist when read carries its full report.)
+    const groups = await fitBatches(reportsFirst(ballots), MOST.votes, me, async (g) => [...(await build(g).transaction()).instructions]);
+    await inFlight(groups, TALLY_IN_FLIGHT, async (group) => {
       if ((await send(group)) === false && group.length > 1) for (const b of group) await send([b]);
+    });
+  }
+
+  /** 71F: by window, its participants as last seen while voting, and the slot they last grew in. */
+  private readonly lastConfirmed = new Map<number, { n: number; slot: number }>();
+  private readonly tallyWatched = new Set<number>();
+
+  /**
+   * 71F: once a tally window's reporting deadline has passed, every wallet an indexer listed
+   * should have a confirmed tally - a wallet left without one earns nothing for the window.
+   * Alerts when any was left, or when the last tally was confirmed in the deadline's final
+   * quarter, as this keeper saw while voting (keepers close to too slow for the number of
+   * wallets: 71E, 71G).
+   */
+  private async watchTallies(i: number, w: any, grace: number, now: number) {
+    if (this.tallyWatched.has(i)) return;
+    this.tallyWatched.add(i);
+    const openedAtSlot = w.openedAtSlot.toNumber(), closedAtSlot = w.closedAtSlot.toNumber();
+    let listed: string[] = [];
+    try {
+      const { answers } = await this.tallyAnswers(i);
+      listed = [...new Set(answers.filter((x) => x.openedAtSlot === openedAtSlot).flatMap((x) => x.tallies.map((t) => t.wallet)))];
+    } catch { /* no indexer answers: nothing to compare */ }
+    const keys = listed.map((x) => new PublicKey(x));
+    const parts = keys.length ? await readMany(this.p.mining.account.participation, keys.map((k) => this.a.participation(i, k))) : [];
+    const missed = keys.filter((_, n) => !parts[n]?.counted).length;
+    const last = this.lastConfirmed.get(i);
+    const used = !last || last.n === 0 ? null : Math.max(0, last.slot - closedAtSlot) / Math.max(1, grace);
+    const detail = `window ${i}: ${listed.length - missed} of ${listed.length} listed wallets' tallies confirmed before the reporting deadline` +
+      (used === null ? "" : `; the last one confirmed ${Math.round(used * 100)}% of the way to it, as this keeper saw`);
+    this.store.record(now, `tallywatch:${i}`, missed === 0 && (used === null || used <= 0.75), detail);
+    if (missed > 0) {
+      this.log(`ALERT: ${detail} - ${missed} wallet(s) earn nothing for the window`);
+      void this.alerts.send("tallies-missed", "wallets left uncounted", `${this.name}: ${detail}. ${missed} wallet(s) earn nothing for it: the keepers can't vote every tally in time (71F).`, "high");
+    } else if (used !== null && used > 0.75) {
+      this.log(`ALERT: ${detail} - close to the deadline`);
+      void this.alerts.send("tallies-late", "tally voting close to its deadline", `${this.name}: ${detail}. More wallets and some would be left uncounted (71F).`);
     }
   }
 
@@ -1690,6 +1736,7 @@ export class KeeperDaemon {
     const inSlots = (target: number) => this.due((target + 1 - slot) * 400);
     const deadline = w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber();
     if (slot <= deadline) { inSlots(deadline); return false; }
+    await this.watchTallies(i, w, cfg.reportingGraceSlots.toNumber(), now);
     if (w.participants > 0) {
       if (!w.rollCaptured) {
         const due = w.rollTargetSlot.toNumber() + 32;
