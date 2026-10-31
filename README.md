@@ -81,7 +81,7 @@ No other channels are official.
 ## Testing
 
 - **325 TypeScript test cases** in `tests/` (325 passed at the last full run on a local chain, about 30 minutes, 2026-10-30).
-- **174 Rust unit tests** in the programs on the default build (72 in `ziran-mining`).
-- 13 end-to-end checks in `daemons/scripts/` run keepers, indexers, the site and simulated users together on a fresh local chain (`e2e-tallies.sh`: one vote per wallet per window, 66/67).
+- **176 Rust unit tests** in the programs on the default build (74 in `ziran-mining`).
+- 14 end-to-end checks in `daemons/scripts/` run keepers, indexers, the site and simulated users together on a fresh local chain (`e2e-tallies.sh`: one vote per wallet per window, 66/67; `e2e-tally-liars.sh`: false tallies challenged and punished, 68).
 
 The commands are in [`docs/WALKTHROUGHS.md`](./docs/WALKTHROUGHS.md) §3.

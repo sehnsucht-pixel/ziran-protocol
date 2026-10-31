@@ -157,8 +157,29 @@ pub mod ziran_mining {
         landing_slot: u64,
         report_hash: [u8; 32],
     ) -> Result<()> {
+        // 68G: per-transaction reports exist only in a practice-chain build.
+        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
+        {
+            instructions::count_signed(&ctx.accounts.work)?;
+            instructions::accuse_indexer_handler(ctx, wallet, tx_signature, landing_slot, report_hash)
+        }
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        {
+            let _ = (ctx, wallet, tx_signature, landing_slot, report_hash);
+            err!(errors::MiningError::PerTransactionRetired)
+        }
+    }
+
+    /// 68F: a keeper on duty puts a per-wallet report an indexer signed (68D) on the chain
+    /// as false; the transaction must carry the indexer's signature over it.
+    pub fn accuse_indexer_tally(
+        ctx: Context<AccuseIndexerTally>,
+        wallet: Pubkey,
+        report: TallyReport,
+        report_hash: [u8; 32],
+    ) -> Result<()> {
         instructions::count_signed(&ctx.accounts.work)?;
-        instructions::accuse_indexer_handler(ctx, wallet, tx_signature, landing_slot, report_hash)
+        instructions::accuse_indexer_tally_handler(ctx, wallet, report, report_hash)
     }
 
     /// Another keeper judging an accusation agrees; at 2/3 the indexer takes a strike.
@@ -169,7 +190,20 @@ pub mod ziran_mining {
 
     /// Anyone, with a bond: challenges a confirmed fact as false (28C, 36A, 36B).
     pub fn challenge_fact<'info>(ctx: Context<'_, '_, 'info, 'info, ChallengeFact<'info>>) -> Result<()> {
-        instructions::challenge_fact_handler(ctx)
+        // 68G: fact records exist only in a practice-chain build.
+        #[cfg(any(feature = "test-timing", feature = "sim-timing"))]
+        return instructions::challenge_fact_handler(ctx);
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        {
+            let _ = ctx;
+            err!(errors::MiningError::PerTransactionRetired)
+        }
+    }
+
+    /// Anyone, with a bond: challenges a confirmed wallet tally as false - one entry,
+    /// proven in it, or the whole tally (66E, 68A-68C). Judged and slashed as a fact's.
+    pub fn challenge_tally<'info>(ctx: Context<'_, '_, 'info, 'info, ChallengeTally<'info>>, entry: Option<TallyEntry>) -> Result<()> {
+        instructions::challenge_tally_handler(ctx, entry)
     }
 
     /// A seasoned keeper that didn't vouch for the fact finds it false; at 2/3 of

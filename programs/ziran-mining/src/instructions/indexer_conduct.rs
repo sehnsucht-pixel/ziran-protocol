@@ -26,6 +26,7 @@ use crate::constants::{
 use crate::errors::MiningError;
 use crate::instructions::slash_double_report::SLASHER_SEED;
 use crate::keepers::require_active_keeper;
+use crate::instructions::submit_tallies::TallyReport;
 use crate::state::{Accusation, MiningWindow, ProtocolConfig};
 
 /// The first bytes of what an indexer signs for one report. Fixed, so the signature
@@ -59,6 +60,67 @@ pub fn report_message(
     m[D + 48..D + 112].copy_from_slice(tx_signature);
     m[D + 112..D + 120].copy_from_slice(&landing_slot.to_le_bytes());
     m
+}
+
+/// 68D: the first bytes of what an indexer signs for one wallet's window - its tally.
+/// Fixed, and unlike the per-transaction report's, so neither signature can be passed
+/// off as the other.
+pub const TALLY_REPORT_DOMAIN: &[u8] = b"ZIRAN indexer tally v1\n";
+const TD: usize = TALLY_REPORT_DOMAIN.len();
+pub const TALLY_REPORT_MESSAGE_LEN: usize = TD + 8 + 8 + 32 + 4 + 32 + 8 + 8;
+/// 68F: an accusation about a tally report is marked by this landing slot (no transaction
+/// lands at u64::MAX); its `tx_signature` then holds the report's root (bytes 0-31),
+/// attempts (32-35), first slot (36-43) and last slot (44-51) - so the keepers judging
+/// it read the whole report from the record. (The record's layout is kept as it is, so
+/// records already on the practice chain read the same.)
+pub const TALLY_ACCUSATION: u64 = u64::MAX;
+
+/// Exactly what an indexer signs for one wallet's window (68D): the fixed first bytes,
+/// the window and the slot it opened at, the wallet, and the tally - attempts, root, and
+/// the first and last landing slots.
+pub fn tally_report_message(
+    window_index: u64,
+    window_opened_at_slot: u64,
+    wallet: &Pubkey,
+    report: &TallyReport,
+) -> [u8; TALLY_REPORT_MESSAGE_LEN] {
+    let mut m = [0u8; TALLY_REPORT_MESSAGE_LEN];
+    m[..TD].copy_from_slice(TALLY_REPORT_DOMAIN);
+    m[TD..TD + 8].copy_from_slice(&window_index.to_le_bytes());
+    m[TD + 8..TD + 16].copy_from_slice(&window_opened_at_slot.to_le_bytes());
+    m[TD + 16..TD + 48].copy_from_slice(wallet.as_ref());
+    m[TD + 48..TD + 52].copy_from_slice(&report.attempts.to_le_bytes());
+    m[TD + 52..TD + 84].copy_from_slice(&report.root);
+    m[TD + 84..TD + 92].copy_from_slice(&report.first_slot.to_le_bytes());
+    m[TD + 92..TD + 100].copy_from_slice(&report.last_slot.to_le_bytes());
+    m
+}
+
+/// The tally report packed into an accusation record's signature field (TALLY_ACCUSATION).
+pub fn pack_tally(report: &TallyReport) -> [u8; 64] {
+    let mut b = [0u8; 64];
+    b[..32].copy_from_slice(&report.root);
+    b[32..36].copy_from_slice(&report.attempts.to_le_bytes());
+    b[36..44].copy_from_slice(&report.first_slot.to_le_bytes());
+    b[44..52].copy_from_slice(&report.last_slot.to_le_bytes());
+    b
+}
+
+/// Whether this transaction carries Solana's built-in signature check of `message` by
+/// `key`, in the plain form `signed_by` accepts.
+pub fn signed_in_transaction(ix_sysvar: &AccountInfo, key: &Pubkey, message: &[u8]) -> bool {
+    let mut i = 0usize;
+    while let Ok(ix) = solana_instructions_sysvar::load_instruction_at_checked(i, ix_sysvar) {
+        if ix.program_id == ED25519_PROGRAM_ID {
+            if let Some((k, signed)) = signed_by(&ix.data) {
+                if k == key.as_ref() && signed == message {
+                    return true;
+                }
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Reads one instruction for Solana's built-in signature check and returns the key and
@@ -386,6 +448,135 @@ pub fn accuse_indexer_handler(
     Ok(())
 }
 
+/// 68F: a keeper on duty puts a per-wallet report an indexer signed (68D) on the chain as
+/// false - its list is false, or the indexer won't hand it over. Judged exactly as a
+/// per-transaction report (13K): the keepers on duty now, 2/3, one strike a window.
+#[derive(Accounts)]
+#[instruction(wallet: Pubkey, report: TallyReport, report_hash: [u8; 32])]
+pub struct AccuseIndexerTally<'info> {
+    /// Pays the accusation record's deposit, which returns when the record is closed.
+    #[account(mut)]
+    pub keeper: Signer<'info>,
+
+    #[account(
+        seeds = [ziran_keeper::OPERATOR_SEED, keeper.key().as_ref()],
+        bump = keeper_operator.bump,
+        seeds::program = ziran_keeper::ID,
+    )]
+    pub keeper_operator: Box<Account<'info, ziran_keeper::KeeperOperator>>,
+    /// CHECK: this keeper's work record (decision 17A; keeper_work.rs) - pinned to its
+    /// address. It may not exist: then this transaction just isn't counted.
+    #[account(mut, seeds = [ziran_treasury::payouts::WORK_SEED, keeper.key().as_ref()], bump)]
+    pub work: UncheckedAccount<'info>,
+
+    #[account(seeds = [b"config"], bump = config.bump)]
+    pub config: Box<Account<'info, ProtocolConfig>>,
+
+    /// The window the report is about.
+    #[account(seeds = [b"window", report_window.window_index.to_le_bytes().as_ref()], bump = report_window.bump)]
+    pub report_window: Box<Account<'info, MiningWindow>>,
+
+    /// The newest window: its keepers on duty judge the accusation.
+    #[account(
+        seeds = [b"window", config.next_window_index.saturating_sub(1).to_le_bytes().as_ref()],
+        bump = duty_window.bump,
+    )]
+    pub duty_window: Box<Account<'info, MiningWindow>>,
+
+    /// The accused indexer's record.
+    #[account(
+        mut,
+        seeds = [ziran_indexer::OPERATOR_SEED, indexer_operator.authority.as_ref()],
+        bump = indexer_operator.bump,
+        seeds::program = ziran_indexer::ID,
+    )]
+    pub indexer_operator: Box<Account<'info, ziran_indexer::IndexerOperator>>,
+
+    #[account(
+        init,
+        payer = keeper,
+        space = 8 + Accusation::INIT_SPACE,
+        seeds = [ACCUSATION_SEED, indexer_operator.authority.as_ref(), report_hash.as_ref()],
+        bump,
+    )]
+    pub accusation: Box<Account<'info, Accusation>>,
+
+    /// CHECK: validated by ziran-indexer's `strike`.
+    #[account(mut)]
+    pub indexer_registry: UncheckedAccount<'info>,
+    /// CHECK: validated by ziran-indexer's `strike`.
+    #[account(mut)]
+    pub pending_sol: UncheckedAccount<'info>,
+    /// CHECK: this program's PDA that signs for ziran-indexer.
+    #[account(seeds = [SLASHER_SEED], bump)]
+    pub slasher: UncheckedAccount<'info>,
+    /// CHECK: the instructions sysvar (address-checked).
+    #[account(address = solana_instructions_sysvar::ID)]
+    pub instructions: UncheckedAccount<'info>,
+
+    pub ziran_indexer_program: Program<'info, ZiranIndexer>,
+    pub system_program: Program<'info, System>,
+}
+
+pub fn accuse_indexer_tally_handler(
+    ctx: Context<AccuseIndexerTally>,
+    wallet: Pubkey,
+    report: TallyReport,
+    report_hash: [u8; 32],
+) -> Result<()> {
+    require_active_keeper(&ctx.accounts.keeper_operator)?;
+    let keeper = ctx.accounts.keeper.key();
+    let indexer = ctx.accounts.indexer_operator.authority;
+    require!(
+        ctx.accounts.indexer_operator.status != ziran_indexer::IndexerStatus::Slashed,
+        MiningError::IndexerAlreadySlashed
+    );
+    let duty = ctx.accounts.duty_window.on_duty();
+    require!(!duty.is_empty(), MiningError::RotationNotDrawn);
+    require!(duty.contains(&keeper), MiningError::NotOnDuty);
+
+    let w = &ctx.accounts.report_window;
+    require!(w.tallies, MiningError::WindowUsesFacts);
+    require!(
+        w.window_index.saturating_add(ACCUSE_WITHIN_WINDOWS) >= ctx.accounts.duty_window.window_index,
+        MiningError::ReportTooOld
+    );
+    let message = tally_report_message(w.window_index, w.opened_at_slot, &wallet, &report);
+    require!(hashv(&[&message]).to_bytes() == report_hash, MiningError::ReportHashMismatch);
+    require!(
+        signed_in_transaction(&ctx.accounts.instructions.to_account_info(), &indexer, &message),
+        MiningError::ReportNotSigned
+    );
+
+    let mut committee = [Pubkey::default(); MAX_FACT_VOTES];
+    committee[..duty.len()].copy_from_slice(duty);
+    let committee_len = duty.len() as u8;
+    let opened_in_window = ctx.accounts.duty_window.window_index;
+
+    let a = &mut ctx.accounts.accusation;
+    a.indexer = indexer;
+    a.accuser = keeper;
+    a.window_index = w.window_index;
+    a.wallet = wallet;
+    a.tx_signature = pack_tally(&report);
+    a.landing_slot = TALLY_ACCUSATION;
+    a.opened_in_window = opened_in_window;
+    a.opened_at = Clock::get()?.unix_timestamp;
+    a.committee = committee;
+    a.committee_len = committee_len;
+    a.votes = vec![keeper];
+    a.upheld = false;
+    a.bump = ctx.bumps.accusation;
+    msg!("Indexer {} accused of a false wallet tally in window {} by keeper {}", indexer, a.window_index, keeper);
+
+    if two_thirds(1, committee_len as usize) {
+        a.upheld = true;
+        let window = opened_in_window;
+        strike!(ctx, window)?;
+    }
+    Ok(())
+}
+
 /// Another keeper of the group judging an accusation agrees the report is false.
 /// At 2/3 the indexer takes its strike.
 #[derive(Accounts)]
@@ -494,6 +685,29 @@ impl Accusation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tally_report_is_its_own_kind_of_message() {
+        // 68D: a different first line and a different length from a per-transaction
+        // report, so a signature over one can never be passed off as the other.
+        assert_eq!(TALLY_REPORT_DOMAIN.len(), REPORT_DOMAIN.len() - 1);
+        assert_ne!(TALLY_REPORT_MESSAGE_LEN, REPORT_MESSAGE_LEN);
+        let r = TallyReport { attempts: 7, root: [5; 32], first_slot: 1_000, last_slot: 1_234 };
+        let w = Pubkey::new_unique();
+        let m = tally_report_message(9, 800, &w, &r);
+        assert_eq!(&m[..TD], TALLY_REPORT_DOMAIN);
+        assert_eq!(u64::from_le_bytes(m[TD..TD + 8].try_into().unwrap()), 9);
+        assert_eq!(&m[TD + 16..TD + 48], w.as_ref());
+        assert_eq!(u32::from_le_bytes(m[TD + 48..TD + 52].try_into().unwrap()), 7);
+        assert_eq!(&m[TD + 52..TD + 84], &[5u8; 32]);
+        assert_eq!(u64::from_le_bytes(m[TD + 92..TD + 100].try_into().unwrap()), 1_234);
+        // and the record keeps the whole report (68F)
+        let b = pack_tally(&r);
+        assert_eq!(&b[..32], &[5u8; 32]);
+        assert_eq!(u32::from_le_bytes(b[32..36].try_into().unwrap()), 7);
+        assert_eq!(u64::from_le_bytes(b[36..44].try_into().unwrap()), 1_000);
+        assert_eq!(u64::from_le_bytes(b[44..52].try_into().unwrap()), 1_234);
+    }
 
     #[test]
     fn before_the_draw_more_than_half_is_always_within_reach() {

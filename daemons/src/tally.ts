@@ -77,9 +77,10 @@ export function winningEntry(t: Tally, roll: Buffer, expectedHex: number): numbe
 }
 
 // --- reading a WalletTally record ------------------------------------------------------
-// Anchor's interface file lists only the records an instruction takes by type, and tallies
-// always travel in a batch list, so it has no entry for them: read here from the layout in
-// programs/ziran-mining/src/state.rs (the 8-byte tag first, as for every Anchor record).
+// Read straight from the layout in programs/ziran-mining/src/state.rs (the 8-byte tag
+// first, as for every Anchor record). The interface file has WalletTally too since piece 2
+// (challenge_tally takes it); this reader needs no program client, and the checks hold
+// the two to the same records.
 
 export const WALLET_TALLY_TAG = createHash("sha256").update("account:WalletTally").digest().subarray(0, 8);
 

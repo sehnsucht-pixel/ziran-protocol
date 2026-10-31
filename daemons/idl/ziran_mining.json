@@ -492,6 +492,348 @@
       ]
     },
     {
+      "name": "accuse_indexer_tally",
+      "docs": [
+        "68F: a keeper on duty puts a per-wallet report an indexer signed (68D) on the chain",
+        "as false; the transaction must carry the indexer's signature over it."
+      ],
+      "discriminator": [
+        49,
+        90,
+        228,
+        26,
+        230,
+        8,
+        216,
+        86
+      ],
+      "accounts": [
+        {
+          "name": "keeper",
+          "docs": [
+            "Pays the accusation record's deposit, which returns when the record is closed."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "keeper_operator",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                77,
+                229,
+                83,
+                91,
+                162,
+                167,
+                152,
+                22,
+                61,
+                108,
+                146,
+                0,
+                160,
+                75,
+                176,
+                112,
+                240,
+                215,
+                85,
+                61,
+                72,
+                24,
+                0,
+                231,
+                126,
+                250,
+                104,
+                245,
+                68,
+                132,
+                159,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "name": "work",
+          "docs": [
+            "address. It may not exist: then this transaction just isn't counted."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  111,
+                  114,
+                  107
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "keeper"
+              }
+            ]
+          }
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "report_window",
+          "docs": [
+            "The window the report is about."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "report_window.window_index",
+                "account": "MiningWindow"
+              }
+            ]
+          }
+        },
+        {
+          "name": "duty_window",
+          "docs": [
+            "The newest window: its keepers on duty judge the accusation."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  105,
+                  110,
+                  100,
+                  111,
+                  119
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "config.next_window_index.saturating_sub(1)",
+                "account": "ProtocolConfig"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_operator",
+          "docs": [
+            "The accused indexer's record."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  111,
+                  112,
+                  101,
+                  114,
+                  97,
+                  116,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "indexer_operator.authority",
+                "account": "IndexerOperator"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                159,
+                136,
+                92,
+                167,
+                16,
+                75,
+                12,
+                106,
+                72,
+                27,
+                122,
+                173,
+                240,
+                216,
+                42,
+                52,
+                51,
+                168,
+                127,
+                9,
+                73,
+                15,
+                155,
+                46,
+                59,
+                215,
+                224,
+                83,
+                206,
+                150,
+                207,
+                119
+              ]
+            }
+          }
+        },
+        {
+          "name": "accusation",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  99,
+                  99,
+                  117,
+                  115,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "indexer_operator.authority",
+                "account": "IndexerOperator"
+              },
+              {
+                "kind": "arg",
+                "path": "report_hash"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indexer_registry",
+          "writable": true
+        },
+        {
+          "name": "pending_sol",
+          "writable": true
+        },
+        {
+          "name": "slasher",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  108,
+                  97,
+                  115,
+                  104,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "ziran_indexer_program",
+          "address": "BjkRYNzoRsG1sp6tiS9zSjHrQJzQTHcYBWzLDjX31xLE"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "wallet",
+          "type": "pubkey"
+        },
+        {
+          "name": "report",
+          "type": {
+            "defined": {
+              "name": "TallyReport"
+            }
+          }
+        },
+        {
+          "name": "report_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "bless_wallet",
       "discriminator": [
         210,
@@ -956,6 +1298,160 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "challenge_tally",
+      "docs": [
+        "Anyone, with a bond: challenges a confirmed wallet tally as false - one entry,",
+        "proven in it, or the whole tally (66E, 68A-68C). Judged and slashed as a fact's."
+      ],
+      "discriminator": [
+        147,
+        200,
+        112,
+        32,
+        130,
+        165,
+        194,
+        52
+      ],
+      "accounts": [
+        {
+          "name": "challenger",
+          "docs": [
+            "Anyone (36A). Pays the record's deposit and the bond."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "tally",
+          "docs": [
+            "The confirmed tally said to be false. (Only this program makes tally records.)"
+          ]
+        },
+        {
+          "name": "keeper_registry",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  121
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                77,
+                229,
+                83,
+                91,
+                162,
+                167,
+                152,
+                22,
+                61,
+                108,
+                146,
+                0,
+                160,
+                75,
+                176,
+                112,
+                240,
+                215,
+                85,
+                61,
+                72,
+                24,
+                0,
+                231,
+                126,
+                250,
+                104,
+                245,
+                68,
+                132,
+                159,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "name": "challenge",
+          "docs": [
+            "One challenge per tally, of either kind."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  108,
+                  108,
+                  101,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "tally"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "entry",
+          "type": {
+            "option": {
+              "defined": {
+                "name": "TallyEntry"
+              }
+            }
+          }
+        }
+      ]
     },
     {
       "name": "close_accusation",
@@ -7006,6 +7502,19 @@
       ]
     },
     {
+      "name": "WalletTally",
+      "discriminator": [
+        239,
+        35,
+        107,
+        222,
+        161,
+        252,
+        108,
+        28
+      ]
+    },
+    {
       "name": "WindDownSignal",
       "discriminator": [
         9,
@@ -9343,6 +9852,45 @@
       }
     },
     {
+      "name": "TallyEntry",
+      "docs": [
+        "One entry of a tally, as a challenger points at it (68A, kind 1)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "index",
+            "type": "u32"
+          },
+          {
+            "name": "tx_signature",
+            "type": {
+              "array": [
+                "u8",
+                64
+              ]
+            }
+          },
+          {
+            "name": "landing_slot",
+            "type": "u64"
+          },
+          {
+            "name": "siblings",
+            "type": {
+              "vec": {
+                "array": [
+                  "u8",
+                  32
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "TallyReport",
       "docs": [
         "One wallet's window as a keeper reports it (67A): how many of its transactions count,",
@@ -9371,6 +9919,110 @@
           {
             "name": "last_slot",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WalletTally",
+      "docs": [
+        "A single reported mining fact awaiting/holding keeper consensus, and - once",
+        "consensus is reached - the on-chain-computed outcome.",
+        "",
+        "PDA at seeds = [b\"fact\", window_index.to_le_bytes(), fact_seed(...)]: the hash of the",
+        "signature, the wallet and the landing slot together (39I). A version with other",
+        "details sits at another address, so the first report can't fix false details at the",
+        "only address a transaction has; only the version 2/3 of the keepers agree with is",
+        "confirmed, and a keeper that votes for two versions is slashable (`slash_double_report`).",
+        "",
+        "CRITICAL (ARCHITECTURE.md §1.3): the payload keepers vote on is strictly the fact",
+        "`(wallet, signature, landing_slot)`. No indexer or keeper ever submits or votes on",
+        "a win/loss result or a precomputed outcome hash - the program computes the outcome",
+        "itself, after consensus, by reading SlotHashes directly. This split is the entire",
+        "point of the anti-grinding fix; do not collapse it for convenience.",
+        "The fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian).",
+        "One wallet's counted attempts in one window, as keepers vote on them (66A, 67A).",
+        "PDA at seeds = [b\"tally\", window_index.to_le_bytes(), tally_seed(...)]: the address",
+        "comes from the wallet and every detail voted on, so a false version can't take the",
+        "true one's place (as facts, 39I). At 2/3 of its committee it confirms the wallet's",
+        "attempt count into the wallet's Participation record, which pays out as before."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "initialized",
+            "type": "bool"
+          },
+          {
+            "name": "window_index",
+            "type": "u64"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "attempts",
+            "docs": [
+              "Attempts that count: the wallet's first transactions in the window by slot order,",
+              "at most MAX_ATTEMPTS_PER_WINDOW (49A)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "root",
+            "docs": [
+              "Merkle root (merkle.rs) of those attempts, each (signature, landing slot), in",
+              "slot order (67A)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "first_slot",
+            "docs": [
+              "The first and last of those attempts' landing slots. The program checks both",
+              "against the window and the wallet's blessing; every proven entry is checked too."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "last_slot",
+            "type": "u64"
+          },
+          {
+            "name": "votes",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "consensus_finalized",
+            "type": "bool"
+          },
+          {
+            "name": "committee",
+            "type": {
+              "defined": {
+                "name": "Committee"
+              }
+            }
+          },
+          {
+            "name": "rent_payer",
+            "docs": [
+              "Who paid this record's rent; refunded by `close_tallies` after settlement."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }
