@@ -15,12 +15,19 @@
 // Never on one look, and never from a node that is behind (15D): the stretch of the
 // chain must be final on this keeper's own node, the node must actually hold it, and a
 // second look `recheckSecs` later must say the same. "Can't tell" is never "false".
+//
+// Per-wallet reports (68D, 68F, 69E): a tally an indexer signed whose list holds an
+// invented entry (the same grounds) is accused with the signed tally as evidence. Judged:
+// the accused indexer must hand over the list behind its report; every entry is judged
+// as above. An indexer that answers but leaves that list out (or hands over another) is
+// refusing - false. One that can't be reached is "can't tell", never "false".
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Ed25519Program, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY, SystemProgram, TransactionInstruction } from "@solana/web3.js";
 import { createHash } from "crypto";
 import { IndexerAddress, Pdas, errorCode } from "./chain";
-import { Report, SignedReport, readIndexer, reportMessage, reportSignedBy, signatureBytes } from "./reports";
+import { Report, SignedReport, SignedTally, readIndexer, readTallies, reportMessage, reportSignedBy, signatureBytes, tallyMessage, tallySignedBy } from "./reports";
+import { TALLY_ACCUSATION, tallyFromList, unpackTally } from "./tallywork";
 
 /** What a keeper needs to see of the chain to judge a report. */
 export interface BlockView {
@@ -108,7 +115,9 @@ const ACCUSE_WITHIN_WINDOWS = 2; // ziran-mining's constant (39N)
 const MAX_MARKS_PER_TX = 12; // with the heartbeat alongside, well inside one transaction
 const short = (k: string) => `${k.slice(0, 4)}..${k.slice(-4)}`;
 
-interface Suspect { indexer: string; window: number; openedAtSlot: number; report: SignedReport; since: number }
+/** A report to look into: one transaction (`report`), or - in a tally window - a signed
+ *  tally with the entry found false (`tally`, `bad`), judged as that entry's report. */
+interface Suspect { indexer: string; window: number; openedAtSlot: number; report: SignedReport; since: number; tally?: SignedTally }
 
 export interface ConductDeps {
   conn: Connection;
@@ -126,6 +135,8 @@ export interface ConductDeps {
   stepSecs: () => number;
   /** 45F: how often, at most, to search for accusations this keeper may have to judge. */
   searchEveryMs: () => number;
+  /** 69E: where an indexer is read (its recorded address), if this keeper knows it. */
+  indexerUrl?: (signing: string) => string | null;
 }
 
 export class Conduct {
@@ -157,6 +168,39 @@ export class Conduct {
 
   /** The indexer `signing` just gave a properly signed answer. */
   reached(signing: string) { this.lastGood.set(signing, Date.now()); }
+
+  /** 69E: a tally an indexer signed whose entry `bad` this keeper's own check turned away
+   *  as something that isn't there - looked into as that entry's report. */
+  suspectTally(indexer: string, window: number, openedAtSlot: number, tally: SignedTally, bad: number) {
+    const key = `${indexer}:${window}`;
+    const [signature, slot] = tally.entries[bad] ?? [];
+    if (signature === undefined || this.suspects.has(key)) return;
+    this.suspects.set(key, { indexer, window, openedAtSlot, report: { wallet: tally.wallet, signature, slot, sig: "" }, since: Date.now(), tally });
+  }
+
+  /** 69E: an accusation about a per-wallet report, judged: the accused indexer's list
+   *  behind it, and every entry in it (15B). */
+  private async judgeTally(x: any): Promise<Verdict> {
+    const indexer = (x.indexer as PublicKey).toBase58();
+    const wallet = (x.wallet as PublicKey).toBase58();
+    const packed = unpackTally(Buffer.from(x.txSignature));
+    const url = this.d.indexerUrl?.(indexer) ?? null;
+    if (!url) return { verdict: "unsure", why: "this keeper doesn't know where that indexer is read" };
+    let tallies: SignedTally[];
+    try {
+      tallies = (await readTallies(url, indexer, Number(x.windowIndex), wallet)).tallies;
+    } catch (e: any) {
+      return { verdict: "unsure", why: `the indexer doesn't answer (${String(e?.message ?? e).slice(0, 60)})` };
+    }
+    const st = tallies.find((t) => t.wallet === wallet && t.root === packed.root.toString("hex") && t.attempts === packed.attempts && t.firstSlot === packed.firstSlot && t.lastSlot === packed.lastSlot);
+    if (!st) return { verdict: "invented", why: "it answers, but won't hand over the list behind its report" };
+    if (!tallyFromList(st)) return { verdict: "invented", why: "the list it hands over isn't the one its report signs" };
+    for (const [signature, slot] of st.entries) {
+      const v = await judge(this.view, { wallet, signature, slot });
+      if (v.verdict !== "true") return v.verdict === "invented" ? { verdict: "invented", why: `an entry of its list: ${v.why}` } : v;
+    }
+    return { verdict: "true" };
+  }
 
   /** A report this keeper's own check of the chain turned away as something that isn't
    *  there (keeper.ts `verify`): kept to be looked into properly. */
@@ -276,10 +320,11 @@ export class Conduct {
       if (x.upheld || lapsed(x)) continue;
       const committee: PublicKey[] = x.committee.slice(0, x.committeeLen);
       if (!committee.some((k) => k.equals(me)) || (x.votes as PublicKey[]).some((k) => k.equals(me))) continue;
+      const isTally = BigInt(x.landingSlot.toString()) === TALLY_ACCUSATION;
       const report: Report = { wallet: x.wallet.toBase58(), signature: anchor.utils.bytes.bs58.encode(Buffer.from(x.txSignature)), slot: Number(x.landingSlot) };
       const key = `vote:${acc.publicKey.toBase58()}`;
       let verdict: Verdict;
-      try { verdict = await judge(this.view, report); } catch (e: any) { verdict = { verdict: "unsure", why: errorCode(e) }; }
+      try { verdict = isTally ? await this.judgeTally(x) : await judge(this.view, report); } catch (e: any) { verdict = { verdict: "unsure", why: errorCode(e) }; }
       if (!this.twoLooks.confirmed(key, verdict, Date.now())) {
         if (verdict.verdict === "true") this.once(`an accusation against indexer ${short(x.indexer.toBase58())} (window ${Number(x.windowIndex)}) names a report this keeper finds true: not voting for it`);
         continue;
@@ -287,7 +332,7 @@ export class Conduct {
       try {
         await p.mining.methods.voteAccusation().accounts({ keeper: me, keeperOperator: a.keeperOperator(me), config: a.config, accusation: acc.publicKey, ...strike(x) }).rpc();
         this.twoLooks.forget(key);
-        this.d.log(`agreed that indexer ${short(x.indexer.toBase58())}'s report ${report.signature.slice(0, 8)} for window ${Number(x.windowIndex)} is false: ${(verdict as any).why}`);
+        this.d.log(`agreed that indexer ${short(x.indexer.toBase58())}'s ${isTally ? `tally for wallet ${report.wallet.slice(0, 8)}` : `report ${report.signature.slice(0, 8)}`} for window ${Number(x.windowIndex)} is false: ${(verdict as any).why}`);
       } catch (e: any) {
         // Decided, lapsed or already voted in the moment between reading it and voting: nothing to say.
         const code = errorCode(e);
@@ -313,6 +358,7 @@ export class Conduct {
       // 39O: a strike counts against the window it is upheld in. This window has already
       // cost the indexer one: try again in the next (while the report is still recent).
       if ((op.strikeWindows as any[]).slice(0, op.strikeCount).some((w) => Number(w) === newestWindow)) continue;
+      if (s.tally) { await this.accuseTally(s, verdict, newestWindow, drop); continue; }
       // The evidence: the indexer's own signature over exactly this report.
       if (!reportSignedBy(s.indexer, s.window, s.openedAtSlot, s.report)) {
         this.once(`indexer ${short(s.indexer)} gave a false report for window ${s.window} whose own signature isn't good: it can't be put on the chain as evidence`);
@@ -344,4 +390,40 @@ export class Conduct {
       }
     }
   }
+  /** 68F, 69E: opens an accusation over a signed tally whose entry was found invented. */
+  private async accuseTally(s: Suspect, verdict: Verdict, newestWindow: number, drop: () => void) {
+    const { p, a, hot } = this.d;
+    const t = s.tally!;
+    if (!tallySignedBy(s.indexer, s.window, s.openedAtSlot, t)) {
+      this.once(`indexer ${short(s.indexer)} gave a false tally for window ${s.window} whose own signature isn't good: it can't be put on the chain as evidence`);
+      drop();
+      return;
+    }
+    const message = tallyMessage(s.window, s.openedAtSlot, t);
+    const hash = createHash("sha256").update(message).digest();
+    const indexer = new PublicKey(s.indexer);
+    const accusation = PublicKey.findProgramAddressSync([Buffer.from("accusation"), indexer.toBuffer(), hash], p.mining.programId)[0];
+    const report = { attempts: t.attempts, root: Array.from(Buffer.from(t.root, "hex")), firstSlot: new anchor.BN(t.firstSlot), lastSlot: new anchor.BN(t.lastSlot) };
+    try {
+      await p.mining.methods
+        .accuseIndexerTally(new PublicKey(t.wallet), report, Array.from(hash))
+        .accounts({
+          keeper: hot.publicKey, keeperOperator: a.keeperOperator(hot.publicKey), config: a.config, reportWindow: a.window(s.window), dutyWindow: a.window(newestWindow),
+          accusation, indexerOperator: a.indexerOperator(indexer), indexerRegistry: a.indexerRegistry, pendingSol: a.pendingSol,
+          slasher: this.slasher, ziranIndexerProgram: p.indexer.programId, instructions: SYSVAR_INSTRUCTIONS_PUBKEY, systemProgram: SystemProgram.programId,
+        })
+        .preInstructions([Ed25519Program.createInstructionWithPublicKey({ publicKey: indexer.toBytes(), message, signature: Buffer.from(t.sig, "base64") })])
+        .rpc();
+      const why = (verdict as any).why;
+      this.d.log(`ACCUSED indexer ${short(s.indexer)}: it signed a tally for wallet ${t.wallet.slice(0, 8)} in window ${s.window} whose list holds a false entry (transaction ${s.report.signature.slice(0, 8)}, slot ${s.report.slot}) - ${why}. The keepers on duty judge it.`);
+      this.d.alert(`accused:${s.indexer}:${s.window}`, "an indexer reported something false", `indexer ${s.indexer} signed a false tally for window ${s.window}: ${why}`);
+      this.mine.add(accusation.toBase58());
+      drop();
+    } catch (e: any) {
+      const code = errorCode(e);
+      if (code.includes("already in use")) drop();
+      else this.once(`accusing indexer ${short(s.indexer)} (window ${s.window}, a tally): ${code}`);
+    }
+  }
+
 }

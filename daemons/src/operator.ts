@@ -471,8 +471,8 @@ export async function indexerHealth(port: number): Promise<{ wallets: number; wi
 
 /** The records whose deposit returns to whoever paid it, when they close - and where in each
  *  the payer's address sits. A keeper pays for all four in the course of its work:
- *    - a mining record and a wallet's window record, when the protocol's deposit float is
- *      short (closed a window or two later);
+ *    - a mining record (or, in a tally window, a wallet's tally) and a wallet's window
+ *      record, when the protocol's deposit float is short (closed a window or two later);
  *    - a payout day it opens and the payout entries it adds (closed a day later);
  *    - an accusation it opens against an indexer (closed once decided, or two windows on).
  *  (A mining record's payer comes after a list of varying length, so those are read whole
@@ -480,11 +480,13 @@ export async function indexerHealth(port: number): Promise<{ wallets: number; wi
 export async function recordsPaidBy(c: Chain, signing: PublicKey): Promise<PublicKey[]> {
   const at = (offset: number) => [{ memcmp: { offset, bytes: signing.toBase58() } }];
   const facts: any[] = (await c.p.mining.account.miningFact.all()).filter((f: any) => f.account.rentPayer.equals(signing));
+  // 66: a wallet's tally record, the same way (its payer, too, comes after its votes).
+  const tallies: any[] = (await c.p.mining.account.walletTally.all()).filter((t: any) => t.account.rentPayer.equals(signing));
   const parts: any[] = await c.p.mining.account.participation.all(at(66)); // after the wallet, the window and its counts
   const days: any[] = await c.p.treasury.account.payoutDay.all(at(77)); // after the role, the day and its totals
   const entries: any[] = await c.p.treasury.account.payoutEntry.all(at(73)); // after the day, the operator and its weight
   const accusations: any[] = await c.p.mining.account.accusation.all(at(40)); // after the accused indexer: the keeper who opened it
-  return [...facts, ...parts, ...days, ...entries, ...accusations].map((x) => x.publicKey);
+  return [...facts, ...tallies, ...parts, ...days, ...entries, ...accusations].map((x) => x.publicKey);
 }
 
 /** What is still owed back to a signing key: the open records it paid the deposit for

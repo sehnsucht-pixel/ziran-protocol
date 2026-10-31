@@ -154,3 +154,26 @@ async function floatBooksOnce(conn: Connection, p: any, a: any) {
     detail: `float ${Number(float) / 1e9} SOL + ${records} open record(s) holding ${Number(tiedUp) / 1e9} SOL vs ${Number(toppedUp) / 1e9} SOL put in; ${Number(book.reimbursed) / 1e9} SOL paid out for records so far; ${book.shortfalls} shortfall(s)`,
   } };
 }
+
+/** 66 (piece 3): the keepers' own transactions in tally window `window`, from their logs -
+ *  tally votes, proofs and closings that went through, and any per-transaction vote sent or
+ *  tried (there should be none). */
+export function tallySends(names: string[], window: number) {
+  const out = { tallyVotes: 0, biggestTallyVote: 0, proofs: 0, closings: 0, factVotes: 0, factTries: 0, failed: 0 };
+  for (const n of names) {
+    const f = path.join(logsDir(), `${n}.log`);
+    if (!fs.existsSync(f)) continue;
+    for (const l of fs.readFileSync(f, "utf8").split("\n")) {
+      const did = l.match(new RegExp(` did (tallies|prove|closetallies|vote):${window}:\\w+(?:\\+(\\d+))?`));
+      if (did) {
+        if (did[1] === "tallies") { out.tallyVotes++; out.biggestTallyVote = Math.max(out.biggestTallyVote, 1 + Number(did[2] ?? 0)); }
+        else if (did[1] === "prove") out.proofs++;
+        else if (did[1] === "closetallies") out.closings++;
+        else out.factVotes++;
+      }
+      if (new RegExp(` vote:${window}:`).test(l)) out.factTries++;
+      if (new RegExp(` (tallies|prove|closetallies):${window}:\\S+: FAILED`).test(l)) out.failed++;
+    }
+  }
+  return out;
+}

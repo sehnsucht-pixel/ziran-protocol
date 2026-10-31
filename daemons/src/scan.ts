@@ -39,6 +39,13 @@ export interface ScanView {
   reportedIn?(window: number): number;
   /** 49A: the most that count in a window (ziran-mining's MAX_ATTEMPTS_PER_WINDOW). */
   cap?: number;
+  /** 66: in a window confirmed by wallet tallies, a wallet's first `cap` are taken by slot
+   *  and, in one slot, by signature (tally.ts tallyOf) - so once the window is full, the
+   *  rest of the last counted slot are still fetched: one of them may come first by
+   *  signature. The indexer then signs the first `cap` of them all (indexer.ts). */
+  tiesAtCap?(window: number): boolean;
+  /** The newest slot this wallet has reported in `window` before this pass. */
+  lastReportedSlot?(window: number): number;
 }
 
 export interface ScanResult {
@@ -63,6 +70,8 @@ export async function scanWallet(chain: ScanChain, wallet: string, bookmark: str
   // 49A: per window, what this wallet has reported so far (before this pass, and in it).
   const reported = new Map<number, number>();
   const sofar = (w: number) => reported.get(w) ?? (v.reportedIn ? v.reportedIn(w) : 0);
+  const lastSlot = new Map<number, number>();
+  const lastOf = (w: number) => lastSlot.get(w) ?? (v.lastReportedSlot ? v.lastReportedSlot(w) : -1);
   const listed = await chain.signatures(wallet, bookmark);
   out.unseen = listed.filter((s) => !v.known(s.signature)).length;
   // Once something can't be settled this pass, the bookmark must not move past it.
@@ -73,7 +82,7 @@ export async function scanWallet(chain: ScanChain, wallet: string, bookmark: str
       const window = s.err === null && s.slot > v.blessedAtSlot ? v.windowFor(s.slot) : null;
       if (window === null) {
         out.ruledOut.push({ signature: s.signature, slot: s.slot });
-      } else if (v.cap !== undefined && sofar(window) >= v.cap) {
+      } else if (v.cap !== undefined && sofar(window) >= v.cap && !(v.tiesAtCap?.(window) && s.slot === lastOf(window))) {
         // 49A: the wallet's window is full - taken oldest first, these come after its first
         // `cap`: not fetched, not reported.
         out.ruledOut.push({ signature: s.signature, slot: s.slot });
@@ -89,6 +98,7 @@ export async function scanWallet(chain: ScanChain, wallet: string, bookmark: str
         if (tx.succeeded && tx.feePayer === wallet) {
           out.candidates.push({ signature: s.signature, window, slot: s.slot });
           reported.set(window, sofar(window) + 1);
+          lastSlot.set(window, Math.max(lastOf(window), s.slot));
         }
         else out.ruledOut.push({ signature: s.signature, slot: s.slot });
       }

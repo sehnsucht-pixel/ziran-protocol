@@ -317,21 +317,6 @@ pub struct MiningWindow {
     pub tallies_open: u32,
 }
 
-/// A single reported mining fact awaiting/holding keeper consensus, and - once
-/// consensus is reached - the on-chain-computed outcome.
-///
-/// PDA at seeds = [b"fact", window_index.to_le_bytes(), fact_seed(...)]: the hash of the
-/// signature, the wallet and the landing slot together (39I). A version with other
-/// details sits at another address, so the first report can't fix false details at the
-/// only address a transaction has; only the version 2/3 of the keepers agree with is
-/// confirmed, and a keeper that votes for two versions is slashable (`slash_double_report`).
-///
-/// CRITICAL (ARCHITECTURE.md §1.3): the payload keepers vote on is strictly the fact
-/// `(wallet, signature, landing_slot)`. No indexer or keeper ever submits or votes on
-/// a win/loss result or a precomputed outcome hash - the program computes the outcome
-/// itself, after consensus, by reading SlotHashes directly. This split is the entire
-/// point of the anti-grinding fix; do not collapse it for convenience.
-/// The fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian).
 /// One wallet's counted attempts in one window, as keepers vote on them (66A, 67A).
 /// PDA at seeds = [b"tally", window_index.to_le_bytes(), tally_seed(...)]: the address
 /// comes from the wallet and every detail voted on, so a false version can't take the
@@ -373,10 +358,25 @@ pub fn tally_seed(wallet: &Pubkey, attempts: u32, root: &[u8; 32], first_slot: u
     .to_bytes()
 }
 
+/// The fact record's seed (39I): sha256(signature || wallet || landing slot, little-endian).
 pub fn fact_seed(tx_signature: &[u8; 64], wallet: &Pubkey, landing_slot: u64) -> [u8; 32] {
     solana_sha256_hasher::hashv(&[tx_signature, wallet.as_ref(), &landing_slot.to_le_bytes()]).to_bytes()
 }
 
+/// A single reported mining fact awaiting/holding keeper consensus, and - once
+/// consensus is reached - the on-chain-computed outcome.
+///
+/// PDA at seeds = [b"fact", window_index.to_le_bytes(), fact_seed(...)]: the hash of the
+/// signature, the wallet and the landing slot together (39I). A version with other
+/// details sits at another address, so the first report can't fix false details at the
+/// only address a transaction has; only the version 2/3 of the keepers agree with is
+/// confirmed, and a keeper that votes for two versions is slashable (`slash_double_report`).
+///
+/// CRITICAL (ARCHITECTURE.md §1.3): the payload keepers vote on is strictly the fact
+/// `(wallet, signature, landing_slot)`. No indexer or keeper ever submits or votes on
+/// a win/loss result or a precomputed outcome hash - the program computes the outcome
+/// itself, after consensus, by reading SlotHashes directly. This split is the entire
+/// point of the anti-grinding fix; do not collapse it for convenience.
 #[account]
 #[derive(InitSpace)]
 pub struct MiningFact {

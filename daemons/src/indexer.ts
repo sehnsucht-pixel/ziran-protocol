@@ -10,6 +10,11 @@
 //     (EEEEE), landed while a window was open, and after the wallet's blessing;
 //   - serves them as candidate facts over HTTP (VVVVV): GET /facts?window=N, and
 //     GET /health. Keepers check every one against the chain themselves (WWWWW).
+//   - in a window confirmed by wallet tallies (66), serves each wallet's list and a signed
+//     tally report (68D) once the window has closed and the wallet has been looked at
+//     since: GET /tallies?window=N[&wallet=W]. The list behind a report is kept as it was
+//     signed, so the same list is handed to anyone who asks later (68E, 69A: 7 days).
+//   - deletes what it found, and the lists it signed, after 7 days (69A).
 //     Every answer is signed with its signing key, and so is each report in it
 //     (13K, 15A; reports.ts): a false report is evidence against whoever signed it.
 //   - sends its own heartbeat each period (it earns fees by uptime, §1.9).
@@ -32,7 +37,8 @@ import { LandingWatch, sendStats } from "./send";
 import { MAX_ATTEMPTS_PER_WINDOW, TEST_IGNORE_CAP, chainClock, connect, dataDir, u64Le, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
 import { CHALLENGE_OPEN_WINDOWS, ChallengeCtx, Suspicions, challengePda } from "./challenges";
-import { SignedReport, healthMessage, signAnswer, signReport, signWith } from "./reports";
+import { SignedReport, SignedTally, healthMessage, signAnswer, signReport, signTallies, signTally, signWith } from "./reports";
+import { tallyOf } from "./tally";
 import { ListedSignature, ScanChain, scanWallet } from "./scan";
 import { Timing, heartbeatDone, indexerPace, periodOf, timingFor } from "./timing";
 
@@ -61,9 +67,17 @@ interface WindowSpan {
   closedAtSlot: number | null; // null while open
   /** The window's scheduled end (unix seconds): its facts may be closed one window later. */
   closesAt: number;
+  /** Confirmed by wallet tallies (66), not transaction by transaction. */
+  tallies: boolean;
 }
 
 const SKIP_EVERY = Number(process.env.ZIRAN_TEST_INDEXER_SKIP_EVERY ?? 0);
+/** 69A: how long what an indexer found, and the lists it signed, are kept. */
+export const KEEP_SECS = 7 * 24 * 60 * 60;
+/** Test only (e2e-tally-liars): a file of lists this indexer serves in place of what it
+ *  found - {window: {wallet: [[signature, slot], ...] | "hide"}} - signed as its own.
+ *  Never set on a real network. */
+const TEST_PLANT = process.env.ZIRAN_TEST_TALLY_PLANT ?? "";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -144,7 +158,14 @@ export class IndexerDaemon {
     this.store.exec(`CREATE TABLE IF NOT EXISTS candidates (
       signature TEXT PRIMARY KEY, window INTEGER NOT NULL, wallet TEXT NOT NULL, slot INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS candidates_window ON candidates(window);
-      CREATE TABLE IF NOT EXISTS scanned (wallet TEXT PRIMARY KEY, last_signature TEXT NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS scanned (wallet TEXT PRIMARY KEY, last_signature TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS tallies (
+        window INTEGER NOT NULL, wallet TEXT NOT NULL, attempts INTEGER NOT NULL, root TEXT NOT NULL,
+        first_slot INTEGER NOT NULL, last_slot INTEGER NOT NULL, entries TEXT NOT NULL, sig TEXT NOT NULL,
+        made_at REAL NOT NULL, PRIMARY KEY (window, wallet));`);
+    // 66: the confirmed slot each wallet had been looked at up to (a wallet's list for a
+    // window is final once it has been looked at past the window's close).
+    try { this.store.exec("ALTER TABLE scanned ADD COLUMN looked_through INTEGER"); } catch { /* already there */ }
     // When each candidate was found (5f-ii-b: how quickly the indexer reports), added
     // after the first runs - an existing database gets the column.
     try { this.store.exec("ALTER TABLE candidates ADD COLUMN found_at REAL"); } catch { /* already there */ }
@@ -208,6 +229,17 @@ export class IndexerDaemon {
         this.readers.add(req.socket.remoteAddress ?? "?");
         return res.end(JSON.stringify(this.answer(w)));
       }
+      if (url.pathname === "/tallies") {
+        const w = Number(url.searchParams.get("window"));
+        const wallet = url.searchParams.get("wallet") ?? undefined;
+        if (!Number.isInteger(w) || w < 0) {
+          res.statusCode = 400;
+          return res.end(JSON.stringify({ error: "window must be a window number" }));
+        }
+        this.reads++;
+        this.readers.add(req.socket.remoteAddress ?? "?");
+        return res.end(JSON.stringify(this.talliesAnswer(w, wallet)));
+      }
       if (url.pathname === "/health") {
         const at = Math.floor(Date.now() / 1000);
         const signing = this.hot.publicKey.toBase58();
@@ -221,7 +253,79 @@ export class IndexerDaemon {
     // it, so it listens on all of this machine's addresses.
     const host = isLocalUrl(this.url) ? "127.0.0.1" : "0.0.0.0";
     this.server.listen(this.port, host);
-    this.log(`serving candidate facts on port ${this.port} (${host === "127.0.0.1" ? "this machine only" : "all of this machine's addresses"}): /facts?window=N`);
+    this.log(`serving candidate facts on port ${this.port} (${host === "127.0.0.1" ? "this machine only" : "all of this machine's addresses"}): /facts?window=N, /tallies?window=N`);
+  }
+
+  // --- wallet tallies (66, 68D, 69A) ---------------------------------------------------
+
+  /** The confirmed slot each wallet was last looked at from (kept in `scanned`). */
+  private lookedThrough(wallet: string): number {
+    return Number((this.store.all("SELECT looked_through FROM scanned WHERE wallet = ?", wallet)[0] as any)?.looked_through ?? -1);
+  }
+
+  /** Test only: the planted lists for window `window` (see TEST_PLANT). */
+  private planted(window: number): Record<string, [string, number][] | "hide"> {
+    if (!TEST_PLANT) return {};
+    try { return JSON.parse(fs.readFileSync(TEST_PLANT, "utf8"))[String(window)] ?? {}; } catch { return {}; }
+  }
+
+  /**
+   * Signs the tallies of closed tally window `s` that are final here: every wallet with
+   * transactions in it that has been looked at past the window's close. Each is signed
+   * once and kept as signed - the list behind a report never changes afterwards.
+   */
+  private makeTallies(s: WindowSpan) {
+    if (!s.tallies || s.closedAtSlot === null) return;
+    const done = new Set(this.store.all("SELECT wallet FROM tallies WHERE window = ?", s.index).map((r: any) => r.wallet));
+    const plant = this.planted(s.index);
+    const wallets = this.store.all("SELECT DISTINCT wallet FROM candidates WHERE window = ?", s.index).map((r: any) => r.wallet as string);
+    for (const w of Object.keys(plant)) if (!wallets.includes(w)) wallets.push(w);
+    for (const wallet of wallets) {
+      if (done.has(wallet) || this.lookedThrough(wallet) < s.closedAtSlot || plant[wallet] === "hide") continue;
+      const rows: [string, number][] = Array.isArray(plant[wallet])
+        ? (plant[wallet] as [string, number][])
+        : this.store.all("SELECT signature, slot FROM candidates WHERE window = ? AND wallet = ?", s.index, wallet).map((r: any) => [r.signature, r.slot]);
+      if (!rows.length) continue;
+      const t = tallyOf(rows.map(([sig, slot]) => ({ signature: Buffer.from(anchor.utils.bytes.bs58.decode(sig)), slot })));
+      const entries: [string, number][] = t.counted.map((a) => [anchor.utils.bytes.bs58.encode(a.signature), a.slot]);
+      const view = { wallet, attempts: t.attempts, root: t.root.toString("hex"), firstSlot: t.firstSlot, lastSlot: t.lastSlot };
+      const sig = signTally(this.hot, s.index, s.openedAtSlot, view);
+      this.store.run(
+        "INSERT OR IGNORE INTO tallies (window, wallet, attempts, root, first_slot, last_slot, entries, sig, made_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        s.index, wallet, view.attempts, view.root, view.firstSlot, view.lastSlot, JSON.stringify(entries), sig, Date.now() / 1000
+      );
+    }
+  }
+
+  /** The signed answer for a tally window: every wallet's signed tally and list (or one
+   *  wallet's). A window it doesn't know, or that isn't closed yet, gets an empty answer -
+   *  signed all the same. */
+  talliesAnswer(window: number, wallet?: string) {
+    const at = Math.floor(Date.now() / 1000);
+    const span = this.spans.find((s) => s.index === window);
+    if (span) this.makeTallies(span);
+    const opened = span?.openedAtSlot ?? Number(this.store.get(`opened:${window}`) ?? NaN);
+    if (!Number.isFinite(opened)) return signTallies(this.hot, window, 0, at, []);
+    const plant = this.planted(window);
+    const rows: any[] = wallet
+      ? this.store.all("SELECT * FROM tallies WHERE window = ? AND wallet = ?", window, wallet)
+      : this.store.all("SELECT * FROM tallies WHERE window = ? ORDER BY wallet", window);
+    const tallies: SignedTally[] = rows.filter((r) => plant[r.wallet] !== "hide").map((r) => ({
+      wallet: r.wallet, attempts: r.attempts, root: r.root, firstSlot: r.first_slot, lastSlot: r.last_slot, entries: JSON.parse(r.entries), sig: r.sig,
+    }));
+    return signTallies(this.hot, window, opened, at, tallies);
+  }
+
+  /** 69A: what it found, and the lists it signed, go after 7 days (once an hour). */
+  private lastPrune = 0;
+  private prune() {
+    if (Date.now() - this.lastPrune < 3600_000) return;
+    this.lastPrune = Date.now();
+    const before = Date.now() / 1000 - KEEP_SECS;
+    const a = this.store.run("DELETE FROM candidates WHERE COALESCE(found_at, 0) < ?", before);
+    const b = this.store.run("DELETE FROM tallies WHERE made_at < ?", before);
+    const n = a + b;
+    if (n) this.log(`deleted ${n} record(s) older than 7 days (69A)`);
   }
 
   /** Keeps this indexer's address on the chain (13A, 14A, 14B): keepers read every
@@ -420,6 +524,10 @@ export class IndexerDaemon {
     }
     if (this.wallets.length === 0) return;
     this.finalizedSlot = await this.conn.getSlot("finalized");
+    // 66: what each wallet is looked at from this round is complete up to this slot - and
+    // no further than the windows' spans were read at (a transaction after that is left for
+    // the next look, scan.ts).
+    const lookFrom = Math.min(await this.conn.getSlot("confirmed"), this.spansSlot - 1);
     for (const [sig, slot] of this.handled) if (slot < this.finalizedSlot - 1000) this.handled.delete(sig);
 
     // This tick's batch: enough wallets that a full pass takes about `indexerPassSecs` (64A:
@@ -435,8 +543,13 @@ export class IndexerDaemon {
       if (!this.dueOnce.has(key) && idleSkips(this.quietLooks.get(key) ?? 0, this.pass, w.wallet.toBytes()[0])) continue;
       this.dueOnce.delete(key);
       const unseen = await this.scanWallet(w.wallet, w.blessedAtSlot);
+      this.store.run("UPDATE scanned SET looked_through = ? WHERE wallet = ?", lookFrom, key);
+      this.store.run("INSERT OR IGNORE INTO scanned (wallet, last_signature, looked_through) VALUES (?, '', ?)", key, lookFrom);
       this.quietLooks.set(key, unseen > 0 ? 0 : (this.quietLooks.get(key) ?? 0) + 1);
     }
+    // The closed tally windows still taking votes: their lists, signed as they become final.
+    for (const s of this.spans) if (s.tallies && s.closedAtSlot !== null) this.makeTallies(s);
+    this.prune();
   }
 
   // --- false facts (28C, 37A; challenges.ts) ---------------------------------------
@@ -535,7 +648,10 @@ export class IndexerDaemon {
         openedAtSlot: w.openedAtSlot.toNumber(),
         closedAtSlot: "open" in w.status ? null : w.closedAtSlot.toNumber(),
         closesAt: w.closesAt.toNumber(),
+        tallies: !!w.tallies,
       });
+      // (Kept so a tally window's lists can still be answered for once it is no longer recent.)
+      if (w.tallies) this.store.set(`opened:${i}`, w.openedAtSlot.toNumber());
     }
     this.graceSlots = cfg.reportingGraceSlots.toNumber();
     this.spans = [...known.values()].sort((x, y) => x.index - y.index).slice(-64);
@@ -558,7 +674,7 @@ export class IndexerDaemon {
   /** Looks at one wallet; how many of its transactions were new to this indexer (58C). */
   private async scanWallet(wallet: PublicKey, blessedAtSlot: number): Promise<number> {
     const key = wallet.toBase58();
-    const bookmark = (this.store.all("SELECT last_signature FROM scanned WHERE wallet = ?", key)[0] as any)?.last_signature;
+    const bookmark = (this.store.all("SELECT last_signature FROM scanned WHERE wallet = ?", key)[0] as any)?.last_signature || undefined;
     const r = await scanWallet(this.chain, key, bookmark, {
       blessedAtSlot,
       spansSlot: this.spansSlot,
@@ -568,6 +684,8 @@ export class IndexerDaemon {
       // 49A: a wallet's first 50 in a window (oldest first) are reported; the rest aren't fetched.
       cap: TEST_IGNORE_CAP ? undefined : MAX_ATTEMPTS_PER_WINDOW,
       reportedIn: (w) => Number((this.store.all("SELECT COUNT(*) n FROM candidates WHERE wallet = ? AND window = ?", key, w)[0] as any).n),
+      tiesAtCap: (w) => !!this.spans.find((s) => s.index === w)?.tallies,
+      lastReportedSlot: (w) => Number((this.store.all("SELECT MAX(slot) m FROM candidates WHERE wallet = ? AND window = ?", key, w)[0] as any)?.m ?? -1),
     });
     for (const c of r.candidates) {
       // Test only (the simulator's end-to-end check proves its fact check catches a miss):

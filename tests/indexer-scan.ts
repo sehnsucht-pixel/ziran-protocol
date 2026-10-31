@@ -133,4 +133,22 @@ describe("indexer wallet scan (5f-ii-a follow-up)", () => {
     const all = await scanWallet(chain, W, undefined, { ...view, cap: undefined });
     assert.equal(all.candidates.filter((c) => c.window === 0).length, 59);
   });
+
+  it("66: in a tally window, the rest of the last counted slot is still fetched (ties go by signature)", async () => {
+    const chain = new FakeChain();
+    // 48 in slots 101-148, then 5 in slot 150 and 2 in slot 151.
+    for (let k = 0; k < 48; k++) chain.txs.push({ signature: `a-${k}`, slot: 101 + k, err: null });
+    for (let k = 0; k < 5; k++) chain.txs.push({ signature: `t-${k}`, slot: 150, err: null });
+    for (let k = 0; k < 2; k++) chain.txs.push({ signature: `z-${k}`, slot: 151, err: null });
+    const view: ScanView = {
+      blessedAtSlot: 10, spansSlot: 1000, finalizedSlot: 50,
+      windowFor: (slot) => (slot > 100 && slot < 200 ? 0 : null),
+      known: () => false, cap: 50, reportedIn: () => 0,
+    };
+    const plain = await scanWallet(chain, W, undefined, view);
+    assert.equal(plain.candidates.length, 50, "a per-transaction window: the cap as before");
+    const tied = await scanWallet(chain, W, undefined, { ...view, tiesAtCap: () => true, lastReportedSlot: () => -1 });
+    assert.equal(tied.candidates.length, 53, "a tally window: every one in slot 150 too, so the first 50 can be taken by signature");
+    assert.isFalse(tied.candidates.some((c) => c.slot === 151), "nothing after the last counted slot");
+  });
 });

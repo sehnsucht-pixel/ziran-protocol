@@ -105,3 +105,16 @@ export function decodeWalletTally(data: Buffer): WalletTallyRecord {
   const committee = u8() === 0 ? "inherited" : "drawn";
   return { initialized, windowIndex, wallet, attempts, root, firstSlot, lastSlot, votes, consensusFinalized, committee, rentPayer: key(), bump: u8() };
 }
+
+// --- the character each window mines -----------------------------------------------------
+// The expected hex digit for character `i` of the text (ziran-mining character_hex_table.rs,
+// generated from the same data/chapters.json). Bundled with the operator download (a static
+// require, which the bundler inlines).
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const CHAPTERS = require("../../data/chapters.json");
+const TEXT: string[] = [...(CHAPTERS.full_text as string)];
+export function expectedHexAt(characterIndex: number): number | null {
+  const ch = TEXT[characterIndex];
+  const hex = ch === undefined ? undefined : CHAPTERS.hex_mappings[ch];
+  return hex === undefined ? null : parseInt(hex, 16);
+}

@@ -20,6 +20,16 @@
 // Indexers: every active indexer's own address, read from the chain (13A, 14A) - no
 // site and no file keeps a list. One indexer answering is enough to run (13E).
 //
+// Wallet tallies (66; piece 3: 69A-69H, dev 2026-10-30): in a window confirmed by
+// wallet tallies the keeper votes nothing per transaction. Once the window has closed it
+// reads each wallet's list from the indexers, checks it (tallywork.ts: 66C, 69B) and
+// votes the wallet's tally, many wallets a transaction, until the reporting deadline.
+// After it: the roll; the winners proven (66D, 69C - the keepers on duty in turn, any
+// keeper once half the proof time is gone); finalize once the proof time is over; pay;
+// and, a window's length on, the tallies closed for their deposits. A keeper on duty
+// checks the confirmed tallies it didn't check itself and challenges false ones (69D);
+// it accuses an indexer whose signed tally holds an invented entry (69E).
+//
 // Usage: npx ts-node daemons/src/keeper.ts --name keeper-1
 //   Keys: $ZIRAN_HOME/keys/<name>.json (signing key only - the cold key never lives on
 //   the machine that runs the daemon). ZIRAN_HOME defaults to ~/.ziran/localnet.
@@ -60,7 +70,10 @@ import { MOST, PAY_ALLOWANCE, VOTE_ALLOWANCE, fitBatches, reportsFirst } from ".
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
 import { ChallengeCtx, Jury, Suspicions } from "./challenges";
-import { SignedReport, readIndexer } from "./reports";
+import { SignedReport, SignedTally, readIndexer, readTallies } from "./reports";
+import { TallySuspicions } from "./challenges";
+import { Tally, WALLET_TALLY_TAG, WalletTallyRecord, decodeWalletTally, expectedHexAt, proof, tallySeed, winningEntry } from "./tally";
+import { TallyChain, Version, chainOf, chooseVersion, tallyFromList } from "./tallywork";
 import { Store } from "./store";
 import { OperatorBook } from "./operators";
 import { Violation, Watcher } from "./watcher";
@@ -100,6 +113,10 @@ const BENIGN = [
   // 65D: a vote batch whose wallets are all at the cap - nothing to do; next round's read of
   // their payout records leaves them out.
   "AttemptCapReached",
+  // 66: a tally confirmed (another version, or by others) or a win proven by another keeper.
+  "TallyAlreadyConfirmed", "AlreadyWon", "ProofsPending",
+  // A jury vote that arrives once the challenge is already decided.
+  "ChallengeSettled",
   "lost a race on-chain",
 ];
 
@@ -142,6 +159,10 @@ export class KeeperDaemon {
     // so that, once a window's reporting is over, a confirmed fact it never checked
     // stands out without its reading anything.
     this.store.exec(`CREATE TABLE IF NOT EXISTS checked (fact TEXT PRIMARY KEY, window INTEGER NOT NULL)`);
+    // 66: the wallet lists this keeper checked and voted, by window - what it proves
+    // winners from (69C) without asking an indexer again.
+    this.store.exec(`CREATE TABLE IF NOT EXISTS tally_lists (
+      window INTEGER NOT NULL, wallet TEXT NOT NULL, root TEXT NOT NULL, entries TEXT NOT NULL, PRIMARY KEY (window, wallet, root))`);
     fs.mkdirSync(logsDir(), { recursive: true });
     this.logFile = path.join(logsDir(), `${name}.log`);
     this.conduct = new Conduct({
@@ -154,6 +175,7 @@ export class KeeperDaemon {
       stepSecs: () => Math.min(this.timing.stepInSecs, 10),
       // 45F: ten quiet rounds (10 minutes in production), never under the two-look gap.
       searchEveryMs: () => Math.max(this.timing.recheckSecs * 1000, 10 * this.timing.quietMs),
+      indexerUrl: (signing) => this.lastIndexers.find((x) => x.signing === signing)?.url ?? null,
     });
   }
   /** Marking indexers as reached, and judging their reports (13K-13M; conduct.ts). */
@@ -386,7 +408,7 @@ export class KeeperDaemon {
       const i = from;
       const w: any = await this.p.mining.account.miningWindow.fetchNullable(a.window(i));
       if (w) {
-        if (!("settled" in w.status) || Number(w.factsOpen) > 0) return;
+        if (!("settled" in w.status) || Number(w.factsOpen) > 0 || Number(w.talliesOpen ?? 0) > 0) return;
         if (!this.myTurn(`retire:${i}`, now, i, listed, now)) return;
         const ok = await this.attempt(`retire:${i}`, now, () =>
           this.p.mining.methods.retireWindow(new anchor.BN(i)).accounts({ ...this.worker(), config: a.config, window: a.window(i), rentPayer: w.rentPayer }).rpc());
@@ -500,7 +522,9 @@ export class KeeperDaemon {
               // Its reporting deadline is coming (closed), or will be soon (closing within a few rounds).
               if (!open || w.closesAt.toNumber() - now <= Math.ceil((3 * this.timing.pollMs) / 1000)) urgent = true;
 
-              await this.voteOnFacts(i, w, now);
+              // 66: a tally window takes no per-transaction votes - only, once closed, tallies.
+              if (w.tallies) { if (!open) await this.voteOnTallies(i, w, now); }
+              else await this.voteOnFacts(i, w, now);
             }
           }
         } catch (e: any) {
@@ -680,6 +704,8 @@ export class KeeperDaemon {
       recheckSecs: this.timing.recheckSecs, judgingMaxSecs: this.timing.judgingMaxSecs, log: (t) => this.log(t),
       tell: (key, title, message) => void this.alerts.send(key, title, message, "high"),
       act: (chore, fn) => this.attempt(chore, Math.floor(Date.now() / 1000), fn),
+      tallyChain: this.tallyChain,
+      tallyLists: (window, wallet) => this.tallyLists(window, wallet),
     };
   }
   private audited(i: number) {
@@ -699,6 +725,7 @@ export class KeeperDaemon {
     const deadline = w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber();
     if (slot <= deadline) return this.due((deadline + 1 - slot) * 400);
     if (now >= w.closesAt.toNumber() + this.timing.factChallengeSecs) return done("too late");
+    if (w.tallies) return this.auditTallies(i, w, now, done);
     const known = Number(this.store.all("SELECT COUNT(*) n FROM checked WHERE window = ?", i)[0]?.n ?? 0);
     if (w.factsConfirmed <= known) return done("all known");
     const strangers = (await this.facts(i, true)).filter((f: any) => f.account.consensusFinalized && !this.store.all("SELECT 1 FROM checked WHERE fact = ?", f.publicKey.toBase58()).length);
@@ -948,6 +975,7 @@ export class KeeperDaemon {
       this.log(`checking window ${i}'s confirmed facts failed: ${errorCode(e)}`);
     }
 
+    if (status === "closed" && w.tallies) return this.settleTallies(i, w, slot, now, cfg, duty);
     if (status === "closed") {
       // (21B) Slot-timed steps: the round wakes when their slot comes (about 0.4 s a slot).
       const inSlots = (target: number) => this.due((target + 1 - slot) * 400);
@@ -1018,6 +1046,7 @@ export class KeeperDaemon {
       this.due((mayClose - now) * 1000);
       return false;
     }
+    if (w.tallies) return this.closeTallies(i, w, now, duty);
     // 45G: the window's own count says whether any of its facts are left; they are looked
     // up only when it is this keeper's turn to close them.
     if (w.factsOpen === 0) { this.forgetWindow(i); return true; }
@@ -1455,6 +1484,329 @@ export class KeeperDaemon {
     const found: any[] = await kind.fetchMultiple(keys);
     return keys.map((publicKey, k) => ({ publicKey, account: found[k] })).filter((x) => x.account);
   }
+  // --- wallet tallies (66; 69A-69H) -------------------------------------------------------
+
+  private tallyChainMade?: TallyChain;
+  /** This keeper's own node, as the tally checks ask it (tallywork.ts). */
+  private get tallyChain(): TallyChain {
+    return (this.tallyChainMade ??= chainOf(this.conn, this.timing.vouchAt));
+  }
+  private readonly tallySuspicions = new TallySuspicions();
+  private readonly saidOnce = new Set<string>();
+  private logOnce(key: string, text: string) {
+    if (this.saidOnce.has(key)) return;
+    if (this.saidOnce.size > 5000) this.saidOnce.clear();
+    this.saidOnce.add(key);
+    this.log(text);
+  }
+
+  /** A tally window's signed answers from every indexer: read at most every half second
+   *  while votes are due (`fresh`), once per ordinary look otherwise. */
+  private readonly tallyAnswersHeld = new Map<number, { at: number; answers: { indexer: string; openedAtSlot: number; tallies: SignedTally[] }[] }>();
+  private async tallyAnswers(i: number, fresh = true) {
+    const held = this.tallyAnswersHeld.get(i);
+    if (held && Date.now() - held.at < (fresh ? 500 : this.timing.pollMs)) return held;
+    const list = await this.indexers();
+    const got = await Promise.all(list.map(async ({ url, signing }) => {
+      const who = `indexer ${signing.slice(0, 4)}..${signing.slice(-4)} at ${url}`;
+      try {
+        const answer = await readTallies(url, signing, i, undefined, 5000, MOST_FACT_BYTES);
+        this.conduct.reached(signing);
+        if (this.indexerDown.delete(url)) this.log(`${who} answers again`);
+        return { indexer: signing, ...answer };
+      } catch (e: any) {
+        const why = String(e?.cause?.code ?? e?.cause?.message ?? e?.message ?? e);
+        if (this.indexerDown.get(url) !== why) this.log(`${who} doesn't answer (${why}) - still trying; nothing more is said until it answers or the reason changes`);
+        this.indexerDown.set(url, why);
+        return null;
+      }
+    }));
+    const out = { at: Date.now(), answers: got.filter((x): x is NonNullable<typeof x> => x !== null) };
+    this.tallyAnswersHeld.set(i, out);
+    for (const k of [...this.tallyAnswersHeld.keys()]) if (k < i - 8) this.tallyAnswersHeld.delete(k);
+    return out;
+  }
+
+  /** One wallet's lists for a window, as the indexers hand them over (69D: audits and
+   *  challenges), and how many indexers answered at all. */
+  private async tallyLists(window: number, wallet: string): Promise<{ lists: SignedTally[]; reached: number }> {
+    const list = await this.indexers();
+    let reached = 0;
+    const lists: SignedTally[] = [];
+    await Promise.all(list.map(async ({ url, signing }) => {
+      try {
+        const a = await readTallies(url, signing, window, wallet);
+        reached++;
+        this.conduct.reached(signing);
+        lists.push(...a.tallies.filter((t) => t.wallet === wallet));
+      } catch { /* not reached */ }
+    }));
+    return { lists, reached };
+  }
+
+  private tallyPda(i: number, wallet: PublicKey, t: Pick<Tally, "attempts" | "root" | "firstSlot" | "lastSlot">): PublicKey {
+    return PublicKey.findProgramAddressSync([Buffer.from("tally"), u64(i), tallySeed(wallet, t)], this.p.mining.programId)[0];
+  }
+
+  /** Tally records at these addresses (null where there is none), a hundred to a request. */
+  private async readTallyRecords(keys: PublicKey[]): Promise<(WalletTallyRecord | null)[]> {
+    const out: (WalletTallyRecord | null)[] = [];
+    for (let n = 0; n < keys.length; n += 100) {
+      const infos = await this.conn.getMultipleAccountsInfo(keys.slice(n, n + 100));
+      for (const info of infos) out.push(info && info.data.subarray(0, 8).equals(WALLET_TALLY_TAG) ? decodeWalletTally(info.data) : null);
+    }
+    return out;
+  }
+
+  /** A window's tally records (one search of the program). */
+  private async windowTallies(i: number): Promise<{ publicKey: PublicKey; account: WalletTallyRecord }[]> {
+    const bs58 = anchor.utils.bytes.bs58.encode;
+    const all = await this.conn.getProgramAccounts(this.p.mining.programId, {
+      filters: [{ memcmp: { offset: 0, bytes: bs58(WALLET_TALLY_TAG) } }, { memcmp: { offset: 9, bytes: bs58(u64(i)) } }],
+    });
+    return all.map((x) => ({ publicKey: x.pubkey, account: decodeWalletTally(x.account.data) }));
+  }
+
+  /** The lists this keeper found false, by wallet (69B: not checked again). */
+  private readonly tallyRejected = new Map<string, Set<string>>();
+  /** The list this keeper checked and chose, by wallet - until its vote lands. */
+  private readonly tallyPicked = new Map<string, string>();
+
+  /**
+   * Votes window `i`'s wallet tallies (66B, 67B, 67C): once it has closed, until its
+   * reporting deadline, many wallets a transaction. Only the keepers on its committee vote;
+   * a wallet's list is checked before its first vote here (tallywork.ts: 66C, 69B), and a
+   * list signed by an indexer with an invented entry in it is looked into (69E).
+   */
+  private async voteOnTallies(i: number, w: any, now: number) {
+    const me = this.hot.publicKey;
+    const a = this.a;
+    if (!this.onDuty(w).some((k) => k.equals(me))) return;
+    const openedAtSlot = w.openedAtSlot.toNumber(), closedAtSlot = w.closedAtSlot.toNumber();
+    const { answers } = await this.tallyAnswers(i);
+    const byWallet = new Map<string, Version[]>();
+    for (const ans of answers) {
+      // Evidence only if the indexer signed it for the window as the chain has it.
+      if (ans.openedAtSlot !== openedAtSlot) continue;
+      for (const st of ans.tallies) {
+        if (this.store.all("SELECT 1 FROM votes WHERE fact = ?", `tally:${i}:${st.wallet}`).length) continue;
+        const t = tallyFromList(st);
+        if (!t) {
+          this.logOnce(`mismatch:${ans.indexer}:${i}:${st.wallet}`, `indexer ${ans.indexer.slice(0, 4)}..${ans.indexer.slice(-4)}'s list for wallet ${st.wallet.slice(0, 8)} (window ${i}) isn't the one its own report signs: not used`);
+          continue;
+        }
+        const vs = byWallet.get(st.wallet) ?? [];
+        const same = vs.find((v) => v.tally.root.equals(t.root) && v.tally.attempts === t.attempts);
+        if (same) { same.from.push(ans.indexer); same.signed.push(st); } else vs.push({ tally: t, from: [ans.indexer], signed: [st] });
+        byWallet.set(st.wallet, vs);
+      }
+    }
+    const wallets = [...byWallet.keys()].filter((x) => (this.notMine.get(`tally:${i}:${x}`) ?? 0) <= Date.now());
+    if (!wallets.length) return;
+    const walletKeys = wallets.map((x) => new PublicKey(x));
+    const [bless, parts] = await Promise.all([
+      readMany(this.p.mining.account.blessingRecord, walletKeys.map((k) => a.blessing(k))),
+      readMany(this.p.mining.account.participation, walletKeys.map((k) => a.participation(i, k))),
+    ]);
+    const versionKeys = wallets.map((x, n) => byWallet.get(x)!.map((v) => this.tallyPda(i, walletKeys[n], v.tally)));
+    const recs = await this.readTallyRecords(versionKeys.flat());
+    interface TallyBallot { claim: string; label: string; wallet: PublicKey; tally: PublicKey; report: { attempts: number; root: number[]; firstSlot: anchor.BN; lastSlot: anchor.BN } | null }
+    const ballots: TallyBallot[] = [];
+    let r = 0;
+    for (const [n, wallet] of wallets.entries()) {
+      const versions = byWallet.get(wallet)!;
+      const records = recs.slice(r, r + versions.length);
+      r += versions.length;
+      const claim = `tally:${i}:${wallet}`;
+      const settle = (result: string) => this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", claim, i, result, now);
+      // Only one version of a wallet's tally is ever confirmed.
+      if (parts[n]?.counted || records.some((x) => x?.consensusFinalized)) { settle("confirmed without me"); continue; }
+      if (!bless[n]) { settle("rejected: wallet not blessed"); continue; }
+      if (records.some((x) => x?.votes.some((k) => k.equals(me)))) { this.leave(claim); continue; }
+      let k = versions.findIndex((v) => v.tally.root.toString("hex") === this.tallyPicked.get(claim));
+      if (k < 0) {
+        const rejected = this.tallyRejected.get(claim) ?? new Set<string>();
+        const open = versions.filter((v) => !rejected.has(v.tally.root.toString("hex")));
+        if (!open.length) continue;
+        const choice = await forFacts(() => chooseVersion(this.tallyChain, wallet, { openedAtSlot, closedAtSlot }, bless[n].blessedAtSlot.toNumber(), open));
+        choice.verdicts.forEach((v, j) => {
+          if (v.ok !== false) return;
+          rejected.add(open[j].tally.root.toString("hex"));
+          this.log(`rejected wallet ${wallet.slice(0, 8)}'s tally for window ${i} (from ${open[j].from.length} indexer(s)): ${v.why}`);
+          this.store.record(now, `reject:${i}:${wallet.slice(0, 8)}`, true, v.why);
+          // Something that isn't on the chain at all, in a list an indexer signed: looked
+          // into properly, and held against it if it holds up (69E). A failed transaction
+          // is turned away, not accused (15B).
+          if (v.bad !== undefined && !/failed/.test(v.why)) open[j].from.forEach((ind, m) => this.conduct.suspectTally(ind, i, openedAtSlot, open[j].signed[m], v.bad!));
+        });
+        this.tallyRejected.set(claim, rejected);
+        if (choice.pick === null) continue;
+        k = versions.indexOf(open[choice.pick]);
+        const t = versions[k].tally;
+        this.tallyPicked.set(claim, t.root.toString("hex"));
+        // Kept to prove the wallet's win from (69C), and so the audit knows it (69D).
+        this.store.run("INSERT OR IGNORE INTO tally_lists VALUES (?, ?, ?, ?)", i, wallet, t.root.toString("hex"), JSON.stringify(versions[k].signed[0].entries));
+        this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", versionKeys[n][k].toBase58(), i);
+      }
+      const t = versions[k].tally;
+      ballots.push({
+        claim, label: wallet.slice(0, 8), wallet: walletKeys[n], tally: versionKeys[n][k],
+        report: records[k] ? null : { attempts: t.attempts, root: Array.from(t.root), firstSlot: new anchor.BN(t.firstSlot), lastSlot: new anchor.BN(t.lastSlot) },
+      });
+    }
+    if (!ballots.length) return;
+    const build = (group: TallyBallot[]) => {
+      const ordered = reportsFirst(group);
+      return this.p.mining.methods
+        .submitTallies(new anchor.BN(i), ordered.filter((b) => b.report).map((b) => b.report))
+        .accounts({
+          payer: me, ...this.keeperAccounts(), work: a.keeperWork(me), config: a.config, window: a.window(i),
+          treasuryNotifier: a.miningNotifier, depositFloat: a.depositFloat, floatBook: a.floatBook, treasuryProgram: this.p.treasury.programId,
+          systemProgram: SystemProgram.programId,
+        })
+        .remainingAccounts(ordered.flatMap((b) => [b.tally, a.participation(i, b.wallet), a.blessing(b.wallet)].map((pubkey) => ({ pubkey, isSigner: false, isWritable: true }))))
+        .preInstructions([VOTE_ALLOWANCE]);
+    };
+    const send = async (group: TallyBallot[]) => {
+      const ok = await this.attempt(`tallies:${i}:${group[0].label}${group.length > 1 ? `+${group.length - 1}` : ""}`, now, () => build(group).rpc());
+      if (ok === true) for (const b of group) { this.store.run("INSERT OR IGNORE INTO votes VALUES (?, ?, ?, ?)", b.claim, i, "voted", now); this.tallyPicked.delete(b.claim); }
+      return ok;
+    };
+    for (const group of await fitBatches(reportsFirst(ballots), MOST.votes, me, async (g) => [...(await build(g).transaction()).instructions])) {
+      if ((await send(group)) === false && group.length > 1) for (const b of group) await send([b]);
+    }
+  }
+
+  /** Windows whose winners this keeper has found all proven. */
+  private readonly proven = new Set<number>();
+
+  /**
+   * A closed tally window after its reporting deadline (67D, 69C): the roll, the winners
+   * proven during the proof time, then finalize.
+   */
+  private async settleTallies(i: number, w: any, slot: number, now: number, cfg: any, duty: PublicKey[]): Promise<boolean> {
+    const a = this.a;
+    const m = this.p.mining.methods;
+    const inSlots = (target: number) => this.due((target + 1 - slot) * 400);
+    const deadline = w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber();
+    if (slot <= deadline) { inSlots(deadline); return false; }
+    if (w.participants > 0) {
+      if (!w.rollCaptured) {
+        const due = w.rollTargetSlot.toNumber() + 32;
+        inSlots(due);
+        if (slot > due && this.myTurn(`roll:${i}`, now, i, duty, now)) {
+          await this.act(`roll:${i}`, now, () => m.captureOutcomeRoll().accounts({ ...this.worker(), window: a.window(i) }).rpc());
+        }
+        return false;
+      }
+      const at = w.rollCapturedAtSlot.toNumber();
+      const until = at + this.timing.proofGraceSlots;
+      if (slot <= until) {
+        inSlots(until);
+        // 69C: the keepers on duty in turn; once half the proof time is gone, any keeper.
+        const half = at + Math.floor(this.timing.proofGraceSlots / 2);
+        if (!this.proven.has(i) && (this.myTurn(`prove:${i}`, now, i, duty, now) || slot > half)) await this.proveWins(i, w, duty, now);
+        else if (!this.proven.has(i)) inSlots(half);
+        return false;
+      }
+    }
+    if (this.myTurn(`finalize:${i}`, now, i, duty, now)) {
+      await this.act(`finalize:${i}`, now, () =>
+        m.finalizeWindow().accounts({
+          ...this.keeperAccounts(), config: a.config, window: a.window(i), ziranMint: a.ziranMint,
+          treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: TOKEN_PROGRAM_ID, ...this.notice(),
+        }).rpc()
+      );
+    }
+    return false;
+  }
+
+  /** 66D, 69C: proves every confirmed tally's win in window `i` not yet proven - many a
+   *  transaction - from the lists this keeper checked, or the indexers' where it has none. */
+  private async proveWins(i: number, w: any, duty: PublicKey[], now: number) {
+    const roll = Buffer.from(w.roll);
+    const expected = expectedHexAt(Number(w.targetCharacterIndex));
+    if (expected === null) return;
+    const tallies = (await this.windowTallies(i)).filter((t) => t.account.consensusFinalized);
+    const parts = await readMany(this.p.mining.account.participation, tallies.map((t) => this.a.participation(i, t.account.wallet)));
+    let answers: Awaited<ReturnType<KeeperDaemon["tallyAnswers"]>> | null = null;
+    interface Item { tally: PublicKey; part: PublicKey; proof: { index: number; txSignature: number[]; landingSlot: anchor.BN; siblings: number[][] } }
+    const items: Item[] = [];
+    let unknown = 0;
+    for (const [n, t] of tallies.entries()) {
+      if (!parts[n] || parts[n].won) continue;
+      const wallet = t.account.wallet.toBase58();
+      const root = t.account.root.toString("hex");
+      const shape = { attempts: t.account.attempts, root, firstSlot: t.account.firstSlot, lastSlot: t.account.lastSlot };
+      const kept = (this.store.all("SELECT entries FROM tally_lists WHERE window = ? AND wallet = ? AND root = ?", i, wallet, root)[0] as any)?.entries;
+      let list: Tally | null = kept ? tallyFromList({ ...shape, entries: JSON.parse(kept) }) : null;
+      if (!list) {
+        answers ??= await this.tallyAnswers(i, false);
+        for (const ans of answers.answers) {
+          const st = ans.tallies.find((x) => x.wallet === wallet && x.root === root);
+          if (st && (list = tallyFromList(st))) break;
+        }
+      }
+      if (!list) {
+        unknown++;
+        this.logOnce(`prove:${i}:${wallet}`, `can't look for window ${i}'s win for wallet ${wallet.slice(0, 8)}: no indexer hands over the list behind its confirmed tally`);
+        continue;
+      }
+      const k = winningEntry(list, roll, expected);
+      if (k === null) continue;
+      const e = list.counted[k];
+      items.push({
+        tally: t.publicKey, part: this.a.participation(i, t.account.wallet),
+        proof: { index: k, txSignature: Array.from(e.signature), landingSlot: new anchor.BN(e.slot), siblings: proof(list.leaves, k).map((x) => Array.from(x)) },
+      });
+    }
+    if (!items.length) { if (!unknown) this.proven.add(i); return; }
+    const build = (group: Item[]) =>
+      this.p.mining.methods.proveWins(new anchor.BN(i), group.map((x) => x.proof)).accounts({ window: this.a.window(i), ...this.worker() })
+        .remainingAccounts(group.flatMap((x) => [x.tally, x.part].map((pubkey) => ({ pubkey, isSigner: false, isWritable: true }))));
+    for (const group of await fitBatches(this.inTurnOrder(i, duty, items), MOST.outcomes, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+      const send = (g: Item[]) => this.act(`prove:${i}:${g[0].tally.toBase58().slice(0, 8)}${g.length > 1 ? `+${g.length - 1}` : ""}`, now, () => build(g).rpc());
+      if (!(await send(group)) && group.length > 1) for (const x of group) await send([x]);
+    }
+  }
+
+  /** A settled tally window, a window's length on (28C, 67E): its tallies closed, each
+   *  deposit back to whoever paid it. */
+  private async closeTallies(i: number, w: any, now: number, duty: PublicKey[]): Promise<boolean> {
+    if (Number(w.talliesOpen) === 0) { this.forgetWindow(i); return true; }
+    if (!this.myTurn(`closetallies:${i}`, now, i, duty, now)) return false;
+    const recs = this.inTurnOrder(i, duty, await this.windowTallies(i));
+    if (!recs.length) { this.forgetWindow(i); return true; }
+    const build = (group: typeof recs) =>
+      this.p.mining.methods.closeTallies(new anchor.BN(i)).accounts({ window: this.a.window(i), ...this.worker() })
+        .remainingAccounts(group.flatMap((t) => [
+          { pubkey: t.publicKey, isSigner: false, isWritable: true },
+          { pubkey: t.account.rentPayer, isSigner: false, isWritable: true },
+        ]));
+    for (const group of await fitBatches(recs, MOST.closings, this.hot.publicKey, async (g) => [await build(g).instruction()])) {
+      const send = (g: typeof recs) => this.act(`closetallies:${i}:${g[0].publicKey.toBase58().slice(0, 8)}+${g.length - 1}`, now, () => build(g).rpc());
+      if (!(await send(group)) && group.length > 1) for (const t of group) await send([t]);
+    }
+    return false;
+  }
+
+  /** 69D: after a tally window's deadline, the confirmed tallies this keeper didn't check
+   *  itself are checked against the wallet's list, every entry opened, and challenged if
+   *  false. Done once a window; nothing read while every tally is one it checked. */
+  private async auditTallies(i: number, w: any, now: number, done: (why: string) => void) {
+    const known = Number((this.store.all("SELECT COUNT(*) n FROM checked WHERE window = ?", i)[0] as any)?.n ?? 0);
+    if (w.participants <= known) return done("all known");
+    const strangers = (await this.windowTallies(i)).filter((t) => t.account.consensusFinalized && !this.store.all("SELECT 1 FROM checked WHERE fact = ?", t.publicKey.toBase58()).length);
+    let pending = 0;
+    for (const t of strangers) {
+      const r = await this.tallySuspicions.consider(this.challengeCtx(), t.publicKey, t.account, now);
+      if (r === "true") this.store.run("INSERT OR IGNORE INTO checked VALUES (?, ?)", t.publicKey.toBase58(), i);
+      else if (r === "pending") pending++;
+    }
+    if (pending === 0) done(`${strangers.length} tallies looked at`);
+    else this.due(this.timing.recheckSecs * 1000);
+  }
+
   /** A window that is done with: nothing kept for it. */
   private forgetWindow(i: number) {
     this.fixedFacts.delete(i);

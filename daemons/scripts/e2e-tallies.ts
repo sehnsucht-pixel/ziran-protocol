@@ -1,18 +1,19 @@
-// One vote per wallet per window, end to end on a fresh chain (66A-66H, piece 1: 67A-67G).
-// The keeper and indexer daemons run the windows as usual. This script plays the part
-// the daemons take on in piece 3: it builds each wallet's tally, votes it with the
-// keepers' own keys and proves the winners. It checks:
+// One vote per wallet per window, end to end on a fresh chain (66A-66H; piece 1: 67A-67G;
+// piece 3: 69A-69H). The keeper and indexer daemons run the windows and do all the tally
+// work - the indexer serves each wallet's signed list, the keepers check and vote it,
+// prove the winners, finalize, pay and close the tallies. This script only watches, and
+// tries the things the program must refuse. It checks:
 //   - a window before the switch still works the per-transaction way, and the off-chain
 //     match rule here agrees with the program's own on every confirmed fact;
 //   - `start_tallies` works once, only with the upgrade key, only for a window ahead;
 //   - in the first per-wallet window: no vote before close; 4 wallets (1, 6, 55 and 3
-//     transactions) confirmed with 2/3 of the committee, many in one transaction; the
-//     55 counted as 50; a malformed tally, a second version and a late vote refused;
-//     per-transaction votes refused;
-//   - after the roll: winners proven (a non-matching entry, a broken proof and a repeat
-//     refused), the window's tallies equal what the rule gives off-chain, finalize waits
-//     out the proof time, and the window settles and pays every participant;
-//   - the tallies close after settlement with their deposits back to whoever paid them.
+//     transactions) confirmed by the daemons with 2/3 of the committee before the deadline,
+//     each the wallet's true list; the 55 counted as 50; a malformed tally, a second
+//     version and a late vote refused; per-transaction votes refused, and none sent;
+//   - after the roll: the daemons prove exactly the winners the rule gives off-chain (a
+//     non-matching entry and a broken proof refused), finalize waits out the proof time,
+//     and the window settles and pays every participant;
+//   - the daemons close the tallies after settlement, their deposits back to whoever paid.
 // Also measures how many wallets fit in one vote (67C). Writes
 // $ZIRAN_HOME/e2e-tallies-report.json. Exit 0 = pass.
 //
@@ -26,8 +27,8 @@ import * as path from "path";
 import { participationScore } from "../src/appviews";
 import { chainClock, connect, homeDir, keysDir, loadKeypair, pdas, u64Le } from "../src/chain";
 import { sendAndConfirmTransaction } from "../src/send";
-import { Attempt, Tally, decodeWalletTally, guessOf, proof, tallyOf, tallySeed, winningEntry } from "../src/tally";
-import { daemonLogProblems, launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
+import { Attempt, Tally, decodeWalletTally, expectedHexAt, guessOf, proof, tallyOf, tallySeed, winningEntry } from "../src/tally";
+import { daemonLogProblems, launchIndexer, launchKeepers, stopAll, tallySends } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -163,55 +164,73 @@ async function main() {
         treasuryProgram: p.treasury.programId, systemProgram: SystemProgram.programId,
       }).remainingAccounts([writable(factSeedPda), writable(a.participation(T, wallets[0].publicKey)), writable(a.blessing(wallets[0].publicKey))]).signers([keys[0]]).rpc());
 
-    // --- 4. close: the committee votes --------------------------------------------------
+    // --- 4. close: the keepers' daemons vote the tallies (piece 3: 69A-69H) ----------------
     while (!("closed" in (w = await win(T)).status)) {
       if (!("open" in w.status)) throw new Error(`window ${T} went past closed (${Object.keys(w.status)[0]}) before the votes`);
       await sleep(250);
     }
     const grace = (await cfg()).reportingGraceSlots.toNumber();
+    const deadline = w.closedAtSlot.toNumber() + grace;
     const committee: PublicKey[] = (w.rotationDrawn ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen));
     const voters = keys.filter((k) => committee.some((c) => c.equals(k.publicKey)));
     const need = Math.ceil((committee.length * 2) / 3);
-    log(`window ${T} closed at slot ${w.closedAtSlot.toNumber()}; votes until slot ${w.closedAtSlot.toNumber() + grace}; committee ${committee.length}, ${need} votes confirm`);
-    const per = Math.max(1, report.walletsPerVote.firstVote);
-    const groups: typeof all[] = [];
-    for (let i = 0; i < all.length; i += per) groups.push(all.slice(i, i + per));
+    log(`window ${T} closed at slot ${w.closedAtSlot.toNumber()}; votes until slot ${deadline}; committee ${committee.length}, ${need} votes confirm - the daemons vote`);
+    // A malformed tally is refused whoever sends it (here, a keeper on the committee).
+    // (Sent the moment the close is seen: until the close is confirmed the chain may still
+    // answer "before close" - asked again then.)
+    await refused("a tally of 51 attempts", "BadTally", async () => {
+      for (let k = 0; ; k++) {
+        try { return await vote(voters[0], T, [{ wallet: wallets[1].publicKey, t: { ...tallies[1], attempts: 51 } as Tally }]); }
+        catch (e: any) { if (k < 10 && String(e?.error?.errorCode?.code ?? e).includes("TallyBeforeClose")) { await sleep(200); continue; } throw e; }
+      }
+    });
+    // Each wallet's tally confirmed by the daemons before the deadline.
     const t0 = Date.now();
-    await Promise.all(voters.slice(0, need).map(async (k) => { for (const g of groups) await vote(k, T, g); }));
-    report.voteSecs = (Date.now() - t0) / 1000;
-    report.voteTransactions = need * groups.length;
-    log(`${need} keepers voted ${all.length} wallets in ${groups.length} transaction(s) each (${report.voteSecs.toFixed(1)} s)`);
-    // A malformed tally, a second version of a confirmed one, and (below) a late vote.
-    const extra = voters[need] ?? voters[0];
-    await refused("a tally of 51 attempts", "BadTally", () => vote(extra, T, [{ wallet: wallets[1].publicKey, t: { ...tallies[1], attempts: 51 } as Tally }]));
-    const other = tallyOf(sent[1].slice(0, 5));
-    await refused("a second version of a confirmed wallet's tally", "TallyAlreadyConfirmed", () => vote(extra, T, [{ wallet: wallets[1].publicKey, t: other }]));
-
+    const confirmedAt: (number | null)[] = wallets.map(() => null);
+    while ((await conn.getSlot("processed")) <= deadline + 2 && confirmedAt.some((x) => x === null)) {
+      for (let j = 0; j < wallets.length; j++) {
+        if (confirmedAt[j] !== null) continue;
+        const info = await conn.getAccountInfo(tallyPda(T, wallets[j].publicKey, tallies[j]), "processed");
+        if (info && decodeWalletTally(info.data).consensusFinalized) confirmedAt[j] = (Date.now() - t0) / 1000;
+      }
+      // A second version, once one is confirmed and the deadline hasn't passed, is refused.
+      if (confirmedAt[1] !== null && report.secondVersion === undefined && (await conn.getSlot("processed")) < deadline - 1) {
+        const other = tallyOf(sent[1].slice(0, 5));
+        try { await vote(voters[0], T, [{ wallet: wallets[1].publicKey, t: other }]); report.secondVersion = "went through"; }
+        catch (e: any) { report.secondVersion = String(e?.error?.errorCode?.code ?? e?.message ?? e).slice(0, 80); }
+      }
+      await sleep(200);
+    }
+    report.confirmedSecsAfterClose = confirmedAt;
+    if (report.secondVersion !== undefined) check(/TallyAlreadyConfirmed|FactSubmissionClosed/.test(report.secondVersion), `a second version of a confirmed wallet's tally refused (${report.secondVersion})`);
+    else log("(the deadline came before a second version could be tried; piece 1's run showed it refused with TallyAlreadyConfirmed)");
     for (let j = 0; j < wallets.length; j++) {
-      const t = await readTally(conn, tallyPda(T, wallets[j].publicKey, tallies[j]));
-      const pr: any = await m.account.participation.fetch(a.participation(T, wallets[j].publicKey), "processed");
-      check(t.consensusFinalized && t.votes.length === need, `wallet ${j + 1}'s tally confirmed with ${t.votes.length} votes`);
-      check(t.wallet.equals(wallets[j].publicKey) && t.windowIndex === T && t.attempts === tallies[j].attempts && t.root.equals(tallies[j].root)
-        && t.firstSlot === tallies[j].firstSlot && t.lastSlot === tallies[j].lastSlot, `wallet ${j + 1}'s tally record reads back as voted`);
-      check(pr.counted && pr.attempts === tallies[j].attempts, `wallet ${j + 1} takes part with ${pr.attempts} attempts (expected ${tallies[j].attempts})`);
+      const info = await conn.getAccountInfo(tallyPda(T, wallets[j].publicKey, tallies[j]), "processed");
+      const t = info ? decodeWalletTally(info.data) : null;
+      const pr: any = await m.account.participation.fetchNullable(a.participation(T, wallets[j].publicKey), "processed");
+      check(!!t && t.consensusFinalized && t.votes.length >= need, `wallet ${j + 1}'s tally confirmed by the daemons with ${t?.votes.length ?? 0} votes (${confirmedAt[j] === null ? "not in time" : `${confirmedAt[j]!.toFixed(1)} s after close`})`);
+      check(!!t && t.attempts === tallies[j].attempts && t.root.equals(tallies[j].root) && t.firstSlot === tallies[j].firstSlot && t.lastSlot === tallies[j].lastSlot,
+        `wallet ${j + 1}'s tally record is the wallet's true list (${t?.attempts ?? 0} attempts, expected ${tallies[j].attempts})`);
+      check(!!pr && pr.counted && pr.attempts === tallies[j].attempts, `wallet ${j + 1} takes part with ${pr?.attempts ?? 0} attempts (expected ${tallies[j].attempts})`);
     }
     w = await win(T);
     check(w.participants === wallets.length, `window ${T}: ${w.participants} participants`);
     check(w.factsConfirmed === 0, `window ${T}: no per-transaction facts`);
     report.tallyRecordLamports = await conn.getBalance(tallyPda(T, wallets[0].publicKey, tallies[0]), "processed");
     // A late vote, after the reporting deadline.
-    while ((await conn.getSlot("processed")) <= w.closedAtSlot.toNumber() + grace) await sleep(200);
-    const late = voters[need + 1] ?? voters[1];
-    await refused("a wallet vote after the reporting deadline", "FactSubmissionClosed", () => vote(late, T, all.slice(0, 1)));
+    // (A couple of slots past it: the node's newest slot can run ahead of the one a sent
+    // transaction is checked in.)
+    while ((await conn.getSlot("confirmed")) <= deadline + 2) await sleep(200);
+    await refused("a wallet vote after the reporting deadline", "FactSubmissionClosed", () => vote(voters[voters.length - 1], T, all.slice(0, 1)));
 
-    // --- 5. the roll: prove the winners -------------------------------------------------
+    // --- 5. the roll; the daemons prove the winners ---------------------------------------
     while (!(w = await win(T)).rollCaptured) {
-      if ((await conn.getSlot("processed")) > w.rollTargetSlot.toNumber() + 32)
-        await m.methods.captureOutcomeRoll().accounts({ worker: null, work: null, window: a.window(T) }).rpc().catch(() => undefined);
-      await sleep(300);
+      if (!("closed" in w.status)) break;
+      await sleep(250);
     }
     const roll = Buffer.from(w.roll);
     const hex = expectedHex(w.targetCharacterIndex);
+    check(expectedHexAt(w.targetCharacterIndex) === hex, `the daemons' character table agrees with data/chapters.json (character ${w.targetCharacterIndex}: hex ${hex.toString(16)})`);
     const proveIx = (items: { j: number; idx: number; t: Tally; siblings?: Buffer[]; sig?: Buffer }[]) =>
       m.methods.proveWins(new anchor.BN(T), items.map((x) => ({
         index: x.idx, txSignature: Array.from(x.sig ?? x.t.counted[x.idx].signature), landingSlot: new anchor.BN(x.t.counted[x.idx].slot),
@@ -220,40 +239,37 @@ async function main() {
         .remainingAccounts(items.flatMap((x) => [writable(tallyPda(T, wallets[x.j].publicKey, x.t)), writable(a.participation(T, wallets[x.j].publicKey))]));
     const winners = tallies.map((t, j) => ({ j, t, idx: winningEntry(t, roll, hex) })).filter((x) => x.idx !== null) as { j: number; t: Tally; idx: number }[];
     log(`roll captured at slot ${w.rollCapturedAtSlot.toNumber()}; character ${w.targetCharacterIndex} (hex ${hex.toString(16)}); off-chain, ${winners.length} of ${wallets.length} wallets matched`);
-    if (winners.length) await proveIx(winners).rpc();
-    // A non-matching entry, a broken proof, a repeat.
-    const loser = tallies.flatMap((t, j) => t.counted.map((c, idx) => ({ j, t, idx, c }))).find((x) => guessOf(x.c.signature, roll) !== hex);
-    if (loser) await refused("proving an entry that didn't match", "NoMatch", () => proveIx([loser]).rpc());
-    // A broken proof, on a wallet that didn't win (a winner is refused as AlreadyWon first):
-    // a wrong sibling where it has some, else a signature that isn't the entry's.
-    const nonWinner = tallies.map((t, j) => ({ j, t })).filter((x) => !winners.some((y) => y.j === x.j)).sort((x, y) => y.t.attempts - x.t.attempts)[0];
-    if (nonWinner && nonWinner.t.attempts > 1) {
-      const badSib = proof(nonWinner.t.leaves, 0).map((s, k) => (k === 0 ? Buffer.from(s.map((b, n) => (n === 0 ? b ^ 1 : b))) : s));
-      await refused("a proof with a wrong sibling", "BadProof", () => proveIx([{ j: nonWinner.j, t: nonWinner.t, idx: 0, siblings: badSib }]).rpc());
-    } else if (nonWinner) {
-      const other = Buffer.from(nonWinner.t.counted[0].signature.map((b, n) => (n === 0 ? b ^ 1 : b)));
-      await refused("a proof for a signature that isn't the entry's", "BadProof", () => proveIx([{ j: nonWinner.j, t: nonWinner.t, idx: 0, sig: other }]).rpc());
-    } else log("(every wallet won: no wallet to try a broken proof on)");
-    if (winners.length) await refused("proving a winner twice", "AlreadyWon", () => proveIx([winners[0]]).rpc());
-    // Finalize waits out the proof time.
-    const k0 = voters[0];
-    const finalize = () => m.methods.finalizeWindow().accounts({
-      keeper: k0.publicKey, keeperOperator: a.keeperOperator(k0.publicKey), work: a.keeperWork(k0.publicKey), config: a.config, window: a.window(T),
-      ziranMint: a.ziranMint, treasuryZiran: a.treasuryZiran, mintAuthority: a.mintAuthority, tokenProgram: anchor.utils.token.TOKEN_PROGRAM_ID,
-      treasury: a.treasury, treasuryNotifier: a.miningNotifier, treasuryProgram: p.treasury.programId,
-    }).signers([k0]).rpc();
-    if ((await conn.getSlot("processed")) <= w.rollCapturedAtSlot.toNumber() + grace)
-      await refused("finalizing during the proof time", "ProofsPending", finalize);
-
-    w = await win(T);
+    // While the proof time runs: a non-matching entry (of a wallet that didn't win) and a
+    // broken proof are refused whoever sends them.
+    const nonWinners = tallies.map((t, j) => ({ j, t })).filter((x) => !winners.some((y) => y.j === x.j)).sort((x, y) => y.t.attempts - x.t.attempts);
+    if ("closed" in (await win(T)).status && nonWinners.length) {
+      const nw = nonWinners[0];
+      await refused("proving an entry that didn't match", "NoMatch", () => proveIx([{ j: nw.j, t: nw.t, idx: 0 }]).rpc());
+      if (nw.t.attempts > 1) {
+        const badSib = proof(nw.t.leaves, 0).map((s, k) => (k === 0 ? Buffer.from(s.map((b, n) => (n === 0 ? b ^ 1 : b))) : s));
+        await refused("a proof with a wrong sibling", "BadProof", () => proveIx([{ j: nw.j, t: nw.t, idx: 0, siblings: badSib }]).rpc());
+      } else {
+        const other = Buffer.from(nw.t.counted[0].signature.map((b, n) => (n === 0 ? b ^ 1 : b)));
+        await refused("a proof for a signature that isn't the entry's", "BadProof", () => proveIx([{ j: nw.j, t: nw.t, idx: 0, sig: other }]).rpc());
+      }
+    } else log("(every wallet won, or the window moved on: no non-winner to try)");
+    // The window waits out the proof time; then the daemons finalize it.
+    const tFin = Date.now();
+    while ("closed" in (w = await win(T)).status) {
+      if (Date.now() - tFin > 3 * 60_000) throw new Error(`window ${T} wasn't finalized`);
+      await sleep(250);
+    }
+    const finalizedAt = await conn.getSlot("processed");
+    check(finalizedAt > w.rollCapturedAtSlot.toNumber() + grace, `window ${T} finalized after the proof time (by slot ${finalizedAt}; the roll at ${w.rollCapturedAtSlot.toNumber()})`);
     const winSet = new Set(winners.map((x) => x.j));
     const score = tallies.reduce((s, t, j) => (winSet.has(j) ? s : s + participationScore(t.attempts)), BigInt(0));
-    check(w.hashWinners === winners.length, `window ${T}: ${w.hashWinners} hash winners on the chain, ${winners.length} by the rule off-chain`);
+    check(w.hashWinners === winners.length, `window ${T}: the daemons proved ${w.hashWinners} hash winner(s); the rule off-chain gives ${winners.length}`);
     check(BigInt(w.totalScore.toString()) === score, `window ${T}: participation score ${w.totalScore.toString()} on the chain, ${score} by the rule off-chain`);
     for (let j = 0; j < wallets.length; j++) {
-      const pr: any = await m.account.participation.fetch(a.participation(T, wallets[j].publicKey), "processed");
-      check(pr.won === winSet.has(j), `wallet ${j + 1}: ${pr.won ? "a hash winner" : "not a winner"}, as the rule gives`);
+      const pr: any = await m.account.participation.fetchNullable(a.participation(T, wallets[j].publicKey), "processed");
+      check(!!pr && pr.won === winSet.has(j), `wallet ${j + 1}: ${pr?.won ? "a hash winner" : "not a winner"}, as the rule gives`);
     }
+    if (winners.length) await refused("proving a winner again after finalize", "WindowAlreadyFinalized", () => proveIx([winners[0]]).rpc());
     report.window = { index: T, sent: sent.map((s) => s.length), counted: tallies.map((t) => t.attempts), winners: winners.map((x) => x.j + 1) };
 
     // --- the per-transaction window agreed with the rule too ---------------------------
@@ -279,23 +295,32 @@ async function main() {
     const pdasT = all.map((g) => tallyPda(T, g.wallet, g.t));
     const payers = await Promise.all(pdasT.map(async (q) => (await readTally(conn, q)).rentPayer));
     report.tallyRentPayer = payers[0].equals(a.depositFloat) ? "deposit float" : payers[0].toBase58();
-    const closeTallies = () => m.methods.closeTallies(new anchor.BN(T)).accounts({ worker: null, work: null, window: a.window(T) })
-      .remainingAccounts(pdasT.flatMap((q, k) => [writable(q), writable(payers[k])])).rpc();
     const before = await conn.getBalance(payers[0], "processed");
-    for (let k = 0; ; k++) {
-      try { await closeTallies(); break; } catch (e: any) {
-        if (!String(e).includes("FactsTooRecent") || k > 60) throw e;
-        await sleep(2000);
-      }
+    // The daemons close the tallies a window's length after the window (28C, 67E).
+    const tClose = Date.now();
+    for (;;) {
+      const ww: any = await m.account.miningWindow.fetchNullable(a.window(T), "processed");
+      if (!ww || ww.talliesOpen === 0) break;
+      if (Date.now() - tClose > 5 * 60_000) break;
+      await sleep(2000);
     }
-    w = await win(T).catch(() => null);
-    check(!w || w.talliesOpen === 0, `window ${T}: every tally closed`);
+    const infos = await conn.getMultipleAccountsInfo(pdasT, "processed");
+    check(infos.every((x) => x === null), `window ${T}: the daemons closed every tally (${infos.filter((x) => x === null).length} of ${pdasT.length})`);
     const after = await conn.getBalance(payers[0], "processed");
     check(after > before, `the tallies' deposits went back to their payer (${report.tallyRentPayer}): +${after - before} lamports`);
 
+    // --- 8. what the daemons sent in the tally window -------------------------------------
+    const sends = tallySends(keeperNames(), T);
+    report.keeperSends = sends;
+    log(`window ${T}: the keepers sent ${sends.tallyVotes} tally vote(s) (largest ${sends.biggestTallyVote} wallets), ${sends.proofs} proof transaction(s), ${sends.closings} closing(s); ${sends.factVotes} per-transaction vote(s)`);
+    check(sends.factVotes === 0 && sends.factTries === 0, `no per-transaction vote was sent or tried in window ${T} (${sends.factTries} tried)`);
+    check(sends.tallyVotes > 0 && sends.proofs + (winners.length ? 0 : 1) > 0, `the tally window's votes${winners.length ? " and proofs" : ""} came from the daemons`);
+    const indexerKept = path.join(homeDir(), "data", `${INDEXER_NAME}.sqlite`);
+    report.indexerData = fs.existsSync(indexerKept) ? "kept" : "not found";
+
     const problems = daemonLogProblems([INDEXER_NAME, ...keeperNames()]);
     report.daemonLogProblems = problems.slice(0, 20);
-    if (problems.length) log(`(daemon log lines flagged, for reading - not failures in piece 1, where the daemons don't vote tallies yet: ${problems.length})`);
+    failures.push(...problems);
   } finally {
     await stopAll(children);
   }

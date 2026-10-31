@@ -22,10 +22,19 @@
 //     anyone. Jurors take their receipts' deposits back.
 //   - Phone alerts (37H): on raising a challenge, on one this operator was in being
 //     upheld, and on a challenge of a fact that is true.
+//
+// Wallet tallies (66E; 68A, 69D): the same, on per-wallet records. A keeper on duty looks
+// only at confirmed tallies it didn't check itself, each checked against the wallet's list
+// with every entry opened (tallywork.ts). A false entry gets the one-entry challenge,
+// pointing at it; a list no indexer hands over, or one that isn't the wallet's first by
+// slot, gets the whole-tally challenge. Jurors check what the challenge's kind calls for.
 
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import { Pdas, Programs, listedKeepers } from "./chain";
+import { SignedTally } from "./reports";
+import { Tally, WALLET_TALLY_TAG, WalletTallyRecord, decodeWalletTally, proof } from "./tally";
+import { TallyChain, Verdict, WindowSpan, entryTruth, wholeTallyTruth } from "./tallywork";
 
 export const CHALLENGE_BOND_LAMPORTS = 50_000_000;
 /** ziran-mining CHALLENGE_OPEN_WINDOWS: a challenge can be voted on in the window it was
@@ -85,6 +94,94 @@ export interface ChallengeCtx {
   /** Sends a transaction-making step and says whether it went through; "benign" = not
    *  needed any more (someone else did it). Never throws. */
   act: (chore: string, fn: () => Promise<unknown>) => Promise<boolean | "benign">;
+  /** Wallet tallies (69D): this operator's own node, and what the indexers hand over for
+   *  one wallet's tally in a window (`reached`: how many answered at all). */
+  tallyChain?: TallyChain;
+  tallyLists?: (window: number, wallet: string) => Promise<{ lists: SignedTally[]; reached: number }>;
+}
+
+const asTruth = (v: Verdict): Truth => (v.ok === true ? { true: true } : v.ok === null ? { true: null, why: v.why } : { true: false, why: v.why });
+
+/** A tally's window as it was voted on, and its wallet's blessing slot. */
+async function tallyGround(c: ChallengeCtx, t: WalletTallyRecord): Promise<{ w: WindowSpan; blessedAtSlot: number } | null> {
+  const w: any = await c.p.mining.account.miningWindow.fetchNullable(c.a.window(t.windowIndex));
+  const b: any = await c.p.mining.account.blessingRecord.fetchNullable(c.a.blessing(t.wallet));
+  if (!w || !b || "open" in w.status) return null;
+  return { w: { openedAtSlot: w.openedAtSlot.toNumber(), closedAtSlot: w.closedAtSlot.toNumber() }, blessedAtSlot: b.blessedAtSlot.toNumber() };
+}
+
+/** Whether a confirmed tally holds up, with every entry opened (69D, 68A kind 2). */
+export async function tallyTruth(c: ChallengeCtx, t: WalletTallyRecord): Promise<{ truth: Truth; verdict?: Verdict; list?: Tally | null }> {
+  if (!c.tallyChain || !c.tallyLists) return { truth: { true: null, why: "not set up for tallies" } };
+  const g = await tallyGround(c, t);
+  if (!g) return { truth: { true: null, why: "its window or blessing can't be read" } };
+  const { lists, reached } = await c.tallyLists(t.windowIndex, t.wallet.toBase58());
+  const r = await wholeTallyTruth(c.tallyChain, t, g.w, g.blessedAtSlot, lists, reached);
+  return { truth: asTruth(r.verdict), verdict: r.verdict, list: r.tally };
+}
+
+/**
+ * 69D: looks at one confirmed tally this keeper never checked and challenges it if it is
+ * false on two looks - pointing at the false entry where one is to blame (68A kind 1),
+ * the whole tally otherwise (kind 2). Returns as Suspicions.consider.
+ */
+export class TallySuspicions {
+  private readonly firstFalse = new Map<string, number>();
+
+  async consider(c: ChallengeCtx, key: PublicKey, t: WalletTallyRecord, now: number): Promise<"true" | "challenged" | "pending" | "skipped"> {
+    const id = key.toBase58();
+    const { truth, verdict, list } = await tallyTruth(c, t);
+    if (truth.true === true) { this.firstFalse.delete(id); return "true"; }
+    if (truth.true === null) return "pending";
+    const first = this.firstFalse.get(id);
+    if (first === undefined) {
+      this.firstFalse.set(id, now);
+      c.log(`tally ${id.slice(0, 8)} (window ${t.windowIndex}, wallet ${t.wallet.toBase58().slice(0, 8)}) doesn't hold up (${truth.why}): looking again in ${c.recheckSecs} s`);
+      return "pending";
+    }
+    if (now < first + c.recheckSecs) return "pending";
+    this.firstFalse.delete(id);
+    const challenge = challengePda(c.p.mining.programId, key);
+    if (await c.conn.getAccountInfo(challenge)) return "skipped";
+    if ((await c.conn.getBalance(c.me.publicKey)) < CHALLENGE_AFFORD_LAMPORTS) {
+      c.log(`FALSE TALLY ${id} in window ${t.windowIndex} (${truth.why}) - but this signing key can't afford the 0.05 SOL bond`);
+      c.tell(`false-tally-${id}`, "false tally - no bond", `${c.name} found a confirmed wallet tally that is false (${id}, window ${t.windowIndex}: ${truth.why}) but its signing key holds too little for the 0.05 SOL bond to challenge it.`);
+      return "skipped";
+    }
+    // One entry to blame: point at it, with its proof against the fingerprint.
+    const bad = verdict && verdict.ok === false && verdict.bad !== undefined && list ? verdict.bad : null;
+    const entry = bad === null || !list ? null : {
+      index: bad, txSignature: Array.from(list.counted[bad].signature), landingSlot: new anchor.BN(list.counted[bad].slot),
+      siblings: proof(list.leaves, bad).map((x) => Array.from(x)),
+    };
+    const kind = entry ? `entry ${bad! + 1}` : "the whole tally";
+    const ok = await c.act(`challenge:${id.slice(0, 8)}`, () =>
+      c.p.mining.methods.challengeTally(entry).accounts({
+        challenger: c.me.publicKey, config: c.a.config, tally: key, keeperRegistry: c.a.keeperRegistry, challenge, systemProgram: SystemProgram.programId,
+      }).remainingAccounts(t.votes.map((v) => ({ pubkey: c.a.keeperOperator(v), isSigner: false, isWritable: false }))).rpc()
+    );
+    if (ok === true) {
+      c.log(`CHALLENGED tally ${id} in window ${t.windowIndex} (${kind}): ${truth.why} (0.05 SOL bond)`);
+      c.tell(`challenged-${id}`, "challenged a false tally", `${c.name} challenged a confirmed wallet tally that doesn't hold up (${id}, window ${t.windowIndex}, ${kind}: ${truth.why}). The bond of 0.05 SOL comes back if the keepers uphold it.`);
+      return "challenged";
+    }
+    return ok === "benign" ? "skipped" : "pending";
+  }
+}
+
+/** A challenge's truth as a juror sees it: a tally's (by its kind, 68A) or a fact's. */
+async function challengeTruth(c: ChallengeCtx, ch: any): Promise<Truth> {
+  const info = await c.conn.getAccountInfo(ch.fact);
+  if (!info || !info.data.subarray(0, 8).equals(WALLET_TALLY_TAG)) {
+    // A fact - or a tally record already closed (nothing to judge it by then).
+    if (!info && (await c.p.mining.account.miningWindow.fetchNullable(c.a.window(Number(ch.windowIndex))))?.tallies) return { true: null, why: "the tally's record is closed" };
+    return factTruth(c.conn, { wallet: ch.wallet, txSignature: ch.txSignature, landingSlot: ch.landingSlot }, c.commitment);
+  }
+  const t = decodeWalletTally(info.data);
+  const whole = Buffer.from(ch.txSignature).every((b) => b === 0) && Number(ch.landingSlot) === 0;
+  if (whole) return (await tallyTruth(c, t)).truth;
+  if (!c.tallyChain) return { true: null, why: "not set up for tallies" };
+  return asTruth(await entryTruth(c.tallyChain, t.wallet, Buffer.from(ch.txSignature), Number(ch.landingSlot)));
 }
 
 /**
@@ -223,7 +320,7 @@ export class Jury {
       if (!seasoned || vouchers.some((v) => v.equals(me)) || this.receipts.has(id)) continue;
       const receipt = juryVotePda(c.p.mining.programId, key, me);
       if (await c.conn.getAccountInfo(receipt)) { this.receipts.add(id); continue; }
-      const truth = await factTruth(c.conn, { wallet: ch.wallet, txSignature: ch.txSignature, landingSlot: ch.landingSlot }, c.commitment);
+      const truth = await challengeTruth(c, ch);
       if (truth.true === null) continue;
       if (truth.true === true) {
         this.suspicions.delete(id);

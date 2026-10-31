@@ -175,3 +175,87 @@ export async function readableAt(url: string, signing: string): Promise<{ ok: bo
     return { ok: false, why: `it doesn't answer at ${url} (${String(e?.cause?.code ?? e?.cause?.message ?? e?.message ?? e).slice(0, 80)})` };
   }
 }
+
+// --- per-wallet tallies (66, 68D, 69A) ------------------------------------------------
+// In a window confirmed by wallet tallies, an indexer signs one report per wallet: the
+// window, the slot it opened at, the wallet, its counted attempts, their fingerprint and
+// first and last slots - after its own first line, so it can never pass for a
+// per-transaction report (ziran-mining indexer_conduct.rs `tally_report_message`). The
+// list behind it travels with it, unsigned: its fingerprint is what the report signs.
+
+export const TALLY_DOMAIN = Buffer.from("ZIRAN indexer tally v1\n");
+export const TALLIES_ANSWER_DOMAIN = Buffer.from("ZIRAN indexer tallies v1\n");
+export const TALLY_MESSAGE_LEN = TALLY_DOMAIN.length + 8 + 8 + 32 + 4 + 32 + 8 + 8;
+
+export interface TallyReportView { wallet: string; attempts: number; root: string /* hex */; firstSlot: number; lastSlot: number }
+/** A signed tally report and its list: [signature (base58), slot] in counted order. */
+export interface SignedTally extends TallyReportView { entries: [string, number][]; sig: string }
+export interface TalliesAnswer { v: 1; by: string; window: number; openedAtSlot: number; at: number; tallies: SignedTally[]; sig: string }
+
+export function tallyMessage(window: number, openedAtSlot: number, r: TallyReportView): Buffer {
+  const root = Buffer.from(r.root, "hex");
+  if (root.length !== 32) throw new Error("not a fingerprint");
+  const m = Buffer.concat([TALLY_DOMAIN, u64(window), u64(openedAtSlot), new PublicKey(r.wallet).toBuffer(), u32(r.attempts), root, u64(r.firstSlot), u64(r.lastSlot)]);
+  if (m.length !== TALLY_MESSAGE_LEN) throw new Error("tally report of the wrong length");
+  return m;
+}
+
+export function signTally(key: Keypair, window: number, openedAtSlot: number, r: TallyReportView): string {
+  return signWith(key, tallyMessage(window, openedAtSlot, r)).toString("base64");
+}
+
+export function tallySignedBy(signing: string, window: number, openedAtSlot: number, r: SignedTally): boolean {
+  try {
+    return signedBy(signing, tallyMessage(window, openedAtSlot, r), Buffer.from(r.sig, "base64"));
+  } catch {
+    return false;
+  }
+}
+
+function talliesMessage(by: string, window: number, openedAtSlot: number, at: number, tallies: SignedTally[]): Buffer {
+  const digest = createHash("sha256");
+  for (const t of tallies) {
+    digest.update(tallyMessage(window, openedAtSlot, t));
+    digest.update(Buffer.from(t.sig, "base64"));
+  }
+  return Buffer.concat([TALLIES_ANSWER_DOMAIN, new PublicKey(by).toBuffer(), u64(window), u64(openedAtSlot), i64(at), u32(tallies.length), digest.digest()]);
+}
+
+export function signTallies(key: Keypair, window: number, openedAtSlot: number, at: number, tallies: SignedTally[]): TalliesAnswer {
+  const by = key.publicKey.toBase58();
+  return { v: 1, by, window, openedAtSlot, at, tallies, sig: signWith(key, talliesMessage(by, window, openedAtSlot, at, tallies)).toString("base64") };
+}
+
+export type CheckedTallies = { ok: true; openedAtSlot: number; tallies: SignedTally[] } | { ok: false; why: string };
+
+/** Checks a tallies answer said to come from `signing` for `window` (as checkAnswer). The
+ *  lists aren't checked here - that each one's fingerprint is its report's is the reader's
+ *  first check (tallywork.ts). */
+export function checkTallies(answer: any, signing: string, window: number, now: number): CheckedTallies {
+  const no = (why: string): CheckedTallies => ({ ok: false, why });
+  if (!answer || typeof answer !== "object" || Array.isArray(answer)) return no("its answer isn't signed");
+  if (answer.v !== 1 || typeof answer.sig !== "string" || !Array.isArray(answer.tallies)) return no("its answer isn't signed");
+  if (answer.by !== signing) return no("its answer is signed by another key");
+  if (answer.window !== window) return no("its answer is for another window");
+  if (!Number.isSafeInteger(answer.openedAtSlot) || answer.openedAtSlot < 0 || !Number.isSafeInteger(answer.at)) return no("its answer is malformed");
+  if (Math.abs(now - answer.at) > ANSWER_MAX_AGE_SECS) return no(`its answer is dated ${Math.abs(now - answer.at)} seconds from now`);
+  for (const t of answer.tallies) {
+    const ok = typeof t?.wallet === "string" && Number.isSafeInteger(t?.attempts) && typeof t?.root === "string" && /^[0-9a-f]{64}$/.test(t.root) &&
+      Number.isSafeInteger(t?.firstSlot) && Number.isSafeInteger(t?.lastSlot) && typeof t?.sig === "string" && Array.isArray(t?.entries) &&
+      t.entries.every((e: any) => Array.isArray(e) && typeof e[0] === "string" && !!signatureBytes(e[0]) && Number.isSafeInteger(e[1]) && e[1] >= 0);
+    if (!ok) return no("its answer holds a malformed tally");
+    try { new PublicKey(t.wallet); } catch { return no("its answer holds a malformed tally"); }
+  }
+  let message: Buffer;
+  try { message = talliesMessage(signing, window, answer.openedAtSlot, answer.at, answer.tallies); } catch { return no("its answer holds a malformed tally"); }
+  if (!signedBy(signing, message, Buffer.from(answer.sig, "base64"))) return no("its answer's signature isn't its own");
+  return { ok: true, openedAtSlot: answer.openedAtSlot, tallies: answer.tallies };
+}
+
+/** Asks the indexer for window `window`'s tallies - every wallet's, or one wallet's. */
+export async function readTallies(url: string, signing: string, window: number, wallet?: string, ms = 5000, maxBytes = 64 * 1024 * 1024): Promise<{ openedAtSlot: number; tallies: SignedTally[] }> {
+  const answer = await fetchJson(`${url.replace(/\/+$/, "")}/tallies?window=${window}${wallet ? `&wallet=${wallet}` : ""}`, ms, maxBytes);
+  const checked = checkTallies(answer, signing, window, Math.floor(Date.now() / 1000));
+  if (!checked.ok) throw new Error(checked.why);
+  return checked;
+}

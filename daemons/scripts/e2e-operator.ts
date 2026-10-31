@@ -47,7 +47,7 @@ import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
 const PORT = 8781;
 const site = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, "..", "..");
-const TIMEOUT_MS = 20 * 60 * 1000;
+const TIMEOUT_MS = 25 * 60 * 1000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-operator] ${s}`);
 
@@ -209,15 +209,18 @@ async function main() {
     }
 
     // First heartbeat and first duty.
-    const from = await settled();
     for (const j of joined) {
+      // Each window draws 7 of the 8 keepers at random, so a newly seasoned keeper can
+      // miss a draw or two: wait through several windows (6 minutes), not just one or two.
       let ok = false;
-      for (let i = 0; i < 90 && !ok; i++) {
+      const waitFrom = Date.now();
+      for (let i = 0; i < 180 && !ok; i++) {
         const st = await standing(c, j.role, j.signing);
         ok = st.heartbeat && (j.role === "keeper" ? st.onDuty : !!(await indexerHealth(j.port!)));
         if (!ok) await sleep(2000);
       }
-      if (!ok) failures.push(`${j.name}: no heartbeat${j.role === "keeper" ? " or never on duty" : " or its daemon doesn't answer"} within 3 minutes`);
+      if (!ok) failures.push(`${j.name}: no heartbeat${j.role === "keeper" ? " or never on duty" : " or its daemon doesn't answer"} within 6 minutes`);
+      else if (j.role === "keeper") log(`${j.name}: heartbeating and on duty ${Math.round((Date.now() - waitFrom) / 1000)} s after it joined`);
       // 28B: it joined after Genesis started, so it was seasoned (24 seconds on this build)
       // before it could be drawn - put on the duty list by its own daemon, which says so.
       if (j.role === "keeper") {
@@ -232,6 +235,8 @@ async function main() {
     const keeperKeys: PublicKey[] = [...JSON.parse(fs.readFileSync(path.join(homeDir(), "setup.json"), "utf8")).keepers.map((k: any) => new PublicKey(k.signing)), joined[0].signing];
     let owedSeen = 0;
     const kinds = { days: 0, entries: 0, checked: 0 };
+    // Counted from when the stranger's keeper is on duty, so its votes fall inside them.
+    const from = await settled();
     while ((await settled()) < from + 3) {
       if (Date.now() - started > TIMEOUT_MS) throw new Error("timed out waiting for three windows to settle with 8 keepers");
       // Every record that remembers who paid its deposit, read plainly.
@@ -465,6 +470,8 @@ async function main() {
   } finally {
     sim.kill("SIGTERM");
     await stopAll([...joined.map((j) => j.child), ...children]);
+    // A failed run keeps the stranger's daemon logs beside the report, to see why.
+    if (failures.length) for (const j of joined) try { fs.copyFileSync(j.logFile, path.join(homeDir(), `stranger-${j.name}.log`)); } catch { /* none */ }
     fs.rmSync(machine, { recursive: true, force: true });
   }
 }

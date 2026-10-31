@@ -215,6 +215,28 @@ export class Arbitrage {
     this.log(`bought ${(Number(want) / 1e6).toFixed(2)} stand-in USDC at the practice exchange (keeping about a quarter of its value in USDC)`);
   }
 
+  /** The trade a look would make now, if one pays: the best gap within what this wallet
+   *  holds, sized and checked by both pools' own arithmetic (whole units, fees rounded as
+   *  they round them). Shared by `pass` and `gaps` (69G), so the two can't disagree. */
+  private async plan(pools: Awaited<ReturnType<typeof readPools>>["pools"], usdcMint: PublicKey | null, sol: number) {
+    const h = await this.holdings(usdcMint);
+    const spendSol = h.sol > SOL_RESERVE ? h.sol - SOL_RESERVE : BigInt(0);
+    const maxUsd = { sol: (Number(spendSol) / 1e9) * sol, usdc: Number(h.usdc) / 1e6 };
+    const plan = bestArb(pools.map((x) => ({ key: x.key, view: x.view, feeBps: x.feeBps, maxUsd: x.key === "usdc" ? maxUsd.usdc : maxUsd.sol })), ARB_MARGIN);
+    if (!plan) return null;
+    const cheap = pools.find((x) => x.key === plan.cheap)!, dear = pools.find((x) => x.key === plan.dear)!;
+    // Smaller sizes tried if the plan's doesn't clear the sale's minimum. All the ZIRAN
+    // bought is sold: a haircut "in case the pool moved" ate the whole profit at these sizes
+    // (found in testing). If a pool did move, the chain refuses the transaction.
+    let quoteIn = BigInt(Math.floor(plan.quoteIn * UNIT[cheap.key === "usdc" ? "usdc" : "sol"]));
+    for (let tries = 0; tries < 5 && quoteIn > BigInt(0); tries++, quoteIn /= BigInt(2)) {
+      const ziranOut = this.ziranFor(cheap, quoteIn);
+      const minOut = saleMinimum(cheap, dear, quoteIn);
+      if (ziranOut > BigInt(0) && this.quoteFor(dear, ziranOut) >= minOut) return { h, plan, cheap, dear, quoteIn, ziranOut, minOut };
+    }
+    return null;
+  }
+
   /** One look: rebalance if needed, then the best trade, if one pays. Returns its record. */
   async pass(): Promise<ArbRecord | null> {
     const sol = await solUsd(this.conn);
@@ -222,25 +244,9 @@ export class Arbitrage {
     const { pools, usdcMint } = await readPools(this.conn, this.p, this.a, this.outside(), sol);
     if (pools.length < 2) return null;
     if (usdcMint && pools.some((x) => x.key === "usdc")) await this.rebalance(usdcMint, sol).catch((e) => this.log(`USDC top-up: ${e?.message ?? e}`));
-    const h = await this.holdings(usdcMint);
-    const spendSol = h.sol > SOL_RESERVE ? h.sol - SOL_RESERVE : BigInt(0);
-    const maxUsd = { sol: (Number(spendSol) / 1e9) * sol, usdc: Number(h.usdc) / 1e6 };
-    const plan = bestArb(pools.map((x) => ({ key: x.key, view: x.view, feeBps: x.feeBps, maxUsd: x.key === "usdc" ? maxUsd.usdc : maxUsd.sol })), ARB_MARGIN);
-    if (!plan) return null;
-    const cheap = pools.find((x) => x.key === plan.cheap)!, dear = pools.find((x) => x.key === plan.dear)!;
-    // The plan's size, checked by both pools' own arithmetic (whole units, fees rounded as they
-    // round them); smaller sizes tried if it doesn't clear the sale's minimum. All the ZIRAN
-    // bought is sold: a haircut "in case the pool moved" ate the whole profit at these sizes
-    // (found in testing). If a pool did move, the chain refuses the transaction.
-    let quoteIn = BigInt(Math.floor(plan.quoteIn * UNIT[cheap.key === "usdc" ? "usdc" : "sol"]));
-    let ziranOut = BigInt(0), minOut = BigInt(0);
-    let clears = false;
-    for (let tries = 0; tries < 5 && quoteIn > BigInt(0); tries++, quoteIn /= BigInt(2)) {
-      ziranOut = this.ziranFor(cheap, quoteIn);
-      minOut = saleMinimum(cheap, dear, quoteIn);
-      if (ziranOut > BigInt(0) && this.quoteFor(dear, ziranOut) >= minOut) { clears = true; break; }
-    }
-    if (!clears) return null;
+    const t = await this.plan(pools, usdcMint, sol);
+    if (!t) return null;
+    const { h, plan, cheap, dear, quoteIn, ziranOut, minOut } = t;
     const ziranSell = ziranOut;
     const ixs = [...(await this.legIxs(cheap, quoteIn, false, BigInt(0))), ...(await this.legIxs(dear, ziranSell, true, minOut))];
     const value = (x: { sol: bigint; usdc: bigint; ziran: bigint }) => (Number(x.sol) / 1e9) * sol + Number(x.usdc) / 1e6 + (Number(x.ziran) / 1e9) * poolPriceUsd(dear.view);
@@ -260,14 +266,17 @@ export class Arbitrage {
   /** The largest gap left among the open pools, and whether a trade would still pay. */
   async gaps(): Promise<{ lines: string[]; worthTrading: boolean }> {
     const sol = await solUsd(this.conn);
-    const { pools } = await readPools(this.conn, this.p, this.a, this.outside(), sol);
+    const { pools, usdcMint } = await readPools(this.conn, this.p, this.a, this.outside(), sol);
     const lines: string[] = [];
     for (let i = 0; i < pools.length; i++) for (let j = i + 1; j < pools.length; j++) {
       const [x, y] = [pools[i], pools[j]];
       const g = priceGap(poolPriceUsd(x.view), poolPriceUsd(y.view));
       if (Number.isFinite(g)) lines.push(`${POOL_NAMES[x.key]} / ${POOL_NAMES[y.key]}: ${(g * 100).toFixed(2)}% apart (trades above ${(((x.feeBps + y.feeBps) / 10_000 + ARB_MARGIN) * 100).toFixed(2)}%)`);
     }
-    const plan = sol === null || pools.length < 2 ? null : bestArb(pools.map((x) => ({ key: x.key, view: x.view, feeBps: x.feeBps, maxUsd: 1e12 })), ARB_MARGIN);
-    return { lines, worthTrading: plan !== null };
+    // 69G: "worth a trade" is what the trader itself would trade (it once said yes to a gap on
+    // a 0.011-SOL pool that whole units and fees left nothing in, which the trader rightly
+    // left alone - the market check failed on it once in four runs).
+    const t = sol === null || pools.length < 2 ? null : await this.plan(pools, usdcMint, sol);
+    return { lines, worthTrading: t !== null };
   }
 }

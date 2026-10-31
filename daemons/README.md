@@ -16,7 +16,8 @@ Off-chain software that keeps the protocol running: keepers, indexers (5b) and t
 | `scripts/start-localnet.sh` / `stop-localnet.sh` | A fresh local validator with the six programs, the practice exchange and the outside DEX (the last two on practice chains only). |
 | `scripts/localnet-setup.ts` | Sets up a fresh local chain: all programs, 7 keepers and 1 indexer (each with a cold key), Genesis started. |
 | `scripts/launch-keepers.ts` | Starts one keeper process per key. Ctrl-C stops them. |
-| `src/indexer.ts` | The indexer daemon: watches blessed wallets, serves candidate facts on `http://127.0.0.1:8765/facts?window=N`. |
+| `src/indexer.ts` | The indexer daemon: watches blessed wallets, serves candidate facts on `http://127.0.0.1:8765/facts?window=N` and, in a window confirmed by wallet tallies (66), each wallet's signed list on `/tallies?window=N[&wallet=W]`; keeps both 7 days (69A). |
+| `src/tallywork.ts` | How a keeper checks a wallet's list before voting its tally, and how jurors judge one (66C, 69B-69E). |
 | `scripts/e2e.sh` | The end-to-end check in one command (indexer, 7 keepers, a lying indexer). |
 | `scripts/e2e-sim.sh` | The simulator's end-to-end check: 30 simulated users of every type for 8 windows; every window's payouts must match what the users did (step 5f-ii-a, `sim/README.md`). |
 
