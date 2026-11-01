@@ -14,7 +14,7 @@ Off-chain software that keeps the protocol running: keepers, indexers (5b) and t
 | `src/timing.ts` | Timing that isn't stored on-chain (heartbeat period, step-in delays). |
 | `idl/` | Copies of the program interface files (`daemons/scripts/sync-idl.sh` refreshes them; `tests/daemons-idl.ts` fails if they drift). |
 | `scripts/start-localnet.sh` / `stop-localnet.sh` | A fresh local validator with the six programs, the practice exchange and the outside DEX (the last two on practice chains only). |
-| `scripts/localnet-setup.ts` | Sets up a fresh local chain: all programs, 7 keepers and 1 indexer (each with a cold key), Genesis started. |
+| `scripts/localnet-setup.ts` | Sets up a fresh local chain: all programs, 7 keepers and 1 indexer (each with a cold key), Genesis started; windows counted one wallet at a time from the first (74A - `start_tallies(0)`, signed by the payer as the program's upgrade key; `ZIRAN_PER_TRANSACTION=1` keeps the per-transaction way). |
 | `scripts/launch-keepers.ts` | Starts one keeper process per key. Ctrl-C stops them. |
 | `src/indexer.ts` | The indexer daemon: watches blessed wallets, serves candidate facts on `http://127.0.0.1:8765/facts?window=N` and, in a window confirmed by wallet tallies (66), each wallet's signed list on `/tallies?window=N[&wallet=W]`; keeps both 7 days (69A). |
 | `src/tallywork.ts` | How a keeper checks a wallet's list before voting its tally, and how jurors judge one (66C, 69B-69E). |

@@ -23,15 +23,15 @@
 //   - 12A: newcomers come in only while the line of users waiting to bless is short
 //     enough (the "quick" scenario: a quarter of a window's slots), and all arrive.
 //
-// With ZIRAN_E2E_TALLIES=1 (daemons/scripts/e2e-sim-tallies.sh; 70H) the chain switches to one
-// vote per wallet per window from window 1, and the same checks run on the simulator's own
-// check 5 wallet by wallet (70F) - a tally window keeps no attempt total of its own (70A);
-// the site runs too, and its history must agree, every window's books complete; and the
-// report (70G) is written at the end, to be read.
+// One vote per wallet per window from the first window, as every fresh practice chain is now
+// (74A-74B, dev 2026-11-01; until then ZIRAN_E2E_TALLIES=1 asked for it): the same checks
+// run on the simulator's own check 5 wallet by wallet (70F) - a tally window keeps no attempt
+// total of its own (70A); the site runs too, and its history must agree, every window's books
+// complete; and the report (70G) is written at the end, to be read. ZIRAN_PER_TRANSACTION=1
+// runs it the per-transaction way, as before 74A.
 // Writes $ZIRAN_HOME/e2e-sim-report.json. Exit 0 = pass.
 //
 //   daemons/scripts/e2e-sim.sh
-//   daemons/scripts/e2e-sim-tallies.sh
 
 import * as anchor from "@coral-xyz/anchor";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
@@ -64,7 +64,7 @@ const log = (s: string) => console.log(`${new Date().toISOString()} [e2e-sim] ${
 const FEE_START = 30; // ziran-amm's DEFAULT_FEE_BPS
 /** Batch voting: the most keeper transactions per confirmed fact (7 one at a time). */
 const SENDS_PER_FACT_LIMIT = 3;
-const TALLIES = process.env.ZIRAN_E2E_TALLIES === "1";
+const TALLIES = process.env.ZIRAN_PER_TRANSACTION !== "1"; // 74A: the setup starts tallies at window 0
 const SITE = 8783;
 /** With an arbitrageur, the two pools' dollar prices typically (the middle reading of the
  *  whole run) stay within this of each other. On test timing a window's rewards are sold
@@ -80,13 +80,6 @@ async function main() {
   const failures: string[] = [];
   const started = Date.now();
 
-  // 70H: one vote per wallet per window from window 1 (the upgrade key is the payer here).
-  if (TALLIES) {
-    const m: any = p.mining;
-    const programData = PublicKey.findProgramAddressSync([m.programId.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
-    await m.methods.startTallies(new anchor.BN(1)).accounts({ authority: payer.publicKey, config: a.config, program: m.programId, programData }).rpc();
-    log("tallies: windows from 1 on are counted one wallet at a time");
-  }
   const indexer = launchIndexer(INDEXER_NAME, 8765, true);
   const keepers = launchKeepers(keeperNames(), true);
   const site = TALLIES ? launchDashboard(SITE) : null;
@@ -433,7 +426,7 @@ async function main() {
       // while they existed (its check 5, wallet by wallet - 70F), and kept the total.
       const confirmedHere = w.tallies ? Number(q("SELECT confirmed FROM window_stats WHERE window = ?", i)[0]?.confirmed ?? -1) : Number(w.factsConfirmed);
       rows.push({ window: i, tallies: !!w.tallies, participants: w.participants, activeUsers: counted.users, paidUsers: paid, facts: confirmedHere, usersTxs: counted.n, outsideTxs: outside, hashWinners: w.hashWinners });
-      if (TALLIES && i >= 1 && !w.tallies) failures.push(`window ${i} isn't counted one wallet at a time`);
+      if (TALLIES && !w.tallies) failures.push(`window ${i} isn't counted one wallet at a time`);
       if (paid + outsideUser !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, the simulator saw ${paid} users paid (and the outside wallet ${outsideUser ? "took part" : "didn't"})`);
       if (counted.users + outsideUser !== w.participants) failures.push(`window ${i}: ${w.participants} participants on-chain, ${counted.users} users transacted in it (and the outside wallet ${outsideUser ? "did" : "didn't"})`);
       // Every fact is a simulated user's transaction or the outside wallet's - and every one of those a fact.
@@ -489,8 +482,8 @@ async function main() {
     } else {
       // In tally windows: no per-transaction votes at all, and the tallies voted in batches.
       let tv = 0, fv = 0, biggest = 0;
-      for (let i = 1; i < WINDOWS; i++) { const t = tallySends(keeperNames(), i); tv += t.tallyVotes; fv += t.factVotes + t.factTries; biggest = Math.max(biggest, t.biggestTallyVote); }
-      log(`tallies: windows 1-${WINDOWS - 1}: ${tv} tally votes (the biggest carried ${biggest} wallets), ${fv} per-transaction votes sent or tried`);
+      for (let i = 0; i < WINDOWS; i++) { const t = tallySends(keeperNames(), i); tv += t.tallyVotes; fv += t.factVotes + t.factTries; biggest = Math.max(biggest, t.biggestTallyVote); }
+      log(`tallies: windows 0-${WINDOWS - 1}: ${tv} tally votes (the biggest carried ${biggest} wallets), ${fv} per-transaction votes sent or tried`);
       if (fv !== 0) failures.push(`${fv} per-transaction vote(s) sent or tried in tally windows`);
       // 71F: the keepers' own look once each deadline passed.
       const alarms = keeperNames().flatMap((n) => { const f = path.join(homeDir(), "logs", `${n}.log`); return fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n") : []; })
@@ -503,7 +496,7 @@ async function main() {
       // and the outside wallet's), set against the window's roll by the rule: the wallets with
       // a matching entry must be exactly the window's hash winners - a winner nobody proved in
       // time would be missing.
-      for (let i = 1; i < WINDOWS; i++) {
+      for (let i = 0; i < WINDOWS; i++) {
         const w: any = await p.mining.account.miningWindow.fetch(a.window(i));
         const hex = expectedHexAt(Number(w.targetCharacterIndex));
         if (hex === null || !w.rollCaptured) continue;
@@ -534,9 +527,9 @@ async function main() {
       try {
         const out = execFileSync(process.execPath, ["-r", "ts-node/register/transpile-only", path.join(__dirname, "report.ts"), "--site", `http://127.0.0.1:${SITE}`],
           { env: { ...process.env, NODE_OPTIONS: "--no-deprecation" }, encoding: "utf8", timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
-        fs.writeFileSync(path.join(homeDir(), "e2e-sim-tallies-report.txt"), out);
+        fs.writeFileSync(path.join(homeDir(), "e2e-sim-report.txt"), out);
         if (!/tallies voted/.test(out)) failures.push("the report's keeper table has no tally work");
-        log(`the report: ${out.split("\n").length} lines, in ${path.join(homeDir(), "e2e-sim-tallies-report.txt")}`);
+        log(`the report: ${out.split("\n").length} lines, in ${path.join(homeDir(), "e2e-sim-report.txt")}`);
       } catch (e: any) {
         failures.push(`the report didn't run: ${String(e?.message ?? e).slice(0, 200)}`);
       }

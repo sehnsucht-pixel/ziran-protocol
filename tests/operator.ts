@@ -193,11 +193,11 @@ describe("the operator kit: names, money, keys and what the machine keeps", () =
   it("the site's measured costs, as the plan reads them", () => {
     assert.isNull(measuredFrom({ ready: false }, "keeper"));
     assert.isNull(measuredFrom(null, "keeper"));
-    const costs = { ready: true, stretch: { pace: 10, facts: 450, chainSecs: 3240, windowSecs: 1080 }, atThisSize: { keeper: { feesSol: 0.003 }, indexer: { feesSol: 0.00004 } } };
-    // 450 attempts over 3 windows: 150 a window.
-    assert.deepEqual(measuredFrom(costs, "keeper"), { feesSolPerDay: 0.003, pace: 10, attemptsPerWindow: 150 });
-    assert.deepEqual(measuredFrom(costs, "indexer"), { feesSolPerDay: 0.00004, pace: 10, attemptsPerWindow: 150 });
-    assert.deepEqual(measuredFrom({ ready: true, stretch: { pace: 1, facts: 0, chainSecs: 0, windowSecs: 60 }, atThisSize: null }, "keeper"), { feesSolPerDay: null, pace: 1, attemptsPerWindow: null });
+    const costs = { ready: true, stretch: { pace: 10, facts: 450, chainSecs: 3240, windowSecs: 1080, wallets: 40 }, atThisSize: { keeper: { feesSol: 0.003 }, indexer: { feesSol: 0.00004 } } };
+    // 450 attempts over 3 windows: 150 a window; 40 blessed wallets (74C).
+    assert.deepEqual(measuredFrom(costs, "keeper"), { feesSolPerDay: 0.003, pace: 10, attemptsPerWindow: 150, wallets: 40 });
+    assert.deepEqual(measuredFrom(costs, "indexer"), { feesSolPerDay: 0.00004, pace: 10, attemptsPerWindow: 150, wallets: 40 });
+    assert.deepEqual(measuredFrom({ ready: true, stretch: { pace: 1, facts: 0, chainSecs: 0, windowSecs: 60, wallets: 0 }, atThisSize: null }, "keeper"), { feesSolPerDay: null, pace: 1, attemptsPerWindow: null, wallets: null });
   });
 
   it("amounts and lengths of time, in words", () => {

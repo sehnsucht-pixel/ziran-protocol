@@ -80,6 +80,30 @@ export async function setup(log: (s: string) => void = console.log, operators: b
   }).rpc();
   await p.mining.methods.recordGenesis().accounts({ payer: me, genesis: a.genesis, systemProgram: SystemProgram.programId }).rpc();
 
+  // 74A (dev 2026-11-01): a fresh practice chain counts one wallet at a time from its first
+  // window. A practice build starts "not yet" (67F) and only the upgrade key can name the
+  // window, so the setup does it here - signed by the payer, which is that key on a chain
+  // started by start-localnet.sh or the tower's setup. Devnet and mainnet builds already
+  // count per wallet from window 0. ZIRAN_PER_TRANSACTION=1 keeps the per-transaction way
+  // (the checks of that path and of the switch itself).
+  {
+    const c: any = await p.mining.account.protocolConfig.fetch(a.config);
+    const notStarted = c.tallyFromWindow.toString() === "18446744073709551615";
+    if (notStarted && process.env.ZIRAN_PER_TRANSACTION === "1") {
+      log("windows are counted one transaction at a time (ZIRAN_PER_TRANSACTION=1)");
+    } else if (notStarted) {
+      const programData = PublicKey.findProgramAddressSync([p.mining.programId.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"))[0];
+      const pd = await conn.getAccountInfo(programData);
+      const authority = pd && pd.data[12] === 1 ? new PublicKey(pd.data.subarray(13, 45)) : null;
+      if (!authority?.equals(me)) {
+        throw new Error(`can't start per-wallet tallies: the mining program's upgrade key is ${authority?.toBase58() ?? "none"}, not the payer ${me.toBase58()} (or set ZIRAN_PER_TRANSACTION=1)`);
+      }
+      await p.mining.methods.startTallies(new anchor.BN(0))
+        .accounts({ authority: me, config: a.config, program: p.mining.programId, programData }).rpc();
+      log("windows are counted one wallet at a time from the first (74A)");
+    }
+  }
+
   // 13Q, 20B: the chain's stand-in USDC is the practice exchange's - the exchange is its
   // only mint authority, so stand-in USDC exists only because someone paid SOL for it.
   log("the practice exchange and its stand-in USDC (practice chains only)");

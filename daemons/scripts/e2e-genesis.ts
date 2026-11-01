@@ -218,8 +218,18 @@ async function main() {
       await sleep(3000);
     }
     const cfg = await config();
-    const facts = [0, 1, 2].map(async (i) => Number(((await p.mining.account.miningWindow.fetch(a.window(i))) as any).factsConfirmed));
-    const confirmed = await Promise.all(facts);
+    // 74B: windows counted one wallet at a time keep no attempt total of their own (70A); the
+    // site adds each one up from its wallets' payout records - read from there (it may take a
+    // moment to see the third window settle).
+    const perWindow = async () => {
+      const ws: any[] = [];
+      for (const i of [0, 1, 2]) ws.push(await p.mining.account.miningWindow.fetch(a.window(i)));
+      if (ws.every((w) => !w.tallies)) return ws.map((w) => Number(w.factsConfirmed));
+      const h: any = await fetch(`http://127.0.0.1:${PORT}/api/history`).then((r) => r.json()).catch(() => null);
+      return [0, 1, 2].map((i) => Number((h?.windows ?? []).find((x: any) => x.idx === i)?.facts ?? 0));
+    };
+    let confirmed = await perWindow();
+    for (let k = 0; k < 20 && confirmed.reduce((x, y) => x + y, 0) < 10; k++) { await sleep(3000); confirmed = await perWindow(); }
     if (Number(cfg.blessedWalletCount) < 5) failures.push(`only ${cfg.blessedWalletCount} wallets were blessed`);
     if (confirmed.reduce((x, y) => x + y, 0) < 10) failures.push(`only ${confirmed.join(" + ")} attempts were confirmed in windows 0-2`);
     if (cfg.paused) failures.push("the protocol is paused");

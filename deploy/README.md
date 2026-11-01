@@ -147,6 +147,9 @@ is on your phone.
 (60-second windows, for quick checks), `sim-timing` (10x: 18-minute windows, for long
 simulation runs), or empty for production timing. After changing it, run `update.sh`
 and then `setup-chain.sh` (a new speed needs a fresh practice chain).
+A fresh practice chain counts mining attempts one wallet at a time from its first window
+(74A, 2026-11-01), as devnet and mainnet do; the per-transaction way lives on only in the
+older windows of a chain upgraded in place (the tower's, 73A-73J).
 
 After `update.sh`: if it says **the programs changed**, the practice chain still runs the
 old ones — start a fresh chain with `setup-chain.sh`. **A fresh chain stops the simulated users and does not start them again:** if a simulation was running, use `sim-start.sh <scenario>` instead, which does all of it (update, fresh chain, users). The operators installed on this

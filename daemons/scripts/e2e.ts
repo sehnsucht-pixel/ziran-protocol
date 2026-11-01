@@ -32,6 +32,12 @@
 //   and the keepers closed every vote receipt (LLLLLL).
 //   Step 5d: every keeper's auto-pause watcher must stay quiet all run (no false
 //   alarm on a healthy protocol) and must have checked every settled window.
+//   74B (dev 2026-11-01): the chain counts one wallet at a time from its first window (74A),
+//   so in 4 the lying indexer serves, signed as its own, every wallet's list with an invented
+//   transaction added to one wallet's a window, and in 6 every wallet's confirmed tally must be
+//   exactly its true one (its good transactions in the window), none confirmed that wasn't
+//   earned, and the liar accused over its false lists, struck in three windows and slashed.
+//   ZIRAN_PER_TRANSACTION=1 runs it the per-transaction way, as before.
 //   Writes $ZIRAN_HOME/e2e-report.json. Exit code 0 = pass.
 
 import * as anchor from "@coral-xyz/anchor";
@@ -42,7 +48,9 @@ import * as http from "http";
 import { appModule } from "../src/appcode";
 import * as os from "os";
 import * as path from "path";
-import { healthMessage, signAnswer, signReport, signWith } from "../src/reports";
+import { SignedTally, healthMessage, signAnswer, signReport, signTallies, signTally, signWith } from "../src/reports";
+import { Attempt, tallyOf } from "../src/tally";
+import Database from "better-sqlite3";
 import { payPresence } from "../src/timing";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, coldDir, connect, dataDir, homeDir, keyFile, keysDir, loadKeypair, pdas } from "../src/chain";
 import { ataIx } from "../src/cranks";
@@ -66,6 +74,11 @@ const u64 = (i: number) => {
 };
 
 interface Sent { wallet: string; signature: string; slot: number }
+/** 74B (dev 2026-11-01): a fresh practice chain counts one wallet at a time from its first
+ *  window (74A), so this check does too - the honest indexer's lists, every wallet's true
+ *  tally confirmed, a lying indexer's false lists turned away and punished.
+ *  ZIRAN_PER_TRANSACTION=1 runs it the per-transaction way, as before. */
+const TALLIES = process.env.ZIRAN_PER_TRANSACTION !== "1";
 
 async function main() {
   await setup((s) => log(`setup: ${s}`));
@@ -106,6 +119,26 @@ async function main() {
   // It SIGNS what it says, as a real indexer must to be read at all (15A) - so its lies
   // are evidence against it (13K). `liarKey` is made just below.
   const openedAt = new Map<number, number>();
+  // 74B: in windows counted one wallet at a time it serves, signed as its own, the honest
+  // indexer's lists - with, for one wallet a window, an invented transaction added.
+  const tallyLies = new Map<number, { wallet: string; signature: string; slot: number }>();
+  const liarTallies = async (w: number, wallet: string | undefined, at: number) => {
+    const honestAnswer: any = await fetch(`http://127.0.0.1:${INDEXER_PORT}/tallies?window=${w}${wallet ? `&wallet=${wallet}` : ""}`).then((r) => r.json()).catch(() => null);
+    const opened = Number(honestAnswer?.openedAtSlot ?? 0);
+    const out: SignedTally[] = [];
+    for (const h of (honestAnswer?.tallies ?? []) as SignedTally[]) {
+      let entries = h.entries;
+      if (!tallyLies.has(w) && entries.length > 0 && entries.length < 50) {
+        tallyLies.set(w, { wallet: h.wallet, signature: anchor.utils.bytes.bs58.encode(Keypair.generate().secretKey), slot: entries[0][1] });
+      }
+      const lie = tallyLies.get(w);
+      if (lie && lie.wallet === h.wallet) entries = [...entries, [lie.signature, lie.slot]];
+      const t = tallyOf(entries.map(([s, slot]): Attempt => ({ signature: Buffer.from(anchor.utils.bytes.bs58.decode(s)), slot })));
+      const view = { wallet: h.wallet, attempts: t.attempts, root: t.root.toString("hex"), firstSlot: t.firstSlot, lastSlot: t.lastSlot };
+      out.push({ ...view, entries: t.counted.map((x): [string, number] => [anchor.utils.bytes.bs58.encode(x.signature), x.slot]), sig: signTally(liarKey, w, opened, view) });
+    }
+    return signTallies(liarKey, w, opened, at, out);
+  };
   const liar = http.createServer(async (req, res) => {
     res.setHeader("content-type", "application/json");
     try {
@@ -115,6 +148,7 @@ async function main() {
         const signing = liarKey.publicKey.toBase58();
         return res.end(JSON.stringify({ name: "liar", signing, wallets: 0, windowsKnown: 0, at, sig: signWith(liarKey, healthMessage(signing, at)).toString("base64") }));
       }
+      if (url.pathname === "/tallies") return res.end(JSON.stringify(await liarTallies(Number(url.searchParams.get("window")), url.searchParams.get("wallet") ?? undefined, at)));
       const w = Number(url.searchParams.get("window"));
       if (!openedAt.has(w)) {
         const win: any = await p.mining.account.miningWindow.fetchNullable(a.window(w));
@@ -445,10 +479,40 @@ async function main() {
     }
     const windowOf = (slot: number) => spans.find((s) => slot > s.open && slot < s.close)?.i;
 
+    // 74B: in windows counted one wallet at a time, every wallet's confirmed tally is exactly
+    // its true one - its good transactions in the window (at most 50, by slot), fingerprint
+    // and all - and no other tally is confirmed. Read from the site's copy of the tally
+    // records (the records themselves close once the window is paid).
+    let expected = 0;
+    if (TALLIES) {
+      const site = new Database(path.join(dataDir(), "dashboard.sqlite"), { readonly: true });
+      const truth = new Map<string, Attempt[]>();
+      for (const g of good) {
+        const i = windowOf(g.slot);
+        if (i === undefined) continue;
+        expected++;
+        const k = `${i}:${g.wallet}`;
+        truth.set(k, [...(truth.get(k) ?? []), { signature: Buffer.from(anchor.utils.bytes.bs58.decode(g.signature)), slot: g.slot }]);
+      }
+      for (const [k, xs] of truth) {
+        const [i, wallet] = [Number(k.split(":")[0]), k.split(":")[1]];
+        const want = tallyOf(xs);
+        const rows = site.prepare("SELECT root, attempts FROM tallies WHERE window = ? AND wallet = ? AND confirmed = 1").all(i, wallet) as any[];
+        if (rows.length !== 1) failures.push(`missed: wallet ${wallet.slice(0, 8)}'s tally in window ${i} (${rows.length} confirmed)`);
+        else if (rows[0].root !== want.root.toString("hex") || rows[0].attempts !== want.attempts) failures.push(`window ${i}: wallet ${wallet.slice(0, 8)}'s confirmed tally (${rows[0].attempts} attempts) isn't its true one (${want.attempts})`);
+      }
+      for (const r of site.prepare("SELECT window, wallet FROM tallies WHERE confirmed = 1 AND window < ?").all(WINDOWS) as any[])
+        if (!truth.has(`${r.window}:${r.wallet}`)) failures.push(`confirmed a tally nobody earned: wallet ${String(r.wallet).slice(0, 8)} in window ${r.window}`);
+      for (const w of windows) {
+        const want = new Set([...truth.keys()].filter((k) => Number(k.split(":")[0]) === w.window)).size;
+        if (w.participants !== want) failures.push(`window ${w.window}: ${w.participants} participants, ${want} wallets made attempts`);
+      }
+      site.close();
+      log(`tallies: ${truth.size} wallet-windows, each confirmed as its true tally (${expected} attempts); none confirmed that wasn't earned`);
+    }
     // Every good transaction that landed while a window was open is a confirmed fact,
     // in that window, with the right wallet and slot...
-    let expected = 0;
-    for (const g of good) {
+    for (const g of TALLIES ? [] : good) {
       const i = windowOf(g.slot);
       if (i === undefined) continue; // landed between windows: not a mining attempt
       expected++;
@@ -463,7 +527,8 @@ async function main() {
     }
     for (const b of bad) if (confirmedSeen.has(b.signature)) failures.push(`confirmed a ${b.kind} transaction`);
     const perWindow = windows.reduce((s, w) => s + w.factsConfirmed, 0);
-    if (perWindow !== expected) failures.push(`windows confirmed ${perWindow} facts, expected ${expected}`);
+    if (!TALLIES && perWindow !== expected) failures.push(`windows confirmed ${perWindow} facts, expected ${expected}`);
+    if (TALLIES && perWindow !== 0) failures.push(`${perWindow} facts confirmed in windows counted one wallet at a time`);
     if (expected === 0) failures.push("no facts expected - the run produced no traffic");
 
     const supply = BigInt((await conn.getTokenSupply(a.ziranMint, "confirmed")).value.amount);
@@ -527,6 +592,20 @@ async function main() {
     }
     // The auto-pause watcher (5d) must stay quiet through a healthy run.
     const watcherAlerts: string[] = [];
+    // A keeper's watcher looks once a round, and near the end of this check a busy keeper's
+    // round can run past a minute (keeper-4, piece 5a's first full run on the practice
+    // branch: it last looked just before window 4 settled). Give each watcher up to 2 minutes
+    // to look at the last window before judging; one that never gets there still fails
+    // (74D; a test change).
+    for (let k = 0; k < 60; k++) {
+      const behind = keeperNames().filter((n) => {
+        const f = path.join(homeDir(), "status", `${n}.json`);
+        return fs.existsSync(f) && JSON.parse(fs.readFileSync(f, "utf8")).windowsCheckedUpTo < WINDOWS - 1;
+      });
+      if (!behind.length) break;
+      if (k === 0) log(`waiting for ${behind.join(", ")}'s watcher to look at window ${WINDOWS - 1}`);
+      await sleep(2000);
+    }
     for (const n of keeperNames()) {
       const f = path.join(homeDir(), "status", `${n}.json`);
       if (!fs.existsSync(f)) { failures.push(`${n} never wrote a watcher status`); continue; }
@@ -675,7 +754,11 @@ async function main() {
         // once that it had been stood down and is back - it and nobody else.
         const stoodDownAlerts = Array.isArray(al) ? al.filter((x: any) => x.key === "stood-down") : [];
         if (stoodDownAlerts.length !== 1 || stoodDownAlerts[0].from !== "keeper-1") failures.push(`results view: expected one "back on duty" alert, from keeper-1, got ${JSON.stringify(stoodDownAlerts).slice(0, 200)}`);
-        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-") && !String(x.key).startsWith("accused:") && x.key !== "stood-down") : null;
+        // 74B: in windows counted one wallet at a time, a keeper warns when the voting came
+        // within a quarter of its deadline (71F, "tallies-late") - on test timing the deadline
+        // is 6 s, and with keeper-1 stopped on purpose that can happen; a wallet left uncounted
+        // ("tallies-missed") is still a failure.
+        const other = Array.isArray(al) ? al.filter((x: any) => !String(x.key).startsWith("proposal-") && !String(x.key).startsWith("accused:") && x.key !== "stood-down" && x.key !== "tallies-late") : null;
         if (!other || other.length !== 0) failures.push(`results view: expected no alerts but proposal and accusation ones, got ${JSON.stringify(other ?? al).slice(0, 200)}`);
         // Where every ZIRAN is (2026-10-11): the site's lines add up to the supply exactly,
         // the queue for the USDC pool is what the chain holds there, and wallets hold the
@@ -1196,7 +1279,7 @@ async function main() {
       }
       st.close();
     }
-    const liesTold = [...lies.values()].flat().filter((l) => (windowOf(l.slot) ?? -1) < WINDOWS).length;
+    const liesTold = TALLIES ? tallyLies.size : [...lies.values()].flat().filter((l) => (windowOf(l.slot) ?? -1) < WINDOWS).length;
 
     // --- the lying indexer is held to account (13K, 13L, 15B-15F) -------------------
     // It signed inventions in every window; the keepers put one per window on the chain,
@@ -1224,13 +1307,18 @@ async function main() {
     // What the keepers accused it of: only inventions (15B) - never the failed transaction -
     // and never the honest indexer. Read from their own logs.
     const logs = keeperNames().map((n) => fs.readFileSync(path.join(homeDir(), "logs", `${n}.log`), "utf8")).join("\n");
-    const accusedOf = [...logs.matchAll(/ACCUSED indexer (\S+): it signed a report for window (\d+) \(transaction (\w+), slot (\d+)\)/g)];
-    const kindOf = (prefix: string, slot: number) => [...lies.values()].flat().find((l) => l.signature.startsWith(prefix) && l.slot === slot)?.kind;
+    // (74B: in tally windows, a false list - read as [indexer, sig prefix, slot] alike.)
+    const accusedOf = TALLIES
+      ? [...logs.matchAll(/ACCUSED indexer (\S+): it signed a tally for wallet \w+ in window \d+ whose list holds a false entry \(transaction (\w+), slot (\d+)\)/g)].map((m) => [m[0], m[1], "", m[2], m[3]])
+      : [...logs.matchAll(/ACCUSED indexer (\S+): it signed a report for window (\d+) \(transaction (\w+), slot (\d+)\)/g)];
+    const kindOf = (prefix: string, slot: number) => TALLIES
+      ? ([...tallyLies.values()].some((l) => l.signature.startsWith(prefix) && l.slot === slot) ? "an invented transaction in a wallet's list" : undefined)
+      : [...lies.values()].flat().find((l) => l.signature.startsWith(prefix) && l.slot === slot)?.kind;
     const kinds = accusedOf.map((m) => kindOf(m[3], Number(m[4])) ?? "NOT ONE OF ITS LIES");
     const liarShort = `${liarKey.publicKey.toBase58().slice(0, 4)}..${liarKey.publicKey.toBase58().slice(-4)}`;
     if (accusedOf.length < 3) failures.push(`the keepers opened ${accusedOf.length} accusations against the lying indexer (at least 3 were needed to slash it)`);
     if (accusedOf.some((m) => m[1] !== liarShort)) failures.push(`an accusation names another indexer than the lying one: ${accusedOf.map((m) => m[1]).join(", ")}`);
-    const allowed = ["real transaction, wrong slot", "real transaction, wrong wallet", "wallet didn't pay", "no such transaction"];
+    const allowed = ["real transaction, wrong slot", "real transaction, wrong wallet", "wallet didn't pay", "no such transaction", "an invented transaction in a wallet's list"];
     if (kinds.some((k) => !allowed.includes(k))) failures.push(`the keepers accused the lying indexer of: ${kinds.join("; ")} - only inventions count (15B)`);
     const agreed = (logs.match(/agreed that indexer/g) ?? []).length;
     // Every accusation is closed and its deposit back with the keeper who opened it.
@@ -1238,6 +1326,7 @@ async function main() {
     const stillOpen = (await p.mining.account.accusation.all()).length;
     if (stillOpen) failures.push(`${stillOpen} accusations were never closed`);
     log(`the lying indexer: ${accusedOf.length} accusations (${[...new Set(kinds)].join("; ")}), ${agreed} agreeing votes, strikes in windows ${struck.join(", ")}, slashed - its 1 SOL stake went to the protocol; the honest indexer: no strikes, reached in ${paid48} of the ${beats48} recent periods it heartbeated in; every accusation closed`);
+    if (TALLIES) for (const m of logs.matchAll(/rejected wallet \w+'s tally for window \d+ \(from \d+ indexer\(s\)\): ([^\n]*)/g)) rejections[m[1]] = (rejections[m[1]] ?? 0) + 1;
     if (Object.keys(rejections).length === 0) failures.push("no lie was ever rejected - the lying indexer wasn't exercised");
 
     const report = {
@@ -1263,7 +1352,9 @@ async function main() {
     console.table(windows);
     console.table(operators);
     console.table(Object.entries(rejections).map(([why, n]) => ({ why, n })));
-    log(`${expected} expected facts, ${perWindow} confirmed; ${bad.length} bad transactions and ${liesTold} lies, none confirmed`);
+    log(TALLIES
+      ? `${expected} attempts expected, every wallet's true tally confirmed; ${bad.length} bad transactions and ${liesTold} false lists (one a window), none confirmed`
+      : `${expected} expected facts, ${perWindow} confirmed; ${bad.length} bad transactions and ${liesTold} lies, none confirmed`);
     log(`${report.result}${failures.length ? ": " + failures.slice(0, 10).join("; ") : ""} (report: ${path.join(homeDir(), "e2e-report.json")})`);
     return failures.length === 0;
   } finally {

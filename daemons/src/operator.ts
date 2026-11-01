@@ -126,12 +126,15 @@ export function runningMoney(feesSolPerDay: number | null, pace: number): number
  *  first to report, when the protocol's own deposit float is short, and gets it back as
  *  the records close a window or two later; a keeper without it can't vote (found in the
  *  kit's first rehearsal: a keeper given fee money alone ran dry inside five windows).
- *  Two windows of the measured attempts, each at one record's deposit; never less than
- *  1 SOL nor more than 3. */
+ *  Two windows of the records it may front, each at one record's deposit; never less than
+ *  1 SOL nor more than 3. The records: in windows counted one wallet at a time, one tally
+ *  per wallet (74C, dev 2026-11-01 - the blessed wallets, all of them taking part, the safe
+ *  side); in windows counted one transaction at a time, one fact per attempt (70I's
+ *  overestimate on a tally chain, which this replaces). */
 export const WORKING_FLOOR_LAMPORTS = 1_000_000_000;
 export const WORKING_CAP_LAMPORTS = 3_000_000_000;
-export function workingMoney(attemptsPerWindow: number | null, recordDeposit: number): number {
-  const measured = attemptsPerWindow && attemptsPerWindow > 0 ? Math.ceil((2 * attemptsPerWindow * recordDeposit) / 10_000_000) * 10_000_000 : 0;
+export function workingMoney(recordsPerWindow: number | null, recordDeposit: number): number {
+  const measured = recordsPerWindow && recordsPerWindow > 0 ? Math.ceil((2 * recordsPerWindow * recordDeposit) / 10_000_000) * 10_000_000 : 0;
   return Math.min(WORKING_CAP_LAMPORTS, Math.max(WORKING_FLOOR_LAMPORTS, measured));
 }
 
@@ -237,6 +240,8 @@ export interface MeasuredCosts {
   feesSolPerDay: number | null;
   pace: number;
   attemptsPerWindow: number | null;
+  /** 74C: blessed wallets at the end of the measured stretch. */
+  wallets: number | null;
 }
 
 /** What becoming an operator takes right now, read from the chain; `costs` (the site's
@@ -252,7 +257,11 @@ export async function plan(c: Chain, role: OperatorRole, costs: MeasuredCosts | 
   const deposits = (await c.conn.getMinimumBalanceForRentExemption(recordBytes)) + (role === "keeper" ? (await c.conn.getMinimumBalanceForRentExemption(32)) - (await c.conn.getMinimumBalanceForRentExemption(0)) : 0);
   const windowSecs = n(cfg.windowDurationSecs);
   const running = runningMoney(costs?.feesSolPerDay ?? null, costs?.pace ?? 1);
-  const working = role === "keeper" ? workingMoney(costs?.attemptsPerWindow ?? null, await c.conn.getMinimumBalanceForRentExemption(c.p.mining.account.miningFact.size)) : 0;
+  // 74C: what the keeper fronts depends on how the next window is counted.
+  const byWallet = new anchor.BN(cfg.tallyFromWindow.toString()).lte(new anchor.BN(cfg.nextWindowIndex.toString()));
+  const working = role !== "keeper" ? 0 : byWallet
+    ? workingMoney(costs?.wallets ?? null, await c.conn.getMinimumBalanceForRentExemption(c.p.mining.account.walletTally.size))
+    : workingMoney(costs?.attemptsPerWindow ?? null, await c.conn.getMinimumBalanceForRentExemption(c.p.mining.account.miningFact.size));
   return {
     role, stake, deposits, running, working, measured: running > RUNNING_FLOOR_LAMPORTS, total: stake + deposits + running + working,
     toRegister: stake + deposits + REGISTER_MARGIN_LAMPORTS,
@@ -267,6 +276,7 @@ export function measuredFrom(costs: any, role: OperatorRole): MeasuredCosts | nu
   return {
     feesSolPerDay: costs.atThisSize?.[role]?.feesSol ?? null, pace: s?.pace ?? 1,
     attemptsPerWindow: s?.chainSecs > 0 ? s.facts / (s.chainSecs / s.windowSecs) : null,
+    wallets: s?.wallets > 0 ? s.wallets : null,
   };
 }
 

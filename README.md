@@ -82,6 +82,6 @@ No other channels are official.
 
 - **349 TypeScript test cases** in `tests/` (349 passed at the last full run on a local chain, about 30 minutes, 2026-10-31).
 - **176 Rust unit tests** in the programs on the default build (74 in `ziran-mining`).
-- 15 end-to-end checks in `daemons/scripts/` run keepers, indexers, the site and simulated users together on a fresh local chain (`e2e-tallies.sh`: one vote per wallet per window, the daemons doing the voting, proving and closing, and what the site shows at each step, 66/67/69/70; `e2e-sim-tallies.sh`: the simulator's users on wallet tallies, checked wallet by wallet, with the site and the report, 70; `e2e-tally-liars.sh`: false tallies and a lying indexer caught and punished by the daemons, 68/69).
+- 14 end-to-end checks in `daemons/scripts/` run keepers, indexers, the site and simulated users together on a fresh local chain. A fresh practice chain counts one wallet at a time from its first window (74A), and so do the checks (74B), except the three of the per-transaction way and the switch: `e2e-tallies.sh` (a window the per-transaction way, the switch, then a per-wallet window the daemons vote, prove and close, and what the site shows at each step, 66/67/69/70), `e2e-tally-liars.sh` (false tallies and a lying indexer caught and punished by the daemons, 68/69) and `e2e-liars.sh` (false facts). The simulator's check (`e2e-sim.sh`) checks its users wallet by wallet, with the site and the report (70).
 
 The commands are in [`docs/WALKTHROUGHS.md`](./docs/WALKTHROUGHS.md) §3.

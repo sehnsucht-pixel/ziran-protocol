@@ -5,7 +5,8 @@
 //   - it stopped by its own rule and wrote its summary;
 //   - users arrived by the window (20 at a time) and the load stepped up;
 //   - every window's row matches the chain: the users' counted transactions and the
-//     facts the chain confirmed;
+//     facts the chain confirmed (in windows counted one wallet at a time - every window
+//     since 74A - the attempts confirmed in tallies, never more than were sent);
 //   - the measurements are there: the indexer's lag, the keepers' fee spend, the machine;
 //   - after stopping, the users stay stopped;
 //   - no check other than the fact check (5) failed, no daemon logged a failed check,
@@ -80,7 +81,13 @@ async function main() {
     for (const r of rows) {
       const w: any = await p.mining.account.miningWindow.fetch(a.window(r.window));
       const counted = q("SELECT COALESCE(SUM(counted), 0) n FROM window_tx WHERE window = ?", r.window)[0].n;
-      if (r.confirmed !== w.factsConfirmed) failures.push(`window ${r.window}: row says ${r.confirmed} confirmed, the chain ${w.factsConfirmed}`);
+      // 74B: a window counted one wallet at a time keeps no attempt total of its own (70A) - the
+      // row's figure is the simulator's reading of the confirmed tallies while they stood, so it
+      // can only be held to what the users sent (misses are allowed here; e2e-sim checks every
+      // wallet exactly).
+      if (w.tallies) {
+        if (r.confirmed > r.counted || (r.counted > 0 && !(r.confirmed > 0))) failures.push(`window ${r.window}: row says ${r.confirmed} confirmed in tallies, of ${r.counted} counted`);
+      } else if (r.confirmed !== w.factsConfirmed) failures.push(`window ${r.window}: row says ${r.confirmed} confirmed, the chain ${w.factsConfirmed}`);
       if (r.counted !== counted) failures.push(`window ${r.window}: row says ${r.counted} counted, the users' records ${counted}`);
       if (r.counted > 0 && (r.lag_p50 === null || r.lag_max === null)) failures.push(`window ${r.window}: no indexer lag measured`);
       if (r.load1 === null || r.mem_mb === null) failures.push(`window ${r.window}: no machine measurements`);
