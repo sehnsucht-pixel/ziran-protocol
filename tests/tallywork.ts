@@ -9,7 +9,9 @@ import { Keypair } from "@solana/web3.js";
 import { Attempt, MAX_COUNTED, expectedHexAt, tallyOf } from "../daemons/src/tally";
 import { TALLY_DOMAIN, TALLY_MESSAGE_LEN, checkTallies, signTallies, signTally, tallyMessage, tallySignedBy } from "../daemons/src/reports";
 import { fitBatches, inFlight } from "../daemons/src/batch";
-import { Opened, TallyChain, checkTally, chooseVersion, entryTruth, tallyFromList, unpackTally, wholeTallyTruth } from "../daemons/src/tallywork";
+import { proofGrace, reportingDeadline, reportingGrace } from "../daemons/src/deadlines";
+import { timingFor } from "../daemons/src/timing";
+import { Opened, TallyChain, cachingChain, checkTally, chooseVersion, entryTruth, tallyFromList, unpackTally, wholeTallyTruth } from "../daemons/src/tallywork";
 
 const b58 = (b: Buffer) => anchor.utils.bytes.bs58.encode(b);
 const sig = (k: number) => { const s = Buffer.alloc(64); s[0] = k; s[1] = 0xab; s[63] = (k * 7) & 0xff; return s; };
@@ -203,5 +205,66 @@ describe("batches whose instruction can't be encoded (found in piece 4)", () => 
       return [new (require("@solana/web3.js").TransactionInstruction)({ programId: payer, keys: [], data: Buffer.alloc(10 * g.length) })];
     });
     assert.deepEqual(groups, [[1, 2, 3], [4, 5, 6], [7]]);
+  });
+});
+
+describe("72G: keepers open a tally window's transactions ahead", () => {
+  it("a transaction opened ahead isn't opened again when the list is checked", async () => {
+    const xs = attempts([0, 1, 2, 3, 4, 5]);
+    const opened: string[] = [];
+    const chain = cachingChain(node(xs.map((a) => ({ s: a.signature, slot: a.slot })), opened));
+    assert.equal(await chain.preOpen(xs.map((a) => b58(a.signature)), 2), 6);
+    assert.equal(opened.length, 6);
+    assert.deepEqual(await checkTally(chain, wallet, W, 50, tallyOf(xs), Infinity), { ok: true });
+    assert.equal(opened.length, 6, "nothing opened twice");
+    assert.equal(await chain.preOpen(xs.map((a) => b58(a.signature)), 2), 0);
+  });
+  it("'none' and 'not final' aren't remembered - the node may have it later", async () => {
+    let calls = 0, answer: Opened | null | "not final" = null;
+    const chain = cachingChain({ listed: async () => [], open: async () => { calls++; return answer; } });
+    assert.equal(await chain.open("x"), null);
+    answer = "not final";
+    assert.equal(await chain.open("x"), "not final");
+    answer = { slot: 5, ok: true, feePayer: wallet };
+    assert.deepEqual(await chain.open("x"), answer);
+    assert.deepEqual(await chain.open("x"), answer);
+    assert.equal(calls, 3);
+    assert.isTrue(chain.known("x"));
+  });
+  it("what it remembers is bounded, oldest out first", async () => {
+    const chain = cachingChain({ listed: async () => [], open: async (x) => ({ slot: Number(x), ok: true, feePayer: wallet }) }, 3);
+    await chain.preOpen(["1", "2", "3", "4"], 1);
+    assert.equal(chain.size(), 3);
+    assert.isFalse(chain.known("1"));
+    assert.isTrue(chain.known("4"));
+  });
+});
+
+describe("72A-72D: each window's own deadlines, as the daemons read them", () => {
+  const prod = timingFor(3 * 60 * 60), test = timingFor(60), cfg = { reportingGraceSlots: new anchor.BN(4_500) };
+  const win = (tallies: boolean, closed: number, stored: number) => ({ tallies, closedAtSlot: new anchor.BN(closed), reportingDeadlineSlot: new anchor.BN(stored) });
+  it("a window's recorded deadline is the one used; one closed before 72 (0) gets the flat one", () => {
+    assert.equal(reportingDeadline(win(true, 1_000, 15_500), cfg), 15_500);
+    assert.equal(reportingGrace(win(true, 1_000, 15_500), cfg), 14_500);
+    assert.equal(reportingDeadline(win(true, 1_000, 0), cfg), 5_500);
+    assert.equal(reportingDeadline({ closedAtSlot: new anchor.BN(1_000) }, cfg), 5_500, "an interface file without the field");
+  });
+  it("the proof time grows by a quarter as much, to the cap - the program's table (timing.rs)", () => {
+    assert.equal(prod.tallyProofCapSlots, 6_750);
+    assert.equal(prod.tallyGraceCapSlots, 18_000);
+    assert.equal(proofGrace(win(true, 1_000, 1_000 + 5_500), cfg, prod), 4_750); // 1,000 wallets
+    assert.equal(proofGrace(win(true, 1_000, 1_000 + 14_500), cfg, prod), 6_750); // 10,000: the cap
+    assert.equal(proofGrace(win(true, 1_000, 0), cfg, prod), 4_500);
+    assert.equal(proofGrace(win(false, 1_000, 1_000 + 14_500), cfg, prod), 4_500, "per transaction: flat (72E)");
+    assert.equal(proofGrace(win(true, 1_000, 1_015), { reportingGraceSlots: new anchor.BN(15) }, test), 15, "the test build: flat (71B)");
+  });
+  it("no daemon adds the flat deadline to a close by hand any more (72H)", () => {
+    const dirs = ["daemons/src", "daemons/scripts", "sim/src"];
+    const found: string[] = [];
+    for (const d of dirs) for (const f of fs.readdirSync(d).filter((x) => x.endsWith(".ts") && x !== "deadlines.ts")) {
+      const text = fs.readFileSync(path.join(d, f), "utf8");
+      if (/closedAtSlot[^\n;]*\+[^\n;]*reportingGraceSlots/.test(text) || /timing\.proofGraceSlots/.test(text)) found.push(`${d}/${f}`);
+    }
+    assert.deepEqual(found, []);
   });
 });

@@ -758,6 +758,10 @@ export class AppViews {
           const pc = pw.rotationDrawn ? n(pw.rotationLen) : n(pw.inheritedLen);
           current.previous = {
             window: cur.index - 1, status: variant(pw.status), attempts: pp ? n(pp.attempts) : 0, committee: pc, votesNeeded: Math.ceil((pc * 2) / 3),
+            // 72A, 72H: its own reporting deadline (longer with more wallets blessed); null for a
+            // window closed before 72 kept it.
+            deadlineSlot: n(pw.reportingDeadlineSlot ?? 0) || null,
+            graceSlots: n(pw.reportingDeadlineSlot ?? 0) ? n(pw.reportingDeadlineSlot) - n(pw.closedAtSlot) : null,
             tally: await this.tallyView(pw, cur.index - 1, id, pp),
           };
         }

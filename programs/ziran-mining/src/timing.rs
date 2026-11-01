@@ -4,7 +4,12 @@
 //! first chapter alone is 59 windows long).
 
 use crate::character_hex_table::CHAPTER_LENGTHS;
-use crate::constants::{MEDITATION_DURATION_SECS, TOTAL_CHARACTERS};
+use crate::constants::{
+    FACT_REPORTING_GRACE_SLOTS, MEDITATION_DURATION_SECS, PROOF_GRACE_SLOTS, TALLY_GRACE_CAP_SLOTS,
+    TALLY_GRACE_PER_WALLET_DEN, TALLY_GRACE_PER_WALLET_NUM, TALLY_PROOF_CAP_SLOTS,
+    TALLY_PROOF_GROWTH_DIVISOR, TOTAL_CHARACTERS,
+};
+use crate::state::MiningWindow;
 
 /// Blessing slots each window in `chapter` opens: 81 in chapter 1 down to 1 in
 /// chapter 81 (ARCHITECTURE.md §1.5). Unused slots are gone when the window closes.
@@ -44,6 +49,47 @@ pub fn next_window_earliest_at(closed_char_index: u32, closed_at: i64) -> Option
 /// i; in the Eternal Journey the text cycles from the beginning (step 4e-i, XXXX).
 pub fn window_target(window_index: u64) -> u32 {
     (window_index % u64::from(TOTAL_CHARACTERS)) as u32
+}
+
+/// 72A: the reporting deadline's length (slots after close) for a window confirmed by
+/// wallet tallies, given the wallets blessed when it closed. Fixed at close (72C).
+pub fn tally_reporting_grace_slots(blessed_wallets: u32) -> u64 {
+    let growth = u64::from(blessed_wallets) * TALLY_GRACE_PER_WALLET_NUM / TALLY_GRACE_PER_WALLET_DEN;
+    FACT_REPORTING_GRACE_SLOTS.saturating_add(growth).min(TALLY_GRACE_CAP_SLOTS.max(FACT_REPORTING_GRACE_SLOTS))
+}
+
+/// 72B: the proof time (slots after the roll is captured) that goes with a reporting
+/// deadline of `reporting_grace` slots: a quarter of its growth on top of the base.
+pub fn tally_proof_grace_slots(reporting_grace: u64) -> u64 {
+    let growth = reporting_grace.saturating_sub(FACT_REPORTING_GRACE_SLOTS) / TALLY_PROOF_GROWTH_DIVISOR;
+    PROOF_GRACE_SLOTS.saturating_add(growth).min(TALLY_PROOF_CAP_SLOTS.max(PROOF_GRACE_SLOTS))
+}
+
+/// The last slot a closed window accepts votes in (72D: its own field, set at close; a
+/// window closed before 72 has the flat deadline).
+pub fn reporting_deadline_slot(window: &MiningWindow) -> u64 {
+    deadline_for(window.closed_at_slot, window.reporting_deadline_slot)
+}
+
+fn deadline_for(closed_at_slot: u64, stored: u64) -> u64 {
+    if stored == 0 {
+        closed_at_slot.saturating_add(FACT_REPORTING_GRACE_SLOTS)
+    } else {
+        stored
+    }
+}
+
+/// How long a closed window's winners can be proven after its roll is captured (67D, 72B).
+/// Per-transaction windows: the flat PROOF_GRACE_SLOTS (72E).
+pub fn proof_grace_slots(window: &MiningWindow) -> u64 {
+    proof_grace_for(window.tallies, window.closed_at_slot, window.reporting_deadline_slot)
+}
+
+fn proof_grace_for(tallies: bool, closed_at_slot: u64, stored_deadline: u64) -> u64 {
+    if !tallies {
+        return PROOF_GRACE_SLOTS;
+    }
+    tally_proof_grace_slots(deadline_for(closed_at_slot, stored_deadline).saturating_sub(closed_at_slot))
 }
 
 #[cfg(test)]
@@ -109,5 +155,60 @@ mod tests {
         assert_eq!(window_target(u64::from(TOTAL_CHARACTERS)), 0, "back to character 1");
         assert_eq!(window_target(u64::from(TOTAL_CHARACTERS) + 58), 58, "end of chapter 1, second time round");
         assert_eq!(window_target(3 * u64::from(TOTAL_CHARACTERS) + 7), 7);
+    }
+    #[test]
+    fn tally_deadlines_grow_with_blessed_wallets() {
+        use crate::constants::*;
+        // Never shorter than the flat deadlines, never past the caps.
+        for n in [0u32, 1, 10, 1_000, 9_000, 13_500, 100_000, MAX_BLESSED_WALLETS] {
+            let r = tally_reporting_grace_slots(n);
+            assert!(r >= FACT_REPORTING_GRACE_SLOTS && r <= TALLY_GRACE_CAP_SLOTS.max(FACT_REPORTING_GRACE_SLOTS));
+            let p = tally_proof_grace_slots(r);
+            assert!(p >= PROOF_GRACE_SLOTS && p <= TALLY_PROOF_CAP_SLOTS.max(PROOF_GRACE_SLOTS));
+        }
+        assert_eq!(tally_reporting_grace_slots(0), FACT_REPORTING_GRACE_SLOTS);
+        assert_eq!(tally_proof_grace_slots(FACT_REPORTING_GRACE_SLOTS), PROOF_GRACE_SLOTS);
+        #[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+        {
+            // The table in the decision log (72A, 72B): 0.4 s a slot.
+            assert_eq!(tally_reporting_grace_slots(1_000), 5_500); // 37 minutes
+            assert_eq!(tally_reporting_grace_slots(10_000), 14_500); // 1 h 37 min
+            assert_eq!(tally_reporting_grace_slots(13_499), 17_999);
+            assert_eq!(tally_reporting_grace_slots(13_500), 18_000); // 2 hours, the cap
+            assert_eq!(tally_reporting_grace_slots(MAX_BLESSED_WALLETS), 18_000);
+            assert_eq!(tally_proof_grace_slots(5_500), 4_750); // 32 minutes
+            assert_eq!(tally_proof_grace_slots(13_500), 6_750); // 9,000 wallets: 45 minutes, the cap
+            assert_eq!(tally_proof_grace_slots(18_000), 6_750);
+            // Everything ends inside the 3 hours before the next window's tallies are due.
+            let worst = tally_reporting_grace_slots(MAX_BLESSED_WALLETS)
+                + OUTCOME_ROLL_SLOTS as u64 * 2
+                + tally_proof_grace_slots(tally_reporting_grace_slots(MAX_BLESSED_WALLETS));
+            assert!(worst * 400 / 1000 < WINDOW_DURATION_SECS as u64);
+        }
+        #[cfg(feature = "sim-timing")]
+        {
+            assert_eq!(tally_reporting_grace_slots(10_000), 1_450);
+            assert_eq!(tally_proof_grace_slots(1_450), 675); // the cap, as production at 10,000
+            assert_eq!(tally_proof_grace_slots(550), 475);
+            assert_eq!(tally_proof_grace_slots(1_800), 675);
+        }
+        #[cfg(feature = "test-timing")]
+        {
+            // 71B: the test build's 6 seconds is the bar the daemons must pass.
+            assert_eq!(tally_reporting_grace_slots(MAX_BLESSED_WALLETS), 15);
+            assert_eq!(tally_proof_grace_slots(15), 15);
+        }
+    }
+
+    #[test]
+    fn a_window_carries_its_own_deadlines() {
+        let (closed, grace) = (1_000u64, tally_reporting_grace_slots(10_000));
+        let stored = closed + grace;
+        assert_eq!(deadline_for(closed, stored), stored);
+        assert_eq!(proof_grace_for(false, closed, stored), PROOF_GRACE_SLOTS); // per transaction: flat (72E)
+        assert_eq!(proof_grace_for(true, closed, stored), tally_proof_grace_slots(grace));
+        // A window closed before 72 (no deadline stored): the flat deadline and proof time.
+        assert_eq!(deadline_for(closed, 0), closed + FACT_REPORTING_GRACE_SLOTS);
+        assert_eq!(proof_grace_for(true, closed, 0), PROOF_GRACE_SLOTS);
     }
 }

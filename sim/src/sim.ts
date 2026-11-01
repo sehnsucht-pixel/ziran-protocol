@@ -42,6 +42,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Alerter } from "../../daemons/src/alerts";
+import { reportingDeadline } from "../../daemons/src/deadlines";
 import { holdVote, myWallet, standing } from "../../daemons/src/proposalwatch";
 import { NATIVE_MINT, TOKEN_PROGRAM_ID, chainClock, connect, errorCode, homeDir, indexerAddresses, listedKeepers, loadKeypair, pdas } from "../../daemons/src/chain";
 import { readIndexer, readTallies } from "../../daemons/src/reports";
@@ -1812,7 +1813,7 @@ export class Simulator {
     // How long before the reporting deadline the last fact was confirmed (about 0.4 s a slot).
     const cfg: any = await this.p.mining.account.protocolConfig.fetch(this.a.config);
     const t = this.confirmTrack.get(i);
-    const margin = t ? (w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber() - t.slot) * 0.4 : null;
+    const margin = t ? (reportingDeadline(w, cfg) - t.slot) * 0.4 : null;
     this.confirmTrack.delete(i);
     // What the keepers spent (their signing keys' balances) since the previous row.
     const keys = await listedKeepers(this.conn, this.p, this.a.keeperList);

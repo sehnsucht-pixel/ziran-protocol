@@ -66,18 +66,19 @@ import {
 } from "./chain";
 import { Alerter } from "./alerts";
 import { LandingWatch, sendStats, setChoreCount } from "./send";
-import { MOST, PAY_ALLOWANCE, TALLY_IN_FLIGHT, VOTE_ALLOWANCE, fitBatches, inFlight, reportsFirst } from "./batch";
+import { MOST, PAY_ALLOWANCE, PRECHECK_IN_FLIGHT, PRECHECK_MOST, TALLY_IN_FLIGHT, VOTE_ALLOWANCE, fitBatches, inFlight, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
 import { Conduct } from "./conduct";
 import { ChallengeCtx, Jury, Suspicions } from "./challenges";
 import { SignedReport, SignedTally, readIndexer, readTallies } from "./reports";
 import { TallySuspicions } from "./challenges";
-import { Tally, WALLET_TALLY_TAG, WalletTallyRecord, decodeWalletTally, expectedHexAt, proof, tallySeed, winningEntry } from "./tally";
-import { TallyChain, Version, chainOf, chooseVersion, tallyFromList } from "./tallywork";
+import { MAX_COUNTED, Tally, WALLET_TALLY_TAG, WalletTallyRecord, decodeWalletTally, expectedHexAt, proof, tallySeed, winningEntry } from "./tally";
+import { CachingTallyChain, TallyChain, Version, cachingChain, chainOf, chooseVersion, tallyFromList } from "./tallywork";
 import { Store } from "./store";
 import { OperatorBook } from "./operators";
 import { Violation, Watcher } from "./watcher";
 import { stalls } from "./stall";
+import { proofGrace, reportingDeadline, reportingGrace } from "./deadlines";
 import { SEASONING_UPTIME_PERCENT, Timing, heartbeatDone, nextLookMs, periodOf, timingFor, uptimePercent } from "./timing";
 
 /** Errors that just mean someone else already did the chore (or it isn't due yet). */
@@ -511,19 +512,18 @@ export class KeeperDaemon {
           if (op && "active" in op.status) {
             const cfg: any = await this.slow("cfg", () => this.p.mining.account.protocolConfig.fetch(a.config));
             const next = cfg.nextWindowIndex.toNumber();
-            const grace = cfg.reportingGraceSlots.toNumber();
             for (let i = Math.max(0, next - 3); i < next; i++) {
               const w: any = await this.slow(`window:${i}`, () => this.p.mining.account.miningWindow.fetchNullable(a.window(i)));
               // Until its keepers are drawn, who judges its facts is about to change: read it each time.
               if (w && !w.rotationDrawn) this.held.delete(`window:${i}`);
               if (!w) continue;
               const open = "open" in w.status;
-              if (!open && !("closed" in w.status && slot <= w.closedAtSlot.toNumber() + grace)) continue;
+              if (!open && !("closed" in w.status && slot <= reportingDeadline(w, cfg))) continue;
               // Its reporting deadline is coming (closed), or will be soon (closing within a few rounds).
               if (!open || w.closesAt.toNumber() - now <= Math.ceil((3 * this.timing.pollMs) / 1000)) urgent = true;
 
               // 66: a tally window takes no per-transaction votes - only, once closed, tallies.
-              if (w.tallies) { if (!open) await this.voteOnTallies(i, w, now); }
+              if (w.tallies) { if (!open) await this.voteOnTallies(i, w, now); else this.precheck(i, w); }
               else await this.voteOnFacts(i, w, now);
             }
           }
@@ -722,7 +722,7 @@ export class KeeperDaemon {
     if (NO_CHALLENGES || this.audited(i) || "open" in w.status) return;
     const done = (why: string) => this.store.set(`audited:${i}`, why);
     if (!this.onDuty(w).some((k) => k.equals(this.hot.publicKey))) return done("not on duty");
-    const deadline = w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber();
+    const deadline = reportingDeadline(w, cfg);
     if (slot <= deadline) return this.due((deadline + 1 - slot) * 400);
     if (now >= w.closesAt.toNumber() + this.timing.factChallengeSecs) return done("too late");
     if (w.tallies) return this.auditTallies(i, w, now, done);
@@ -979,7 +979,7 @@ export class KeeperDaemon {
     if (status === "closed") {
       // (21B) Slot-timed steps: the round wakes when their slot comes (about 0.4 s a slot).
       const inSlots = (target: number) => this.due((target + 1 - slot) * 400);
-      inSlots(w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber());
+      inSlots(reportingDeadline(w, cfg));
       if (w.factsResolved < w.factsConfirmed) {
         if (!w.rollCaptured) {
           inSlots(w.rollTargetSlot.toNumber() + 32);
@@ -989,7 +989,7 @@ export class KeeperDaemon {
         } else if (this.myTurn(`resolve:${i}`, now, i, duty, now)) {
           // Many outcomes per transaction (ZZZZZZZZ); one already resolved by someone
           // else is skipped by the program.
-          const due = this.inTurnOrder(i, duty, (await this.facts(i, slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber())).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved));
+          const due = this.inTurnOrder(i, duty, (await this.facts(i, slot > reportingDeadline(w, cfg))).filter((f: any) => f.account.consensusFinalized && !f.account.outcomeResolved));
           const build = (group: any[]) =>
             m.resolveOutcomes(new anchor.BN(i)).accounts({ ...this.worker(), window: a.window(i) }).remainingAccounts(group.flatMap((f) => [
               { pubkey: f.publicKey, isSigner: false, isWritable: true },
@@ -1004,7 +1004,7 @@ export class KeeperDaemon {
             if (!(await send(group)) && group.length > 1) for (const f of group) await send([f]);
           }
         }
-      } else if (slot > w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber()) {
+      } else if (slot > reportingDeadline(w, cfg)) {
         if (this.myTurn(`finalize:${i}`, now, i, duty, now)) {
           await this.act(`finalize:${i}`, now, () =>
             m.finalizeWindow().accounts({
@@ -1486,10 +1486,10 @@ export class KeeperDaemon {
   }
   // --- wallet tallies (66; 69A-69H) -------------------------------------------------------
 
-  private tallyChainMade?: TallyChain;
+  private tallyChainMade?: CachingTallyChain;
   /** This keeper's own node, as the tally checks ask it (tallywork.ts). */
-  private get tallyChain(): TallyChain {
-    return (this.tallyChainMade ??= chainOf(this.conn, this.timing.vouchAt));
+  private get tallyChain(): CachingTallyChain {
+    return (this.tallyChainMade ??= cachingChain(chainOf(this.conn, this.timing.vouchAt)));
   }
   private readonly tallySuspicions = new TallySuspicions();
   private readonly saidOnce = new Set<string>();
@@ -1697,6 +1697,46 @@ export class KeeperDaemon {
    * quarter, as this keeper saw while voting (keepers close to too slow for the number of
    * wallets: 71E, 71G).
    */
+  /** 72G: when the running lists were last opened ahead, and how many were, by window. */
+  private readonly prechecked = new Map<number, number>();
+  private readonly openedAhead = new Map<number, number>();
+
+  /**
+   * 72G: while a tally window is open, the transactions the indexers have seen so far are
+   * opened ahead (each wallet's first 50 in slot order, at most PRECHECK_MOST a look), at the
+   * indexers' own pace and in the background (the round doesn't wait) - so after the close
+   * only what landed since is left to open. A look that fails is simply tried at the next.
+   */
+  private precheckRunning = false;
+  private precheck(i: number, w: any) {
+    if (this.precheckRunning) return;
+    if (Date.now() - (this.prechecked.get(i) ?? 0) < Math.max(this.timing.pollMs, this.timing.indexerPassSecs * 1000)) return;
+    this.prechecked.set(i, Date.now());
+    this.precheckRunning = true;
+    void this.precheckNow(i, w).finally(() => { this.precheckRunning = false; });
+  }
+
+  private async precheckNow(i: number, w: any) {
+    for (const k of [...this.prechecked.keys()]) if (k < i - 2) this.prechecked.delete(k);
+    for (const k of [...this.openedAhead.keys()]) if (k < i - 4) this.openedAhead.delete(k);
+    try {
+      const byWallet = new Map<string, Candidate[]>();
+      for (const c of await this.candidates(i, w.openedAtSlot.toNumber())) {
+        if (!c.from.length) continue;
+        byWallet.set(c.wallet, [...(byWallet.get(c.wallet) ?? []), c]);
+      }
+      const todo: string[] = [];
+      for (const list of byWallet.values()) {
+        for (const c of list.sort((x, y) => x.slot - y.slot).slice(0, MAX_COUNTED)) if (!this.tallyChain.known(c.signature)) todo.push(c.signature);
+      }
+      if (!todo.length) return;
+      const opened = await this.tallyChain.preOpen(todo.slice(0, PRECHECK_MOST), PRECHECK_IN_FLIGHT);
+      this.openedAhead.set(i, (this.openedAhead.get(i) ?? 0) + opened);
+    } catch (e: any) {
+      this.log(`opening window ${i}'s transactions ahead failed: ${errorCode(e)}`);
+    }
+  }
+
   private async watchTallies(i: number, w: any, grace: number, now: number) {
     if (this.tallyWatched.has(i)) return;
     this.tallyWatched.add(i);
@@ -1712,7 +1752,9 @@ export class KeeperDaemon {
     const last = this.lastConfirmed.get(i);
     const used = !last || last.n === 0 ? null : Math.max(0, last.slot - closedAtSlot) / Math.max(1, grace);
     const detail = `window ${i}: ${listed.length - missed} of ${listed.length} listed wallets' tallies confirmed before the reporting deadline` +
-      (used === null ? "" : `; the last one confirmed ${Math.round(used * 100)}% of the way to it, as this keeper saw`);
+      ` (${grace} slots after the close, about ${grace * 0.4 < 120 ? `${Math.round(grace * 0.4)} s` : `${Math.round((grace * 0.4) / 60)} min`})` +
+      (used === null ? "" : `; the last one confirmed ${Math.round(used * 100)}% of the way to it, as this keeper saw`) +
+      `; ${this.openedAhead.get(i) ?? 0} transaction(s) opened ahead while it was open (72G)`;
     this.store.record(now, `tallywatch:${i}`, missed === 0 && (used === null || used <= 0.75), detail);
     if (missed > 0) {
       this.log(`ALERT: ${detail} - ${missed} wallet(s) earn nothing for the window`);
@@ -1734,9 +1776,9 @@ export class KeeperDaemon {
     const a = this.a;
     const m = this.p.mining.methods;
     const inSlots = (target: number) => this.due((target + 1 - slot) * 400);
-    const deadline = w.closedAtSlot.toNumber() + cfg.reportingGraceSlots.toNumber();
+    const deadline = reportingDeadline(w, cfg);
     if (slot <= deadline) { inSlots(deadline); return false; }
-    await this.watchTallies(i, w, cfg.reportingGraceSlots.toNumber(), now);
+    await this.watchTallies(i, w, reportingGrace(w, cfg), now);
     if (w.participants > 0) {
       if (!w.rollCaptured) {
         const due = w.rollTargetSlot.toNumber() + 32;
@@ -1747,11 +1789,12 @@ export class KeeperDaemon {
         return false;
       }
       const at = w.rollCapturedAtSlot.toNumber();
-      const until = at + this.timing.proofGraceSlots;
+      const proofTime = proofGrace(w, cfg, this.timing); // 72B: grows with a big window
+      const until = at + proofTime;
       if (slot <= until) {
         inSlots(until);
         // 69C: the keepers on duty in turn; once half the proof time is gone, any keeper.
-        const half = at + Math.floor(this.timing.proofGraceSlots / 2);
+        const half = at + Math.floor(proofTime / 2);
         if (!this.proven.has(i) && (this.myTurn(`prove:${i}`, now, i, duty, now) || slot > half)) await this.proveWins(i, w, duty, now);
         else if (!this.proven.has(i)) inSlots(half);
         return false;

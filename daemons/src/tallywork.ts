@@ -18,6 +18,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { Attempt, MAX_COUNTED, Tally, tallyOf } from "./tally";
 import { SignedTally, signatureBytes } from "./reports";
+import { inFlight } from "./batch";
 
 /** 66C: entries opened per list, at random. */
 export const SAMPLE = 3;
@@ -54,6 +55,49 @@ export function chainOf(conn: Connection, commitment: "confirmed" | "finalized")
       }
       return { slot: tx.slot, ok: !tx.meta?.err, feePayer: tx.transaction.message.staticAccountKeys[0].toBase58() };
     },
+  };
+}
+
+/**
+ * 72G (dev 2026-10-31): a keeper's node, remembering every transaction it has opened at its
+ * vouching commitment - a transaction's slot, success and payer never change once final.
+ * While a tally window is open the keeper opens the indexers' running list ahead of time
+ * (`preOpen`), so after the close only what landed since, the one lookup per wallet, and the
+ * votes are left. The random draw is unchanged: entries already opened cost nothing.
+ * "Not final" and "none" are never remembered (a node behind may have it later).
+ */
+export interface CachingTallyChain extends TallyChain {
+  /** Opens the ones not yet known, `concurrency` at once; returns how many were opened. */
+  preOpen(signatures: string[], concurrency: number): Promise<number>;
+  known(signature: string): boolean;
+  size(): number;
+}
+
+export function cachingChain(inner: TallyChain, most = 200_000): CachingTallyChain {
+  const known = new Map<string, Opened>();
+  const keep = (signature: string, o: Opened) => {
+    known.set(signature, o);
+    if (known.size > most) known.delete(known.keys().next().value as string);
+  };
+  const open = async (signature: string) => {
+    const have = known.get(signature);
+    if (have) return have;
+    const r = await inner.open(signature);
+    if (r && r !== "not final") keep(signature, r);
+    return r;
+  };
+  return {
+    listed: (wallet, afterSlot, beforeSlot) => inner.listed(wallet, afterSlot, beforeSlot),
+    open,
+    preOpen: async (signatures, concurrency) => {
+      const todo = [...new Set(signatures)].filter((x) => !known.has(x));
+      const got = await inFlight(todo, Math.max(1, concurrency), async (x) => {
+        try { const r = await open(x); return r && r !== "not final" ? 1 : 0; } catch { return 0; }
+      });
+      return got.reduce((a: number, b) => a + b, 0);
+    },
+    known: (signature) => known.has(signature),
+    size: () => known.size,
   };
 }
 

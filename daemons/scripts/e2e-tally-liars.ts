@@ -26,6 +26,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { chainClock, connect, homeDir, keysDir, loadKeypair, pdas, u64Le } from "../src/chain";
+import { reportingDeadline } from "../src/deadlines";
 import { sendAndConfirmTransaction } from "../src/send";
 import { Attempt, Tally, decodeWalletTally, proof, tallyOf, tallySeed } from "../src/tally";
 import { launchIndexer, launchKeepers, stopAll } from "./launch-keepers";
@@ -122,7 +123,7 @@ async function main() {
     await waitClosed(T);
     log(`window ${T} closed; the indexer serves wallet 2's list with a made-up entry in it`);
     // The keepers vote the true tallies and turn the false one away.
-    const deadlineT = (await win(T)).closedAtSlot.toNumber() + (await cfg()).reportingGraceSlots.toNumber();
+    const deadlineT = reportingDeadline(await win(T), await cfg());
     while ((await conn.getSlot("processed")) <= deadlineT + 2) await sleep(300);
     const t1T = await readTally(tallyPda(T, wallets[0].publicKey, tallyOf(sentT[0])));
     const lieT = await readTally(tallyPda(T, wallets[1].publicKey, tallyOf([...sentT[1], fakeT])));
@@ -187,7 +188,7 @@ async function main() {
       challenge(1, { idx: fakeIdx, sig: Buffer.alloc(64, 9), slot: fake.slot, siblings: proof(falseT.leaves, fakeIdx) }));
 
     // Wallet 1's true tally (voted by the honest keepers) challenged by this script.
-    const deadlineU = w.closedAtSlot.toNumber() + (await cfg()).reportingGraceSlots.toNumber();
+    const deadlineU = reportingDeadline(w, await cfg());
     while ((await conn.getSlot("processed")) <= deadlineU) await sleep(300);
     const t1 = await readTally(tallyPda(U, wallets[0].publicKey, trueT));
     check(!!t1?.consensusFinalized, `window ${U}: wallet 1's true tally confirmed by the honest keepers`);

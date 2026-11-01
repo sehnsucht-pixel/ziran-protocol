@@ -63,6 +63,12 @@ export interface Timing {
   /** ziran-mining PROOF_GRACE_SLOTS (67D): how long after a tally window's roll is captured
    *  its winners can be proven before it is finalized. */
   proofGraceSlots: number;
+  /** ziran-mining TALLY_PROOF_CAP_SLOTS (72B): the longest a big tally window's proof time
+   *  grows to. The window's own proof time comes from its reporting deadline (deadlines.ts). */
+  tallyProofCapSlots: number;
+  /** ziran-mining TALLY_GRACE_CAP_SLOTS (72A): the longest a tally window's reporting deadline
+   *  grows to (2 hours in production). */
+  tallyGraceCapSlots: number;
 }
 
 /** The 10x sim build's window length (5f-i): 3 hours / 10. */
@@ -87,7 +93,7 @@ function withQuiet(t: Timing): Timing {
 
 function timingFrom(windowDurationSecs: number): Timing {
   if (windowDurationSecs <= 120) {
-    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24, factChallengeSecs: 45, judgingMaxSecs: 15 * 60, executionWindowSecs: 20, rollCallSecs: 12, vouchAt: "confirmed", proofGraceSlots: 15 };
+    return { heartbeatPeriodSecs: 8, livenessFallbackSecs: 8, stepInSecs: 10, pollMs: 2_000, quietMs: 2_000, indexerPassSecs: 4, stallCloseSecs: 30, settleAfterSecs: 240, pairingWaitSecs: 240, priceObsSecs: 3, recheckSecs: 6, seasoningSecs: 24, factChallengeSecs: 45, judgingMaxSecs: 15 * 60, executionWindowSecs: 20, rollCallSecs: 12, vouchAt: "confirmed", proofGraceSlots: 15, tallyProofCapSlots: 15, tallyGraceCapSlots: 15 };
   }
   if (windowDurationSecs === SIM_WINDOW_SECS) {
     // Production / 10. The indexer's full pass (2 minutes) still fits inside the 3-minute
@@ -95,13 +101,13 @@ function timingFrom(windowDurationSecs: number): Timing {
     return {
       heartbeatPeriodSecs: 3 * 60 * 60 / 10, livenessFallbackSecs: 30 * 60 / 10, stepInSecs: 33, pollMs: 5_000, quietMs: 30_000, indexerPassSecs: 2 * 60,
       stallCloseSecs: 60 * 60 / 10, settleAfterSecs: (30 * 60 + 3 * 60 * 60) / 10, pairingWaitSecs: 3 * 60 * 60 / 10, priceObsSecs: 5 * 60 / 10, recheckSecs: 60,
-      seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10, judgingMaxSecs: 24 * 60 * 60 / 10, executionWindowSecs: 30 * 24 * 60 * 60 / 10, rollCallSecs: 24 * 60 * 60 / 10, vouchAt: "finalized", proofGraceSlots: 4_500 / 10,
+      seasoningSecs: 14 * 24 * 60 * 60 / 10, factChallengeSecs: 3 * 60 * 60 / 10, judgingMaxSecs: 24 * 60 * 60 / 10, executionWindowSecs: 30 * 24 * 60 * 60 / 10, rollCallSecs: 24 * 60 * 60 / 10, vouchAt: "finalized", proofGraceSlots: 4_500 / 10, tallyProofCapSlots: 6_750 / 10, tallyGraceCapSlots: 18_000 / 10,
     };
   }
   return {
     heartbeatPeriodSecs: 3 * 60 * 60, livenessFallbackSecs: 30 * 60, stepInSecs: 330, pollMs: 10_000, quietMs: 300_000, indexerPassSecs: 20 * 60,
     stallCloseSecs: 60 * 60, settleAfterSecs: 30 * 60 + 3 * 60 * 60, pairingWaitSecs: 3 * 60 * 60, priceObsSecs: 5 * 60, recheckSecs: 60,
-    seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60, judgingMaxSecs: 24 * 60 * 60, executionWindowSecs: 30 * 24 * 60 * 60, rollCallSecs: 24 * 60 * 60, vouchAt: "finalized", proofGraceSlots: 4_500,
+    seasoningSecs: 14 * 24 * 60 * 60, factChallengeSecs: 3 * 60 * 60, judgingMaxSecs: 24 * 60 * 60, executionWindowSecs: 30 * 24 * 60 * 60, rollCallSecs: 24 * 60 * 60, vouchAt: "finalized", proofGraceSlots: 4_500, tallyProofCapSlots: 6_750, tallyGraceCapSlots: 18_000,
   };
 }
 

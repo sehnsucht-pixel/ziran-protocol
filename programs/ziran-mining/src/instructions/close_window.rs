@@ -79,9 +79,17 @@ pub fn close_window_handler(ctx: Context<CloseWindow>) -> Result<()> {
     window.closed_at = clock.unix_timestamp;
     // The outcome roll starts at the first slot after the reporting deadline
     // (decisions KKKKK-MMMMM, constants.rs): fixed here, so nobody picks its moment.
-    window.roll_target_slot = clock
-        .slot
-        .checked_add(FACT_REPORTING_GRACE_SLOTS + 1)
+    // 72A-72D: a window confirmed by wallet tallies gets a deadline that grows with the
+    // wallets blessed now, fixed here; the roll starts at the slot after it.
+    let grace = if window.tallies {
+        crate::timing::tally_reporting_grace_slots(config.blessed_wallet_count)
+    } else {
+        FACT_REPORTING_GRACE_SLOTS
+    };
+    window.reporting_deadline_slot = clock.slot.checked_add(grace).ok_or(MiningError::Overflow)?;
+    window.roll_target_slot = window
+        .reporting_deadline_slot
+        .checked_add(1)
         .ok_or(MiningError::Overflow)?;
 
     config.window_open = false;

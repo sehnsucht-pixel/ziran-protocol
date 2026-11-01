@@ -310,11 +310,16 @@ pub struct MiningWindow {
     /// transaction at a time. Fixed when it opens, from `ProtocolConfig.tally_from_window`.
     pub tallies: bool,
     /// 67D: the slot the outcome roll was captured in. Winners are proven against the
-    /// roll for PROOF_GRACE_SLOTS after it; the window can't be finalized before then.
+    /// roll for its proof time after it (PROOF_GRACE_SLOTS, longer in a big tally window - 72B);
+    /// the window can't be finalized before then.
     pub roll_captured_at_slot: u64,
     /// Wallet tallies created for this window and not yet closed (like `facts_open`;
     /// the window's own record can't be retired while any is open).
     pub tallies_open: u32,
+    /// 72A-72D (dev 2026-10-31): the last slot this window accepts votes in, fixed at close -
+    /// in a tally window it grows with the wallets blessed then. 0 = closed before 72 (its
+    /// deadline is the flat one). Its own field because the roll's slot can move later.
+    pub reporting_deadline_slot: u64,
 }
 
 /// One wallet's counted attempts in one window, as keepers vote on them (66A, 67A).

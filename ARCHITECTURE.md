@@ -3449,6 +3449,37 @@ What the review of the code found:
   - *Measured on the test build (60-second windows, 6-second deadline, about 30 wallets a window):* every wallet confirmed in every window, with 0-1.6 seconds of the deadline to spare - so the 75% warning fires on most windows there, as it should; the test build has no room to grow.
 - *Claude's note, recorded at the dev's comment that it can feel like whack-a-mole:* from here on, each piece's plan says what breaks at 10x and 100x its size, so limits like this show in the plan, not in testing.
 
+**Decided 2026-10-31: piece 4b of 66 - deadlines that grow with the wallets (72A-72I, 71E) - dev: all recommended; 72D revised the same day (dev: add one field).** 71E decided the reporting deadline and the proof time grow with the number of blessed wallets in tally windows; these are the numbers and the parts. Production, 0.4 s a slot:
+
+| Blessed wallets | Reporting deadline | Proof time |
+|---|---|---|
+| a handful | 30 min | 30 min |
+| 1,000 | 37 min | 32 min |
+| 9,000 | 1 h 30 min | 45 min (cap) |
+| 10,000 | 1 h 37 min | 45 min |
+| 13,500 and up | 2 h (cap) | 45 min |
+
+- **72A. The reporting deadline:** 30 minutes plus 1 slot (0.4 s) per blessed wallet, capped at 2 hours (reached at 13,500 wallets).
+- **72B. The proof time:** 30 minutes plus a quarter of the reporting deadline's growth (1 slot per 4 wallets), capped at 45 minutes (reached at 9,000). *Flagged: 71E said a cap of about 2.5 hours; with the proof time after it that would run past the 3 hours before the next window's tallies are due.* 2 h + the roll (about 13 s) + 45 min ends inside them.
+- **72C. Counted from the wallets blessed when the window closes,** fixed for the window; blessings during the voting don't move it (the count: 71E; at close: Claude's call).
+- **72D. Revised: the window record gets one new field, `reporting_deadline_slot`,** set at close (0 in a window closed before 72: the flat deadline). The proof time is worked out from it. *As first decided (Claude's proposal), no new field: the deadline kept as the roll's first slot minus one. Building it, Claude found the roll's slot is moved later when nobody captures the roll in time (`capture_outcome_roll`, about 3.4 minutes), which would have moved the deadline with it and re-opened voting on a closed window. The dev chose the field.* Piece 5 already grows the practice chain's window records for 66's fields; this is 8 bytes more.
+- **72E. Windows confirmed per transaction keep the flat deadlines.**
+- **72F. The test build stays flat at 6 seconds (71B);** the 10x build is production / 10. *Flagged:* the end-to-end checks have too few wallets to stretch a deadline, so the formula and each daemon's reading of it are checked by unit tests, and `e2e-tallies` checks the program records the deadline it should.
+- **72G. Keepers open a tally window's transactions while it is open,** from the indexers' running list, in the background (2 at a time, at most 5,000 a look, at the indexers' pace; both settable), remembering each - so after the close only what landed since, one lookup per wallet, and the votes are left. A daemons-only change.
+- **72H. The daemons, the site and the report read each window's own deadline** (`daemons/src/deadlines.ts`): the keeper's voting, roll, proofs, audits and finalizing; the indexer's audits; the site's "being counted" panel ("keepers' votes accepted for about ..."); the report's deadlines and the most of one used, and 71G's trigger (over half a deadline used at its cap).
+- **72I. What breaks at 10x and 100x** (estimates, not measurements - the local chain has no rate limits; every blessed wallet active, every keeper voting every wallet; a free node plan about 10 reads and 1 send a second; a paid one about 100 and 10):
+
+| | After the close (before 72G) | With 72G | Deadline | |
+|---|---|---|---|---|
+| ~3,600 wallets | about 30 min | about 18 min | 30 min | today's limit without 4b |
+| 10,000, free plan | 84 min | about 50 min | 97 min | fits, half used |
+| 100,000, free plan | the indexer's lookups alone about 2.8 h | - | 2 h | fails: operators need paid plans |
+| 100,000, paid | - | about 50 min | 2 h | fits, 42% |
+| 215,859, paid | - | about 108 min | 2 h | too tight (90%): chunked tallies (71G) |
+
+  Proofs: 10,000 wallets about 16 of the 45 minutes; 215,859 on a paid plan about 33 (tight). So 4b with 72G takes free-plan operators from about 3,600 wallets to about 10,000-12,000; past about 12,000 they need paid plans; before about 150,000, chunked tallies. 71F's alarm and the report's line show each coming before anyone loses rewards.
+- **Implemented (2026-10-31): piece 4b.** *Program:* `constants.rs` (`TALLY_GRACE_PER_WALLET_NUM/DEN`, `TALLY_GRACE_CAP_SLOTS`, `TALLY_PROOF_CAP_SLOTS`, `TALLY_PROOF_GROWTH_DIVISOR`, per build); `timing.rs` (`tally_reporting_grace_slots`, `tally_proof_grace_slots`, `reporting_deadline_slot`, `proof_grace_slots`); `state.rs` (`MiningWindow.reporting_deadline_slot`); `close_window` sets it (and the roll's slot after it), `submit_tallies` and `finalize_window` use the window's own. *Daemons:* `deadlines.ts` (new), `keeper.ts` (each deadline from the window; 72G's `precheck`; the 71F record now says the deadline and how many transactions were opened ahead), `indexer.ts`, `tallywork.ts` (`cachingChain`), `batch.ts` (`PRECHECK_IN_FLIGHT`, `PRECHECK_MOST`), `timing.ts` (the caps); the site's panel; the report's lines; `sim.ts`'s margin. *Tests:* Rust - the table above at each build, the caps, a window closed before 72, and that everything ends inside the 3 hours; `tests/tallywork.ts` - the daemons' reading of a stretched window, 72G's memory (nothing opened twice; "none" and "not final" not remembered; bounded), and a guard that no daemon adds the flat deadline to a close by hand.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -3603,7 +3634,7 @@ Three-tier ladder:
 - [x] **The standing reads (found 2026-10-27, above):** the devnet bill is daemons and the site re-reading the same records on a timer whether or not anything is due - about 138k credits on a day with 5 blessed wallets. Confirmed by each daemon's counter; reads paced by what's due (64A-64G, 2026-10-27). Still to see: the practice chain's and devnet's own counters after the update.
 - [ ] **Watchers (an idea, 2026-10-27, above):** blessing-linked seats watching a few wallets each per window, signed reports through the indexers, a report counted as a mining attempt. Open: whether the seat comes with a blessing; how much it thins miners' shares (the sim).
 - [x] **Keeper votes over the cap (2026-10-26):** a keeper votes on a wallet another keeper's vote just took to 50 (`AttemptCapReached`). The wallet's count is checked before voting (65D, 2026-10-28).
-- [ ] **Tally voting at scale (71E-71G, decided 2026-10-31):** the reporting deadline and proof time growing with blessed wallets (its own piece, after piece 4 of 66); chunked tallies and a paid node plan when the busiest window's voting uses over half its deadline at the cap.
+- [ ] **Tally voting at scale (71E-71G, decided 2026-10-31):** ~~the reporting deadline and proof time growing with blessed wallets~~ done in piece 4b (72A-72I); chunked tallies and a paid node plan when the busiest window's voting uses over half its deadline at the cap (the report prints it). By the estimates in 72I: free node plans to about 10,000-12,000 wallets, paid past that, chunked tallies before about 150,000.
 - [ ] **One vote per wallet per window (66A-66H, decided 2026-10-30 - all recommended, above; piece 1, the program, built 2026-10-30 - 67A-67G; piece 2, challenges and indexer reports, built 2026-10-30 - 68A-68H):** confirm each wallet's window once - attempt count and a fingerprint of its signatures, a sample checked for the fee payer, winners proven after the roll - instead of each transaction. Building next, before 58D.
 - [ ] **58D: streaming for indexers** (and possibly keepers, if the stream can wait for finalized) - provider-specific (Helius' `transactionSubscribe`, paid plans), polling kept as fallback; research and a devnet test with a Developer-plan key first. After the tower has run with 58A-C.
 - [ ] **58E: fewer than 7 keepers checking each fact** - a security trade-off; revisit with the numbers after 58A-C.

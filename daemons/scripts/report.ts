@@ -16,6 +16,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { connect, dataDir, homeDir, pdas, rpcUrl } from "../src/chain";
+import { timingFor } from "../src/timing";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -366,6 +367,27 @@ async function main() {
       const latest = new Map<number, string>();
       for (const x of bad) latest.set(x.window, `${x.keeper}: ${x.detail}`);
       for (const [, d] of [...latest].sort((x, y) => x[0] - y[0]).slice(-10)) say(`    ${d}`);
+      // 72H: each window's own deadline (72A: longer with more wallets blessed) and the most of
+      // it any keeper saw used; 71G's trigger is voting using over half of a deadline at its cap.
+      const per = new Map<number, { grace: number | null; used: number | null }>();
+      for (const x of watch) {
+        const g = /\((\d+) slots after the close/.exec(x.detail), u = /confirmed (\d+)% of the way/.exec(x.detail);
+        const p = per.get(x.window) ?? { grace: null, used: null };
+        if (g) p.grace = Number(g[1]);
+        if (u) p.used = Math.max(p.used ?? 0, Number(u[1]));
+        per.set(x.window, p);
+      }
+      const rows = [...per].filter(([, p]) => p.grace !== null).sort((x, y) => x[0] - y[0]);
+      if (rows.length) {
+        const cfg: any = await p.mining.account.protocolConfig.fetch(a.config);
+        const cap = timingFor(n(cfg.windowDurationSecs)).tallyGraceCapSlots;
+        const busiest = rows.reduce((b, r) => ((r[1].used ?? 0) > (b[1].used ?? 0) ? r : b));
+        say(`  reporting deadlines: ${[...new Set(rows.map(([, p]) => p.grace))].join(", ")} slots after the close (the cap is ${cap}); the most of one used: ${busiest[1].used ?? "?"}% (window ${busiest[0]}).`);
+        const trigger = rows.filter(([, p]) => p.grace! >= cap && (p.used ?? 0) > 50);
+        // The test build's deadline doesn't grow (71B, 72F): its cap is its base, so the trigger means nothing there.
+        if (cap <= n(cfg.reportingGraceSlots)) say(`  (this build's deadline doesn't grow with the wallets - 71B - so 71G's trigger isn't judged here.)`);
+        else if (trigger.length) say(`  71G's trigger: voting used over half a deadline at its cap in window(s) ${trigger.map(([w]) => w).join(", ")} - chunked tallies or paid node plans are due.`);
+      }
     }
     sub("the indexer");
     const ix = db(path.join(dataDir(), "indexer-1.sqlite"));

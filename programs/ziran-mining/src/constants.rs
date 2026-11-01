@@ -98,6 +98,43 @@ pub const PROOF_GRACE_SLOTS: u64 = 15;
 #[cfg(feature = "sim-timing")]
 pub const PROOF_GRACE_SLOTS: u64 = 4_500 / 10;
 
+/// 72A-72B (dev 2026-10-31, 71E): in a window confirmed by wallet tallies, the reporting
+/// deadline and the proof time grow with the wallets blessed when it closes - every blessed
+/// wallet may need a tally voted, and about a quarter of active wallets a win proven.
+/// Reporting: FACT_REPORTING_GRACE_SLOTS plus TALLY_GRACE_PER_WALLET_NUM/DEN slots per
+/// blessed wallet, at most TALLY_GRACE_CAP_SLOTS. Proofs: PROOF_GRACE_SLOTS plus a quarter of
+/// the reporting deadline's growth, at most TALLY_PROOF_CAP_SLOTS. Production: 1 slot (0.4 s)
+/// a wallet, capped at 2 hours (reached at 13,500 wallets); proofs capped at 45 minutes
+/// (reached at 9,000) - 2 h + the roll + 45 min ends inside the 3 hours before the next
+/// window's tallies are due. The test build stays flat at 6 s (71B, 72F); the 10x build is
+/// production / 10. Windows confirmed per transaction keep the flat deadlines (72E).
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const TALLY_GRACE_PER_WALLET_NUM: u64 = 1;
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const TALLY_GRACE_PER_WALLET_DEN: u64 = 1;
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const TALLY_GRACE_CAP_SLOTS: u64 = 18_000;
+#[cfg(not(any(feature = "test-timing", feature = "sim-timing")))]
+pub const TALLY_PROOF_CAP_SLOTS: u64 = 6_750;
+#[cfg(feature = "test-timing")]
+pub const TALLY_GRACE_PER_WALLET_NUM: u64 = 0;
+#[cfg(feature = "test-timing")]
+pub const TALLY_GRACE_PER_WALLET_DEN: u64 = 1;
+#[cfg(feature = "test-timing")]
+pub const TALLY_GRACE_CAP_SLOTS: u64 = 15;
+#[cfg(feature = "test-timing")]
+pub const TALLY_PROOF_CAP_SLOTS: u64 = 15;
+#[cfg(feature = "sim-timing")]
+pub const TALLY_GRACE_PER_WALLET_NUM: u64 = 1;
+#[cfg(feature = "sim-timing")]
+pub const TALLY_GRACE_PER_WALLET_DEN: u64 = 10;
+#[cfg(feature = "sim-timing")]
+pub const TALLY_GRACE_CAP_SLOTS: u64 = 18_000 / 10;
+#[cfg(feature = "sim-timing")]
+pub const TALLY_PROOF_CAP_SLOTS: u64 = 6_750 / 10;
+/// The proof time grows by 1 slot for every this many slots the reporting deadline grew (72B).
+pub const TALLY_PROOF_GROWTH_DIVISOR: u64 = 4;
+
 /// 67F: a practice-chain build (a test timing) keeps the per-transaction way next to the
 /// per-wallet one; a devnet or mainnet build has only the per-wallet way.
 pub const PRACTICE_BUILD: bool = cfg!(any(feature = "test-timing", feature = "sim-timing"));
@@ -342,6 +379,9 @@ mod sim_timing_values {
         assert_eq!(SIGNAL_ROUND_SECS, 86_400 / 10);
         assert_eq!(JUDGING_MAX_SECS, 86_400 / 10);
         assert_eq!(FACT_REPORTING_GRACE_SLOTS, 4_500 / 10);
+        assert_eq!(PROOF_GRACE_SLOTS, 4_500 / 10);
+        assert_eq!(TALLY_GRACE_CAP_SLOTS, 18_000 / 10);
+        assert_eq!(TALLY_PROOF_CAP_SLOTS, 6_750 / 10);
     }
     #[test]
     fn what_is_not_time_stays_production() {

@@ -438,7 +438,7 @@ export interface WalletView {
     tally?: WalletTallyView | null;
     /** 70B: the window before, while it is still being counted one wallet at a time (the
      *  next window opens the moment one closes). */
-    previous?: null | { window: number; status: string; attempts: number; committee: number; votesNeeded: number; tally: WalletTallyView };
+    previous?: null | { window: number; status: string; attempts: number; committee: number; votesNeeded: number; deadlineSlot?: number | null; graceSlots?: number | null; tally: WalletTallyView };
   };
   totals: { windows: number; attempts: number; hashWinWindows: number; lotteryWins: number; gross: string; matured: string; rank: number | null; miners: number };
   recent: {

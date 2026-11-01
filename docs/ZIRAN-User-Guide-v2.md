@@ -61,6 +61,7 @@ ZIRAN decides outcomes with a value that doesn't exist yet when you send your tr
 ```
 During the window:   indexers list your transactions; once it closes, keepers check your wallet's list on the chain and confirm it in one vote
 After the window:    reporting closes 30 minutes after the window ends
+                     (up to 2 hours once many wallets are blessed)
 The roll:            32 Solana block hashes produced after that deadline, mixed into one value
 Your result:         SHA-256(your transaction's signature + the roll) → last hex digit (0-f)
 Expected digit:      the current character's fixed hex digit (a published table covering all 5,288 characters)

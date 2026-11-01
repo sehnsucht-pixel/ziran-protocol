@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 
 use crate::constants::{
-    FACT_REPORTING_GRACE_SLOTS, KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
+    KEEPER_CONSENSUS_DENOMINATOR, KEEPER_CONSENSUS_NUMERATOR,
     MAX_ATTEMPTS_PER_WINDOW, MAX_FACT_VOTES,
 };
 use crate::errors::MiningError;
@@ -112,7 +112,7 @@ pub fn submit_tallies_handler<'info>(
             WindowStatus::Open => return err!(MiningError::TallyBeforeClose),
             WindowStatus::Closed => {
                 require!(
-                    clock.slot <= w.closed_at_slot.saturating_add(FACT_REPORTING_GRACE_SLOTS),
+                    clock.slot <= crate::timing::reporting_deadline_slot(w), // 72A: the window's own
                     MiningError::FactSubmissionClosed
                 );
                 (w.opened_at_slot, w.closed_at_slot, w.closed_at)

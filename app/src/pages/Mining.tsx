@@ -9,7 +9,7 @@ import { useData } from "../data";
 import type { WalletTallyView, WalletView } from "../api";
 import { BLESSING_RECORD_DEPOSIT, SIGNATURE_FEE, TOKEN_ACCOUNT_DEPOSIT, accelerateInstruction, blessInstruction, transactionOf } from "../tx";
 import { currentChapter, ziranPerParticipant, windowElapsed } from "../derive";
-import { ago, amount, chineseNumber, countdown, day, pct, shortKey, span, units, windowName, words } from "../format";
+import { ago, amount, chineseNumber, countdown, day, duration, pct, shortKey, span, units, windowName, words } from "../format";
 import { winChance } from "../math";
 import { REST_GLYPH, restElapsed, restOf } from "../rest";
 import { BarRow, Icon, Loading, Note, Ring, Row, Stat, Tabs } from "../ui";
@@ -78,6 +78,9 @@ function TallyPanel({ cur, open }: { cur: NonNullable<WalletView["current"]>; op
     <p className="small muted" style={{ marginTop: 12 }}>This window is counted one wallet at a time: when it closes, keepers check the wallet's whole list and vote on it once. Only the first {app?.constants.maxAttemptsPerWindow ?? 50} transactions count.</p>
     {prev && <div style={{ marginTop: 18 }}>
       <div className="ch"><h3>Window {prev.window.toLocaleString()}, being counted</h3><span className="tag">{words(prev.status)}</span></div>
+      {prev.deadlineSlot ? <div className="rows"><Row k="Keepers' votes accepted">{s!.slot <= prev.deadlineSlot
+        ? `for about ${duration((prev.deadlineSlot - s!.slot) * 0.4)} more`
+        : "no longer - the deadline has passed"}{prev.graceSlots ? ` (${duration(prev.graceSlots * 0.4)} after the close)` : ""}</Row></div> : null}
       <CountedTally t={prev.tally} committee={prev.committee} votesNeeded={prev.votesNeeded} />
     </div>}
   </>;

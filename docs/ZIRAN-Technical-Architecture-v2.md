@@ -14,7 +14,7 @@ This document describes Ziran Protocol as it is built: the on-chain programs, th
 
 Every name and number here is taken from the code. Where something is not decided yet, it says so.
 
-> **Note (2026-10-31): one vote per wallet per window (66).** Sections 2 and 3 below describe confirming attempts one transaction at a time - a `MiningFact` per transaction, voted on, resolved and closed. That is now the older way. From a set window onward (`start_tallies`, signed by the upgrade key; older windows finish the old way), a window is confirmed one wallet at a time: indexers sign each wallet's list of attempts (`ZIRAN indexer tally v1`) and keep it 7 days; after the window closes, keepers check each list (the wallet's own list from their node, 3 of its transactions opened at random, and the first-50 rule) and vote on a `WalletTally` record - attempts, a Merkle root of the counted (signature, slot) entries, the first and last slots - which at 2/3 of the committee confirms the wallet's attempts into its payout record. After the roll, anyone proves a winning entry against the root (`prove_wins`); the window is finalized `PROOF_GRACE_SLOTS` after the roll, and a winner nobody proved by then isn't counted. Maturation is read as of the window's close. Challenges (`challenge_tally`, one entry or the whole list) and indexer accusations (`accuse_indexer_tally`) work as for facts. The decisions are 66A-66H and 67A-70I in `ARCHITECTURE.md`; this document will be rewritten around them once the practice chain has run on it.
+> **Note (2026-10-31): one vote per wallet per window (66).** Sections 2 and 3 below describe confirming attempts one transaction at a time - a `MiningFact` per transaction, voted on, resolved and closed. That is now the older way. From a set window onward (`start_tallies`, signed by the upgrade key; older windows finish the old way), a window is confirmed one wallet at a time: indexers sign each wallet's list of attempts (`ZIRAN indexer tally v1`) and keep it 7 days; after the window closes, keepers check each list (the wallet's own list from their node, 3 of its transactions opened at random, and the first-50 rule) and vote on a `WalletTally` record - attempts, a Merkle root of the counted (signature, slot) entries, the first and last slots - which at 2/3 of the committee confirms the wallet's attempts into its payout record. After the roll, anyone proves a winning entry against the root (`prove_wins`); the window is finalized a proof time after the roll (`PROOF_GRACE_SLOTS`, longer when many wallets are blessed - 72B), and a winner nobody proved by then isn't counted. Its reporting deadline grows with the wallets blessed at close, up to 2 hours (72A). Maturation is read as of the window's close. Challenges (`challenge_tally`, one entry or the whole list) and indexer accusations (`accuse_indexer_tally`) work as for facts. The decisions are 66A-66H and 67A-72I in `ARCHITECTURE.md`; this document will be rewritten around them once the practice chain has run on it.
 
 For more detail:
 
@@ -251,7 +251,7 @@ Indexers watch each blessed wallet's own transactions (nothing else on the chain
 
 A fact is confirmed when 2/3 of the keepers on duty for it have voted. Votes travel in batches: one transaction carries up to 4 first reports or 7 agreeing votes. The first keeper to report a transaction sends its details; later keepers vote "this record is right as written", after checking the record matches what they saw.
 
-Votes are accepted until the **reporting deadline**: 4,500 slots (about 30 minutes) after the window closes. After it, no vote of any kind is accepted, so every fact is fixed before any block of the outcome roll exists.
+Votes are accepted until the **reporting deadline**: 4,500 slots (about 30 minutes) after the window closes. In a window counted one wallet at a time it grows with the wallets blessed when the window closes - 1 slot (about 0.4 s) per blessed wallet, at most 18,000 slots (2 hours, reached at 13,500 wallets) - and is kept in the window's record (`reporting_deadline_slot`, decisions 72A-72D); the time to prove wins after the roll grows by a quarter as much, at most 45 minutes. After it, no vote of any kind is accepted, so every fact is fixed before any block of the outcome roll exists.
 
 ### 3.3 The outcome roll (anti-grinding)
 
@@ -294,7 +294,7 @@ If the keepers on duty fail to open or close a window, any active keeper may do 
 
 Settlement runs after close and never blocks the next window.
 
-1. Votes accepted until the reporting deadline (about 30 minutes).
+1. Votes accepted until the reporting deadline (about 30 minutes; up to 2 hours in a tally window with many wallets blessed).
 2. `capture_outcome_roll` once 32 blocks after the deadline exist.
 3. `resolve_outcomes` for every confirmed fact.
 4. `finalize_window` (a keeper) - only after the deadline and only when every confirmed fact is resolved. It locks the reward pools and mints the treasury's 10%.

@@ -31,6 +31,8 @@ import * as path from "path";
 import { participationScore } from "../src/appviews";
 import { chainClock, connect, homeDir, keysDir, loadKeypair, pdas, u64Le } from "../src/chain";
 import { sendAndConfirmTransaction } from "../src/send";
+import { proofGrace, reportingDeadline } from "../src/deadlines";
+import { timingFor } from "../src/timing";
 import { Attempt, Tally, decodeWalletTally, expectedHexAt, guessOf, proof, tallyOf, tallySeed, winningEntry } from "../src/tally";
 import { daemonLogProblems, launchDashboard, launchIndexer, launchKeepers, stopAll, tallySends } from "./launch-keepers";
 import { INDEXER_NAME, keeperNames, setup } from "./localnet-setup";
@@ -192,8 +194,13 @@ async function main() {
       if (!("open" in w.status)) throw new Error(`window ${T} went past closed (${Object.keys(w.status)[0]}) before the votes`);
       await sleep(250);
     }
-    const grace = (await cfg()).reportingGraceSlots.toNumber();
-    const deadline = w.closedAtSlot.toNumber() + grace;
+    const deadline = reportingDeadline(w, await cfg());
+    // 72D, 72F: the program keeps the window's own deadline in its record. The test build's
+    // stays flat (6 seconds, 71B) however many wallets are blessed.
+    const flat = (await cfg()).reportingGraceSlots.toNumber();
+    if (Number(w.reportingDeadlineSlot ?? 0) - w.closedAtSlot.toNumber() !== flat)
+      throw new Error(`window ${T}'s recorded reporting deadline is ${w.reportingDeadlineSlot} (closed at ${w.closedAtSlot.toNumber()}), not the test build's flat ${flat} slots after the close`);
+    log(`window ${T}'s recorded reporting deadline: slot ${w.reportingDeadlineSlot}, the test build's flat ${flat} slots after the close (72D, 72F)`);
     const committee: PublicKey[] = (w.rotationDrawn ? w.rotation.slice(0, w.rotationLen) : w.inheritedRotation.slice(0, w.inheritedLen));
     const voters = keys.filter((k) => committee.some((c) => c.equals(k.publicKey)));
     const need = Math.ceil((committee.length * 2) / 3);
@@ -299,7 +306,7 @@ async function main() {
       await sleep(250);
     }
     const finalizedAt = await conn.getSlot("processed");
-    check(finalizedAt > w.rollCapturedAtSlot.toNumber() + grace, `window ${T} finalized after the proof time (by slot ${finalizedAt}; the roll at ${w.rollCapturedAtSlot.toNumber()})`);
+    check(finalizedAt > w.rollCapturedAtSlot.toNumber() + proofGrace(w, await cfg(), timingFor(60)), `window ${T} finalized after the proof time (by slot ${finalizedAt}; the roll at ${w.rollCapturedAtSlot.toNumber()})`);
     const winSet = new Set(winners.map((x) => x.j));
     const score = tallies.reduce((s, t, j) => (winSet.has(j) ? s : s + participationScore(t.attempts)), BigInt(0));
     check(w.hashWinners === winners.length, `window ${T}: the daemons proved ${w.hashWinners} hash winner(s); the rule off-chain gives ${winners.length}`);

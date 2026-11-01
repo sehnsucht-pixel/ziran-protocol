@@ -88,3 +88,10 @@ export async function inFlight<T, R>(items: T[], limit: number, fn: (item: T, in
 /** 71A: how many wallets the indexer looks at at once right after a tally window closes
  *  (ZIRAN_INDEXER_IN_FLIGHT to change it). */
 export const INDEXER_IN_FLIGHT = Math.max(1, Math.min(32, Number(process.env.ZIRAN_INDEXER_IN_FLIGHT) || 8));
+
+/** 72G: while a tally window is open a keeper opens the indexers' running list ahead, in the
+ *  background, this many at once (ZIRAN_PRECHECK_IN_FLIGHT; low, so the votes and the node's
+ *  rate limit come first) and at most PRECHECK_MOST a look (ZIRAN_PRECHECK_MOST; production
+ *  looks every 20 minutes, so 5,000 a look covers about 45,000 a window). */
+export const PRECHECK_IN_FLIGHT = Math.max(1, Math.min(32, Number(process.env.ZIRAN_PRECHECK_IN_FLIGHT) || 2));
+export const PRECHECK_MOST = Math.max(1, Number(process.env.ZIRAN_PRECHECK_MOST) || 5_000);

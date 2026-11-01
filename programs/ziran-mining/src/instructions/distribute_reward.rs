@@ -308,6 +308,7 @@ mod tests {
             tallies: false,
             roll_captured_at_slot: 0,
             tallies_open: 0,
+            reporting_deadline_slot: 0,
         }
     }
 

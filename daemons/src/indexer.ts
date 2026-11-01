@@ -25,6 +25,7 @@
 // Its address: ZIRAN_INDEXER_URL, or ZIRAN_PUBLIC_HOST with the port (chain.ts indexerUrl).
 
 import { BatchedReads } from "./batchreads";
+import { reportingDeadline } from "./deadlines";
 import { INDEXER_IN_FLIGHT, inFlight } from "./batch";
 import { Meter } from "./meter";
 import { LOW_BALANCE_WARN_LAMPORTS, ensureRegistered, recordsForThisChain } from "./operator";
@@ -70,6 +71,8 @@ interface WindowSpan {
   closesAt: number;
   /** Confirmed by wallet tallies (66), not transaction by transaction. */
   tallies: boolean;
+  /** The last slot it takes votes in (72A: a tally window's grows with the blessed wallets). */
+  deadlineSlot: number | null;
 }
 
 const SKIP_EVERY = Number(process.env.ZIRAN_TEST_INDEXER_SKIP_EVERY ?? 0);
@@ -580,7 +583,6 @@ export class IndexerDaemon {
   }
 
   // --- false facts (28C, 37A; challenges.ts) ---------------------------------------
-  private graceSlots = 0;
   /** Challenges this indexer raised, by fact, with the window it was opened in (37H: its
    *  owner is told when one is upheld). */
   private readonly raised = new Map<string, { openedIn: number; at: number }>();
@@ -636,7 +638,7 @@ export class IndexerDaemon {
       },
     };
     for (const s of this.spans) {
-      if (s.index < from || s.closedAtSlot === null || slot <= s.closedAtSlot + this.graceSlots) continue;
+      if (s.index < from || s.deadlineSlot === null || slot <= s.deadlineSlot) continue;
       if (this.store.get(`audited:${s.index}`) !== undefined) continue;
       if (now >= s.closesAt + this.timing.factChallengeSecs) {
         this.store.set(`audited:${s.index}`, "too late");
@@ -676,11 +678,11 @@ export class IndexerDaemon {
         closedAtSlot: "open" in w.status ? null : w.closedAtSlot.toNumber(),
         closesAt: w.closesAt.toNumber(),
         tallies: !!w.tallies,
+        deadlineSlot: "open" in w.status ? null : reportingDeadline(w, cfg),
       });
       // (Kept so a tally window's lists can still be answered for once it is no longer recent.)
       if (w.tallies) this.store.set(`opened:${i}`, w.openedAtSlot.toNumber());
     }
-    this.graceSlots = cfg.reportingGraceSlots.toNumber();
     this.spans = [...known.values()].sort((x, y) => x.index - y.index).slice(-64);
     // 58C: a window just closed - every wallet is looked at once in the pass that follows.
     const closed = this.spans.filter((s) => s.closedAtSlot !== null).map((s) => s.index);

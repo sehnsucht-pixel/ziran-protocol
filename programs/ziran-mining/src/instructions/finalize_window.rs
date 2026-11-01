@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::constants::{FACT_REPORTING_GRACE_SLOTS, LOTTERY_DELAY_SLOTS, PROOF_GRACE_SLOTS, TOTAL_CHARACTERS};
+use crate::constants::{LOTTERY_DELAY_SLOTS, TOTAL_CHARACTERS};
 use crate::errors::MiningError;
 use crate::keepers::require_active_keeper;
 use crate::rewards::{reward_for_character, split_reward, treasury_allocation};
@@ -75,7 +75,7 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
     // confirmed fact is resolved against the window's roll (KKKKK) - a window
     // with no confirmed facts needs no roll.
     require!(
-        clock.slot > window.closed_at_slot.saturating_add(FACT_REPORTING_GRACE_SLOTS),
+        clock.slot > crate::timing::reporting_deadline_slot(window), // 72A: the window's own
         MiningError::FinalizeNotYetDue
     );
     require!(
@@ -88,7 +88,7 @@ pub fn finalize_window_handler(ctx: Context<FinalizeWindow>) -> Result<()> {
     if window.tallies && window.participants > 0 {
         require!(window.roll_captured, MiningError::OutcomesPending);
         require!(
-            clock.slot > window.roll_captured_at_slot.saturating_add(PROOF_GRACE_SLOTS),
+            clock.slot > window.roll_captured_at_slot.saturating_add(crate::timing::proof_grace_slots(window)),
             MiningError::ProofsPending
         );
     }

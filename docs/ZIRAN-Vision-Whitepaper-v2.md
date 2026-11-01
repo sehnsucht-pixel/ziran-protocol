@@ -121,7 +121,7 @@ Lao Tzu taught three treasures. Ziran Protocol embodies all three:
 - Each character has an expected hex value (0-f)
 
 **Step 3: Mining Resolution**
-- Your outcome is decided after the window ends: about 30 minutes after the window closes, a roll is taken from blocks that didn't exist when you signed (see below)
+- Your outcome is decided after the window ends: about 30 minutes after the window closes (up to 2 hours once many wallets are blessed), a roll is taken from blocks that didn't exist when you signed (see below)
 - If your guess matches the expected hex → Hash Winner
 - If you participated but didn't win → Participation Pool
 - Random lottery among all participating wallets → Lottery Winner
@@ -139,7 +139,7 @@ Your Guess   = SHA256(transaction_signature ‖ window_roll)[-1]
 Match        = Your Guess == Expected Hex
 ```
 
-`window_roll` comes from the 32 Solana blocks produced right after the window's reporting deadline (about 30 minutes after the window closes), so none of them exist when you sign. Keepers must confirm every attempt before that deadline, so nothing can be added once the roll is known. Every attempt in the window is decided against that one roll, and you learn your result after the window, not the moment you transact. Since hex values range 0-f (16 values), each attempt has exactly 1/16 (6.25%) probability of matching—regardless of hardware, wealth, or sophistication.
+`window_roll` comes from the 32 Solana blocks produced right after the window's reporting deadline (about 30 minutes after the window closes (in windows counted one wallet at a time, longer once many wallets are blessed: 30 minutes plus about 0.4 seconds per blessed wallet, at most 2 hours)), so none of them exist when you sign. Keepers must confirm every attempt before that deadline, so nothing can be added once the roll is known. Every attempt in the window is decided against that one roll, and you learn your result after the window, not the moment you transact. Since hex values range 0-f (16 values), each attempt has exactly 1/16 (6.25%) probability of matching—regardless of hardware, wealth, or sophistication.
 
 One honest limit: the validator that produces the last of those 32 blocks sees the earlier ones and could try to steer the roll. Nobody can choose to be that validator, because the roll's position is fixed by the program and Solana publishes its block schedule in advance. No on-chain design without an outside randomness service removes this completely.
 
@@ -702,7 +702,7 @@ Ziran Protocol is running on Solana devnet today. You can watch it and try it at
 | Mining Probability | 1/16 (6.25%) per attempt |
 | Attempt Cap | First 50 per wallet per window |
 | Window Duration | 3 hours |
-| Results Known | After the reporting deadline, about 30 minutes after the window closes |
+| Results Known | After the reporting deadline, about 30 minutes after the window closes (up to 2 hours once many wallets are blessed) |
 | Chapters | 81 |
 | Total Characters | 5,288 |
 | Meditation Period | 12 hours |
