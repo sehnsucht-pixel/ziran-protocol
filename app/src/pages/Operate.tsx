@@ -15,7 +15,7 @@ import { API_BASE, at, type Download, type Operator, type OperatorPlan, type Wal
 import { useData, usePoll } from "../data";
 import { ago, amount, countdown, duration, shortKey, span } from "../format";
 import { Icon, NeedsWallet, Note } from "../ui";
-import { MIN_SEND_LAMPORTS, SIGNATURE_FEE, addressOf, leaveInstruction, sendSolProblem, sendSolTransaction, transactionOf, withdrawStakeInstruction } from "../tx";
+import { MIN_SEND_LAMPORTS, SIGNATURE_FEE, addStakeInstruction, addressOf, leaveInstruction, sendSolProblem, sendSolTransaction, stakeTopUp, transactionOf, withdrawStakeInstruction } from "../tx";
 
 type Role = "keeper" | "indexer";
 const an = (role: Role) => (role === "indexer" ? "an indexer" : "a keeper");
@@ -187,14 +187,17 @@ export function Become({ role, ops }: { role: Role; ops: Operator[] }) {
 }
 
 /** The operators the shown wallet owns, with what their owner can do. */
-export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; windowSecs: number }) {
+export function Mine({ role, ops, windowSecs, required }: { role: Role; ops: Operator[]; windowSecs: number; required?: string }) {
   const d = useData();
-  const [act, setAct] = useState<{ kind: "leave" | "withdraw" | "send"; op: Operator; lamports?: bigint } | null>(null);
+  const [act, setAct] = useState<{ kind: "leave" | "withdraw" | "send" | "stake"; op: Operator; lamports?: bigint } | null>(null);
   const [topUp, setTopUp] = useState<{ address: string; text: string } | null>(null);
   const mine = d.watched ? ops.filter((o) => o.owner === d.watched) : [];
   // (A confirmation stays open after its operator has gone from the list - a withdrawn one does.)
   if (!mine.length && !act) return null;
   const can = d.isOwn && !!d.own && !!d.practice?.actions.includes(`leave as ${role}`);
+  // 75A: adding to a stake, where this site passes it on.
+  const canStake = d.isOwn && !!d.own && !!d.practice?.actions.includes(`add ${role} stake`);
+  const need = required ? BigInt(required) : null;
   const own = d.own ? new PublicKey(d.own) : null;
   const held = BigInt(d.ownWallet?.sol ?? "0");
   return (
@@ -205,6 +208,11 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
         const low = o.status === "active" && Number(o.balance) < 50_000_000;
         const amountTyped = topUp?.address === o.address && /^\d*\.?\d{0,9}$/.test(topUp.text.trim()) && topUp.text.trim() !== "" && topUp.text.trim() !== "." ? BigInt(Math.round(Number(topUp.text) * 1e9)) : null;
         const sendWhy = own && amountTyped !== null ? sendSolProblem(own, new PublicKey(o.address), amountTyped, held) : "";
+        // 75A/75B: short of the requirement - the program's mark, or plainly below it before
+        // anyone has had the program look - and how long its pay lasts.
+        const short = o.status === "active" && need !== null && BigInt(o.stake) < need;
+        const stopsIn = short && o.payStopsAt ? o.payStopsAt - d.now : null;
+        const topUp75 = short && need !== null ? stakeTopUp(BigInt(o.stake), need) : BigInt(0);
         return (
           <div className="omine" key={o.address}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -222,6 +230,16 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
               {o.kind === "indexer" && o.status === "active" && <div className="row"><span className="k">Read by keepers</span><span className="num">{!o.readable ? "checking…" : o.readable.ok ? <>at {o.endpoint}</> : <span className="tag r"><Icon name="alert" size={12} />Not being read</span>}</span></div>}
               {o.status === "unstaking" && <div className="row"><span className="k">Stake can be withdrawn</span><span className="num">{left > 0 ? `in ${countdown(left)}` : "now"}</span></div>}
             </div>
+            {short && need !== null && (
+              <div className="note bad" role="alert">
+                <Icon name="alert" size={16} />
+                <span>
+                  Stake short: {solOf(BigInt(o.stake))} staked, {solOf(need)} required now (it rises with the protocol's assets).{" "}
+                  {stopsIn === null ? "Its pay stops 14 days after the keepers mark it short, unless the stake is topped up." : stopsIn > 0 ? <>Its pay stops in <b>{stopsIn > 7200 ? duration(stopsIn) : countdown(stopsIn)}</b> unless the stake is topped up.</> : <b>Its pay has stopped until the stake is topped up.</b>}
+                  {" "}Topping up to the requirement plus 10% takes {solOf(topUp75)}; it comes back to the owner's wallet with the rest of the stake on leaving.
+                </span>
+              </div>
+            )}
             {o.kind === "indexer" && o.status === "active" && o.readable && !o.readable.ok && (
               <p className="small" style={{ color: "#E5534B" }}>
                 Keepers can't read this indexer: {o.readable.why}. It still heartbeats, but its reports aren't used until this is fixed.
@@ -238,6 +256,7 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
                 </form>
               ) : (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {short && canStake && topUp75 > BigInt(0) && <button className="btn btn-p sm" disabled={held < topUp75 + BigInt(SIGNATURE_FEE)} title={held < topUp75 + BigInt(SIGNATURE_FEE) ? `This wallet holds ${solOf(held)}` : undefined} onClick={() => setAct({ kind: "stake", op: o, lamports: topUp75 })}>Add {solOf(topUp75)} to its stake</button>}
                   {o.status === "active" && <button className="btn btn-g sm" onClick={() => setTopUp({ address: o.address, text: "0.5" })}>Send it more SOL</button>}
                   {o.status === "active" && <button className="btn btn-g sm warn" onClick={() => setAct({ kind: "leave", op: o })}>Leave</button>}
                   {o.status === "unstaking" && <button className="btn btn-p sm" disabled={left > 0} onClick={() => setAct({ kind: "withdraw", op: o })}>Withdraw stake</button>}
@@ -257,6 +276,18 @@ export function Mine({ role, ops, windowSecs }: { role: Role; ops: Operator[]; w
           note="This tops up the money it pays its fees and deposits from. It isn't added to the stake."
           done="Sent."
           run={() => signAndSend((info) => sendSolTransaction(own, new PublicKey(act.op.address), act.lamports!, info.blockhash))}
+          close={() => setAct(null)}
+        />
+      )}
+      {act && own && act.kind === "stake" && (
+        <Confirm
+          title={`Add to your ${role}'s stake`}
+          leaves={[["Added to its stake", solOf(act.lamports!)], ["Transaction fee", solOf(SIGNATURE_FEE)]]}
+          arrivesHead="Its stake"
+          arrives={[["Now", solOf(BigInt(act.op.stake))], ["After", solOf(BigInt(act.op.stake) + act.lamports!)], ["Required now", need !== null ? solOf(need) : "—"]]}
+          note="The stake isn't spent: it comes back to this wallet when you leave and withdraw. Topped up past the requirement, the stake-short mark is cleared and its pay carries on."
+          done="Added. The stake-short mark is cleared."
+          run={() => signAndSend((info) => transactionOf(addStakeInstruction(info.programs, role, own, new PublicKey(act.op.address), act.lamports!), own, info.blockhash))}
           close={() => setAct(null)}
         />
       )}

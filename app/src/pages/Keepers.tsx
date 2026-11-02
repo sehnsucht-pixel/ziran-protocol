@@ -43,7 +43,7 @@ export default function Keepers() {
         {name === "Indexer"
           ? " A period counts for pay only if more than half of the keepers on duty reached the indexer in it. An indexer signs what it reports: three reports that 2/3 of the keepers on duty find false, within 56 periods, cost its whole stake."
           : " Vouching for two versions of the same transaction costs a keeper its whole stake. So does vouching for a transaction that other keepers find was never on the chain."}</Note>
-      <Mine role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} windowSecs={s.build.windowSecs} />
+      <Mine role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} windowSecs={s.build.windowSecs} required={required} />
       <Become role={name === "Keeper" ? "keeper" : "indexer"} ops={ops} />
     </section>
   );

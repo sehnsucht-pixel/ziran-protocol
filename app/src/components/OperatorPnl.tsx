@@ -2,7 +2,7 @@
 // chain against the bills an operator's own measured costs come to.
 
 import type { OperatorPnl, RolePnl } from "../api";
-import { compact } from "../format";
+import { ago, compact } from "../format";
 
 /** 46G/46I/46J: is operating worth it? Pay (the last week's payout days, per operator)
  *  against the bills at this run's size: the node plan its credits need, and its fees. */
@@ -35,6 +35,8 @@ export function OperatorPnlTable({ p, publicView = false }: { p: OperatorPnl; pu
       {p.operators.length > 0 && (
         <p className="muted small" style={{ marginTop: 8 }}>
           Each operator's average pay a day: {p.operators.filter((o) => o.days > 0).map((o) => `${o.name ?? o.address.slice(0, 8)} (${o.role}) ${usd(o.payUsd)} over ${o.days} day${o.days === 1 ? "" : "s"}`).join(", ")}.
+          {/* 75C: when each was last paid, and any whose pay has stopped or will (stake short). */}
+          {" "}Last paid: {p.operators.map((o) => `${o.name ?? o.address.slice(0, 8)} ${o.lastPaidAgo === null || o.lastPaidAgo === undefined ? "never" : `for the day that ended ${ago(o.lastPaidAgo)}`}${o.payStopped ? " - PAY STOPPED: stake short" : o.stakeShort ? " - stake short: pay stops unless topped up" : ""}`).join(", ")}.
         </p>
       )}
       <p className="muted small" style={{ marginTop: 8 }}>

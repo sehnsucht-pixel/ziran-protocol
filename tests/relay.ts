@@ -76,7 +76,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const kp = Keypair.generate();
     const c = checkTransaction(raw(blessing(kp)), actions);
     assert.deepEqual(c.ok && [c.wallet, c.action], [kp.publicKey.toBase58(), "bless"]);
-    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "leave as keeper", "withdraw keeper stake", "leave as indexer", "withdraw indexer stake"]);
+    assert.deepEqual(actions.map((x) => x.name), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "leave as keeper", "withdraw keeper stake", "leave as indexer", "withdraw indexer stake", "add keeper stake", "add indexer stake"]);
     // The fee and computing-allowance settings may come along.
     const withBudget = new Transaction({ feePayer: kp.publicKey, recentBlockhash: BLOCKHASH })
       .add(ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 }), blessInstruction(programs, new PublicKey(kp.publicKey.toBase58()), 3));
@@ -208,9 +208,9 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     for (const n of [3, 4]) assert.equal(change((tx) => { tx.add(tokenStep(n)); }), "a step in it isn't one a pool action needs", `token step ${n}`);
     // Other system-program steps (creating an account, assigning one to a program).
     assert.equal(change((tx) => { tx.add(SystemProgram.assign({ accountPubkey: kp.publicKey, programId: stranger })); }), "a step in it isn't one a pool action needs");
-    // A swap for a wallet that didn't sign, and two swaps at once.
+    // A swap for a wallet that didn't sign, and two swaps at once (other than 75H's exchange - tests/stake-and-wallet.ts).
     assert.equal(change((tx) => { tx.instructions[4].keys[0] = { pubkey: stranger, isSigner: false, isWritable: false }; }), "the action isn't for the wallet that signed it");
-    assert.equal(change((tx) => { tx.add(swapInstruction(programs, me, usdc, BigInt(5), BigInt(1), true)); }), "one action at a time");
+    assert.match(change((tx) => { tx.add(swapInstruction(programs, me, usdc, BigInt(5), BigInt(1), true)); }), /one action at a time|exchange/);
     // The helper steps alone, with no swap, and helper steps brought along with a blessing.
     assert.equal(change((tx) => { tx.instructions.splice(4, 1); }), "it does something this page can't do yet - only the actions built so far are passed on");
     assert.equal(change((tx) => { tx.instructions[4] = blessInstruction(programs, me, 3); }), "it does something this page can't do yet - only the actions built so far are passed on");
@@ -473,7 +473,7 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     const to = new PublicKey(Keypair.generate().publicKey.toBase58());
     const signed = (tx: Transaction, by = kp) => { tx.sign(by); return raw(tx); };
     const built = (lamports: bigint, dest = to) => send.sendSolTransaction(me, dest, lamports, BLOCKHASH) as Transaction;
-    assert.deepEqual(actionNames(actions), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "leave as keeper", "withdraw keeper stake", "leave as indexer", "withdraw indexer stake", "send SOL"]);
+    assert.deepEqual(actionNames(actions), ["bless", "swap", "add liquidity", "remove liquidity", "accelerate", "vote", "propose", "leave as keeper", "withdraw keeper stake", "leave as indexer", "withdraw indexer stake", "add keeper stake", "add indexer stake", "send SOL", "unwrap SOL", "exchange USDC for SOL"]);
     assert.equal(send.MIN_SEND_LAMPORTS, MIN_SEND_LAMPORTS, "the app and the route agree on the least");
     // What the app builds is passed on, as the signing wallet's own send.
     const c = checkTransaction(signed(built(BigInt(2_500_000_000))), actions);
@@ -579,7 +579,8 @@ describe("the practice wallet's route: what is passed on and what is refused", (
     assert.equal(named(signed(notMine)), "the action isn't for the wallet that signed it");
     assert.equal(named(signed(op.leaveInstruction(programs, "keeper", owner, signingKey, last), op.withdrawStakeInstruction(programs, "keeper", owner, signingKey))), "one action at a time");
     assert.match(named(signed(op.withdrawStakeInstruction(programs, "keeper", owner, signingKey), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: stranger, lamports: 5_000_000 }))), /can't do yet/);
-    for (const other of ["register", "heartbeat", "set_withdraw_authority", "add_stake"]) {
+    // (add_stake is passed on since 75A - tests/stake-and-wallet.ts.)
+    for (const other of ["register", "heartbeat", "set_withdraw_authority"]) {
       const ix = op.withdrawStakeInstruction(programs, "keeper", owner, signingKey);
       const found = keeperIdl.instructions.find((i: any) => i.name === other);
       assert.isOk(found, other);

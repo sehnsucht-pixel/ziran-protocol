@@ -65,6 +65,7 @@ import {
   TEST_IGNORE_CAP,
 } from "./chain";
 import { Alerter } from "./alerts";
+import { StakeWatch } from "./stakewatch";
 import { LandingWatch, sendStats, setChoreCount } from "./send";
 import { MOST, PAY_ALLOWANCE, PRECHECK_IN_FLIGHT, PRECHECK_MOST, TALLY_IN_FLIGHT, VOTE_ALLOWANCE, fitBatches, inFlight, reportsFirst } from "./batch";
 import { CRANK_BENIGN, Cranks } from "./cranks";
@@ -234,6 +235,8 @@ export class KeeperDaemon {
   private floatShortfallsSeen: number | null = null;
   private lastAlertAt = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
+  /** 75B: says when this keeper's stake falls short of the requirement, and how long its pay lasts. */
+  private readonly stakeWatch = new StakeWatch(this.name, () => this.timing, (m) => this.log(m), (k, t, m, p) => void this.alerts.send(k, t, m, p));
   private readonly landing = new LandingWatch();
 
   /** 27B: one alert when this operator's transactions stop landing, one when they land again. */
@@ -303,6 +306,9 @@ export class KeeperDaemon {
           const period = periodOf(now, this.timing);
           if (op && "active" in op.status) {
             await this.seasoning(op, now, period);
+            try {
+              await this.stakeWatch.look(now, op, async () => BigInt(((await this.p.keeper.account.keeperRegistry.fetch(a.keeperRegistry)) as any).requiredStakeLamports.toString()));
+            } catch (e: any) { this.log(`stake check failed: ${errorCode(e)}`); }
             // Counted work (17A): this keeper's record, opened once. Until it exists its
             // transactions go out uncounted - nothing waits for it.
             if (!this.counted) {

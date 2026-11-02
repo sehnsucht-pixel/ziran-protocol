@@ -125,6 +125,9 @@ export function actionsFrom(idls: { mining: any; amm: any; governance: any; keep
     // The programs let only the wallet named as its withdrawal address do either.
     ...(idls.keeper ? [{ name: "leave as keeper", ...ix(idls.keeper, "begin_unstake"), helpers: false }, { name: "withdraw keeper stake", ...ix(idls.keeper, "withdraw"), helpers: false }] : []),
     ...(idls.indexer ? [{ name: "leave as indexer", ...ix(idls.indexer, "begin_unstake"), helpers: false }, { name: "withdraw indexer stake", ...ix(idls.indexer, "withdraw"), helpers: false }] : []),
+    // 75A: adding to an operator's stake - anyone may fund it (J3); the wallet pays.
+    ...(idls.keeper ? [{ name: "add keeper stake", ...ix(idls.keeper, "add_stake"), helpers: false }] : []),
+    ...(idls.indexer ? [{ name: "add indexer stake", ...ix(idls.indexer, "add_stake"), helpers: false }] : []),
   ];
 }
 
@@ -133,10 +136,16 @@ export function actionsFrom(idls: { mining: any; amm: any; governance: any; keep
  *  0.001 SOL, so an address that holds nothing can keep what it gets (Solana refuses to
  *  leave an account with less than its deposit, about 0.00089 SOL). */
 export const SEND_SOL = "send SOL";
+/** 75G: turning a wallet's wrapped SOL back into plain SOL - closing its own wrapped-SOL
+ *  account, alone in its transaction, everything in it returning to the wallet. */
+export const UNWRAP = "unwrap SOL";
+/** 75H: USDC for SOL in one transaction, through the protocol's two pools: USDC for ZIRAN in
+ *  ZIRAN/USDC, then ZIRAN for SOL in ZIRAN/SOL - exactly two swaps, with their helper steps. */
+export const EXCHANGE = "exchange USDC for SOL";
 export const MIN_SEND_LAMPORTS = 1_000_000;
 
 /** Every action the route passes on, by name. */
-export const actionNames = (actions: Action[]): string[] => [...actions.map((a) => a.name), SEND_SOL];
+export const actionNames = (actions: Action[]): string[] => [...actions.map((a) => a.name), SEND_SOL, UNWRAP, EXCHANGE];
 
 /** If `ix` is a plain SOL transfer: null when the route passes it on for `wallet`, otherwise
  *  what's wrong. Undefined if it isn't a plain transfer at all. */
@@ -232,6 +241,12 @@ export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
 
   const actionOf = (ix: TransactionInstruction) => actions.find((a) => a.program.equals(ix.programId) && ix.data.length >= 8 && ix.data.subarray(0, 8).equals(a.discriminator));
   const others = tx.instructions.filter((ix) => !ix.programId.equals(ComputeBudgetProgram.programId));
+  // 75G - unwrapping: closing the wallet's own wrapped-SOL account, and nothing else.
+  if (others.length === 1 && others[0].programId.equals(TOKEN_PROGRAM) && others[0].data.length === 1 && others[0].data[0] === 9) {
+    const problem = helperProblem(others[0], payer);
+    if (problem) return no(problem);
+    return { ok: true, wallet: payer.toBase58(), action: UNWRAP, signature: Buffer.from(tx.signatures[0].signature) };
+  }
   // Sending SOL: one plain transfer and nothing else.
   if (others.length === 1 && !actionOf(others[0])) {
     const problem = sendSolProblem(others[0], payer);
@@ -239,10 +254,13 @@ export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
     if (problem) return no(problem);
   }
   let found: Action | null = null;
+  let swaps = 0;
   for (const ix of others) {
     const action = actionOf(ix);
     if (!action) continue;
-    if (found) return no("one action at a time");
+    if (action.name === "swap") swaps++;
+    // 75H: the one pair allowed - two swaps, as the exchange of USDC for SOL.
+    if (found && !(found.name === "swap" && action.name === "swap" && swaps === 2)) return no("one action at a time");
     const wallet = ix.keys[action.walletIndex];
     if (!wallet || !wallet.isSigner || !wallet.pubkey.equals(payer)) return no("the action isn't for the wallet that signed it");
     const over = action.limit?.(ix.data);
@@ -256,7 +274,28 @@ export function checkTransaction(raw: Buffer, actions: Action[]): Checked {
     if (problem) return no(problem);
   }
   if (!found) return no("the transaction does nothing");
+  if (swaps === 2) {
+    const problem = exchangeProblem(others.filter((ix) => actionOf(ix)));
+    if (problem) return no(problem);
+    return { ok: true, wallet: payer.toBase58(), action: EXCHANGE, signature: Buffer.from(tx.signatures[0].signature) };
+  }
   return { ok: true, wallet: payer.toBase58(), action: found.name, signature: Buffer.from(tx.signatures[0].signature) };
+}
+
+/**
+ * 75H: two swaps pass on only as the exchange of USDC for SOL - first a buy of ZIRAN in one
+ * pool, then a sale of ZIRAN, of no more than the first's least output, in another: ziran-amm's
+ * swap data is its name, the amount in, the least out, then 1 for a sale.
+ */
+export function exchangeProblem(swaps: TransactionInstruction[]): string | null {
+  if (swaps.length !== 2) return "one action at a time";
+  const [buy, sell] = swaps;
+  if (buy.data.length < 25 || sell.data.length < 25) return "that isn't an exchange";
+  if (buy.data[24] !== 0 || sell.data[24] !== 1) return "two swaps pass on only as an exchange of USDC for SOL: a buy of ZIRAN, then its sale";
+  // Account 2 of a swap is its pool: they must be two different pools.
+  if (buy.keys[2]?.pubkey.equals(sell.keys[2]?.pubkey)) return "an exchange goes through two different pools";
+  if (sell.data.readBigUInt64LE(8) > buy.data.readBigUInt64LE(16)) return "an exchange sells no more ZIRAN than its buy is sure to give";
+  return null;
 }
 
 /** Practice SOL: how much to give a wallet holding `balance`, or why not. */

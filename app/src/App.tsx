@@ -7,7 +7,7 @@ import { insecurePage } from "./site";
 import { useEffect, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { Confirm, signAndSend } from "./act";
-import { SIGNATURE_FEE, addressOf, maxSend, sendSolProblem, sendSolTransaction } from "./tx";
+import { SIGNATURE_FEE, addressOf, exchangeQuote, exchangeTransaction, maxSend, sendSolProblem, sendSolTransaction, unwrapTransaction } from "./tx";
 import { DataProvider, useData, useWalletList } from "./data";
 import { buildBadge, dayChange, ziranUsd } from "./derive";
 import { post } from "./api";
@@ -257,8 +257,18 @@ function RealWalletPanel({ onSend }: { onSend: (to: string, lamports: bigint) =>
 
 /** This browser's practice wallet: make one, get practice SOL, back it up, restore it,
  *  remove it. Shown on a practice chain only. */
-function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => void }) {
+/** 75G/75H: what the wallet sheet converts - its wrapped SOL to SOL, or USDC for SOL. */
+type Convert = { kind: "unwrap"; lamports: bigint } | NonNullable<ReturnType<typeof exchangeQuote>>;
+
+function PracticeWallet({ onSend, onConvert }: { onSend: (to: string, lamports: bigint) => void; onConvert: (c: Convert) => void }) {
   const d = useData();
+  // 75F-75H: an operator's pay arrives as wrapped SOL and USDC; shown here, with a way to
+  // turn the wrapped SOL into plain SOL and to exchange the USDC for SOL.
+  const wrapped = d.ownWallet ? BigInt(d.ownWallet.wrappedSol ?? "0") : BigInt(0);
+  const usdcHeld = d.ownWallet ? BigInt(d.ownWallet.usdc ?? "0") : BigInt(0);
+  const canUnwrap = !!d.practice?.actions.includes("unwrap SOL");
+  const canExchange = !!d.practice?.actions.includes("exchange USDC for SOL");
+  const quote = d.s ? exchangeQuote(d.s.pools, d.s.feeBps, usdcHeld) : null;
   const [sending, setSending] = useState(false);
   const canSend = !!d.practice?.actions.includes("send SOL");
   const held = d.ownWallet ? BigInt(d.ownWallet.sol) : BigInt(0);
@@ -337,6 +347,18 @@ function PracticeWallet({ onSend }: { onSend: (to: string, lamports: bigint) => 
           <div className="small ink2">
             {sol === null ? "Reading its balance…" : <><span className="num">{amount(sol)}</span> SOL · <span className="num">{amount(units(d.ownWallet!.ziran, 9))}</span> ZIRAN · {d.ownWallet!.blessing ? "blessed" : "not blessed"}</>}
           </div>
+          {d.isOwn && (wrapped > BigInt(0) || usdcHeld > BigInt(0)) && (
+            <div className="rows">
+              {wrapped > BigInt(0) && (
+                <div className="row"><span className="k">Wrapped SOL <span className="muted">· SOL held as a token, as operator pay arrives</span></span>
+                  <span className="num">{amount(units(d.ownWallet!.wrappedSol, 9))}{canUnwrap && <> <button className="btn btn-g sm" onClick={() => onConvert({ kind: "unwrap", lamports: wrapped })}>Unwrap</button></>}</span></div>
+              )}
+              {usdcHeld > BigInt(0) && (
+                <div className="row"><span className="k">USDC</span>
+                  <span className="num">{amount(units(d.ownWallet!.usdc, 6))}{canExchange && <> <button className="btn btn-g sm" disabled={!quote} title={quote ? undefined : "The pools aren't open yet"} onClick={() => quote && onConvert(quote)}>Exchange for SOL</button></>}</span></div>
+              )}
+            </div>
+          )}
           {restoring ? restoreBox : sending ? <SendBox onSend={onSend} cancel={() => setSending(false)} /> : (
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button className="btn btn-p sm" onClick={getSol} disabled={busy || (sol !== null && sol >= cap)} title={sol !== null && sol >= cap ? `Not while the wallet holds ${cap} SOL or more` : undefined}>
@@ -373,6 +395,7 @@ export function WalletPicker({ close }: { close: () => void }) {
   const practice = !!d.practice?.practice;
   const real = d.signing === "wallet";
   const [send, setSend] = useState<{ to: string; lamports: bigint } | null>(null);
+  const [convert, setConvert] = useState<Convert | null>(null);
   useEffect(() => {
     const on = (e: KeyboardEvent) => { if (e.key === "Escape" && !send) close(); };
     window.addEventListener("keydown", on);
@@ -395,6 +418,40 @@ export function WalletPicker({ close }: { close: () => void }) {
       />
     );
   }
+  // 75G/75H: the conversion's own confirmation takes the sheet's place too.
+  if (convert && d.own) {
+    const sol = (n: bigint) => `${amount(Number(n) / 1e9)} SOL`;
+    const own = new PublicKey(d.own);
+    if (convert.kind === "unwrap") {
+      return (
+        <Confirm
+          title="Unwrap SOL"
+          leaves={[["Wrapped SOL", sol(convert.lamports)], ["Transaction fee", sol(BigInt(SIGNATURE_FEE))]]}
+          arrivesHead="Arrives in this wallet"
+          arrives={[["As plain SOL", `${sol(convert.lamports)}, plus the wrapped-SOL account's own deposit (about 0.002 SOL)`]]}
+          note="Operator pay keeps arriving as wrapped SOL: the account is opened again with the next payout."
+          done="Unwrapped."
+          run={() => signAndSend((info) => unwrapTransaction(own, info.blockhash))}
+          close={() => setConvert(null)}
+        />
+      );
+    }
+    return (
+      <Confirm
+        title="Exchange USDC for SOL"
+        leaves={[["USDC", amount(Number(convert.usdc) / 1e6)], ["Transaction fee", sol(BigInt(SIGNATURE_FEE))]]}
+        arrivesHead="Arrives in this wallet"
+        arrives={[["SOL, about", sol(convert.outSol)], ["SOL, at least", sol(convert.minSol)]]}
+        note={`Through the protocol's own pools: the USDC buys ZIRAN in ZIRAN/USDC, and that ZIRAN is sold for SOL in ZIRAN/SOL, in one transaction - both pools' swap fees apply, and either price moving more than 1% stops it with nothing done. Any ZIRAN the first swap gives beyond its 1% margin stays in this wallet.`}
+        done="Exchanged."
+        run={() => signAndSend((info) => {
+          if (!info.usdcMint) throw new Error("This chain has no USDC yet.");
+          return exchangeTransaction(info.programs, own, new PublicKey(info.usdcMint), convert.usdc, convert.minZiran, convert.minSol, info.blockhash);
+        })}
+        close={() => setConvert(null)}
+      />
+    );
+  }
   const types = [...new Set(all.map((w) => w.type))];
   const shown = all.filter((w) => filter === "all" || w.type === filter);
   return (
@@ -404,7 +461,7 @@ export function WalletPicker({ close }: { close: () => void }) {
           <h2 style={{ fontSize: 20, fontWeight: 500 }}>{practice || real ? "Wallet" : "Watch a wallet"}</h2>
           <button className="btn btn-g sm" onClick={close} aria-label="Close"><Icon name="x" size={16} /></button>
         </div>
-        {practice && <PracticeWallet onSend={(to, lamports) => setSend({ to, lamports })} />}
+        {practice && <PracticeWallet onSend={(to, lamports) => setSend({ to, lamports })} onConvert={setConvert} />}
         {real && <RealWalletPanel onSend={(to, lamports) => setSend({ to, lamports })} />}
         {(practice || real) && <span className="sec">Watch another wallet</span>}
         <p className="small ink2">

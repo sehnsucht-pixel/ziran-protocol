@@ -35,6 +35,7 @@ import * as fs from "fs";
 import * as http from "http";
 import * as path from "path";
 import { Alerter } from "./alerts";
+import { StakeWatch } from "./stakewatch";
 import { LandingWatch, sendStats } from "./send";
 import { MAX_ATTEMPTS_PER_WINDOW, TEST_IGNORE_CAP, chainClock, connect, dataDir, u64Le, endpointIsValid, errorCode, indexerUrl, isLocalUrl, logFilesEnabled, logsDir, pdas, signingKey } from "./chain";
 import { Store } from "./store";
@@ -125,6 +126,8 @@ export class IndexerDaemon {
   private testSeen = 0;
   private lastBalanceWarn = 0;
   private readonly alerts = new Alerter(this.name, (m) => this.log(m));
+  /** 75B: says when this indexer's stake falls short of the requirement, and how long its pay lasts. */
+  private readonly stakeWatch = new StakeWatch(this.name, () => this.timing, (m) => this.log(m), (k, t, m, p) => void this.alerts.send(k, t, m, p));
   private readonly landing = new LandingWatch();
 
   /** 27B: one alert when this operator's transactions stop landing, one when they land again. */
@@ -461,6 +464,9 @@ export class IndexerDaemon {
           const op: any = await this.p.indexer.account.indexerOperator.fetchNullable(a.indexerOperator(this.hot.publicKey));
           this.conduct(op, now);
           if (op && "active" in op.status) {
+            try {
+              await this.stakeWatch.look(now, op, async () => BigInt(((await this.p.indexer.account.indexerRegistry.fetch(a.indexerRegistry)) as any).requiredStakeLamports.toString()));
+            } catch (e: any) { this.log(`stake check failed: ${errorCode(e)}`); }
             // Low balance (5e): the signing key pays for its own heartbeats.
             const bal = await this.conn.getBalance(this.hot.publicKey);
             if (bal < LOW_BALANCE_WARN_LAMPORTS && now - this.lastBalanceWarn > 600) {

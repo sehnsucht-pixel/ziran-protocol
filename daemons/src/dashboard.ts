@@ -337,6 +337,9 @@ export class Dashboard {
    *  anyone) against what it costs a day at this run's size (`atThisSize`, per production day). */
   private pnlOf(state: any, atThisSize: any) {
     const names = new Map<string, string>([...state.keepers, ...state.indexers].map((o: any) => [o.address, o.name]));
+    // 75C: whether each one is short of the stake requirement now, and whether its pay has stopped for it.
+    const standing = new Map<string, any>([...state.keepers, ...state.indexers].map((o: any) => [o.address, o]));
+    const dayLen = 8 * timingFor(state.build.windowSecs).heartbeatPeriodSecs;
     const out: any = { days: 7 };
     const operators: any[] = [];
     for (const [role, key] of [[0, "keeper"], [1, "indexer"]] as const) {
@@ -363,9 +366,10 @@ export class Dashboard {
         by.set(r.operator, b);
       });
       // Everything recorded for each operator (base units), for checking against what it holds.
-      const totals = new Map<string, { sol: bigint; usdc: bigint; ziran: bigint; refund: bigint; days: number }>();
+      const totals = new Map<string, { sol: bigint; usdc: bigint; ziran: bigint; refund: bigint; days: number; last: number }>();
       for (const r of this.store.all("SELECT * FROM operator_pay WHERE role = ?", role) as any[]) {
-        const t = totals.get(r.operator) ?? { sol: BigInt(0), usdc: BigInt(0), ziran: BigInt(0), refund: BigInt(0), days: 0 };
+        const t = totals.get(r.operator) ?? { sol: BigInt(0), usdc: BigInt(0), ziran: BigInt(0), refund: BigInt(0), days: 0, last: -1 };
+        t.last = Math.max(t.last, Number(r.day));
         t.sol += BigInt(r.sol); t.usdc += BigInt(r.usdc); t.ziran += BigInt(r.ziran); t.refund += BigInt(r.refund); t.days++;
         totals.set(r.operator, t);
       }
@@ -373,6 +377,10 @@ export class Dashboard {
         const b = by.get(address);
         operators.push({
           role: key, address, name: names.get(address) ?? null, days: b?.days ?? 0, payUsd: !b || b.unknown ? null : b.usd / b.days,
+          // 75C: the payout day it was last paid for, how long ago that day ended, and its stake now.
+          lastPaidDay: t.last, lastPaidAgo: t.last >= 0 ? Math.max(0, state.now - (t.last + 1) * dayLen) : null,
+          stakeShort: !!standing.get(address)?.underfundedSince || false,
+          payStopped: !!standing.get(address)?.payStopsAt && state.now >= standing.get(address).payStopsAt,
           total: { days: t.days, sol: t.sol.toString(), usdc: t.usdc.toString(), ziran: t.ziran.toString(), refund: t.refund.toString() },
         });
       }
@@ -878,6 +886,10 @@ export class Dashboard {
         // Its owner: the only wallet that can take it off duty and take the stake out. And,
         // once it has left, when the stake can be withdrawn.
         owner: o.withdrawAuthority.toBase58(), unlocksAt: n(o.unstakeUnlocksAt),
+        // 75A/75B: when its stake fell below the requirement (0: it hasn't), and when its pay
+        // stops unless it is topped up (the program's 14-day grace, per build).
+        underfundedSince: n(o.underfundedSince),
+        payStopsAt: n(o.underfundedSince) > 0 ? n(o.underfundedSince) + timingFor(windowSecs).stakeGraceSecs : 0,
         onDuty: onDuty.has(o.authority.toBase58()), watcher,
         // A keeper (28B): whether it is on the duty list - a founding keeper, or one that
         // has served its seasoning - and, if not, how long until its 14 days are up (0:

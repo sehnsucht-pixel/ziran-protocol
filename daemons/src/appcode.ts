@@ -6,7 +6,7 @@
 // the tests and daemons run under refuse to load those directly. So the file is read,
 // turned into plain JavaScript by the TypeScript compiler already used everywhere here,
 // and run with this side's own libraries. Only for modules with no page or network in
-// them; a module importing another app file isn't supported (none of these do).
+// them; one that imports another such app file ("./math") gets it loaded the same way (75H).
 
 import * as fs from "fs";
 import * as path from "path";
@@ -20,7 +20,8 @@ export function appModule(name: string): any {
     const source = fs.readFileSync(path.join(APP_SRC, `${name}.ts`), "utf8");
     const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true } }).outputText;
     const mod = { exports: {} as any };
-    new Function("exports", "require", "module", js)(mod.exports, require, mod);
+    const appRequire = (spec: string) => (spec.startsWith("./") ? appModule(spec.slice(2)) : require(spec));
+    new Function("exports", "require", "module", js)(mod.exports, appRequire, mod);
     loaded.set(name, mod.exports);
   }
   return loaded.get(name);

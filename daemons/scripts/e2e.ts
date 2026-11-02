@@ -810,7 +810,7 @@ async function main() {
           const me = new PublicKey(kp.publicKey.toBase58());
           const address = me.toBase58();
           let info = await api("/api/practice");
-          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose,leave as keeper,withdraw keeper stake,leave as indexer,withdraw indexer stake,send SOL") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
+          if (!info.practice || !info.blockhash || info.actions.join() !== "bless,swap,add liquidity,remove liquidity,accelerate,vote,propose,leave as keeper,withdraw keeper stake,leave as indexer,withdraw indexer stake,add keeper stake,add indexer stake,send SOL,unwrap SOL,exchange USDC for SOL") failures.push(`practice wallet: /api/practice says ${JSON.stringify(info).slice(0, 200)}`);
 
           // Practice SOL: from the practice chain's faucet, 5 SOL a press (19F); not from another page; not twice in a row.
           await expect("practice SOL asked for by another website", await send("/api/practice-sol", { address }, { Origin: "http://somewhere-else.example" }), 403);
@@ -1171,6 +1171,61 @@ async function main() {
                     await expect("a second proposal by the same wallet", (await make(3, 9000)).answer, 400, /wallet already has an open proposal/);
                     await expect("voting for its own proposal", await vote(kp, made.id, true), 200);
                     log(`practice wallet proposal: made proposal ${made.id} (keepers on duty: 5) through the results server, cost as stated (2 SOL bond + deposits + fee), and voted for it; 5 more kinds of request refused`);
+                  }
+                }
+                // 75A, 75G, 75H: through the results server, with the transactions the page builds -
+                // adding to a keeper's stake (anyone may fund it), turning wrapped SOL back into SOL,
+                // and exchanging USDC for SOL through the protocol's two pools.
+                {
+                  const t75 = appModule("tx");
+                  const signedSend = async (build: (fresh: any) => Transaction) => {
+                    await sleep(1200);
+                    const fresh = await api("/api/practice");
+                    const tx = build(fresh);
+                    tx.sign(kp);
+                    return send("/api/send", { tx: b64(tx) });
+                  };
+                  // Add 0.1 SOL to keeper-2's stake.
+                  const k2 = keepers[1].publicKey;
+                  const stakeOf = async () => BigInt(((await p.keeper.account.keeperOperator.fetch(a.keeperOperator(k2))) as any).stakeLamports.toString());
+                  for (let i = 0; i < 3 && (await sol()) < BigInt(300_000_000); i++) { await send("/api/practice-sol", { address }); await sleep(5200); }
+                  const [stake0, solS0] = [await stakeOf(), await sol()];
+                  await expect("adding to a keeper's stake", await signedSend((f) => transactionOf(t75.addStakeInstruction(f.programs, "keeper", me, new PublicKey(k2.toBase58()), BigInt(100_000_000)), me, f.blockhash)), 200);
+                  const stake1 = await stakeOf();
+                  if (stake1 - stake0 !== BigInt(100_000_000) || solS0 - (await sol()) !== BigInt(100_000_000) + FEE) bad.push(`adding 0.1 SOL to keeper-2's stake took it from ${stake0} to ${stake1} and cost the wallet ${solS0 - (await sol())}`);
+                  // Wrapped SOL (as operator pay arrives): made here directly on the chain, then unwrapped through the route.
+                  const wrapIt = new Transaction({ feePayer: kp.publicKey, recentBlockhash: (await conn.getLatestBlockhash()).blockhash })
+                    .add(t75.openTokenAccount(me, NATIVE_MINT), SystemProgram.transfer({ fromPubkey: kp.publicKey, toPubkey: wrapped, lamports: 50_000_000 }), { keys: [{ pubkey: wrapped, isSigner: false, isWritable: true }], programId: TOKEN_PROGRAM_ID, data: Buffer.from([17]) } as any);
+                  await sendAndConfirmTransaction(conn, wrapIt, [kp], { commitment: "confirmed" });
+                  const [solU0, wrappedU] = [await sol(), await held(wrapped)];
+                  await sleep(2500);
+                  const seenW = await api(`/api/wallet?address=${address}`);
+                  if (seenW.wrappedSol !== String(wrappedU)) bad.push(`the app shows ${seenW.wrappedSol} wrapped SOL, the chain ${wrappedU}`);
+                  await expect("unwrapping SOL", await signedSend((f) => t75.unwrapTransaction(me, f.blockhash)), 200);
+                  const gained = (await sol()) - solU0;
+                  if ((await held(wrapped)) !== null || gained < BigInt(50_000_000) - FEE) bad.push(`unwrapping left ${await held(wrapped)} wrapped and gave ${gained} lamports`);
+                  await expect("unwrapping someone else's wrapped SOL", await signedSend((f) => {
+                    const theirs = t75.unwrapTransaction(new PublicKey(payer.publicKey.toBase58()), f.blockhash);
+                    const tx = new Transaction({ feePayer: kp.publicKey, recentBlockhash: f.blockhash });
+                    // (Their account, closed to this wallet - without their signature, which this wallet can't give.)
+                    for (const ix of theirs.instructions) ix.keys = ix.keys.map((k: any) => ({ ...k, isSigner: false }));
+                    tx.add(...theirs.instructions);
+                    return tx;
+                  }), 400);
+                  // USDC (as operator pay arrives): sold for here, then exchanged for SOL.
+                  const z = (await ziran()) / BigInt(4);
+                  await expect("selling ZIRAN for USDC (to exchange)", await swap(usdcMint, z, BigInt(1), true), 200);
+                  const usdcIn = (await held(usdcAcct)) ?? BigInt(0);
+                  const st75 = await api("/api/state");
+                  const q = t75.exchangeQuote(st75.pools, st75.feeBps, usdcIn);
+                  if (!q) bad.push("no exchange quote with both pools open");
+                  else {
+                    const [solE0, ziranE0] = [await sol(), await ziran()];
+                    await expect("exchanging USDC for SOL", await signedSend((f) => t75.exchangeTransaction(f.programs, me, usdcMint, q.usdc, q.minZiran, q.minSol, f.blockhash)), 200);
+                    const [solE1, ziranE1, usdcE1] = [await sol(), await ziran(), (await held(usdcAcct)) ?? BigInt(0)];
+                    if (usdcE1 !== BigInt(0) || solE1 - solE0 + FEE < q.minSol || ziranE1 < ziranE0 || (await held(wrapped)) !== null)
+                      bad.push(`the exchange of ${usdcIn} USDC units left ${usdcE1}, gave ${solE1 - solE0 + FEE} lamports (at least ${q.minSol}), ZIRAN ${ziranE0} -> ${ziranE1}, wrapped ${await held(wrapped)}`);
+                    log(`75: added 0.1 SOL to keeper-2's stake, unwrapped 0.05 SOL, and exchanged ${Number(usdcIn) / 1e6} USDC for ${Number(solE1 - solE0 + FEE) / 1e9} SOL (quoted ${Number(q.outSol) / 1e9}, at least ${Number(q.minSol) / 1e9}) - each through the results server; someone else's wrapped SOL refused`);
                   }
                 }
                 for (const x of bad) failures.push(`practice wallet swaps: ${x}`);

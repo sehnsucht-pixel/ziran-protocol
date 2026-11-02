@@ -25,6 +25,10 @@ export interface Operator {
   owner: string;
   /** Once it has left: when its stake can be withdrawn (chain time); 0 otherwise. */
   unlocksAt: number;
+  /** 75A/75B: when the program marked its stake short of the requirement (chain time; 0:
+   *  not marked), and when its pay stops unless it is topped up (0: not marked). */
+  underfundedSince?: number;
+  payStopsAt?: number;
   /** An indexer: the address it has recorded on the chain for keepers to read it at
    *  ("" if none yet), and whether it answers there when the site asks (null: not asked yet). */
   endpoint?: string;
@@ -576,7 +580,9 @@ export interface OperatorPnl {
   keeper: RolePnl;
   indexer: RolePnl;
   /** Each operator: its average pay a day over the last week's payout days, and everything recorded for it (base units). */
-  operators: { role: "keeper" | "indexer"; address: string; name: string | null; days: number; payUsd: number | null; total: { days: number; sol: string; usdc: string; ziran: string; refund: string } }[];
+  operators: { role: "keeper" | "indexer"; address: string; name: string | null; days: number; payUsd: number | null; total: { days: number; sol: string; usdc: string; ziran: string; refund: string };
+    /** 75C: the payout day it was last paid for (-1: never), how long ago that day ended (seconds, null: never), and its stake now. */
+    lastPaidDay?: number; lastPaidAgo?: number | null; stakeShort?: boolean; payStopped?: boolean }[];
 }
 
 /** 46A/46H: the simulation's bots. */

@@ -7,6 +7,7 @@
 
 import { Buffer } from "buffer";
 import { PublicKey, SystemProgram, Transaction, TransactionInstruction } from "@solana/web3.js";
+import { swapOut } from "./math";
 
 export const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 export const ASSOCIATED_TOKEN_PROGRAM = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -182,6 +183,52 @@ export function swapTransaction(programs: Programs, wallet: PublicKey, usdcMint:
     tx.add(swapInstruction(programs, wallet, quoteMint, amountIn, minOut, sell));
   }
   return tx;
+}
+
+/** 75G: the wallet's wrapped SOL back to plain SOL - its wrapped-SOL account closed, all of
+ *  it (and the account's own deposit) returning to the wallet. */
+export function unwrapTransaction(wallet: PublicKey, blockhash: string): Transaction {
+  const tx = new Transaction();
+  tx.feePayer = wallet;
+  tx.recentBlockhash = blockhash;
+  tx.add(unwrap(wallet, tokenAccountOf(wallet, NATIVE_MINT)));
+  return tx;
+}
+
+/**
+ * 75H: USDC for SOL in one transaction, through the protocol's two pools - buy ZIRAN with
+ * `usdcIn` in ZIRAN/USDC (at least `minZiran`), then sell exactly `minZiran` of it for SOL in
+ * ZIRAN/SOL (at least `minSol`), unwrapped as it arrives. Whatever the buy gives beyond
+ * `minZiran` stays in the wallet as ZIRAN. All of it happens or none of it does.
+ */
+export function exchangeTransaction(programs: Programs, wallet: PublicKey, usdcMint: PublicKey, usdcIn: bigint, minZiran: bigint, minSol: bigint, blockhash: string): Transaction {
+  const ziranMint = at(new PublicKey(programs.mining), seed("ziran_mint"));
+  const tx = new Transaction();
+  tx.feePayer = wallet;
+  tx.recentBlockhash = blockhash;
+  tx.add(openTokenAccount(wallet, ziranMint));
+  tx.add(swapInstruction(programs, wallet, usdcMint, usdcIn, minZiran, false));
+  tx.add(openTokenAccount(wallet, NATIVE_MINT));
+  tx.add(swapInstruction(programs, wallet, NATIVE_MINT, minZiran, minSol, true));
+  tx.add(unwrap(wallet, tokenAccountOf(wallet, NATIVE_MINT)));
+  return tx;
+}
+
+/** 75H: the slippage the exchange allows on each of its two swaps (1%, the Swap page's middle choice). */
+export const EXCHANGE_SLIPPAGE_BPS = 100;
+
+/** 75H: USDC for SOL through ZIRAN/USDC then ZIRAN/SOL, quoted from the pools as they stand. */
+export function exchangeQuote(pools: { name: string; open: boolean; ziranReserve: string; quoteReserve: string }[], feeBps: number, usdc: bigint):
+  { kind: "exchange"; usdc: bigint; minZiran: bigint; outSol: bigint; minSol: bigint } | null {
+  const usdcPool = pools.find((p) => p.name === "ZIRAN/USDC" && p.open);
+  const solPool = pools.find((p) => p.name === "ZIRAN/SOL" && p.open);
+  if (!usdcPool || !solPool || usdc <= BigInt(0)) return null;
+  const ziran = swapOut(usdc, BigInt(usdcPool.quoteReserve), BigInt(usdcPool.ziranReserve), feeBps);
+  if (!ziran || ziran.out <= BigInt(0)) return null;
+  const minZiran = minimumOut(ziran.out, EXCHANGE_SLIPPAGE_BPS);
+  const sol = swapOut(minZiran, BigInt(solPool.ziranReserve), BigInt(solPool.quoteReserve), feeBps);
+  if (!sol || sol.out <= BigInt(0)) return null;
+  return { kind: "exchange", usdc, minZiran, outSol: sol.out, minSol: minimumOut(sol.out, EXCHANGE_SLIPPAGE_BPS) };
 }
 
 /** The least a swap may give before it is refused: the quote less the chosen slippage
@@ -410,6 +457,8 @@ export function sendSolTransaction(wallet: PublicKey, to: PublicKey, lamports: b
  *  programs' interface files). */
 export const BEGIN_UNSTAKE = [156, 67, 177, 83, 28, 111, 174, 132];
 export const WITHDRAW_STAKE = [183, 18, 70, 156, 148, 109, 161, 34];
+/** Both programs' `add_stake` (75A): anyone may fund an active operator's stake (J3). */
+export const ADD_STAKE = [58, 135, 189, 105, 160, 120, 165, 224];
 
 export type OperatorRole = "keeper" | "indexer";
 
@@ -442,6 +491,34 @@ export function leaveInstruction(programs: Programs, role: OperatorRole, owner: 
     keys.push(moved ? { pubkey: moved, isSigner: false, isWritable: true } : { pubkey: program, isSigner: false, isWritable: false });
   }
   return new TransactionInstruction({ programId: program, keys, data: Buffer.from(BEGIN_UNSTAKE) });
+}
+
+/** Adding to an operator's stake (75A): `lamports` from the signing wallet into the stake.
+ *  It clears the program's "stake short" mark once the stake is back at the requirement. */
+export function addStakeInstruction(programs: Programs, role: OperatorRole, funder: PublicKey, signing: PublicKey, lamports: bigint): TransactionInstruction {
+  const program = operatorProgram(programs, role);
+  const data = new Uint8Array(16);
+  data.set(ADD_STAKE, 0);
+  new DataView(data.buffer).setBigUint64(8, lamports, true);
+  return new TransactionInstruction({
+    programId: program,
+    keys: [
+      { pubkey: funder, isSigner: true, isWritable: true },
+      { pubkey: at(program, seed("registry")), isSigner: false, isWritable: true },
+      { pubkey: operatorRecordOf(programs, role, signing), isSigner: false, isWritable: true },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from(data),
+  });
+}
+
+/** 75A: what to add so a stake is the requirement plus 10% (the requirement rises with the
+ *  protocol's assets), rounded up to 0.01 SOL; 0 if it already is. */
+export function stakeTopUp(stake: bigint, required: bigint): bigint {
+  const target = (required * BigInt(110) + BigInt(99)) / BigInt(100);
+  if (stake >= target) return BigInt(0);
+  const step = BigInt(10_000_000);
+  return ((target - stake + step - BigInt(1)) / step) * step;
 }
 
 /** Withdrawing, once the wait is over: the stake and the record's deposit go to the owner's wallet. */
