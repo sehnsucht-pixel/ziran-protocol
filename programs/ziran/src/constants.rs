@@ -34,6 +34,9 @@ pub const FINAL_CLAIM_SECS: i64 = 120;
 #[cfg(feature = "test-timing")]
 pub const MATURATION_PERIOD_SECS: i64 = 30;
 
+/// Each window's six draws are equal parts of it (78A): 30 minutes in production.
+pub const DRAW_SECS: i64 = WINDOW_SECS / DRAWS_PER_WINDOW as i64;
+
 /// Whether this is a test build (the genesis record states it publicly, 81E).
 pub const TEST_BUILD: bool = cfg!(feature = "test-timing");
 
@@ -51,10 +54,24 @@ pub const SEAT_DIFFICULTY_BITS: u8 = 22;
 pub const DRAWS_PER_WINDOW: u8 = 6;
 /// The tickets a draw aims for, per NFT slot in it (78B) - a starting value for the sim.
 pub const TICKET_TARGET_PER_SLOT: u16 = 10;
-/// Ticket difficulty in drillx's leading-zero bits: where it starts, and its floor (78B) -
-/// starting values for the sim.
+/// Ticket difficulty in drillx's leading-zero bits: where it starts, and its floor (78B,
+/// 83I) - starting values for the sim. A test build starts low so tests solve instantly.
+#[cfg(not(feature = "test-timing"))]
 pub const TICKET_DIFFICULTY_START: u8 = 10;
+#[cfg(not(feature = "test-timing"))]
 pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
+#[cfg(feature = "test-timing")]
+pub const TICKET_DIFFICULTY_START: u8 = 2;
+#[cfg(feature = "test-timing")]
+pub const TICKET_DIFFICULTY_FLOOR: u8 = 1;
+/// Draw records kept, reused in rotation: one day's worth of draws (83H). A test build
+/// keeps 8, so expiry can be tested in minutes.
+#[cfg(not(feature = "test-timing"))]
+pub const DRAW_RING: u64 = 48;
+#[cfg(feature = "test-timing")]
+pub const DRAW_RING: u64 = 8;
+/// Produced slots whose hashes make a draw's roll, counted from the slot after it closes (83D).
+pub const ROLL_SLOTS: usize = 32;
 /// Parts a window's running totals are split into (79I).
 pub const SHARDS: u8 = 16;
 

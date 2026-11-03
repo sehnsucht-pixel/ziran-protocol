@@ -1,5 +1,6 @@
 # Rust
 /target
+/tools/*/target/
 # Cargo.lock is committed deliberately (not ignored) - these are deployable
 # programs, not a library other crates depend on, so a reproducible build matters
 # more than lockfile-vs-consumer flexibility.

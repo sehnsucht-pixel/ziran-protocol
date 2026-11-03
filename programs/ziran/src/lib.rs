@@ -3,11 +3,13 @@
 //!
 //! Piece 1 (81A-81F): the genesis record, the clock, window seeds and the reveal.
 //! Piece 2 (82A-82H): the ZIRAN mint and its locked metadata, and the NFT collection.
+//! Piece 3 (83A-83K): tickets, the six draws a window, the retarget, minting the winners' NFTs.
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
 
 pub mod constants;
+pub mod draws;
 pub mod errors;
 pub mod instructions;
 pub mod links;
@@ -38,6 +40,38 @@ pub mod ziran {
     /// Anyone, once a window's time has come: record its seed (79D, 81B).
     pub fn open_window(ctx: Context<OpenWindow>, window: u32) -> Result<()> {
         instructions::open_window::open_window_handler(ctx, window)
+    }
+
+    /// A wallet enters a draw with a drillx solution (83A).
+    pub fn submit_ticket(
+        ctx: Context<SubmitTicket>,
+        window: u32,
+        draw: u8,
+        position: u8,
+        nonce: [u8; 8],
+        digest: [u8; 16],
+    ) -> Result<()> {
+        instructions::submit_ticket::submit_ticket_handler(ctx, window, draw, position, nonce, digest)
+    }
+
+    /// Anyone, after a draw ends: record the slot it closes in (83D).
+    pub fn close_draw(ctx: Context<DrawStep>, window: u32, draw: u8, position: u8) -> Result<()> {
+        instructions::draw_roll::close_draw_handler(ctx, window, draw, position)
+    }
+
+    /// Anyone, 32 produced slots later: the draw's roll (83D).
+    pub fn capture_draw_roll(ctx: Context<DrawStep>, window: u32, draw: u8, position: u8) -> Result<()> {
+        instructions::draw_roll::capture_draw_roll_handler(ctx, window, draw, position)
+    }
+
+    /// A winning ticket's owner mints their NFT (83F).
+    pub fn mint_nft(ctx: Context<MintNft>, window: u32, draw: u8, position: u8, number: u32) -> Result<()> {
+        instructions::mint_nft::mint_nft_handler(ctx, window, draw, position, number)
+    }
+
+    /// Anyone: a ticket that can no longer mint, its rent to its owner (83G, 83H).
+    pub fn close_ticket(ctx: Context<CloseTicket>) -> Result<()> {
+        instructions::close_ticket::close_ticket_handler(ctx)
     }
 }
 

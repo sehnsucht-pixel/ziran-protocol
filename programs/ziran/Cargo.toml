@@ -21,7 +21,7 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 test-timing = []
 
 [dependencies]
-anchor-lang = "0.32.1"
+anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 # The ZIRAN token: classic SPL Token (not Token-2022), and its locked Metaplex
 # Token Metadata (82A, 82B).
 anchor-spl = { version = "0.32.1", features = ["token", "metadata"] }
@@ -33,5 +33,7 @@ mpl-core = { version = "0.12.1", default-features = false, features = ["anchor-0
 solana-sysvar = { version = "2.3", features = ["bytemuck"] }
 # anchor-lang 0.32 no longer re-exports solana_program::hash.
 solana-sha256-hasher = "2.3"
+# drillx, ORE's open-source Equi-X puzzle, for minting tickets (77I, 83A).
+drillx = { version = "2.2.0", features = ["solana"] }
 # Pod for the almanac's 5,288-entry array (arrays longer than 32 need const generics).
 bytemuck = { version = "1", features = ["min_const_generics"] }

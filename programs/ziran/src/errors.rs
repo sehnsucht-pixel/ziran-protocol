@@ -24,4 +24,44 @@ pub enum ZiranError {
     SlotHashesUnavailable,
     #[msg("A link this build needs is still empty (deploy/token or deploy/nft)")]
     LinkNotReady,
+    #[msg("This window hasn't been opened yet - it has no seed")]
+    WindowNotOpen,
+    #[msg("This draw doesn't exist")]
+    NoSuchDraw,
+    #[msg("This draw hasn't started yet")]
+    DrawNotStarted,
+    #[msg("This draw is over")]
+    DrawOver,
+    #[msg("This draw has no NFT slots")]
+    NoSlotsInDraw,
+    #[msg("Not a valid solution to this ticket's puzzle")]
+    InvalidSolution,
+    #[msg("The solution doesn't reach the draw's difficulty")]
+    TooEasy,
+    #[msg("The draw record holds a later draw")]
+    DrawRecordAhead,
+    #[msg("The draw record holds a different draw")]
+    WrongDraw,
+    #[msg("This draw isn't over yet")]
+    DrawNotOver,
+    #[msg("This draw is already closed")]
+    DrawAlreadyClosed,
+    #[msg("This draw hasn't been closed")]
+    DrawNotClosed,
+    #[msg("This draw's roll is already captured")]
+    RollAlreadyCaptured,
+    #[msg("The blocks this roll needs haven't all been produced yet")]
+    RollNotYet,
+    #[msg("This draw's roll hasn't been captured yet")]
+    NoRollYet,
+    #[msg("This ticket didn't win")]
+    NotAWinner,
+    #[msg("This ticket won: its owner mints from it")]
+    StillToMint,
+    #[msg("Wrong mint number - the next NFT has a different number")]
+    WrongNumber,
+    #[msg("That isn't the ticket's owner")]
+    NotTheOwner,
+    #[msg("Wrong draw record position for this draw")]
+    WrongPosition,
 }

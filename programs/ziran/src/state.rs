@@ -80,3 +80,80 @@ pub struct Almanac {
 impl Almanac {
     pub const SPACE: usize = 8 + core::mem::size_of::<Almanac>();
 }
+
+/// The running ledger (83J): the current ticket difficulty and draw, and the NFT count.
+#[account]
+#[derive(InitSpace)]
+pub struct Ledger {
+    /// Leading-zero bits a ticket must reach (78B, 83I).
+    pub difficulty: u8,
+    /// The draw now taking tickets (its number across Genesis); `NO_DRAW` before the first.
+    pub current_draw: u64,
+    /// Tickets it has so far, and the number it aims for (10 per NFT slot).
+    pub current_tickets: u32,
+    pub current_target: u32,
+    /// NFTs minted: the last mint number (82F). The next NFT is #(nft_count + 1).
+    pub nft_count: u32,
+    pub bump: u8,
+}
+
+pub const NO_DRAW: u64 = u64::MAX;
+
+/// One of the reused draw records (83H). Address: `["draw", position]`, position being
+/// the draw's number modulo `DRAW_RING`.
+#[account]
+#[derive(InitSpace)]
+pub struct DrawRecord {
+    /// False until the record's first draw; afterwards it always holds some draw.
+    pub in_use: bool,
+    /// The draw it holds now. When a later draw at this position takes its first ticket,
+    /// the record is reset and anything left from this one has expired (83H).
+    pub draw: u64,
+    pub window: u32,
+    pub draw_in_window: u8,
+    /// NFT slots in this draw (83C), and the difficulty its tickets had to reach.
+    pub slots: u8,
+    pub difficulty: u8,
+    pub tickets: u32,
+    /// The slot the draw was closed in, after its end; the roll comes from the slots
+    /// after it (83D). 0 while not closed.
+    pub closed_slot: u64,
+    pub roll: [u8; 32],
+    pub roll_captured: bool,
+    /// NFTs its winners have minted so far.
+    pub minted: u8,
+    pub bump: u8,
+}
+
+/// One ticket (79J): its own small account, its rent refunded when it is minted from or
+/// closed (83F, 83G). Address: `["ticket", window, draw, owner, nonce]`, so a solution counts once.
+#[account]
+#[derive(InitSpace)]
+pub struct Ticket {
+    pub owner: Pubkey,
+    pub draw: u64,
+    /// Its draw record's position (the draw's number modulo `DRAW_RING`).
+    pub position: u8,
+    /// Its place in the draw's tickets, in the order they came in.
+    pub number: u32,
+    pub bump: u8,
+}
+
+/// An NFT's record (79C): lives forever. Address: `["nft_record", number]`. Piece 4 adds
+/// its seat.
+#[account]
+#[derive(InitSpace)]
+pub struct NftRecord {
+    pub asset: Pubkey,
+    /// Its mint number, #1 onward (82E, 82F).
+    pub number: u32,
+    /// The chapter of the window it was drawn in (78C), and that window and draw.
+    pub chapter: u8,
+    pub window: u32,
+    pub draw: u8,
+    pub minted_at: i64,
+    /// Who held it last as far as this program has seen, and since when (76E).
+    pub last_holder: Pubkey,
+    pub held_since: i64,
+    pub bump: u8,
+}

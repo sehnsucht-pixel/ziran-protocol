@@ -5,6 +5,7 @@
 #
 # Run from the repo root:  bash deploy/test-ziran.sh
 # Optional: a test file name to run just that one, e.g.  bash deploy/test-ziran.sh clock
+# Each test file gets a fresh local chain: every file initializes the protocol itself.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -32,6 +33,8 @@ echo "== Building the test build"
 cargo-build-sbf --manifest-path programs/ziran/Cargo.toml --tools-version v1.56 --features test-timing >/dev/null
 mkdir -p target/idl target/types
 anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts >/dev/null 2>&1
+# The ticket solver the tests mint with (83A).
+cargo build --release -q --manifest-path tools/ziran-ticket/Cargo.toml
 
 if [ ! -f "$CORE_SO" ]; then
   echo "== Building Metaplex Core from source, once (a few minutes)"
@@ -50,28 +53,43 @@ if [ ! -f "$CORE_SO" ]; then
   cp "$CORE_DIR/target/deploy/mpl_core_program.so" "$CORE_SO"
 fi
 
-echo "== Starting a local chain"
-rm -rf "$LEDGER"
-mkdir -p "$(dirname "$LEDGER")"
-solana-test-validator --quiet --reset --ledger "$LEDGER" --rpc-port "$PORT" \
-  --upgradeable-program "$PROGRAM_ID" target/deploy/ziran.so "$WALLET" \
-  --bpf-program "$CORE_ID" "$CORE_SO" >/dev/null 2>&1 &
-VALIDATOR=$!
-trap 'kill $VALIDATOR 2>/dev/null; wait $VALIDATOR 2>/dev/null || true' EXIT
-UP=no
-for _ in $(seq 1 60); do
-  if solana -u "http://127.0.0.1:$PORT" cluster-version >/dev/null 2>&1; then UP=yes; break; fi
-  sleep 1
-done
-if [ "$UP" != yes ]; then
-  echo "The local chain didn't start - see $LEDGER/validator.log" >&2
-  exit 1
-fi
-# Let the first few slots pass so recent block hashes exist.
-sleep 3
+start_chain() {
+  rm -rf "$LEDGER"
+  mkdir -p "$(dirname "$LEDGER")"
+  solana-test-validator --quiet --reset --ledger "$LEDGER" --rpc-port "$PORT" \
+    --upgradeable-program "$PROGRAM_ID" target/deploy/ziran.so "$WALLET" \
+    --bpf-program "$CORE_ID" "$CORE_SO" >/dev/null 2>&1 &
+  VALIDATOR=$!
+  local up=no
+  for _ in $(seq 1 60); do
+    if solana -u "http://127.0.0.1:$PORT" cluster-version >/dev/null 2>&1; then up=yes; break; fi
+    sleep 1
+  done
+  if [ "$up" != yes ]; then
+    echo "The local chain didn't start - see $LEDGER/validator.log" >&2
+    exit 1
+  fi
+  # Let the first few slots pass so recent block hashes exist.
+  sleep 3
+}
+stop_chain() {
+  kill "$VALIDATOR" 2>/dev/null || true
+  wait "$VALIDATOR" 2>/dev/null || true
+  VALIDATOR=""
+}
+VALIDATOR=""
+trap '[ -n "$VALIDATOR" ] && stop_chain' EXIT
 
-echo "== Running the tests"
-FILES="tests/ziran/*.ts"
-if [ $# -gt 0 ]; then FILES="tests/ziran/$1.ts"; fi
-ANCHOR_PROVIDER_URL="http://127.0.0.1:$PORT" ANCHOR_WALLET="$WALLET" \
-  npx ts-mocha -p ./tsconfig.json -t 1000000 $FILES
+FILES=(tests/ziran/*.ts)
+if [ $# -gt 0 ]; then FILES=("tests/ziran/$1.ts"); fi
+FAILED=0
+for f in "${FILES[@]}"; do
+  echo "== $f, on a fresh local chain"
+  start_chain
+  if ! ANCHOR_PROVIDER_URL="http://127.0.0.1:$PORT" ANCHOR_WALLET="$WALLET" \
+    npx ts-mocha -p ./tsconfig.json -t 1000000 "$f"; then
+    FAILED=1
+  fi
+  stop_chain
+done
+exit $FAILED

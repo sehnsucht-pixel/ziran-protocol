@@ -5,7 +5,7 @@ use mpl_core::instructions::CreateCollectionV2CpiBuilder;
 use crate::constants::*;
 use crate::errors::ZiranError;
 use crate::schedule;
-use crate::state::{Almanac, GenesisRecord};
+use crate::state::{Almanac, GenesisRecord, Ledger, NO_DRAW};
 use crate::instructions::write_token_metadata::MINT_AUTHORITY_SEED;
 use crate::links::{collection_uri, COLLECTION_NAME};
 use crate::text_table::TEXT_SHA256;
@@ -45,6 +45,16 @@ pub struct Initialize<'info> {
             @ ZiranError::NotUpgradeAuthority
     )]
     pub program_data: Account<'info, ProgramData>,
+
+    /// The running ledger (83J).
+    #[account(
+        init,
+        payer = deployer,
+        space = 8 + Ledger::INIT_SPACE,
+        seeds = [b"ledger"],
+        bump,
+    )]
+    pub ledger: Box<Account<'info, Ledger>>,
 
     /// ZIRAN (82A): classic SPL Token, 9 decimals, no freeze authority. Its mint
     /// authority is this program's address - nobody holds a key that can mint ZIRAN, and
@@ -104,6 +114,14 @@ pub fn initialize_handler(ctx: Context<Initialize>, start_time: i64, first_chara
         .name(COLLECTION_NAME.to_string())
         .uri(uri.to_string())
         .invoke_signed(&[collection_seeds])?;
+
+    let ledger = &mut ctx.accounts.ledger;
+    ledger.difficulty = TICKET_DIFFICULTY_START;
+    ledger.current_draw = NO_DRAW;
+    ledger.current_tickets = 0;
+    ledger.current_target = 0;
+    ledger.nft_count = 0;
+    ledger.bump = ctx.bumps.ledger;
 
     let genesis_ends_at = schedule::genesis_end(start_time, first_character);
     let g = &mut ctx.accounts.genesis;

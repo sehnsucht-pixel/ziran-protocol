@@ -1,0 +1,251 @@
+//! The NFT draws (77H, 78A-78B, 83A-83I) as pure functions, unit-tested without a chain:
+//! when each draw runs, how a window's NFT slots spread over its six draws, a ticket's
+//! puzzle, the retarget, the roll, and who wins.
+
+use solana_sha256_hasher::hashv;
+use solana_sysvar::slot_hashes::PodSlotHash;
+
+use crate::constants::{
+    nft_slots_for_chapter, DRAWS_PER_WINDOW, DRAW_SECS, ROLL_SLOTS, TICKET_DIFFICULTY_FLOOR,
+};
+use crate::schedule;
+
+/// A draw's number across all of Genesis: six per window.
+pub fn draw_index(window: u32, draw: u8) -> u64 {
+    u64::from(window) * u64::from(DRAWS_PER_WINDOW) + u64::from(draw)
+}
+
+/// When draw `draw` of window `window` runs: `[start, end)`. `None` if the window or draw
+/// doesn't exist.
+pub fn draw_times(start: i64, first: u32, window: u32, draw: u8) -> Option<(i64, i64)> {
+    if draw >= DRAWS_PER_WINDOW {
+        return None;
+    }
+    let w = schedule::window_start(start, first, window)?;
+    let s = w + i64::from(draw) * DRAW_SECS;
+    Some((s, s + DRAW_SECS))
+}
+
+/// NFT slots in draw `draw` of a window in `chapter` (83C): the window's slots spread
+/// evenly, the leftover going to later draws. Chapter 1's 81 become 13 or 14 a draw;
+/// chapter 81's one slot is in the last draw.
+pub fn slots_in_draw(chapter: u8, draw: u8) -> u8 {
+    let s = u32::from(nft_slots_for_chapter(chapter));
+    let n = u32::from(DRAWS_PER_WINDOW);
+    let d = u32::from(draw);
+    ((d + 1) * s / n - d * s / n) as u8
+}
+
+/// A ticket's puzzle (83A): the window's seed, the window, the draw and the wallet, so a
+/// solution can't be copied by anyone else.
+pub fn ticket_challenge(seed: &[u8; 32], window: u32, draw: u8, wallet: &[u8; 32]) -> [u8; 32] {
+    hashv(&[b"ziran-ticket", seed, &window.to_le_bytes(), &[draw], wallet]).to_bytes()
+}
+
+/// The next draw's difficulty (78B, 83I). `prev_tickets` against `prev_target` for the
+/// last draw that had tickets: twice the target or more → twice as hard; half or less →
+/// half as hard; in between → unchanged. Then one easing step for each draw between it
+/// and this one (`gap`), which had no tickets. Never below the floor; one bit is ×2.
+pub fn retarget(difficulty: u8, prev_tickets: u32, prev_target: u32, gap: u64) -> u8 {
+    let mut d = difficulty;
+    if u64::from(prev_tickets) >= 2 * u64::from(prev_target) {
+        d = d.saturating_add(1);
+    } else if 2 * u64::from(prev_tickets) <= u64::from(prev_target) {
+        d = d.saturating_sub(1);
+    }
+    let eased = u8::try_from(gap.min(255)).unwrap_or(255);
+    d.saturating_sub(eased).max(TICKET_DIFFICULTY_FLOOR)
+}
+
+/// Result of looking for a roll in SlotHashes (carried over from the old program, 80D).
+#[derive(Debug, PartialEq, Eq)]
+pub enum RollLookup {
+    /// The roll: the hashes of the first `ROLL_SLOTS` produced slots at or after the target.
+    Ready([u8; 32]),
+    /// Fewer than `ROLL_SLOTS` produced at or after the target so far.
+    NotYet,
+    /// The history (about 3.4 minutes) no longer reaches back to the target.
+    Expired,
+}
+
+/// `entries` is SlotHashes as stored: produced slots only, newest first.
+pub fn roll_from_entries(entries: &[PodSlotHash], target_slot: u64) -> RollLookup {
+    match entries.last() {
+        None => return RollLookup::NotYet,
+        // A produced slot between the target and the oldest entry may have aged out.
+        Some(oldest) if oldest.slot > target_slot => return RollLookup::Expired,
+        Some(_) => {}
+    }
+    // Newest first: the entries at or after the target are a prefix.
+    let n = entries.partition_point(|e| e.slot >= target_slot);
+    if n < ROLL_SLOTS {
+        return RollLookup::NotYet;
+    }
+    let first = n - 1;
+    let used: Vec<&[u8]> = (0..ROLL_SLOTS).map(|k| entries[first - k].hash.as_ref()).collect();
+    RollLookup::Ready(hashv(&used).to_bytes())
+}
+
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+/// Whether ticket `i` of `tickets` wins one of `slots` (83E). If there are no more
+/// tickets than slots, every ticket wins. Otherwise the roll shuffles the ticket numbers
+/// with `(a·i + b) mod tickets` (`a` coprime to `tickets`, so every number lands on a
+/// different place) and the numbers landing in the first `slots` places win: exactly
+/// `slots` winners, each ticket with the same chance, and any ticket checkable alone.
+pub fn is_winner(roll: &[u8; 32], tickets: u32, slots: u8, i: u32) -> bool {
+    let (n, k) = (u64::from(tickets), u64::from(slots));
+    if n <= k {
+        return i < tickets;
+    }
+    let r0 = u64::from_le_bytes(roll[0..8].try_into().unwrap());
+    let r1 = u64::from_le_bytes(roll[8..16].try_into().unwrap());
+    let mut a = 1 + r0 % (n - 1);
+    while gcd(a, n) != 1 {
+        a = a % (n - 1) + 1;
+    }
+    let b = r1 % n;
+    let place = ((u128::from(a) * u128::from(i) + u128::from(b)) % u128::from(n)) as u64;
+    place < k
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[allow(unused_imports)]
+    use crate::constants::*;
+    use crate::text_table::CHAPTER_LENGTHS;
+
+    #[test]
+    fn six_draws_fill_the_window_exactly() {
+        let t0 = 1_800_000_000;
+        let (ws, we) = (schedule::window_start(t0, 0, 3).unwrap(), schedule::window_end(t0, 0, 3).unwrap());
+        assert_eq!(draw_times(t0, 0, 3, 0).unwrap().0, ws);
+        assert_eq!(draw_times(t0, 0, 3, 5).unwrap().1, we);
+        for d in 0..5u8 {
+            assert_eq!(draw_times(t0, 0, 3, d).unwrap().1, draw_times(t0, 0, 3, d + 1).unwrap().0);
+        }
+        assert_eq!(draw_times(t0, 0, 3, 6), None);
+        #[cfg(not(feature = "test-timing"))]
+        assert_eq!(DRAW_SECS, 30 * 60);
+        assert_eq!(draw_index(2, 5), 17);
+    }
+
+    #[test]
+    fn slots_spread_over_the_draws() {
+        let ch1: Vec<u8> = (0..6).map(|d| slots_in_draw(1, d)).collect();
+        assert_eq!(ch1, vec![13, 14, 13, 14, 13, 14]);
+        assert_eq!((0..6).map(|d| slots_in_draw(81, d)).collect::<Vec<_>>(), vec![0, 0, 0, 0, 0, 1]);
+        assert_eq!((0..6).map(|d| slots_in_draw(77, d)).collect::<Vec<_>>(), vec![0, 1, 1, 1, 1, 1]);
+        for c in 1..=81u8 {
+            let total: u32 = (0..6).map(|d| u32::from(slots_in_draw(c, d))).sum();
+            assert_eq!(total, u32::from(nft_slots_for_chapter(c)), "chapter {c}");
+        }
+        // Still 215,859 in all (76B).
+        let all: u32 = CHAPTER_LENGTHS
+            .iter()
+            .enumerate()
+            .map(|(c, &len)| u32::from(len) * (0..6).map(|d| u32::from(slots_in_draw(c as u8 + 1, d))).sum::<u32>())
+            .sum();
+        assert_eq!(all, 215_859);
+    }
+
+    #[test]
+    fn a_ticket_is_tied_to_its_wallet_window_and_draw() {
+        let seed = [1u8; 32];
+        let base = ticket_challenge(&seed, 5, 2, &[9u8; 32]);
+        assert_ne!(base, ticket_challenge(&seed, 5, 2, &[8u8; 32]));
+        assert_ne!(base, ticket_challenge(&seed, 5, 3, &[9u8; 32]));
+        assert_ne!(base, ticket_challenge(&seed, 6, 2, &[9u8; 32]));
+        assert_ne!(base, ticket_challenge(&[2u8; 32], 5, 2, &[9u8; 32]));
+    }
+
+    #[test]
+    fn the_retarget_has_a_dead_band() {
+        let f = TICKET_DIFFICULTY_FLOOR;
+        let d = f + 5;
+        assert_eq!(retarget(d, 100, 50, 0), d + 1, "twice the target: harder");
+        assert_eq!(retarget(d, 99, 50, 0), d, "just under twice: unchanged");
+        assert_eq!(retarget(d, 26, 50, 0), d, "just over half: unchanged");
+        assert_eq!(retarget(d, 25, 50, 0), d - 1, "half: easier");
+        assert_eq!(retarget(d, 0, 50, 0), d - 1);
+        assert_eq!(retarget(d, 50, 50, 2), d - 2, "two empty draws in between");
+        assert_eq!(retarget(d, 0, 50, 1_000_000), f, "never below the floor");
+        assert_eq!(retarget(f, 0, 50, 0), f);
+    }
+
+    #[test]
+    fn exactly_slots_winners_whatever_the_roll() {
+        for seed in 0u8..20 {
+            let roll = hashv(&[&[seed]]).to_bytes();
+            for (n, k) in [(14u32, 13u8), (100, 13), (2, 1), (3, 1), (1_000, 14), (97, 5), (64, 7)] {
+                let winners = (0..n).filter(|&i| is_winner(&roll, n, k, i)).count();
+                assert_eq!(winners, usize::from(k), "n={n} k={k}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_ticket_wins_when_there_are_enough_slots() {
+        let roll = [5u8; 32];
+        assert!((0..13).all(|i| is_winner(&roll, 13, 13, i)));
+        assert!((0..4).all(|i| is_winner(&roll, 4, 13, i)));
+        assert!(!is_winner(&roll, 4, 13, 4), "no such ticket");
+    }
+
+    #[test]
+    fn every_ticket_has_the_same_chance() {
+        // Over many rolls, each of 10 tickets wins 3 of 10 slots about 30% of the time.
+        let (n, k, rolls) = (10u32, 3u8, 20_000u32);
+        let mut wins = [0u32; 10];
+        for r in 0..rolls {
+            let roll = hashv(&[&r.to_le_bytes()]).to_bytes();
+            for i in 0..n {
+                if is_winner(&roll, n, k, i) {
+                    wins[i as usize] += 1;
+                }
+            }
+        }
+        for (i, &w) in wins.iter().enumerate() {
+            let share = f64::from(w) / f64::from(rolls);
+            assert!((share - 0.3).abs() < 0.015, "ticket {i}: {share}");
+        }
+    }
+
+    fn entries(produced_newest_first: &[u64]) -> Vec<PodSlotHash> {
+        produced_newest_first
+            .iter()
+            .map(|&slot| {
+                let mut h = [0u8; 32];
+                h[..8].copy_from_slice(&slot.to_le_bytes());
+                PodSlotHash { slot, hash: h.into() }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_roll_takes_32_produced_slots_after_the_target() {
+        let all: Vec<u64> = (90..=140).rev().collect();
+        let want: Vec<[u8; 32]> = (100..132u64)
+            .map(|s| {
+                let mut h = [0u8; 32];
+                h[..8].copy_from_slice(&s.to_le_bytes());
+                h
+            })
+            .collect();
+        let refs: Vec<&[u8]> = want.iter().map(|h| h.as_ref()).collect();
+        assert_eq!(roll_from_entries(&entries(&all), 100), RollLookup::Ready(hashv(&refs).to_bytes()));
+        // Skipped slots are passed over: 100-103 never produced.
+        let produced: Vec<u64> = (90..=150).rev().filter(|s| !(100..=103).contains(s)).collect();
+        assert!(matches!(roll_from_entries(&entries(&produced), 100), RollLookup::Ready(_)));
+        // Not all 32 yet.
+        assert_eq!(roll_from_entries(&entries(&(90..=130).rev().collect::<Vec<_>>()), 100), RollLookup::NotYet);
+        // Aged out.
+        assert_eq!(roll_from_entries(&entries(&(110..=200).rev().collect::<Vec<_>>()), 100), RollLookup::Expired);
+    }
+}

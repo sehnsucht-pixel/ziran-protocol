@@ -1,0 +1,11 @@
+[package]
+name = "ziran-ticket"
+version = "0.1.0"
+edition = "2021"
+description = "Solves Ziran Protocol ticket puzzles with drillx (83A) - for tests and command-line miners"
+
+# Kept out of the programs' workspace: an ordinary command-line tool.
+[workspace]
+
+[dependencies]
+drillx = "2.2.0"
