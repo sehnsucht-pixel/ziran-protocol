@@ -3574,9 +3574,9 @@ What the review of the code found:
 - **77G. Upgrades:** the dev holds the upgrade key through devnet and for 12 months after mainnet, for bug fixes only, each one published; then the upgrade authority is set to none and the code is frozen. The site states this year plainly. (The 12-month emergency lane of 2026-09-27, without a governance program.)
 
 *Minting the NFTs*
-- **77H. Each window keeps its `82 - chapter` NFT slots (76B).** Harder proofs are tickets in that window's draw, decided by the roll after it closes (§1.3): more hashing buys better odds, not every slot.
+- **77H. Each window keeps its `82 - chapter` NFT slots (76B).** Harder proofs are tickets in that window's draw, decided by the roll after it closes (§1.3): more hashing buys better odds, not every slot. *(2026-11-02: the draw runs six times a window, not once at close - 78A.)*
 - **77I. The minting puzzle is drillx** (ORE's open-source Equi-X puzzle): built for ordinary processors and already checked on Solana. It narrows a GPU's lead without removing it. Seat proofs stay the SHA-256 character puzzle (76F); the 50-proof cap already takes hardware out of that.
-- **77J. Ticket difficulty adjusts** so each window draws about a set number of tickets; a fixed difficulty would let tickets, and their on-chain cost, grow without limit. The target is set from the sim.
+- **77J. Ticket difficulty adjusts** so each window draws about a set number of tickets; a fixed difficulty would let tickets, and their on-chain cost, grow without limit. The target is set from the sim. *(How and when: 78B.)*
 - **77K. Unfilled NFT slots are gone**, as blessing slots were. 215,859 stays a ceiling.
 
 *Running without operators*
@@ -3587,6 +3587,12 @@ What the review of the code found:
 *Housekeeping*
 - **77O. Devnet and the tower stay as they are** until the new program runs locally; then the current devnet deploy is retired and the practice chain shut down. Nothing on them carries over.
 - **77P. A lawyer before mainnet,** on a simpler question: NFTs earned by work, resold between individuals, that earn mined emissions - no sale, treasury or fees left to explain.
+
+**Decided 2026-11-02: minting NFTs - rolling draws and difficulty (78A-78D) - dev.** Why: 77H's single draw after the close contradicted 76L - an NFT won in window N wouldn't exist until N was over, so new NFTs couldn't mine the window they were minted in, and window 0 (with no NFTs at all) would mint nothing. Claude's error, caught by the dev: seats are counted at the close, so anyone arriving midway - minting an NFT or buying one on the secondary market - should be able to mine that window.
+- **78A. Six draws a window.** Each 30-minute part of a window has its own draw, minting about a sixth of the window's `82 - chapter` NFT slots (13-14 each in chapter 1), decided by blocks after that part ends (§1.3), so tickets still can't be ground. A new NFT mines from the moment it exists, in the same window (76L stands). Under 77M the first submission after a part ends triggers its draw. *(dev; "earn the ticket" by proof of work, as 77H)*
+- **78B. Difficulty retargets after every draw,** toward a set number of tickets (for example 10 per NFT slot in the draw; the multiple comes from the sim): more tickets than the target → the next draw is harder, fewer → easier. At most one bit (×2 or ÷2) per draw, so a sudden farm or a quiet night can't swing it far. A floor, so tickets never cost nothing to spam; no ceiling. A draw with fewer tickets than slots gives every ticket an NFT and loses the rest (77K). A ticket competes only in the draw for the part it was submitted in; losing tickets don't carry over. *(dev)*
+- **78C. An NFT carries the chapter of the window it was drawn in,** whichever of its six draws, keeping 76B's per-chapter supply exact. *Claude's proposal - to confirm.*
+- **78D. No easier difficulty for wallets without an NFT** (the dev's first lean). A wallet costs nothing, so the program can't tell a newcomer's first wallet from a farm's 500th empty one, and holders could move their NFTs aside to look empty; the rule would favour the people it meant to hold back. The same holds for one ticket per wallet, one NFT per wallet per draw, or softer per-wallet odds. Ordinary people are helped protocol-wide instead: the retarget (cheap minting when farms aren't interested), drillx (77I), the rolling draws (78A), the resale market, and the seat cap - once anyone holds an NFT, a phone and a GPU earn the same per seat. *(dev)*
 
 ---
 
@@ -3765,8 +3771,8 @@ Three-tier ladder:
   - [ ] **Getting proofs on-chain:** a transaction is 1,232 bytes, so about 2 NFTs' 50 seat proofs (8-byte counters) fit in one; a wallet with 80 NFTs needs about 40 a window. Options: send proofs as they're found; fewer, harder proofs per seat; session keys so the wallet isn't asked each time.
   - [ ] **One shared account per window** (seats filled, tickets, totals) written by every submission would make submissions queue; split it into shards the close adds up.
   - [ ] **The NFT standard** (Metaplex Core or Token Metadata), its minting, and the per-NFT record (chapter, last holder and since when - 76E).
-  - [ ] **Ticket draw details (77H, 77J):** how tickets are submitted and drawn, the adjustment rule, the target tickets per window, and drillx's cost to check on chain.
-  - [ ] **Window 0:** no NFT exists until one is minted, so who earns the first window's reward (76L counts NFTs minted during it).
+  - [ ] **Ticket draw details (77H, 78A, 78B):** how tickets are submitted and drawn on chain, the target multiple and the difficulty floor (from the sim), and drillx's cost to check on chain. *(Window 0 is answered by 78A: its first draw mints NFTs 30 minutes in.)*
+  - [ ] **78C to confirm** (an NFT's chapter).
   - [ ] **76H (seat difficulty), 76K (1 in 256 odds, rechecked now that joining is free) and 76Q (who owns proofs)** to confirm - 76H on the dev's own laptop and phone.
   - [ ] **Time-tied proofs, in reserve:** if testing shows hardware still matters too much for seats, 50 slices a window, one proof per NFT per slice, each tied to its slice's on-chain random value.
   - [ ] **Claim records and rent (77N):** how long unclaimed rewards wait, and who pays the rent of records until they're claimed.
