@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "programs/ziran",
     "programs/ziran-mining",
     "programs/ziran-keeper",
     "programs/ziran-indexer",

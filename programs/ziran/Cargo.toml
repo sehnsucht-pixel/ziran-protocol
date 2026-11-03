@@ -1,0 +1,31 @@
+[package]
+name = "ziran"
+version = "0.1.0"
+description = "Ziran Protocol - revealing the Tao Te Ching on Solana by proof of work (77A)"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "ziran"
+
+[features]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+cpi = ["no-entrypoint"]
+default = []
+idl-build = ["anchor-lang/idl-build"]
+# Short windows, meditations and countdown for local tests only, and the option to
+# start Genesis partway through the text (81F). NEVER deploy a build with this
+# feature: the genesis record says which kind of build is live (81E).
+test-timing = []
+
+[dependencies]
+anchor-lang = "0.32.1"
+# The newest block hash, for a window's seed (79D, 81B): one entry of the SlotHashes
+# sysvar through the sol_get_sysvar syscall.
+solana-sysvar = { version = "2.3", features = ["bytemuck"] }
+# anchor-lang 0.32 no longer re-exports solana_program::hash.
+solana-sha256-hasher = "2.3"
+# Pod for the almanac's 5,288-entry array (arrays longer than 32 need const generics).
+bytemuck = { version = "1", features = ["min_const_generics"] }

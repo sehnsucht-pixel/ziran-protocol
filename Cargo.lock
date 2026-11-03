@@ -3107,6 +3107,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ziran"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "bytemuck",
+ "solana-sha256-hasher",
+ "solana-sysvar",
+]
+
+[[package]]
 name = "ziran-amm"
 version = "0.1.0"
 dependencies = [

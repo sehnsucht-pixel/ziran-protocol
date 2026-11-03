@@ -1,0 +1,90 @@
+//! The protocol's fixed numbers. Each one is written into the genesis record at
+//! deploy (81E) and none can change afterwards.
+
+use crate::text_table::CHAPTER_LENGTHS;
+
+/// Characters in the text, and so windows in Genesis (77R: one character a window).
+pub const TOTAL_CHARACTERS: u32 = 5_288;
+pub const TOTAL_CHAPTERS: u8 = 81;
+
+// --- Timing (76R, 81A) -----------------------------------------------------------
+
+#[cfg(not(feature = "test-timing"))]
+pub const WINDOW_SECS: i64 = 3 * 60 * 60;
+#[cfg(not(feature = "test-timing"))]
+pub const MEDITATION_SECS: i64 = 12 * 60 * 60;
+/// The least time between deploy and the start of Genesis: the public countdown (77L, 81E).
+#[cfg(not(feature = "test-timing"))]
+pub const MIN_COUNTDOWN_SECS: i64 = 24 * 60 * 60;
+/// How long pay can still be claimed after Genesis ends, before the mint is retired (80G).
+#[cfg(not(feature = "test-timing"))]
+pub const FINAL_CLAIM_SECS: i64 = 90 * 24 * 60 * 60;
+/// Maturation runs from 50% to 100% over 70 days (77C, §1.7).
+#[cfg(not(feature = "test-timing"))]
+pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
+
+#[cfg(feature = "test-timing")]
+pub const WINDOW_SECS: i64 = 60;
+#[cfg(feature = "test-timing")]
+pub const MEDITATION_SECS: i64 = 30;
+#[cfg(feature = "test-timing")]
+pub const MIN_COUNTDOWN_SECS: i64 = 0;
+#[cfg(feature = "test-timing")]
+pub const FINAL_CLAIM_SECS: i64 = 120;
+#[cfg(feature = "test-timing")]
+pub const MATURATION_PERIOD_SECS: i64 = 30;
+
+/// Whether this is a test build (the genesis record states it publicly, 81E).
+pub const TEST_BUILD: bool = cfg!(feature = "test-timing");
+
+// --- NFTs and seats (76B, 76G, 76K, 78A, 79I) ------------------------------------
+
+/// A window in chapter `c` has `NFT_SLOT_BASE - c` NFT slots: 81 in chapter 1, 1 in chapter 81.
+pub const NFT_SLOT_BASE: u8 = 82;
+/// Proofs one NFT may count in one window (its seat).
+pub const SEAT_PROOF_CAP: u16 = 50;
+/// A proof wins the hash with odds of 1 in this (76K, 79F).
+pub const HASH_ODDS: u16 = 256;
+/// Leading bits a seat proof must match (76H) - a starting value; the sim sets it before devnet.
+pub const SEAT_DIFFICULTY_BITS: u8 = 22;
+/// Draws a window (78A).
+pub const DRAWS_PER_WINDOW: u8 = 6;
+/// The tickets a draw aims for, per NFT slot in it (78B) - a starting value for the sim.
+pub const TICKET_TARGET_PER_SLOT: u16 = 10;
+/// Ticket difficulty in drillx's leading-zero bits: where it starts, and its floor (78B) -
+/// starting values for the sim.
+pub const TICKET_DIFFICULTY_START: u8 = 10;
+pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
+/// Parts a window's running totals are split into (79I).
+pub const SHARDS: u8 = 16;
+
+// --- ZIRAN (77B, 76P) -----------------------------------------------------------
+
+pub const ZIRAN_DECIMALS: u8 = 9;
+/// The ceiling: no more than 100,000,000 ZIRAN can ever exist (76P).
+pub const SUPPLY_CEILING_UNITS: u64 = 100_000_000 * 1_000_000_000;
+/// Each character's reward is 12,500,000 / 661 ZIRAN (= 100M / 5,288), §1.1.
+pub const REWARD_NUMERATOR: u64 = 12_500_000;
+pub const REWARD_DENOMINATOR: u64 = 661;
+/// Each seat's expected pay: hash winners, participation, lottery, in basis points (77B, 79G).
+pub const PAY_SPLIT_BPS: [u16; 3] = [6_000, 3_500, 500];
+/// Maturation in billionths: an NFT starts at 50% with each new holder (76E, 77C).
+pub const MATURATION_ONE: u64 = 1_000_000_000;
+pub const MATURATION_START: u64 = MATURATION_ONE / 2;
+
+/// NFT slots a window in `chapter` (1..=81) has.
+pub const fn nft_slots_for_chapter(chapter: u8) -> u8 {
+    NFT_SLOT_BASE - chapter
+}
+
+/// Compile-time check that the chapter table and the character count agree.
+const _: () = {
+    let mut total: u32 = 0;
+    let mut i = 0;
+    while i < CHAPTER_LENGTHS.len() {
+        total += CHAPTER_LENGTHS[i] as u32;
+        i += 1;
+    }
+    assert!(total == TOTAL_CHARACTERS);
+    assert!(CHAPTER_LENGTHS.len() == TOTAL_CHAPTERS as usize);
+};
