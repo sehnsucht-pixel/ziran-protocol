@@ -14,7 +14,7 @@ no-idl = []
 no-log-ix-name = []
 cpi = ["no-entrypoint"]
 default = []
-idl-build = ["anchor-lang/idl-build"]
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # Short windows, meditations and countdown for local tests only, and the option to
 # start Genesis partway through the text (81F). NEVER deploy a build with this
 # feature: the genesis record says which kind of build is live (81E).
@@ -22,6 +22,12 @@ test-timing = []
 
 [dependencies]
 anchor-lang = "0.32.1"
+# The ZIRAN token: classic SPL Token (not Token-2022), and its locked Metaplex
+# Token Metadata (82A, 82B).
+anchor-spl = { version = "0.32.1", features = ["token", "metadata"] }
+# Metaplex Core: the collection and the NFTs (79A, 82D). Without its borsh-v1 default,
+# which Anchor's borsh 0.10 can't sit beside.
+mpl-core = { version = "0.12.1", default-features = false, features = ["anchor-0-32"] }
 # The newest block hash, for a window's seed (79D, 81B): one entry of the SlotHashes
 # sysvar through the sol_get_sysvar syscall.
 solana-sysvar = { version = "2.3", features = ["bytemuck"] }

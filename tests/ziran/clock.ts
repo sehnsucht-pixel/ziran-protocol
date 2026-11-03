@@ -1,4 +1,5 @@
 // Piece 1 (81A-81F): the genesis record, the clock, window seeds.
+// Piece 2 (82A-82H): the ZIRAN mint and the NFTs' Core collection, created at initialize.
 //
 // Runs against a local chain with the test build (60-second windows, 30-second
 // meditations), started by deploy/test-ziran.sh. Genesis starts at character 57, so
@@ -10,6 +11,7 @@ import BN from "bn.js";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { expect } from "chai";
 import * as fs from "fs";
+import { getMint } from "@solana/spl-token";
 
 // Built by deploy/test-ziran.sh; the tests run from the repo root.
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
@@ -19,6 +21,7 @@ const MEDITATION_SECS = 30;
 const FIRST = 57; // chapter 1 is characters 0-58
 const ALMANAC_SPACE = 8 + 5_288 * 48;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+const CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 
 describe("ziran: the clock (piece 1)", function () {
   this.timeout(600_000);
@@ -117,6 +120,42 @@ describe("ziran: the clock (piece 1)", function () {
     expect(g.shards).to.equal(16);
     expect(g.paySplitBps).to.deep.equal([6_000, 3_500, 500]);
     expect(g.supplyCeilingUnits.toString()).to.equal("100000000000000000");
+  });
+
+  it("creates ZIRAN with nothing minted and no key that can mint it (82A)", async () => {
+    const pda = (seed: string) => PublicKey.findProgramAddressSync([Buffer.from(seed)], program.programId)[0];
+    const g = await (program.account as any).genesisRecord.fetch(genesis);
+    expect(g.ziranMint.toBase58()).to.equal(pda("ziran_mint").toBase58());
+    const mint = await getMint(conn, g.ziranMint);
+    expect(mint.decimals).to.equal(9);
+    expect(mint.supply.toString()).to.equal("0");
+    expect(mint.mintAuthority!.toBase58()).to.equal(pda("mint_authority").toBase58());
+    expect(mint.freezeAuthority).to.equal(null);
+  });
+
+  it("creates the collection: its name, link and authority, and no plugins (82D, 82G)", async () => {
+    const pda = (seed: string) => PublicKey.findProgramAddressSync([Buffer.from(seed)], program.programId)[0];
+    const g = await (program.account as any).genesisRecord.fetch(genesis);
+    expect(g.collection.toBase58()).to.equal(pda("collection").toBase58());
+    const acct = (await conn.getAccountInfo(g.collection))!;
+    expect(acct.owner.toBase58()).to.equal(CORE.toBase58());
+    // Core's collection record: kind, update authority, name, link, minted, current size.
+    const d = acct.data;
+    expect(d[0]).to.equal(5, "a Core collection");
+    expect(new PublicKey(d.subarray(1, 33)).toBase58()).to.equal(pda("nft_authority").toBase58());
+    let o = 33;
+    const str = () => {
+      const n = d.readUInt32LE(o);
+      const v = d.subarray(o + 4, o + 4 + n).toString("utf8");
+      o += 4 + n;
+      return v;
+    };
+    expect(str()).to.equal("Ziran Protocol");
+    expect(str()).to.equal("https://arweave.net/ziran-test-collection.json", "the test build's stand-in link (82H)");
+    expect(d.readUInt32LE(o)).to.equal(0, "nothing minted yet");
+    expect(d.readUInt32LE(o + 4)).to.equal(0);
+    // Plugins would follow the base record; there are none.
+    expect(d.length).to.equal(o + 8, "no plugins");
   });
 
   it("can't be initialized twice", async () => {

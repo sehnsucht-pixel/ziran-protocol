@@ -2,6 +2,7 @@
 //! proof of work (ARCHITECTURE.md, decisions 76-81). One program (77A).
 //!
 //! Piece 1 (81A-81F): the genesis record, the clock, window seeds and the reveal.
+//! Piece 2 (82A-82H): the ZIRAN mint and its locked metadata, and the NFT collection.
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
@@ -9,6 +10,7 @@ use anchor_lang::prelude::*;
 pub mod constants;
 pub mod errors;
 pub mod instructions;
+pub mod links;
 pub mod schedule;
 pub mod state;
 pub mod text_table;
@@ -26,6 +28,11 @@ pub mod ziran {
     /// Deploy-time, upgrade authority only: the genesis record and the almanac (81C, 81E).
     pub fn initialize(ctx: Context<Initialize>, start_time: i64, first_character: u32) -> Result<()> {
         instructions::initialize::initialize_handler(ctx, start_time, first_character)
+    }
+
+    /// Anyone, once: ZIRAN's locked token metadata (82B).
+    pub fn write_token_metadata(ctx: Context<WriteTokenMetadata>) -> Result<()> {
+        instructions::write_token_metadata::write_token_metadata_handler(ctx)
     }
 
     /// Anyone, once a window's time has come: record its seed (79D, 81B).

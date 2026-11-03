@@ -22,4 +22,6 @@ pub enum ZiranError {
     WindowAlreadyOpen,
     #[msg("The recent block hashes couldn't be read")]
     SlotHashesUnavailable,
+    #[msg("A link this build needs is still empty (deploy/token or deploy/nft)")]
+    LinkNotReady,
 }

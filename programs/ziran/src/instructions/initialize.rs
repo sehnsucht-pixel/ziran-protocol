@@ -1,12 +1,22 @@
 use anchor_lang::prelude::*;
+use anchor_spl::token::{Mint, Token};
+use mpl_core::instructions::CreateCollectionV2CpiBuilder;
 
 use crate::constants::*;
 use crate::errors::ZiranError;
 use crate::schedule;
 use crate::state::{Almanac, GenesisRecord};
+use crate::instructions::write_token_metadata::MINT_AUTHORITY_SEED;
+use crate::links::{collection_uri, COLLECTION_NAME};
 use crate::text_table::TEXT_SHA256;
 
-/// Writes the genesis record (81E) and takes over the almanac (81C). Only the
+pub const COLLECTION_SEED: &[u8] = b"collection";
+/// The program's address that is the collection's update authority (82D). No
+/// instruction ever uses it to change anything.
+pub const NFT_AUTHORITY_SEED: &[u8] = b"nft_authority";
+
+/// Writes the genesis record (81E), takes over the almanac (81C), and creates the ZIRAN
+/// mint (82A) and the NFTs' Core collection (82D). Only the
 /// program's upgrade authority can call it - otherwise anyone could front-run the
 /// deploy and pick the start time.
 #[derive(Accounts)]
@@ -36,6 +46,37 @@ pub struct Initialize<'info> {
     )]
     pub program_data: Account<'info, ProgramData>,
 
+    /// ZIRAN (82A): classic SPL Token, 9 decimals, no freeze authority. Its mint
+    /// authority is this program's address - nobody holds a key that can mint ZIRAN, and
+    /// nothing is minted here.
+    #[account(
+        init,
+        payer = deployer,
+        seeds = [b"ziran_mint"],
+        bump,
+        mint::decimals = ZIRAN_DECIMALS,
+        mint::authority = mint_authority,
+    )]
+    pub ziran_mint: Box<Account<'info, Mint>>,
+
+    /// CHECK: an address of this program, holding no data: ZIRAN's mint authority.
+    #[account(seeds = [MINT_AUTHORITY_SEED], bump)]
+    pub mint_authority: UncheckedAccount<'info>,
+
+    /// CHECK: the collection's address, derived from this program; Core creates it below
+    /// with this program signing for the address.
+    #[account(mut, seeds = [COLLECTION_SEED], bump)]
+    pub collection: UncheckedAccount<'info>,
+
+    /// CHECK: an address of this program, holding no data: the collection's update authority.
+    #[account(seeds = [NFT_AUTHORITY_SEED], bump)]
+    pub nft_authority: UncheckedAccount<'info>,
+
+    /// CHECK: Metaplex Core, checked by address.
+    #[account(address = mpl_core::ID)]
+    pub core_program: UncheckedAccount<'info>,
+
+    pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
 }
 
@@ -49,11 +90,27 @@ pub fn initialize_handler(ctx: Context<Initialize>, start_time: i64, first_chara
         ZiranError::AlmanacWrongSize
     );
     ctx.accounts.almanac.load_init()?;
+    let uri = collection_uri().ok_or(ZiranError::LinkNotReady)?;
+
+    // The collection (82D, 82G): a name, a link, this program's address as its update
+    // authority, and no plugins - no freeze, no delegates, no royalties.
+    let a = &ctx.accounts;
+    let collection_seeds: &[&[u8]] = &[COLLECTION_SEED, &[ctx.bumps.collection]];
+    CreateCollectionV2CpiBuilder::new(&a.core_program.to_account_info())
+        .collection(&a.collection.to_account_info())
+        .update_authority(Some(&a.nft_authority.to_account_info()))
+        .payer(&a.deployer.to_account_info())
+        .system_program(&a.system_program.to_account_info())
+        .name(COLLECTION_NAME.to_string())
+        .uri(uri.to_string())
+        .invoke_signed(&[collection_seeds])?;
 
     let genesis_ends_at = schedule::genesis_end(start_time, first_character);
     let g = &mut ctx.accounts.genesis;
     g.deployer = ctx.accounts.deployer.key();
     g.almanac = ctx.accounts.almanac.key();
+    g.ziran_mint = ctx.accounts.ziran_mint.key();
+    g.collection = ctx.accounts.collection.key();
     g.start_time = start_time;
     g.first_character = first_character;
     g.genesis_ends_at = genesis_ends_at;

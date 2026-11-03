@@ -12,6 +12,10 @@ pub struct GenesisRecord {
     pub deployer: Pubkey,
     /// The almanac: every window's record (81C).
     pub almanac: Pubkey,
+    /// The ZIRAN mint (82A).
+    pub ziran_mint: Pubkey,
+    /// The NFTs' Core collection (82D).
+    pub collection: Pubkey,
     /// When window `first_character` opens (77L).
     pub start_time: i64,
     /// The first window: 0 in production; later only in a test build (81F).
