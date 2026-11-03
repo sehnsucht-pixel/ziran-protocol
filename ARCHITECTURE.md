@@ -3566,7 +3566,7 @@ What the review of the code found:
 
 *What stays and what goes*
 - **77A. One program.** A new mining program, built fresh rather than edited from `ziran-mining`: windows and the reveal, NFT minting, seat proofs, rewards and the ZIRAN mint. `ziran-treasury`, `ziran-amm`, `ziran-governance`, `ziran-keeper`, `ziran-indexer` and the outside-market setup (`deploy/market.sh`, the arbitrage daemon) retire. The last commit before the overhaul is tagged `v1-final`; the old programs move to `legacy/` once the new one runs.
-- **77B. Emissions: 60% hash winners, 35% participation, 5% lottery** of each character's reward - the treasury's 10% spread over the three pools in their old ratios. Empty seats (76M) and the unmatured part (76O) are still never minted. 76N is withdrawn.
+- **77B. Emissions: 60% hash winners, 35% participation, 5% lottery** of each character's reward - the treasury's 10% spread over the three pools in their old ratios. Empty seats (76M) and the unmatured part (76O) are still never minted. 76N is withdrawn. *(2026-11-02: as expected shares per seat, not fixed pools - 79G.)*
 - **77C. No accelerations.** Paying SOL for faster maturation is paying for more yield. Maturation stays 50% → 100% over 70 days (§1.7's curve) and starts again with each new holder (76E).
 - **77D. The protocol holds no liquidity.** Pools are opened by whoever wants them; the site shows the outside pools it finds. Asset backing, burn-to-claim and the deposit float go.
 - **77E. The Eternal Journey:** when character 5,288 settles, the mint authority is destroyed and the whole text stays on chain. No burns and no 10M floor - there are no fees to burn. *Claude's call:* ceremonial cycling becomes a site feature, not on-chain windows, which someone would have to pay fees for forever.
@@ -3582,7 +3582,7 @@ What the review of the code found:
 *Running without operators*
 - **77L. Genesis starts at a time written into the genesis record at deploy,** with a public countdown. No keeper gate.
 - **77M. Mining runs the clock:** the first proof submitted after a window ends also closes it and records the roll; anyone may do it alone if no one is mining. No tips.
-- **77N. Holders claim their rewards,** paying their own fee, whenever they like; a claim settles every earlier window it covers, and closes the records and refunds their rent. (Replaces "nobody ever has to claim" (§1.6): automatic payouts need someone paying everyone's fees, which is what sank the operator design.)
+- **77N. Holders claim their rewards,** paying their own fee, whenever they like; a claim settles every earlier window it covers, and closes the records and refunds their rent. (Replaces "nobody ever has to claim" (§1.6): automatic payouts need someone paying everyone's fees, which is what sank the operator design.) *(2026-11-02: mining settles an NFT's last window automatically; a claim is for NFTs that stop - 79H.)*
 
 *Housekeeping*
 - **77O. Devnet and the tower stay as they are** until the new program runs locally; then the current devnet deploy is retired and the practice chain shut down. Nothing on them carries over.
@@ -3593,6 +3593,26 @@ What the review of the code found:
 - **78B. Difficulty retargets after every draw,** toward a set number of tickets (for example 10 per NFT slot in the draw; the multiple comes from the sim): more tickets than the target → the next draw is harder, fewer → easier. At most one bit (×2 or ÷2) per draw, so a sudden farm or a quiet night can't swing it far. A floor, so tickets never cost nothing to spam; no ceiling. A draw with fewer tickets than slots gives every ticket an NFT and loses the rest (77K). A ticket competes only in the draw for the part it was submitted in; losing tickets don't carry over. *(dev)*
 - **78C. An NFT carries the chapter of the window it was drawn in,** whichever of its six draws, keeping 76B's per-chapter supply exact. *Claude's proposal - to confirm.*
 - **78D. No easier difficulty for wallets without an NFT** (the dev's first lean). A wallet costs nothing, so the program can't tell a newcomer's first wallet from a farm's 500th empty one, and holders could move their NFTs aside to look empty; the rule would favour the people it meant to hold back. The same holds for one ticket per wallet, one NFT per wallet per draw, or softer per-wallet odds. Ordinary people are helped protocol-wide instead: the retarget (cheap minting when farms aren't interested), drillx (77I), the rolling draws (78A), the resale market, and the seat cap - once anyone holds an NFT, a phone and a GPU earn the same per seat. *(dev)*
+
+**Decided 2026-11-02: the program's skeleton (79A-79J) - dev, all as recommended.** These shape the accounts, which can't change once the code is frozen (77G).
+
+*The NFT*
+- **79A. Metaplex Core.** One account per NFT, about 0.003 SOL a mint (including Metaplex's 0.0015 SOL fee) against about 0.022 SOL for Token Metadata; the program reads the current owner straight from the NFT's account (76E). The program never adds a freeze plugin at mint (Core's permanent freeze can only be added at creation, the other needs the owner's signature), so nobody but the holder can ever freeze one; no royalty plugin (76D). *(Metaplex docs, checked 2026-11-02.)*
+- **79B. One collection, "Ziran Protocol", with the chapter as a trait** - not 81 collections. Marketplaces filter by trait; one collection is one thing to verify.
+- **79C. Each NFT has a program record that lives forever,** paid by the minter (about 0.002 SOL): its chapter, the window it was minted in, the last holder and since when (76E), and its current seat (window, submitter, proof count, and what settling needs). Never closed - it is the NFT's history.
+
+*Seat proofs*
+- **79D. A window's seed is a block hash recorded when it opens** (by whoever opens it, 77M), so nobody can hash ahead; proofs must land before the window ends, no grace.
+- **79E. One transaction per NFT per window,** sent when its seat fills (or a partial seat near the close); the site asks the wallet to approve a window's transactions in one prompt. About 0.000005 SOL per NFT per window. No session keys for now (unattended mining would need them; new attack surface) - revisit after devnet.
+
+*Settling without a second step* (Claude's design, flagged to the dev). Pools split among a window's winners can't pay anyone until every NFT has come back after the roll - a second transaction for everyone, the operator problem in another shape.
+- **79F. Each proof stores one byte of its hash; after the roll a proof wins if that byte matches the roll's byte** - 1 in 256 (76K), checked at settlement with nothing re-sent. The roll comes after the proofs, so nobody can aim for it.
+- **79G. Pay per seat, not from shared pools.** The window's reward ÷ the NFTs existing at its close is each seat's budget (76M). An NFT's pay depends only on its own proofs and wins: a share per proof (participation) plus a fixed amount per hash win, sized so a full seat's *expected* pay matches 60/35/5; the lottery stays one draw a window. This makes 77B's split expected, not fixed: a lucky window mints a little more than its share, an unlucky one less. The 100M ceiling stays enforced in the mint, so a freak run could clip the last windows.
+- **79H. Mining settles the last window.** An NFT's next submission pays its previous window to the wallet that submitted it (76Q), in the same transaction; a plain claim is there for NFTs that stop mining. No per-window records, so no rent tied up (refines 77N). 76Q stays as written: the site settles an NFT's window before it is transferred.
+
+*Shared accounts*
+- **79I. A window's running totals are split into 16 parts, chosen by NFT address;** the close adds them up. One account would probably cope, but a frozen program couldn't add parts later. The NFT count (which sets the per-seat budget) is one counter written only at mint.
+- **79J. Each ticket is its own small account,** its rent refunded once its draw is done: the draw counts tickets, the roll picks winning ticket numbers, winners mint (paying the NFT's cost), losing tickets are closed for their refund. How many tickets fit in a transaction depends on drillx's checking cost, measured in the build.
 
 ---
 
@@ -3768,14 +3788,13 @@ Three-tier ladder:
 - [ ] New repo: use a read-only or scoped, short-expiration, single-repo fine-grained PAT. Revoke after each session where practical, or at least after major milestones.
 - [ ] Old repo (`sehnsucht-pixel/tao-protocol`) can be deleted once `chapters.json` is confirmed carried forward (done, see above).
 - [ ] **The overhaul (76A-76R, 77A-77P, decided 2026-11-02) - open before building the new program:**
-  - [ ] **Getting proofs on-chain:** a transaction is 1,232 bytes, so about 2 NFTs' 50 seat proofs (8-byte counters) fit in one; a wallet with 80 NFTs needs about 40 a window. Options: send proofs as they're found; fewer, harder proofs per seat; session keys so the wallet isn't asked each time.
-  - [ ] **One shared account per window** (seats filled, tickets, totals) written by every submission would make submissions queue; split it into shards the close adds up.
-  - [ ] **The NFT standard** (Metaplex Core or Token Metadata), its minting, and the per-NFT record (chapter, last holder and since when - 76E).
-  - [ ] **Ticket draw details (77H, 78A, 78B):** how tickets are submitted and drawn on chain, the target multiple and the difficulty floor (from the sim), and drillx's cost to check on chain. *(Window 0 is answered by 78A: its first draw mints NFTs 30 minutes in.)*
+  - [x] **Getting proofs on-chain, the window's shared totals, the NFT standard** - answered by 79A-79J (2026-11-02).
+  - [ ] **Ticket draw details (77H, 78A, 78B, 79J):** the target multiple and the difficulty floor (from the sim), and drillx's cost to check on chain (how many tickets a transaction carries).
+  - [ ] **The pay multiples (79G):** the share per proof and the amount per hash win, set so a full seat's expected pay is 60/35/5 of its budget; checked in the sim with 76K's odds.
   - [ ] **78C to confirm** (an NFT's chapter).
-  - [ ] **76H (seat difficulty), 76K (1 in 256 odds, rechecked now that joining is free) and 76Q (who owns proofs)** to confirm - 76H on the dev's own laptop and phone.
+  - [ ] **76H (seat difficulty) and 76K (1 in 256 odds, rechecked now that joining is free)** to confirm - 76H on the dev's own laptop and phone. *(76Q confirmed by 79H, 2026-11-02.)*
   - [ ] **Time-tied proofs, in reserve:** if testing shows hardware still matters too much for seats, 50 slices a window, one proof per NFT per slice, each tied to its slice's on-chain random value.
-  - [ ] **Claim records and rent (77N):** how long unclaimed rewards wait, and who pays the rent of records until they're claimed.
+  - [ ] **Idle NFTs (79H):** how long a window's pay waits if an NFT stops mining and is never claimed (the record keeps it; nothing expires unless decided).
   - [ ] **The sim:** rebuilt for NFT minting by tickets, seat mining and claims; it sets 77J's target and checks 76K.
   - [ ] **The site:** the Mining page from the audit session's prototypes (the distributor, seats, the 81-chapter grid, the supply tile); a minting page; outside pools shown (77D); the year of upgrades stated (77G). Pages for liquidity, asset backing, governance, keepers and operators go.
   - [ ] **The docs and the genesis record:** "up to 100M" everywhere; the 60/35/5 split; no gift, treasury, AMM, burns, operators or governance. The Whitepaper, Tokenomics, User Guide and Technical Architecture are rewritten after the program, not before.
