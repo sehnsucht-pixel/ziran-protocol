@@ -4,6 +4,7 @@
 //! Piece 1 (81A-81F): the genesis record, the clock, window seeds and the reveal.
 //! Piece 2 (82A-82H): the ZIRAN mint and its locked metadata, and the NFT collection.
 //! Piece 3 (83A-83K): tickets, the six draws a window, the retarget, minting the winners' NFTs.
+//! Piece 4 (84A-84I): seat proofs - the character puzzle, the 50-proof cap, maturation, shards.
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
@@ -14,6 +15,7 @@ pub mod errors;
 pub mod instructions;
 pub mod links;
 pub mod schedule;
+pub mod seats;
 pub mod state;
 pub mod text_table;
 
@@ -67,6 +69,18 @@ pub mod ziran {
     /// A winning ticket's owner mints their NFT (83F).
     pub fn mint_nft(ctx: Context<MintNft>, window: u32, draw: u8, position: u8, number: u32) -> Result<()> {
         instructions::mint_nft::mint_nft_handler(ctx, window, draw, position, number)
+    }
+
+    /// An NFT's holder submits proofs for its seat in the open window (84A).
+    pub fn submit_proofs(
+        ctx: Context<SubmitProofs>,
+        window: u32,
+        number: u32,
+        ring: u8,
+        part: u8,
+        counters: Vec<u64>,
+    ) -> Result<()> {
+        instructions::submit_proofs::submit_proofs_handler(ctx, window, number, ring, part, counters)
     }
 
     /// Anyone: a ticket that can no longer mint, its rent to its owner (83G, 83H).

@@ -48,8 +48,12 @@ pub const NFT_SLOT_BASE: u8 = 82;
 pub const SEAT_PROOF_CAP: u16 = 50;
 /// A proof wins the hash with odds of 1 in this (76K, 79F).
 pub const HASH_ODDS: u16 = 256;
-/// Leading bits a seat proof must match (76H) - a starting value; the sim sets it before devnet.
+/// Leading bits a seat proof must match (76H, 84A) - a starting value; the sim sets it
+/// before devnet. A test build asks for 8, so tests solve instantly.
+#[cfg(not(feature = "test-timing"))]
 pub const SEAT_DIFFICULTY_BITS: u8 = 22;
+#[cfg(feature = "test-timing")]
+pub const SEAT_DIFFICULTY_BITS: u8 = 8;
 /// Draws a window (78A).
 pub const DRAWS_PER_WINDOW: u8 = 6;
 /// The tickets a draw aims for, per NFT slot in it (78B) - a starting value for the sim.
@@ -72,8 +76,10 @@ pub const DRAW_RING: u64 = 48;
 pub const DRAW_RING: u64 = 8;
 /// Produced slots whose hashes make a draw's roll, counted from the slot after it closes (83D).
 pub const ROLL_SLOTS: usize = 32;
-/// Parts a window's running totals are split into (79I).
+/// Parts a window's running totals are split into (79I, 84G), and the windows their
+/// accounts rotate over.
 pub const SHARDS: u8 = 16;
+pub const SHARD_RING: u32 = 4;
 
 // --- ZIRAN (77B, 76P) -----------------------------------------------------------
 

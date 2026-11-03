@@ -1,0 +1,135 @@
+use anchor_lang::prelude::*;
+
+use crate::constants::{SEAT_DIFFICULTY_BITS, SEAT_PROOF_CAP, SHARD_RING};
+use crate::errors::ZiranError;
+use crate::instructions::mint_nft::NFT_RECORD_SEED;
+use crate::schedule;
+use crate::seats;
+use crate::state::{Almanac, GenesisRecord, NftRecord, Seat, Shard};
+
+/// Core's mark for an asset account (its first byte).
+const CORE_ASSET_KEY: u8 = 1;
+
+/// The holder of an NFT submits proofs for its seat in the open window (76F-76I,
+/// 84A-84G). The holder signs and pays the fee; the first NFT to need a shard account
+/// pays its rent, once. Several submissions a window are fine, up to 50 proofs.
+#[derive(Accounts)]
+#[instruction(window: u32, number: u32, ring: u8, part: u8)]
+pub struct SubmitProofs<'info> {
+    #[account(mut)]
+    pub holder: Signer<'info>,
+
+    #[account(seeds = [b"genesis"], bump = genesis.bump, has_one = almanac)]
+    pub genesis: Box<Account<'info, GenesisRecord>>,
+
+    pub almanac: AccountLoader<'info, Almanac>,
+
+    #[account(mut, seeds = [NFT_RECORD_SEED, &number.to_le_bytes()], bump = nft_record.bump, has_one = asset)]
+    pub nft_record: Box<Account<'info, NftRecord>>,
+
+    /// CHECK: the NFT; its owner is read from Core's account bytes below (84D).
+    #[account(owner = mpl_core::ID @ ZiranError::NotACoreAsset)]
+    pub asset: UncheckedAccount<'info>,
+
+    #[account(
+        init_if_needed,
+        payer = holder,
+        space = 8 + Shard::INIT_SPACE,
+        seeds = [b"shard".as_ref(), &[ring], &[part]],
+        bump,
+    )]
+    pub shard: Box<Account<'info, Shard>>,
+
+    pub system_program: Program<'info, System>,
+}
+
+#[event]
+pub struct ProofsSubmitted {
+    pub window: u32,
+    pub number: u32,
+    pub holder: Pubkey,
+    pub added: u8,
+    pub proofs: u8,
+}
+
+pub fn submit_proofs_handler(
+    ctx: Context<SubmitProofs>,
+    window: u32,
+    number: u32,
+    ring: u8,
+    part: u8,
+    counters: Vec<u64>,
+) -> Result<()> {
+    require!(!counters.is_empty(), ZiranError::NoProofs);
+    let g = &ctx.accounts.genesis;
+    let now = Clock::get()?.unix_timestamp;
+    let start = schedule::window_start(g.start_time, g.first_character, window).ok_or(ZiranError::NoSuchWindow)?;
+    require!(now >= start, ZiranError::WindowNotStarted);
+    require!(now < start + g.window_secs, ZiranError::WindowOver);
+    let seed = {
+        let almanac = ctx.accounts.almanac.load()?;
+        let entry = &almanac.entries[window as usize];
+        require!(entry.opened_slot != 0, ZiranError::WindowNotOpen);
+        entry.seed
+    };
+
+    // Who holds the NFT, read from Core's account: its kind, then its owner (84D).
+    let holder = ctx.accounts.holder.key();
+    let asset_key = ctx.accounts.asset.key().to_bytes();
+    {
+        let data = ctx.accounts.asset.try_borrow_data()?;
+        require!(data.len() >= 33 && data[0] == CORE_ASSET_KEY, ZiranError::NotACoreAsset);
+        require!(data[1..33] == holder.to_bytes(), ZiranError::NotTheHolder);
+    }
+    require!(u32::from(ring) == window % SHARD_RING, ZiranError::WrongShard);
+    require!(part == seats::shard_of(&asset_key), ZiranError::WrongShard);
+
+    // The shard: reset when this ring position comes round to a new window.
+    let sh = &mut ctx.accounts.shard;
+    if !sh.in_use || sh.window != window {
+        require!(!sh.in_use || sh.window < window, ZiranError::WrongShard);
+        sh.in_use = true;
+        sh.window = window;
+        sh.seats = 0;
+        sh.proofs = 0;
+        sh.bump = ctx.bumps.shard;
+    }
+
+    let record = &mut ctx.accounts.nft_record;
+    if record.seat.window != window {
+        // A new holder starts maturing from 50% (76E).
+        if record.last_holder != holder {
+            record.last_holder = holder;
+            record.held_since = now;
+        }
+        // A new seat for this window (84H: piece 5 pays the old one first).
+        record.seat = Seat {
+            window,
+            holder,
+            maturation: seats::maturation(record.held_since, now),
+            shard: part,
+            place: sh.seats,
+            ..Seat::default()
+        };
+        sh.seats += 1;
+    } else {
+        // One wallet per seat per window (84F).
+        require!(record.seat.holder == holder, ZiranError::SeatTaken);
+    }
+
+    let target = seats::character_hash(window);
+    let seat = &mut record.seat;
+    for c in counters.iter().copied() {
+        require!(c >= seat.next_counter, ZiranError::CounterTooLow);
+        require!(u16::from(seat.proofs) < SEAT_PROOF_CAP, ZiranError::SeatFull);
+        let h = seats::proof_hash(&seed, &asset_key, c);
+        require!(seats::first_bits_match(&h, &target, SEAT_DIFFICULTY_BITS), ZiranError::NotAProof);
+        seat.bytes[usize::from(seat.proofs)] = seats::win_byte(&h);
+        seat.proofs += 1;
+        seat.next_counter = c.checked_add(1).ok_or(ZiranError::CounterTooLow)?;
+    }
+    sh.proofs += counters.len() as u32;
+
+    emit!(ProofsSubmitted { window, number, holder, added: counters.len() as u8, proofs: seat.proofs });
+    Ok(())
+}

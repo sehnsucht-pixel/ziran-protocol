@@ -156,4 +156,55 @@ pub struct NftRecord {
     pub last_holder: Pubkey,
     pub held_since: i64,
     pub bump: u8,
+    /// Its seat: the latest window it mined (84A-84F). `NO_WINDOW` until it first mines.
+    pub seat: Seat,
+}
+
+pub const NO_WINDOW: u32 = u32::MAX;
+
+/// An NFT's seat in one window (76G, 79C, 79F, 84A-84G).
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, InitSpace, Debug, PartialEq, Eq)]
+pub struct Seat {
+    pub window: u32,
+    /// The wallet whose proofs these are, and who is paid for them (76Q, 84F).
+    pub holder: Pubkey,
+    pub proofs: u8,
+    /// The lowest counter the next proof may use (84B).
+    pub next_counter: u64,
+    /// One byte of each proof's hash, in order: a proof wins the hash if its byte matches
+    /// the window's roll (79F, 84C).
+    pub bytes: [u8; 50],
+    /// Maturation, measured at the seat's first submission in the window (84E).
+    pub maturation: u64,
+    /// Its shard and its place among that shard's seats this window (84G).
+    pub shard: u8,
+    pub place: u32,
+}
+
+impl Default for Seat {
+    fn default() -> Self {
+        Seat {
+            window: NO_WINDOW,
+            holder: Pubkey::default(),
+            proofs: 0,
+            next_counter: 0,
+            bytes: [0; 50],
+            maturation: 0,
+            shard: 0,
+            place: 0,
+        }
+    }
+}
+
+/// One part of a window's running totals (79I, 84G). Address: `["shard", ring, shard]`,
+/// ring being the window modulo `SHARD_RING`: reused every fourth window.
+#[account]
+#[derive(InitSpace)]
+pub struct Shard {
+    pub in_use: bool,
+    pub window: u32,
+    /// Seats in this shard with proofs this window, and their proofs.
+    pub seats: u32,
+    pub proofs: u32,
+    pub bump: u8,
 }

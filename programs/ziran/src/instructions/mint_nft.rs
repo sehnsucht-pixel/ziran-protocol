@@ -107,6 +107,7 @@ pub fn mint_nft_handler(ctx: Context<MintNft>, window: u32, draw: u8, _position:
     r.last_holder = ctx.accounts.wallet.key();
     r.held_since = now;
     r.bump = ctx.bumps.nft_record;
+    r.seat = crate::state::Seat::default();
     ctx.accounts.ledger.nft_count = number;
     ctx.accounts.draw_record.minted += 1;
     msg!("NFT #{} minted: chapter {}, window {}, draw {}", number, chapter, window, draw);

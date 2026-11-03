@@ -64,4 +64,20 @@ pub enum ZiranError {
     NotTheOwner,
     #[msg("Wrong draw record position for this draw")]
     WrongPosition,
+    #[msg("That account isn't a Core NFT")]
+    NotACoreAsset,
+    #[msg("Only the NFT's holder can mine with it")]
+    NotTheHolder,
+    #[msg("Another wallet already has this NFT's seat this window")]
+    SeatTaken,
+    #[msg("Each proof's counter must be higher than the last")]
+    CounterTooLow,
+    #[msg("Not a proof: the hash doesn't match the character's")]
+    NotAProof,
+    #[msg("This seat already has its 50 proofs")]
+    SeatFull,
+    #[msg("No proofs given")]
+    NoProofs,
+    #[msg("Wrong shard for this NFT and window")]
+    WrongShard,
 }
