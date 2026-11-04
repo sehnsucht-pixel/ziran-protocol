@@ -1,0 +1,132 @@
+// Mint (89H): the draw now running, making tickets, and your tickets.
+import { DRAWS_PER_WINDOW, chapterOf, drawIndex, drawTimes, isWinner, windowStart } from "../../../client/src";
+import { useActivity } from "../activity";
+import { usePoll, useChain } from "../chain";
+import { countdown, duration, shortKey } from "../format";
+import { Icon, Note, Stat } from "../ui";
+
+export default function Mint() {
+  const { z, now, clock, wallet, sol } = useChain();
+  const act = useActivity();
+  const w = clock?.kind === "window" ? clock.window : null;
+  const d = z && w !== null ? Math.min(5, Math.floor((now - windowStart(z.timing, w)!) / (z.timing.windowSecs / 6))) : null;
+  const draw = usePoll(z && w !== null && d !== null ? async () => {
+    const rec = await z.drawRecord(w, d);
+    const live = rec && rec.inUse && rec.draw.toNumber() === drawIndex(w, d);
+    const bits = await z.ticketDifficulty(w, d);
+    return { tickets: live ? rec.tickets : 0, bits };
+  } : null, 2000, [w, d]);
+  const tickets = usePoll(z && wallet ? async () => {
+    const all = await z.acct.ticket.all([{ memcmp: { offset: 8, bytes: wallet.publicKey.toBase58() } }]);
+    const out = [];
+    for (const t of all) {
+      const rec = await z.acct.drawRecord.fetch(z.addr.drawRecord(t.account.position));
+      const same = rec.draw.toString() === t.account.draw.toString();
+      const won = same && rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.slots, t.account.number) : null;
+      const idx = t.account.draw.toNumber();
+      out.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / 6), draw: idx % 6, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !same ? "expired" : won === null ? "waiting" : won ? "won" : "lost" });
+    }
+    return out.sort((a, b) => b.window * 6 + b.draw - (a.window * 6 + a.draw));
+  } : null, 3000, [wallet?.publicKey.toBase58()]);
+  if (!z || !clock) return null;
+  const ch = w !== null ? chapterOf(w) : null;
+  const slots = w !== null && d !== null ? z.slotsIn(w, d) : 0;
+  const dt = w !== null && d !== null ? drawTimes(z.timing, w, d) : null;
+  const odds = draw && slots ? (draw.tickets <= slots ? 1 : slots / draw.tickets) : null;
+  return (
+    <div className="page">
+      <div className="ph">
+        <div>
+          <span className="eyebrow">Mint</span>
+          <h1>Earn a chapter NFT</h1>
+          <p>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win.</p>
+        </div>
+      </div>
+
+      {w === null ? (
+        <Note icon="clock">{clock.kind === "meditation" ? "It's a meditation between chapters: no draws until the next chapter begins." : clock.kind === "countdown" ? "Genesis hasn't begun yet. Draws start with the first window." : "Genesis is complete: there are no more draws."}</Note>
+      ) : (
+        <section className="g4">
+          <Stat label={<>Draw now</>} value={`${(d ?? 0) + 1} of ${DRAWS_PER_WINDOW}`} sub={`window ${w + 1}, chapter ${ch?.chapter}`} icon="clock" />
+          <Stat label="Ends in" value={dt ? countdown(dt.end - now) : "–"} sub={`draws last ${duration(z.timing.windowSecs / 6)}`} icon="clock" />
+          <Stat label="NFTs in this draw" value={slots} sub={draw ? `${draw.tickets} ticket${draw.tickets === 1 ? "" : "s"} in so far` : "…"} icon="gift" />
+          <Stat label="Difficulty" value={draw ? `${draw.bits} bits` : "…"} sub={odds === null ? "–" : draw!.tickets === 0 ? "no tickets yet: any ticket wins" : `each ticket's chance now: ${Math.round(odds * 100)}%`} icon="bolt" />
+        </section>
+      )}
+
+      <section className="card hi">
+        <div className="ch">
+          <h3>Make tickets</h3>
+          <span className="tag num">{act.ticketRate > 0 ? `${act.ticketRate.toFixed(1)} tries a second` : act.ticketing ? "starting…" : "stopped"}</span>
+        </div>
+        {!wallet ? (
+          <Note>Make a practice wallet first (the wallet button, top right).</Note>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <p className="muted small">While this runs, your device makes tickets for each draw that has NFTs and sends them in. Wins are minted to you and losing tickets' rent comes back, automatically. A ticket costs about 0.001 SOL of rent (returned) and a small fee.</p>
+            {sol !== null && sol < 0.05 && <Note icon="info">You're low on practice SOL. Use "Get practice SOL" in the wallet.</Note>}
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+              <button className={act.ticketing ? "btn btn-g" : "btn btn-p"} onClick={() => act.setTicketing(!act.ticketing)}>
+                <Icon name={act.ticketing ? "x" : "gift"} size={16} />{act.ticketing ? "Stop making tickets" : "Start making tickets"}
+              </button>
+              <CoresChoice />
+              <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <Latest />
+
+      {wallet && (
+        <section className="card">
+          <div className="ch"><h3>Your tickets</h3><span className="small muted">{shortKey(wallet.publicKey.toBase58())}</span></div>
+          {!tickets ? <p className="empty">Reading…</p> : tickets.length === 0 ? (
+            <p className="empty">No tickets waiting. Won tickets become NFTs and losing ones are refunded, so this list empties itself.</p>
+          ) : (
+            <div className="rows">
+              {tickets.map((t) => (
+                <div className="row" key={t.key}>
+                  <span>Window {t.window + 1} · draw {t.draw + 1} · ticket {t.number + 1}{t.of ? ` of ${t.of}` : ""}</span>
+                  <span className={t.state === "won" ? "tag g" : t.state === "lost" ? "tag" : t.state === "expired" ? "tag w" : "tag c"}>
+                    {t.state === "won" ? "Won: minting" : t.state === "lost" ? "Didn't win: refunding" : t.state === "expired" ? "Expired: refunding" : "Waiting for the draw"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}
+
+/** The site's latest steps for you (wins, refunds, seats, pay). */
+export function Latest({ title = "Latest", count = 6 }: { title?: string; count?: number }) {
+  const act = useActivity();
+  if (!act.log.length) return null;
+  return (
+    <section className="card" aria-label={title}>
+      <div className="ch"><h3>{title}</h3></div>
+      <div className="rows">
+        {act.log.slice(0, count).map((l) => (
+          <div className="row" key={l.at + l.text}>
+            <span className="small" style={{ color: l.kind === "good" ? "var(--good)" : l.kind === "bad" ? "var(--warn)" : undefined }}>{l.text}</span>
+            <span className="small muted num">{new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function CoresChoice() {
+  const act = useActivity();
+  const n = Math.max(1, navigator.hardwareConcurrency || 2);
+  return (
+    <div className="tabs" role="group" aria-label="How hard to work">
+      <button className={act.cores === "most" ? "tab on" : "tab"} aria-pressed={act.cores === "most"} onClick={() => act.setCores("most")}>{Math.max(1, n - 1)} core{n - 1 > 1 ? "s" : ""}</button>
+      <button className={act.cores === "gentle" ? "tab on" : "tab"} aria-pressed={act.cores === "gentle"} onClick={() => act.setCores("gentle")}>Gentle ({Math.max(1, Math.floor(n / 2))})</button>
+    </div>
+  );
+}

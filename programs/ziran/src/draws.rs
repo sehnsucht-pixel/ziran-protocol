@@ -131,7 +131,7 @@ mod tests {
             assert_eq!(draw_times(t0, 0, 3, d).unwrap().1, draw_times(t0, 0, 3, d + 1).unwrap().0);
         }
         assert_eq!(draw_times(t0, 0, 3, 6), None);
-        #[cfg(not(feature = "test-timing"))]
+        #[cfg(not(any(feature = "test-timing", feature = "play-timing")))]
         assert_eq!(DRAW_SECS, 30 * 60);
         assert_eq!(draw_index(2, 5), 17);
     }

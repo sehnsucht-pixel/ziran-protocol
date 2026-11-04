@@ -101,7 +101,7 @@ mod tests {
 
     #[test]
     fn the_maturation_curve() {
-        #[cfg(not(feature = "test-timing"))]
+        #[cfg(not(any(feature = "test-timing", feature = "play-timing")))]
         {
             let day = 24 * 60 * 60;
             assert_eq!(maturation(0, 0), 500_000_000);

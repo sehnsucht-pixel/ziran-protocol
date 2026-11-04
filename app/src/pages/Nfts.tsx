@@ -1,0 +1,92 @@
+// My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
+import { useState } from "react";
+import { LOTTERY, NO_WINDOW, seatPay } from "../../../client/src";
+import { heldNfts, problemOf, usePoll, useChain } from "../chain";
+import { amount } from "../format";
+import { Note } from "../ui";
+import { NftCard } from "./NftCard";
+
+export default function Nfts() {
+  const { z, wallet, ziran, now, refresh, clock } = useChain();
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const list = usePoll(z && wallet ? async () => {
+    const held = await heldNfts(z, wallet.publicKey);
+    const out = [];
+    for (const n of held) {
+      const r = await z.acct.nftRecord.fetch(z.addr.nftRecord(n.number));
+      const s = r.seat;
+      let pay: bigint | null = null, matches = 0, lottery = false, ready = false;
+      if (s.window !== NO_WINDOW && !s.settled) {
+        const e = await z.entry(s.window);
+        if (e.rollCaptured) {
+          ready = true;
+          matches = (s.bytes as number[]).slice(0, s.proofs).filter((b) => b === e.rollByte).length;
+          lottery = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
+          pay = seatPay(s.proofs, matches, lottery ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount);
+        }
+      }
+      const mine = r.lastHolder.equals(wallet.publicKey);
+      out.push({ ...n, heldSince: r.heldSince.toNumber(), mine, seat: s, pay, matches, lottery, ready, holder: s.holder });
+    }
+    return out;
+  } : null, 4000, [wallet?.publicKey.toBase58()]);
+  if (!z) return null;
+  const settle = async (number: number) => {
+    if (!wallet) return;
+    setBusy(number); setMsg(null);
+    try {
+      await z.settle(wallet, number);
+      setMsg(`#${number}'s seat paid.`);
+      refresh();
+    } catch (e) { setMsg(problemOf(e)); } finally { setBusy(null); }
+  };
+  const period = z.maturationPeriod;
+  return (
+    <div className="page">
+      <div className="ph">
+        <div>
+          <span className="eyebrow">My NFTs</span>
+          <h1>Your chapter NFTs</h1>
+          <p>Each NFT carries the chapter it was drawn in. It matures from 50% to 100% while you hold it; selling it starts the new holder at 50%.</p>
+        </div>
+        <div className="stat" style={{ alignItems: "flex-end" }}>
+          <span className="l">ZIRAN in this wallet</span>
+          <span className="v num">{ziran === null ? "–" : amount(Number(ziran) / 1e9)}</span>
+        </div>
+      </div>
+      {!wallet ? <Note>Make a practice wallet first (the wallet button, top right).</Note>
+        : !list ? <p className="empty">Reading…</p>
+        : list.length === 0 ? <Note icon="gift">You don't hold an NFT yet. Go to <a href="#/mint">Mint</a> and start making tickets.</Note>
+        : (
+          <div className="nftgrid">
+            {list.map((n) => {
+              const mat = n.mine ? Math.min(1, 0.5 + 0.5 * Math.max(0, now - n.heldSince) / period) : 0.5;
+              const s = n.seat;
+              return (
+                <div className="card nft" key={n.number}>
+                  <NftCard number={n.number} chapter={n.chapter} size={160} />
+                  <div className="rows">
+                    <div className="row"><span className="k">Maturation</span><span className="num">{Math.round(mat * 1000) / 10}%</span></div>
+                    <div className="row"><span className="k">Last seat</span><span className="num">{s.window === NO_WINDOW ? "none yet" : `window ${s.window + 1} · ${s.proofs}/50`}</span></div>
+                    {s.window !== NO_WINDOW && (
+                      <div className="row"><span className="k">Pay</span><span className="num">
+                        {s.settled ? "paid" : clock?.kind === "window" && clock.window === s.window ? "mining now" : !n.ready ? "waiting for its roll" : `${amount(Number(n.pay!) / 1e9)} ZIRAN`}
+                      </span></div>
+                    )}
+                    {n.ready && !s.settled && (n.matches > 0 || n.lottery) && (
+                      <div className="row"><span className="k">Won</span><span className="num" style={{ color: "var(--glow)" }}>{[n.matches ? `${n.matches} hash match${n.matches > 1 ? "es" : ""}` : "", n.lottery ? "the lottery" : ""].filter(Boolean).join(" + ")}</span></div>
+                    )}
+                  </div>
+                  {n.ready && !s.settled && (
+                    <button className="btn btn-p" disabled={busy === n.number} onClick={() => settle(n.number)}>{busy === n.number ? "Paying…" : "Settle: collect pay"}</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      {msg && <p className="small" role="status">{msg}</p>}
+    </div>
+  );
+}

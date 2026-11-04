@@ -3765,6 +3765,30 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 
 **Found 2026-11-04: drillx in a browser is about 22 times slower per core than native** (5.7 against 126 tries a second on the same core; `tools/drillx-wasm`, built once the dev allowed Rust's download site). The browser build gives the same answers as the native one; it is slower because a browser can't compile the puzzle's hash program to machine code. So in a busy draw, anyone running a native miner gets about 22 times a browser's tickets per core, before GPUs. Tries for one ticket, measured natively over 20,000 nonces: about 123 at 8 bits (the floor), 400 at 10, 1,800 at 12. The benchmark page now measures drillx on the dev's devices; the decision on it (83K) waits for those numbers.
 
+**Measured 2026-11-04: drillx on the dev's devices, in the browser** (the benchmark page; every run gave the same answer as the native solver): laptop 7.5 tries a second on one core, 17-25 on all threads; phone 5.2 and 13-15. A ticket at the 8-bit floor (about 123 tries): 5-7 s on the laptop, 8-9 s on the phone; at 10 bits about 16-30 s; at 12 bits 1¼-2¼ minutes. The laptop held its all-core seat speed this time (14.7 M/s over 30 s). A native miner on the same laptop should manage roughly 200 tries a second a core - about 60 times its browser, 100 times the phone (Claude's estimate from the sandbox's 126).
+
+**Decided 2026-11-04 (88A-88B, 87G, 89A-89J) - dev.** A correction first: ORE didn't move to native and GPU hashing as Claude said - it dropped hashing for a keno-style game (the dev), which reads as a warning about hashing races, not a precedent.
+- **88A. Minting (83K): keep drillx; a downloadable native miner may follow** for laptops and desktops - the same drillx code at full native speed, not a GPU miner. Either its own small wallet on that computer, or a solver handing answers to the site (a ticket's puzzle depends only on the wallet's public address, so no key need live in the miner). Phones mint in quiet draws or buy on the resale market; seats are equal on any device (76G).
+- **88B. Provisional:** whether to build the native miner is decided after the dev has played and the sim has shown how big the minting gap is (the dev: "I suppose so...").
+- **87G. The site next, so the dev can play on a local chain; the sim after.** *(dev: "I'd like to see the UI and play a little while you're working on the rest")*
+- **89A. Build on the existing app** (its look, fonts, wallet connection, the 81 chapter pages). Kept: Home, Chapters. Retired: Swap, Liquidity, Treasury, Asset Backing, Governance, Keepers, Operate, Float & Pay and the old Results (they stay in git history under `v1-final`). New: Mint, Mine, My NFTs, Supply.
+- **89B. The site reads the chain directly through the client library;** the old results server goes, and with it audit findings H3, M8 and M11.
+- **89C. Chores run as a separate service, never from a user's wallet** - the chore runner, next to the chain for play, on the tower for devnet.
+- **89D. A play build** (`play-timing`): 6-minute windows (1-minute draws), 2-minute meditations, 2 hours to mature, a 10-minute final claim period, production's difficulty. Like the test build, never deployed; its genesis record marks it a test build.
+- **89E. It runs on the tower:** one script starts the play chain from 道, the chore runner and the site; the dev opens it at the tower's Tailscale address.
+- **89F. A practice wallet in the browser, with "Get practice SOL".** Phantom, Backpack and Solflare come with devnet.
+- **89G. Mining in Web Workers** (the benchmark's checked SHA-256): most-matured NFTs first (76I), all cores but one or gentle (87B), live speed, a seat sent at 50 proofs or 30 seconds before the end, last seats paid as their rolls come in (85F).
+- **89H. Minting:** drillx tickets in workers; the draw's tickets against its slots shown; wins minted and losses refunded by themselves.
+- **89I. NFT pictures:** a generated card (the chapter in Chinese and numbers, its opening characters, the NFT's number) until the chapter artwork exists (82E).
+- **89J. One playable patch first,** checked in a real browser at desktop and phone widths.
+
+**Built 2026-11-04 (the playable site):**
+- **The program:** a `play-timing` build (89D), the three kinds of build set in one place in `constants.rs`; the genesis record gains `draw_ring`, so clients find a draw's record without knowing the build. The client now reads the seat difficulty, ticket floor, draw ring and maturation period from the genesis record.
+- **`deploy/play.sh start | stop | status | logs`** and **`client/bin/init-play.ts`** (Genesis a minute after the chain starts, from any character).
+- **The site (`app/`):** a chain context (the program through the client library, the chain's clock, the practice wallet and balances); an activity layer that keeps working across pages (mining, tickets, minting wins, refunding losses, paying last seats, a log); the pages of 89A; the seat worker (`src/workers/seat.ts`) and the drillx worker (`public/drillx/`, the browser build from `tools/drillx-wasm`).
+- **Checked in a real browser** (headless Chromium against a test-build chain, as the sandbox's 2 cores are too slow for the play build's real difficulty): a practice wallet made and funded; tickets made and wins minted (up to 25 NFTs in one run) and losing tickets refunded; seats filled to 50 and sent; each seat paid as its roll came in (the wallet's ZIRAN rising run after run); My NFTs, Supply and Chapters; Home, Mint, Mine and My NFTs at phone width without sideways scrolling; no console errors.
+- *Honest notes:* (1) the first browser runs "failed" on the check script, not the site - it looked for messages on a page that didn't show them, and for "paid" where the page's text runs "Pay" and "paid" together; Mint and Mine now show the latest steps too. (2) Found and fixed in the browser: the ticket speed read "starting…" when tickets solved in under a second; "draws last 0 min" in the test build; "1 cores"; a seat still being mined showed "waiting for its roll"; a squeezed "Pay" label; "One seat 0:00". (3) Not yet seen on real devices or at the play build's real difficulty - that's the dev's first play.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -3948,7 +3972,9 @@ Three-tier ladder:
   - [x] **Piece 3: tickets and draws** - built 2026-11-02 (83A-83K); drillx checking measured at about 420,000 compute units a ticket.
   - [x] **Piece 4: seat proofs** - built 2026-11-03 (84A-84I).
   - [x] **Piece 5: settling** - built 2026-11-03 (85A-85J).
-  - [ ] **Piece 6: end to end and the sim** (86A-86G): 6a the client and 6b the crowd test built 2026-11-04; 6c the benchmark page and 6d the sim to come.
+  - [ ] **Piece 6: end to end and the sim** (86A-86G): 6a the client, 6b the crowd test and 6c the benchmark page built 2026-11-04; 6d the sim to come.
+  - [x] **The playable site** (89A-89J) - built 2026-11-04; real wallets and devnet hosting to come.
+  - [ ] **The native miner (88A, 88B):** decided after the dev has played and the sim has run.
   - [ ] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it).
   - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H).
   - [x] **76H (seat difficulty):** 24 bits, from the dev's devices (87A, 2026-11-04).
@@ -3960,7 +3986,7 @@ Three-tier ladder:
   - [ ] **The docs and the genesis record:** "up to 100M" everywhere; the 60/35/5 split; no gift, treasury, AMM, burns, operators or governance. The Whitepaper, Tokenomics, User Guide and Technical Architecture are rewritten after the program, not before.
   - [ ] **A lawyer's view (77P).**
 - [ ] **Retired by the overhaul (77A-77F, 2026-11-02), kept above as a record:** Jupiter routing (60H); the devnet shakedown and its outside market and arbitrage role (60A-60G); tally voting at scale; watchers; 58D and 58E; keeper throughput; operator security; the moving keeper/indexer split (13H); burn-to-claim on the site (59I); the stricter upgrade lane (59M); the deposit float at wind-down; handing upgrade keys to governance (now 77G); and the security TODO's governance-capture item. The rest of the security TODO (program review, fuzzing, verifiable builds, dependency audits, an external audit, a bug bounty) applies to the new program.
-- [ ] **The audit of 2026-11-01 (commit 4d64164) after the overhaul:** H1, H2, M3 (pairings), M6 (`ExtendProgramChecked` in governance), M7 (the emergency lane) and M10 (operator packages) retire with their programs. Still to check against whatever replaces the results server: H3 (an aborted POST stops it), M8 (the app takes program addresses from the server), M9 (`update.sh` lets the service account reach root), M11 (public requests multiply node calls). The 75A-75H relay additions weren't reviewed.
+- [ ] **The audit of 2026-11-01 (commit 4d64164) after the overhaul:** H1, H2, M3 (pairings), M6 (`ExtendProgramChecked` in governance), M7 (the emergency lane) and M10 (operator packages) retire with their programs. Still to check against whatever replaces the results server: H3 (an aborted POST stops it), M8 (the app takes program addresses from the server), M9 (`update.sh` lets the service account reach root), M11 (public requests multiply node calls). The 75A-75H relay additions weren't reviewed. *(2026-11-04: H3, M8 and M11 retire with the results server - 89B.)*
 
 ---
 

@@ -149,6 +149,7 @@ pub fn initialize_handler(ctx: Context<Initialize>, start_time: i64, first_chara
     g.ticket_difficulty_start = TICKET_DIFFICULTY_START;
     g.ticket_difficulty_floor = TICKET_DIFFICULTY_FLOOR;
     g.shards = SHARDS;
+    g.draw_ring = DRAW_RING as u16;
     g.ziran_decimals = ZIRAN_DECIMALS;
     g.supply_ceiling_units = SUPPLY_CEILING_UNITS;
     g.reward_numerator = REWARD_NUMERATOR;

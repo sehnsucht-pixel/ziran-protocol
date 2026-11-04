@@ -1,10 +1,13 @@
-// The ZIRAN app (step 6: 6a the results view; 6b the wallet side later).
-// `npm run dev` proxies /api to a results server on this machine (daemons/src/dashboard.ts).
+// The Ziran site (89A). It reads the chain directly through the client library
+// (../client, 89B); for play the chain is the tower's local play chain (89E).
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react()],
-  server: { proxy: { "/api": "http://127.0.0.1:8780" } },
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 800 },
+  // The client library and the text live outside app/.
+  server: { host: true, fs: { allow: [".."] } },
+  preview: { host: true },
+  define: { "process.env": {} },
+  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 2000 },
 });

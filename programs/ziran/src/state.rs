@@ -44,6 +44,8 @@ pub struct GenesisRecord {
     pub ticket_difficulty_start: u8,
     pub ticket_difficulty_floor: u8,
     pub shards: u8,
+    /// Draw records kept in rotation (83H): clients need it to find a draw's record.
+    pub draw_ring: u16,
 
     pub ziran_decimals: u8,
     pub supply_ceiling_units: u64,

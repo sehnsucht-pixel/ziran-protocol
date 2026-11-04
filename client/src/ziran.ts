@@ -12,7 +12,7 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, coreOwner, readEntry } from "./accounts";
-import { NO_WINDOW, SHARDS, drawRing, seatBits, ticketFloor } from "./constants";
+import { NO_WINDOW, SHARDS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
 import { Timing, chapterOf, drawIndex, retarget, slotsInDraw } from "./schedule";
 
@@ -37,6 +37,12 @@ export class Ziran {
   testBuild!: boolean;
   almanac!: PublicKey;
   claimsEndAt!: number;
+  genesisEndsAt!: number;
+  /** From the genesis record: seat difficulty, ticket floor, draw ring (81E). */
+  seatBits!: number;
+  ticketFloor!: number;
+  ring!: number;
+  maturationPeriod!: number;
 
   constructor(readonly program: Program) {
     this.addr = new Addresses(program.programId);
@@ -60,12 +66,14 @@ export class Ziran {
     this.testBuild = g.testBuild;
     this.almanac = g.almanac;
     this.claimsEndAt = g.claimsEndAt.toNumber();
+    this.genesisEndsAt = g.genesisEndsAt.toNumber();
+    this.seatBits = g.seatDifficultyBits;
+    this.ticketFloor = g.ticketDifficultyFloor;
+    this.ring = g.drawRing;
+    this.maturationPeriod = g.maturationPeriodSecs.toNumber();
     return this;
   }
 
-  get ring(): number {
-    return drawRing(this.testBuild);
-  }
   position(window: number, draw: number): number {
     return drawIndex(window, draw) % this.ring;
   }
@@ -182,7 +190,7 @@ export class Ziran {
     const l = await this.ledger();
     const current = BigInt(l.currentDraw.toString());
     if (current === 0xffffffffffffffffn || Number(current) === idx) return l.difficulty;
-    return retarget(l.difficulty, l.currentTickets, l.currentTarget, idx - Number(current) - 1, ticketFloor(this.testBuild));
+    return retarget(l.difficulty, l.currentTickets, l.currentTarget, idx - Number(current) - 1, this.ticketFloor);
   }
 
   /** Enter a draw: solve this wallet's puzzle and submit the ticket (83A). */
@@ -242,7 +250,7 @@ export class Ziran {
     const n = Math.min(count, room);
     if (n <= 0) return [];
     const e = await this.entry(window);
-    const counters = findProofs(e.seed, window, this.addr.asset(number), n, seatBits(this.testBuild), from);
+    const counters = findProofs(e.seed, window, this.addr.asset(number), n, this.seatBits, from);
     await this.send([this.submitProofsIx(holder.publicKey, window, number, counters)], [holder]);
     return counters;
   }

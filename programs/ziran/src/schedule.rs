@@ -147,7 +147,7 @@ mod tests {
         // 5,288 windows and 81 meditations, the last after chapter 81 (81D).
         let total = genesis_end(T0, 0) - T0;
         assert_eq!(total, 5_288 * WINDOW_SECS + 81 * MEDITATION_SECS);
-        #[cfg(not(feature = "test-timing"))]
+        #[cfg(not(any(feature = "test-timing", feature = "play-timing")))]
         assert_eq!(total, 16_836 * 60 * 60, "701.5 days at production timing");
     }
 

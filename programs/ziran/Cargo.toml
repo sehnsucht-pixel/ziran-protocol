@@ -19,6 +19,9 @@ idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
 # start Genesis partway through the text (81F). NEVER deploy a build with this
 # feature: the genesis record says which kind of build is live (81E).
 test-timing = []
+# Playing on a local chain at a human pace (89D): 6-minute windows, production's
+# difficulty. NEVER deploy it either; the genesis record marks it a test build.
+play-timing = []
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }

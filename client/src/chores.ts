@@ -23,7 +23,7 @@ const HARMLESS = new Set([
 ]);
 
 export class ChoreRunner {
-  private timer: NodeJS.Timeout | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
   /** Every step taken, for tests and logs. */
   readonly done: string[] = [];

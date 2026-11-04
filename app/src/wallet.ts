@@ -81,3 +81,8 @@ export function signWithPracticeWallet(tx: Transaction): Uint8Array {
   tx.sign(k);
   return tx.serialize();
 }
+
+/** The practice wallet's key, for signing on the play chain (89F). Null if there is none. */
+export function practiceKeypair(): Keypair | null {
+  return read();
+}

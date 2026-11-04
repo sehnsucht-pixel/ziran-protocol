@@ -321,3 +321,16 @@ html, body { margin: 0; background: #05070A; }
   .osum { overflow-wrap: anywhere; }
   .omine { display: flex; flex-direction: column; gap: 10px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 14px; }
 }
+
+/* The play site's own pieces (89A): seats, NFT cards. */
+.look {
+  .row .k { white-space: nowrap; }
+  .seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .seat { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #0F151C; border: 1px solid rgba(255,255,255,.06); min-width: 0; }
+  .seat.mining { border-color: rgba(127,227,255,.35); }
+  .seat.full { opacity: .8; }
+  .seat-h, .seat-f { display: flex; justify-content: space-between; gap: 8px; }
+  .nftgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .nft { display: flex; flex-direction: column; gap: 14px; align-items: stretch; }
+  .nft svg { align-self: center; }
+}

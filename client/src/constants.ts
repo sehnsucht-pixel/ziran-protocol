@@ -16,17 +16,5 @@ export const MATURATION_ONE = 1_000_000_000n;
 export const PAY_SPLIT_BPS = [6_000n, 3_500n, 500n] as const;
 export const NO_WINDOW = 0xffffffff;
 
-/** Ring size of the draw records: 48 in production, 8 in a test build (83H). */
-export function drawRing(testBuild: boolean): number {
-  return testBuild ? 8 : 48;
-}
-
-/** Leading bits a seat proof must match (84A, 87A): 24 in production, 8 in a test build. */
-export function seatBits(testBuild: boolean): number {
-  return testBuild ? 8 : 24;
-}
-
-/** The ticket difficulty floor (83I). */
-export function ticketFloor(testBuild: boolean): number {
-  return testBuild ? 1 : 8;
-}
+// The seat difficulty, the ticket floor and the draw ring differ by kind of build (test,
+// play, production); the client reads them from the genesis record (Ziran.load).

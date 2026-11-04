@@ -7,38 +7,72 @@ use crate::text_table::CHAPTER_LENGTHS;
 pub const TOTAL_CHARACTERS: u32 = 5_288;
 pub const TOTAL_CHAPTERS: u8 = 81;
 
-// --- Timing (76R, 81A) -----------------------------------------------------------
+// --- Timing (76R, 81A) and the build's kind -----------------------------------------
+//
+// Three kinds of build. Production is the only one ever deployed to devnet or mainnet.
+// `test-timing` runs local tests in minutes; `play-timing` is for playing on a local
+// chain at a human pace (89D) - real difficulty, shorter windows. The genesis record
+// states which kind is live (81E).
 
-#[cfg(not(feature = "test-timing"))]
-pub const WINDOW_SECS: i64 = 3 * 60 * 60;
-#[cfg(not(feature = "test-timing"))]
-pub const MEDITATION_SECS: i64 = 12 * 60 * 60;
-/// The least time between deploy and the start of Genesis: the public countdown (77L, 81E).
-#[cfg(not(feature = "test-timing"))]
-pub const MIN_COUNTDOWN_SECS: i64 = 24 * 60 * 60;
-/// How long pay can still be claimed after Genesis ends, before the mint is retired (80G).
-#[cfg(not(feature = "test-timing"))]
-pub const FINAL_CLAIM_SECS: i64 = 90 * 24 * 60 * 60;
-/// Maturation runs from 50% to 100% over 70 days (77C, §1.7).
-#[cfg(not(feature = "test-timing"))]
-pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
+#[cfg(all(feature = "test-timing", feature = "play-timing"))]
+compile_error!("choose one of test-timing and play-timing");
+
+#[cfg(not(any(feature = "test-timing", feature = "play-timing")))]
+mod kind {
+    pub const WINDOW_SECS: i64 = 3 * 60 * 60;
+    pub const MEDITATION_SECS: i64 = 12 * 60 * 60;
+    /// The least time between deploy and the start of Genesis: the public countdown (77L).
+    pub const MIN_COUNTDOWN_SECS: i64 = 24 * 60 * 60;
+    /// How long pay can still be claimed after Genesis ends (80G).
+    pub const FINAL_CLAIM_SECS: i64 = 90 * 24 * 60 * 60;
+    /// Maturation runs from 50% to 100% over 70 days (77C, §1.7).
+    pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
+    /// Leading bits a seat proof must match (76H, 84A, 87A).
+    pub const SEAT_DIFFICULTY_BITS: u8 = 24;
+    /// Ticket difficulty in drillx's leading-zero bits: start and floor (78B, 83I).
+    pub const TICKET_DIFFICULTY_START: u8 = 10;
+    pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
+    /// Draw records kept, reused in rotation: a day's worth of draws (83H).
+    pub const DRAW_RING: u64 = 48;
+}
 
 #[cfg(feature = "test-timing")]
-pub const WINDOW_SECS: i64 = 60;
-#[cfg(feature = "test-timing")]
-pub const MEDITATION_SECS: i64 = 30;
-#[cfg(feature = "test-timing")]
-pub const MIN_COUNTDOWN_SECS: i64 = 0;
-#[cfg(feature = "test-timing")]
-pub const FINAL_CLAIM_SECS: i64 = 120;
-#[cfg(feature = "test-timing")]
-pub const MATURATION_PERIOD_SECS: i64 = 30;
+mod kind {
+    pub const WINDOW_SECS: i64 = 60;
+    pub const MEDITATION_SECS: i64 = 30;
+    pub const MIN_COUNTDOWN_SECS: i64 = 0;
+    pub const FINAL_CLAIM_SECS: i64 = 120;
+    pub const MATURATION_PERIOD_SECS: i64 = 30;
+    pub const SEAT_DIFFICULTY_BITS: u8 = 8;
+    pub const TICKET_DIFFICULTY_START: u8 = 2;
+    pub const TICKET_DIFFICULTY_FLOOR: u8 = 1;
+    pub const DRAW_RING: u64 = 8;
+}
+
+/// Playing at a human pace (89D): 6-minute windows (1-minute draws), 2-minute meditations,
+/// 2 hours to mature, a 10-minute final claim period; production's difficulty.
+#[cfg(feature = "play-timing")]
+mod kind {
+    pub const WINDOW_SECS: i64 = 6 * 60;
+    pub const MEDITATION_SECS: i64 = 2 * 60;
+    pub const MIN_COUNTDOWN_SECS: i64 = 0;
+    pub const FINAL_CLAIM_SECS: i64 = 10 * 60;
+    pub const MATURATION_PERIOD_SECS: i64 = 2 * 60 * 60;
+    pub const SEAT_DIFFICULTY_BITS: u8 = 24;
+    pub const TICKET_DIFFICULTY_START: u8 = 10;
+    pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
+    pub const DRAW_RING: u64 = 48;
+}
+
+pub use kind::*;
 
 /// Each window's six draws are equal parts of it (78A): 30 minutes in production.
 pub const DRAW_SECS: i64 = WINDOW_SECS / DRAWS_PER_WINDOW as i64;
 
-/// Whether this is a test build (the genesis record states it publicly, 81E).
-pub const TEST_BUILD: bool = cfg!(feature = "test-timing");
+/// Whether this build may only ever run on a local chain - a test or play build (81E).
+pub const TEST_BUILD: bool = cfg!(any(feature = "test-timing", feature = "play-timing"));
+/// Whether every number is production's (the unit tests' production checks run only then).
+pub const PRODUCTION: bool = !TEST_BUILD;
 
 // --- NFTs and seats (76B, 76G, 76K, 78A, 79I) ------------------------------------
 
@@ -48,33 +82,10 @@ pub const NFT_SLOT_BASE: u8 = 82;
 pub const SEAT_PROOF_CAP: u16 = 50;
 /// A proof wins the hash with odds of 1 in this (76K, 79F).
 pub const HASH_ODDS: u16 = 256;
-/// Leading bits a seat proof must match (76H, 84A, 87A): 24 - about 1½ to 2½ minutes a
-/// seat on the dev's phone and laptop in a browser. A test build asks for 8, so tests
-/// solve instantly.
-#[cfg(not(feature = "test-timing"))]
-pub const SEAT_DIFFICULTY_BITS: u8 = 24;
-#[cfg(feature = "test-timing")]
-pub const SEAT_DIFFICULTY_BITS: u8 = 8;
 /// Draws a window (78A).
 pub const DRAWS_PER_WINDOW: u8 = 6;
 /// The tickets a draw aims for, per NFT slot in it (78B) - a starting value for the sim.
 pub const TICKET_TARGET_PER_SLOT: u16 = 10;
-/// Ticket difficulty in drillx's leading-zero bits: where it starts, and its floor (78B,
-/// 83I) - starting values for the sim. A test build starts low so tests solve instantly.
-#[cfg(not(feature = "test-timing"))]
-pub const TICKET_DIFFICULTY_START: u8 = 10;
-#[cfg(not(feature = "test-timing"))]
-pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
-#[cfg(feature = "test-timing")]
-pub const TICKET_DIFFICULTY_START: u8 = 2;
-#[cfg(feature = "test-timing")]
-pub const TICKET_DIFFICULTY_FLOOR: u8 = 1;
-/// Draw records kept, reused in rotation: one day's worth of draws (83H). A test build
-/// keeps 8, so expiry can be tested in minutes.
-#[cfg(not(feature = "test-timing"))]
-pub const DRAW_RING: u64 = 48;
-#[cfg(feature = "test-timing")]
-pub const DRAW_RING: u64 = 8;
 /// Produced slots whose hashes make a draw's roll, counted from the slot after it closes (83D).
 pub const ROLL_SLOTS: usize = 32;
 /// Parts a window's running totals are split into (79I, 84G), and the windows their

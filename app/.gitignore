@@ -1,0 +1,4 @@
+node_modules/
+dist/
+# The program's interface, copied in by deploy/play.sh from target/idl (89E).
+src/generated/
