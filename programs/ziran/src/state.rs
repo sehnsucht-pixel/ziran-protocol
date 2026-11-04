@@ -192,6 +192,24 @@ pub struct NftRecord {
     pub bump: u8,
     /// Its seat: the latest window it mined (84A-84F). `NO_WINDOW` until it first mines.
     pub seat: Seat,
+    /// Its record over its whole life, kept as each seat is paid (93B) - it travels with
+    /// the NFT, so anyone (a buyer, say) can read what it has earned.
+    pub totals: NftTotals,
+}
+
+/// An NFT's lifetime totals (93B), all from paid seats.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, InitSpace, Debug, Default, PartialEq, Eq)]
+pub struct NftTotals {
+    /// ZIRAN paid for its seats, in base units.
+    pub paid: u64,
+    /// Seats paid: windows it mined in.
+    pub seats: u32,
+    /// Proofs counted in those seats.
+    pub proofs: u64,
+    /// Proofs that won the hash (their byte matched the window's roll).
+    pub hash_wins: u32,
+    /// Windows whose lottery it won.
+    pub lottery_wins: u32,
 }
 
 pub const NO_WINDOW: u32 = u32::MAX;

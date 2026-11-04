@@ -14,6 +14,7 @@ import * as fs from "fs";
 import { createHash } from "crypto";
 import { execFileSync } from "child_process";
 import { captureWindowRoll, closeWindow, errorOf, finishWindow, pdaOf, seatPay, settle, u32, ziranAccount } from "./helpers";
+import { Ziran } from "../../client/src";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const TEXT: string[] = Array.from(JSON.parse(fs.readFileSync("data/chapters.json", "utf8")).full_text);
@@ -193,7 +194,40 @@ describe("ziran: settling seats (piece 5)", function () {
       expect(paid > 0n).to.equal(true);
       total += paid;
       expect(await errorOf(settle(program, almanac.publicKey, n, holder.publicKey))).to.equal("AlreadySettled");
+      // Its lifetime record (93B), kept on the NFT itself.
+      const t = (await acct.nftRecord.fetch(recordOf(n))).totals;
+      expect(BigInt(t.paid.toString())).to.equal(paid);
+      expect(t.seats).to.equal(1);
+      expect(Number(t.proofs)).to.equal(s.proofs);
+      expect(t.hashWins).to.equal(m);
+      expect(t.lotteryWins).to.equal(won ? 1 : 0);
     }
+    // Its pay history (93A), read back from the chain's log of each payment, and its
+    // totals through the client.
+    const z = await new Ziran(program).load();
+    for (const [n, holder] of [[1, alice], [2, bob]] as [number, Keypair][]) {
+      const t = await z.totals(n);
+      // The node's index of an account's transactions can trail a confirmed transaction
+      // by a moment (seen once in a full run): ask again for up to 15 seconds.
+      let h = await z.payHistory(n);
+      for (let i = 0; i < 15 && h.payments.length === 0; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        h = await z.payHistory(n);
+      }
+      expect(h.payments.length).to.equal(1);
+      expect(h.next).to.equal(undefined);
+      const p = h.payments[0];
+      expect(p.window).to.equal(FIRST);
+      expect(p.holder.equals(holder.publicKey)).to.equal(true);
+      expect(p.paid).to.equal(t.paid);
+      expect(p.proofs).to.equal(t.proofs);
+      expect(p.matches).to.equal(t.hashWins);
+      expect(p.lottery).to.equal(t.lotteryWins === 1);
+    }
+    expect((await z.payHistory(3)).payments.length).to.equal(0);
+    // Carol's NFT never mined: nothing on its record.
+    const c = (await acct.nftRecord.fetch(recordOf(3))).totals;
+    expect([Number(c.paid), c.seats, Number(c.proofs), c.hashWins, c.lotteryWins]).to.deep.equal([0, 0, 0, 0, 0]);
     // Every ZIRAN that exists was paid here.
     expect((await getMint(conn, pda(Buffer.from("ziran_mint")))).supply).to.equal(total);
   });

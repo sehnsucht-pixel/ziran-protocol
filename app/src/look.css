@@ -370,3 +370,9 @@ html, body { margin: 0; background: #05070A; }
   }
   @media (prefers-reduced-motion: reduce) { .hid, .pulse, .seat.landed, .hrow { animation: none; } }
 }
+
+/* One NFT in full (93C). */
+.look {
+  .nftdetail { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 720px) { .nftdetail { grid-template-columns: minmax(0, 1fr); } }
+}

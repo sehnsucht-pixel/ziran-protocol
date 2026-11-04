@@ -89,7 +89,14 @@ pub fn settle_handler(ctx: Context<Settle>, number: u32) -> Result<()> {
             paid,
         )?;
     }
-    ctx.accounts.nft_record.seat.settled = true;
+    let r = &mut ctx.accounts.nft_record;
+    r.seat.settled = true;
+    // Its lifetime record (93B).
+    r.totals.paid = r.totals.paid.saturating_add(paid);
+    r.totals.seats = r.totals.seats.saturating_add(1);
+    r.totals.proofs = r.totals.proofs.saturating_add(u64::from(seat.proofs));
+    r.totals.hash_wins = r.totals.hash_wins.saturating_add(u32::from(matches));
+    r.totals.lottery_wins = r.totals.lottery_wins.saturating_add(u32::from(won));
     emit!(SeatSettled { number, window: seat.window, holder: seat.holder, proofs: seat.proofs, matches, lottery: won, paid });
     Ok(())
 }

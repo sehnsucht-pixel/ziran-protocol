@@ -1,12 +1,30 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LOTTERY, NO_WINDOW, seatPay } from "../../../client/src";
 import { heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount } from "../format";
 import { Note } from "../ui";
 import { NftCard } from "./NftCard";
+import NftDetail from "./NftDetail";
+
+/** #/nfts/<number> opens one NFT in full (93C). */
+function detailNumber(): number | null {
+  const m = /^#\/?nfts\/(\d+)/.exec(window.location.hash);
+  return m ? Number(m[1]) : null;
+}
 
 export default function Nfts() {
+  const [detail, setDetail] = useState<number | null>(detailNumber);
+  useEffect(() => {
+    const on = () => setDetail(detailNumber());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  if (detail !== null) return <NftDetail number={detail} />;
+  return <NftList />;
+}
+
+function NftList() {
   const { z, wallet, ziran, now, refresh, clock } = useChain();
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -81,6 +99,7 @@ export default function Nfts() {
                   {n.ready && !s.settled && (
                     <button className="btn btn-p" disabled={busy === n.number} onClick={() => settle(n.number)}>{busy === n.number ? "Paying…" : "Settle: collect pay"}</button>
                   )}
+                  <a className="btn btn-g" href={`#/nfts/${n.number}`}>Details and pay history</a>
                 </div>
               );
             })}

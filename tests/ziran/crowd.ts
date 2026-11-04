@@ -81,6 +81,8 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
   }
   // Settles take turns, so each one's balance check sees only its own payment.
   let settling: Promise<void> = Promise.resolve();
+  const paidTo = new Map<number, bigint>(); // NFT -> ZIRAN its settles paid (93B)
+  const seatsOf = new Map<number, number>();
   function settleChecked(payer: Keypair, n: number): Promise<void> {
     const next = settling.then(() => settleOne(payer, n));
     settling = next.catch(() => {});
@@ -98,6 +100,8 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     const paid = (await balance(s.holder)) - before;
     expect(paid).to.equal(expected, `#${n}'s seat in window ${s.window}`);
     paidTotal += paid;
+    paidTo.set(n, (paidTo.get(n) ?? 0n) + paid);
+    seatsOf.set(n, (seatsOf.get(n) ?? 0) + 1);
     tally.settled++;
     tally.matches += m;
     if (won) tally.lotteries++;
@@ -337,5 +341,28 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     expect(tally.mints).to.equal((await z.ledger()).nftCount);
     expect(tally.mints).to.be.greaterThan(0);
     expect(tally.settled).to.be.greaterThan(0);
+    // Each NFT's lifetime record (93B) is exactly what its settles paid.
+    let busiest = 0;
+    for (let i = 1; i <= (await z.ledger()).nftCount; i++) {
+      const t = await z.totals(i);
+      expect(t.paid).to.equal(paidTo.get(i) ?? 0n, `#${i}'s total paid`);
+      expect(t.seats).to.equal(seatsOf.get(i) ?? 0, `#${i}'s seats`);
+      if (t.seats > (busiest ? (await z.totals(busiest)).seats : 0)) busiest = i;
+    }
+    // Its pay history (93A), a page at a time, adds up to its record.
+    const t = await z.totals(busiest);
+    const seen: bigint[] = [];
+    let page = await z.payHistory(busiest, { want: 2, scan: 3 });
+    seen.push(...page.payments.map((p) => p.paid));
+    let pages = 1;
+    while (page.next) {
+      page = await z.payHistory(busiest, { before: page.next, want: 2, scan: 3 });
+      seen.push(...page.payments.map((p) => p.paid));
+      pages++;
+    }
+    console.log(`    #${busiest}'s history: ${seen.length} payments over ${pages} pages`);
+    expect(seen.length).to.equal(t.seats);
+    expect(seen.reduce((a, b) => a + b, 0n)).to.equal(t.paid);
+    expect(t.seats).to.be.greaterThan(1, "a history long enough to page through");
   });
 });

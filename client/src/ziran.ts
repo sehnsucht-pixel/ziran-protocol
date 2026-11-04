@@ -1,6 +1,6 @@
 // The program, from a client's side: every instruction, and the steps a miner takes.
 // The tests, the crowd test, the chore runner and (later) the site all go through here.
-import { BN, Program } from "@coral-xyz/anchor";
+import { BN, BorshCoder, EventParser, Program } from "@coral-xyz/anchor";
 import {
   ComputeBudgetProgram,
   Connection,
@@ -29,6 +29,30 @@ export interface Seat {
   shard: number;
   place: number;
   settled: boolean;
+}
+
+/** One paid seat of an NFT (93A), from the program's own log of the payment. */
+export interface Payment {
+  window: number;
+  holder: PublicKey;
+  proofs: number;
+  /** Proofs that won the hash. */
+  matches: number;
+  lottery: boolean;
+  /** ZIRAN paid, in base units. */
+  paid: bigint;
+  /** When it was paid (the block's time), if the node knows it. */
+  at: number | null;
+  signature: string;
+}
+
+/** An NFT's lifetime totals (93B), as its record keeps them. */
+export interface NftTotals {
+  paid: bigint;
+  seats: number;
+  proofs: number;
+  hashWins: number;
+  lotteryWins: number;
 }
 
 export class Ziran {
@@ -203,6 +227,45 @@ export class Ziran {
     const { nonce, digest } = await solve(ticketChallenge(e.seed, window, draw, wallet.publicKey), bits);
     await this.send([this.submitTicketIx(wallet.publicKey, window, draw, nonce, digest)], [wallet], 600_000);
     return this.addr.ticket(window, draw, wallet.publicKey, nonce);
+  }
+
+  /** An NFT's lifetime totals (93B). */
+  async totals(number: number): Promise<NftTotals> {
+    const t = (await this.acct.nftRecord.fetch(this.addr.nftRecord(number))).totals;
+    return { paid: BigInt(t.paid.toString()), seats: t.seats, proofs: Number(t.proofs.toString()), hashWins: t.hashWins, lotteryWins: t.lotteryWins };
+  }
+
+  /** An NFT's paid seats, newest first (93A): read on demand from the transactions that
+   *  touched its record, keeping the ones whose log holds its SeatSettled event. Looks at
+   *  up to `scan` transactions a time (each one a lookup for the node) until `want`
+   *  payments are found; `next` continues from where it stopped, undefined at the end. */
+  async payHistory(number: number, opts: { before?: string; want?: number; scan?: number } = {}): Promise<{ payments: Payment[]; next?: string }> {
+    const want = opts.want ?? 10, scan = opts.scan ?? 25;
+    const parser = new EventParser(this.program.programId, new BorshCoder(this.program.idl));
+    const record = this.addr.nftRecord(number);
+    const payments: Payment[] = [];
+    let before = opts.before;
+    for (;;) {
+      const sigs = await this.conn.getSignaturesForAddress(record, { before, limit: scan }, "confirmed");
+      if (!sigs.length) return { payments };
+      const txs = await this.conn.getTransactions(sigs.map((x) => x.signature), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+      for (let i = 0; i < sigs.length; i++) {
+        const tx = txs[i];
+        before = sigs[i].signature;
+        if (!tx || tx.meta?.err || !tx.meta?.logMessages) continue;
+        for (const ev of parser.parseLogs(tx.meta.logMessages)) {
+          if (ev.name !== "SeatSettled" && ev.name !== "seatSettled") continue;
+          const d: any = ev.data;
+          if (Number(d.number) !== number) continue;
+          payments.push({
+            window: Number(d.window), holder: d.holder, proofs: Number(d.proofs), matches: Number(d.matches),
+            lottery: !!d.lottery, paid: BigInt(d.paid.toString()), at: tx.blockTime ?? null, signature: sigs[i].signature,
+          });
+        }
+        if (payments.length >= want) return { payments, next: i + 1 < sigs.length || sigs.length === scan ? before : undefined };
+      }
+      if (sigs.length < scan) return { payments };
+    }
   }
 
   /** Whether a ticket won, once its draw's roll is in; null while it isn't (83E). */

@@ -40,7 +40,9 @@ production's difficulty: 24-bit seats, tickets from 10 bits with a floor of 8.
   NFTs first, a seat sent at 50 proofs or 30 seconds before the window ends, last seats
   paid as their rolls come in; a live view of the hashes being tried against the target
   and each proof landing in its seat (92G).
-- **My NFTs** - each NFT's card, maturation and last seat; settling.
+- **My NFTs** - each NFT's card, maturation and last seat; settling. `#/nfts/<number>`
+  opens any NFT in full (93C): who holds it, its lifetime totals (kept on the NFT, 93B) and
+  its pay history, read from the chain when asked (93A).
 - **Supply** - minted so far against what has been offered, and the most that can still exist.
 - **Chapters** - the 81 chapters with their English titles, the chapter under way with its
   English unfolding; a revealed chapter opens its page.
