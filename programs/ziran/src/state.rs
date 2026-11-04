@@ -67,7 +67,34 @@ pub struct WindowEntry {
     pub opened_slot: u64,
     /// The time it was opened.
     pub opened_at: i64,
+    /// The slot it was closed in, after its end; 0 while not closed (85A). Its roll comes
+    /// from the slots after it (85B).
+    pub closed_slot: u64,
+    /// NFTs that existed when it was closed: each seat's budget is the reward divided by
+    /// this (76M, 85A).
+    pub nft_count: u32,
+    /// Seats with proofs, and their proofs, added up from the 16 shards at the close.
+    pub seats: u32,
+    pub proofs: u32,
+    /// The lottery's seat: its place within its shard, and the shard (85D).
+    pub lottery_place: u32,
+    pub lottery_shard: u8,
+    /// The roll's byte a proof's win byte must match (79F, 85B).
+    pub roll_byte: u8,
+    /// 1 once the roll is captured.
+    pub roll_captured: u8,
+    /// `LOTTERY_*` below.
+    pub lottery: u8,
+    pub _reserved: [u8; 4],
 }
+
+/// The lottery's state in a window's entry.
+pub const LOTTERY_PENDING: u8 = 0;
+pub const LOTTERY_DRAWN: u8 = 1;
+/// No seat had proofs: nothing to draw.
+pub const LOTTERY_NONE: u8 = 2;
+/// The window was closed too late, after its shards had been reused: never minted (85I).
+pub const LOTTERY_VOID: u8 = 3;
 
 /// Every window's record, one entry per character (81C). Created once at deploy by the
 /// deployer, who pays its rent; too big to create from inside a program, so the
@@ -179,6 +206,8 @@ pub struct Seat {
     /// Its shard and its place among that shard's seats this window (84G).
     pub shard: u8,
     pub place: u32,
+    /// True once its pay has been minted (85F).
+    pub settled: bool,
 }
 
 impl Default for Seat {
@@ -192,6 +221,7 @@ impl Default for Seat {
             maturation: 0,
             shard: 0,
             place: 0,
+            settled: false,
         }
     }
 }

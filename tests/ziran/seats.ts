@@ -21,6 +21,7 @@ import { expect } from "chai";
 import * as fs from "fs";
 import { createHash } from "crypto";
 import { execFileSync } from "child_process";
+import { finishWindow, settle as settleSeat } from "./helpers";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const TEXT: string[] = Array.from(JSON.parse(fs.readFileSync("data/chapters.json", "utf8")).full_text);
@@ -32,7 +33,7 @@ const DRAW_SECS = 10;
 const FIRST = 57;
 const RING = 8;
 const BITS = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 48;
+const ALMANAC_SPACE = 8 + 5_288 * 80;
 const ONE = 1_000_000_000;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
@@ -50,6 +51,7 @@ describe("ziran: seat proofs (piece 4)", function () {
   const almanac = Keypair.generate();
   const alice = Keypair.generate();
   const bob = Keypair.generate();
+  const carol = Keypair.generate();
   let start = 0;
 
   const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
@@ -149,8 +151,8 @@ describe("ziran: seat proofs (piece 4)", function () {
 
   const numberOf = new Map<string, number>();
 
-  it("mints two NFTs in the first draw of window 57", async () => {
-    for (const k of [alice, bob])
+  it("mints three NFTs in the first draw of window 57", async () => {
+    for (const k of [alice, bob, carol])
       await conn.confirmTransaction(await conn.requestAirdrop(k.publicKey, 5 * LAMPORTS_PER_SOL), "confirmed");
     start = (await chainTime()) + 6;
     const ix = await program.methods
@@ -169,7 +171,7 @@ describe("ziran: seat proofs (piece 4)", function () {
     await openWindow(FIRST);
     const seed = await seedOf(FIRST);
     const tickets: { who: Keypair; t: PublicKey }[] = [];
-    for (const who of [alice, bob]) {
+    for (const who of [alice, bob, carol]) {
       const ch = sha(Buffer.from("ziran-ticket"), seed, u32(FIRST), Buffer.from([0]), who.publicKey.toBuffer()).toString("hex");
       const [nonceHex, digestHex] = execFileSync(SOLVER, [ch, "2", "1"], { encoding: "utf8" }).trim().split(" ");
       const nonce = Buffer.from(nonceHex, "hex");
@@ -187,11 +189,11 @@ describe("ziran: seat proofs (piece 4)", function () {
       tickets.push({ who, t: ticketAddr(FIRST, 0, who.publicKey, nonce) });
     }
     await waitUntil(start + DRAW_SECS);
-    const step = { genesis, drawRecord: drawRecord(FIRST, 0) } as any;
+    const step = { genesis, almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 0) } as any;
     await program.methods.closeDraw(FIRST, 0, position(FIRST, 0)).accounts(step).rpc();
     while ((await errorOf(program.methods.captureDrawRoll(FIRST, 0, position(FIRST, 0)).accounts(step).rpc())) !== "no error")
       await waitSlots(8);
-    // Two tickets for 13 slots: both win (83E).
+    // Three tickets for 13 slots: all win (83E).
     let n = 1;
     for (const { who, t } of tickets) {
       await program.methods
@@ -204,23 +206,24 @@ describe("ziran: seat proofs (piece 4)", function () {
     }
     expect(await coreOwner(1)).to.equal(alice.publicKey.toBase58());
     expect(await coreOwner(2)).to.equal(bob.publicKey.toBase58());
+    expect(await coreOwner(3)).to.equal(carol.publicKey.toBase58());
     expect((await seat(1)).window).to.equal(0xffffffff, "no seat yet");
   });
 
   it("mines from the moment it exists, in the window it was minted in (76L, 84E)", async () => {
     const seed = await seedOf(FIRST);
-    const cs = findProofs(seed, FIRST, assetOf(1), 5);
-    await submit(alice, FIRST, 1, cs);
-    const s = await seat(1);
+    const cs = findProofs(seed, FIRST, assetOf(3), 5);
+    await submit(carol, FIRST, 3, cs);
+    const s = await seat(3);
     expect(s.window).to.equal(FIRST);
-    expect(s.holder.toBase58()).to.equal(alice.publicKey.toBase58());
+    expect(s.holder.toBase58()).to.equal(carol.publicKey.toBase58());
     expect(s.proofs).to.equal(5);
     expect(s.nextCounter.toNumber()).to.equal(cs[4] + 1);
     // Each proof's win byte is the last byte of its hash (84C).
-    expect(s.bytes.slice(0, 5)).to.deep.equal(cs.map((c) => proofHash(seed, assetOf(1), c)[31]));
+    expect(s.bytes.slice(0, 5)).to.deep.equal(cs.map((c) => proofHash(seed, assetOf(3), c)[31]));
     // Held for a few seconds of a 30-second test maturation: just over 50%.
     expect(s.maturation.toNumber()).to.be.within(ONE / 2, ONE);
-    const sh = await acct.shard.fetch(shardOf(FIRST, 1).address);
+    const sh = await acct.shard.fetch(shardOf(FIRST, 3).address);
     expect(sh.window).to.equal(FIRST);
     expect(sh.seats).to.be.at.least(1);
     expect(sh.proofs).to.be.at.least(5);
@@ -229,7 +232,7 @@ describe("ziran: seat proofs (piece 4)", function () {
   it("checks every proof, every counter and the cap (84A, 84B)", async () => {
     const w = 58;
     await waitUntil(windowStart(w));
-    expect(await errorOf(submit(alice, FIRST, 1, [9_999_999]))).to.equal("WindowOver");
+    expect(await errorOf(submit(carol, FIRST, 3, [9_999_999]))).to.equal("WindowOver");
     expect(await errorOf(submit(alice, w, 1, findProofs(Buffer.alloc(32), w, assetOf(1), 1)))).to.equal("WindowNotOpen");
     await openWindow(w);
     const seed = await seedOf(w);
@@ -276,6 +279,11 @@ describe("ziran: seat proofs (piece 4)", function () {
     await waitUntil(windowStart(w));
     await openWindow(w);
     const seed = await seedOf(w);
+    // Window 58's seats must be paid before #1 and #2 mine again (85F).
+    expect(await errorOf(submit(bob, w, 2, findProofs(seed, w, assetOf(2), 1)))).to.equal("SettleFirst");
+    await finishWindow(program, almanac.publicKey, 58);
+    await settleSeat(program, almanac.publicKey, 1, alice.publicKey);
+    await settleSeat(program, almanac.publicKey, 2, bob.publicKey);
     // A full seat of 50 in one transaction: what it costs, and that it fits.
     const sig = await submit(bob, w, 1, findProofs(seed, w, assetOf(1), 50));
     // The chain may take a moment to have a just-confirmed transaction's details.
@@ -318,18 +326,21 @@ describe("ziran: seat proofs (piece 4)", function () {
       expect(sb.proofs).to.equal(3);
     }
     expect(sa.window).to.equal(59);
-    // Window 61 uses the same ring position as window 57: #1's shard starts afresh.
+    // Window 61 uses the same ring position as window 57: #3's shard starts afresh.
     const w = 61;
     expect(w % 4).to.equal(FIRST % 4);
     await waitUntil(windowStart(w));
     await openWindow(w);
-    const before = await acct.shard.fetch(shardOf(FIRST, 1).address);
+    const before = await acct.shard.fetch(shardOf(FIRST, 3).address);
     expect(before.window).to.equal(FIRST);
-    await submit(bob, w, 1, findProofs(await seedOf(w), w, assetOf(1), 7));
-    const after = await acct.shard.fetch(shardOf(w, 1).address);
+    // Carol's window-57 seat is paid first (85F).
+    await finishWindow(program, almanac.publicKey, FIRST);
+    await settleSeat(program, almanac.publicKey, 3, carol.publicKey);
+    await submit(carol, w, 3, findProofs(await seedOf(w), w, assetOf(3), 7));
+    const after = await acct.shard.fetch(shardOf(w, 3).address);
     expect(after.window).to.equal(w);
     expect(after.seats).to.equal(1);
     expect(after.proofs).to.equal(7);
-    expect((await seat(1)).place).to.equal(0);
+    expect((await seat(3)).place).to.equal(0);
   });
 });

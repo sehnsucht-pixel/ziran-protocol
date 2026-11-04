@@ -80,4 +80,20 @@ pub enum ZiranError {
     NoProofs,
     #[msg("Wrong shard for this NFT and window")]
     WrongShard,
+    #[msg("This window isn't over yet")]
+    WindowNotOver,
+    #[msg("This window is already closed")]
+    WindowAlreadyClosed,
+    #[msg("This window hasn't been closed")]
+    WindowNotClosed,
+    #[msg("Settle this NFT's last seat first")]
+    SettleFirst,
+    #[msg("This NFT has no seat to settle")]
+    NoSeat,
+    #[msg("This seat is already settled")]
+    AlreadySettled,
+    #[msg("The final claim period is over")]
+    ClaimsOver,
+    #[msg("The final claim period isn't over yet")]
+    ClaimsStillOpen,
 }

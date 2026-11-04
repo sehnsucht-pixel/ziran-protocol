@@ -97,12 +97,14 @@ pub fn submit_proofs_handler(
 
     let record = &mut ctx.accounts.nft_record;
     if record.seat.window != window {
+        // The last seat must be paid first (79H, 85F).
+        require!(record.seat.window == crate::state::NO_WINDOW || record.seat.settled, ZiranError::SettleFirst);
         // A new holder starts maturing from 50% (76E).
         if record.last_holder != holder {
             record.last_holder = holder;
             record.held_since = now;
         }
-        // A new seat for this window (84H: piece 5 pays the old one first).
+        // A new seat for this window.
         record.seat = Seat {
             window,
             holder,

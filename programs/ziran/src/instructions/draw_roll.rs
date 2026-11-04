@@ -3,7 +3,8 @@ use solana_sysvar::slot_hashes::PodSlotHashes;
 
 use crate::draws::{self, RollLookup};
 use crate::errors::ZiranError;
-use crate::state::{DrawRecord, GenesisRecord};
+use crate::constants::DRAWS_PER_WINDOW;
+use crate::state::{Almanac, DrawRecord, GenesisRecord};
 
 /// The two steps that decide a draw (83D), each open to anyone; the site and every
 /// miner's software run them. `close_draw`, any time after the draw ends, records the
@@ -12,8 +13,10 @@ use crate::state::{DrawRecord, GenesisRecord};
 #[derive(Accounts)]
 #[instruction(window: u32, draw: u8, position: u8)]
 pub struct DrawStep<'info> {
-    #[account(seeds = [b"genesis"], bump = genesis.bump)]
+    #[account(seeds = [b"genesis"], bump = genesis.bump, has_one = almanac)]
     pub genesis: Box<Account<'info, GenesisRecord>>,
+
+    pub almanac: AccountLoader<'info, Almanac>,
 
     #[account(
         mut,
@@ -31,6 +34,14 @@ pub fn close_draw_handler(ctx: Context<DrawStep>, window: u32, draw: u8, _positi
     let clock = Clock::get()?;
     require!(clock.unix_timestamp >= end, ZiranError::DrawNotOver);
     require!(record.closed_slot == 0, ZiranError::DrawAlreadyClosed);
+    // A window's last draw closes after the window does, so its NFTs count from the
+    // next window (85A).
+    if draw + 1 == DRAWS_PER_WINDOW {
+        require!(
+            ctx.accounts.almanac.load()?.entries[window as usize].closed_slot != 0,
+            ZiranError::WindowNotClosed
+        );
+    }
     record.closed_slot = clock.slot;
     msg!("Draw {}.{} closed in slot {} with {} tickets for {} slots", window, draw, clock.slot, record.tickets, record.slots);
     Ok(())

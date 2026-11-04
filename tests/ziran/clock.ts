@@ -19,7 +19,7 @@ const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const WINDOW_SECS = 60;
 const MEDITATION_SECS = 30;
 const FIRST = 57; // chapter 1 is characters 0-58
-const ALMANAC_SPACE = 8 + 5_288 * 48;
+const ALMANAC_SPACE = 8 + 5_288 * 80;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 

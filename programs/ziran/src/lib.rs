@@ -5,6 +5,7 @@
 //! Piece 2 (82A-82H): the ZIRAN mint and its locked metadata, and the NFT collection.
 //! Piece 3 (83A-83K): tickets, the six draws a window, the retarget, minting the winners' NFTs.
 //! Piece 4 (84A-84I): seat proofs - the character puzzle, the 50-proof cap, maturation, shards.
+//! Piece 5 (85A-85J): closing windows, their rolls and lotteries, settling seats, the deadline.
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
@@ -14,6 +15,7 @@ pub mod draws;
 pub mod errors;
 pub mod instructions;
 pub mod links;
+pub mod rewards;
 pub mod schedule;
 pub mod seats;
 pub mod state;
@@ -83,6 +85,26 @@ pub mod ziran {
         instructions::submit_proofs::submit_proofs_handler(ctx, window, number, ring, part, counters)
     }
 
+    /// Anyone, after a window ends: record its NFT count and add up its shards (85A).
+    pub fn close_window<'info>(ctx: Context<'_, '_, 'info, 'info, WindowStep<'info>>, window: u32) -> Result<()> {
+        instructions::window_close::close_window_handler(ctx, window)
+    }
+
+    /// Anyone, 32 produced slots later: the window's roll byte and lottery seat (85B, 85D).
+    pub fn capture_window_roll<'info>(ctx: Context<'_, '_, 'info, 'info, WindowStep<'info>>, window: u32) -> Result<()> {
+        instructions::window_close::capture_window_roll_handler(ctx, window)
+    }
+
+    /// Anyone: pay an NFT's last seat to its holder (85F).
+    pub fn settle(ctx: Context<Settle>, number: u32) -> Result<()> {
+        instructions::settle::settle_handler(ctx, number)
+    }
+
+    /// Anyone, after the final claim period: remove ZIRAN's mint authority for good (85H).
+    pub fn retire_mint(ctx: Context<RetireMint>) -> Result<()> {
+        instructions::retire_mint::retire_mint_handler(ctx)
+    }
+
     /// Anyone: a ticket that can no longer mint, its rent to its owner (83G, 83H).
     pub fn close_ticket(ctx: Context<CloseTicket>) -> Result<()> {
         instructions::close_ticket::close_ticket_handler(ctx)
@@ -127,7 +149,8 @@ mod tests {
 
     #[test]
     fn the_almanac_size() {
-        // 5,288 entries of 48 bytes: about 254 KB (81C).
-        assert_eq!(crate::state::Almanac::SPACE, 8 + 5_288 * 48);
+        // 5,288 entries of 80 bytes: about 423 KB (81C, 85J).
+        assert_eq!(core::mem::size_of::<crate::state::WindowEntry>(), 80);
+        assert_eq!(crate::state::Almanac::SPACE, 8 + 5_288 * 80);
     }
 }

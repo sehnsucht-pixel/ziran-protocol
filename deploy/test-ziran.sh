@@ -80,7 +80,11 @@ stop_chain() {
 VALIDATOR=""
 trap '[ -n "$VALIDATOR" ] && stop_chain' EXIT
 
-FILES=(tests/ziran/*.ts)
+FILES=()
+for f in tests/ziran/*.ts; do
+  # helpers.ts holds shared steps, not tests.
+  [ "$(basename "$f")" = helpers.ts ] || FILES+=("$f")
+done
 if [ $# -gt 0 ]; then FILES=("tests/ziran/$1.ts"); fi
 FAILED=0
 for f in "${FILES[@]}"; do

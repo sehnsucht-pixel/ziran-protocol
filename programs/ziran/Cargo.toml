@@ -24,7 +24,7 @@ test-timing = []
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }
 # The ZIRAN token: classic SPL Token (not Token-2022), and its locked Metaplex
 # Token Metadata (82A, 82B).
-anchor-spl = { version = "0.32.1", features = ["token", "metadata"] }
+anchor-spl = { version = "0.32.1", features = ["token", "associated_token", "metadata"] }
 # Metaplex Core: the collection and the NFTs (79A, 82D). Without its borsh-v1 default,
 # which Anchor's borsh 0.10 can't sit beside.
 mpl-core = { version = "0.12.1", default-features = false, features = ["anchor-0-32"] }

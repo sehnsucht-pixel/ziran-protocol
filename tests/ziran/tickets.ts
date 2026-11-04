@@ -19,6 +19,7 @@ import { expect } from "chai";
 import * as fs from "fs";
 import { createHash } from "crypto";
 import { execFileSync } from "child_process";
+import { closeWindow } from "./helpers";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const SOLVER = "tools/ziran-ticket/target/release/ziran-ticket";
@@ -27,7 +28,7 @@ const WINDOW_SECS = 60;
 const DRAW_SECS = 10;
 const FIRST = 5280; // chapter 81 is characters 5231-5287
 const RING = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 48;
+const ALMANAC_SPACE = 8 + 5_288 * 80;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 
@@ -127,10 +128,15 @@ describe("ziran: tickets and draws (piece 3)", function () {
   }
   async function settleDraw(w: number, d: number) {
     await waitUntil(drawStart(w, d) + DRAW_SECS);
-    await program.methods.closeDraw(w, d, position(w, d)).accounts({ genesis, drawRecord: drawRecord(w, d) } as any).rpc();
-    expect(await errorOf(program.methods.closeDraw(w, d, position(w, d)).accounts({ genesis, drawRecord: drawRecord(w, d) } as any).rpc())).to.equal("DrawAlreadyClosed");
+    if (d === 5) {
+      // A window's last draw closes after the window itself (85A).
+      expect(await errorOf(program.methods.closeDraw(w, d, position(w, d)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(w, d) } as any).rpc())).to.equal("WindowNotClosed");
+      await closeWindow(program, almanac.publicKey, w);
+    }
+    await program.methods.closeDraw(w, d, position(w, d)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(w, d) } as any).rpc();
+    expect(await errorOf(program.methods.closeDraw(w, d, position(w, d)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(w, d) } as any).rpc())).to.equal("DrawAlreadyClosed");
     for (;;) {
-      const err = await errorOf(program.methods.captureDrawRoll(w, d, position(w, d)).accounts({ genesis, drawRecord: drawRecord(w, d) } as any).rpc());
+      const err = await errorOf(program.methods.captureDrawRoll(w, d, position(w, d)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(w, d) } as any).rpc());
       if (err === "no error") break;
       expect(err).to.equal("RollNotYet");
       await waitSlots(8);
@@ -220,12 +226,12 @@ describe("ziran: tickets and draws (piece 3)", function () {
   });
 
   it("closes the draw and captures its roll from later blocks (83D)", async () => {
-    expect(await errorOf(program.methods.closeDraw(FIRST, 5, position(FIRST, 5)).accounts({ genesis, drawRecord: drawRecord(FIRST, 5) } as any).rpc())).to.equal("DrawNotOver");
+    expect(await errorOf(program.methods.closeDraw(FIRST, 5, position(FIRST, 5)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 5) } as any).rpc())).to.equal("DrawNotOver");
     await settleDraw(FIRST, 5);
     const r = await record(FIRST, 5);
     expect(r.rollCaptured).to.equal(true);
     expect(r.closedSlot.toNumber()).to.be.greaterThan(0);
-    expect(await errorOf(program.methods.captureDrawRoll(FIRST, 5, position(FIRST, 5)).accounts({ genesis, drawRecord: drawRecord(FIRST, 5) } as any).rpc())).to.equal("RollAlreadyCaptured");
+    expect(await errorOf(program.methods.captureDrawRoll(FIRST, 5, position(FIRST, 5)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 5) } as any).rpc())).to.equal("RollAlreadyCaptured");
   });
 
   it("refunds the losers and keeps the winner's ticket for minting (83E, 83G)", async () => {
