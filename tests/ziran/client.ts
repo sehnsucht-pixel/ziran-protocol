@@ -1,0 +1,63 @@
+// The client library's own rules against the program's (86B): the clock, slots, the
+// retarget, the winner rule and the pay rule. No chain needed; the crowd test checks the
+// client against a real one.
+import { expect } from "chai";
+import {
+  CHAPTER_LENGTHS,
+  TOTAL_CHARACTERS,
+  clockAt,
+  drawTimes,
+  genesisEnd,
+  isWinner,
+  retarget,
+  seatPay,
+  slotsInDraw,
+  windowStart,
+} from "../../client/src";
+import { seatPay as testSeatPay } from "./helpers";
+
+describe("ziran: the client library's rules (86B)", () => {
+  const prod = { start: 1_800_000_000, first: 0, windowSecs: 10_800, meditationSecs: 43_200 };
+
+  it("has the program's whole schedule", () => {
+    expect(CHAPTER_LENGTHS.reduce((a, b) => a + b, 0)).to.equal(TOTAL_CHARACTERS);
+    expect(genesisEnd(prod) - prod.start).to.equal(16_836 * 3600, "701.5 days, as schedule.rs");
+    expect(windowStart(prod, 59)! - windowStart(prod, 58)!).to.equal(10_800 + 43_200, "a meditation after chapter 1");
+    expect(clockAt(prod, windowStart(prod, 58)! + 10_800)).to.deep.equal({ kind: "meditation", next: 59 });
+    expect(drawTimes(prod, 0, 5)!.end).to.equal(prod.start + 10_800);
+  });
+
+  it("has the program's NFT slots", () => {
+    let total = 0;
+    CHAPTER_LENGTHS.forEach((len, c) => {
+      for (let d = 0; d < 6; d++) total += len * slotsInDraw(c + 1, d);
+    });
+    expect(total).to.equal(215_859);
+    expect([0, 1, 2, 3, 4, 5].map((d) => slotsInDraw(1, d))).to.deep.equal([13, 14, 13, 14, 13, 14]);
+  });
+
+  it("has the program's retarget", () => {
+    expect(retarget(13, 100, 50, 0, 8)).to.equal(14);
+    expect(retarget(13, 99, 50, 0, 8)).to.equal(13);
+    expect(retarget(13, 25, 50, 0, 8)).to.equal(12);
+    expect(retarget(13, 50, 50, 2, 8)).to.equal(11);
+    expect(retarget(13, 0, 50, 1_000, 8)).to.equal(8);
+  });
+
+  it("picks exactly as many winners as slots", () => {
+    for (let r = 0; r < 20; r++) {
+      const roll = Array.from({ length: 32 }, (_, i) => (r * 31 + i * 7) & 0xff);
+      for (const [n, k] of [[14, 13], [100, 13], [97, 5], [3, 1]]) {
+        expect(Array.from({ length: n }, (_, i) => i).filter((i) => isWinner(roll, n, k, i)).length).to.equal(k);
+      }
+    }
+  });
+
+  it("has the program's pay rule", () => {
+    for (const [p, m, s, mat, n] of [[50, 0, 0, 1_000_000_000n, 1], [50, 1, 2, 550_000_000n, 3], [20, 0, 0, 566_666_666n, 3], [7, 3, 9, 999_999_999n, 215_859]] as [number, number, number, bigint, number][]) {
+      expect(seatPay(p, m, s, mat, n)).to.equal(testSeatPay(p, m, s, mat, n));
+    }
+    // 35% of the reward for one full seat, no match, no lottery.
+    expect(seatPay(50, 0, 0, 1_000_000_000n, 1)).to.equal(100_000_000_000_000_000n * 35n / 100n / 5288n);
+  });
+});

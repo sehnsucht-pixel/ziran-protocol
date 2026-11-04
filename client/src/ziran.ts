@@ -1,0 +1,255 @@
+// The program, from a client's side: every instruction, and the steps a miner takes.
+// The tests, the crowd test, the chore runner and (later) the site all go through here.
+import { BN, Program } from "@coral-xyz/anchor";
+import {
+  ComputeBudgetProgram,
+  Connection,
+  Keypair,
+  PublicKey,
+  Transaction,
+  TransactionInstruction,
+  sendAndConfirmTransaction,
+} from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { Addresses, WindowEntry, coreOwner, readEntry } from "./accounts";
+import { NO_WINDOW, SHARDS, drawRing, seatBits, ticketFloor } from "./constants";
+import { findProofs, isWinner, ticketChallenge } from "./puzzles";
+import { Timing, chapterOf, drawIndex, retarget, slotsInDraw } from "./schedule";
+
+/** Something that solves ticket puzzles at a difficulty (83A). */
+export type TicketSolver = (challenge: Uint8Array, bits: number) => Promise<{ nonce: Uint8Array; digest: Uint8Array }>;
+
+export interface Seat {
+  window: number;
+  holder: PublicKey;
+  proofs: number;
+  nextCounter: bigint;
+  bytes: number[];
+  maturation: bigint;
+  shard: number;
+  place: number;
+  settled: boolean;
+}
+
+export class Ziran {
+  readonly addr: Addresses;
+  timing!: Timing;
+  testBuild!: boolean;
+  almanac!: PublicKey;
+  claimsEndAt!: number;
+
+  constructor(readonly program: Program) {
+    this.addr = new Addresses(program.programId);
+  }
+  get conn(): Connection {
+    return this.program.provider.connection;
+  }
+  get acct(): any {
+    return this.program.account as any;
+  }
+
+  /** Read the genesis record: the clock and which kind of build this is. */
+  async load(): Promise<this> {
+    const g = await this.acct.genesisRecord.fetch(this.addr.genesis);
+    this.timing = {
+      start: g.startTime.toNumber(),
+      first: g.firstCharacter,
+      windowSecs: g.windowSecs.toNumber(),
+      meditationSecs: g.meditationSecs.toNumber(),
+    };
+    this.testBuild = g.testBuild;
+    this.almanac = g.almanac;
+    this.claimsEndAt = g.claimsEndAt.toNumber();
+    return this;
+  }
+
+  get ring(): number {
+    return drawRing(this.testBuild);
+  }
+  position(window: number, draw: number): number {
+    return drawIndex(window, draw) % this.ring;
+  }
+
+  async chainTime(): Promise<number> {
+    const slot = await this.conn.getSlot("confirmed");
+    return (await this.conn.getBlockTime(slot))!;
+  }
+  entry(window: number): Promise<WindowEntry> {
+    return readEntry(this.conn, this.almanac, window);
+  }
+  async ledger() {
+    return this.acct.ledger.fetch(this.addr.ledger);
+  }
+  async drawRecord(window: number, draw: number) {
+    return this.acct.drawRecord.fetchNullable(this.addr.drawRecord(this.position(window, draw)));
+  }
+  async seat(number: number): Promise<Seat> {
+    const s = (await this.acct.nftRecord.fetch(this.addr.nftRecord(number))).seat;
+    return {
+      window: s.window,
+      holder: s.holder,
+      proofs: s.proofs,
+      nextCounter: BigInt(s.nextCounter.toString()),
+      bytes: s.bytes,
+      maturation: BigInt(s.maturation.toString()),
+      shard: s.shard,
+      place: s.place,
+      settled: s.settled,
+    };
+  }
+  owner(number: number): Promise<PublicKey | null> {
+    return coreOwner(this.conn, this.addr.asset(number));
+  }
+  shardMetas(window: number) {
+    return Array.from({ length: SHARDS }, (_, part) => ({ pubkey: this.addr.shard(window, part), isSigner: false, isWritable: false }));
+  }
+  ziranAccount(holder: PublicKey): PublicKey {
+    return getAssociatedTokenAddressSync(this.addr.ziranMint, holder);
+  }
+
+  // --- Instructions ------------------------------------------------------------------
+
+  openWindowIx(window: number) {
+    return this.program.methods.openWindow(window).accounts({ almanac: this.almanac } as any).instruction();
+  }
+  closeWindowIx(window: number) {
+    return this.program.methods.closeWindow(window).accounts({ almanac: this.almanac } as any).remainingAccounts(this.shardMetas(window)).instruction();
+  }
+  captureWindowRollIx(window: number) {
+    return this.program.methods.captureWindowRoll(window).accounts({ almanac: this.almanac } as any).remainingAccounts(this.shardMetas(window)).instruction();
+  }
+  private drawAccounts(window: number, draw: number) {
+    return { almanac: this.almanac, drawRecord: this.addr.drawRecord(this.position(window, draw)) } as any;
+  }
+  closeDrawIx(window: number, draw: number) {
+    return this.program.methods.closeDraw(window, draw, this.position(window, draw)).accounts(this.drawAccounts(window, draw)).instruction();
+  }
+  captureDrawRollIx(window: number, draw: number) {
+    return this.program.methods.captureDrawRoll(window, draw, this.position(window, draw)).accounts(this.drawAccounts(window, draw)).instruction();
+  }
+  submitTicketIx(wallet: PublicKey, window: number, draw: number, nonce: Uint8Array, digest: Uint8Array) {
+    return this.program.methods
+      .submitTicket(window, draw, this.position(window, draw), [...nonce], [...digest])
+      .accounts({ wallet, ...this.drawAccounts(window, draw), ticket: this.addr.ticket(window, draw, wallet, nonce) } as any)
+      .instruction();
+  }
+  mintNftIx(wallet: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
+    return this.program.methods
+      .mintNft(window, draw, this.position(window, draw), number)
+      .accounts({ wallet, ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)) } as any)
+      .instruction();
+  }
+  closeTicketIx(ticket: PublicKey, owner: PublicKey, position: number) {
+    return this.program.methods.closeTicket().accounts({ ticket, owner, drawRecord: this.addr.drawRecord(position) } as any).instruction();
+  }
+  submitProofsIx(holder: PublicKey, window: number, number: number, counters: bigint[]) {
+    const asset = this.addr.asset(number);
+    const part = this.addr.partOf(asset);
+    return this.program.methods
+      .submitProofs(window, number, window % 4, part, counters.map((c) => new BN(c.toString())))
+      .accounts({
+        holder,
+        almanac: this.almanac,
+        nftRecord: this.addr.nftRecord(number),
+        asset,
+        shard: this.addr.shard(window, part),
+      } as any)
+      .instruction();
+  }
+  settleIx(payer: PublicKey, number: number, holder: PublicKey) {
+    return this.program.methods
+      .settle(number)
+      .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), seatHolder: holder } as any)
+      .instruction();
+  }
+
+  /** Send instructions as one transaction, `signers[0]` paying. */
+  async send(ixs: (TransactionInstruction | Promise<TransactionInstruction>)[], signers: Keypair[], units?: number): Promise<string> {
+    const tx = new Transaction();
+    if (units) tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units }));
+    for (const ix of ixs) tx.add(await ix);
+    return sendAndConfirmTransaction(this.conn, tx, signers, { commitment: "confirmed" });
+  }
+
+  // --- A miner's steps -----------------------------------------------------------------
+
+  /** The difficulty a ticket for this draw must reach: the draw's own if it has begun,
+   *  otherwise the ledger's, retargeted as the draw's first ticket will (83I). */
+  async ticketDifficulty(window: number, draw: number): Promise<number> {
+    const idx = drawIndex(window, draw);
+    const rec = await this.drawRecord(window, draw);
+    if (rec && rec.inUse && rec.draw.toNumber() === idx) return rec.difficulty;
+    const l = await this.ledger();
+    const current = BigInt(l.currentDraw.toString());
+    if (current === 0xffffffffffffffffn || Number(current) === idx) return l.difficulty;
+    return retarget(l.difficulty, l.currentTickets, l.currentTarget, idx - Number(current) - 1, ticketFloor(this.testBuild));
+  }
+
+  /** Enter a draw: solve this wallet's puzzle and submit the ticket (83A). */
+  async enterDraw(wallet: Keypair, window: number, draw: number, solve: TicketSolver): Promise<PublicKey> {
+    const e = await this.entry(window);
+    const bits = await this.ticketDifficulty(window, draw);
+    const { nonce, digest } = await solve(ticketChallenge(e.seed, window, draw, wallet.publicKey), bits);
+    await this.send([this.submitTicketIx(wallet.publicKey, window, draw, nonce, digest)], [wallet], 600_000);
+    return this.addr.ticket(window, draw, wallet.publicKey, nonce);
+  }
+
+  /** Whether a ticket won, once its draw's roll is in; null while it isn't (83E). */
+  async ticketWon(ticket: PublicKey): Promise<boolean | null> {
+    const t = await this.acct.ticket.fetch(ticket);
+    const rec = await this.acct.drawRecord.fetch(this.addr.drawRecord(t.position));
+    if (rec.draw.toString() !== t.draw.toString()) return false; // expired (83H)
+    if (!rec.rollCaptured) return null;
+    return isWinner(rec.roll, rec.tickets, rec.slots, t.number);
+  }
+
+  /** Mint the NFT a winning ticket earned (83F); returns its number. */
+  async mintFrom(wallet: Keypair, ticket: PublicKey): Promise<number> {
+    const t = await this.acct.ticket.fetch(ticket);
+    const rec = await this.acct.drawRecord.fetch(this.addr.drawRecord(t.position));
+    for (let tries = 0; ; tries++) {
+      const n = (await this.ledger()).nftCount + 1;
+      try {
+        await this.send([this.mintNftIx(wallet.publicKey, rec.window, rec.drawInWindow, n, ticket)], [wallet], 400_000);
+        return n;
+      } catch (e: any) {
+        // Someone else minted number n first: take the next.
+        if (tries < 5 && /WrongNumber|already in use/.test(String(e?.logs ?? e))) continue;
+        throw e;
+      }
+    }
+  }
+
+  /** Close a ticket that can't mint, its rent to its owner (83G). */
+  async closeTicket(payer: Keypair, ticket: PublicKey) {
+    const t = await this.acct.ticket.fetch(ticket);
+    await this.send([this.closeTicketIx(ticket, t.owner, t.position)], [payer]);
+  }
+
+  /** Pay an NFT's last seat to its holder (85F). */
+  async settle(payer: Keypair, number: number) {
+    const s = await this.seat(number);
+    await this.send([this.settleIx(payer.publicKey, number, s.holder)], [payer], 200_000);
+  }
+
+  /** Mine `count` proofs for an NFT in the open window (84A), settling its last seat
+   *  first if needed (85F). Returns the counters submitted. */
+  async mine(holder: Keypair, number: number, window: number, count: number): Promise<bigint[]> {
+    const s = await this.seat(number);
+    if (s.window !== window && s.window !== NO_WINDOW && !s.settled) await this.settle(holder, number);
+    const from = s.window === window ? s.nextCounter : 0n;
+    const room = s.window === window ? 50 - s.proofs : 50;
+    const n = Math.min(count, room);
+    if (n <= 0) return [];
+    const e = await this.entry(window);
+    const counters = findProofs(e.seed, window, this.addr.asset(number), n, seatBits(this.testBuild), from);
+    await this.send([this.submitProofsIx(holder.publicKey, window, number, counters)], [holder]);
+    return counters;
+  }
+
+  /** NFT slots in a draw (83C). */
+  slotsIn(window: number, draw: number): number {
+    const c = chapterOf(window);
+    return c ? slotsInDraw(c.chapter, draw) : 0;
+  }
+}

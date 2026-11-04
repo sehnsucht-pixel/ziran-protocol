@@ -48,7 +48,7 @@ pub enum ZiranError {
     DrawAlreadyClosed,
     #[msg("This draw hasn't been closed")]
     DrawNotClosed,
-    #[msg("This draw's roll is already captured")]
+    #[msg("This roll is already captured")]
     RollAlreadyCaptured,
     #[msg("The blocks this roll needs haven't all been produced yet")]
     RollNotYet,
