@@ -41,6 +41,8 @@ pub struct GenesisRecord {
     pub seat_difficulty_bits: u8,
     pub draws_per_window: u8,
     pub ticket_target_per_slot: u16,
+    /// A draw mints at most one NFT for this many tickets (93E).
+    pub tickets_per_nft: u16,
     pub ticket_difficulty_start: u8,
     pub ticket_difficulty_floor: u8,
     pub shards: u8,
@@ -149,6 +151,9 @@ pub struct DrawRecord {
     pub closed_slot: u64,
     pub roll: [u8; 32],
     pub roll_captured: bool,
+    /// How many tickets win (93E, 95C): set with the roll - the lesser of its slots and one
+    /// per `TICKETS_PER_NFT` tickets.
+    pub winners: u8,
     /// NFTs its winners have minted so far.
     pub minted: u8,
     pub bump: u8,

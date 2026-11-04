@@ -41,6 +41,8 @@ export class Ziran {
   /** From the genesis record: seat difficulty, ticket floor, draw ring (81E). */
   seatBits!: number;
   ticketFloor!: number;
+  /** A draw mints at most one NFT for this many tickets (93E). */
+  ticketsPerNft!: number;
   ring!: number;
   maturationPeriod!: number;
 
@@ -69,6 +71,7 @@ export class Ziran {
     this.genesisEndsAt = g.genesisEndsAt.toNumber();
     this.seatBits = g.seatDifficultyBits;
     this.ticketFloor = g.ticketDifficultyFloor;
+    this.ticketsPerNft = g.ticketsPerNft;
     this.ring = g.drawRing;
     this.maturationPeriod = g.maturationPeriodSecs.toNumber();
     return this;
@@ -208,7 +211,7 @@ export class Ziran {
     const rec = await this.acct.drawRecord.fetch(this.addr.drawRecord(t.position));
     if (rec.draw.toString() !== t.draw.toString()) return false; // expired (83H)
     if (!rec.rollCaptured) return null;
-    return isWinner(rec.roll, rec.tickets, rec.slots, t.number);
+    return isWinner(rec.roll, rec.tickets, rec.winners, t.number);
   }
 
   /** Mint the NFT a winning ticket earned (83F); returns its number. */

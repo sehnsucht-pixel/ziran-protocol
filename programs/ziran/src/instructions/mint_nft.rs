@@ -74,7 +74,7 @@ pub fn mint_nft_handler(ctx: Context<MintNft>, window: u32, draw: u8, _position:
         require!(ticket.draw == index, ZiranError::WrongDraw);
         require!(record.in_use && record.draw == index, ZiranError::WrongDraw);
         require!(record.roll_captured, ZiranError::NoRollYet);
-        require!(draws::is_winner(&record.roll, record.tickets, record.slots, ticket.number), ZiranError::NotAWinner);
+        require!(draws::is_winner(&record.roll, record.tickets, record.winners, ticket.number), ZiranError::NotAWinner);
     }
     require!(number == ctx.accounts.ledger.nft_count + 1, ZiranError::WrongNumber);
     let (chapter, _) = schedule::chapter_of(window).ok_or(ZiranError::NoSuchDraw)?;

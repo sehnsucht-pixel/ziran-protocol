@@ -9,6 +9,7 @@ import {
   drawTimes,
   genesisEnd,
   isWinner,
+  winnersOf,
   retarget,
   seatPay,
   slotsInDraw,
@@ -51,6 +52,21 @@ describe("ziran: the client library's rules (86B)", () => {
         expect(Array.from({ length: n }, (_, i) => i).filter((i) => isWinner(roll, n, k, i)).length).to.equal(k);
       }
     }
+  });
+
+  it("has the program's winner count (93E, 95A)", () => {
+    const zero = new Array(32).fill(0); // the roll's third 8 bytes are 0: the leftover always adds one
+    expect(winnersOf(zero, 0, 13, 10)).to.equal(0);
+    expect(winnersOf(zero, 1, 13, 10)).to.equal(1);
+    expect(winnersOf(zero, 23, 13, 10)).to.equal(3);
+    expect(winnersOf(zero, 1_000, 13, 10)).to.equal(13);
+    const high = new Array(32).fill(0);
+    high[16] = 9; // 9 % 10: only a full 10 adds one
+    expect(winnersOf(high, 9, 13, 10)).to.equal(0);
+    expect(winnersOf(high, 23, 13, 10)).to.equal(2);
+    expect(winnersOf(high, 30, 13, 10)).to.equal(3);
+    expect(winnersOf(zero, 7, 13, 1)).to.equal(7);
+    expect([0, 1, 2].filter((i) => isWinner(zero, 3, 0, i)).length).to.equal(0, "no winners: nobody wins, nothing fails");
   });
 
   it("has the program's pay rule", () => {

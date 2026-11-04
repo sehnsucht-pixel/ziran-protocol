@@ -3,7 +3,7 @@ use solana_sysvar::slot_hashes::PodSlotHashes;
 
 use crate::draws::{self, RollLookup};
 use crate::errors::ZiranError;
-use crate::constants::DRAWS_PER_WINDOW;
+use crate::constants::{DRAWS_PER_WINDOW, TICKETS_PER_NFT};
 use crate::state::{Almanac, DrawRecord, GenesisRecord};
 
 /// The two steps that decide a draw (83D), each open to anyone; the site and every
@@ -59,7 +59,8 @@ pub fn capture_draw_roll_handler(ctx: Context<DrawStep>, window: u32, draw: u8, 
         RollLookup::Ready(roll) => {
             record.roll = roll;
             record.roll_captured = true;
-            msg!("Draw {}.{} roll captured", window, draw);
+            record.winners = draws::winners_of(&roll, record.tickets, record.slots, TICKETS_PER_NFT);
+            msg!("Draw {}.{} roll captured: {} winners of {} tickets for {} slots", window, draw, record.winners, record.tickets, record.slots);
         }
         RollLookup::NotYet => return err!(ZiranError::RollNotYet),
         RollLookup::Expired => {

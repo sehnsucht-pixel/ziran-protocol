@@ -93,13 +93,31 @@ fn gcd(mut a: u64, mut b: u64) -> u64 {
     a
 }
 
-/// Whether ticket `i` of `tickets` wins one of `slots` (83E). If there are no more
-/// tickets than slots, every ticket wins. Otherwise the roll shuffles the ticket numbers
-/// with `(a·i + b) mod tickets` (`a` coprime to `tickets`, so every number lands on a
-/// different place) and the numbers landing in the first `slots` places win: exactly
-/// `slots` winners, each ticket with the same chance, and any ticket checkable alone.
-pub fn is_winner(roll: &[u8; 32], tickets: u32, slots: u8, i: u32) -> bool {
-    let (n, k) = (u64::from(tickets), u64::from(slots));
+/// How many of a draw's tickets win (93E, 95A): one for every `per_nft` tickets, the
+/// leftover fraction settled by the roll (9 tickets at 1 in 10: a 90% chance of one
+/// winner), never more than the draw's `slots`. In a quiet draw every ticket then has
+/// exactly a 1-in-`per_nft` chance - no cliff to aim at - and in a busy one the slots are
+/// the limit, as before. Uses the roll's third 8 bytes; the shuffle below uses the first two.
+pub fn winners_of(roll: &[u8; 32], tickets: u32, slots: u8, per_nft: u16) -> u8 {
+    let per = u64::from(per_nft.max(1));
+    let n = u64::from(tickets);
+    let r2 = u64::from_le_bytes(roll[16..24].try_into().unwrap());
+    let extra = u64::from(r2 % per < n % per);
+    (n / per + extra).min(u64::from(slots)) as u8
+}
+
+/// Whether ticket `i` of `tickets` is one of the draw's `winners` (83E, 95C). If there
+/// are no more tickets than winners, every ticket wins. Otherwise the roll shuffles the
+/// ticket numbers with `(a·i + b) mod tickets` (`a` coprime to `tickets`, so every number
+/// lands on a different place) and the numbers landing in the first `winners` places win:
+/// exactly `winners` of them, each ticket with the same chance, any ticket checkable alone.
+pub fn is_winner(roll: &[u8; 32], tickets: u32, winners: u8, i: u32) -> bool {
+    let (n, k) = (u64::from(tickets), u64::from(winners));
+    if k == 0 {
+        // No winners (93E: a quiet draw's roll can give none) - and no shuffle, which with
+        // a single ticket would divide by zero below.
+        return false;
+    }
     if n <= k {
         return i < tickets;
     }
@@ -196,6 +214,57 @@ mod tests {
         assert!((0..13).all(|i| is_winner(&roll, 13, 13, i)));
         assert!((0..4).all(|i| is_winner(&roll, 4, 13, i)));
         assert!(!is_winner(&roll, 4, 13, 4), "no such ticket");
+    }
+
+    #[test]
+    fn one_winner_per_n_tickets_with_the_rest_by_the_roll() {
+        let roll = [0u8; 32]; // r2 = 0: the leftover fraction always wins its extra winner
+        assert_eq!(winners_of(&roll, 0, 13, 10), 0);
+        assert_eq!(winners_of(&roll, 1, 13, 10), 1);
+        assert_eq!(winners_of(&roll, 10, 13, 10), 1);
+        assert_eq!(winners_of(&roll, 23, 13, 10), 3);
+        assert_eq!(winners_of(&roll, 130, 13, 10), 13);
+        assert_eq!(winners_of(&roll, 1_000, 13, 10), 13, "never more than the slots");
+        let mut high = [0u8; 32];
+        high[16..24].copy_from_slice(&9u64.to_le_bytes()); // r2 % 10 = 9: only a full 10 adds one
+        assert_eq!(winners_of(&high, 9, 13, 10), 0);
+        assert_eq!(winners_of(&high, 10, 13, 10), 1);
+        assert_eq!(winners_of(&high, 23, 13, 10), 2);
+        assert_eq!(winners_of(&high, 29, 13, 10), 2);
+        assert_eq!(winners_of(&high, 30, 13, 10), 3);
+        assert_eq!(winners_of(&roll, 7, 13, 1), 7, "1 in 1 is the old rule: every ticket");
+    }
+
+    #[test]
+    fn no_winners_means_every_ticket_loses_without_failing() {
+        let roll = [7u8; 32];
+        assert!(!is_winner(&roll, 1, 0, 0), "one ticket, no winners");
+        assert!((0..9).all(|i| !is_winner(&roll, 9, 0, i)));
+    }
+
+    #[test]
+    fn in_a_quiet_draw_each_ticket_has_a_one_in_ten_chance() {
+        // Over many rolls, 1 to 25 tickets for 13 slots: wins / tickets comes to 1 in 10.
+        for n in [1u32, 3, 9, 10, 17, 25] {
+            let (mut wins, rolls) = (0u64, 20_000u32);
+            for r in 0..rolls {
+                let roll = hashv(&[b"quiet", &r.to_le_bytes()]).to_bytes();
+                let k = winners_of(&roll, n, 13, 10);
+                wins += (0..n).filter(|&i| is_winner(&roll, n, k, i)).count() as u64;
+            }
+            let share = wins as f64 / f64::from(rolls) / f64::from(n);
+            assert!((share - 0.1).abs() < 0.01, "{n} tickets: {share}");
+        }
+    }
+
+    #[test]
+    fn production_and_play_mint_one_in_ten() {
+        #[cfg(not(feature = "test-timing"))]
+        assert_eq!(TICKETS_PER_NFT, TICKET_TARGET_PER_SLOT);
+        #[cfg(not(feature = "test-timing"))]
+        assert_eq!(TICKETS_PER_NFT, 10);
+        #[cfg(feature = "test-timing")]
+        assert_eq!(TICKETS_PER_NFT, 1);
     }
 
     #[test]

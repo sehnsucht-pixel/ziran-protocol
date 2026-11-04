@@ -13,7 +13,7 @@
 #   bash deploy/play.sh logs                      the chore runner's and the site's last lines
 #
 # On the tower it runs as the ziran account only (92K), through the `z` shortcut:
-#   z bash deploy/play.sh status
+#   z 'bash deploy/play.sh status'
 # (ZIRAN_PLAY_ANY_USER=1 lifts that, for a machine without a ziran account.)
 #
 # The play build can never go to devnet or mainnet: its genesis record says so.
@@ -86,7 +86,7 @@ start_site() {
 
 main() {
 if [ "$(id -un)" != ziran ] && [ "${ZIRAN_PLAY_ANY_USER:-}" != 1 ] && id ziran >/dev/null 2>&1; then
-  echo "Run this as the ziran account, with your z shortcut:  z bash deploy/play.sh ${1:-status}"
+  echo "Run this as the ziran account, with your z shortcut:  z 'bash deploy/play.sh ${1:-status}'"
   exit 1
 fi
 case "${1:-}" in
@@ -128,7 +128,7 @@ setup)
   ( cd app && npm ci --no-audit --no-fund >/dev/null )
   echo "packages: installed"
   echo
-  echo "Set up. Start a game with: z bash deploy/play.sh start"
+  echo "Set up. Start a game with: z 'bash deploy/play.sh start'"
   ;;
 pull)
   if [ -f "$DEPLOY_KEY" ]; then
@@ -137,12 +137,12 @@ pull)
   git fetch -q origin
   git checkout -q --detach origin/main
   echo "code: $(git log --oneline -1)"
-  echo "To use it: z bash deploy/play.sh site  (site only, the game keeps going)"
-  echo "       or: z bash deploy/play.sh stop, then start  (a fresh chain - a new game)"
+  echo "To use it: z 'bash deploy/play.sh site'  (site only, the game keeps going)"
+  echo "       or: z 'bash deploy/play.sh stop', then start  (a fresh chain - a new game)"
   ;;
 site)
   mkdir -p "$HERE"
-  running chain || { echo "The play chain isn't running - start everything with: z bash deploy/play.sh start"; exit 1; }
+  running chain || { echo "The play chain isn't running - start everything with: z 'bash deploy/play.sh start'"; exit 1; }
   stop_one site
   for _ in $(seq 1 10); do port_taken 5173 || break; sleep 1; done
   if port_taken 5173; then echo "port 5173 is still in use by something else - free it first (sudo lsof -i :5173 shows what)"; exit 1; fi
@@ -164,7 +164,7 @@ start)
       echo "port $port is already in use by something else - free it first (sudo lsof -i :$port shows what)"; exit 1
     fi
   done
-  [ -f "$WALLET" ] || { echo "No wallet at $WALLET - run: z bash deploy/play.sh setup"; exit 1; }
+  [ -f "$WALLET" ] || { echo "No wallet at $WALLET - run: z 'bash deploy/play.sh setup'"; exit 1; }
   packages
 
   echo "== Building the $FEATURE build of the program"
@@ -206,7 +206,7 @@ start)
   start_site
   echo
   echo "Ready. Open http://$(address):5173 on your laptop or phone."
-  echo "Stop with: z bash deploy/play.sh stop"
+  echo "Stop with: z 'bash deploy/play.sh stop'"
   ;;
 stop)
   for p in site chores chain; do stop_one "$p"; done
@@ -222,7 +222,7 @@ logs)
   echo "--- site"; tail -n 5 "$HERE/site.log" 2>/dev/null || true
   ;;
 *)
-  echo "usage: z bash deploy/play.sh setup | pull | start [first-character] | site | stop | status | logs"
+  echo "usage: z 'bash deploy/play.sh setup | pull | start [first-character] | site | stop | status | logs'"
   exit 1
   ;;
 esac

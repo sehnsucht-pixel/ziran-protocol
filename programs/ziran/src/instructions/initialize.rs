@@ -146,6 +146,7 @@ pub fn initialize_handler(ctx: Context<Initialize>, start_time: i64, first_chara
     g.seat_difficulty_bits = SEAT_DIFFICULTY_BITS;
     g.draws_per_window = DRAWS_PER_WINDOW;
     g.ticket_target_per_slot = TICKET_TARGET_PER_SLOT;
+    g.tickets_per_nft = TICKETS_PER_NFT;
     g.ticket_difficulty_start = TICKET_DIFFICULTY_START;
     g.ticket_difficulty_floor = TICKET_DIFFICULTY_FLOOR;
     g.shards = SHARDS;

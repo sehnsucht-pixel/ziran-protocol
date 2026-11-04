@@ -56,8 +56,21 @@ function gcd(a: bigint, b: bigint): bigint {
   return a;
 }
 
-/** Whether ticket i of n wins one of k slots, for a draw's roll (83E). */
+/** How many of a draw's n tickets win (93E, 95A): one per `perNft`, the leftover fraction
+ *  settled by the roll's third 8 bytes, never more than the draw's slots - the program's
+ *  `winners_of`. The program stores it on the draw's record when the roll is captured. */
+export function winnersOf(roll: Uint8Array | number[], n: number, slots: number, perNft: number): number {
+  const per = BigInt(Math.max(1, perNft));
+  const dv = new DataView(Uint8Array.from(roll).buffer);
+  const N = BigInt(n);
+  const extra = dv.getBigUint64(16, true) % per < N % per ? 1n : 0n;
+  const w = N / per + extra;
+  return Number(w < BigInt(slots) ? w : BigInt(slots));
+}
+
+/** Whether ticket i of n is one of a draw's k winners, for its roll (83E, 95C). */
 export function isWinner(roll: Uint8Array | number[], n: number, k: number, i: number): boolean {
+  if (k === 0) return false;
   if (n <= k) return i < n;
   const r = Uint8Array.from(roll);
   const dv = new DataView(r.buffer);

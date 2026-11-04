@@ -22,7 +22,7 @@ export default function Mint() {
     for (const t of all) {
       const rec = await z.acct.drawRecord.fetch(z.addr.drawRecord(t.account.position));
       const same = rec.draw.toString() === t.account.draw.toString();
-      const won = same && rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.slots, t.account.number) : null;
+      const won = same && rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.winners, t.account.number) : null;
       const idx = t.account.draw.toNumber();
       out.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / 6), draw: idx % 6, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !same ? "expired" : won === null ? "waiting" : won ? "won" : "lost" });
     }
@@ -32,14 +32,17 @@ export default function Mint() {
   const ch = w !== null ? chapterOf(w) : null;
   const slots = w !== null && d !== null ? z.slotsIn(w, d) : 0;
   const dt = w !== null && d !== null ? drawTimes(z.timing, w, d) : null;
-  const odds = draw && slots ? (draw.tickets <= slots ? 1 : slots / draw.tickets) : null;
+  // Each ticket's chance (93E, 95D): the draw's slots shared among its tickets, but never
+  // better than one in `ticketsPerNft`.
+  const per = 1 / Math.max(1, z.ticketsPerNft);
+  const odds = draw && slots ? Math.min(per, draw.tickets <= slots ? 1 : slots / draw.tickets) : null;
   return (
     <div className="page">
       <div className="ph">
         <div>
           <span className="eyebrow">Mint</span>
           <h1>Earn a chapter NFT</h1>
-          <p>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win.</p>
+          <p>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win. A draw mints at most one NFT for every {z.ticketsPerNft} tickets, so even a quiet draw is a lottery.</p>
         </div>
       </div>
 
@@ -50,7 +53,7 @@ export default function Mint() {
           <Stat label={<>Draw now</>} value={`${(d ?? 0) + 1} of ${DRAWS_PER_WINDOW}`} sub={`window ${w + 1}, chapter ${ch?.chapter}`} icon="clock" />
           <Stat label="Ends in" value={dt ? countdown(dt.end - now) : "–"} sub={`draws last ${duration(z.timing.windowSecs / 6)}`} icon="clock" />
           <Stat label="NFTs in this draw" value={slots} sub={draw ? `${draw.tickets} ticket${draw.tickets === 1 ? "" : "s"} in so far` : "…"} icon="gift" />
-          <Stat label="Difficulty" value={draw ? `${draw.bits} bits` : "…"} sub={odds === null ? "–" : draw!.tickets === 0 ? "no tickets yet: any ticket wins" : `each ticket's chance now: ${Math.round(odds * 100)}%`} icon="bolt" />
+          <Stat label="Difficulty" value={draw ? `${draw.bits} bits` : "…"} sub={odds === null ? "–" : `each ticket's chance now: ${odds * 100 < 1 ? (odds * 100).toFixed(1) : Math.round(odds * 100)}%${odds === per && z.ticketsPerNft > 1 ? ` (at most 1 in ${z.ticketsPerNft})` : ""}`} icon="bolt" />
         </section>
       )}
 

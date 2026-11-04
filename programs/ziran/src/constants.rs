@@ -34,6 +34,9 @@ mod kind {
     pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
     /// Draw records kept, reused in rotation: a day's worth of draws (83H).
     pub const DRAW_RING: u64 = 48;
+    /// A draw mints at most one NFT for this many tickets (93E, 95A-95B): the retarget's own
+    /// target per slot, so an NFT costs about the same work whether a draw is busy or quiet.
+    pub const TICKETS_PER_NFT: u16 = super::TICKET_TARGET_PER_SLOT;
 }
 
 #[cfg(feature = "test-timing")]
@@ -47,6 +50,11 @@ mod kind {
     pub const TICKET_DIFFICULTY_START: u8 = 2;
     pub const TICKET_DIFFICULTY_FLOOR: u8 = 1;
     pub const DRAW_RING: u64 = 8;
+    /// 1 in 1 in the test build only (95E, changed while building - see ARCHITECTURE.md): the
+    /// program's tests give named people one NFT each, which any random share would break.
+    /// The stored winner count and its checks still run; the 1-in-10 math is proven by the
+    /// unit tests at production's numbers. Its retarget keeps production's 10 a slot.
+    pub const TICKETS_PER_NFT: u16 = 1;
 }
 
 /// Playing at a human pace (89D): 6-minute windows (1-minute draws), 2-minute meditations,
@@ -62,6 +70,7 @@ mod kind {
     pub const TICKET_DIFFICULTY_START: u8 = 10;
     pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
     pub const DRAW_RING: u64 = 48;
+    pub const TICKETS_PER_NFT: u16 = super::TICKET_TARGET_PER_SLOT;
 }
 
 pub use kind::*;

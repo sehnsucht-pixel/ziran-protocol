@@ -114,8 +114,9 @@ describe("ziran: tickets and draws (piece 3)", function () {
   const openWindow = (w: number) => program.methods.openWindow(w).accounts({ genesis, almanac: almanac.publicKey }).rpc();
   const record = async (w: number, d: number) => (program.account as any).drawRecord.fetch(drawRecord(w, d));
 
-  // The winner rule, as the program has it (83E).
+  // The winner rule, as the program has it (83E, 95C): k is the draw's stored winners.
   function isWinner(roll: number[], n: number, k: number, i: number): boolean {
+    if (k === 0) return false;
     if (n <= k) return i < n;
     const N = BigInt(n);
     const r0 = Buffer.from(roll.slice(0, 8)).readBigUInt64LE();
@@ -236,7 +237,7 @@ describe("ziran: tickets and draws (piece 3)", function () {
 
   it("refunds the losers and keeps the winner's ticket for minting (83E, 83G)", async () => {
     const r = await record(FIRST, 5);
-    const winners = round1.filter((e) => isWinner(r.roll, r.tickets, r.slots, e.number));
+    const winners = round1.filter((e) => isWinner(r.roll, r.tickets, r.winners, e.number));
     expect(winners.length).to.equal(1);
     const [winner] = winners;
     const losers = round1.filter((e) => e !== winner);
@@ -323,7 +324,7 @@ describe("ziran: tickets and draws (piece 3)", function () {
   it("lets an unminted win expire when its draw record comes round again (83H)", async () => {
     const w0 = FIRST + 1;
     const r = await record(w0, 5);
-    const winner = round2.find((e) => isWinner(r.roll, r.tickets, r.slots, e.number))!;
+    const winner = round2.find((e) => isWinner(r.roll, r.tickets, r.winners, e.number))!;
     // The winner doesn't mint. Four windows later, draw 5 lands on the same record.
     const w = FIRST + 5;
     expect(drawIndex(w, 5) % RING).to.equal(drawIndex(w0, 5) % RING);

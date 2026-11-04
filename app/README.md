@@ -6,15 +6,21 @@ server in between. On a play chain a practice wallet in the browser signs (89F).
 
 ## Playing on the tower (89E, 92J-92K)
 
-On the tower it runs as the `ziran` account, through the `z` shortcut:
+On the tower it runs as the `ziran` account, through the `z` shortcut, with the whole
+command in quotes. The shortcut, pasted once into a terminal (or kept with
+`declare -f z >> ~/.bashrc`):
 
-    z bash deploy/play.sh setup      # tools, the play wallet, packages (once; checks and skips what's there)
-    z bash deploy/play.sh pull       # the latest code from GitHub
-    z bash deploy/play.sh start      # a FRESH chain: the play build, Metaplex Core, Genesis from 道, chores, the site
-    z bash deploy/play.sh site       # rebuild and restart only the site - the game keeps going
-    z bash deploy/play.sh status
-    z bash deploy/play.sh logs
-    z bash deploy/play.sh stop
+    z() { sudo runuser -u ziran -- env HOME=/opt/ziran PATH="/opt/ziran/tools/node/bin:/opt/ziran/tools/bin:/opt/ziran/tools/solana-release/bin:/opt/ziran/tools/cargo/bin:/usr/local/bin:/usr/bin:/bin" CARGO_HOME=/opt/ziran/tools/cargo RUSTUP_HOME=/opt/ziran/tools/rustup GIT_SSH_COMMAND="ssh -i /opt/ziran/.ssh/ziran_deploy -o IdentitiesOnly=yes -o UserKnownHostsFile=/opt/ziran/.ssh/known_hosts -o StrictHostKeyChecking=yes" bash -c "cd /opt/ziran/ziran-protocol && $1"; }
+
+Then:
+
+    z 'bash deploy/play.sh setup'      # tools, the play wallet, packages (once; checks and skips what's there)
+    z 'bash deploy/play.sh pull'       # the latest code from GitHub
+    z 'bash deploy/play.sh start'      # a FRESH chain: the play build, Metaplex Core, Genesis from 道, chores, the site
+    z 'bash deploy/play.sh site'       # rebuild and restart only the site - the game keeps going
+    z 'bash deploy/play.sh status'
+    z 'bash deploy/play.sh logs'
+    z 'bash deploy/play.sh stop'
 
 Then open `http://<the tower's Tailscale address>:5173` on the laptop or phone. The play
 build has 6-minute windows (1-minute draws), 2-minute meditations, 2 hours to mature, and

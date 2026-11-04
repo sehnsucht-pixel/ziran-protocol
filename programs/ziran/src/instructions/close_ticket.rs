@@ -30,7 +30,7 @@ pub fn close_ticket_handler(ctx: Context<CloseTicket>) -> Result<()> {
     if !expired {
         require!(record.roll_captured, ZiranError::NoRollYet);
         require!(
-            !draws::is_winner(&record.roll, record.tickets, record.slots, ticket.number),
+            !draws::is_winner(&record.roll, record.tickets, record.winners, ticket.number),
             ZiranError::StillToMint
         );
     }

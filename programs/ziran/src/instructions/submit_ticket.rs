@@ -109,6 +109,7 @@ pub fn submit_ticket_handler(
         record.closed_slot = 0;
         record.roll = [0; 32];
         record.roll_captured = false;
+        record.winners = 0;
         record.minted = 0;
         record.bump = ctx.bumps.draw_record;
     }
