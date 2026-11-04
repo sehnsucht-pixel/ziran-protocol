@@ -3797,6 +3797,15 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **Running:** the play build started on the tower and loads locally; the site is reached over Tailscale at `http://<tower's 100.x address>:5173`, the browser talking to the chain on 8899/8900 at the same address (ufw rules for `tailscale0` if the firewall blocks them).
 - *Honest notes:* Claude's hand-off said `cd ~/ziran-protocol` on the tower and assumed `/opt/ziran` had the full toolset - both wrong; and suggested `systemctl disable` with a wildcard, which systemd doesn't accept (`stop` does). Found in Claude's sandbox: a stray preview held port 5173, so a new start silently failed - `play.sh start` now refuses when 8899, 8900 or 5173 is taken.
 - **Still to add to `play.sh`** (next piece): a `setup` step (tools, the play wallet, the top-level packages, as above), a `pull` step (fetch and check out `origin/main` as the `ziran` account), and port 8000 and 9900 in the port check.
+
+**Found 2026-11-04: the dev's first play** (the play build on the tower, the dev's laptop and phone, each with its own practice wallet).
+- **A seat's pay checked by hand - correct.** The phone minted an NFT partway through a window and filled 14 of its seat's 50 proofs before the close (24 bits is about 16.7 million hashes a proof). It was paid 1,097 ZIRAN: 18,910.74 (one window's reward, the only NFT) × 40% (participation 35% + the lottery's 5%, the only seat) × 14/50 × 51.8% maturation = 1,097. Most full seats are paid participation and lottery only; about one window in five a proof matches the roll's byte and the seat is paid far more - the 60% hash share comes in lumps.
+- **The laptop's ticket making stalled without an error.** It ran for many draws without a ticket going in, with no red "Ticket not taken" lines in the log; stopping and starting it had tickets going in quickly. No error means a rejected ticket wasn't the cause: either a step that never returned (a call to the chain), or the loop idling because its clock - the page's once-a-second timer, which browsers slow to about once a minute in a hidden tab - had fallen behind. Not yet pinned down.
+- **The dev's requests for the next patches** (designs and decisions to come, Claude's reading noted where it's an interpretation):
+  - **91A. The English, unfolding with the characters,** as the old site had it (`v1-final`: Home showed the chapter's English cut at a word in step with the share of its characters revealed, dots for the rest, and each chapter's English title). The translation is per chapter in `data/chapters.json` (`english`, "composite translation based on public domain sources"), not per character.
+  - **91B. Watching the mining.** The dev enjoyed watching the hashing and which seats the proofs were going to (the Mine page's seat cards filling). Claude's reading: keep that and make more of it - a live view of hashes being tried against the character's target, each found proof landing in its seat, perhaps a small version on Home. To confirm with the dev before designing.
+  - **91C. Ticket making that can't stall:** the real time read at every step (not the page's timer), a time limit on every call to the chain, and a watchdog that restarts ticket making (and seat mining) if a whole draw passes without progress, saying so in the log; then the laptop left in the background as the test.
+  - **91D. `play.sh` setup and pull** (above), and `npm ci` at the top level in `start`.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -3982,7 +3991,8 @@ Three-tier ladder:
   - [x] **Piece 5: settling** - built 2026-11-03 (85A-85J).
   - [ ] **Piece 6: end to end and the sim** (86A-86G): 6a the client, 6b the crowd test and 6c the benchmark page built 2026-11-04; 6d the sim to come.
   - [x] **The playable site** (89A-89J) - built 2026-11-04; real wallets and devnet hosting to come.
-  - [x] **The play chain on the tower** (90A) - running 2026-11-04; the old practice chain stopped. Next: `play.sh setup` and `pull`, the dev's first play on real devices.
+  - [x] **The play chain on the tower** (90A) - running 2026-11-04; the old practice chain stopped; the dev's first play on laptop and phone.
+  - [ ] **From the first play (91A-91D):** the English unfolding with the characters; watching the mining; ticket making that can't stall; `play.sh setup` and `pull`.
   - [ ] **The native miner (88A, 88B):** decided after the dev has played and the sim has run.
   - [ ] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it).
   - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H).
