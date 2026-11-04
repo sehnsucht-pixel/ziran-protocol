@@ -3746,6 +3746,25 @@ What the review of the code found:
 - **Results:** two crowd runs passed (13 of 13 each). One: 18 NFTs minted, 158 seats, 6,617 proofs, 157 seats settled - every one exactly by the rule - 13 sales, 12 lotteries, 27 matching proofs, 174,463 ZIRAN minted, one seat left unsettled (its NFT sat out). The other: 26 NFTs, 192 seats, 8,014 proofs, 192 settled, 16 sales, 11 lotteries, 33 matches, 166,237 ZIRAN. The whole suite (7 files, 53 local-chain tests) passed; it now takes about 40 minutes.
 - *Gap, honestly:* no ticket lost in either crowd run - chapter 1's draws have 13-14 slots and the crowd never sent more tickets than that, so every ticket won. Losing tickets and their refunds are covered by `tests/ziran/tickets.ts`; real competition for slots is the sim's to show (86E).
 
+**Measured 2026-11-04 (6c): the benchmark page** (a private page on claude.ai; runs saved in its store). The dev's devices, SHA-256 seat proofs in the browser:
+
+| Device | One core | All 8 threads, 10 s | All 8 threads, 30 s |
+|---|---|---|---|
+| Laptop (Windows, Edge) | 3.7 M/s | 14.4 M/s | 5.2 M/s |
+| Phone (Android, Chrome) | 2.3 M/s | 7.6 M/s | 8.4 M/s |
+
+The phone held its speed; the laptop's all-core rate fell by nearly two thirds over 30 seconds (power saving or heat) while one core held. At 22 bits a seat took about 25 s (phone) to 41 s (laptop, sustained).
+
+**Decided 2026-11-04 (87A-87F) - dev.**
+- **87A. Seat difficulty 24 bits** (the dev: "there's some actual work then to go into that"; Claude had recommended keeping 22). About 1½ minutes a seat on the phone and 2½ on the laptop, sustained; a GPU still fills one in about a second. Replaces 76H's 22.
+- **87B. The site's miner uses all cores but one by default,** with a gentle setting using half (phones on battery), and shows its live speed rather than assuming one. *(recommended; built with the site)*
+- **87C. The sim's device speeds:** seats from the dev's sustained runs (phone 8 M/s, laptop 5 M/s); drillx from the benchmark once measured on the dev's devices (until then a laptop core at 126 tries a second native, browsers about 22 times slower, a GPU rig at 20 laptops - guesses, with the sim showing how much they matter). *(recommended)*
+- **87D. The sim's people:** 50 at the start, growing 2.3% a day until the slots fill; each wants 1-5 NFTs; 70% phone users who open the page for about 30 minutes in 3 of every 8 windows, 25% laptop users there half the time, 5% always on. *(recommended)*
+- **87E. Scenarios:** that grassroots base; a farm of 50 GPU rigs joining at chapter 10 and minting all it can; a quiet run at a tenth of the people; every slot filled. *(recommended)*
+- **87F. A published report page** with charts: NFTs by device, difficulty over time, tickets a draw, one seat's pay window to window, the final supply, each user's SOL cost. *(recommended)*
+
+**Found 2026-11-04: drillx in a browser is about 22 times slower per core than native** (5.7 against 126 tries a second on the same core; `tools/drillx-wasm`, built once the dev allowed Rust's download site). The browser build gives the same answers as the native one; it is slower because a browser can't compile the puzzle's hash program to machine code. So in a busy draw, anyone running a native miner gets about 22 times a browser's tickets per core, before GPUs. Tries for one ticket, measured natively over 20,000 nonces: about 123 at 8 bits (the floor), 400 at 10, 1,800 at 12. The benchmark page now measures drillx on the dev's devices; the decision on it (83K) waits for those numbers.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -3930,9 +3949,10 @@ Three-tier ladder:
   - [x] **Piece 4: seat proofs** - built 2026-11-03 (84A-84I).
   - [x] **Piece 5: settling** - built 2026-11-03 (85A-85J).
   - [ ] **Piece 6: end to end and the sim** (86A-86G): 6a the client and 6b the crowd test built 2026-11-04; 6c the benchmark page and 6d the sim to come.
-  - [ ] **drillx in a browser (83K):** prove it runs acceptably on a laptop and a phone at the site piece; the fallback is SHA-256 tickets.
+  - [ ] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it).
   - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H).
-  - [ ] **76H (seat difficulty) and 76K (1 in 256 odds, rechecked now that joining is free)** to confirm - 76H on the dev's own laptop and phone. *(76Q confirmed by 79H, 2026-11-02.)*
+  - [x] **76H (seat difficulty):** 24 bits, from the dev's devices (87A, 2026-11-04).
+  - [ ] **76K (1 in 256 odds, rechecked now that joining is free)** - for the sim. *(76Q confirmed by 79H, 2026-11-02.)*
   - [ ] **Time-tied proofs, in reserve:** if testing shows hardware still matters too much for seats, 50 slices a window, one proof per NFT per slice, each tied to its slice's on-chain random value.
   - [x] **Idle NFTs (79H):** answered by 80G - no expiry during Genesis, a 90-day final claim period after it.
   - [ ] **The sim:** rebuilt for NFT minting by tickets, seat mining and claims; it sets 77J's target and checks 76K.

@@ -1,0 +1,20 @@
+[package]
+name = "drillx-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "drillx (ORE's Equi-X puzzle) for browsers: ticket solving for the Ziran site and benchmark (83K, 86D)"
+
+# Kept out of the programs' workspace: built for WebAssembly only.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+drillx = { version = "2.2.0", default-features = false }
+wasm-bindgen = "=0.2.100"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

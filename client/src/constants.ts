@@ -21,9 +21,9 @@ export function drawRing(testBuild: boolean): number {
   return testBuild ? 8 : 48;
 }
 
-/** Leading bits a seat proof must match (84A): 22 in production, 8 in a test build. */
+/** Leading bits a seat proof must match (84A, 87A): 24 in production, 8 in a test build. */
 export function seatBits(testBuild: boolean): number {
-  return testBuild ? 8 : 22;
+  return testBuild ? 8 : 24;
 }
 
 /** The ticket difficulty floor (83I). */

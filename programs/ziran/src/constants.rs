@@ -48,10 +48,11 @@ pub const NFT_SLOT_BASE: u8 = 82;
 pub const SEAT_PROOF_CAP: u16 = 50;
 /// A proof wins the hash with odds of 1 in this (76K, 79F).
 pub const HASH_ODDS: u16 = 256;
-/// Leading bits a seat proof must match (76H, 84A) - a starting value; the sim sets it
-/// before devnet. A test build asks for 8, so tests solve instantly.
+/// Leading bits a seat proof must match (76H, 84A, 87A): 24 - about 1½ to 2½ minutes a
+/// seat on the dev's phone and laptop in a browser. A test build asks for 8, so tests
+/// solve instantly.
 #[cfg(not(feature = "test-timing"))]
-pub const SEAT_DIFFICULTY_BITS: u8 = 22;
+pub const SEAT_DIFFICULTY_BITS: u8 = 24;
 #[cfg(feature = "test-timing")]
 pub const SEAT_DIFFICULTY_BITS: u8 = 8;
 /// Draws a window (78A).
