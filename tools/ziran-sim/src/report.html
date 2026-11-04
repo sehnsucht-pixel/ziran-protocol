@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ziran Genesis Sim</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+:root { --bg:#05070A; --s1:#0A0F14; --s2:#0F151C; --line:rgba(127,227,255,.12); --ink:#E6F3F9; --ink2:#A3B4C2; --mut:#72879A; --glow:#7FE3FF;
+  --k0:#7FE3FF; --k1:#B39DFF; --k2:#3DBE5C; --k3:#F2B33D; --k4:#E5534B; color-scheme:dark; }
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg:#F7F9FB; --s1:#FFFFFF; --s2:#F0F4F7; --line:rgba(10,60,90,.14); --ink:#0B1A24; --ink2:#3A5160; --mut:#5E7584; --glow:#0B7FA8;
+  --k0:#0B7FA8; --k1:#6A4FD8; --k2:#1E8A3C; --k3:#B07A10; --k4:#C0392B; color-scheme:light; } }
+:root[data-theme="light"] { --bg:#F7F9FB; --s1:#FFFFFF; --s2:#F0F4F7; --line:rgba(10,60,90,.14); --ink:#0B1A24; --ink2:#3A5160; --mut:#5E7584; --glow:#0B7FA8;
+  --k0:#0B7FA8; --k1:#6A4FD8; --k2:#1E8A3C; --k3:#B07A10; --k4:#C0392B; color-scheme:light; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width:1080px; margin:0 auto; padding-block:28px 64px; padding-left:max(16px, env(safe-area-inset-left, 0px)); padding-right:max(16px, env(safe-area-inset-right, 0px)); }
+.tab:focus-visible { outline:2px solid var(--glow); outline-offset:2px; }
+h1 { font-size:26px; font-weight:600; margin:0 0 4px; }
+h2 { font-size:17px; font-weight:600; margin:0 0 12px; }
+.sub { color:var(--ink2); margin:0 0 20px; }
+.tabs { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 22px; }
+.tab { border:1px solid var(--line); background:var(--s1); color:var(--ink2); border-radius:999px; padding:6px 14px; font:inherit; font-size:13px; cursor:pointer; }
+.tab.on { color:var(--ink); border-color:var(--glow); }
+.grid { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+.card { background:var(--s1); border:1px solid var(--line); border-radius:14px; padding:16px 18px; margin-bottom:16px; min-width:0; }
+.stat .l { font-size:12px; color:var(--mut); text-transform:uppercase; letter-spacing:.06em; }
+.stat .v { font-size:24px; font-variant-numeric:tabular-nums; margin-top:4px; }
+.stat .s { font-size:12.5px; color:var(--ink2); }
+.find { margin:0; padding-left:18px; } .find li { margin:6px 0; }
+table { width:100%; border-collapse:collapse; font-size:13.5px; font-variant-numeric:tabular-nums; }
+th, td { text-align:right; padding:7px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+th:first-child, td:first-child { text-align:left; }
+th { color:var(--mut); font-weight:500; font-size:12px; }
+.wrap { overflow-x:auto; }
+.charts { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:16px; }
+.chart svg { width:100%; height:auto; display:block; }
+.legend { display:flex; flex-wrap:wrap; gap:10px 14px; font-size:12px; color:var(--ink2); margin-top:8px; }
+.legend i { display:inline-block; width:10px; height:3px; border-radius:2px; margin-right:5px; vertical-align:middle; }
+.note { color:var(--mut); font-size:13px; }
+@media (max-width:760px) { .grid { grid-template-columns:repeat(2, minmax(0,1fr)); } .charts { grid-template-columns:minmax(0,1fr); } h1 { font-size:22px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ziran Genesis, simulated</h1>
+  <p class="sub" id="sub">__TITLE__</p>
+  <div class="tabs" id="tabs"></div>
+  <div id="run"></div>
+  <p class="note">The program's own code decides the draws, the retarget, the winners (one per 10 tickets), the schedule and every seat's pay. People are modelled: their kinds, hours and speeds. Left out: network delays, failed transactions, mistakes, priority fees and ZIRAN's price. Native and GPU speeds are estimates; phone and laptop speeds are the dev's own devices.</p>
+</main>
+<script>
+const DATA = __DATA__;
+const RUNS = Array.isArray(DATA) ? DATA : [DATA];
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const K = ["--k0", "--k1", "--k2", "--k3", "--k4"];
+const fmt = (x, d = 0) => (x === null || !isFinite(x)) ? "–" : Number(x).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+const pct = (x, d = 0) => fmt(x * 100, d) + "%";
+const big = (x) => x >= 1e12 ? fmt(x / 1e12, 1) + "T" : x >= 1e9 ? fmt(x / 1e9, 1) + "B" : x >= 1e6 ? fmt(x / 1e6, 1) + "M" : x >= 1e4 ? fmt(x / 1e3, 0) + "K" : fmt(x, 0);
+const small = (x) => !x ? "0" : x >= 0.01 ? fmt(x, 3) : x.toExponential(1);
+
+function chart(title, series, opts = {}) {
+  const W = 520, H = 220, L = 46, R = 10, T = 10, B = 26;
+  const n = Math.max(...series.map((s) => s.ys.length));
+  let max = Math.max(1e-9, ...series.flatMap((s) => s.ys.filter(isFinite)));
+  if (opts.max) max = opts.max;
+  const x = (i) => L + (W - L - R) * (i / Math.max(1, n - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const ticks = [0, max / 2, max];
+  let g = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}">`;
+  for (const t of ticks) g += `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" stroke="${css("--line")}"/><text x="${L - 6}" y="${y(t) + 4}" fill="${css("--mut")}" font-size="11" text-anchor="end">${opts.unit === "%" ? fmt(t * 100) + "%" : big(t)}</text>`;
+  [[0, "start"], [Math.round(n / 2), "middle"], [n - 1, "end"]].forEach(([d, a]) => { g += `<text x="${x(d)}" y="${H - 6}" fill="${css("--mut")}" font-size="11" text-anchor="${a}">day ${d}</text>`; });
+  for (const s of series) {
+    const pts = s.ys.map((v, i) => `${x(i).toFixed(1)},${y(Math.min(v, max)).toFixed(1)}`).join(" ");
+    g += `<polyline fill="none" stroke="${css(s.color)}" stroke-width="1.6" points="${pts}" ${s.dash ? 'stroke-dasharray="4 3"' : ""}/>`;
+  }
+  g += "</svg>";
+  const legend = series.length > 1 ? `<div class="legend">${series.map((s) => `<span><i style="background:${css(s.color)}"></i>${s.name}</span>`).join("")}</div>` : "";
+  return `<div class="card chart"><h2>${title}</h2>${g}${legend}</div>`;
+}
+
+function render(r) {
+  document.getElementById("sub").textContent = `${r.title}${r.retarget && r.retarget !== "program" ? " · retarget: " + r.retarget + " (a proposal, not the program's)" : ""} · seed ${r.seed} · ${r.days.length} days`;
+  const live = r.kinds.map((_, k) => r.days.some((d) => d.people[k] > 0) || r.nftShare[k] > 0);
+  const kinds = r.kinds.map((n, k) => ({ n, k })).filter((x) => live[x.k]);
+  // The minting gap: tickets a desktop's native miner makes per hour online against a
+  // phone or laptop browser's (NFTs follow tickets one for one in the lottery).
+  const tph = r.ticketsPerHour || [];
+  const browser = (tph[0] + tph[1]) / 2, native = tph[2];
+  const gap = browser > 0 && native > 0 ? native / browser : null;
+  const finds = [];
+  finds.push(`<b>${fmt(r.nfts)} NFTs</b> were minted, ${pct(r.slotShare)} of the slots offered; the rest weren't won (too few tickets for the 1-in-10 rule) or had no tickets at all.`);
+  finds.push(`Final supply <b>${fmt(r.supply / 1e6, 1)}M ZIRAN</b> of the 100M ceiling: empty seats and unmatured pay are never minted.`);
+  finds.push(`Pay came out <b>${pct(r.split[1])} hash wins, ${pct(r.split[0])} participation, ${pct(r.split[2])} lottery</b> (the design aims at 60/35/5 at full maturation).`);
+  finds.push(`A full seat at full maturation is paid on average ${fmt(r.swing[4], 2)}× its share of the window. Half of them get ${fmt(r.swing[1], 2)}× or less (${pct(r.swingKinds[0])} win nothing extra); one in ten gets ${fmt(r.swing[2], 1)}× or more.`);
+  if (gap) finds.push(`<b>The minting gap:</b> a native desktop makes about <b>${fmt(gap, 0)}×</b> as many tickets per hour online as a phone or laptop browser, so its odds of an NFT are that much better. ${pct(r.nftShare[2] + r.nftShare[3] + r.nftShare[4])} of NFTs went to native machines, which are ${pct(r.peopleShare[2] + r.peopleShare[3] + r.peopleShare[4])} of the people.`);
+  finds.push(`Tickets a draw averaged <b>${fmt(r.ticketsAvg)}</b> (busiest draw ${fmt(r.ticketsMax)}); difficulty's median day was ${fmt(r.bitsMedian, 1)} bits, at most ${r.bitsMax}. Checking tickets cost the chain at most ${big(r.cuPerDayMax)} compute units in a day.`);
+  finds.push(`Of every NFT counted at a window's close, ${pct(r.seatFill)} had its seat filled.`);
+  let rows = kinds.map(({ n, k }) => `<tr><td><span style="color:${css(K[k])}">■</span> ${n}</td><td>${pct(r.peopleShare[k], 1)}</td><td>${pct(r.nftShare[k], 1)}</td><td>${small(r.nftPerHour[k])}</td><td>${r.solPerNft[k] ? fmt(r.solPerNft[k], 4) : "–"}</td><td>${r.solPerKZiran[k] ? fmt(r.solPerKZiran[k], 5) : "–"}</td></tr>`).join("");
+  const days = r.days;
+  const charts = [
+    chart("People", kinds.map(({ n, k }) => ({ name: n, color: K[k], ys: days.map((d) => d.people[k]) }))),
+    chart("NFTs minted a day", kinds.map(({ n, k }) => ({ name: n, color: K[k], ys: days.map((d) => d.minted[k]) }))),
+    chart("Ticket difficulty (bits)", [{ name: "average", color: "--k0", ys: days.map((d) => d.bitsAvg || NaN) }, { name: "highest", color: "--k3", ys: days.map((d) => d.bitsMax || NaN), dash: true }]),
+    chart("Tickets a draw", [{ name: "average", color: "--k0", ys: days.map((d) => d.draws ? d.tickets / d.draws : 0) }, { name: "busiest", color: "--k3", ys: days.map((d) => d.maxTickets), dash: true }]),
+    chart("ZIRAN a day", [{ name: "offered", color: "--k1", ys: days.map((d) => d.offered), dash: true }, { name: "paid", color: "--k0", ys: days.map((d) => d.paid) }]),
+    chart("Seats filled, of NFTs counted", [{ name: "filled", color: "--k2", ys: days.map((d) => d.nfts ? d.seats / d.nfts : 0) }], { max: 1, unit: "%" }),
+  ].join("");
+  document.getElementById("run").innerHTML = `
+    <section class="grid">
+      <div class="card stat"><div class="l">NFTs</div><div class="v">${fmt(r.nfts)}</div><div class="s">${pct(r.slotShare)} of slots</div></div>
+      <div class="card stat"><div class="l">Supply</div><div class="v">${fmt(r.supply / 1e6, 1)}M</div><div class="s">of 100M ZIRAN</div></div>
+      <div class="card stat"><div class="l">Pay split</div><div class="v">${fmt(r.split[1] * 100)}/${fmt(r.split[0] * 100)}/${fmt(r.split[2] * 100)}</div><div class="s">hash / participation / lottery</div></div>
+      <div class="card stat"><div class="l">Minting gap</div><div class="v">${gap ? fmt(gap, 0) + "×" : "–"}</div><div class="s">native vs browser tickets, per hour</div></div>
+    </section>
+    <section class="card"><h2>What it shows</h2><ul class="find">${finds.map((f) => `<li>${f}</li>`).join("")}</ul></section>
+    <section class="card"><h2>By kind of miner</h2><div class="wrap"><table>
+      <tr><th>Kind</th><th>Share of people</th><th>Share of NFTs</th><th>NFTs per hour online</th><th>SOL per NFT</th><th>SOL per 1,000 ZIRAN</th></tr>${rows}</table></div>
+      <p class="note">SOL per NFT: every ticket's fee plus the NFT's lasting rent. SOL per 1,000 ZIRAN: the proof and settle fees for the ZIRAN its seats earned. No priority fees.</p></section>
+    <section class="charts">${charts}</section>`;
+}
+
+const tabs = document.getElementById("tabs");
+if (RUNS.length > 1) {
+  RUNS.forEach((r, i) => {
+    const b = document.createElement("button");
+    b.className = "tab" + (i === 0 ? " on" : "");
+    b.textContent = r.retarget && r.retarget !== "program" ? `${r.scenario} · ${r.retarget}` : r.scenario;
+    b.onclick = () => { [...tabs.children].forEach((x) => x.classList.remove("on")); b.classList.add("on"); render(r); };
+    tabs.appendChild(b);
+  });
+}
+render(RUNS[0]);
+</script>
+</body>
+</html>

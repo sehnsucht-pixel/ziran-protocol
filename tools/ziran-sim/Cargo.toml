@@ -1,0 +1,18 @@
+[package]
+name = "ziran-sim"
+version = "0.1.0"
+edition = "2021"
+description = "Ziran Protocol's Genesis, simulated on the program's own functions (86E, 96A-96J)"
+
+# Kept out of the programs' workspace, like tools/ziran-ticket: an ordinary command-line tool.
+[workspace]
+
+[dependencies]
+# The program itself, as a library: its draws, retarget, winners, schedule and pay rule.
+# Production's numbers (no timing feature).
+ziran = { path = "../../programs/ziran", features = ["no-entrypoint"] }
+# Only for the program's account sizes (Space).
+anchor-lang = "0.32.1"
+
+[profile.release]
+opt-level = 3
