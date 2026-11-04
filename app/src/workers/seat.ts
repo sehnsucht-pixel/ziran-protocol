@@ -59,6 +59,9 @@ onmessage = (ev: MessageEvent) => {
   let want: number = m.want;
   let hashes = 0;
   let last = performance.now();
+  let lastSample = 0;
+  // How many of a hash's first bits match the target's (for the live view, 92G).
+  const matching = (h0: number) => Math.min(bits, Math.clz32(h0 ^ t0));
   const run = () => {
     if (job !== id) return;
     for (let i = 0; i < 50_000; i++) {
@@ -66,13 +69,15 @@ onmessage = (ev: MessageEvent) => {
       block2(lo | 0, hi | 0);
       compress(mid, out);
       if (((out[0] ^ t0) >>> shift) === 0) {
-        postMessage({ type: "found", id, counter });
+        postMessage({ type: "found", id, counter, h0: out[0] >>> 0 });
         if (--want <= 0) { postMessage({ type: "rate", id, hashes: hashes + i + 1, ms: performance.now() - last }); return; }
       }
       counter++;
     }
     hashes += 50_000;
     const now = performance.now();
+    // A few of the hashes just tried, for watching (92G): one every ~150 ms is plenty.
+    if (now - lastSample > 150) { postMessage({ type: "sample", id, h0: out[0] >>> 0, match: matching(out[0]) }); lastSample = now; }
     if (now - last > 1000) { postMessage({ type: "rate", id, hashes, ms: now - last }); hashes = 0; last = now; }
     setTimeout(run, 0);
   };

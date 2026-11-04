@@ -11,6 +11,10 @@ import "@fontsource/geist-mono/500.css";
 import "@fontsource/noto-serif-tc/500.css";
 import App from "./App";
 import "./look.css";
+import { setClockWorker } from "./timer";
+
+// The worker that keeps time while the tab is hidden (92B).
+setClockWorker(() => new Worker(new URL("./workers/clock.ts", import.meta.url), { type: "module" }));
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

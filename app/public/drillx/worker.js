@@ -3,6 +3,7 @@
 importScripts("drillx_wasm.js");
 const ready = wasm_bindgen("drillx_wasm_bg.wasm");
 let job = null;
+const BATCH = 4;
 
 onmessage = async (ev) => {
   await ready;
@@ -15,13 +16,15 @@ onmessage = async (ev) => {
     let lastReport = performance.now();
     for (;;) {
       if (!job || job.id !== id) return;
-      const out = wasm_bindgen.solve(m.challenge, m.bits, nonce, 25);
+      // A few tries at a time (drillx in a browser manages about 5-25 a second), so a
+      // "stop" or a newer puzzle gets in within a fraction of a second (91C).
+      const out = wasm_bindgen.solve(m.challenge, m.bits, nonce, BATCH);
       if (out.length) {
-        postMessage({ type: "solved", id, nonce: Array.from(out.slice(0, 8)), digest: Array.from(out.slice(8)), tries: tries + 25 });
+        postMessage({ type: "solved", id, nonce: Array.from(out.slice(0, 8)), digest: Array.from(out.slice(8)), tries: tries + BATCH });
         return;
       }
-      nonce += 25n;
-      tries += 25;
+      nonce += BigInt(BATCH);
+      tries += BATCH;
       const now = performance.now();
       if (now - lastReport > 1000) { postMessage({ type: "tries", id, tries }); lastReport = now; }
       // Let a "stop" message in.

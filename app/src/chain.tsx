@@ -6,6 +6,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
 import { CORE_PROGRAM_ID, Clock, Ziran, clockAt, errorName } from "../../client/src";
+import { limit, sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 
 /** The chain's address: `?rpc=` if given, otherwise port 8899 on the site's own host. */
@@ -33,6 +34,13 @@ export interface Chain {
 
 const Ctx = createContext<Chain | null>(null);
 export const useChain = (): Chain => useContext(Ctx)!;
+
+// The chain's clock less the device's, kept by the sync below. The work loops read the
+// time through chainNow() at every step (92B), not through the page's once-a-second
+// render, which a hidden tab slows to about once a minute.
+let offsetSecs = 0;
+/** The chain's time now, in seconds, read fresh. */
+export const chainNow = (): number => Math.floor(Date.now() / 1000 + offsetSecs);
 
 /** A wallet for Anchor that never signs: the site signs with the practice key itself. */
 function readOnly(pk: PublicKey) {
@@ -80,14 +88,15 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     let stop = false;
     const sync = async () => {
       try {
-        const t = await conn.getBlockTime(await conn.getSlot("confirmed"));
-        if (t && !stop) setOffset(t - Date.now() / 1000);
+        const t = await limit(conn.getBlockTime(await limit(conn.getSlot("confirmed"), "the slot")), "the block time");
+        if (t && !stop) { offsetSecs = t - Date.now() / 1000; setOffset(offsetSecs); }
       } catch { /* the next sync will try again */ }
     };
-    sync();
-    const s = setInterval(sync, 15_000);
+    (async () => {
+      while (!stop) { await sync(); await sleep(15_000); }
+    })();
     const t = setInterval(() => setTick((x) => x + 1), 1000);
-    return () => { stop = true; clearInterval(s); clearInterval(t); };
+    return () => { stop = true; clearInterval(t); };
   }, [conn]);
 
   // Balances.
@@ -173,8 +182,16 @@ export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   return out.sort((a, b) => a.number - b.number);
 }
 
+/** How many characters are revealed: everything before the window being mined (its own
+ *  character stays hidden until it closes, 92L). */
+export function revealedBy(clock: Clock | null, first: number): number {
+  if (!clock) return first;
+  return clock.kind === "window" ? clock.window : clock.kind === "meditation" ? clock.next : clock.kind === "complete" ? 5288 : first;
+}
+
 /** A failed action, in words. */
 export function problemOf(e: unknown): string {
+  if ((e as any)?.name === "NoAnswer") return `${(e as Error).message} - trying again`;
   const n = errorName(e);
   const words: Record<string, string> = {
     DrawOver: "That draw just ended.",

@@ -1,25 +1,31 @@
-// Home: the character being revealed, the clock, and how to take part.
+// Home: the character being revealed, the clock, and how to take part. The character in
+// its window stays hidden until the window closes (92L); the chapter's English unfolds
+// with its characters (92F); a small view of your mining sits under the ring (92H).
 import { CHAPTER_LENGTHS, TEXT, chapterOf, drawTimes, windowEnd, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
+import { englishSoFar, hiddenDots } from "../english";
+import { useFeed } from "../feed";
 import { chineseNumber, countdown } from "../format";
 import { BarRow, Icon, Ring } from "../ui";
 
 export default function Home() {
   const { z, now, clock, wallet } = useChain();
   const act = useActivity();
+  const feed = useFeed();
   if (!z || !clock) return null;
   const t = z.timing;
   let glyph = "道", label = "", elapsed: number | null = null, rest = false, waiting = false, eyebrow = "", sub = "";
   let revealed = t.first;
   if (clock.kind === "countdown") {
-    waiting = true; glyph = TEXT[t.first]; label = "Genesis begins soon";
+    glyph = "道"; label = "Genesis begins soon";
     eyebrow = "Countdown"; sub = `Genesis begins in ${countdown(t.start - now)}`;
   } else if (clock.kind === "window") {
     const w = clock.window;
     revealed = w;
     const s = windowStart(t, w)!, e = windowEnd(t, w)!;
-    glyph = TEXT[w]; label = `Character ${w + 1}`; elapsed = (now - s) / (e - s);
+    // Hidden while it's mined - the reveal comes when the window closes (92L).
+    waiting = true; glyph = "?"; label = `Character ${w + 1}: hidden until the window closes`; elapsed = (now - s) / (e - s);
     const d = Math.min(5, Math.floor((now - s) / (t.windowSecs / 6)));
     const dt = drawTimes(t, w, d)!;
     eyebrow = `Window ${w + 1} of 5,288`;
@@ -35,26 +41,48 @@ export default function Home() {
   } else {
     revealed = 5288; glyph = "道"; label = "Complete"; eyebrow = "Every character revealed"; sub = "The Eternal Journey";
   }
-  const ch = chapterOf(Math.min(revealed, 5287));
+  // In meditation it's the chapter just completed, shown whole (dev, 2026-10-03).
+  const ch = chapterOf(Math.min(clock.kind === "meditation" ? clock.next - 1 : revealed, 5287));
   const chapterText = ch ? TEXT.slice(startOfChapter(ch.chapter), revealed).join("") : "";
+  const shown = ch ? revealed - startOfChapter(ch.chapter) : 0;
+  const eng = ch ? englishSoFar(ch.chapter, shown) : null;
+  const proofsNow = act.seats.reduce((a, s) => a + Math.min(50, s.onChain + (s.state === "full" ? 0 : s.found)), 0);
   return (
     <div className="page">
       <section className="stage">
         <span className="eyeb">{eyebrow}</span>
         <Ring glyph={glyph} waiting={waiting} elapsed={elapsed} label={label} rest={rest} />
         <p className="ink2 num" style={{ minHeight: "1.5em" }}>{sub}</p>
+        {act.mining && clock.kind === "window" && (
+          <a className="minestrip" href="#/mine" aria-label="Your mining this window: open Mine">
+            <span className="pulse" aria-hidden="true" />
+            <span>Mining</span>
+            <span className="num">{act.seatRate > 0 ? `${(act.seatRate / 1e6).toFixed(1)} M hashes/s` : "starting…"}</span>
+            <span className="num">{feed.window === clock.window ? `${proofsNow} proof${proofsNow === 1 ? "" : "s"} this window` : ""}</span>
+            <Icon name="arrowr" size={14} />
+          </a>
+        )}
       </section>
 
       {ch && (
         <section className="card hi" aria-labelledby="chap-h">
           <div className="ch">
-            <h3 id="chap-h" className="cjk">第{chineseNumber(ch.chapter)}章 <span className="muted small" style={{ fontFamily: "inherit" }}>Chapter {ch.chapter}</span></h3>
-            <span className="tag c num">{revealed - startOfChapter(ch.chapter)} of {lengthOf(ch.chapter)} revealed</span>
+            <h3 id="chap-h" className="cjk">第{chineseNumber(ch.chapter)}章 <span className="muted small" style={{ fontFamily: "inherit" }}>Chapter {ch.chapter}{eng?.title ? ` · ${eng.title}` : ""}</span></h3>
+            <span className="tag c num">{shown} of {lengthOf(ch.chapter)} revealed</span>
           </div>
           <p className="cjk" style={{ fontSize: 26, lineHeight: 1.7, letterSpacing: ".08em", overflowWrap: "anywhere" }}>
             {chapterText || <span className="muted">Nothing revealed in this chapter yet.</span>}
-            {clock.kind === "window" && <span style={{ color: "var(--glow)", textShadow: "0 0 12px rgba(127,227,255,.6)" }}>{TEXT[clock.window]}</span>}
+            {clock.kind === "window" && <span className="hid" title="Being mined now: revealed when the window closes" aria-label="the character being mined, hidden">?</span>}
           </p>
+          {eng && (
+            <div style={{ marginTop: 14 }}>
+              <span className="eyeb">{eng.hidden === 0 ? "The meaning" : "The meaning, unfolding"}</span>
+              <p className="eng" style={{ marginTop: 6 }}>
+                {eng.text || <span className="muted">The first words appear as the chapter's characters are revealed.</span>}
+                {eng.hidden > 0 && <span className="h"> {hiddenDots(eng.hidden)}</span>}
+              </p>
+            </div>
+          )}
           <div style={{ marginTop: 18 }}>
             <BarRow label="The whole text" share={revealed / 5288} right={`${revealed.toLocaleString()} / 5,288 characters`} glow />
           </div>

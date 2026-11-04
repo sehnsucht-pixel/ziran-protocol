@@ -1,7 +1,7 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
 import { useState } from "react";
 import { LOTTERY, NO_WINDOW, seatPay } from "../../../client/src";
-import { heldNfts, problemOf, usePoll, useChain } from "../chain";
+import { heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount } from "../format";
 import { Note } from "../ui";
 import { NftCard } from "./NftCard";
@@ -65,7 +65,7 @@ export default function Nfts() {
               const s = n.seat;
               return (
                 <div className="card nft" key={n.number}>
-                  <NftCard number={n.number} chapter={n.chapter} size={160} />
+                  <NftCard number={n.number} chapter={n.chapter} revealed={revealedBy(clock, z.timing.first)} size={160} />
                   <div className="rows">
                     <div className="row"><span className="k">Maturation</span><span className="num">{Math.round(mat * 1000) / 10}%</span></div>
                     <div className="row"><span className="k">Last seat</span><span className="num">{s.window === NO_WINDOW ? "none yet" : `window ${s.window + 1} · ${s.proofs}/50`}</span></div>

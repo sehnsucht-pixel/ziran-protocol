@@ -1,14 +1,18 @@
-// Mine (89G): your NFTs' seats this window, the distributor and the miner's speed.
+// Mine (89G): your NFTs' seats this window, the distributor and the miner's speed, and a
+// live view of the hashing (92G): a few of the hashes being tried against the target, and
+// each proof dropping into its seat. The character itself stays hidden (92L).
 import { chapterOf, windowEnd } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
+import { useFeed, type Feed } from "../feed";
 import { countdown } from "../format";
 import { Icon, Note, Stat } from "../ui";
-import { CoresChoice, Latest } from "./Mint";
+import { AwakeSwitch, CoresChoice, Latest } from "./Mint";
 
 export default function Mine() {
   const { z, now, clock, wallet } = useChain();
   const act = useActivity();
+  const feed = useFeed();
   if (!z || !clock) return null;
   const w = clock.kind === "window" ? clock.window : null;
   const end = w !== null ? windowEnd(z.timing, w)! : null;
@@ -44,10 +48,13 @@ export default function Mine() {
                 <Icon name={act.mining ? "x" : "mine"} size={16} />{act.mining ? "Stop mining" : "Start mining"}
               </button>
               <CoresChoice />
+              <AwakeSwitch />
             </div>
           </div>
         )}
       </section>
+
+      {act.mining && w !== null && feed.window === w && feed.target !== null && <LiveHashes feed={feed} rate={act.seatRate} />}
 
       <Latest />
 
@@ -59,7 +66,7 @@ export default function Mine() {
               {act.seats.map((s) => {
                 const n = Math.min(50, s.onChain + (s.state === "full" ? 0 : s.found));
                 return (
-                  <div className={`seat ${s.state}`} key={s.number}>
+                  <div className={`seat ${s.state}${feed.landed[s.number] ? " landed" : ""}`} key={`${s.number}-${feed.landed[s.number] ?? 0}`}>
                     <div className="seat-h"><span className="num">#{s.number}</span><span className="small muted">ch {s.chapter} · {Math.round(s.maturation * 100)}%</span></div>
                     <div className="bar glow" role="meter" aria-valuenow={n} aria-valuemin={0} aria-valuemax={50} aria-label={`NFT ${s.number}: ${n} of 50 proofs`}><div style={{ width: `${(n / 50) * 100}%` }} /></div>
                     <div className="seat-f small"><span className="num">{s.state === "full" ? (s.onChain >= 50 ? "50" : s.onChain) : n} / 50</span><span className="muted">{label(s.state)}</span></div>
@@ -76,4 +83,55 @@ export default function Mine() {
 
 function label(s: string): string {
   return { waiting: "waiting", mining: "mining", sending: "sending", full: "done", paying: "paying last seat" }[s] ?? s;
+}
+
+/** The first `bits` bits of a 32-bit number as 0s and 1s, in fours; with `against`, the
+ *  matching start lit, the first miss marked, the rest dim. */
+function Bits({ value, bits, against, className = "" }: { value: number; bits: number; against?: number; className?: string }) {
+  const s = (value >>> 0).toString(2).padStart(32, "0").slice(0, bits);
+  const match = against === undefined ? bits : Math.min(bits, Math.clz32((value ^ against) >>> 0));
+  const groups: JSX.Element[] = [];
+  for (let g = 0; g < bits; g += 4) {
+    groups.push(
+      <span className="hgrp" key={g}>
+        {[...s.slice(g, g + 4)].map((b, j) => {
+          const i = g + j;
+          const cls = against === undefined ? "" : i < match ? "m" : i === match ? "x" : "r";
+          return <span key={i} className={cls}>{b}</span>;
+        })}
+      </span>,
+    );
+  }
+  return <div className={`bits ${className}`}>{groups}</div>;
+}
+
+function LiveHashes({ feed, rate }: { feed: Feed; rate: number }) {
+  const t = feed.target!;
+  return (
+    <section className="card" aria-labelledby="live-h">
+      <div className="ch">
+        <h3 id="live-h">Watching the hashes</h3>
+        <span className="tag c num">{rate > 0 ? `${(rate / 1e6).toFixed(1)} M a second` : "starting…"}</span>
+      </div>
+      <div className="live">
+        <div style={{ minWidth: 0 }}>
+          <p className="muted small" style={{ marginBottom: 10 }}>Every hash is a guess. A proof is one whose first {feed.bits} bits match the target: the hidden character's own hash. The character isn't shown until its window closes. A few of the guesses, as they happen:</p>
+          <div className="hrow"><Bits value={t} bits={feed.bits} className="tgt" /><span className="k">target</span></div>
+          <div className="hlist" aria-live="off">
+            {feed.samples.length === 0 && <p className="empty">Waiting for the first hashes…</p>}
+            {feed.samples.map((s) => (
+              <div className={s.proof ? "hrow proof" : "hrow"} key={s.key}>
+                <Bits value={s.h0} bits={feed.bits} against={t} />
+                <span className="k num">{s.proof ? `proof → #${s.nft}` : `${s.match} of ${feed.bits}`}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div><span className="eyeb">Proofs found</span><div className="meterbig num">{feed.proofs}</div><span className="small muted">by this page this window, all your NFTs</span></div>
+          <div><span className="eyeb">Closest guess</span><div className="meterbig num">{feed.best}<span className="small muted"> of {feed.bits}</span></div><span className="small muted">bits, of the guesses shown</span></div>
+        </div>
+      </div>
+    </section>
+  );
 }

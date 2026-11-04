@@ -70,6 +70,7 @@ export default function Mint() {
                 <Icon name={act.ticketing ? "x" : "gift"} size={16} />{act.ticketing ? "Stop making tickets" : "Start making tickets"}
               </button>
               <CoresChoice />
+              <AwakeSwitch />
               <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>
             </div>
           </div>
@@ -128,5 +129,23 @@ export function CoresChoice() {
       <button className={act.cores === "most" ? "tab on" : "tab"} aria-pressed={act.cores === "most"} onClick={() => act.setCores("most")}>{Math.max(1, n - 1)} core{n - 1 > 1 ? "s" : ""}</button>
       <button className={act.cores === "gentle" ? "tab on" : "tab"} aria-pressed={act.cores === "gentle"} onClick={() => act.setCores("gentle")}>Gentle ({Math.max(1, Math.floor(n / 2))})</button>
     </div>
+  );
+}
+
+/** Keep the screen on while working (92E): phones pause a page's work when the screen
+ *  sleeps. Browsers only allow it on an https:// address (or this machine). */
+export function AwakeSwitch() {
+  const act = useActivity();
+  const why = act.awake === "unavailable"
+    ? "Not possible on this address: browsers only keep the screen on for https:// pages."
+    : act.awake === "waiting" ? "The browser said not now (battery saver?); trying again when you come back to this tab."
+    : act.awake === "holding" ? "The screen stays on while the site works." : "The screen may sleep, which pauses the work on a phone.";
+  return (
+    <label className="awake" title={why}>
+      <input type="checkbox" checked={act.keepAwake} onChange={(e) => act.setKeepAwake(e.target.checked)} />
+      Keep screen awake
+      {act.keepAwake && act.awake === "unavailable" && <span className="muted">(needs https)</span>}
+      {act.keepAwake && act.awake === "holding" && <span className="tag g" style={{ fontSize: 11 }}>on</span>}
+    </label>
   );
 }
