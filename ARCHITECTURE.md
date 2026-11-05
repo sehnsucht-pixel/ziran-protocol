@@ -4077,6 +4077,10 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
   - *Found in the screenshots, and fixed:*
     - The NFT list read each record one by one (still "reading" with 180 NFTs): now in batches of 100.
     - Freshly minted NFTs showed as "received"; the list ran to hundreds of rows; the chart's bars were too wide with few windows.
+  - **After the dev's first look on the tower (2026-11-05):**
+    - The chart's "best: window 24, 1,275" read as one number (the dev: "I had to look at it 3 times"). The window is now in its own box, and the amount follows with its unit: `Best [Window 24] 1,275 ZIRAN`.
+    - The same screenshot counted 3 of the wallet's transactions and none of its tickets or its mint of #1. The play chain kept Solana's default 10,000 shreds of history, so a day's play had pushed the wallet's early transactions out (as the crowd test's chain did, 102). `deploy/play.sh` now starts the chain with `--limit-ledger-size 5000000`, at most about 6 GB.
+    - What was already dropped on the tower's chain can't come back, so its You pages stay short until the next fresh chain. Devnet's and mainnet's nodes keep full history.
   - Site only: no fresh chain needed.
 - **Built 2026-11-05, the Community page (103D, 103F):**
   - `client/src/community.ts` (new). It reads only what the chain keeps, and scans no history:

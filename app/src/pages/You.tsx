@@ -176,7 +176,13 @@ export default function You() {
       </section>
 
       <section className="card">
-        <div className="ch"><h3>ZIRAN by window</h3>{best && <span className="small muted">best: window {best.w + 1}, {zir(best.v)}</span>}</div>
+        <div className="ch"><h3>ZIRAN by window</h3>{best && (
+          // The window in its own box and the amount with its unit, so the two numbers can't
+          // read as one (the dev, 2026-11-05).
+          <span className="small muted" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            Best <span className="tag num">Window {best.w + 1}</span> <span className="num">{zir(best.v)} ZIRAN</span>
+          </span>
+        )}</div>
         {recent.length === 0 ? <p className="empty">No seats paid yet.</p> : (
           <div role="img" aria-label={`ZIRAN earned in each of the last ${recent.length} windows with pay`} style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 120, marginTop: 8 }}>
             {recent.map((x) => (

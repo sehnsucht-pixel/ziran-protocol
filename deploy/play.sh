@@ -203,7 +203,10 @@ start)
 
   echo "== Starting the play chain"
   rm -rf "$HERE/ledger"
-  setsid solana-test-validator --quiet --reset --ledger "$HERE/ledger" --bind-address 0.0.0.0 \
+  # --limit-ledger-size: the default keeps only 10,000 shreds, so after a day of play a wallet's
+  # early transactions were gone and the You page couldn't count them (103). 5,000,000 is at
+  # most about 6 GB of disk, reached only by a long game.
+  setsid solana-test-validator --quiet --reset --ledger "$HERE/ledger" --bind-address 0.0.0.0 --limit-ledger-size 5000000 \
     --upgradeable-program "$PROGRAM_ID" target/play/ziran.so "$WALLET" \
     --bpf-program "$CORE_ID" "$CORE_SO" >"$HERE/chain.log" 2>&1 &
   echo $! >"$HERE/chain.pid"
