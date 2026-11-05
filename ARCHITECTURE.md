@@ -3900,7 +3900,7 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **98H. For play now:** a Linux build run in the laptop's WSL, next to the browser that uses it.
 - **98I. For devnet and later:** Windows, Mac and Linux downloads built by GitHub on each release, linked from the site, with build-from-source steps. *Flagged:* not code-signed at first (Windows and Mac warn of an unknown publisher); Mac builds use paid build minutes on a private repo.
 - **98J. Open source with the rest of the repo** when it goes public.
-- **Built 2026-11-05:**
+- **Built 2026-11-04:**
   - `tools/ziran-miner` (new, its own Cargo workspace on drillx 2.2.0, the same as `tools/ziran-ticket`; a small `tiny_http` server). Endpoints: `/status`, `/job`, `/solutions`, `/stop`.
   - Requests without an `Origin` header (curl, the terminal) are answered; a page from any other address gets 403. Preflights get `Access-Control-Allow-Private-Network` for Chrome's local-network rules.
   - The site: `app/src/native.ts` (new); in `activity.tsx`, it looks for the miner every 5 s (2 s while connected), gives it each ticket's puzzle and falls back to the browser's workers on any failure; on Mint, the status row and a card on getting the miner, with its start command for the page's own address.
@@ -3920,6 +3920,34 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **99A. The release workflow waits outside `.github/workflows/`.** GitHub refused the push of 98: the dev's access token may not add workflow files without the "workflow" permission. The commit went in without the file. It's kept as `tools/ziran-miner/release.yml` and moves into `.github/workflows/miner-release.yml` when the token gets that permission, before devnet's downloads (98I). *(recommended)*
 - **99B. The open items cleaned up** (§7): the native miner, drillx in a browser (83K), 76K's odds, the ticket draw details, the pay multiples and the sim are marked done with where each was settled. *(dev)*
 - **99C. Next:** the NFTs' metadata and artwork moved into this build (the dev: already in git, check), then a security pass on the new program, then the docs rewritten. *(dev)*
+
+**Found 2026-11-04 (the check, 99C):**
+- The art is in git: the 81 interactive chapter pages (`app/public/chapters`). Each is self-contained (no outside links), 24-35 KB, with a data block from its ordinals days: title, Chinese title, theme, element, season and five attributes. Chapter 75's page has no five-attribute block.
+- No still images existed.
+- The collection file wasn't made.
+- ZIRAN's `metadata.json` had the proof-of-work description, but the link the program builds with is the old upload ("through the ordinary transactions of blessed wallets"). The upload script still had the old text written in it and refused to run again.
+
+**Decided 2026-11-04: the NFTs' files (100A-100G) - dev, all as recommended.**
+- **100A. Art:** each NFT's interactive part is its chapter page (`animation_url`), and wallets show a still of it (`image`): the page rendered as a 1000x1000 JPG, under Turbo's free 105 KiB.
+- **100B. Traits from the page's own data:** Chapter, Title, Chinese Title, Theme, Element, Season and the five attributes. The ordinals-era labels (collection, inscription number, rarity, creator) are left out; the pages are not changed.
+- **100C. Chapter 75's five attributes drafted by Claude** in the others' style, for the dev's OK (`deploy/nft/extra-traits.json`): Philosophical Focus "Burden of Excess", Meditation Type "Releasing Attachment to Life", Symbolic Element "Weight of Taxation", Color Harmony "Dusty Earth Tones", Temporal Variations "Hardship Focus".
+- **100D. The collection file** is named "Ziran Protocol" and uses ZIRAN's logo, already on Arweave.
+- **100E. ZIRAN's metadata script** reads the description from `metadata.json`; `--replace` uploads it over the old link once.
+- **100F. One upload script for the NFTs** (`deploy/nft/upload-nfts.mjs`). It checks every file is free first, uploads the art folder, then the 81 chapter files as a folder, then the collection file, and writes the links as it goes. It refuses once both program links are filled.
+- **100G. Tested here with a dry run and a stand-in upload service;** the real upload runs on the dev's laptop.
+- **Built 2026-11-04:**
+  - `deploy/nft/render-stills.mjs` and the 81 stills (`deploy/nft/art/`, 33-63 KB each, 3.7 MB in all), looked over by eye on a contact sheet. A few chapters' own palettes are muted (59, "Restraint", for one); that's the page, not the render.
+  - `deploy/nft/upload-nfts.mjs` with its own packages (`deploy/nft/package.json`, the same Turbo version as the token's), `extra-traits.json` and an empty `art-uri.txt`. The `README` is rewritten. `deploy/token/upload-metadata.mjs` gets 100E. Staging (`deploy/nft/staging/`) isn't committed.
+  - **Checks:**
+    - The dry run: 244 files, 6.1 MB, every one under the free limit; every trait present for all 81 chapters; the longest NFT link 71 bytes against Core's 200.
+    - The upload against a stand-in Turbo service on this computer, with a throwaway key: 246 uploads (81 pages, 81 stills, 81 chapter files, 2 folder manifests, the collection file). The chapter files carried the art folder's link, the three links were written, and a second run refused.
+    - The program's link tests on the production, test and play builds with those links filled in (4 each). The files were then emptied again.
+    - The token script: refuses without `--replace`, and with it reads the proof-of-work description.
+  - *Honest notes:*
+    - The real Turbo service and Arweave gateway can't be reached from here; the stand-in follows the SDK's calls, not Turbo's real answers.
+    - Turbo's free limit is per file. If the wallet's free allowance also has a total, 6.1 MB might be over it; the script checks and uploads nothing then.
+    - The stills catch each page 4 seconds after it opens; animated pages look a little different at other moments.
+    - My call: each chapter file's `name` is "Ziran · Chapter 12" (the on-chain name adds the mint number), with a short description, and `external_url` is the site.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -4104,15 +4132,15 @@ Three-tier ladder:
   - [x] **Piece 4: seat proofs** - built 2026-11-03 (84A-84I).
   - [x] **Piece 5: settling** - built 2026-11-03 (85A-85J).
   - [x] **Piece 6: end to end and the sim** (86A-86G): 6a the client, 6b the crowd test and 6c the benchmark page built 2026-11-04; 6d the sim built 2026-11-04 (96A-96J); its findings decided (97A-97E) and built.
-  - [x] **The native miner (88A, 97D, 97F, 98A-98J)** - decided 2026-11-04; **built 2026-11-05.** Still open: the laptop check in WSL (98H) and the first release build (98I).
+  - [x] **The native miner (88A, 97D, 97F, 98A-98J)** - decided 2026-11-04; **built 2026-11-04.** Still open: the laptop check in WSL (98H) and the first release build (98I).
   - [x] **The playable site** (89A-89J) - built 2026-11-04; real wallets and devnet hosting to come.
   - [x] **The play chain on the tower** (90A) - running 2026-11-04; the old practice chain stopped; the dev's first play on laptop and phone.
   - [x] **From the first play (91A-91D, 92A-92L):** built 2026-11-04 - the English unfolding; watching the mining; ticket making that can't stall (the stall's cause found); `play.sh setup`, `pull` and `site`.
   - [x] **Evening the field in minting (92N, 93D-93F, 95A-95F):** one NFT per 10 tickets at most - built 2026-11-04.
   - [x] **Metrics per NFT, such as its pay history (92M, 93A-93C)** - built 2026-11-04.
-  - [x] **The native miner (88A, 88B):** to be built - 97D (2026-11-04). *Designed as 98A-98J and built 2026-11-05 (the item above).*
+  - [x] **The native miner (88A, 88B):** to be built - 97D (2026-11-04). *Designed as 98A-98J and built 2026-11-04 (the item above).*
   - [x] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it). *(Decided (99B): keep drillx in the browser, with the native miner for laptops and desktops (97D, 98A-98J). Phones stay slow, as the sim shows.)*
-  - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H).
+  - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H). *(Built as 100A-100G, 2026-11-04: run `deploy/token/upload-metadata.mjs --replace` and `deploy/nft/upload-nfts.mjs` on the laptop before the devnet build.)*
   - [x] **76H (seat difficulty):** 24 bits, from the dev's devices (87A, 2026-11-04).
   - [x] **76K (1 in 256 odds, rechecked now that joining is free)** - for the sim. *(Replaced by 97E's 1 in 64, from the sim.)* *(76Q confirmed by 79H, 2026-11-02.)*
   - [ ] **Time-tied proofs, in reserve:** if testing shows hardware still matters too much for seats, 50 slices a window, one proof per NFT per slice, each tied to its slice's on-chain random value.

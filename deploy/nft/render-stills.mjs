@@ -1,0 +1,46 @@
+// The NFTs' still images (100A): each chapter page (app/public/chapters) rendered in a browser
+// as a 1000x1000 JPG, the page scaled down to fit when it's taller than the square. Under
+// Turbo's free 105 KiB each, so the upload stays free. Wallets show the still; the page is
+// the NFT's interactive part (animation_url).
+//
+//   node deploy/nft/render-stills.mjs [chapter ...]
+//
+// Needs Playwright with Chromium (PLAYWRIGHT_MODULE names where it's installed, if not in
+// reach). Writes deploy/nft/art/<chapter>.jpg - committed, so the stills are reviewed before
+// they're uploaded.
+import fs from "fs";
+import path from "path";
+import { createRequire } from "module";
+import { fileURLToPath, pathToFileURL } from "url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pages = path.join(here, "..", "..", "app", "public", "chapters");
+const out = path.join(here, "art");
+const SIZE = 1000;
+const FREE_LIMIT = 105 * 1024;
+const require = createRequire(process.env.PLAYWRIGHT_MODULE ?? import.meta.url);
+const { chromium } = require("playwright");
+
+const chapters = process.argv.slice(2).map(Number);
+const list = chapters.length ? chapters : Array.from({ length: 81 }, (_, i) => i + 1);
+fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: SIZE, height: SIZE } });
+for (const c of list) {
+  await page.goto(pathToFileURL(path.join(pages, `tao_chapter_${c}.html`)).href);
+  await page.waitForTimeout(4000); // the pages fade in
+  await page.evaluate((size) => {
+    const h = document.documentElement.scrollHeight;
+    if (h > size) document.documentElement.style.zoom = String(size / h);
+  }, SIZE);
+  await page.waitForTimeout(500);
+  let q = 85, buf;
+  do {
+    buf = await page.screenshot({ type: "jpeg", quality: q });
+    q -= 5;
+  } while (buf.length > FREE_LIMIT - 2048 && q >= 40);
+  if (buf.length > FREE_LIMIT - 2048) throw new Error(`chapter ${c}'s still is over the free limit even at low quality`);
+  fs.writeFileSync(path.join(out, `${c}.jpg`), buf);
+  console.log(`chapter ${c}: ${buf.length} bytes (quality ${q + 5})`);
+}
+await browser.close();

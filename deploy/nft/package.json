@@ -1,0 +1,9 @@
+{
+  "name": "ziran-nft-upload",
+  "private": true,
+  "description": "Uploads the NFTs' art and metadata files and the collection file to Arweave once (100F). Its own packages, like deploy/token.",
+  "dependencies": {
+    "@ardrive/turbo-sdk": "2.1.2",
+    "bs58": "6.0.0"
+  }
+}

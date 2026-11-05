@@ -3,15 +3,19 @@
 //
 //   npm ci --prefix deploy/token
 //   node deploy/token/upload-metadata.mjs
+//   node deploy/token/upload-metadata.mjs --replace   (100E: a new file over the old link, once)
 //
 // - Permanent storage, paid once - and free here: each file is under Turbo's 105 KiB free
 //   limit. The script checks the wallet's free allowance first and stops if either file
 //   wouldn't be free; the signing wallet holds no upload credit, so nothing can be charged.
 // - Signed with the deploying wallet (ZIRAN_DEPLOYER, default ~/ziran-keys/devnet-3/deployer.json).
 //   Signing only proves who uploaded; it spends no SOL.
-// - Writes the metadata file's link to deploy/token/metadata-uri.txt, which ziran-mining's
+// - Writes the metadata file's link to deploy/token/metadata-uri.txt, which the program's
 //   build reads (write_token_metadata). Commit it, build, upgrade, then write the metadata.
-// - One time: refuses if metadata-uri.txt already holds a link. The same link serves devnet
+// - 100E (dev, 2026-11-04): the description is read from metadata.json, so the file there is
+//   what goes up. `--replace` uploads it even though metadata-uri.txt holds a link, and swaps
+//   in the new link - for the proof-of-work description (82B), before the devnet build.
+// - One time: refuses if metadata-uri.txt already holds a link (unless --replace). The same link serves devnet
 //   and mainnet - the token's name, ticker, description and logo are the same on both.
 // - 54H (dev, 2026-10-23, the rename to Ziran Protocol): the logo already on Arweave is
 //   reused - its link is read from metadata.json - and only the new metadata file is
@@ -30,13 +34,15 @@ const LOGO = path.join(here, "ziran-512.jpg");
 const FREE_LIMIT = 105 * 1024;
 const GATEWAY = "https://arweave.net";
 
-/** What wallets read (43D, dev 2026-10-15). Name and ticker also live in ziran-mining. */
+/** What wallets read (43D, dev 2026-10-15). Name and ticker also live in the program
+ *  (programs/ziran/src/links.rs); the description comes from metadata.json (100E). */
+const saved = JSON.parse(fs.readFileSync(path.join(here, "metadata.json"), "utf8"));
 export const METADATA = {
   name: "Ziran Protocol",
   symbol: "ZIRAN",
-  description:
-    "自然 (ziran) — 'of itself so'. ZIRAN is mined by revealing the Tao Te Ching, one character at a time, through the ordinary transactions of blessed wallets.",
+  description: saved.description,
 };
+const replace = process.argv.includes("--replace");
 
 const stop = (s) => {
   console.error(`\nSTOPPED: ${s}`);
@@ -44,7 +50,10 @@ const stop = (s) => {
 };
 
 async function main() {
-  if (fs.readFileSync(URI_FILE, "utf8").trim()) stop(`${URI_FILE} already holds a link - the upload is done once`);
+  if (typeof METADATA.description !== "string" || !METADATA.description.trim()) stop("metadata.json has no description");
+  const old = fs.readFileSync(URI_FILE, "utf8").trim();
+  if (old && !replace) stop(`${URI_FILE} already holds a link - the upload is done once (--replace uploads metadata.json's version over it)`);
+  if (old) console.log(`replacing ${old}\nwith metadata.json's version:\n  "${METADATA.description}"`);
   const keyFile = process.env.ZIRAN_DEPLOYER ?? path.join(os.homedir(), "ziran-keys", "devnet-3", "deployer.json");
   if (!fs.existsSync(keyFile)) stop(`no key file at ${keyFile}`);
   const secret = Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8")));
