@@ -35,6 +35,9 @@ the economics.
 - `tests/` - `tests/ziran/` on a local chain (`bash deploy/test-ziran.sh`); the chain-free
   checks of the site and the chapter pages in `tests/*.ts` (`npm test`).
 
+Security: the review of 2026-11 ([`docs/security/2026-11-review.md`](./docs/security/2026-11-review.md)) and the threat model
+([`docs/THREAT-MODEL.md`](./docs/THREAT-MODEL.md)), both for the new design.
+
 The eight programs, the keeper and indexer daemons, the old simulator and their scripts from
-before the overhaul were removed on 2026-11-04 (101A); they're in git history. The documents
-in `docs/` other than `docs/sim/` still describe that design until they're rewritten.
+before the overhaul were removed on 2026-11-04 (101A); they're in git history. The other documents
+in `docs/` still describe that design until they're rewritten.

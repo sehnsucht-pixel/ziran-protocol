@@ -142,6 +142,11 @@ pub fn winners_of(roll: &[u8; 32], tickets: u32, slots: u8, per_nft: u16) -> u8 
 /// exactly `winners` of them, each ticket with the same chance, any ticket checkable alone.
 pub fn is_winner(roll: &[u8; 32], tickets: u32, winners: u8, i: u32) -> bool {
     let (n, k) = (u64::from(tickets), u64::from(winners));
+    // No such ticket (101, found by the property tests): on chain every ticket's number is
+    // below its draw's count, but the shuffle below would place a number past the end too.
+    if i >= tickets {
+        return false;
+    }
     if k == 0 {
         // No winners (93E: a quiet draw's roll can give none) - and no shuffle, which with
         // a single ticket would divide by zero below.

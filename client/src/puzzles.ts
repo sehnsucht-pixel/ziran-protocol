@@ -70,6 +70,7 @@ export function winnersOf(roll: Uint8Array | number[], n: number, slots: number,
 
 /** Whether ticket i of n is one of a draw's k winners, for its roll (83E, 95C). */
 export function isWinner(roll: Uint8Array | number[], n: number, k: number, i: number): boolean {
+  if (i < 0 || i >= n) return false; // no such ticket (101), as the program
   if (k === 0) return false;
   if (n <= k) return i < n;
   const r = Uint8Array.from(roll);

@@ -3967,6 +3967,38 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
   - Short interim `README.md` and `deploy/README.md` for the new design; `play.sh`'s message about Node no longer points at the removed `install.sh`.
   - *Found and fixed:* `tests/rename.ts` failed since 100E (it looked for ZIRAN's description in the upload script, which now reads it from `metadata.json`), and it named the removed `ziran-mining`. It now checks `metadata.json` and `programs/ziran/src/links.rs`.
   - **Checks:** the chain-free tests 15 passing (3 runs); the program's unit tests on the production, test and play builds (45 each); the client and site typechecks; the site's build; the program's whole suite on a local chain, 57 passing (client 8, clock 10, crowd 13, end 4, seats 6, settle 7, tickets 9; tickets rerun alone after the first run hit this workspace's 30-minute limit).
+
+**The review, built 2026-11-04 (101B-101I).** Report: `docs/security/2026-11-review.md`; threat model rewritten: `docs/THREAT-MODEL.md`.
+- **Found:** nothing that takes SOL, mints ZIRAN past 100M, mints an NFT without a win, mines or pays for an NFT its holder doesn't hold, or passes a fake account. Two fairness findings and the site's play-only parts go to the dev as 102A-102E (below); the rest are low or informational (Z-06 to Z-12).
+- **Fixed in the review patch:**
+  - Z-06: `draws::is_winner` (and the client's `isWinner`) say no for a ticket number past the end. The property tests found it; on chain no ticket has such a number.
+  - Z-07: the Arweave upload kits sign with an upload-only key (`deploy/upload-key.mjs`, made on first use), never the deployer's.
+  - Z-12: the safe `npm audit` fix in the token kit (`follow-redirects`).
+- **New tests:**
+  - `programs/ziran/tests/properties.rs`: 14 property tests (retarget, easing, winners, the shuffle, slots, pay, the ceiling, hash odds, maturation, bit matching, the clock, the roll), 4,000 cases each per run, on all three builds, and three more runs at 20,000.
+  - `tests/ziran/attacks.ts`: an attacker among honest miners on a local chain. 23 hostile moves in a random order, each refused with its expected error, and the books checked after every one: supply equals what the seats were paid and equals the NFTs' totals; one record per NFT; no draw minted more than its winners; the protocol's accounts hold only rent.
+- *Found while testing, and handled (the test, not the program):*
+  - In the test build a draw record comes round again after 80 seconds, so a win can expire between the attacker's check and its close. The close is then allowed (83H), and the test checks that's why.
+  - The test first read at Anchor's default "processed" commitment while sends are checked at "confirmed", one step behind, so a roll it had seen could still be missing when a mint or close was checked (`NoRollYet`). It now reads at "confirmed", as the site does.
+  - Attempts in a window's last seconds could meet `WindowOver` instead of their own refusal; the window-level attacks now stop 3 seconds before a window ends.
+  - The attacker settles a seat itself to try settling it twice (a paid seat is replaced as soon as its NFT mines again), and the proof attacks get a turn on every pass.
+- **Checks:**
+  - The program's whole suite on a local chain: 61 passing (client 8, clock 10, crowd 13, end 4, seats 6, settle 7, tickets 9, and the new attack test's 4).
+  - The attack test: three clean runs in a row, 150-175 hostile attempts each, all 23 kinds reached.
+  - The unit tests (45) and property tests (14) on all three builds.
+  - The chain-free tests (15); the client and site typechecks.
+  - The NFT upload against the stand-in service with the upload-only key; the key maker's key accepted by `Keypair.fromSecretKey`.
+- **Not done here:** Docker isn't running in this workspace, so the verifiable build's steps are written down (the report) but not run; Trident fuzzing goes on the outside audit's list.
+- **The dev's uploads:** ZIRAN's new metadata, the art, the 81 chapter files and the collection went to Arweave with 101A (02f9799), signed with the deployer key before Z-07's change.
+  - With the links filled, every build now uses them, the test builds included, so the two chain tests that checked the stand-in links (`clock.ts`, `tickets.ts`) failed. They now expect the file's link when there is one, the stand-in otherwise.
+
+**Proposed 2026-11-04: from the review (102A-102F) - for the dev.**
+- **102A. A seed for each draw** (Z-01): a new permissionless `open_draw` records it when the draw starts, and the ticket challenge uses it, so a draw's work can't start before the draw. *(Recommended.)*
+- **102B. Re-arms stay, counted and visible** (Z-02): a count on the draw record and the window's entry, and an event; the chores always capture. *(Recommended.)*
+- **102C. The validator nudge is accepted** (Z-03) and written into the threat model. *(Recommended.)*
+- **102D. The practice wallet and `?rpc=` only in play builds** (Z-04); devnet gets real wallets and a fixed chain address. *(Recommended.)*
+- **102E. A Squads multisig holds the upgrade authority** from the first devnet deploy (Z-05). *(Recommended.)*
+- **102F. The small items:** measure closing a window's compute (Z-08); priority fees before mainnet (Z-09).
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -4132,7 +4164,7 @@ Three-tier ladder:
 - [ ] **The moving keeper/indexer split (13H, 23B):** decided, not built - the 40/10 split of the operations share is to move with the number of blessed wallets, within limits still to be set. Today it is fixed in `ziran-amm` (math.rs).
 - [ ] **Burn-to-claim on the site (59I):** the program has `burn_to_claim`; the Asset Backing page has no action for it yet.
 - [ ] **The stricter upgrade lane (59M):** a higher quorum and a longer timelock for code changes - numbers to settle with the devnet handover rehearsal, before the mainnet key handover.
-- [ ] **Security (TODO, the dev, 2026-10-09; threat model in `docs/THREAT-MODEL.md`, 2026-10-10):** a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
+- [ ] **Security (TODO, the dev, 2026-10-09; threat model in `docs/THREAT-MODEL.md`, 2026-10-10):** *(2026-11-04: the review against the Solana attack list, property tests and an attack test, dependency audits and the verifiable-build steps are done (101B-101I); the governance item retired with governance. Still open: 102A-102F, the outside audit, the bug bounty, GitHub two-factor and branch protection, the multisig (102E), running the verifiable build.)* a per-program review against the known Solana attack list, and fuzzing of the key instructions; governance capture (the 100-voter bar costs about 10 SOL of blessings - measure, maybe raise); verifiable builds; a multisig for upgrade keys between deploy and the handover; dependency audits; GitHub two-factor and branch protection; an external audit before mainnet (budget); a bug bounty at launch.
 - [ ] **Deposit float at wind-down** (piece 2, 2026-10-01): decide whether the float's SOL is swept to the pools at wind-down or the terminal state, and whether it counts in backing (§1.23).
 - [ ] **Launch checklist:** hand each program's upgrade key to governance's PDA right after deploy; deploy with a generous `--max-len`.
 - [x] **Personal names removed from the repo (dev, 2026-09-24):** decisions are attributed to "dev". Earlier commits in git history still contain the old wording.
@@ -4159,7 +4191,7 @@ Three-tier ladder:
   - [x] **Metrics per NFT, such as its pay history (92M, 93A-93C)** - built 2026-11-04.
   - [x] **The native miner (88A, 88B):** to be built - 97D (2026-11-04). *Designed as 98A-98J and built 2026-11-04 (the item above).*
   - [x] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it). *(Decided (99B): keep drillx in the browser, with the native miner for laptops and desktops (97D, 98A-98J). Phones stay slow, as the sim shows.)*
-  - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H). *(Built as 100A-100G, 2026-11-04: run `deploy/token/upload-metadata.mjs --replace` and `deploy/nft/upload-nfts.mjs` on the laptop before the devnet build.)*
+  - [x] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H). *(Built as 100A-100G, 2026-11-04. **Uploaded by the dev, 2026-11-04** (02f9799): the four links are in `deploy/token/metadata-uri.txt` and `deploy/nft/`.)*
   - [x] **76H (seat difficulty):** 24 bits, from the dev's devices (87A, 2026-11-04).
   - [x] **76K (1 in 256 odds, rechecked now that joining is free)** - for the sim. *(Replaced by 97E's 1 in 64, from the sim.)* *(76Q confirmed by 79H, 2026-11-02.)*
   - [ ] **Time-tied proofs, in reserve:** if testing shows hardware still matters too much for seats, 50 slices a window, one proof per NFT per slice, each tied to its slice's on-chain random value.

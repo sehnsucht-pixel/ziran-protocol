@@ -8,7 +8,7 @@
 // - Permanent storage, paid once - and free here: each file is under Turbo's 105 KiB free
 //   limit. The script checks the wallet's free allowance first and stops if either file
 //   wouldn't be free; the signing wallet holds no upload credit, so nothing can be charged.
-// - Signed with the deploying wallet (ZIRAN_DEPLOYER, default ~/ziran-keys/devnet-3/deployer.json).
+// - Signed with an upload-only key (deploy/upload-key.mjs, 101): never the deploying wallet.
 //   Signing only proves who uploaded; it spends no SOL.
 // - Writes the metadata file's link to deploy/token/metadata-uri.txt, which the program's
 //   build reads (write_token_metadata). Commit it, build, upgrade, then write the metadata.
@@ -27,6 +27,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import bs58 from "bs58";
 import { TurboFactory } from "@ardrive/turbo-sdk";
+import { uploadKey } from "../upload-key.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const URI_FILE = path.join(here, "metadata-uri.txt");
@@ -54,9 +55,7 @@ async function main() {
   const old = fs.readFileSync(URI_FILE, "utf8").trim();
   if (old && !replace) stop(`${URI_FILE} already holds a link - the upload is done once (--replace uploads metadata.json's version over it)`);
   if (old) console.log(`replacing ${old}\nwith metadata.json's version:\n  "${METADATA.description}"`);
-  const keyFile = process.env.ZIRAN_DEPLOYER ?? path.join(os.homedir(), "ziran-keys", "devnet-3", "deployer.json");
-  if (!fs.existsSync(keyFile)) stop(`no key file at ${keyFile}`);
-  const secret = Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8")));
+  const { secret } = uploadKey();
   const turbo = TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana" });
 
   // 54H: the logo already uploaded, if metadata.json names one.

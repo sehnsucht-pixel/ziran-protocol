@@ -40,3 +40,7 @@ solana-sha256-hasher = "2.3"
 drillx = { version = "2.2.0", features = ["solana"] }
 # Pod for the almanac's 5,288-entry array (arrays longer than 32 need const generics).
 bytemuck = { version = "1", features = ["min_const_generics"] }
+
+[dev-dependencies]
+# Property tests of the pure rules (101E): thousands of random cases per rule, on the host only.
+proptest = { version = "1.5", default-features = false, features = ["std"] }

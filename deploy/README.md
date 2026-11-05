@@ -9,6 +9,8 @@
   runs `tests/ziran`, and stops the chain.
 - `token/` - ZIRAN's metadata file and its one-time upload (`upload-metadata.mjs`).
 - `nft/` - the NFTs' stills, traits and one-time upload (`upload-nfts.mjs`); see its README.
+- `upload-key.mjs` - the upload-only key both uploads sign with (101, Z-07): made on first use at
+  `~/ziran-keys/arweave-upload.json`, never the deployer's.
 
 The install, update, operator-download, practice-chain, devnet-deploy and devnet-site scripts
 from before the overhaul were removed in 101A (they're in git history). A devnet deploy

@@ -151,7 +151,9 @@ describe("ziran: the clock (piece 1)", function () {
       return v;
     };
     expect(str()).to.equal("Ziran Protocol");
-    expect(str()).to.equal("https://arweave.net/ziran-test-collection.json", "the test build's stand-in link (82H)");
+    // The uploaded link once deploy/nft/collection-uri.txt holds one; the test build's stand-in before (82H).
+    const link = fs.readFileSync("deploy/nft/collection-uri.txt", "utf8").trim() || "https://arweave.net/ziran-test-collection.json";
+    expect(str()).to.equal(link, "the collection's link (82H)");
     expect(d.readUInt32LE(o)).to.equal(0, "nothing minted yet");
     expect(d.readUInt32LE(o + 4)).to.equal(0);
     // Plugins would follow the base record; there are none.

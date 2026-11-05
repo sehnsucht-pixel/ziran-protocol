@@ -19,7 +19,7 @@
 //
 // - Free: every file is under Turbo's 105 KiB free limit, and the script checks the wallet's
 //   free allowance first and stops if anything wouldn't be free. Signing spends no SOL.
-// - Signed with the deploying wallet (ZIRAN_DEPLOYER, default ~/ziran-keys/devnet-3/deployer.json).
+// - Signed with an upload-only key (deploy/upload-key.mjs, 101): never the deploying wallet.
 // - Once: refuses if chapters-uri.txt and collection-uri.txt both hold links already. The same
 //   links serve devnet and mainnet. Commit the three .txt files, then build.
 import fs from "fs";
@@ -182,9 +182,8 @@ async function main() {
 
   const { TurboFactory } = await import("@ardrive/turbo-sdk");
   const bs58 = (await import("bs58")).default;
-  const keyFile = process.env.ZIRAN_DEPLOYER ?? path.join(os.homedir(), "ziran-keys", "devnet-3", "deployer.json");
-  if (!fs.existsSync(keyFile)) stop(`no key file at ${keyFile}`);
-  const secret = Uint8Array.from(JSON.parse(fs.readFileSync(keyFile, "utf8")));
+  const { uploadKey } = await import("../upload-key.mjs");
+  const { secret } = uploadKey();
   const services = process.env.ZIRAN_TURBO_URL // a stand-in service, for testing the script
     ? { uploadServiceConfig: { url: process.env.ZIRAN_TURBO_URL }, paymentServiceConfig: { url: process.env.ZIRAN_TURBO_URL } }
     : {};

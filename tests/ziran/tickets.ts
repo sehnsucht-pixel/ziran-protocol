@@ -278,7 +278,9 @@ describe("ziran: tickets and draws (piece 3)", function () {
     let o = 66;
     const str = () => { const n = d.readUInt32LE(o); const v = d.subarray(o + 4, o + 4 + n).toString("utf8"); o += 4 + n; return v; };
     expect(str()).to.equal("Ziran · Chapter 81 · #1");
-    expect(str()).to.equal("https://arweave.net/ziran-test-chapters/81.json");
+    // The uploaded folder once deploy/nft/chapters-uri.txt holds one; the test build's stand-in before (82H).
+    const folder = fs.readFileSync("deploy/nft/chapters-uri.txt", "utf8").trim() || "https://arweave.net/ziran-test-chapters";
+    expect(str()).to.equal(`${folder}/81.json`);
 
     const rec = await (program.account as any).nftRecord.fetch(pda(Buffer.from("nft_record"), u32(1)));
     expect(rec.asset.toBase58()).to.equal(asset.toBase58());
