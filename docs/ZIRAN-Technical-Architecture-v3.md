@@ -1,0 +1,151 @@
+# Ziran Protocol — Technical Architecture v3
+
+*2026-11-05 · dev. How the program and the software around it fit together, for the one-program design. The code is the final word; every decision, with its reasons, is in [`ARCHITECTURE.md`](../ARCHITECTURE.md). Security: [the review](./security/2026-11-review.md) and [the threat model](./THREAT-MODEL.md). Replaces v2, kept in [`archive/`](./archive/).*
+
+## 1. Overview
+
+- **One Anchor program,** `programs/ziran` (Anchor 0.32.1, Solana 2.3), about 3,000 lines. It owns the clock, the draws, the NFTs' records, the seats, the pay rule and the ZIRAN mint.
+- **Outside programs, each checked by its ID:**
+  - SPL Token (the ZIRAN mint: classic SPL, 9 decimals, no freeze authority);
+  - Token Metadata (ZIRAN's locked name, ticker and link);
+  - Metaplex Core (the NFTs and their collection);
+  - System.
+- **No keepers, no oracle, no server.** Every step is an instruction anyone can send; the program checks each one. Randomness comes from the SlotHashes sysvar, read by syscall.
+- **Three builds of the same code** (`constants.rs`):
+  - **production**, the only one ever deployed to devnet or mainnet;
+  - **test-timing**: 60-second windows and easy puzzles, for the chain tests;
+  - **play-timing**: 6-minute windows at production's difficulty, for the tower.
+  
+  The genesis record says which is live.
+
+## 2. Accounts
+
+| Account | Address (seeds) | Holds | Lives |
+| --- | --- | --- | --- |
+| Genesis record | `["genesis"]` | Every fixed number, the start time, the text's SHA-256, the addresses below | forever, written once |
+| Almanac | made by the deployer, taken over at `initialize` | One 80-byte entry per window: seed, opened/closed slots, NFT count at close, seats, proofs, lottery, roll byte, re-arms, tickets and highest difficulty | forever (5,288 × 80 bytes, about 423 KB) |
+| Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFT count | forever |
+| Draw record | `["draw", position]`, position = draw number mod 48 | One draw: its seed, slots, difficulty, tickets, close slot, roll, winners, minted, re-arms | reused every 48 draws (a day) |
+| Ticket | `["ticket", window, draw, wallet, nonce]` | Its owner, draw and number | until it mints or is closed (rent back) |
+| NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals | forever |
+| Shard | `["shard", window mod 4, part]`, 16 parts | One part of a window's running seats and proofs | reused every 4 windows |
+| ZIRAN mint | `["ziran_mint"]` | SPL mint; its authority is `["mint_authority"]`, which no person holds | forever; authority removed after the final claim period |
+| Collection | `["collection"]` | Metaplex Core collection "Ziran Protocol"; update authority `["nft_authority"]` | forever |
+| An NFT | `["nft", number]` | Metaplex Core asset, owned by its holder; name "Ziran · Chapter c · #n", link to its chapter's file | its holder's |
+
+Every account the program owns holds exactly its rent. Its two signing addresses hold nothing.
+
+## 3. Instructions
+
+| Instruction | Who | What it does |
+| --- | --- | --- |
+| `initialize` | the upgrade authority, once | Writes the genesis record (start time at least 24 h ahead), takes over the almanac, creates the ledger, the ZIRAN mint and the collection |
+| `write_token_metadata` | anyone, once | ZIRAN's Token Metadata, `is_mutable = false` |
+| `open_window` | anyone, in the window's time | Records the window's seed: the newest block hash, mixed with the window number |
+| `open_draw` | anyone, in the draw's time, after its window opens | The draw's own seed; the retarget; takes over its draw record (102A) |
+| `submit_ticket` | a wallet | A drillx solution to its puzzle for the open draw; makes its ticket account |
+| `close_draw` | anyone, after the draw ends | Records the close slot; adds the draw's tickets and difficulty to its window's entry (103E). A window's last draw closes only after the window does |
+| `capture_draw_roll` | anyone, 32 produced slots later | The roll and the number of winners; re-arms if it aged out |
+| `mint_nft` | a winning ticket's owner | Mints the next-numbered Core NFT into the collection, makes its record, closes the ticket |
+| `close_ticket` | anyone | A losing ticket after its roll, or any ticket whose draw record has moved on; rent to its owner |
+| `submit_proofs` | an NFT's holder, in the window | Up to 50 proofs a window for its seat |
+| `close_window` | anyone, after the window ends | Records the NFT count and adds up the 16 shards |
+| `capture_window_roll` | anyone, 32 produced slots later | The roll byte and the lottery seat; re-arms if it aged out |
+| `settle` | anyone | Pays an NFT's last seat to the wallet that mined it, in ZIRAN |
+| `retire_mint` | anyone, after the final claim period | Removes ZIRAN's mint authority for good |
+
+Errors are named (`errors.rs`); new ones are added at the end so the others keep their numbers.
+
+## 4. The clock
+
+Window `i` mines character `i`. It opens at the start time plus one window length (3 h) for every earlier window plus one meditation (12 h) for every finished chapter, and lasts one window length (`schedule.rs`). After the last character comes a final meditation; then Genesis ends, and the final claim period (90 days) begins. Nothing moves the clock along: opening and closing record what the schedule already says.
+
+## 5. Draws and tickets
+
+- **Times:** each window's 6 draws are equal parts of it (30 minutes in production).
+- **Slots:** a window in chapter `c` has `82 − c` slots, spread over its draws with the leftover going to later draws (`slots_in_draw`).
+- **Opening (102A):** `open_draw` records `seed = sha256("ziran-draw-seed", newest block hash, draw number)`, sets the difficulty, and resets its draw record, which expires whatever the record held before (83H).
+- **The puzzle:** `challenge = sha256("ziran-ticket", draw seed, window, draw, wallet)`. A ticket is a drillx solution (nonce, digest) to it at the draw's difficulty or harder. Its address includes the nonce, so a solution counts once. Checking one costs about 420,000 compute units.
+- **The cap:** at most 81 tickets per slot (`DrawFull`), checked before the costly work check.
+- **The retarget** (at each `open_draw`, from the draw opened last):
+  - twice the target or more → harder by how far it overshot, one bit per doubling, at most 8 bits;
+  - half the target or less → one bit easier;
+  - one more bit easier for each draw with slots between them that nobody opened;
+  - never below the floor (8 bits in production).
+  
+  The target is 10 tickets per slot.
+- **The roll:** `close_draw` records the slot it runs in. `capture_draw_roll` hashes the hashes of the first 32 produced slots after it, from SlotHashes. If those have aged out of SlotHashes (512 slots, about 3.4 minutes), it re-arms on later slots and counts the re-arm (102B).
+- **Winners:**
+  - `winners = min(slots, ⌊tickets ÷ 10⌋ + (r₂ mod 10 < tickets mod 10))`, with `r₂` the roll's third 8 bytes.
+  - Ticket `i` wins if `(a·i + b) mod tickets < winners`, with `a` coprime to `tickets` and `a`, `b` from the roll's first 16 bytes. That's an exact shuffle: exactly `winners` tickets win, each with the same chance, and any ticket can be checked alone (`is_winner`).
+- **Minting:** a winner mints NFT number `nft_count + 1`, in turn. A win can be minted until its draw record is reused, about a day.
+
+## 6. Seats and proofs
+
+- **A proof:** `h = sha256("ziran-seat", window seed, NFT address, counter)`, valid if its first 24 bits equal the first 24 bits of `sha256(character)`. Counters only go up, so a proof counts once. At most 50 a window.
+- **Who may mine:** the NFT's holder, read from Core's account bytes (owner checked as Core, the asset key, owner at bytes 1-32), and the record's `has_one = asset`. A seat belongs to the wallet that started it, for that window (76Q, 84F).
+- **Maturation:** measured at a seat's first proof. `0.5 + 0.5 × min(held, 70 days) ÷ 70 days`, from when the program first saw the current holder.
+- **Win bytes:** each proof keeps the last byte of its hash. After the roll, a byte wins if its first 6 bits equal the roll byte's.
+- **Shards:** a seat's count goes to shard `address[0] mod 16`. The 16 shards rotate over 4 windows, so a window closed after its shards were reused (more than about 9 hours late) still closes, but with no lottery (`LOTTERY_VOID`).
+- **Order:** an NFT can't start a new seat until its last one is settled. The site sends both together.
+
+## 7. Closing a window and paying seats
+
+- **`close_window`** records the NFT count, the budget's divisor. Every NFT that mined the window exists by then, so the count includes them all. It also adds up the shards' seats and proofs. It reads the 16 shard accounts, each re-derived and checked, about 50,000 compute units.
+- **`capture_window_roll`** takes the roll byte from 32 produced slots after the close, and draws the lottery seat uniformly among seats with proofs.
+- **`settle`** pays a seat (`rewards.rs`, exact integer arithmetic, rounding down):
+
+```
+pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
+      ÷ (5,288 × 10,000 × 50 × NFTs at the close)
+```
+
+  with `p` proofs, `m` matches, and `L` the number of seats with proofs if this seat won the lottery (else 0). The result is cut to fit under 100M, minted to the holder's ZIRAN account (made if needed, at the settler's cost), and added to the NFT's lifetime totals.
+
+## 8. Off chain
+
+- **Client library** (`client/`): addresses, readers and instruction builders, and a mirror of every rule the site needs to predict (retarget, winners, pay). Also:
+  - the wallet history reader (`history.ts`, 103C);
+  - the community readers (`community.ts`, 103D);
+  - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first.
+- **The site** (`app/`): React and Vite, reading the chain directly; no server.
+  - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`).
+  - The play build keeps a practice wallet and follows `?rpc=`. Any other build has one fixed chain and real wallets (102D).
+- **The native miner** (`tools/ziran-miner`): a local HTTP server on `127.0.0.1:47681` that solves ticket puzzles at native speed.
+  - It answers only the site's own addresses (and any given at its start), and holds no key.
+  - The site posts each puzzle to it and takes its answers.
+- **The simulator** (`tools/ziran-sim`): all of Genesis, on the program's own functions, with five kinds of miner. Reports in `docs/sim/`.
+- **The tower's play chain** (`deploy/play.sh`):
+  - a local validator that keeps its history (`--limit-ledger-size 5000000`);
+  - the play build, the chores and the site;
+  - it refuses a site-only rebuild after the program has changed.
+
+## 9. Upgrades and verification
+
+- **Upgrades:** the upgrade authority is held by a Squads multisig from the first devnet deploy (102E), for bug fixes only, each published. Twelve months after mainnet it's set to none, and the code is frozen (77G).
+- **Verification:** a verifiable build (`solana-verify`, in Docker) is checked against the deployed program at each deploy; the steps are in [the review](./security/2026-11-review.md#verifiable-builds-101h).
+- **Links:** ZIRAN's, the collection's and the chapters' links are fixed at build time from `deploy/token/` and `deploy/nft/`. A production build without them refuses to initialize.
+
+## 10. Tests
+
+- **Unit tests** in the program, on all three builds: the schedule, the slots, the retarget, the roll, the shuffle, pay, maturation, links, the text against `data/chapters.json`.
+- **Property tests** (`programs/ziran/tests/properties.rs`): 14 rules on thousands of random cases each.
+- **Chain tests** (`tests/ziran/*.ts`, `bash deploy/test-ziran.sh`), each file on its own fresh local chain:
+  - the clock;
+  - tickets and draws;
+  - seats;
+  - settling;
+  - the end of Genesis;
+  - a 12-window crowd with the books checked every window;
+  - an attacker trying 23 hostile moves among honest miners.
+- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, and the docs' numbers against the program's constants (104D).
+
+## 11. Costs at a glance
+
+| | Compute units | SOL |
+| --- | --- | --- |
+| A ticket | about 420,000 (drillx check) | fee + about 0.0013 rent, refunded |
+| Minting an NFT | under 400,000 | about 0.005 in rent and Metaplex's fee |
+| A seat's proofs | small (SHA-256 per proof) | fee |
+| Closing a window / capturing its roll | about 50,000 each | fee |
+| Settling | under 200,000 | fee (+ the holder's ZIRAN account once) |

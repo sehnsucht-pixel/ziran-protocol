@@ -4099,6 +4099,38 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
     - The page in headless Chrome on a test-timing play chain: `#/supply` lands on it, every tab charts, no page errors.
   - Site only: no fresh chain needed.
 
+**Decided 2026-11-05: an NFT's window history (105A) - dev.** The dev noticed an NFT's page shows only its last seat on chain. Its window-by-window list is read from the chain's own record of its payments (93A, **Show its payments**). On the tower it came up short because the play chain had been keeping only 10,000 shreds of history (fixed in 103's follow-up). Options: keep it as it is; keep the last 16 seats on the NFT's record (about 230 bytes more each, about 0.0016 SOL more rent at mint, a fresh chain); or remember each list in the browser.
+- **105A. Keep it as it is.** The full list comes from the chain's history, which devnet's and mainnet's nodes keep in full; the NFT's record keeps its current seat and its lifetime totals. *(dev: "If the full list will be there from the chain on devnet and mainnet, then we'll leave as is.")*
+
+**Decided 2026-11-05: the docs rewrite (104A-104I) - dev, all as recommended.**
+- **104A.** The four core documents rewritten as v3 for the one-program design: the Vision Whitepaper, Tokenomics, the User Guide and the Technical Architecture.
+- **104B.** The old documents moved to `docs/archive/`, kept as written and marked superseded, not deleted: the v2 four, the session hand-offs, the devnet shakedown, the passover note, the build history, the old walkthroughs.
+- **104C.** Markdown in the repo, beside the code they describe.
+- **104D.** A chain-free test checks the documents' key numbers against the program's own constants.
+- **104E.** Each for its reader:
+  - the whitepaper, why and what, with no code;
+  - the tokenomics, with worked numbers from the sim;
+  - the user guide, the site page by page;
+  - the technical architecture, the accounts, instructions, randomness and security.
+- **104F.** The whitepaper keeps v2's philosophy where it still fits; the dev reads its draft first.
+- **104G.** Nothing unsettled is stated as fact: devnet addresses, launch date, the outside audit and the bug bounty are "to come".
+- **104H.** The README fully rewritten; a short new `docs/WALKTHROUGHS.md`.
+- **104I.** One docs-only patch, the whitepaper's draft sent first on its own.
+- **Built 2026-11-05:**
+  - `docs/ZIRAN-Vision-Whitepaper-v3.md`:
+    - v2's quote, wu wei, the three treasures, the water principle, the empty cup and the thousand-mile journey kept, reworked for the new design;
+    - every quote in the protocol's own translation (`data/chapters.json`), so it matches the text the site reveals;
+    - new sections: how it works, "fairness, and its limits", the supply, "what the protocol is not", the end of Genesis, "who can change what".
+  - `docs/ZIRAN-Tokenomics-v3.md`: the supply, each window's offer, a seat's pay with a worked example, maturation, the sim's final supplies (about 35-50M across its five scenarios), the NFTs, what taking part costs.
+  - `docs/ZIRAN-User-Guide-v3.md`: wallets (play and, to come, real), each page, the native miner, questions.
+  - `docs/ZIRAN-Technical-Architecture-v3.md`: every account with its seeds, every instruction, the clock, draws, seats, pay (the formula), the software off chain, upgrades and verification, tests, costs.
+  - `docs/WALKTHROUGHS.md` (new), `docs/archive/README.md` (new), `README.md` rewritten, `deploy/test-ziran.sh`'s stale comment.
+  - `tests/docs-numbers.ts` (new): about 25 numbers worked out from `constants.rs` (production's block) and `data/chapters.json`, each checked in every document that states it.
+  - **Checks:** `npm test` 23 passing. A planted "60 days" and "1 in 32" in the tokenomics failed the test, naming each, and passed again once restored.
+  - *Honest note:* the numbers test checks that each document states the right number; it doesn't catch a document that also states a wrong one somewhere else. Reading them is still the real check.
+  - *Flagged in the whitepaper draft for the dev:* "Fairness, and its limits" says plainly that farms still win the most tickets, that one person can hold many wallets, and that validators can nudge a roll; "What the protocol is not" says ZIRAN and the NFTs may be worth nothing and that this isn't an investment product.
+
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -4298,7 +4330,7 @@ Three-tier ladder:
   - [x] **Idle NFTs (79H):** answered by 80G - no expiry during Genesis, a 90-day final claim period after it.
   - [x] **The sim:** rebuilt for NFT minting by tickets, seat mining and claims; it sets 77J's target and checks 76K. *(Built as 96A-96J, rerun on 97's rules; `tools/ziran-sim`, reports in `docs/sim/`.)*
   - [ ] **The site:** the Mining page from the audit session's prototypes (the distributor, seats, the 81-chapter grid, the supply tile); a minting page; outside pools shown (77D); the year of upgrades stated (77G). Pages for liquidity, asset backing, governance, keepers and operators go.
-  - [ ] **The docs and the genesis record:** "up to 100M" everywhere; the 60/35/5 split; no gift, treasury, AMM, burns, operators or governance. The Whitepaper, Tokenomics, User Guide and Technical Architecture are rewritten after the program, not before.
+  - [x] **The docs and the genesis record:** "up to 100M" everywhere; the 60/35/5 split; no gift, treasury, AMM, burns, operators or governance. The Whitepaper, Tokenomics, User Guide and Technical Architecture are rewritten after the program, not before. *(Done 2026-11-05: v3 of all four, 104A-104I.)*
   - [ ] **A lawyer's view (77P).**
 - [ ] **Retired by the overhaul (77A-77F, 2026-11-02), kept above as a record:** Jupiter routing (60H); the devnet shakedown and its outside market and arbitrage role (60A-60G); tally voting at scale; watchers; 58D and 58E; keeper throughput; operator security; the moving keeper/indexer split (13H); burn-to-claim on the site (59I); the stricter upgrade lane (59M); the deposit float at wind-down; handing upgrade keys to governance (now 77G); and the security TODO's governance-capture item. The rest of the security TODO (program review, fuzzing, verifiable builds, dependency audits, an external audit, a bug bounty) applies to the new program.
 - [ ] **The audit of 2026-11-01 (commit 4d64164) after the overhaul:** H1, H2, M3 (pairings), M6 (`ExtendProgramChecked` in governance), M7 (the emergency lane) and M10 (operator packages) retire with their programs. Still to check against whatever replaces the results server: H3 (an aborted POST stops it), M8 (the app takes program addresses from the server), M9 (`update.sh` lets the service account reach root), M11 (public requests multiply node calls). The 75A-75H relay additions weren't reviewed. *(2026-11-04: H3, M8 and M11 retire with the results server - 89B.)*

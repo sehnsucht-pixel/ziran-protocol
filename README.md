@@ -1,43 +1,74 @@
 # Ziran Protocol
 
-*Last updated 2026-11-04. A short page until the docs are rewritten for the new design (99C);
-[`ARCHITECTURE.md`](./ARCHITECTURE.md) is the source of truth.*
+*2026-11-05.* One Solana program that reveals the Tao Te Ching (道德經), one character every three hours, 5,288 windows in all, by proof of work. People earn chapter NFTs with tickets in each window's draws; every NFT then mines the window's character, up to 50 proofs a window, and is paid in ZIRAN for what it found. At most 100M ZIRAN, every unit mined. No team share, no sale, no treasury, no fees, no governance; the rules are fixed at deploy and the code is frozen a year after mainnet.
 
-Ziran Protocol is one Solana program that reveals the Tao Te Ching (道德經), one character
-every 3-hour window, 5,288 windows in all (Genesis), through proof of work. Its token is
-ZIRAN: at most 100M, every unit mined. No team allocation, no VC funding, no admin keys over
-the economics.
+[`ARCHITECTURE.md`](./ARCHITECTURE.md) holds every decision, dated, and is the source of truth; where anything else disagrees with it or with the code, those win.
 
-## How it works, in brief (76A-98J)
+## Read more
 
-- **Mint an NFT with tickets.** Each window has 6 draws. A ticket is a drillx proof of work
-  tied to the wallet; a draw mints one chapter NFT for every 10 tickets (at most 81 tickets
-  per NFT slot), its winners picked by blocks nobody could see when the tickets went in. The
-  ticket difficulty retargets draw by draw. Mint runs in the browser; a native miner
-  (`tools/ziran-miner`) makes tickets many times faster on a laptop or desktop.
-- **Mine with the NFT.** An NFT holds a seat: up to 50 SHA-256 proofs a window at 24 bits.
-  Each seat's pay is 60% participation, 35% hash wins (1 in 64 a proof) and 5% a lottery,
-  scaled by the NFT's maturation.
-- **The NFTs** are Metaplex Core assets in one collection, "Ziran · Chapter 12 · #4812", with
-  the chapter's interactive page as their art.
+| Document | What it is |
+| --- | --- |
+| [Vision whitepaper](./docs/ZIRAN-Vision-Whitepaper-v3.md) | Why the protocol exists, how it works, and what it is not |
+| [Tokenomics](./docs/ZIRAN-Tokenomics-v3.md) | The supply, the pay rule with a worked example, the NFTs, what taking part costs |
+| [User guide](./docs/ZIRAN-User-Guide-v3.md) | The site, page by page: Mint, Mine, NFTs, You, Community |
+| [Technical architecture](./docs/ZIRAN-Technical-Architecture-v3.md) | The program's accounts, instructions, randomness and pay, and the software around it |
+| [Security review](./docs/security/2026-11-review.md) and [threat model](./docs/THREAT-MODEL.md) | What was checked, what was found, what is accepted, what's still open |
+| [Walkthroughs](./docs/WALKTHROUGHS.md) | Tools, tests, the play chain, the native miner, the simulator, the patch routine |
+| [Simulator reports](./docs/sim/) | All of Genesis under five kinds of community |
+| [`docs/archive/`](./docs/archive/) | The documents of the design before the 2026-11-02 overhaul, kept as written |
 
-## Repo layout
+## Where it stands
+
+- **The program** is built and tested; it runs on the dev's play chain.
+- **The site** runs against the play chain, with a practice wallet.
+- **The NFTs' art and metadata,** and ZIRAN's metadata, are on Arweave.
+- **An internal security review** is done (2026-11), and its fixes are in.
+- **To come:**
+  - devnet: a fresh deploy, a Squads multisig for the upgrade key, verifiable builds, real wallets on the site, the native miner's downloads;
+  - an outside audit;
+  - a lawyer's view (77P);
+  - mainnet, with a public countdown to Genesis;
+  - a bug bounty at launch.
+
+## Repository
 
 - `programs/ziran` - the program (Anchor 0.32.1).
-- `client/` - the TypeScript client library and the chore runner.
+- `client/` - the TypeScript client: addresses, readers, instruction builders, the rules mirrored, the wallet-history and community readers, the chore runner.
 - `app/` - the site (React and Vite), with the 81 chapter pages in `app/public/chapters/`.
-- `tools/` - `ziran-miner` (the native miner), `ziran-ticket`, `drillx-wasm` (the browser's
-  drillx), `ziran-sim` (the Genesis simulator; reports in `docs/sim/`).
-- `deploy/` - the tower's play chain (`play.sh`), the program's test run (`test-ziran.sh`),
-  ZIRAN's metadata (`token/`) and the NFTs' files (`nft/`).
-- `data/chapters.json` - the canonical text (81 chapters, 5,288 characters).
+- `tools/`:
+  - `ziran-miner`, the native miner;
+  - `ziran-ticket`, a ticket solver for the tests;
+  - `drillx-wasm`, the browser's drillx;
+  - `ziran-sim`, the Genesis simulator.
+- `deploy/`:
+  - the tower's play chain (`play.sh`);
+  - the program's chain tests (`test-ziran.sh`);
+  - ZIRAN's metadata (`token/`) and the NFTs' files (`nft/`);
+  - the upload-only key (`upload-key.mjs`).
+- `data/chapters.json` - the text: 81 chapters, 5,288 characters, with an English translation.
 - `design/ui/` - the agreed look of the site.
-- `tests/` - `tests/ziran/` on a local chain (`bash deploy/test-ziran.sh`); the chain-free
-  checks of the site and the chapter pages in `tests/*.ts` (`npm test`).
+- `tests/`:
+  - `tests/ziran/`: the program on local chains;
+  - `tests/*.ts`: chain-free checks of the site, the chapter pages and the docs' numbers.
 
-Security: the review of 2026-11 ([`docs/security/2026-11-review.md`](./docs/security/2026-11-review.md)) and the threat model
-([`docs/THREAT-MODEL.md`](./docs/THREAT-MODEL.md)), both for the new design.
+## Running the tests
 
-The eight programs, the keeper and indexer daemons, the old simulator and their scripts from
-before the overhaul were removed on 2026-11-04 (101A); they're in git history. The other documents
-in `docs/` still describe that design until they're rewritten.
+```
+cargo test --release -p ziran
+```
+```
+npm test
+```
+```
+bash deploy/test-ziran.sh
+```
+
+Details, and the rest, in the [walkthroughs](./docs/WALKTHROUGHS.md).
+
+## Links
+
+- Domain: `ziranprotocol.org`
+- Code: `sehnsucht-pixel/ziran-protocol` on GitHub, made public at mainnet
+- Discord: <https://discord.gg/WNVHTUjv8M>
+
+No other channels are official.

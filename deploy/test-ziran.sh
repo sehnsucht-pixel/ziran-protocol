@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the new program (programs/ziran) as a test build, starts a local chain with
 # only it loaded, runs its tests (tests/ziran), and stops the chain (80B, 80E).
-# The old programs and their tests aren't touched.
+# (The programs before the overhaul were removed in 101A.)
 #
 # Run from the repo root:  bash deploy/test-ziran.sh
 # Optional: a test file name to run just that one, e.g.  bash deploy/test-ziran.sh clock
