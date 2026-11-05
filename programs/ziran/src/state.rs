@@ -91,7 +91,18 @@ pub struct WindowEntry {
     pub lottery: u8,
     /// Times its roll aged out uncaptured and was re-armed on later blocks (102B).
     pub rearms: u8,
-    pub _reserved: [u8; 3],
+    /// The highest difficulty any of its draws asked, and its tickets in all, added as each
+    /// draw closes (103E) - kept here because draw records are reused after a day. Tickets
+    /// as two little-endian bytes (`window_tickets`): at most 81 slots x 81 = 6,561.
+    pub max_difficulty: u8,
+    pub tickets: [u8; 2],
+}
+
+impl WindowEntry {
+    /// Its tickets in all (103E).
+    pub fn window_tickets(&self) -> u16 {
+        u16::from_le_bytes(self.tickets)
+    }
 }
 
 /// The lottery's state in a window's entry.

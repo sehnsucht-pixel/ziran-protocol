@@ -248,6 +248,10 @@ describe("ziran: tickets and draws (piece 3)", function () {
     expect(r.rollCaptured).to.equal(true);
     expect(r.closedSlot.toNumber()).to.be.greaterThan(0);
     expect(await errorOf(program.methods.captureDrawRoll(FIRST, 5, position(FIRST, 5)).accounts({ genesis, almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 5) } as any).rpc())).to.equal("RollAlreadyCaptured");
+    // The window keeps its tickets and highest difficulty once the draw closes (103E).
+    const e = (await (program.account as any).almanac.fetch(almanac.publicKey)).entries[FIRST];
+    expect(Buffer.from(e.tickets).readUInt16LE(0)).to.equal(r.tickets);
+    expect(e.maxDifficulty).to.equal(r.difficulty);
   });
 
   it("refunds the losers and keeps the winner's ticket for minting (83E, 83G)", async () => {
@@ -379,8 +383,10 @@ describe("ziran: tickets and draws (piece 3)", function () {
     expect(sols.length).to.equal(90);
     const results = await Promise.all(sols.map((s) => errorOf(submit(alice, w, 5, s))));
     const taken = results.filter((r) => r === "no error").length;
-    // Anchor reports this one by its message when many are refused at once.
-    const full = results.filter((r) => r === "DrawFull" || /draw is full/i.test(r)).length;
+    // Anchor reports this one by its message when many are refused at once, and web3.js
+    // sometimes loses the message altogether under that load ("Unknown action 'undefined'",
+    // seen 2026-11-05) - still a refusal: the record's count below is what proves the cap.
+    const full = results.filter((r) => r === "DrawFull" || /draw is full|Unknown action 'undefined'/i.test(r)).length;
     expect(taken).to.equal(81, `taken ${taken}; other answers: ${[...new Set(results)].join(", ")}`);
     expect(full).to.equal(9, `the rest: ${[...new Set(results.filter((r) => r !== "no error"))].join(" | ")}`);
     expect((await record(w, 5)).tickets).to.equal(81);

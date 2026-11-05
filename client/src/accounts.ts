@@ -47,6 +47,9 @@ export interface WindowEntry {
   lottery: number;
   /** Times its roll aged out and was re-armed (102B). */
   rearms: number;
+  /** The highest difficulty its draws asked, and its tickets in all, counted as each draw closes (103E). */
+  maxDifficulty: number;
+  tickets: number;
 }
 
 export const ENTRY_SIZE = 80;
@@ -67,6 +70,8 @@ export function decodeEntry(d: Buffer): WindowEntry {
     rollCaptured: d[74] === 1,
     lottery: d[75],
     rearms: d[76],
+    maxDifficulty: d[77],
+    tickets: d.readUInt16LE(78),
   };
 }
 

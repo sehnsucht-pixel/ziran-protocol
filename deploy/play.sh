@@ -143,6 +143,14 @@ pull)
 site)
   mkdir -p "$HERE"
   running chain || { echo "The play chain isn't running - start everything with: z 'bash deploy/play.sh start'"; exit 1; }
+  # A site built from newer program code than the chain runs sends what the chain doesn't
+  # expect (103): then a fresh chain is needed, not just the site. Checked before the
+  # running site is stopped, so it stays up.
+  if [ -f "$HERE/chain.commit" ] && ! git diff --quiet "$(cat "$HERE/chain.commit")" HEAD -- programs/ 2>/dev/null; then
+    echo "The program has changed since this chain started ($(cut -c1-7 "$HERE/chain.commit") -> $(git rev-parse --short HEAD))."
+    echo "Start a fresh chain instead:  z 'bash deploy/play.sh stop'  then  z 'bash deploy/play.sh start'"
+    exit 1
+  fi
   stop_one site
   for _ in $(seq 1 10); do port_taken 5173 || break; sleep 1; done
   if port_taken 5173; then echo "port 5173 is still in use by something else - free it first (sudo lsof -i :5173 shows what)"; exit 1; fi
@@ -170,9 +178,16 @@ start)
   echo "== Building the $FEATURE build of the program"
   cargo-build-sbf --manifest-path programs/ziran/Cargo.toml --tools-version v1.56 --features "$FEATURE" --sbf-out-dir target/play >/dev/null
   mkdir -p target/idl target/types
-  anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts >/dev/null 2>&1
+  # The program's interface, which the site and the chores send with. A failure here used to
+  # be hidden and leave the old one in place - a site out of step with the program (103).
+  rm -f target/idl/ziran.json
+  if ! anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts >"$HERE/idl.log" 2>&1 || [ ! -s target/idl/ziran.json ]; then
+    echo "The program's interface didn't build - see $HERE/idl.log"; tail -20 "$HERE/idl.log"; exit 1
+  fi
   mkdir -p app/src/generated
   cp target/idl/ziran.json app/src/generated/ziran.json
+  # Which program this chain runs, so `site` can tell when the code has moved on (103).
+  git rev-parse HEAD >"$HERE/chain.commit"
 
   if [ ! -f "$CORE_SO" ]; then
     echo "== Building Metaplex Core from source, once (a few minutes)"

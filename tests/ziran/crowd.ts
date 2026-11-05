@@ -61,6 +61,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
   let chores: ChildProcess | null = null;
   const tickets: { owner: Keypair; t: PublicKey }[] = [];
   let paidTotal = 0n;
+  const ticketsIn = new Map<number, number>(); // window -> tickets entered (103E)
   const tally = { tickets: 0, mints: 0, losersClosed: 0, seats: 0, proofs: 0, settled: 0, transfers: 0, lotteries: 0, matches: 0 };
 
   async function ownedBy(): Promise<Map<number, Keypair>> {
@@ -132,6 +133,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
         try {
           tickets.push({ owner: k, t: await z.enterDraw(k, w, d, solve) });
           tally.tickets++;
+          ticketsIn.set(w, (ticketsIn.get(w) ?? 0) + 1);
         } catch (e) {
           if (!["DrawOver", "DrawNotStarted"].includes(errorName(e))) throw e;
         }
@@ -226,6 +228,10 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     expect(e.proofs).to.equal(proofs, `window ${w}'s proofs`);
     expect(places.size).to.equal(seats, "every seat has its own place");
     expect(e.nftCount).to.be.at.most(n);
+    // Its tickets, counted on chain as its draws closed (103E). The last draw closes after
+    // the window, so wait for it.
+    for (let i = 0; i < 60 && (await z.entry(w)).tickets < (ticketsIn.get(w) ?? 0); i++) await sleep(500);
+    expect((await z.entry(w)).tickets).to.equal(ticketsIn.get(w) ?? 0, `window ${w}'s tickets`);
     if (seats > 0) {
       expect(e.lottery).to.equal(LOTTERY.drawn);
       expect(places.has(`${e.lotteryShard}/${e.lotteryPlace}`)).to.equal(true, "the lottery drew a real seat");

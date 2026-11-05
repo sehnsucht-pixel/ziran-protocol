@@ -16,6 +16,8 @@ pub struct DrawStep<'info> {
     #[account(seeds = [b"genesis"], bump = genesis.bump, has_one = almanac)]
     pub genesis: Box<Account<'info, GenesisRecord>>,
 
+    /// Written by `close_draw`: the window's ticket count and highest difficulty (103E).
+    #[account(mut)]
     pub almanac: AccountLoader<'info, Almanac>,
 
     #[account(
@@ -45,14 +47,17 @@ pub fn close_draw_handler(ctx: Context<DrawStep>, window: u32, draw: u8, _positi
     let clock = Clock::get()?;
     require!(clock.unix_timestamp >= end, ZiranError::DrawNotOver);
     require!(record.closed_slot == 0, ZiranError::DrawAlreadyClosed);
+    let mut almanac = ctx.accounts.almanac.load_mut()?;
+    let e = &mut almanac.entries[window as usize];
     // A window's last draw closes after the window does, so its NFTs count from the
     // next window (85A).
     if draw + 1 == DRAWS_PER_WINDOW {
-        require!(
-            ctx.accounts.almanac.load()?.entries[window as usize].closed_slot != 0,
-            ZiranError::WindowNotClosed
-        );
+        require!(e.closed_slot != 0, ZiranError::WindowNotClosed);
     }
+    // The window's community counters (103E), once per draw (the close happens once).
+    let tickets = u32::from(e.window_tickets()) + record.tickets;
+    e.tickets = u16::try_from(tickets).unwrap_or(u16::MAX).to_le_bytes();
+    e.max_difficulty = e.max_difficulty.max(record.difficulty);
     record.closed_slot = clock.slot;
     msg!("Draw {}.{} closed in slot {} with {} tickets for {} slots", window, draw, clock.slot, record.tickets, record.slots);
     Ok(())

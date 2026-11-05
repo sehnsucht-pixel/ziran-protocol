@@ -4025,6 +4025,38 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
     - In `settle.ts` I first reused a name for the draw's seed where the window's was needed for proofs.
     - The crowd test stopped its chores right at the last window's end, and with more for them to do they sometimes closed the window first; they now stop 3 seconds before.
     - The crowd test's pay history came up short: the local test chain keeps only 10,000 shreds of history by default, and with the chores opening every draw the oldest NFT's first payments were pruned. `deploy/test-ziran.sh` now keeps 1,000,000.
+
+**Decided 2026-11-05: metrics for wallets and the community (103A-103F) - dev, all as recommended.** The dev asked for "more personal metrics at the wallet level and the community level".
+- **103A. A "You" page** for the connected wallet, or any wallet looked up by address, built from the chain alone.
+- **103B. A wallet's metrics:**
+  - tickets entered and won, its win rate against the expected 1 in 10, and tickets per draw;
+  - NFTs minted, held, and sold or sent, and each one's maturation;
+  - proofs, hash wins, lotteries, and seats filled against seats possible;
+  - ZIRAN earned in all, per window (a chart), and the best window;
+  - SOL spent on fees, and rent paid against rent returned.
+- **103C. Gathered from the wallet's own transactions,** read in the browser and cached there. No program change and no per-wallet account.
+- **103D. Community metrics:**
+  - each window's NFTs, seats, proofs, hash wins, lottery, tickets, difficulty and ZIRAN paid, over time;
+  - holder spread (the share of NFTs held by the top 1%, 10% and 100 wallets);
+  - the top NFTs by earnings;
+  - no wallet leaderboard.
+- **103E. A few community counters on chain.**
+  - *Built narrower than proposed (Claude's call):* each window's tickets and highest difficulty go in its almanac entry, added as each draw closes. They fit the entry's 3 spare bytes, tickets as two bytes since a window takes at most 81 x 81 = 6,561. So the almanac stays 80 bytes a window and no rent is added.
+  - The proposed lifetime totals on the ledger (tickets, proofs, hash wins, lotteries) are left out, because each already follows from existing records: the almanac's windows, the NFTs' totals, ZIRAN's supply. Writing them at every settle would make each settle write-lock the ledger that every ticket and mint also writes, slowing the busiest moments.
+- **103F. The Supply page grows into a "Community" page,** the supply tiles at its top.
+- **Built as three patches:** 103E (the program and client), then the "You" page, then the Community page.
+- **Built 2026-11-05, 103E:**
+  - The program: `close_draw` adds the draw's tickets and difficulty to its window's almanac entry (`tickets`, two bytes; `max_difficulty`), so it now writes the almanac (a chore, six times a window). The entry stays 80 bytes. A program change: a fresh play chain.
+  - The client: `WindowEntry` gains `tickets` and `maxDifficulty`.
+  - **`deploy/play.sh`,** after minting stopped on the tower with "AccountDiscriminatorMismatch" (the site and the chain were on different versions of `submit_ticket`'s accounts after 102; fixed on the tower by the dev):
+    - `start` no longer hides a failed interface build. It stops and shows the error instead of leaving the old interface for the site.
+    - `start` records the commit the chain runs, and `site` refuses, before stopping the running site, when the program has changed since; it says to start a fresh chain.
+  - **Checks:**
+    - The unit tests (47: a new one that a window's most tickets, 6,561, fit two bytes) and the property tests, on all three builds.
+    - On a local chain: `tickets` (a closed draw's tickets and difficulty in its window's entry) and `crowd` (every window's ticket count on chain equals the tickets the crowd entered).
+    - `play.sh` on a test-timing play chain: `start` records the commit; `site` with the same program rebuilds the site; with a changed program it refuses and the site keeps running.
+  - *Found while testing:* in the 81-cap test, with 90 tickets sent at once, web3.js returned 4 of the 9 refusals as "Unknown action 'undefined'" instead of "draw full". The test now counts those as refusals too; the record holding exactly 81 is what proves the cap.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

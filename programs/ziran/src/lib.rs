@@ -153,6 +153,16 @@ mod tests {
     }
 
     #[test]
+    fn a_windows_tickets_fit_its_two_bytes() {
+        // 103E: the most a window can take is its slots (81 at most) x 81 tickets a slot.
+        let most = u32::from(nft_slots_for_chapter(1)) * TICKETS_PER_SLOT_CAP;
+        assert_eq!(most, 6_561);
+        assert!(most <= u32::from(u16::MAX));
+        let e = crate::state::WindowEntry { tickets: 6_561u16.to_le_bytes(), ..Default::default() };
+        assert_eq!(e.window_tickets(), 6_561);
+    }
+
+    #[test]
     fn the_almanac_size() {
         // 5,288 entries of 80 bytes: about 423 KB (81C, 85J).
         assert_eq!(core::mem::size_of::<crate::state::WindowEntry>(), 80);
