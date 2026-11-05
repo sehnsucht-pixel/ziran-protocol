@@ -4078,6 +4078,22 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
     - The NFT list read each record one by one (still "reading" with 180 NFTs): now in batches of 100.
     - Freshly minted NFTs showed as "received"; the list ran to hundreds of rows; the chart's bars were too wide with few windows.
   - Site only: no fresh chain needed.
+- **Built 2026-11-05, the Community page (103D, 103F):**
+  - `client/src/community.ts` (new). It reads only what the chain keeps, and scans no history:
+    - `readEntries`: a run of almanac windows in one read;
+    - `holderSpread`: who holds the collection's NFTs, from Core's assets, fetching only each one's owner;
+    - `allNftTotals`: every NFT's lifetime totals.
+  - `app/src/pages/Community.tsx` replaces the Supply page, in the menu as "Community". `#/supply` still lands there.
+    - Tiles: ZIRAN minted against offered, NFTs against offered, holders, hash wins.
+    - "Each window": the last 60 closed windows charted, by NFTs at the close, seats, proofs, tickets (103E) or the highest difficulty (103E).
+    - "Who holds the NFTs": the shares held by the largest holder, the top 1% and 10% of holders, and the top 100.
+    - "Lifetime": seats, proofs, hash wins against the expected 1 in 64, lotteries drawn, rolls re-armed (102B).
+    - The ten NFTs that have earned most, and the supply's ceiling bars from the old page.
+  - *Flagged (follows from 103E's narrower build):* ZIRAN paid and hash wins are shown in all, not per window. They're kept on each NFT, and a window's total is only in its settle transactions, too many to scan at mainnet's size. If wanted later: a few rotating per-window counters written at settle, as shards are (79I), without locking one account for everyone.
+  - **Checks:**
+    - The crowd test, at its end: the NFTs' totals add up to the supply; the holder spread matches who holds what (8 holders); every window read in one go equals reading it alone; the almanac's tickets add up to the crowd's. 13 passing.
+    - The page in headless Chrome on a test-timing play chain: `#/supply` lands on it, every tab charts, no page errors.
+  - Site only: no fresh chain needed.
 
 ---
 

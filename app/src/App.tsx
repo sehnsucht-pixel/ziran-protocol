@@ -14,7 +14,7 @@ import Mint from "./pages/Mint";
 import Mine from "./pages/Mine";
 import Nfts from "./pages/Nfts";
 import You from "./pages/You";
-import Supply from "./pages/Supply";
+import Community from "./pages/Community";
 import Chapters from "./pages/Chapters";
 
 const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: () => JSX.Element | null }[] = [
@@ -23,12 +23,13 @@ const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: 
   { route: "mine", label: "Mine", icon: "mine", page: Mine },
   { route: "nfts", label: "My NFTs", icon: "user", page: Nfts },
   { route: "you", label: "You", icon: "chart", sep: true, page: You },
-  { route: "supply", label: "Supply", icon: "chart", page: Supply },
+  { route: "community", label: "Community", icon: "chart", page: Community },
   { route: "chapters", label: "Chapters", icon: "book", page: Chapters },
 ];
 
 function useRoute(): string {
-  const read = () => window.location.hash.replace(/^#\/?/, "").split("/")[0] ?? "";
+  // #/supply grew into #/community (103F): old links still land there.
+  const read = () => { const r = window.location.hash.replace(/^#\/?/, "").split("/")[0] ?? ""; return r === "supply" ? "community" : r; };
   const [r, set] = useState(read);
   useEffect(() => {
     const on = () => { set(read()); window.scrollTo(0, 0); };

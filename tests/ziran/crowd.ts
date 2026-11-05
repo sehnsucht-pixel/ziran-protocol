@@ -26,6 +26,9 @@ import {
   windowEnd,
   windowStart,
   walletHistory,
+  allNftTotals,
+  holderSpread,
+  readEntries,
 } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 
@@ -412,6 +415,20 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
       expect(again).to.deep.equal(h, "nothing new to add");
     }
     console.log(`    every wallet's history matches what it did (103C)`);
+    // The community's numbers (103D) agree with the books.
+    const all = await allNftTotals(z);
+    expect(all.length).to.equal((await z.ledger()).nftCount);
+    expect(all.reduce((a, n) => a + n.paid, 0n)).to.equal(paidTotal, "every NFT's pay adds up to the supply");
+    const owners = await ownedBy();
+    const spread = await holderSpread(z);
+    expect(spread.nfts).to.equal(owners.size);
+    expect(spread.holders).to.equal(new Set([...owners.values()].map((k) => k.publicKey.toBase58())).size);
+    expect(spread.top100).to.equal(1, "fewer than 100 holders hold everything");
+    expect(spread.largest).to.be.within(1 / wallets.length, 1);
+    const entries = await readEntries(z, FIRST, LAST);
+    for (const e of entries) expect(e).to.deep.equal({ ...(await z.entry(e.window)), window: e.window }, `window ${e.window} read in one go`);
+    expect(entries.reduce((a, e) => a + e.tickets, 0)).to.equal(tally.tickets, "the almanac's tickets add up to the crowd's");
+    console.log(`    the community's numbers agree with the books (103D): ${spread.holders} holders, the largest ${(spread.largest * 100).toFixed(0)}%`);
     expect(t.seats).to.be.greaterThan(1, "a history long enough to page through");
   });
 });
