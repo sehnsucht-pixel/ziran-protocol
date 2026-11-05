@@ -1,6 +1,5 @@
 // Where the page finds its results server, and two things about the page's own address
-// (site and wallets, piece 2: 52A, 52I; dev, 2026-10-23). Plain functions only, so the
-// checks run this very code (daemons/src/appcode.ts).
+// (site and wallets, piece 2: 52A, 52I; dev, 2026-10-23). Plain functions only.
 
 /** A server path at `base` (the results server's own address, when the page is hosted
  *  elsewhere - 52A), or on the page's own server when `base` is empty. */

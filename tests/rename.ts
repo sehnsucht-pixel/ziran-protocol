@@ -41,7 +41,8 @@ describe("the rename to Ziran Protocol (54A-54I)", () => {
 
   it("the Tao itself is still there: the text, the chapter pages, the token's description", () => {
     assert.isTrue(fs.existsSync(path.join(ROOT, "app/public/chapters/tao_chapter_1.html")));
-    assert.include(fs.readFileSync(path.join(ROOT, "deploy/token/upload-metadata.mjs"), "utf8"), "revealing the Tao Te Ching");
-    assert.include(fs.readFileSync(path.join(ROOT, "programs/ziran-mining/src/instructions/token_metadata.rs"), "utf8"), 'TOKEN_NAME: &str = "Ziran Protocol"');
+    // The description lives in metadata.json since 100E; the names in the program since 101A.
+    assert.include(fs.readFileSync(path.join(ROOT, "deploy/token/metadata.json"), "utf8"), "revealing the Tao Te Ching");
+    assert.include(fs.readFileSync(path.join(ROOT, "programs/ziran/src/links.rs"), "utf8"), 'TOKEN_NAME: &str = "Ziran Protocol"');
   });
 });

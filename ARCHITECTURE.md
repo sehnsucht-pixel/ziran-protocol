@@ -3948,6 +3948,25 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
     - Turbo's free limit is per file. If the wallet's free allowance also has a total, 6.1 MB might be over it; the script checks and uploads nothing then.
     - The stills catch each page 4 seconds after it opens; animated pages look a little different at other moments.
     - My call: each chapter file's `name` is "Ziran · Chapter 12" (the on-chain name adds the mint number), with a short description, and `external_url` is the site.
+
+**Decided 2026-11-04: the security pass (101A-101J) - dev, all as recommended.**
+- **101A. The retired code goes first, as its own patch:** the eight programs from before the overhaul, the daemons, the old simulator, their tests and deploy scripts. `Anchor.toml` and the workspace name `ziran` alone. Git history keeps all of it.
+- **101B. What's reviewed:** the program line by line, the client's send path, the site's practice wallet and the native miner's local server.
+- **101C. Against the known Solana attack list:** signer and owner checks, swapped or fake accounts and PDA seeds, one account type passed as another, overflow, re-initialized or revived accounts, the same account passed twice, calls into the wrong program (Core), spoofed sysvars, rent draining, compute-limit denial of service, front-running.
+- **101D. The draw's randomness gets its own section:** what a validator leader could gain by withholding or grinding slot hashes for a draw roll, and what it would cost.
+- **101E. Fuzzing:** property tests in Rust on the pure rules (retarget, winners, pay, schedule, the supply cap), and a random-order test on a local chain that checks the books after every step. Trident moves to the outside audit's list.
+- **101F. The report** (`docs/security/2026-11-review.md`): each finding with a severity, a test that shows it and the fix. Low and informational findings are fixed in the review patch; high and critical ones come to the dev as decisions first.
+- **101G. Dependency audits:** `cargo audit` and `npm audit`.
+- **101H. Verifiable builds:** the steps written down, run at devnet (it needs Docker).
+- **101I. The threat model is rewritten for the new design,** with the review patch.
+- **101J. Still open, no code settles them:** the outside audit (budget), a bug bounty at launch, GitHub two-factor and branch protection, a multisig for the upgrade key.
+- **Built 101A, 2026-11-04:**
+  - Removed: `programs/ziran-mining`, `-keeper`, `-indexer`, `-treasury`, `-amm`, `-governance`, `-practice-exchange` and `-outside-dex`; `daemons/`; `sim/`; 46 test files and `tests/fixtures/` (the Pyth stand-in); and from `deploy/` the install, update, check, alert, report, operator-download (`package/`, `package.sh`), practice-chain (`setup-chain`, `open-chain`, `localnet-run`, `sim-start`/`-stop`, `market.sh`), devnet (`devnet/`, `devnet-deploy.sh`, `devnet-site.sh`, `migrate-devnet-site.sh`) and `systemd/` files.
+  - Kept: `programs/ziran`, `client/`, `app/`, `tools/`, `data/`, `design/`, `docs/` (rewritten in the docs piece), `tests/ziran/` and the four chain-free tests that check the site and the chapter pages; in `deploy/`, `play.sh`, `play-check.mjs`, `test-ziran.sh`, `token/` and `nft/`.
+  - `Anchor.toml` names `ziran` only, and its test script runs `deploy/test-ziran.sh`. The workspace's members are `programs/ziran` alone. `Cargo.lock` lost the eight programs' entries and nothing else: no version changed. The root `package.json` dropped Raydium's SDK and better-sqlite3 (70 packages out of the lock, no version changed). `npm test` runs the chain-free tests.
+  - Short interim `README.md` and `deploy/README.md` for the new design; `play.sh`'s message about Node no longer points at the removed `install.sh`.
+  - *Found and fixed:* `tests/rename.ts` failed since 100E (it looked for ZIRAN's description in the upload script, which now reads it from `metadata.json`), and it named the removed `ziran-mining`. It now checks `metadata.json` and `programs/ziran/src/links.rs`.
+  - **Checks:** the chain-free tests 15 passing (3 runs); the program's unit tests on the production, test and play builds (45 each); the client and site typechecks; the site's build; the program's whole suite on a local chain, 57 passing (client 8, clock 10, crowd 13, end 4, seats 6, settle 7, tickets 9; tickets rerun alone after the first run hit this workspace's 30-minute limit).
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

@@ -93,7 +93,7 @@ case "${1:-}" in
 setup)
   mkdir -p "$TOOLS/bin" "$HERE"
   if [ ! -x "$TOOLS/node/bin/node" ] && ! command -v node >/dev/null; then
-    echo "Node isn't installed for this account (expected at $TOOLS/node) - deploy/install.sh puts it there."; exit 1
+    echo "Node isn't installed for this account - put Node 20 or newer at $TOOLS/node (its bin/node)."; exit 1
   fi
   if ! solana --version 2>/dev/null | grep -q "$SOLANA_VERSION"; then
     echo "== Installing the Solana CLI $SOLANA_VERSION"

@@ -1,5 +1,5 @@
 // The English meaning, unfolding with the characters (91A, 92F) - as the old site had it
-// (v1-final, daemons/src/appviews.ts): a chapter's English is cut at a word in step with
+// (v1-final; the old daemons' appviews, removed in 101A): a chapter's English is cut at a word in step with
 // the share of its characters revealed, dots stand for the rest, and its English title
 // appears once its first character is in. The translation is per chapter
 // (data/chapters.json, a composite of public domain sources), not per character. Plain

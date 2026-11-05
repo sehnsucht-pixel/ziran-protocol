@@ -2,14 +2,6 @@
 resolver = "2"
 members = [
     "programs/ziran",
-    "programs/ziran-mining",
-    "programs/ziran-keeper",
-    "programs/ziran-indexer",
-    "programs/ziran-treasury",
-    "programs/ziran-amm",
-    "programs/ziran-governance",
-    "programs/ziran-practice-exchange",
-    "programs/ziran-outside-dex",
 ]
 
 [profile.release]
