@@ -10,11 +10,17 @@ import {
   genesisEnd,
   isWinner,
   winnersOf,
+  slottedBetween,
+  drawIndex,
+  HASH_ODDS,
+  isMatch,
+  matchesOf,
   retarget,
   seatPay,
   slotsInDraw,
   windowStart,
 } from "../../client/src";
+import { errorName, registerErrorCodes } from "../../client/src/errors";
 import { seatPay as testSeatPay } from "./helpers";
 
 describe("ziran: the client library's rules (86B)", () => {
@@ -43,6 +49,19 @@ describe("ziran: the client library's rules (86B)", () => {
     expect(retarget(13, 25, 50, 0, 8)).to.equal(12);
     expect(retarget(13, 50, 50, 2, 8)).to.equal(11);
     expect(retarget(13, 0, 50, 1_000, 8)).to.equal(8);
+    // 97B: by the overshoot, at most 8 bits.
+    expect(retarget(13, 200, 50, 0, 8)).to.equal(15);
+    expect(retarget(13, 50_000, 50, 0, 8)).to.equal(21);
+  });
+
+  it("eases only for draws with slots, and wins the hash 1 in 64 (97A, 97E)", () => {
+    const last81 = 5287;
+    expect(slottedBetween(drawIndex(last81 - 1, 5), drawIndex(last81, 5), 100)).to.equal(0);
+    expect(slottedBetween(drawIndex(0, 0), drawIndex(2, 0), 100)).to.equal(11);
+    expect(slottedBetween(drawIndex(0, 0), drawIndex(2, 0), 4)).to.equal(4);
+    expect(HASH_ODDS).to.equal(64);
+    for (let b = 0; b < 256; b += 17) expect(Array.from({ length: 256 }, (_, r) => r).filter((r) => isMatch(b, r)).length).to.equal(4);
+    expect(matchesOf([1, 2, 2, 3, 2, 4, 7, 200], 2)).to.equal(5);
   });
 
   it("picks exactly as many winners as slots", () => {
@@ -67,6 +86,15 @@ describe("ziran: the client library's rules (86B)", () => {
     expect(winnersOf(high, 30, 13, 10)).to.equal(3);
     expect(winnersOf(zero, 7, 13, 1)).to.equal(7);
     expect([0, 1, 2].filter((i) => isWinner(zero, 3, 0, i)).length).to.equal(0, "no winners: nobody wins, nothing fails");
+  });
+
+  it("names a program error from its number when no logs came back", () => {
+    registerErrorCodes({ errors: [{ code: 6018, name: "DrawFull" }] });
+    const landed = new Error('Transaction 3v5Y resulted in an error. \nStatus: ({"err":{"InstructionError":[1,{"Custom":6018}]}}).');
+    expect(errorName(landed)).to.equal("DrawFull");
+    expect(errorName(new Error("failed to send transaction: custom program error: 0x1782"))).to.equal("DrawFull");
+    expect(errorName({ logs: ["Program log: AnchorError occurred. Error Code: TooEasy. Error Number: 6017."] })).to.equal("TooEasy");
+    expect(errorName(new Error("something else"))).to.equal("something else");
   });
 
   it("has the program's pay rule", () => {

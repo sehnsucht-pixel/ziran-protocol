@@ -347,4 +347,21 @@ describe("ziran: tickets and draws (piece 3)", function () {
       expect(await conn.getBalance(e.who.publicKey)).to.equal(before + rent);
     }
   });
+
+  it("takes at most 81 tickets for each NFT slot (97C)", async () => {
+    // Chapter 81: one slot, in draw 5. 90 tickets sent at once; 81 get in.
+    const w = FIRST + 6;
+    await waitUntil(windowStart(w));
+    await openWindow(w);
+    const sols = solve(challenge(await seedOf(w), w, 5, alice.publicKey), 4, 90, 9000);
+    expect(sols.length).to.equal(90);
+    await waitUntil(drawStart(w, 5));
+    const results = await Promise.all(sols.map((s) => errorOf(submit(alice, w, 5, s))));
+    const taken = results.filter((r) => r === "no error").length;
+    // Anchor reports this one by its message when many are refused at once.
+    const full = results.filter((r) => r === "DrawFull" || /draw is full/i.test(r)).length;
+    expect(taken).to.equal(81, `taken ${taken}; other answers: ${[...new Set(results)].join(", ")}`);
+    expect(full).to.equal(9, `the rest: ${[...new Set(results.filter((r) => r !== "no error"))].join(" | ")}`);
+    expect((await record(w, 5)).tickets).to.equal(81);
+  });
 });

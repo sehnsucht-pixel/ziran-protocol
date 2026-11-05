@@ -1,5 +1,12 @@
 // A seat's pay (85C-85E), exactly as rewards.rs works it out.
-import { HASH_ODDS, MATURATION_ONE, PAY_SPLIT_BPS, SEAT_PROOF_CAP, SUPPLY_CEILING_UNITS } from "./constants";
+import { HASH_MATCH_BITS, HASH_ODDS, MATURATION_ONE, PAY_SPLIT_BPS, SEAT_PROOF_CAP, SUPPLY_CEILING_UNITS } from "./constants";
+
+/** Whether a proof's byte wins the hash: its first 6 bits are the roll byte's (97E) - the
+ *  program's `rewards::is_match`. */
+export const isMatch = (byte: number, rollByte: number): boolean => ((byte ^ rollByte) & 0xff) >> (8 - HASH_MATCH_BITS) === 0;
+
+/** How many of a seat's proofs win the hash - the program's `rewards::matches`. */
+export const matchesOf = (bytes: number[], rollByte: number): number => bytes.filter((b) => isMatch(b, rollByte)).length;
 import { TOTAL_CHARACTERS } from "./text";
 
 export function seatPay(proofs: number, matches: number, lotterySeats: number, maturation: bigint, nfts: number): bigint {

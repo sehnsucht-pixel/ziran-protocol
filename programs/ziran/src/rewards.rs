@@ -4,15 +4,15 @@
 //! A window's reward is 100M ÷ 5,288 ZIRAN. Each seat's budget is that ÷ the NFTs that
 //! existed at the close (76M). Of the budget, for each of the seat's proofs:
 //! - participation: 35% ÷ 50;
-//! - hash: 60% × 256 ÷ 50 for each proof whose byte matches the roll's (1 in 256), so a
-//!   proof's expected hash pay is 60% ÷ 50;
+//! - hash: 60% × 64 ÷ 50 for each proof whose byte matches the roll's in its first 6 bits
+//!   (1 in 64, 97E), so a proof's expected hash pay is 60% ÷ 50;
 //! - lottery, for the one seat drawn: 5% × the seats with proofs × its proofs ÷ 50, so a
 //!   proof's expected lottery pay is 5% ÷ 50.
 //! A full seat's expected pay is its whole budget. Then × maturation; the rest is never
 //! minted (76O). Exact integer arithmetic, rounding down only.
 
 use crate::constants::{
-    HASH_ODDS, MATURATION_ONE, PAY_SPLIT_BPS, SEAT_PROOF_CAP, SUPPLY_CEILING_UNITS, TOTAL_CHARACTERS,
+    HASH_MATCH_BITS, HASH_ODDS, MATURATION_ONE, PAY_SPLIT_BPS, SEAT_PROOF_CAP, SUPPLY_CEILING_UNITS, TOTAL_CHARACTERS,
 };
 
 /// A seat's pay in ZIRAN base units. `lottery_seats` is the window's seats with proofs if
@@ -33,9 +33,15 @@ pub fn seat_pay(proofs: u8, matches: u8, lottery_seats: u32, maturation: u64, nf
     u64::try_from(num / den).unwrap_or(u64::MAX)
 }
 
-/// How many of a seat's proofs match the roll's byte (79F, 84C).
+/// Whether a proof's byte wins the hash: its first `HASH_MATCH_BITS` bits are the roll
+/// byte's (79F, 97E).
+pub fn is_match(byte: u8, roll_byte: u8) -> bool {
+    (byte ^ roll_byte) >> (8 - HASH_MATCH_BITS) == 0
+}
+
+/// How many of a seat's proofs win the hash (79F, 84C).
 pub fn matches(bytes: &[u8], roll_byte: u8) -> u8 {
-    bytes.iter().filter(|&&b| b == roll_byte).count() as u8
+    bytes.iter().filter(|&&b| is_match(b, roll_byte)).count() as u8
 }
 
 /// A payment cut to fit under the 100M ceiling (85G).
@@ -66,16 +72,16 @@ mod tests {
     #[test]
     fn each_match_pays_its_share() {
         let one = seat_pay(50, 1, 0, MATURATION_ONE, 1) - seat_pay(50, 0, 0, MATURATION_ONE, 1);
-        assert!((one as f64 - 0.6 * 256.0 / 50.0 * reward()).abs() <= 2.0, "{one}");
+        assert!((one as f64 - 0.6 * 64.0 / 50.0 * reward()).abs() <= 2.0, "{one}");
         let three = seat_pay(50, 3, 0, MATURATION_ONE, 1) - seat_pay(50, 0, 0, MATURATION_ONE, 1);
         assert!((three as f64 - 3.0 * one as f64).abs() <= 3.0);
     }
 
     #[test]
     fn a_full_seat_expects_its_whole_budget() {
-        // Every proof's byte matches exactly one of the 256 roll bytes, so averaging over
-        // all of them gives the expected hash pay exactly; the lottery, drawn among `s`
-        // seats, is won 1 time in `s`.
+        // Every proof's byte matches 4 of the 256 roll bytes (its first 6 bits), so
+        // averaging over all of them gives the expected hash pay exactly; the lottery,
+        // drawn among `s` seats, is won 1 time in `s`.
         let bytes: Vec<u8> = (0..50u32).map(|i| (i * 37 % 256) as u8).collect();
         let (nfts, seats) = (40u32, 30u32);
         let mut total = 0f64;
@@ -88,6 +94,17 @@ mod tests {
         let expected = total / 256.0;
         let budget = reward() / f64::from(nfts);
         assert!((expected / budget - 1.0).abs() < 1e-9, "{expected} vs {budget}");
+    }
+
+    #[test]
+    fn a_proof_wins_the_hash_one_time_in_64() {
+        assert_eq!(HASH_ODDS, 64);
+        for b in 0..=255u8 {
+            let wins = (0..=255u8).filter(|&r| is_match(b, r)).count();
+            assert_eq!(wins, 4, "byte {b}: 256 / 64 roll bytes");
+        }
+        assert!(is_match(0b1010_1100, 0b1010_1111), "the last 2 bits don't count");
+        assert!(!is_match(0b1010_1100, 0b1011_1100));
     }
 
     #[test]
@@ -116,7 +133,8 @@ mod tests {
 
     #[test]
     fn counting_matches() {
-        assert_eq!(matches(&[1, 2, 2, 3, 2], 2), 3);
+        // 1 in 64: the first 6 bits count, so 0-3 match 2 and 4-7 don't.
+        assert_eq!(matches(&[1, 2, 2, 3, 2, 4, 7, 200], 2), 5);
         assert_eq!(matches(&[], 2), 0);
     }
 }

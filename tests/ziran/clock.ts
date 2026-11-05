@@ -115,7 +115,7 @@ describe("ziran: the clock (piece 1)", function () {
     expect(g.totalCharacters).to.equal(5_288);
     expect(Buffer.from(g.textSha256).toString("hex").slice(0, 16)).to.equal("3c1d63a867b88e50");
     expect(g.seatProofCap).to.equal(50);
-    expect(g.hashOdds).to.equal(256);
+    expect(g.hashOdds).to.equal(64);
     expect(g.drawsPerWindow).to.equal(6);
     expect(g.shards).to.equal(16);
     expect(g.paySplitBps).to.deep.equal([6_000, 3_500, 500]);

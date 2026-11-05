@@ -12,9 +12,10 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, coreOwner, readEntry } from "./accounts";
+import { registerErrorCodes } from "./errors";
 import { NO_WINDOW, SHARDS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
-import { Timing, chapterOf, drawIndex, retarget, slotsInDraw } from "./schedule";
+import { Timing, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
 
 /** Something that solves ticket puzzles at a difficulty (83A). */
 export type TicketSolver = (challenge: Uint8Array, bits: number) => Promise<{ nonce: Uint8Array; digest: Uint8Array }>;
@@ -71,6 +72,7 @@ export class Ziran {
   maturationPeriod!: number;
 
   constructor(readonly program: Program) {
+    registerErrorCodes(program.idl as any);
     this.addr = new Addresses(program.programId);
   }
   get conn(): Connection {
@@ -217,7 +219,8 @@ export class Ziran {
     const l = await this.ledger();
     const current = BigInt(l.currentDraw.toString());
     if (current === 0xffffffffffffffffn || Number(current) === idx) return l.difficulty;
-    return retarget(l.difficulty, l.currentTickets, l.currentTarget, idx - Number(current) - 1, this.ticketFloor);
+    const room = Math.max(0, l.difficulty - this.ticketFloor);
+    return retarget(l.difficulty, l.currentTickets, l.currentTarget, slottedBetween(Number(current), idx, room), this.ticketFloor);
   }
 
   /** Enter a draw: solve this wallet's puzzle and submit the ticket (83A). */

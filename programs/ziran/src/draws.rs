@@ -6,7 +6,7 @@ use solana_sha256_hasher::hashv;
 use solana_sysvar::slot_hashes::PodSlotHash;
 
 use crate::constants::{
-    nft_slots_for_chapter, DRAWS_PER_WINDOW, DRAW_SECS, ROLL_SLOTS, TICKET_DIFFICULTY_FLOOR,
+    nft_slots_for_chapter, DRAWS_PER_WINDOW, DRAW_SECS, RETARGET_MAX_CLIMB, ROLL_SLOTS, TICKET_DIFFICULTY_FLOOR,
 };
 use crate::schedule;
 
@@ -42,19 +42,48 @@ pub fn ticket_challenge(seed: &[u8; 32], window: u32, draw: u8, wallet: &[u8; 32
     hashv(&[b"ziran-ticket", seed, &window.to_le_bytes(), &[draw], wallet]).to_bytes()
 }
 
-/// The next draw's difficulty (78B, 83I). `prev_tickets` against `prev_target` for the
-/// last draw that had tickets: twice the target or more → twice as hard; half or less →
-/// half as hard; in between → unchanged. Then one easing step for each draw between it
-/// and this one (`gap`), which had no tickets. Never below the floor; one bit is ×2.
+/// The next draw's difficulty (78B, 83I, 97B). `prev_tickets` against `prev_target` for
+/// the last draw that had tickets: twice the target or more → harder by as many bits as
+/// it overshot (2× one bit, 4× two, 8× three...), at most `RETARGET_MAX_CLIMB` at once;
+/// half or less → one bit easier; in between → unchanged. Then one easing step for each
+/// draw with NFT slots between it and this one (`gap`, 97A - see `slotted_between`),
+/// which had no tickets. Never below the floor; one bit is ×2.
 pub fn retarget(difficulty: u8, prev_tickets: u32, prev_target: u32, gap: u64) -> u8 {
     let mut d = difficulty;
-    if u64::from(prev_tickets) >= 2 * u64::from(prev_target) {
-        d = d.saturating_add(1);
+    let (t, target) = (u64::from(prev_tickets), u64::from(prev_target).max(1));
+    if t >= 2 * target {
+        let mut climb = 0u8;
+        while climb < RETARGET_MAX_CLIMB && t >= target << (climb + 1) {
+            climb += 1;
+        }
+        d = d.saturating_add(climb);
     } else if 2 * u64::from(prev_tickets) <= u64::from(prev_target) {
         d = d.saturating_sub(1);
     }
     let eased = u8::try_from(gap.min(255)).unwrap_or(255);
     d.saturating_sub(eased).max(TICKET_DIFFICULTY_FLOOR)
+}
+
+/// How many draws strictly between draw `from` and draw `to` (draw indexes) had NFT
+/// slots - the quiet draws the retarget eases for (97A). Draws without slots (most of a
+/// late chapter's) can't take tickets, so they say nothing about demand. Counts at most
+/// `limit`: past the difficulty's room above the floor, more easing changes nothing, which
+/// keeps the work bounded however long the protocol was quiet.
+pub fn slotted_between(from: u64, to: u64, limit: u64) -> u64 {
+    let mut n = 0u64;
+    let mut idx = from + 1;
+    while idx < to && n < limit {
+        let w = idx / u64::from(DRAWS_PER_WINDOW);
+        let Some((chapter, _)) = schedule::chapter_of(w as u32) else { break };
+        let window_end = (w + 1) * u64::from(DRAWS_PER_WINDOW);
+        while idx < to && idx < window_end && n < limit {
+            if slots_in_draw(chapter, (idx % u64::from(DRAWS_PER_WINDOW)) as u8) > 0 {
+                n += 1;
+            }
+            idx += 1;
+        }
+    }
+    n
 }
 
 /// Result of looking for a roll in SlotHashes (carried over from the old program, 80D).
@@ -181,6 +210,30 @@ mod tests {
         assert_ne!(base, ticket_challenge(&seed, 5, 3, &[9u8; 32]));
         assert_ne!(base, ticket_challenge(&seed, 6, 2, &[9u8; 32]));
         assert_ne!(base, ticket_challenge(&[2u8; 32], 5, 2, &[9u8; 32]));
+    }
+
+    #[test]
+    fn the_retarget_climbs_by_the_overshoot() {
+        let d = TICKET_DIFFICULTY_FLOOR + 5;
+        assert_eq!(retarget(d, 199, 50, 0), d + 1, "2× to 4×: one bit");
+        assert_eq!(retarget(d, 200, 50, 0), d + 2, "4×: two");
+        assert_eq!(retarget(d, 50 * 1_000, 50, 0), d + 9.min(RETARGET_MAX_CLIMB), "1,000×: log2 = 9, capped");
+        assert_eq!(retarget(d, u32::MAX, 1, 0), d + RETARGET_MAX_CLIMB);
+    }
+
+    #[test]
+    fn only_draws_with_slots_ease() {
+        // Chapter 81's last window: only its last draw has a slot.
+        let w = crate::constants::TOTAL_CHARACTERS - 1;
+        let (a, b) = (draw_index(w - 1, 5), draw_index(w, 5));
+        assert_eq!(slotted_between(a, b, 100), 0, "chapter 81's first five draws have no slots");
+        // Chapter 77 (0, 1, 1, 1, 1, 1 slots): a window's draws 0 to 5 have five slotted between none...
+        let w77 = (0..crate::constants::TOTAL_CHARACTERS).find(|&i| schedule::chapter_of(i).unwrap().0 == 77).unwrap();
+        assert_eq!(slotted_between(draw_index(w77, 0), draw_index(w77 + 1, 0), 100), 5, "draws 1-5 of a chapter-77 window");
+        // Chapter 1: every draw has slots.
+        assert_eq!(slotted_between(draw_index(0, 0), draw_index(2, 0), 100), 11);
+        assert_eq!(slotted_between(draw_index(0, 0), draw_index(2, 0), 4), 4, "counts no further than needed");
+        assert_eq!(slotted_between(5, 6, 100), 0, "neighbours: nothing between");
     }
 
     #[test]

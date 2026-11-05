@@ -1,6 +1,6 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
 import { useEffect, useState } from "react";
-import { LOTTERY, NO_WINDOW, seatPay } from "../../../client/src";
+import { LOTTERY, NO_WINDOW, matchesOf, seatPay } from "../../../client/src";
 import { heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount } from "../format";
 import { Note } from "../ui";
@@ -39,7 +39,7 @@ function NftList() {
         const e = await z.entry(s.window);
         if (e.rollCaptured) {
           ready = true;
-          matches = (s.bytes as number[]).slice(0, s.proofs).filter((b) => b === e.rollByte).length;
+          matches = matchesOf((s.bytes as number[]).slice(0, s.proofs), e.rollByte);
           lottery = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
           pay = seatPay(s.proofs, matches, lottery ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount);
         }

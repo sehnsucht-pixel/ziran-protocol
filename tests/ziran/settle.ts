@@ -182,7 +182,7 @@ describe("ziran: settling seats (piece 5)", function () {
     let total = 0n;
     for (const [n, holder] of [[1, alice], [2, bob]] as [number, Keypair][]) {
       const s = (await acct.nftRecord.fetch(recordOf(n))).seat;
-      const m = s.bytes.slice(0, s.proofs).filter((x: number) => x === e.rollByte).length;
+      const m = s.bytes.slice(0, s.proofs).filter((x: number) => ((x ^ e.rollByte) & 0xff) >> 2 === 0).length; // 1 in 64 (97E)
       const won = s.shard === e.lotteryShard && s.place === e.lotteryPlace;
       const expected = seatPay(s.proofs, m, won ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount);
       const before = await balance(holder.publicKey);

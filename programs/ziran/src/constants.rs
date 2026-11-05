@@ -89,10 +89,18 @@ pub const PRODUCTION: bool = !TEST_BUILD;
 pub const NFT_SLOT_BASE: u8 = 82;
 /// Proofs one NFT may count in one window (its seat).
 pub const SEAT_PROOF_CAP: u16 = 50;
-/// A proof wins the hash with odds of 1 in this (76K, 79F).
-pub const HASH_ODDS: u16 = 256;
+/// A proof wins the hash when the first `HASH_MATCH_BITS` bits of its byte match the
+/// roll's (79F, 97E): 6 bits, so odds of 1 in 64 (76K had 256 - every bit of the byte;
+/// the sim showed most full seats then paid a third of their share).
+pub const HASH_MATCH_BITS: u8 = 6;
+pub const HASH_ODDS: u16 = 1 << HASH_MATCH_BITS;
 /// Draws a window (78A).
 pub const DRAWS_PER_WINDOW: u8 = 6;
+/// The most tickets a draw takes, per NFT slot in it (97C): 81, one for each chapter. It
+/// ends floods (a crowd's first draw) without blocking the retarget, which aims at 10.
+pub const TICKETS_PER_SLOT_CAP: u32 = 81;
+/// The most bits the retarget climbs after one draw (97B).
+pub const RETARGET_MAX_CLIMB: u8 = 8;
 /// The tickets a draw aims for, per NFT slot in it (78B) - a starting value for the sim.
 pub const TICKET_TARGET_PER_SLOT: u16 = 10;
 /// Produced slots whose hashes make a draw's roll, counted from the slot after it closes (83D).

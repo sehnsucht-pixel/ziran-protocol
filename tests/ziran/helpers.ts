@@ -83,7 +83,7 @@ export function ziranAccount(program: Program, holder: PublicKey): PublicKey {
 export function seatPay(proofs: number, matches: number, lotterySeats: number, maturation: bigint, nfts: number): bigint {
   if (proofs === 0 || nfts === 0) return 0n;
   const p = BigInt(proofs);
-  const weighted = 3500n * p + 6000n * 256n * BigInt(matches) + 500n * BigInt(lotterySeats) * p;
+  const weighted = 3500n * p + 6000n * 64n * BigInt(matches) + 500n * BigInt(lotterySeats) * p;
   const num = 100_000_000n * 1_000_000_000n * maturation * weighted;
   const den = 5288n * 1_000_000_000n * 10_000n * 50n * BigInt(nfts);
   return num / den;

@@ -9,18 +9,21 @@ code and the report).
 
     cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- all
     cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- crowd 7 sim-reports
-    cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- all 20261104 sim-reports both
+    cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- all 20261104 sim-reports --native-laptops
 
 Arguments, all optional: the scenario (`grassroots`, `farm`, `quiet`, `crowd`, `rush` or
-`all`), the seed (the same seed gives the same run), the output folder, and the retarget:
-`program` (the deployed rule, the default) or a proposal to compare - `slots-only`, `fast`
-or `both`. Each run writes `<name>.json` and `<name>.html`, the report.
+`all`), the seed (the same seed gives the same run) and the output folder; then any
+experiments to compare against the program's own rules: `--odds N` (the hash odds; the
+program's are 64), `--cap N` (tickets a draw), `--cap-per-slot N` (the program's is 81; 0
+for none) and `--native-laptops`. Each run writes `<name>.json` and `<name>.html`, the
+report.
 
     cargo test --release --manifest-path tools/ziran-sim/Cargo.toml
 
 checks that a seed repeats, that every ZIRAN minted was a seat's pay, never more NFTs than
-slots, the hash-win odds, and that the `program` retarget is exactly the program's.
+slots, the hash-win odds, that the retarget is exactly the program's, the pay formula at
+other odds, and the caps.
 
 Left out: network delays, failed transactions, mistakes, priority fees and ZIRAN's price.
-Miners are counted by kind, not one by one. The first results are in
-`docs/sim/2026-11-04-genesis.html`.
+Miners are counted by kind, not one by one. Results: `docs/sim/2026-11-04-genesis.html`
+(the first run, which found 97A-97C) and `docs/sim/2026-11-04-after-97.html`.

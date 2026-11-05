@@ -80,7 +80,7 @@ function chart(title, series, opts = {}) {
 }
 
 function render(r) {
-  document.getElementById("sub").textContent = `${r.title}${r.retarget && r.retarget !== "program" ? " · retarget: " + r.retarget + " (a proposal, not the program's)" : ""} · seed ${r.seed} · ${r.days.length} days`;
+  document.getElementById("sub").textContent = `${r.title}${r.options ? " · experiment: " + r.options + " (not the program's)" : ""} · seed ${r.seed} · ${r.days.length} days`;
   const live = r.kinds.map((_, k) => r.days.some((d) => d.people[k] > 0) || r.nftShare[k] > 0);
   const kinds = r.kinds.map((n, k) => ({ n, k })).filter((x) => live[x.k]);
   // The minting gap: tickets a desktop's native miner makes per hour online against a
@@ -91,7 +91,7 @@ function render(r) {
   const finds = [];
   finds.push(`<b>${fmt(r.nfts)} NFTs</b> were minted, ${pct(r.slotShare)} of the slots offered; the rest weren't won (too few tickets for the 1-in-10 rule) or had no tickets at all.`);
   finds.push(`Final supply <b>${fmt(r.supply / 1e6, 1)}M ZIRAN</b> of the 100M ceiling: empty seats and unmatured pay are never minted.`);
-  finds.push(`Pay came out <b>${pct(r.split[1])} hash wins, ${pct(r.split[0])} participation, ${pct(r.split[2])} lottery</b> (the design aims at 60/35/5 at full maturation).`);
+  finds.push(`Pay came out <b>${pct(r.split[1])} hash wins, ${pct(r.split[0])} participation, ${pct(r.split[2])} lottery</b> (the design aims at 60/35/5).`);
   finds.push(`A full seat at full maturation is paid on average ${fmt(r.swing[4], 2)}× its share of the window. Half of them get ${fmt(r.swing[1], 2)}× or less (${pct(r.swingKinds[0])} win nothing extra); one in ten gets ${fmt(r.swing[2], 1)}× or more.`);
   if (gap) finds.push(`<b>The minting gap:</b> a native desktop makes about <b>${fmt(gap, 0)}×</b> as many tickets per hour online as a phone or laptop browser, so its odds of an NFT are that much better. ${pct(r.nftShare[2] + r.nftShare[3] + r.nftShare[4])} of NFTs went to native machines, which are ${pct(r.peopleShare[2] + r.peopleShare[3] + r.peopleShare[4])} of the people.`);
   finds.push(`Tickets a draw averaged <b>${fmt(r.ticketsAvg)}</b> (busiest draw ${fmt(r.ticketsMax)}); difficulty's median day was ${fmt(r.bitsMedian, 1)} bits, at most ${r.bitsMax}. Checking tickets cost the chain at most ${big(r.cuPerDayMax)} compute units in a day.`);
@@ -125,7 +125,7 @@ if (RUNS.length > 1) {
   RUNS.forEach((r, i) => {
     const b = document.createElement("button");
     b.className = "tab" + (i === 0 ? " on" : "");
-    b.textContent = r.retarget && r.retarget !== "program" ? `${r.scenario} · ${r.retarget}` : r.scenario;
+    b.textContent = r.options ? `${r.scenario} · ${r.options}` : r.scenario;
     b.onclick = () => { [...tabs.children].forEach((x) => x.classList.remove("on")); b.classList.add("on"); render(r); };
     tabs.appendChild(b);
   });

@@ -15,6 +15,7 @@ import {
   NO_WINDOW,
   characterHash,
   drawTimes,
+  errorName,
   ticketChallenge,
   windowEnd,
 } from "../../client/src";
@@ -362,7 +363,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             beat = Date.now();
             say(`Ticket in: window ${target.w + 1}, draw ${target.d + 1} (${bits} bits)`, "good");
           } catch (err) {
-            say(`Ticket not taken - ${problemOf(err)}`, "bad");
+            if (errorName(err) === "DrawFull") {
+              // 97C: no more tickets in this draw; wait for the next instead of solving again.
+              say(`Draw ${target.d + 1} is full - waiting for the next draw`, "info");
+              beat = Date.now();
+              await sleep(Math.max(1000, (target.end - chainNow()) * 1000 + 500));
+            } else say(`Ticket not taken - ${problemOf(err)}`, "bad");
           }
         } catch (err) {
           say(`Tickets: ${problemOf(err)}`, "bad");

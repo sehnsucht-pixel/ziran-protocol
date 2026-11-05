@@ -2,10 +2,10 @@
 //! own functions - the schedule, the draws' slots, the ticket retarget, the 1-in-10 winners
 //! and the seat pay rule - with five kinds of miner at measured (or flagged) speeds.
 //!
-//!   cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- [scenario|all] [seed] [out-dir] [retarget]
+//!   cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- [scenario|all] [seed] [out-dir] [experiments]
 //!
-//! `retarget` is `program` (the deployed rule, the default), or a proposal to compare:
-//! `slots-only`, `fast` or `both` (see model::Retarget).
+//! Experiments (model::Options), compared against the program's own rules: `--odds N`,
+//! `--cap N` (tickets a draw), `--cap-per-slot N` (0: none), `--native-laptops`.
 //!
 //! Scenarios: grassroots, farm, quiet, crowd, rush (96G). Each writes `<out>/<scenario>.json`
 //! and `<out>/<scenario>.html` (the report, 96I). The same seed gives the same result (96B).
@@ -18,17 +18,31 @@
 mod model;
 mod report;
 
-use model::{Retarget, Scenario, Sim};
+use model::{Options, Scenario, Sim};
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    let mut opt = Options::default();
+    let mut args = Vec::new();
+    let mut it = all.iter();
+    while let Some(a) = it.next() {
+        let mut num = |name: &str| -> u32 {
+            it.next().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
+                eprintln!("{name} needs a number");
+                std::process::exit(2)
+            })
+        };
+        match a.as_str() {
+            "--odds" => opt.odds = num("--odds") as u16,
+            "--cap" => opt.cap = num("--cap"),
+            "--cap-per-slot" => opt.cap_per_slot = num("--cap-per-slot"),
+            "--native-laptops" => opt.native_laptops = true,
+            _ => args.push(a.clone()),
+        }
+    }
     let which = args.first().map(String::as_str).unwrap_or("all");
     let seed: u64 = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(20_261_104);
     let out = args.get(2).cloned().unwrap_or_else(|| "sim-reports".to_string());
-    let how = args.get(3).map(|s| Retarget::from_name(s).unwrap_or_else(|| {
-        eprintln!("unknown retarget {s}: program, slots-only, fast or both");
-        std::process::exit(2)
-    })).unwrap_or(Retarget::Program);
     std::fs::create_dir_all(&out).expect("the report folder can't be made");
     let scenarios: Vec<Scenario> = if which == "all" {
         Scenario::ALL.to_vec()
@@ -40,11 +54,15 @@ fn main() {
     };
     for sc in scenarios {
         let t0 = std::time::Instant::now();
-        let result = Sim::new(sc, seed).retarget(how).run();
+        let result = Sim::new(sc, seed).options(opt).run();
         let json = report::to_json(&result);
-        let name = if how == Retarget::Program { sc.name().to_string() } else { format!("{}-{}", sc.name(), how.name()) };
+        let mut name = sc.name().to_string();
+        if opt.odds != Options::default().odds { name += &format!("-odds{}", opt.odds); }
+        if opt.cap > 0 { name += &format!("-cap{}", opt.cap); }
+        if opt.cap_per_slot != Options::default().cap_per_slot { name += &format!("-capslot{}", opt.cap_per_slot); }
+        if opt.native_laptops { name += "-nativelaptops"; }
         std::fs::write(format!("{out}/{name}.json"), &json).expect("write json");
         std::fs::write(format!("{out}/{name}.html"), report::to_html(&result, &json)).expect("write html");
-        println!("{:<11} {:<10} seed {seed}: {}  ({:.1} s)", sc.name(), how.name(), report::one_line(&result), t0.elapsed().as_secs_f64());
+        println!("{:<11} {} seed {seed}: {}  ({:.1} s)", sc.name(), opt.label(), report::one_line(&result), t0.elapsed().as_secs_f64());
     }
 }

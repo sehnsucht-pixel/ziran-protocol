@@ -38,6 +38,8 @@ pub enum ZiranError {
     InvalidSolution,
     #[msg("The solution doesn't reach the draw's difficulty")]
     TooEasy,
+    #[msg("This draw is full: it has taken 81 tickets for each of its NFT slots")]
+    DrawFull,
     #[msg("The draw record holds a later draw")]
     DrawRecordAhead,
     #[msg("The draw record holds a different draw")]

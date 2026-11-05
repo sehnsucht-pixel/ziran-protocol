@@ -1,5 +1,5 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
-import { DRAWS_PER_WINDOW, chapterOf, drawIndex, drawTimes, isWinner, windowStart } from "../../../client/src";
+import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, chapterOf, drawIndex, drawTimes, isWinner, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
 import { usePoll, useChain } from "../chain";
 import { countdown, duration, shortKey } from "../format";
@@ -52,7 +52,7 @@ export default function Mint() {
         <section className="g4">
           <Stat label={<>Draw now</>} value={`${(d ?? 0) + 1} of ${DRAWS_PER_WINDOW}`} sub={`window ${w + 1}, chapter ${ch?.chapter}`} icon="clock" />
           <Stat label="Ends in" value={dt ? countdown(dt.end - now) : "–"} sub={`draws last ${duration(z.timing.windowSecs / 6)}`} icon="clock" />
-          <Stat label="NFTs in this draw" value={slots} sub={draw ? `${draw.tickets} ticket${draw.tickets === 1 ? "" : "s"} in so far` : "…"} icon="gift" />
+          <Stat label="NFTs in this draw" value={slots} sub={draw ? `${draw.tickets} of at most ${(slots * TICKETS_PER_SLOT_CAP).toLocaleString()} tickets in` : "…"} icon="gift" />
           <Stat label="Difficulty" value={draw ? `${draw.bits} bits` : "…"} sub={odds === null ? "–" : `each ticket's chance now: ${odds * 100 < 1 ? (odds * 100).toFixed(1) : Math.round(odds * 100)}%${odds === per && z.ticketsPerNft > 1 ? ` (at most 1 in ${z.ticketsPerNft})` : ""}`} icon="bolt" />
         </section>
       )}

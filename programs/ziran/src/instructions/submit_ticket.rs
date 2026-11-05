@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{DRAW_RING, TICKET_TARGET_PER_SLOT};
+use crate::constants::{DRAW_RING, TICKETS_PER_SLOT_CAP, TICKET_DIFFICULTY_FLOOR, TICKET_TARGET_PER_SLOT};
 use crate::draws;
 use crate::errors::ZiranError;
 use crate::schedule;
@@ -87,7 +87,10 @@ pub fn submit_ticket_handler(
     if ledger.current_draw != index {
         require!(ledger.current_draw == NO_DRAW || ledger.current_draw < index, ZiranError::DrawRecordAhead);
         if ledger.current_draw != NO_DRAW {
-            let gap = index - ledger.current_draw - 1;
+            // Only quiet draws that had slots ease (97A), counted no further than the
+            // difficulty can fall.
+            let room = u64::from(ledger.difficulty.saturating_sub(TICKET_DIFFICULTY_FLOOR));
+            let gap = draws::slotted_between(ledger.current_draw, index, room);
             ledger.difficulty = draws::retarget(ledger.difficulty, ledger.current_tickets, ledger.current_target, gap);
         }
         ledger.current_draw = index;
@@ -113,6 +116,10 @@ pub fn submit_ticket_handler(
         record.minted = 0;
         record.bump = ctx.bumps.draw_record;
     }
+
+    // At most 81 tickets per NFT slot (97C): a full draw takes no more - checked before the
+    // costly work check.
+    require!(record.tickets < TICKETS_PER_SLOT_CAP * u32::from(slots), ZiranError::DrawFull);
 
     // The work (83A, 83B): a valid drillx solution to this wallet's puzzle, at least as
     // hard as the draw asks. One ticket, one entry, however hard it came out.

@@ -1,7 +1,7 @@
 // The clock (81A) and the draws' times (78A), exactly as the program works them out
 // (schedule.rs, draws.rs).
 import { CHAPTER_LENGTHS, TOTAL_CHARACTERS } from "./text";
-import { DRAWS_PER_WINDOW, NFT_SLOT_BASE } from "./constants";
+import { DRAWS_PER_WINDOW, NFT_SLOT_BASE, RETARGET_MAX_CLIMB } from "./constants";
 
 export interface Timing {
   start: number;
@@ -91,7 +91,25 @@ export function slotsInDraw(chapter: number, draw: number): number {
 /** The next draw's difficulty (83I). */
 export function retarget(difficulty: number, prevTickets: number, prevTarget: number, gap: number, floor: number): number {
   let d = difficulty;
-  if (prevTickets >= 2 * prevTarget) d = Math.min(255, d + 1);
-  else if (2 * prevTickets <= prevTarget) d = Math.max(0, d - 1);
+  const target = Math.max(1, prevTarget);
+  if (prevTickets >= 2 * target) {
+    // Climb by the overshoot: 2× one bit, 4× two... at most RETARGET_MAX_CLIMB (97B).
+    let climb = 0;
+    while (climb < RETARGET_MAX_CLIMB && prevTickets >= target * 2 ** (climb + 1)) climb++;
+    d = Math.min(255, d + climb);
+  } else if (2 * prevTickets <= prevTarget) d = Math.max(0, d - 1);
   return Math.max(floor, d - Math.min(gap, 255));
+}
+
+/** Draws strictly between draw indexes `from` and `to` that had NFT slots, up to `limit`
+ *  - the quiet draws the retarget eases for (97A); the program's `slotted_between`. */
+export function slottedBetween(from: number, to: number, limit: number): number {
+  let n = 0;
+  for (let idx = from + 1; idx < to && n < limit; idx++) {
+    const w = Math.floor(idx / DRAWS_PER_WINDOW);
+    const c = chapterOf(w);
+    if (!c) break;
+    if (slotsInDraw(c.chapter, idx % DRAWS_PER_WINDOW) > 0) n++;
+  }
+  return n;
 }

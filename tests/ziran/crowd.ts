@@ -19,6 +19,7 @@ import {
   LOTTERY,
   NO_WINDOW,
   Ziran,
+  matchesOf,
   clockAt,
   errorName,
   seatPay,
@@ -92,7 +93,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
   async function settleOne(payer: Keypair, n: number) {
     const s = await z.seat(n);
     const e = await z.entry(s.window);
-    const m = s.bytes.slice(0, s.proofs).filter((b) => b === e.rollByte).length;
+    const m = matchesOf(s.bytes.slice(0, s.proofs), e.rollByte);
     const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
     const expected = seatPay(s.proofs, m, won ? e.seats : 0, s.maturation, e.nftCount);
     const before = await balance(s.holder);

@@ -60,8 +60,8 @@ impl Rng {
 }
 
 /// Cumulative chances of 0, 1, 2, ... hash wins among a full seat's 50 proofs at 1 in 256 (76K).
-fn match_table() -> Vec<f64> {
-    let (n, p) = (u32::from(SEAT_PROOF_CAP), 1.0 / f64::from(ziran::constants::HASH_ODDS));
+fn match_table(odds: u16) -> Vec<f64> {
+    let (n, p) = (u32::from(SEAT_PROOF_CAP), 1.0 / f64::from(odds));
     let mut cum = Vec::new();
     let (mut c, mut binom) = (0.0, 1.0f64);
     for k in 0..=n {
@@ -103,6 +103,9 @@ pub const KIND_SPECS: [Kind; KINDS] = [
     Kind { hours: 24.0, tries: 45.0 * 126.0, seat_hps: 45.0 * 20.0e6 },
     Kind { hours: 24.0, tries: 25.0 * 20.0 * 8.0 * 126.0, seat_hps: 1.0e12 },
 ];
+/// A laptop running a native miner (88A): its browser's 21 tries a second at about 60× - the
+/// native/browser ratio measured on one laptop core (126 against ~6). An estimate.
+pub const NATIVE_LAPTOP_TRIES: f64 = 21.0 * 60.0;
 /// 96E: of the people who aren't farms.
 pub const MIX: [f64; 4] = [0.50, 0.30, 0.15, 0.05];
 
@@ -206,7 +209,7 @@ pub struct Day {
 
 pub struct Result {
     pub scenario: Scenario,
-    pub retarget: Retarget,
+    pub options: String,
     pub seed: u64,
     pub days: Vec<Day>,
     pub minted: [u64; KINDS],
@@ -234,64 +237,66 @@ pub struct Result {
     pub sales: u64,
 }
 
-/// How the next draw's difficulty is set. `Program` is the program's own retarget (83I),
-/// the one deployed. The others are proposals the sim can try, never the program's code:
-/// `SlotsOnly` eases only for draws that had NFT slots (the program also eases for draws
-/// with none, which late chapters have); `Fast` also climbs by as many bits as the last
-/// draw overshot its target (log2), up to 8 at once; `Both` is the two together.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Retarget {
-    Program,
-    SlotsOnly,
-    Fast,
-    Both,
+/// The next draw's difficulty, as the program sets it (83I, 97A-97B): the program's own
+/// `retarget`, easing only for quiet draws that had slots, counted as far as it can fall.
+fn next_difficulty(d: u8, tickets: u32, target: u32, last: u64, idx: u64) -> u8 {
+    let room = u64::from(d.saturating_sub(ziran::constants::TICKET_DIFFICULTY_FLOOR));
+    draws::retarget(d, tickets, target, draws::slotted_between(last, idx, room))
 }
-impl Retarget {
-    pub fn from_name(s: &str) -> Option<Self> {
-        match s {
-            "program" => Some(Retarget::Program),
-            "slots-only" => Some(Retarget::SlotsOnly),
-            "fast" => Some(Retarget::Fast),
-            "both" => Some(Retarget::Both),
-            _ => None,
-        }
+
+/// Experiments the sim can run beside the program's own rules - proposals, never the
+/// program's code: other hash odds, another cap on a draw's tickets, laptops on a native
+/// miner. The defaults are the program's own (1 in 64, 81 tickets a slot).
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    /// A proof wins the hash 1 in this (the program: 256).
+    pub odds: u16,
+    /// At most this many tickets a draw (0: no cap).
+    pub cap: u32,
+    /// At most this many tickets per NFT slot in a draw (0: no cap).
+    pub cap_per_slot: u32,
+    /// Laptops run a native miner (88A) rather than the browser.
+    pub native_laptops: bool,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Options { odds: ziran::constants::HASH_ODDS, cap: 0, cap_per_slot: ziran::constants::TICKETS_PER_SLOT_CAP, native_laptops: false }
     }
-    pub fn name(self) -> &'static str {
-        match self {
-            Retarget::Program => "program",
-            Retarget::SlotsOnly => "slots-only",
-            Retarget::Fast => "fast",
-            Retarget::Both => "both",
+}
+impl Options {
+    pub fn label(&self) -> String {
+        let mut v = Vec::new();
+        if self.odds != ziran::constants::HASH_ODDS {
+            v.push(format!("odds 1 in {}", self.odds));
         }
+        if self.cap > 0 {
+            v.push(format!("{} tickets a draw at most", self.cap));
+        }
+        if self.cap_per_slot != ziran::constants::TICKETS_PER_SLOT_CAP {
+            v.push(if self.cap_per_slot == 0 { "no cap on tickets".to_string() } else { format!("{} tickets a slot at most", self.cap_per_slot) });
+        }
+        if self.native_laptops {
+            v.push("laptops on a native miner".into());
+        }
+        v.join(", ")
     }
 }
 
-/// Draws strictly between `from` and `to` (draw indexes) that had NFT slots.
-fn slotted_between(from: u64, to: u64) -> u64 {
-    let mut n = 0;
-    for idx in from + 1..to {
-        let (w, d) = ((idx / 6) as u32, (idx % 6) as u8);
-        if let Some((chapter, _)) = schedule::chapter_of(w) {
-            if draws::slots_in_draw(chapter, d) > 0 {
-                n += 1;
-            }
-        }
+/// A seat's pay by the program's rule (rewards::seat_pay) with other hash odds - the
+/// same formula with `odds` in place of HASH_ODDS. At 256 it is the program's own.
+pub fn seat_pay_at(odds: u16, proofs: u8, matches: u8, lottery_seats: u32, maturation: u64, nfts: u32) -> u64 {
+    if odds == ziran::constants::HASH_ODDS {
+        return rewards::seat_pay(proofs, matches, lottery_seats, maturation, nfts);
     }
-    n
-}
-
-fn next_difficulty(how: Retarget, d: u8, tickets: u32, target: u32, last: u64, idx: u64) -> u8 {
-    let gap = match how {
-        Retarget::Program | Retarget::Fast => idx - last - 1,
-        Retarget::SlotsOnly | Retarget::Both => slotted_between(last, idx),
-    };
-    let mut bits = draws::retarget(d, tickets, target, gap);
-    if matches!(how, Retarget::Fast | Retarget::Both) && u64::from(tickets) >= 2 * u64::from(target.max(1)) {
-        // The program's step already added one bit; add the rest of the overshoot.
-        let over = (f64::from(tickets) / f64::from(target.max(1))).log2().floor() as u8;
-        bits = bits.saturating_add(over.min(8).saturating_sub(1));
+    if proofs == 0 || nfts == 0 {
+        return 0;
     }
-    bits
+    let [hash_bps, part_bps, lot_bps] = ziran::constants::PAY_SPLIT_BPS.map(u128::from);
+    let p = u128::from(proofs);
+    let weighted = part_bps * p + hash_bps * u128::from(odds) * u128::from(matches) + lot_bps * u128::from(lottery_seats) * p;
+    let num = u128::from(SUPPLY_CEILING_UNITS) * u128::from(maturation.min(MATURATION_ONE)) * weighted;
+    let den = u128::from(TOTAL_CHARACTERS) * u128::from(MATURATION_ONE) * 10_000 * u128::from(SEAT_PROOF_CAP) * u128::from(nfts);
+    u64::try_from(num / den).unwrap_or(u64::MAX)
 }
 
 pub struct Sim {
@@ -299,15 +304,16 @@ pub struct Sim {
     seed: u64,
     rng: Rng,
     matches: Vec<f64>,
-    how: Retarget,
+    opt: Options,
 }
 
 impl Sim {
     pub fn new(sc: Scenario, seed: u64) -> Self {
-        Sim { sc, seed, rng: Rng::new(seed.wrapping_mul(31).wrapping_add(sc as u64)), matches: match_table(), how: Retarget::Program }
+        Sim { sc, seed, rng: Rng::new(seed.wrapping_mul(31).wrapping_add(sc as u64)), matches: match_table(ziran::constants::HASH_ODDS), opt: Options::default() }
     }
-    pub fn retarget(mut self, how: Retarget) -> Self {
-        self.how = how;
+    pub fn options(mut self, opt: Options) -> Self {
+        self.matches = match_table(opt.odds);
+        self.opt = opt;
         self
     }
 
@@ -321,7 +327,7 @@ impl Sim {
         let mut nfts: Vec<Nft> = Vec::with_capacity(220_000);
         let mut r = Result {
             scenario: self.sc,
-            retarget: self.how,
+            options: self.opt.label(),
             seed: self.seed,
             days: Vec::new(),
             minted: [0; KINDS],
@@ -404,7 +410,7 @@ impl Sim {
                 let bits = if current == u64::MAX || current == idx {
                     difficulty
                 } else {
-                    next_difficulty(self.how, difficulty, cur_tickets, cur_target, current, idx)
+                    next_difficulty(difficulty, cur_tickets, cur_target, current, idx)
                 };
                 // drillx finds about two solutions a nonce: a ticket at `bits` takes about
                 // 2^(bits-1) tries (the dev's benchmark: 123 at 8 bits, 400 at 10, 1,800 at 12).
@@ -412,8 +418,34 @@ impl Sim {
                 let mut by_kind = [0u64; KINDS];
                 for k in 0..KINDS {
                     let spec = KIND_SPECS[k];
+                    let tries = if k == 1 && self.opt.native_laptops { NATIVE_LAPTOP_TRIES } else { spec.tries };
                     let online_secs = count[k] * spec.hours / 24.0 * DRAW_SECS as f64 * ticket_share[k];
-                    by_kind[k] = self.rng.poisson(online_secs * spec.tries / tries_per_ticket);
+                    by_kind[k] = self.rng.poisson(online_secs * tries / tries_per_ticket);
+                }
+                // A cap (97C): the draw takes tickets until it's full; the ones that got in
+                // are those sent first - here, a fair sample of everyone's, as all mine at once.
+                let cap = match (self.opt.cap, self.opt.cap_per_slot) {
+                    (0, 0) => u64::MAX,
+                    (c, 0) => u64::from(c),
+                    (0, s) => u64::from(s) * u64::from(slots),
+                    (c, s) => u64::from(c).min(u64::from(s) * u64::from(slots)),
+                };
+                let mut total: u64 = by_kind.iter().sum();
+                if total > cap {
+                    let mut keep = [0u64; KINDS];
+                    let mut left = by_kind;
+                    for _ in 0..cap {
+                        let mut pick = self.rng.below(total);
+                        let mut k = 0;
+                        while pick >= left[k] {
+                            pick -= left[k];
+                            k += 1;
+                        }
+                        left[k] -= 1;
+                        total -= 1;
+                        keep[k] += 1;
+                    }
+                    by_kind = keep;
                 }
                 let n: u64 = by_kind.iter().sum();
                 r.slots += u64::from(slots);
@@ -499,9 +531,10 @@ impl Sim {
             for (j, &(i, m, mat)) in seated.iter().enumerate() {
                 let k = nfts[i].kind as usize;
                 let lot = if j == lottery { n_seats } else { 0 };
-                let base = rewards::seat_pay(50, 0, 0, mat, at_close);
-                let with_hash = rewards::seat_pay(50, m, 0, mat, at_close);
-                let pay = rewards::within_ceiling(rewards::seat_pay(50, m, lot, mat, at_close), r.supply);
+                let odds = self.opt.odds;
+                let base = seat_pay_at(odds, 50, 0, 0, mat, at_close);
+                let with_hash = seat_pay_at(odds, 50, m, 0, mat, at_close);
+                let pay = rewards::within_ceiling(seat_pay_at(odds, 50, m, lot, mat, at_close), r.supply);
                 r.supply += pay;
                 r.split[0] += u128::from(base.min(pay));
                 r.split[1] += u128::from(with_hash.saturating_sub(base).min(pay.saturating_sub(base)));
@@ -585,31 +618,52 @@ mod tests {
     }
 
     #[test]
-    fn match_odds_are_one_in_256() {
-        let t = match_table();
-        assert!((t[0] - (255.0f64 / 256.0).powi(50)).abs() < 1e-12);
+    fn match_odds_are_the_programs() {
+        let t = match_table(64);
+        assert!((t[0] - (63.0f64 / 64.0).powi(50)).abs() < 1e-12);
         let mut s = Sim::new(Scenario::Quiet, 3);
         let n = 200_000;
         let total: u64 = (0..n).map(|_| u64::from(s.match_count())).sum();
         let mean = total as f64 / f64::from(n);
-        assert!((mean - 50.0 / 256.0).abs() < 0.005, "mean hash wins a full seat: {mean}");
+        assert!((mean - 50.0 / 64.0).abs() < 0.01, "mean hash wins a full seat: {mean}");
     }
 
     #[test]
-    fn the_program_retarget_is_the_programs() {
-        // With the program's way, the sim's step is exactly draws::retarget.
+    fn the_retarget_is_the_programs() {
+        // The sim's step is the program's retarget with the program's quiet-draw count.
         for (d, t, tg, last, idx) in [(12u8, 300u32, 130u32, 10u64, 11u64), (12, 20, 130, 10, 17), (9, 130, 130, 4, 5)] {
-            assert_eq!(next_difficulty(Retarget::Program, d, t, tg, last, idx), draws::retarget(d, t, tg, idx - last - 1));
+            let room = u64::from(d - ziran::constants::TICKET_DIFFICULTY_FLOOR);
+            assert_eq!(next_difficulty(d, t, tg, last, idx), draws::retarget(d, t, tg, draws::slotted_between(last, idx, room)));
         }
-        // Slots-only: chapter 81's first five draws have no slots, so they don't ease.
+        // Chapter 81's first five draws have no slots: they don't ease.
         let w81 = TOTAL_CHARACTERS - 1;
-        let last = draws::draw_index(w81 - 1, 5);
-        let idx = draws::draw_index(w81, 5);
-        assert_eq!(slotted_between(last, idx), 0);
-        assert_eq!(next_difficulty(Retarget::SlotsOnly, 20, 10, 10, last, idx), 20);
-        assert_eq!(next_difficulty(Retarget::Program, 20, 10, 10, last, idx), 15);
-        // Fast: 1,000 tickets against 10 climbs log2(100) = 6 bits at once.
-        assert_eq!(next_difficulty(Retarget::Fast, 10, 1_000, 10, 0, 1), 16);
+        assert_eq!(next_difficulty(20, 10, 10, draws::draw_index(w81 - 1, 5), draws::draw_index(w81, 5)), 20);
+    }
+
+    #[test]
+    fn other_odds_keep_the_programs_formula() {
+        for (p, m, l, mat, n) in [(50u8, 0u8, 0u32, MATURATION_ONE, 1u32), (50, 2, 7, 600_000_000, 99), (20, 1, 0, 800_000_000, 5)] {
+            assert_eq!(seat_pay_at(ziran::constants::HASH_ODDS, p, m, l, mat, n), rewards::seat_pay(p, m, l, mat, n));
+        }
+        // At 1 in 256 a hash win is worth 4× one at 1 in 64: the expected pay is the same.
+        let one = rewards::seat_pay(50, 1, 0, MATURATION_ONE, 1) - rewards::seat_pay(50, 0, 0, MATURATION_ONE, 1);
+        let one_256 = seat_pay_at(256, 50, 1, 0, MATURATION_ONE, 1) - seat_pay_at(256, 50, 0, 0, MATURATION_ONE, 1);
+        assert!((one as f64 * 4.0 - one_256 as f64).abs() < 10.0);
+        // Over a whole run the split comes out 60/35/5 at either odds.
+        for odds in [64u16, 256] {
+            let r = Sim::new(Scenario::Quiet, 2).options(Options { odds, ..Options::default() }).run();
+            let paid: u128 = r.split.iter().sum();
+            let hash = r.split[1] as f64 / paid as f64;
+            assert!((hash - 0.60).abs() < 0.01, "hash share at 1 in {odds}: {hash}");
+        }
+    }
+
+    #[test]
+    fn the_caps_hold() {
+        let r = Sim::new(Scenario::Crowd, 2).run();
+        assert!(r.tickets_max_draw <= 81 * 14, "the program's own cap: {}", r.tickets_max_draw);
+        let r = Sim::new(Scenario::Crowd, 2).options(Options { cap: 81, cap_per_slot: 0, ..Options::default() }).run();
+        assert!(r.tickets_max_draw <= 81);
     }
 
     #[test]

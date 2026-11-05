@@ -7,7 +7,13 @@ export const CORE_PROGRAM_ID = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94
 
 export const DRAWS_PER_WINDOW = 6;
 export const SEAT_PROOF_CAP = 50;
-export const HASH_ODDS = 256;
+/** A proof wins the hash when its byte's first 6 bits are the roll's: 1 in 64 (97E). */
+export const HASH_MATCH_BITS = 6;
+export const HASH_ODDS = 1 << HASH_MATCH_BITS;
+/** The most tickets a draw takes, per NFT slot (97C). */
+export const TICKETS_PER_SLOT_CAP = 81;
+/** The most bits the retarget climbs after one draw (97B). */
+export const RETARGET_MAX_CLIMB = 8;
 export const SHARDS = 16;
 export const SHARD_RING = 4;
 export const NFT_SLOT_BASE = 82;

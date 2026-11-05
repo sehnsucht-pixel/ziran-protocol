@@ -200,6 +200,7 @@ export function problemOf(e: unknown): string {
     NoRollYet: "The window's roll isn't in yet - a few seconds.",
     TooEasy: "The draw got harder while that ticket was being made.",
     AlreadySettled: "Already paid.",
+    DrawFull: "This draw is full (81 tickets for each NFT). Tickets resume with the next draw.",
   };
   if (words[n]) return words[n];
   if (/insufficient|0x1\b|Attempt to debit/i.test(String((e as any)?.message ?? e))) return "Not enough practice SOL. Use “Get practice SOL”.";
