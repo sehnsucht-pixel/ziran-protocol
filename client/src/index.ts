@@ -8,3 +8,4 @@ export * from "./schedule";
 export * from "./text";
 export * from "./ziran";
 export * from "./chores";
+export * from "./history";

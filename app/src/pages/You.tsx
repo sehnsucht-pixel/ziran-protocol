@@ -1,0 +1,219 @@
+// You (103A-103C): one wallet's own record - its tickets, NFTs, mining, ZIRAN and costs -
+// added up from its own transactions on the chain. This browser keeps the result and asks
+// the chain only for newer transactions on the next visit. Any wallet can be looked up by
+// address at #/you/<address>, the same way: nothing here is private, it's all on chain.
+import { PublicKey } from "@solana/web3.js";
+import { useEffect, useMemo, useState } from "react";
+import { type WalletHistory, walletHistory } from "../../../client/src";
+import { heldNfts, problemOf, usePoll, useChain } from "../chain";
+import { amount, shortKey } from "../format";
+import { BarRow, Note, Stat } from "../ui";
+
+/** #/you/<address> looks up another wallet. */
+function addressInHash(): string | null {
+  const m = /^#\/?you\/([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(window.location.hash);
+  return m ? m[1] : null;
+}
+
+function cacheKey(z: { program: { programId: PublicKey }; timing: { start: number } }, wallet: string) {
+  // A fresh chain is a new game: its own key, so an old chain's history is never mixed in.
+  return `ziran.history.${z.program.programId.toBase58()}.${z.timing.start}.${wallet}`;
+}
+function cached(key: string): WalletHistory | undefined {
+  try {
+    const t = localStorage.getItem(key);
+    return t ? (JSON.parse(t) as WalletHistory) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+function keep(key: string, h: WalletHistory) {
+  try { localStorage.setItem(key, JSON.stringify(h)); } catch { /* storage full or off: read again next time */ }
+}
+
+const sol = (lamports: number) => amount(lamports / 1e9);
+const zir = (raw: string | bigint) => amount(Number(BigInt(raw)) / 1e9);
+
+export default function You() {
+  const { z, wallet, now } = useChain();
+  const [lookup, setLookup] = useState<string | null>(addressInHash);
+  const [typed, setTyped] = useState("");
+  useEffect(() => {
+    const on = () => setLookup(addressInHash());
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const who = useMemo(() => {
+    try { return lookup ? new PublicKey(lookup) : wallet?.publicKey ?? null; } catch { return null; }
+  }, [lookup, wallet?.publicKey.toBase58()]);
+  const [h, setH] = useState<WalletHistory | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  // The history: what this browser kept, then anything newer from the chain, every 20 s.
+  useEffect(() => {
+    if (!z || !who) return;
+    let stop = false;
+    const key = cacheKey(z, who.toBase58());
+    const start = cached(key);
+    setH(start ?? null);
+    const read = async (from?: WalletHistory) => {
+      try {
+        setProblem(null);
+        const next = await walletHistory(z, who, from, { onProgress: (n) => !stop && setProgress(n) });
+        if (stop) return next;
+        setProgress(null);
+        setH(next);
+        keep(key, next);
+        return next;
+      } catch (e) {
+        if (!stop) { setProblem(problemOf(e)); setProgress(null); }
+        return from;
+      }
+    };
+    let last = start;
+    void read(start).then((n) => { last = n; });
+    const i = setInterval(() => { void read(last).then((n) => { last = n; }); }, 20_000);
+    return () => { stop = true; clearInterval(i); };
+  }, [z, who?.toBase58()]);
+
+  // NFTs held now, and each one's maturation, from the chain.
+  const held = usePoll(z && who ? async () => {
+    const list = await heldNfts(z, who);
+    // Their records in batches of 100 (one request each), not one by one.
+    const out: ((typeof list)[number] & { heldSince: number; sameHolder: boolean; mintedAt: number })[] = [];
+    for (let i = 0; i < list.length; i += 100) {
+      const part = list.slice(i, i + 100);
+      const recs = await z.acct.nftRecord.fetchMultiple(part.map((n) => z.addr.nftRecord(n.number)));
+      part.forEach((n, j) => {
+        const r = recs[j];
+        if (r) out.push({ ...n, heldSince: r.heldSince.toNumber(), sameHolder: r.lastHolder.equals(who), mintedAt: r.mintedAt.toNumber() });
+      });
+    }
+    return out;
+  } : null, 10_000, [who?.toBase58()]);
+
+  if (!z) return null;
+  const go = () => {
+    const t = typed.trim();
+    try { new PublicKey(t); window.location.hash = `#/you/${t}`; setTyped(""); } catch { setProblem("That isn't a wallet address."); }
+  };
+  const header = (
+    <div className="ph">
+      <div>
+        <span className="eyebrow">You</span>
+        <h1>{lookup ? `Wallet ${shortKey(lookup)}` : "Your record"}</h1>
+        <p>Everything here is added up from the wallet's own transactions on the chain, so any wallet can be looked up the same way.</p>
+      </div>
+    </div>
+  );
+  const lookupBox = (
+    <section className="card">
+      <div className="field">
+        <label htmlFor="who">Look up a wallet</label>
+        <input id="who" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && go()} placeholder="Its address" style={{ background: "transparent", color: "inherit", border: 0, font: "13px 'Geist Mono', monospace" }} />
+        <button className="btn btn-g" disabled={!typed.trim()} onClick={go}>Look up</button>
+      </div>
+      {lookup && <p className="small"><a href="#/you">← Back to your own</a></p>}
+    </section>
+  );
+  if (!who) return <div className="page">{header}<Note>Make or connect a wallet to see your record, or look one up by address.</Note>{lookupBox}</div>;
+  if (!h) return <div className="page">{header}<p className="empty">{progress !== null ? `Reading this wallet's transactions… ${progress}` : "Reading this wallet's transactions…"}</p>{problem && <Note>{problem}</Note>}{lookupBox}</div>;
+
+  // --- The numbers (103B) ---
+  const draws = Object.keys(h.draws).length;
+  const perNft = z.ticketsPerNft;
+  const winRate = h.tickets ? h.minted.length / h.tickets : 0;
+  const heldNums = new Set((held ?? []).map((n) => n.number));
+  const gone = h.minted.filter((n) => !heldNums.has(n)).length;
+  // Received: held, not minted here, and minted before the newest transaction counted - a
+  // mint from the last few seconds isn't in the history yet, and isn't a gift.
+  const received = (held ?? []).filter((n) => !h.minted.includes(n.number) && n.mintedAt <= (h.last ?? 0)).length;
+  const fullness = h.seats ? h.seatProofs / h.seats : 0;
+  const windows = Object.entries(h.perWindow).map(([w, v]) => ({ w: Number(w), v: BigInt(v) })).sort((a, b) => a.w - b.w);
+  const best = windows.reduce<{ w: number; v: bigint } | null>((b, x) => (!b || x.v > b.v ? x : b), null);
+  const recent = windows.slice(-30);
+  const top = recent.reduce((m, x) => (x.v > m ? x.v : m), 0n);
+  const net = h.rentBack - h.rentPaid - h.fees;
+  const maturation = (since: number, same: boolean) => (same ? Math.min(1, 0.5 + 0.5 * Math.max(0, now - since) / z.maturationPeriod) : 0.5);
+
+  return (
+    <div className="page">
+      {header}
+      {problem && <Note>{problem}</Note>}
+
+      <section className="g4">
+        <Stat label="ZIRAN earned" value={zir(h.paid)} sub={`over ${h.seats.toLocaleString()} paid seats`} icon="flame" />
+        <Stat label="NFTs minted" value={h.minted.length.toLocaleString()} sub={`from ${h.tickets.toLocaleString()} tickets`} icon="gift" />
+        <Stat label="NFTs held now" value={held ? held.length.toLocaleString() : "…"} sub={held ? `${gone} sold or sent · ${received} received` : "reading…"} icon="user" />
+        <Stat label="Hash wins" value={h.hashWins.toLocaleString()} sub={`of ${h.seatProofs.toLocaleString()} paid proofs · ${h.lotteries} lotter${h.lotteries === 1 ? "y" : "ies"}`} icon="bolt" />
+      </section>
+
+      <section className="card">
+        <div className="ch"><h3>Tickets</h3></div>
+        <div className="rows">
+          <div className="row"><span className="k">Tickets entered</span><span className="num">{h.tickets.toLocaleString()}</span></div>
+          <div className="row"><span className="k">Draws entered</span><span className="num">{draws.toLocaleString()}{draws ? ` · ${(h.tickets / draws).toFixed(1)} tickets a draw` : ""}</span></div>
+          <div className="row"><span className="k">Won (NFTs minted)</span><span className="num">{h.minted.length.toLocaleString()}</span></div>
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <BarRow label={`Win rate, against at most 1 in ${perNft}`} share={winRate * perNft} right={h.tickets ? `${(winRate * 100).toFixed(1)}% · expected at most ${(100 / perNft).toFixed(0)}%` : "–"} />
+        </div>
+        <p className="small muted" style={{ marginTop: 10 }}>A ticket's chance is 1 in {perNft} in a quiet draw, and less in a busy one, where the draw's slots are shared among more tickets.</p>
+      </section>
+
+      <section className="card">
+        <div className="ch"><h3>Mining</h3></div>
+        <div className="rows">
+          <div className="row"><span className="k">Proofs sent</span><span className="num">{h.proofs.toLocaleString()}</span></div>
+          <div className="row"><span className="k">Seats paid</span><span className="num">{h.seats.toLocaleString()}</span></div>
+          <div className="row"><span className="k">Hash wins</span><span className="num">{h.hashWins.toLocaleString()}{h.hashWins ? ` · 1 in ${(h.seatProofs / h.hashWins).toFixed(0)} paid proofs (expected 1 in 64)` : " (expected 1 in 64 proofs)"}</span></div>
+          <div className="row"><span className="k">Lotteries won</span><span className="num">{h.lotteries.toLocaleString()}</span></div>
+        </div>
+        <div style={{ marginTop: 14 }}>
+          <BarRow label="How full its paid seats were" share={fullness / 50} right={h.seats ? `${fullness.toFixed(1)} of 50 proofs a seat` : "–"} glow />
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="ch"><h3>ZIRAN by window</h3>{best && <span className="small muted">best: window {best.w + 1}, {zir(best.v)}</span>}</div>
+        {recent.length === 0 ? <p className="empty">No seats paid yet.</p> : (
+          <div role="img" aria-label={`ZIRAN earned in each of the last ${recent.length} windows with pay`} style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 120, marginTop: 8 }}>
+            {recent.map((x) => (
+              <div key={x.w} title={`Window ${x.w + 1}: ${zir(x.v)} ZIRAN`} style={{ flex: 1, minWidth: 2, maxWidth: 28, height: `${top ? Math.max(2, Number((x.v * 100n) / top)) : 0}%`, background: x === best ? "#7FE3FF" : "#1B9CCB", borderRadius: "2px 2px 0 0" }} />
+            ))}
+          </div>
+        )}
+        {recent.length > 0 && <p className="small muted" style={{ marginTop: 8 }}>{recent.length === 1 ? "The one window it was paid for so far." : `The last ${recent.length} windows it was paid for, oldest on the left; the best one bright.`}</p>}
+      </section>
+
+      <section className="card">
+        <div className="ch"><h3>NFTs held, and their maturation</h3></div>
+        {!held ? <p className="empty">Reading…</p> : held.length === 0 ? <p className="empty">None held now.</p> : (
+          <div className="rows">
+            {held.slice(0, 12).map((n) => (
+              <div className="row" key={n.number}>
+                <span className="k"><a href={`#/nfts/${n.number}`}>#{n.number}</a> · chapter {n.chapter}</span>
+                <span className="num">{(maturation(n.heldSince, n.sameHolder) * 100).toFixed(1)}% matured</span>
+              </div>
+            ))}
+            {held.length > 12 && <div className="row"><span className="k">and {(held.length - 12).toLocaleString()} more</span>{!lookup && <a className="small" href="#/nfts">All in My NFTs →</a>}</div>}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="ch"><h3>SOL spent</h3></div>
+        <div className="rows">
+          <div className="row"><span className="k">Fees</span><span className="num">{sol(h.fees)} SOL</span></div>
+          <div className="row"><span className="k">Rent put down</span><span className="num">{sol(h.rentPaid)} SOL</span></div>
+          <div className="row"><span className="k">Rent come back</span><span className="num">{sol(h.rentBack)} SOL</span></div>
+          <div className="row"><span className="k">In all</span><span className="num">{net <= 0 ? `${sol(-net)} SOL spent` : `${sol(net)} SOL back`}</span></div>
+        </div>
+        <p className="small muted" style={{ marginTop: 10 }}>Rent still out is mostly in its NFTs' records, which stay with the NFTs, and in tickets not yet refunded. Counted over {h.transactions.toLocaleString()} of its transactions with the program.</p>
+      </section>
+
+      {lookupBox}
+    </div>
+  );
+}

@@ -25,6 +25,7 @@ import {
   seatPay,
   windowEnd,
   windowStart,
+  walletHistory,
 } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 
@@ -62,6 +63,13 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
   const tickets: { owner: Keypair; t: PublicKey }[] = [];
   let paidTotal = 0n;
   const ticketsIn = new Map<number, number>(); // window -> tickets entered (103E)
+  // Per wallet, for its history (103C): tickets, mints, ZIRAN paid, proofs.
+  const per = new Map<string, { tickets: number; minted: number[]; paid: bigint; proofs: number; seats: number }>();
+  const of = (k: PublicKey) => {
+    const key = k.toBase58();
+    if (!per.has(key)) per.set(key, { tickets: 0, minted: [], paid: 0n, proofs: 0, seats: 0 });
+    return per.get(key)!;
+  };
   const tally = { tickets: 0, mints: 0, losersClosed: 0, seats: 0, proofs: 0, settled: 0, transfers: 0, lotteries: 0, matches: 0 };
 
   async function ownedBy(): Promise<Map<number, Keypair>> {
@@ -103,6 +111,8 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     expect(paid).to.equal(expected, `#${n}'s seat in window ${s.window}`);
     paidTotal += paid;
     paidTo.set(n, (paidTo.get(n) ?? 0n) + paid);
+    of(s.holder).paid += paid;
+    of(s.holder).seats++;
     seatsOf.set(n, (seatsOf.get(n) ?? 0) + 1);
     tally.settled++;
     tally.matches += m;
@@ -134,6 +144,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
           tickets.push({ owner: k, t: await z.enterDraw(k, w, d, solve) });
           tally.tickets++;
           ticketsIn.set(w, (ticketsIn.get(w) ?? 0) + 1);
+          of(k.publicKey).tickets++;
         } catch (e) {
           if (!["DrawOver", "DrawNotStarted"].includes(errorName(e))) throw e;
         }
@@ -147,6 +158,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
       if (won) {
         const n = await z.mintFrom(tk.owner, tk.t);
         tally.mints++;
+        of(tk.owner.publicKey).minted.push(n);
         console.log(`      ${name(tk.owner.publicKey)} minted #${n}`);
       } else {
         // Anyone may close a losing ticket; its rent goes to its owner (83G).
@@ -180,6 +192,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
             if (s.window !== w && s.window !== NO_WINDOW && !s.settled) await settleChecked(job.payer, job.n);
             const got = await z.mine(k, job.n, w, job.count);
             tally.proofs += got.length;
+            of(k.publicKey).proofs += got.length;
             if (s.window !== w && got.length > 0) tally.seats++;
           } catch (e) {
             if (errorName(e) !== "WindowOver") throw e;
@@ -382,6 +395,23 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     console.log(`    #${busiest}'s history: ${seen.length} payments over ${pages} pages`);
     expect(seen.length).to.equal(t.seats);
     expect(seen.reduce((a, b) => a + b, 0n)).to.equal(t.paid);
+    // Each wallet's history read from its own transactions (103C) agrees with what the
+    // crowd did, and reading again from it adds nothing.
+    for (const k of wallets) {
+      const want = of(k.publicKey);
+      const h = await walletHistory(z, k.publicKey);
+      expect(h.tickets).to.equal(want.tickets, `${name(k.publicKey)}'s tickets`);
+      expect([...h.minted].sort((a, b) => a - b)).to.deep.equal([...want.minted].sort((a, b) => a - b), `${name(k.publicKey)}'s mints`);
+      expect(BigInt(h.paid)).to.equal(want.paid, `${name(k.publicKey)}'s ZIRAN`);
+      expect(BigInt(h.paid)).to.equal(await balance(k.publicKey), `${name(k.publicKey)}'s ZIRAN balance`);
+      expect(h.seats).to.equal(want.seats, `${name(k.publicKey)}'s seats`);
+      expect(h.proofs).to.equal(want.proofs, `${name(k.publicKey)}'s proofs`);
+      expect(Object.values(h.perWindow).reduce((a, v) => a + BigInt(v), 0n)).to.equal(want.paid);
+      expect(h.fees).to.be.greaterThan(0);
+      const again = await walletHistory(z, k.publicKey, h);
+      expect(again).to.deep.equal(h, "nothing new to add");
+    }
+    console.log(`    every wallet's history matches what it did (103C)`);
     expect(t.seats).to.be.greaterThan(1, "a history long enough to page through");
   });
 });

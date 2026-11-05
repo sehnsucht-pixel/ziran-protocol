@@ -4056,6 +4056,28 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
     - On a local chain: `tickets` (a closed draw's tickets and difficulty in its window's entry) and `crowd` (every window's ticket count on chain equals the tickets the crowd entered).
     - `play.sh` on a test-timing play chain: `start` records the commit; `site` with the same program rebuilds the site; with a changed program it refuses and the site keeps running.
   - *Found while testing:* in the 81-cap test, with 90 tickets sent at once, web3.js returned 4 of the 9 refusals as "Unknown action 'undefined'" instead of "draw full". The test now counts those as refusals too; the record holding exactly 81 is what proves the cap.
+- **Built 2026-11-05, the "You" page (103A-103C):**
+  - `client/src/history.ts` (new): `walletHistory` reads a wallet's own transactions that called the program (newer than a kept history, if given) and adds them up:
+    - tickets and the draws entered, from `TicketEntered`;
+    - NFTs minted, from the mint's log line (a mint has no event; only the winner can send it);
+    - proofs, from `ProofsSubmitted`;
+    - seats, their proofs, hash wins, lotteries and ZIRAN by window, from `SeatSettled`;
+    - fees, plus rent put down and come back: its SOL change apart from the fee, in successful transactions only.
+    - Transfers, airdrops and NFT sales don't call the program and aren't counted.
+  - `app/src/pages/You.tsx` (new), in the menu as "You", at `#/you`, or `#/you/<address>` for any wallet, with a lookup box.
+    - Tiles: ZIRAN earned, NFTs minted, NFTs held (sold or sent, received), hash wins.
+    - Cards: tickets (with the win rate against at most 1 in `tickets_per_nft`), mining (how full its seats were), ZIRAN by window (a bar chart, the best window marked), the NFTs held and each one's maturation (the first 12, then a link), SOL spent.
+    - The history is kept in the browser per program, Genesis start and wallet, so a fresh chain starts afresh; only newer transactions are read after that, every 20 seconds.
+  - *My calls:*
+    - "Seats filled against seats possible" is shown as how full its paid seats were (proofs a seat, of 50). Seats possible would need every window each NFT was held through.
+    - "Received" counts an NFT only if it was minted before the newest transaction in the history: a mint from the last seconds isn't in the history yet, and isn't a gift.
+  - **Checks:**
+    - The crowd test, at its end: for all 8 wallets, the history equals what the test did (tickets, the NFTs minted, ZIRAN paid and the ZIRAN balance, seats, proofs, pay by window adding up), and reading again from a kept history adds nothing. 13 passing.
+    - The page in headless Chrome on a test-timing play chain, after a wallet made tickets and mined for 3 minutes: every card filled, the lookup by address shows the same, no page errors.
+  - *Found in the screenshots, and fixed:*
+    - The NFT list read each record one by one (still "reading" with 180 NFTs): now in batches of 100.
+    - Freshly minted NFTs showed as "received"; the list ran to hundreds of rows; the chart's bars were too wide with few windows.
+  - Site only: no fresh chain needed.
 
 ---
 

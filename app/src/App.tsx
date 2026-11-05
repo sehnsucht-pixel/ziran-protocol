@@ -13,6 +13,7 @@ import Home from "./pages/Home";
 import Mint from "./pages/Mint";
 import Mine from "./pages/Mine";
 import Nfts from "./pages/Nfts";
+import You from "./pages/You";
 import Supply from "./pages/Supply";
 import Chapters from "./pages/Chapters";
 
@@ -20,7 +21,8 @@ const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: 
   { route: "", label: "Home", icon: "home", page: Home },
   { route: "mint", label: "Mint", icon: "gift", page: Mint },
   { route: "mine", label: "Mine", icon: "mine", page: Mine },
-  { route: "nfts", label: "My NFTs", icon: "user", sep: true, page: Nfts },
+  { route: "nfts", label: "My NFTs", icon: "user", page: Nfts },
+  { route: "you", label: "You", icon: "chart", sep: true, page: You },
   { route: "supply", label: "Supply", icon: "chart", page: Supply },
   { route: "chapters", label: "Chapters", icon: "book", page: Chapters },
 ];
