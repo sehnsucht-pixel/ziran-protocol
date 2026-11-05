@@ -1,0 +1,19 @@
+[package]
+name = "ziran-miner"
+version = "0.1.0"
+edition = "2021"
+description = "Ziran Protocol's native ticket miner (88A, 98A-98J): solves drillx ticket puzzles at full speed for the site, which signs and sends them"
+
+# Kept out of the programs' workspace, like tools/ziran-ticket.
+[workspace]
+
+[dependencies]
+# The same drillx as tools/ziran-ticket and the program's check (98G).
+drillx = "2.2.0"
+tiny_http = "0.12"
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

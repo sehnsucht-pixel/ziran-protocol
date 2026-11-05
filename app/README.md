@@ -29,6 +29,14 @@ production's difficulty: 24-bit seats, tickets from 10 bits with a floor of 8.
 `ZIRAN_PLAY_BUILD=test-timing bash deploy/play.sh start` uses the test build instead
 (60-second windows, easy puzzles): a quick check that everything works, not for playing.
 
+## The native miner (98A-98J)
+
+Mint looks for `ziran-miner` on `127.0.0.1:47681` (`src/native.ts`) and makes its tickets
+there when it's found ("Native miner connected"), back in the browser's workers if it stops.
+The wallet in the page still signs every ticket. For the play site, start it on the same computer
+as the browser with `--allow-origin http://<the tower's Tailscale address>:5173`, and see
+`tools/ziran-miner/README.md`.
+
 ## Pages
 
 - **Home** - the character being revealed (hidden as "?" until its window closes, 92L), its

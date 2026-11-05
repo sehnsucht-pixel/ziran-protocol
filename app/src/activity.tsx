@@ -21,6 +21,7 @@ import {
 } from "../../client/src";
 import { chainNow, heldNfts, problemOf, useChain } from "./chain";
 import { feedReset, feedSample } from "./feed";
+import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { after, limit, sleep, stallSeconds } from "./timer";
 
 export type Cores = "most" | "gentle";
@@ -53,6 +54,8 @@ interface Activity {
   keepAwake: boolean;
   setKeepAwake: (on: boolean) => void;
   awake: Awake;
+  /** The native miner on this computer, when it's running and answering this site (98F). */
+  native: NativeStatus | null;
 }
 
 const Ctx = createContext<Activity | null>(null);
@@ -79,6 +82,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [ticketsMade, setTicketsMade] = useState(0);
   const [keepAwake, setKeepAwake] = useState(true);
   const [awake, setAwake] = useState<Awake>("off");
+  const [native, setNative] = useState<NativeStatus | null>(null);
+  const nativeRef = useRef<NativeStatus | null>(null);
+  nativeRef.current = native;
   // Bumped by the watchdog to restart a loop (92D).
   const [miningRun, setMiningRun] = useState(0);
   const [ticketRun, setTicketRun] = useState(0);
@@ -263,6 +269,23 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mining, cores, z, wallet, miningRun]);
 
+  // --- The native miner (98F): look for it every few seconds -------------------------
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      while (!stop) {
+        const s = await nativeStatus();
+        if (!stop) setNative((was) => {
+          if (!was && s) say(`Native miner found (${s.threads} threads) - tickets will be made there`, "good");
+          if (was && !s) say("The native miner stopped - tickets are made in this browser again", "info");
+          return s;
+        });
+        await sleep(s ? 2000 : 5000);
+      }
+    })();
+    return () => { stop = true; };
+  }, [say]);
+
   // --- Tickets (89H) -----------------------------------------------------------------
   useEffect(() => {
     if (!ticketing || !z || !wallet) return;
@@ -278,8 +301,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     // isn't progress: in the stall found in 91C the loop kept passing while the workers were
     // stuck on old puzzles.
     let beat = Date.now();
+    const nativeTickets = new NativeTickets();
     const rateTimer = setInterval(() => {
-      setTicketRate((tries / Math.max(1, Date.now() - since)) * 1000);
+      setTicketRate(nativeRef.current ? nativeRef.current.rate : (tries / Math.max(1, Date.now() - since)) * 1000);
       tries = 0; since = Date.now();
     }, 2000);
 
@@ -323,7 +347,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     })();
 
     (async () => {
-      say(`Making tickets on ${n} core${n === 1 ? "" : "s"}`);
+      say(nativeRef.current ? `Making tickets on the native miner (${nativeRef.current.threads} threads)` : `Making tickets on ${n} core${n === 1 ? "" : "s"}`);
       while (!stop) {
         try {
           const now = chainNow();
@@ -350,11 +374,24 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (e.openedSlot === 0) { beat = Date.now(); await sleep(1500); continue; }
           const bits = await limit(z.ticketDifficulty(target.w, target.d), "the draw's difficulty");
           const challenge = ticketChallenge(e.seed, target.w, target.d, me);
-          // Give up on this ticket when its draw ends (read fresh: the solve may have
-          // started late in the draw).
-          const cancel = after(Math.max(0, (target.end - chainNow() - 2) * 1000), () => stopCurrent());
-          const sol = await solveOnce(challenge, bits);
-          cancel();
+          let sol: { nonce: Uint8Array; digest: Uint8Array } | null = null;
+          if (nativeRef.current) {
+            // The native miner (98A): its answers, one at a time, until 2 s before the end.
+            try {
+              sol = await nativeTickets.next(challenge, bits, Date.now() + (target.end - chainNow() - 2) * 1000, sleep, () => stop);
+              beat = Date.now();
+            } catch {
+              setNative(null);
+              say("The native miner stopped answering - back to this browser", "info");
+              continue;
+            }
+          } else {
+            // Give up on this ticket when its draw ends (read fresh: the solve may have
+            // started late in the draw).
+            const cancel = after(Math.max(0, (target.end - chainNow() - 2) * 1000), () => stopCurrent());
+            sol = await solveOnce(challenge, bits);
+            cancel();
+          }
           if (!sol || stop) continue;
           if (chainNow() >= target.end) { say(`Ticket for draw ${target.d + 1} solved just after it ended`, "info"); continue; }
           try {
@@ -379,6 +416,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     return () => {
       stop = true;
       stopCurrent();
+      nativeTickets.stop();
       clearInterval(rateTimer);
       workers.forEach((wk) => wk.terminate());
       setTicketRate(0);
@@ -452,7 +490,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native }}>
       {children}
     </Ctx.Provider>
   );

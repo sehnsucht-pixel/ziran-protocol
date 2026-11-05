@@ -3888,6 +3888,33 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
   - **Checks:** the Rust unit tests on three builds (45 each: the climb by overshoot and its cap, easing only for slotted draws - chapter 81's first five draws ease nothing, chapter 77's count five - and counting no further than needed, 1-in-64 matching); the program's whole suite (55, every file); a new on-chain test sending 90 tickets at once into a one-slot draw: exactly 81 taken, 9 refused as full (two runs); the client mirrors; the sim's 7 tests.
   - *Found while testing, and fixed:* through the site's own way of sending (a transaction that lands and then fails), a refused ticket came back as raw text with only the program's error number ("Custom": 6018) - so the site couldn't recognise "draw full" (or "draw over", "too easy") and showed the raw text. The client now names an error from its number, using the program's interface (`registerErrorCodes`, called when the client loads). Checked through that same path on a chapter-81 play chain: 81 tickets in, 9 named "DrawFull".
   - **The sim after 97A-97E:** every scenario's busiest draw 1,134 tickets (the cap), averages 40-84 a draw; difficulty medians 8-31 bits; pay 60/35/5; costs about 0.005 SOL an NFT. NFT shares by kind as before - the cap and odds don't change who mints; the native miner does, for laptops.
+
+**Decided 2026-11-04: the native miner (98A-98J, 97F) - dev, all as recommended.**
+- **98A. The miner only solves; the site signs and sends.** A ticket's puzzle depends only on the wallet's public address, so no key lives in the miner, it needs no SOL and makes no calls to the chain.
+- **98B. They talk over the computer only:** the miner listens on `127.0.0.1`, port 47681.
+- **98C. It takes requests only from Ziran's site addresses** (ziranprotocol.org, devnet.ziranprotocol.org) and any address given at its start (the play site).
+- **98D. Tickets only, not seats** (seats are capped at 50 and fill in minutes in a browser).
+- **98E. A small command-line program, `ziran-miner`:** tries a second, the puzzle it's on, tickets found; all cores but one, or fewer.
+- **98F. The site finds it by itself** - "Native miner connected" on Mint - and falls back to the browser's workers within seconds if it stops.
+- **98G. Built on the same drillx code as `tools/ziran-ticket`;** a test shows its tickets accepted on a local chain.
+- **98H. For play now:** a Linux build run in the laptop's WSL, next to the browser that uses it.
+- **98I. For devnet and later:** Windows, Mac and Linux downloads built by GitHub on each release, linked from the site, with build-from-source steps. *Flagged:* not code-signed at first (Windows and Mac warn of an unknown publisher); Mac builds use paid build minutes on a private repo.
+- **98J. Open source with the rest of the repo** when it goes public.
+- **Built 2026-11-05:**
+  - `tools/ziran-miner` (new, its own Cargo workspace on drillx 2.2.0, the same as `tools/ziran-ticket`; a small `tiny_http` server). Endpoints: `/status`, `/job`, `/solutions`, `/stop`.
+  - Requests without an `Origin` header (curl, the terminal) are answered; a page from any other address gets 403. Preflights get `Access-Control-Allow-Private-Network` for Chrome's local-network rules.
+  - The site: `app/src/native.ts` (new); in `activity.tsx`, it looks for the miner every 5 s (2 s while connected), gives it each ticket's puzzle and falls back to the browser's workers on any failure; on Mint, the status row and a card on getting the miner, with its start command for the page's own address.
+  - `.github/workflows/miner-release.yml` (new): Windows, Mac (Apple and Intel) and Linux on a `miner-v*` tag, with checksums.
+  - READMEs: `tools/ziran-miner/README.md`, a section in `app/README.md`. No program change, so no fresh chain.
+  - **Checks:**
+    - The miner's 3 unit tests: every ticket is a valid drillx solution at the asked difficulty with no repeated nonce; a new puzzle drops the old one's answers; hex parsing. Run 3 times.
+    - curl: 121 tries a second on one core; 4 tickets at 8 bits in 3 s; a stranger's address refused (403).
+    - The whole path on a test-timing play chain, in headless Chrome with the miner on one thread, two runs. Mint showed "Native miner connected", and its tickets were taken by the program and won NFTs (7 in the first minute of run 1). After the miner was killed, within about 5 s the log said "The native miner stopped - tickets are made in this browser again", the status row went back to the browser, and minting went on (99 NFTs by the end). No page errors.
+  - *Honest notes:*
+    - The release workflow hasn't run (it will on the first `miner-v*` tag).
+    - Safari and Chrome's newest local-network prompt aren't tested here, and the miner isn't tested in WSL from a Windows browser. That's the laptop check (98H).
+    - My call: requests with no `Origin` are allowed. A browser always sends one across sites, so this lets only programs on the same computer in, and those could run drillx themselves anyway.
+    - My call: the site trusts the miner's answers no more than its own. A wrong one is just a ticket the program refuses.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -4072,7 +4099,7 @@ Three-tier ladder:
   - [x] **Piece 4: seat proofs** - built 2026-11-03 (84A-84I).
   - [x] **Piece 5: settling** - built 2026-11-03 (85A-85J).
   - [x] **Piece 6: end to end and the sim** (86A-86G): 6a the client, 6b the crowd test and 6c the benchmark page built 2026-11-04; 6d the sim built 2026-11-04 (96A-96J); its findings decided (97A-97E) and built.
-  - [ ] **The native miner (88A, 97D, 97F)** - design to come.
+  - [x] **The native miner (88A, 97D, 97F, 98A-98J)** - decided 2026-11-04; **built 2026-11-05.** Still open: the laptop check in WSL (98H) and the first release build (98I).
   - [x] **The playable site** (89A-89J) - built 2026-11-04; real wallets and devnet hosting to come.
   - [x] **The play chain on the tower** (90A) - running 2026-11-04; the old practice chain stopped; the dev's first play on laptop and phone.
   - [x] **From the first play (91A-91D, 92A-92L):** built 2026-11-04 - the English unfolding; watching the mining; ticket making that can't stall (the stall's cause found); `play.sh setup`, `pull` and `site`.

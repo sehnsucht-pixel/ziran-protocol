@@ -62,6 +62,11 @@ export default function Mint() {
           <h3>Make tickets</h3>
           <span className="tag num">{act.ticketRate > 0 ? `${act.ticketRate.toFixed(1)} tries a second` : act.ticketing ? "starting…" : "stopped"}</span>
         </div>
+        <div className="row" style={{ marginBottom: 10 }}>
+          <span className="small">{act.native
+            ? <><span className="tag g">Native miner connected</span> <span className="muted num">{act.native.threads} threads · {Math.round(act.native.rate).toLocaleString()} tries a second</span></>
+            : <span className="muted">Making tickets in this browser. <a href="#/mint" onClick={(e) => { e.preventDefault(); document.getElementById("native-h")?.scrollIntoView({ behavior: "smooth" }); }}>A native miner</a> on a laptop or desktop is many times faster.</span>}</span>
+        </div>
         {!wallet ? (
           <Note>Make a practice wallet first (the wallet button, top right).</Note>
         ) : (
@@ -81,6 +86,15 @@ export default function Mint() {
       </section>
 
       <Latest />
+
+      {!act.native && (
+        <section className="card" aria-labelledby="native-h">
+          <div className="ch"><h3 id="native-h">The native miner</h3><span className="tag">optional</span></div>
+          <p className="muted small">A small program for laptops and desktops that makes tickets at full speed - about 60 times this browser on the same machine. It only solves puzzles: this page still sends your tickets and your wallet still signs them; it holds no key and no SOL. Run it on the same computer as this browser and this page finds it by itself.</p>
+          <p className="small" style={{ marginTop: 8 }}>Start it with this page's address allowed:</p>
+          <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>ziran-miner --allow-origin {window.location.origin}</pre>
+        </section>
+      )}
 
       {wallet && (
         <section className="card">
