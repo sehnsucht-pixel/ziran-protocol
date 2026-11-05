@@ -3904,17 +3904,22 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
   - `tools/ziran-miner` (new, its own Cargo workspace on drillx 2.2.0, the same as `tools/ziran-ticket`; a small `tiny_http` server). Endpoints: `/status`, `/job`, `/solutions`, `/stop`.
   - Requests without an `Origin` header (curl, the terminal) are answered; a page from any other address gets 403. Preflights get `Access-Control-Allow-Private-Network` for Chrome's local-network rules.
   - The site: `app/src/native.ts` (new); in `activity.tsx`, it looks for the miner every 5 s (2 s while connected), gives it each ticket's puzzle and falls back to the browser's workers on any failure; on Mint, the status row and a card on getting the miner, with its start command for the page's own address.
-  - `.github/workflows/miner-release.yml` (new): Windows, Mac (Apple and Intel) and Linux on a `miner-v*` tag, with checksums.
+  - The release workflow (new): Windows, Mac (Apple and Intel) and Linux on a `miner-v*` tag, with checksums. Kept as `tools/ziran-miner/release.yml` until it can move to `.github/workflows/` (99A).
   - READMEs: `tools/ziran-miner/README.md`, a section in `app/README.md`. No program change, so no fresh chain.
   - **Checks:**
     - The miner's 3 unit tests: every ticket is a valid drillx solution at the asked difficulty with no repeated nonce; a new puzzle drops the old one's answers; hex parsing. Run 3 times.
     - curl: 121 tries a second on one core; 4 tickets at 8 bits in 3 s; a stranger's address refused (403).
     - The whole path on a test-timing play chain, in headless Chrome with the miner on one thread, two runs. Mint showed "Native miner connected", and its tickets were taken by the program and won NFTs (7 in the first minute of run 1). After the miner was killed, within about 5 s the log said "The native miner stopped - tickets are made in this browser again", the status row went back to the browser, and minting went on (99 NFTs by the end). No page errors.
   - *Honest notes:*
-    - The release workflow hasn't run (it will on the first `miner-v*` tag).
+    - The release workflow hasn't run (it will on the first `miner-v*` tag once it's in `.github/workflows/`, 99A).
     - Safari and Chrome's newest local-network prompt aren't tested here, and the miner isn't tested in WSL from a Windows browser. That's the laptop check (98H).
     - My call: requests with no `Origin` are allowed. A browser always sends one across sites, so this lets only programs on the same computer in, and those could run drillx themselves anyway.
     - My call: the site trusts the miner's answers no more than its own. A wrong one is just a ticket the program refuses.
+
+**Decided 2026-11-04: housekeeping after 98 (99A-99C) - dev.**
+- **99A. The release workflow waits outside `.github/workflows/`.** GitHub refused the push of 98: the dev's access token may not add workflow files without the "workflow" permission. The commit went in without the file. It's kept as `tools/ziran-miner/release.yml` and moves into `.github/workflows/miner-release.yml` when the token gets that permission, before devnet's downloads (98I). *(recommended)*
+- **99B. The open items cleaned up** (§7): the native miner, drillx in a browser (83K), 76K's odds, the ticket draw details, the pay multiples and the sim are marked done with where each was settled. *(dev)*
+- **99C. Next:** the NFTs' metadata and artwork moved into this build (the dev: already in git, check), then a security pass on the new program, then the docs rewritten. *(dev)*
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation
@@ -4090,8 +4095,8 @@ Three-tier ladder:
 - [ ] Old repo (`sehnsucht-pixel/tao-protocol`) can be deleted once `chapters.json` is confirmed carried forward (done, see above).
 - [ ] **The overhaul (76A-76R, 77A-77P, decided 2026-11-02) - open before building the new program:**
   - [x] **Getting proofs on-chain, the window's shared totals, the NFT standard** - answered by 79A-79J (2026-11-02).
-  - [ ] **Ticket draw details (77H, 78A, 78B, 79J):** the target multiple and the difficulty floor (from the sim), and drillx's cost to check on chain (how many tickets a transaction carries).
-  - [ ] **The pay multiples (79G):** the share per proof and the amount per hash win, set so a full seat's expected pay is 60/35/5 of its budget; checked in the sim with 76K's odds.
+  - [x] **Ticket draw details (77H, 78A, 78B, 79J):** the target multiple and the difficulty floor (from the sim), and drillx's cost to check on chain (how many tickets a transaction carries). *(Done (99B): 10 tickets an NFT slot and a floor of 8 bits (95A-95B), the retarget 97A-97B, at most 81 tickets a slot (97C); one ticket a transaction at about 420k CU.)*
+  - [x] **The pay multiples (79G):** the share per proof and the amount per hash win, set so a full seat's expected pay is 60/35/5 of its budget; checked in the sim with 76K's odds. *(Done (99B): the sim holds 60/35/5 across every scenario, at 97E's 1-in-64 odds.)*
   - [x] **78C** confirmed (80F).
   - [x] **Piece 1: the clock and the reveal** - built 2026-11-02 (81A-81F).
   - [x] **Piece 2: ZIRAN and the collection** - built 2026-11-02 (82A-82H).
@@ -4105,14 +4110,14 @@ Three-tier ladder:
   - [x] **From the first play (91A-91D, 92A-92L):** built 2026-11-04 - the English unfolding; watching the mining; ticket making that can't stall (the stall's cause found); `play.sh setup`, `pull` and `site`.
   - [x] **Evening the field in minting (92N, 93D-93F, 95A-95F):** one NFT per 10 tickets at most - built 2026-11-04.
   - [x] **Metrics per NFT, such as its pay history (92M, 93A-93C)** - built 2026-11-04.
-  - [x] **The native miner (88A, 88B):** to be built - 97D (2026-11-04).
-  - [ ] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it).
+  - [x] **The native miner (88A, 88B):** to be built - 97D (2026-11-04). *Designed as 98A-98J and built 2026-11-05 (the item above).*
+  - [x] **drillx in a browser (83K):** built and correct, but about 22 times slower per core than native (2026-11-04); the dev's devices to be measured on the benchmark page, then decide (a native desktop miner, SHA-256 tickets, or accept it). *(Decided (99B): keep drillx in the browser, with the native miner for laptops and desktops (97D, 98A-98J). Phones stay slow, as the sim shows.)*
   - [ ] **Before devnet, uploads:** ZIRAN's new metadata file (82B, the new link into `deploy/token/metadata-uri.txt`); the collection file and the 81 chapter files with their artwork (82E, 82H).
   - [x] **76H (seat difficulty):** 24 bits, from the dev's devices (87A, 2026-11-04).
-  - [ ] **76K (1 in 256 odds, rechecked now that joining is free)** - for the sim. *(76Q confirmed by 79H, 2026-11-02.)*
+  - [x] **76K (1 in 256 odds, rechecked now that joining is free)** - for the sim. *(Replaced by 97E's 1 in 64, from the sim.)* *(76Q confirmed by 79H, 2026-11-02.)*
   - [ ] **Time-tied proofs, in reserve:** if testing shows hardware still matters too much for seats, 50 slices a window, one proof per NFT per slice, each tied to its slice's on-chain random value.
   - [x] **Idle NFTs (79H):** answered by 80G - no expiry during Genesis, a 90-day final claim period after it.
-  - [ ] **The sim:** rebuilt for NFT minting by tickets, seat mining and claims; it sets 77J's target and checks 76K.
+  - [x] **The sim:** rebuilt for NFT minting by tickets, seat mining and claims; it sets 77J's target and checks 76K. *(Built as 96A-96J, rerun on 97's rules; `tools/ziran-sim`, reports in `docs/sim/`.)*
   - [ ] **The site:** the Mining page from the audit session's prototypes (the distributor, seats, the 81-chapter grid, the supply tile); a minting page; outside pools shown (77D); the year of upgrades stated (77G). Pages for liquidity, asset backing, governance, keepers and operators go.
   - [ ] **The docs and the genesis record:** "up to 100M" everywhere; the 60/35/5 split; no gift, treasury, AMM, burns, operators or governance. The Whitepaper, Tokenomics, User Guide and Technical Architecture are rewritten after the program, not before.
   - [ ] **A lawyer's view (77P).**

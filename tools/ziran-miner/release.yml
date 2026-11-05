@@ -1,0 +1,72 @@
+# Waiting room (99A): GitHub moves this into .github/workflows/miner-release.yml once the
+# pushing token has the "workflow" permission (a token without it can't add workflow files).
+#
+# Builds ziran-miner for Windows, Mac and Linux on a release tag (98I) and attaches the binaries.
+# Tag: miner-vX.Y.Z (e.g. git tag miner-v0.1.0, then git push origin miner-v0.1.0).
+# The binaries are not code-signed. On a private repo, macOS minutes count 10x.
+name: miner-release
+
+on:
+  push:
+    tags: ["miner-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            name: ziran-miner-linux-x64
+            exe: ziran-miner
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            name: ziran-miner-windows-x64.exe
+            exe: ziran-miner.exe
+          - os: macos-14
+            target: aarch64-apple-darwin
+            name: ziran-miner-mac-arm64
+            exe: ziran-miner
+          - os: macos-14
+            target: x86_64-apple-darwin
+            name: ziran-miner-mac-x64
+            exe: ziran-miner
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: rustup target add ${{ matrix.target }}
+      - name: Test
+        if: matrix.target != 'x86_64-apple-darwin'
+        run: cargo test --release --manifest-path tools/ziran-miner/Cargo.toml
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} --manifest-path tools/ziran-miner/Cargo.toml
+      - name: Name
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp tools/ziran-miner/target/${{ matrix.target }}/release/${{ matrix.exe }} dist/${{ matrix.name }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*

@@ -71,11 +71,13 @@ All replies are JSON.
 
 ## Downloads (98I)
 
-The release workflow (`.github/workflows/miner-release.yml`) builds Windows, Mac (Apple and
-Intel) and Linux binaries when a tag like `miner-v0.1.0` is pushed and attaches them to that
-release. Things to know:
+The release workflow builds Windows, Mac (Apple and Intel) and Linux binaries when a tag like
+`miner-v0.1.0` is pushed and attaches them to that release. It's kept here as `release.yml` for
+now (99A): to turn it on, move it to `.github/workflows/miner-release.yml`. The push needs a
+GitHub token with the "workflow" permission. Things to know:
 
 - It has not run yet.
+- Until it's moved, there are no downloads: build from source as above.
 - The binaries aren't code-signed, so Windows SmartScreen and macOS Gatekeeper warn about an
   unknown publisher. On a Mac: right-click → Open the first time.
 - On a private repo, Mac build minutes count 10x against GitHub's free allowance.
