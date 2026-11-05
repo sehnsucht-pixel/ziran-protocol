@@ -142,10 +142,9 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       const cd = await currentDraw();
       if (!cd || z.slotsIn(cd.w, cd.d) === 0) return false;
       const victim = honest[0];
-      const e = await z.entry(cd.w);
-      if (e.openedSlot === 0) return false;
-      const bits = await z.ticketDifficulty(cd.w, cd.d);
-      const { nonce, digest } = await solve(ticketChallenge(e.seed, cd.w, cd.d, victim.publicKey), bits);
+      const open = await z.openDraw(cd.w, cd.d); // the draw's own seed (102A)
+      if (!open) return false;
+      const { nonce, digest } = await solve(ticketChallenge(open.seed, cd.w, cd.d, victim.publicKey), open.difficulty);
       await refused("steal a ticket solution", z.send([z.submitTicketIx(attacker.publicKey, cd.w, cd.d, nonce, digest)], [attacker], 600_000), [
         "InvalidSolution", "DrawOver", "DrawFull",
       ]);
@@ -157,7 +156,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       if (!cd || z.slotsIn(cd.w, cd.d) === 0) return false;
       const nonce = Uint8Array.from(Array.from({ length: 8 }, () => Math.floor(rand() * 256)));
       await refused("a ticket with no work", z.send([z.submitTicketIx(attacker.publicKey, cd.w, cd.d, nonce, new Uint8Array(16))], [attacker], 600_000), [
-        "InvalidSolution", "DrawOver", "DrawFull", "WindowNotOpen",
+        "InvalidSolution", "DrawOver", "DrawFull", "DrawNotOpen", "AccountNotInitialized",
       ]);
       return true;
     },
@@ -169,9 +168,10 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       const nonce = new Uint8Array(8).fill(7);
       const ix = program.methods
         .submitTicket(cd.w, cd.d, wrong, [...nonce], [...new Uint8Array(16)])
-        .accounts({ wallet: attacker.publicKey, almanac: z.almanac, drawRecord: z.addr.drawRecord(wrong), ticket: z.addr.ticket(cd.w, cd.d, attacker.publicKey, nonce) } as any)
+        .accounts({ wallet: attacker.publicKey, drawRecord: z.addr.drawRecord(wrong), ticket: z.addr.ticket(cd.w, cd.d, attacker.publicKey, nonce) } as any)
         .instruction();
-      await refused("a ticket at the wrong position", z.send([ix], [attacker], 600_000), ["WrongPosition", "DrawOver", "NoSlotsInDraw", "WindowNotOpen"]);
+      // Another position's record holds another draw (or none yet).
+      await refused("a ticket at the wrong position", z.send([ix], [attacker], 600_000), ["DrawNotOpen", "WrongPosition", "DrawOver", "AccountNotInitialized"]);
       return true;
     },
     // Tickets for a draw not running.
@@ -180,7 +180,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       if (!cd) return false;
       const later = cd.d + 2 <= 5 ? { w: cd.w, d: cd.d + 2 } : { w: cd.w + 1, d: 0 };
       await refused("a ticket out of time", z.send([z.submitTicketIx(attacker.publicKey, later.w, later.d, new Uint8Array(8).fill(3), new Uint8Array(16))], [attacker], 600_000), [
-        "DrawNotStarted", "NoSlotsInDraw", "WindowNotOpen", "NoSuchDraw",
+        "DrawNotStarted", "NoSuchDraw", "DrawNotOpen", "AccountNotInitialized",
       ]);
       return true;
     },

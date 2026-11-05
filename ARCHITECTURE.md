@@ -3992,13 +3992,39 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **The dev's uploads:** ZIRAN's new metadata, the art, the 81 chapter files and the collection went to Arweave with 101A (02f9799), signed with the deployer key before Z-07's change.
   - With the links filled, every build now uses them, the test builds included, so the two chain tests that checked the stand-in links (`clock.ts`, `tickets.ts`) failed. They now expect the file's link when there is one, the stand-in otherwise.
 
-**Proposed 2026-11-04: from the review (102A-102F) - for the dev.**
+**Decided 2026-11-05: from the review (102A-102F) - dev, all as recommended.** *(Proposed 2026-11-04.)*
 - **102A. A seed for each draw** (Z-01): a new permissionless `open_draw` records it when the draw starts, and the ticket challenge uses it, so a draw's work can't start before the draw. *(Recommended.)*
 - **102B. Re-arms stay, counted and visible** (Z-02): a count on the draw record and the window's entry, and an event; the chores always capture. *(Recommended.)*
 - **102C. The validator nudge is accepted** (Z-03) and written into the threat model. *(Recommended.)*
 - **102D. The practice wallet and `?rpc=` only in play builds** (Z-04); devnet gets real wallets and a fixed chain address. *(Recommended.)*
 - **102E. A Squads multisig holds the upgrade authority** from the first devnet deploy (Z-05). *(Recommended.)*
 - **102F. The small items:** measure closing a window's compute (Z-08); priority fees before mainnet (Z-09).
+- **Built 2026-11-05:**
+  - **102A, the program:**
+    - A new instruction anyone may run, `open_draw`. Once a draw with NFT slots has started and its window is open, it records the draw's own seed (the newest block hash mixed with the draw's number), sets its difficulty (the retarget moves here from the first ticket, with the same rule) and takes over its draw record (83H). Its caller pays that record's rent, once per position.
+    - `submit_ticket` takes tickets only for an opened draw (`DrawNotOpen`), checks their work against the draw's seed, and no longer creates or resets the record.
+    - New errors `DrawNotOpen` and `DrawAlreadyOpen`, added at the end so the others keep their numbers; a `DrawOpened` event.
+  - **102A, off chain:**
+    - The client has `openDrawIx`, `openDraw` and `ensureDrawOpen`; `enterDraw` opens the draw if nobody has.
+    - The chores open each running draw with slots.
+    - The site's ticket loop solves against the draw's seed, opening the draw if it gets there first.
+  - **102B:** a re-arm count on the draw record (`rearms`) and in the window's almanac entry (one of its 4 spare bytes, so the entry stays 80 bytes), and a `RollRearmed` event for both.
+  - **102D:**
+    - `app/src/build.ts` and `buildenv.ts`: only the play build (`VITE_ZIRAN_PLAY=1`, set by `deploy/play.sh`) keeps a practice wallet and follows `?rpc=`.
+    - Any other build uses one fixed chain (`VITE_ZIRAN_RPC`, devnet's public node by default), keeps no key, and its wallet sheet says so.
+  - **102F:** closing a window used 49,954 compute units and capturing its roll 51,325, about a quarter of the default limit, so the 16 address lookups stay as they are.
+  - **A program change:** a fresh play chain.
+  - **Checks:**
+    - The unit tests (46: a new one that each draw's puzzle differs under each draw's seed) and the 14 property tests, on all three builds.
+    - The chain-free tests (18: 3 new for 102D); the client and site typechecks.
+    - The program's suite on a local chain, each file on its own chain: 61 passing (client 8, clock 10, crowd 13, end 4, seats 6, settle 7, tickets 9, the attack test 4, with 150 hostile attempts refused).
+    - The site on a test-timing play chain in headless Chrome: tickets on the draw's seed through the native miner, then through the browser after the miner stopped; 16 NFTs minted, no page errors. A non-play build compiles with the fixed devnet address.
+    - New checks in the suite: a draw opens only with slots, in its time, after its window, and once; a ticket worked on the window's seed (as before 102A) is refused by the opened draw (`InvalidSolution`); the crowd's aged-out window roll and its last draw's roll each count one re-arm.
+  - *Found while testing, and fixed (tests):*
+    - The 81-cap test had solved its 90 tickets before the draw: now impossible, so they're solved at the draw's own difficulty once it opens.
+    - In `settle.ts` I first reused a name for the draw's seed where the window's was needed for proofs.
+    - The crowd test stopped its chores right at the last window's end, and with more for them to do they sometimes closed the window first; they now stop 3 seconds before.
+    - The crowd test's pay history came up short: the local test chain keeps only 10,000 shreds of history by default, and with the chores opening every draw the oldest NFT's first payments were pruned. `deploy/test-ziran.sh` now keeps 1,000,000.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

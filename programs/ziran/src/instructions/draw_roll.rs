@@ -26,6 +26,17 @@ pub struct DrawStep<'info> {
     pub draw_record: Box<Account<'info, DrawRecord>>,
 }
 
+/// A roll that aged out uncaptured and was re-armed on later blocks (102B): rare, and
+/// visible, so a pattern of them can be seen.
+#[event]
+pub struct RollRearmed {
+    /// The draw's number across Genesis, or `u64::MAX` for a window's roll.
+    pub draw: u64,
+    pub window: u32,
+    pub rearms: u8,
+    pub after_slot: u64,
+}
+
 pub fn close_draw_handler(ctx: Context<DrawStep>, window: u32, draw: u8, _position: u8) -> Result<()> {
     let g = &ctx.accounts.genesis;
     let record = &mut ctx.accounts.draw_record;
@@ -67,7 +78,9 @@ pub fn capture_draw_roll_handler(ctx: Context<DrawStep>, window: u32, draw: u8, 
             // Nobody captured it within about 3.4 minutes: a later set of slots is used
             // (83D) - still unknowable to everyone who entered.
             record.closed_slot = clock.slot;
-            msg!("Draw {}.{} roll aged out uncaptured; re-armed after slot {}", window, draw, clock.slot);
+            record.rearms = record.rearms.saturating_add(1);
+            emit!(RollRearmed { draw: record.draw, window, rearms: record.rearms, after_slot: clock.slot });
+            msg!("Draw {}.{} roll aged out uncaptured; re-armed after slot {} ({} times)", window, draw, clock.slot, record.rearms);
         }
     }
     Ok(())

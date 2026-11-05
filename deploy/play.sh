@@ -74,7 +74,7 @@ packages() {
 # The site: build it and start it on 5173.
 start_site() {
   echo "== Building and starting the site"
-  ( cd app && npm ci --no-audit --no-fund >/dev/null && npx vite build >/dev/null )
+  ( cd app && npm ci --no-audit --no-fund >/dev/null && VITE_ZIRAN_PLAY=1 npx vite build >/dev/null )
   # `cd` on its own line: with `cd app && setsid ... &` the pid saved was a subshell's, not
   # the site's, so `stop` missed the site and left it holding 5173 (found 2026-11-04).
   ( cd app

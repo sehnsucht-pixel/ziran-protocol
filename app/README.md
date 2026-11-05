@@ -29,6 +29,13 @@ production's difficulty: 24-bit seats, tickets from 10 bits with a floor of 8.
 `ZIRAN_PLAY_BUILD=test-timing bash deploy/play.sh start` uses the test build instead
 (60-second windows, easy puzzles): a quick check that everything works, not for playing.
 
+## Play build and other builds (102D)
+
+`deploy/play.sh` builds the site with `VITE_ZIRAN_PLAY=1`: a practice wallet kept in the
+browser, and `?rpc=` to point it at a chain (`src/build.ts`). Any other build talks to one
+fixed chain (`VITE_ZIRAN_RPC`, devnet's public node by default), ignores `?rpc=`, and keeps no
+key. For the play site by hand: `VITE_ZIRAN_PLAY=1 npx vite build`.
+
 ## The native miner (98A-98J)
 
 Mint looks for `ziran-miner` on `127.0.0.1:47681` (`src/native.ts`) and makes its tickets

@@ -293,13 +293,15 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
       await handleTickets();
       await mineAll(w, true); // NFTs minted this window mine it at once (76L)
       await sellSome();
-      await waitUntil(windowEnd(t, w)!);
       if (w === LAST) {
-        // Stop the chores before they close the last window (see the last test).
+        // Stop the chores before they close the last window (see the last test): a few
+        // seconds before its end, after they've opened its last draw (102A).
+        await waitUntil(windowEnd(t, w)! - 3);
         stopChores();
-        await sleep(3_000);
+        await waitUntil(windowEnd(t, w)! + 1);
         return;
       }
+      await waitUntil(windowEnd(t, w)!);
       await waitFor(`window ${w}'s roll`, async () => (await z.entry(w)).rollCaptured, 60);
       await checkWindow(w);
     });
@@ -309,12 +311,22 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     const w = LAST;
     await z.send([z.closeWindowIx(w)], [wallets[0]]);
     const closed = (await z.entry(w)).closedSlot;
+    // Its last draw too (opened by the chores before they stopped): closed, its roll left.
+    const lastDraw = await z.openDraw(w, 5);
+    if (lastDraw) await z.send([z.closeDrawIx(w, 5)], [wallets[0]]);
     // SlotHashes remembers 512 produced slots: wait past them.
     await waitFor("512 slots to pass", async () => (await conn.getSlot("confirmed")) > closed + 540, 400);
     await z.send([z.captureWindowRollIx(w)], [wallets[0]]);
     const rearmed = await z.entry(w);
     expect(rearmed.rollCaptured).to.equal(false);
     expect(rearmed.closedSlot).to.be.greaterThan(closed, "re-armed at a later slot");
+    expect(rearmed.rearms).to.equal(1, "the re-arm is counted on chain (102B)");
+    if (lastDraw) {
+      await z.send([z.captureDrawRollIx(w, 5)], [wallets[0]]);
+      const rec = await z.drawRecord(w, 5);
+      expect(rec.rollCaptured).to.equal(false);
+      expect(rec.rearms).to.equal(1, "a draw's re-arm is counted too (102B)");
+    } else console.log("      (the last draw wasn't opened this run: its re-arm isn't checked)");
     await waitFor("the re-armed roll", async () => {
       try {
         await z.send([z.captureWindowRollIx(w)], [wallets[0]]);

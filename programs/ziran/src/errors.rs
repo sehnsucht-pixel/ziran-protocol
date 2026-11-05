@@ -98,4 +98,8 @@ pub enum ZiranError {
     ClaimsOver,
     #[msg("The final claim period isn't over yet")]
     ClaimsStillOpen,
+    #[msg("This draw hasn't been opened yet")]
+    DrawNotOpen,
+    #[msg("This draw is already open")]
+    DrawAlreadyOpen,
 }

@@ -56,7 +56,9 @@ fi
 start_chain() {
   rm -rf "$LEDGER"
   mkdir -p "$(dirname "$LEDGER")"
-  solana-test-validator --quiet --reset --ledger "$LEDGER" --rpc-port "$PORT" \
+  # --limit-ledger-size: the default keeps only 10,000 shreds of history, which a long test
+  # (the crowd's 12 windows) outgrows - its oldest NFT's pay history was pruned (102).
+  solana-test-validator --quiet --reset --ledger "$LEDGER" --rpc-port "$PORT" --limit-ledger-size 1000000 \
     --upgradeable-program "$PROGRAM_ID" target/deploy/ziran.so "$WALLET" \
     --bpf-program "$CORE_ID" "$CORE_SO" >/dev/null 2>&1 &
   VALIDATOR=$!

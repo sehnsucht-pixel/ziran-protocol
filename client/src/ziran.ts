@@ -12,7 +12,7 @@ import {
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, coreOwner, readEntry } from "./accounts";
-import { registerErrorCodes } from "./errors";
+import { errorName, registerErrorCodes } from "./errors";
 import { NO_WINDOW, SHARDS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
 import { Timing, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
@@ -158,6 +158,10 @@ export class Ziran {
   private drawAccounts(window: number, draw: number) {
     return { almanac: this.almanac, drawRecord: this.addr.drawRecord(this.position(window, draw)) } as any;
   }
+  /** Open a draw (102A): its seed, difficulty and record. Anyone; the chores do it. */
+  openDrawIx(payer: PublicKey, window: number, draw: number) {
+    return this.program.methods.openDraw(window, draw, this.position(window, draw)).accounts({ payer, ...this.drawAccounts(window, draw) }).instruction();
+  }
   closeDrawIx(window: number, draw: number) {
     return this.program.methods.closeDraw(window, draw, this.position(window, draw)).accounts(this.drawAccounts(window, draw)).instruction();
   }
@@ -167,7 +171,7 @@ export class Ziran {
   submitTicketIx(wallet: PublicKey, window: number, draw: number, nonce: Uint8Array, digest: Uint8Array) {
     return this.program.methods
       .submitTicket(window, draw, this.position(window, draw), [...nonce], [...digest])
-      .accounts({ wallet, ...this.drawAccounts(window, draw), ticket: this.addr.ticket(window, draw, wallet, nonce) } as any)
+      .accounts({ wallet, drawRecord: this.addr.drawRecord(this.position(window, draw)), ticket: this.addr.ticket(window, draw, wallet, nonce) } as any)
       .instruction();
   }
   mintNftIx(wallet: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
@@ -223,11 +227,31 @@ export class Ziran {
     return retarget(l.difficulty, l.currentTickets, l.currentTarget, slottedBetween(Number(current), idx, room), this.ticketFloor);
   }
 
-  /** Enter a draw: solve this wallet's puzzle and submit the ticket (83A). */
+  /** The draw's seed and difficulty once it's open (102A), or null before. */
+  async openDraw(window: number, draw: number): Promise<{ seed: Uint8Array; difficulty: number } | null> {
+    const rec = await this.drawRecord(window, draw);
+    if (!rec || !rec.inUse || rec.draw.toNumber() !== drawIndex(window, draw)) return null;
+    return { seed: Uint8Array.from(rec.seed), difficulty: rec.difficulty };
+  }
+
+  /** Open the draw if nobody has yet (102A); a refusal because someone just did is fine. */
+  async ensureDrawOpen(payer: Keypair, window: number, draw: number): Promise<{ seed: Uint8Array; difficulty: number }> {
+    const open = await this.openDraw(window, draw);
+    if (open) return open;
+    try {
+      await this.send([this.openDrawIx(payer.publicKey, window, draw)], [payer]);
+    } catch (e) {
+      if (errorName(e) !== "DrawAlreadyOpen") throw e;
+    }
+    const now = await this.openDraw(window, draw);
+    if (!now) throw new Error(`draw ${window}.${draw} didn't open`);
+    return now;
+  }
+
+  /** Enter a draw: open it if needed, solve this wallet's puzzle and submit the ticket (83A). */
   async enterDraw(wallet: Keypair, window: number, draw: number, solve: TicketSolver): Promise<PublicKey> {
-    const e = await this.entry(window);
-    const bits = await this.ticketDifficulty(window, draw);
-    const { nonce, digest } = await solve(ticketChallenge(e.seed, window, draw, wallet.publicKey), bits);
+    const { seed, difficulty: bits } = await this.ensureDrawOpen(wallet, window, draw);
+    const { nonce, digest } = await solve(ticketChallenge(seed, window, draw, wallet.publicKey), bits);
     await this.send([this.submitTicketIx(wallet.publicKey, window, draw, nonce, digest)], [wallet], 600_000);
     return this.addr.ticket(window, draw, wallet.publicKey, nonce);
   }

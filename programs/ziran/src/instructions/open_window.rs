@@ -51,7 +51,7 @@ pub fn open_window_handler(ctx: Context<OpenWindow>, window: u32) -> Result<()> 
 }
 
 /// The newest entry of the SlotHashes sysvar: the hash of the most recent slot.
-fn newest_block_hash() -> Result<[u8; 32]> {
+pub(crate) fn newest_block_hash() -> Result<[u8; 32]> {
     let pod = PodSlotHashes::fetch().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     let entries = pod.as_slice().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     let newest = entries.first().ok_or(ZiranError::SlotHashesUnavailable)?;

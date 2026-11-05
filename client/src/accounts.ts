@@ -45,6 +45,8 @@ export interface WindowEntry {
   rollByte: number;
   rollCaptured: boolean;
   lottery: number;
+  /** Times its roll aged out and was re-armed (102B). */
+  rearms: number;
 }
 
 export const ENTRY_SIZE = 80;
@@ -64,6 +66,7 @@ export function decodeEntry(d: Buffer): WindowEntry {
     rollByte: d[73],
     rollCaptured: d[74] === 1,
     lottery: d[75],
+    rearms: d[76],
   };
 }
 

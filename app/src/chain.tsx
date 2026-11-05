@@ -8,11 +8,13 @@ import idl from "./generated/ziran.json";
 import { CORE_PROGRAM_ID, Clock, Ziran, clockAt, errorName } from "../../client/src";
 import { limit, sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
+import { chooseRpc, practiceWalletAllowed } from "./build";
+import { FIXED_RPC, PLAY_BUILD } from "./buildenv";
 
-/** The chain's address: `?rpc=` if given, otherwise port 8899 on the site's own host. */
+/** The chain's address (102D): in the play build, `?rpc=` if given, otherwise port 8899 on
+ *  the site's own host; in any other build, its one fixed chain. */
 export function rpcUrl(): string {
-  const q = new URLSearchParams(window.location.search).get("rpc");
-  return q ?? `${window.location.protocol}//${window.location.hostname}:8899`;
+  return chooseRpc(PLAY_BUILD, window.location.search, window.location.protocol, window.location.hostname, FIXED_RPC);
 }
 
 export interface Chain {
@@ -57,7 +59,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [tick, setTick] = useState(0);
-  const [wallet, setWallet] = useState<Keypair | null>(() => practiceKeypair());
+  const [wallet, setWallet] = useState<Keypair | null>(() => (practiceWalletAllowed(PLAY_BUILD) ? practiceKeypair() : null));
   const [sol, setSol] = useState<number | null>(null);
   const [ziran, setZiran] = useState<bigint | null>(null);
   const [version, setVersion] = useState(0);
@@ -121,6 +123,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   void tick;
   const clock = z ? clockAt(z.timing, now) : null;
   const makeWallet = useCallback(() => {
+    if (!practiceWalletAllowed(PLAY_BUILD)) return; // 102D: only the play build keeps a key
     createPracticeWallet();
     setWallet(practiceKeypair());
   }, []);

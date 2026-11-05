@@ -36,10 +36,15 @@ pub fn slots_in_draw(chapter: u8, draw: u8) -> u8 {
     ((d + 1) * s / n - d * s / n) as u8
 }
 
-/// A ticket's puzzle (83A): the window's seed, the window, the draw and the wallet, so a
-/// solution can't be copied by anyone else.
-pub fn ticket_challenge(seed: &[u8; 32], window: u32, draw: u8, wallet: &[u8; 32]) -> [u8; 32] {
-    hashv(&[b"ziran-ticket", seed, &window.to_le_bytes(), &[draw], wallet]).to_bytes()
+/// A ticket's puzzle (83A, 102A): the draw's own seed, the window, the draw and the wallet,
+/// so a solution can't be copied by anyone else or worked on before the draw opens.
+pub fn ticket_challenge(draw_seed: &[u8; 32], window: u32, draw: u8, wallet: &[u8; 32]) -> [u8; 32] {
+    hashv(&[b"ziran-ticket", draw_seed, &window.to_le_bytes(), &[draw], wallet]).to_bytes()
+}
+
+/// A draw's seed (102A): the newest block hash when it's opened, mixed with its number.
+pub fn draw_seed(newest_block_hash: &[u8; 32], index: u64) -> [u8; 32] {
+    hashv(&[b"ziran-draw-seed", newest_block_hash, &index.to_le_bytes()]).to_bytes()
 }
 
 /// The next draw's difficulty (78B, 83I, 97B). `prev_tickets` against `prev_target` for
@@ -215,6 +220,17 @@ mod tests {
         assert_ne!(base, ticket_challenge(&seed, 5, 3, &[9u8; 32]));
         assert_ne!(base, ticket_challenge(&seed, 6, 2, &[9u8; 32]));
         assert_ne!(base, ticket_challenge(&[2u8; 32], 5, 2, &[9u8; 32]));
+    }
+
+    #[test]
+    fn each_draw_has_its_own_seed() {
+        // 102A: a draw's puzzle can't be known until the draw is opened - the same window,
+        // wallet and draw number give a different puzzle under each draw's seed.
+        let (h1, h2) = ([3u8; 32], [4u8; 32]);
+        assert_ne!(draw_seed(&h1, 17), draw_seed(&h1, 18), "two draws opened on the same block differ");
+        assert_ne!(draw_seed(&h1, 17), draw_seed(&h2, 17), "the newest block decides it");
+        let wallet = [9u8; 32];
+        assert_ne!(ticket_challenge(&draw_seed(&h1, 17), 2, 5, &wallet), ticket_challenge(&draw_seed(&h2, 17), 2, 5, &wallet));
     }
 
     #[test]

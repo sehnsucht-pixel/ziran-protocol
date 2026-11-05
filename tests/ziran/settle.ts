@@ -106,16 +106,17 @@ describe("ziran: settling seats (piece 5)", function () {
     await provider.sendAndConfirm(new Transaction().add(create, ix), [almanac]);
     await waitUntil(start);
     await program.methods.openWindow(FIRST).accounts({ genesis, almanac: almanac.publicKey }).rpc();
-    const seed = await seedOf(FIRST);
+    await program.methods.openDraw(FIRST, 0, position(FIRST, 0)).accounts({ almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 0) } as any).rpc(); // 102A
+    const drawSeed = Buffer.from((await (program.account as any).drawRecord.fetch(drawRecord(FIRST, 0))).seed);
     const tickets: PublicKey[] = [];
     for (const who of people) {
-      const ch = sha(Buffer.from("ziran-ticket"), seed, u32(FIRST), Buffer.from([0]), who.publicKey.toBuffer()).toString("hex");
+      const ch = sha(Buffer.from("ziran-ticket"), drawSeed, u32(FIRST), Buffer.from([0]), who.publicKey.toBuffer()).toString("hex");
       const [nh, dh] = execFileSync(SOLVER, [ch, "2", "1"], { encoding: "utf8" }).trim().split(" ");
       const nonce = Buffer.from(nh, "hex");
       const t = ticketAddr(FIRST, 0, who.publicKey, nonce);
       await program.methods
         .submitTicket(FIRST, 0, position(FIRST, 0), [...nonce], [...Buffer.from(dh, "hex")])
-        .accounts({ wallet: who.publicKey, almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 0), ticket: t } as any)
+        .accounts({ wallet: who.publicKey, drawRecord: drawRecord(FIRST, 0), ticket: t } as any)
         .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 600_000 })])
         .signers([who])
         .rpc();
@@ -133,7 +134,9 @@ describe("ziran: settling seats (piece 5)", function () {
         .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 })])
         .signers([people[i]])
         .rpc();
-    // Alice a full seat; Bob 20 proofs, in two goes; Carol doesn't mine.
+    // Alice a full seat; Bob 20 proofs, in two goes; Carol doesn't mine. Proofs use the
+    // window's seed (the tickets above used the draw's, 102A).
+    const seed = await seedOf(FIRST);
     await submit(alice, FIRST, 1, findProofs(seed, FIRST, 1, 50));
     const b = findProofs(seed, FIRST, 2, 20);
     await submit(bob, FIRST, 2, b.slice(0, 10));
@@ -149,8 +152,23 @@ describe("ziran: settling seats (piece 5)", function () {
     expect(await errorOf(submit(alice, FIRST + 1, 1, findProofs(seed, FIRST + 1, 1, 1)))).to.equal("SettleFirst");
   });
 
+  /** The compute a sent transaction used (102F). */
+  async function unitsOf(sig: string): Promise<number> {
+    for (let i = 0; i < 20; i++) {
+      const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      if (tx?.meta?.computeUnitsConsumed !== undefined) return tx.meta.computeUnitsConsumed;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    throw new Error("no transaction");
+  }
+
   it("closes window 57: its NFT count, seats and proofs (85A)", async () => {
-    await closeWindow(program, almanac.publicKey, FIRST);
+    const sig = await closeWindow(program, almanac.publicKey, FIRST);
+    // Closing reads all 16 shards, each address worked out on chain (102F): well inside the
+    // default 200,000 units a transaction gets.
+    const units = await unitsOf(sig);
+    console.log(`      closing a window used ${units.toLocaleString()} compute units`);
+    expect(units).to.be.below(150_000);
     const e = await entry(FIRST);
     expect(e.nftCount).to.equal(3, "Carol's NFT counts though she didn't mine");
     expect(e.seats).to.equal(2);
@@ -162,12 +180,19 @@ describe("ziran: settling seats (piece 5)", function () {
   });
 
   it("captures the roll, and the lottery draws one of the two seats (85B, 85D)", async () => {
+    let sig = "";
     for (;;) {
-      const err = await errorOf(captureWindowRoll(program, almanac.publicKey, FIRST));
-      if (err === "no error") break;
-      expect(err).to.equal("RollNotYet");
+      try {
+        sig = await captureWindowRoll(program, almanac.publicKey, FIRST);
+        break;
+      } catch (e) {
+        expect(await errorOf(Promise.reject(e))).to.equal("RollNotYet");
+      }
       await new Promise((r) => setTimeout(r, 2000));
     }
+    const units = await unitsOf(sig);
+    console.log(`      capturing its roll used ${units.toLocaleString()} compute units`);
+    expect(units).to.be.below(150_000);
     const e = await entry(FIRST);
     expect(e.rollCaptured).to.equal(1);
     expect(e.lottery).to.equal(1, "drawn");

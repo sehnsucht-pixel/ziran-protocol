@@ -82,6 +82,15 @@ describe("ziran: tickets and draws (piece 3)", function () {
   async function seedOf(w: number): Promise<Buffer> {
     return Buffer.from((await (program.account as any).almanac.fetch(almanac.publicKey)).entries[w].seed);
   }
+  // Opening a draw (102A): its seed, difficulty and record.
+  const openDraw = (w: number, d: number) =>
+    program.methods.openDraw(w, d, position(w, d)).accounts({ almanac: almanac.publicKey, drawRecord: drawRecord(w, d) } as any).rpc();
+  /** Open the draw (if it isn't) and return its seed, which its tickets' puzzles use. */
+  async function drawSeedOf(w: number, d: number): Promise<Buffer> {
+    const r = await (program.account as any).drawRecord.fetch(drawRecord(w, d)).catch(() => null);
+    if (!r || !r.inUse || r.draw.toNumber() !== drawIndex(w, d)) await openDraw(w, d);
+    return Buffer.from((await record(w, d)).seed);
+  }
   // A ticket's puzzle, as the program builds it (83A).
   function challenge(seed: Buffer, w: number, d: number, wallet: PublicKey): string {
     return createHash("sha256")
@@ -104,7 +113,6 @@ describe("ziran: tickets and draws (piece 3)", function () {
       .submitTicket(w, d, position(w, d), [...s.nonce], [...s.digest])
       .accounts({
         wallet: who.publicKey,
-        almanac: almanac.publicKey,
         drawRecord: drawRecord(w, d),
         ticket: ticketAddr(w, d, who.publicKey, s.nonce),
       } as any)
@@ -184,19 +192,26 @@ describe("ziran: tickets and draws (piece 3)", function () {
     expect(l.currentDraw.toString()).to.equal("18446744073709551615");
   });
 
-  it("takes tickets only in a draw with slots, while it runs (83C)", async () => {
+  it("opens only a draw with slots, while it runs, after its window (83C, 102A)", async () => {
     await waitUntil(windowStart(FIRST));
+    expect(await errorOf(openDraw(FIRST, 0))).to.equal("NoSlotsInDraw");
+    expect(await errorOf(openDraw(FIRST, 5))).to.equal("DrawNotStarted");
     await openWindow(FIRST);
+    // A ticket for a draw nobody has opened has nothing to go to.
     const s = solve(challenge(await seedOf(FIRST), FIRST, 0, alice.publicKey), 2, 1)[0];
-    expect(await errorOf(submit(alice, FIRST, 0, s))).to.equal("NoSlotsInDraw");
-    const s5 = solve(challenge(await seedOf(FIRST), FIRST, 5, alice.publicKey), 2, 1)[0];
-    expect(await errorOf(submit(alice, FIRST, 5, s5))).to.equal("DrawNotStarted");
-    expect(await errorOf(submit(alice, FIRST, 6, s5))).to.not.equal("no error"); // no such draw
+    expect(await errorOf(submit(alice, FIRST, 0, s))).to.match(/DrawNotOpen|AccountNotInitialized/);
+    expect(await errorOf(submit(alice, FIRST, 5, s))).to.match(/DrawNotStarted|AccountNotInitialized/); // no record there yet either
+    expect(await errorOf(submit(alice, FIRST, 6, s))).to.not.equal("no error"); // no such draw
   });
 
-  it("checks each ticket's work and who it belongs to (83A, 83B)", async () => {
+  it("checks each ticket's work and who it belongs to (83A, 83B, 102A)", async () => {
     await waitUntil(drawStart(FIRST, 5));
-    const seed = await seedOf(FIRST);
+    // Worked ahead on the window's seed, as before 102A: no longer this draw's puzzle.
+    const ahead = solve(challenge(await seedOf(FIRST), FIRST, 5, alice.publicKey), 2, 1, 7000)[0];
+    const seed = await drawSeedOf(FIRST, 5);
+    expect(await errorOf(openDraw(FIRST, 5))).to.equal("DrawAlreadyOpen");
+    expect(seed.equals(await seedOf(FIRST))).to.equal(false, "the draw has its own seed");
+    expect(await errorOf(submit(alice, FIRST, 5, ahead))).to.equal("InvalidSolution");
     // Bob's solution, submitted by Alice: the puzzle includes the wallet.
     const bobs = solve(challenge(seed, FIRST, 5, bob.publicKey), 2, 1, 1000)[0];
     expect(await errorOf(submit(alice, FIRST, 5, bobs))).to.equal("InvalidSolution");
@@ -303,7 +318,7 @@ describe("ziran: tickets and draws (piece 3)", function () {
     await waitUntil(windowStart(w));
     await openWindow(w);
     await waitUntil(drawStart(w, 5));
-    const seed = await seedOf(w);
+    const seed = await drawSeedOf(w, 5);
     const a = solve(challenge(seed, w, 5, alice.publicKey), 1, 1)[0];
     const b = solve(challenge(seed, w, 5, bob.publicKey), 1, 1)[0];
     await submit(alice, w, 5, a);
@@ -333,7 +348,7 @@ describe("ziran: tickets and draws (piece 3)", function () {
     await waitUntil(windowStart(w));
     await openWindow(w);
     await waitUntil(drawStart(w, 5));
-    const s = solve(challenge(await seedOf(w), w, 5, alice.publicKey), 1, 1, 5000)[0];
+    const s = solve(challenge(await drawSeedOf(w, 5), w, 5, alice.publicKey), 1, 1, 5000)[0];
     await submit(alice, w, 5, s);
     const now = await record(w, 5);
     expect(now.draw.toNumber()).to.equal(drawIndex(w, 5));
@@ -355,9 +370,13 @@ describe("ziran: tickets and draws (piece 3)", function () {
     const w = FIRST + 6;
     await waitUntil(windowStart(w));
     await openWindow(w);
-    const sols = solve(challenge(await seedOf(w), w, 5, alice.publicKey), 4, 90, 9000);
-    expect(sols.length).to.equal(90);
+    // The puzzle exists only once the draw opens (102A), so the 90 are solved then.
     await waitUntil(drawStart(w, 5));
+    // At the draw's own difficulty (the floor by now), so they're solved in a moment of
+    // the test build's 10-second draw.
+    const seed = await drawSeedOf(w, 5);
+    const sols = solve(challenge(seed, w, 5, alice.publicKey), (await record(w, 5)).difficulty, 90, 9000);
+    expect(sols.length).to.equal(90);
     const results = await Promise.all(sols.map((s) => errorOf(submit(alice, w, 5, s))));
     const taken = results.filter((r) => r === "no error").length;
     // Anchor reports this one by its message when many are refused at once.

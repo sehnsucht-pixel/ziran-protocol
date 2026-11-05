@@ -372,8 +372,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (target.end - chainNow() < 3) { beat = Date.now(); await sleep(Math.max(500, (target.end - chainNow()) * 1000 + 300)); continue; }
           const e = await limit(z.entry(target.w), "the window's record");
           if (e.openedSlot === 0) { beat = Date.now(); await sleep(1500); continue; }
-          const bits = await limit(z.ticketDifficulty(target.w, target.d), "the draw's difficulty");
-          const challenge = ticketChallenge(e.seed, target.w, target.d, me);
+          // The draw's own seed and difficulty (102A): opened by the chores, or by this page
+          // if it gets there first.
+          const open = await limit(z.ensureDrawOpen(wallet, target.w, target.d), "opening the draw");
+          const bits = open.difficulty;
+          const challenge = ticketChallenge(open.seed, target.w, target.d, me);
           let sol: { nonce: Uint8Array; digest: Uint8Array } | null = null;
           if (nativeRef.current) {
             // The native miner (98A): its answers, one at a time, until 2 s before the end.

@@ -169,17 +169,17 @@ describe("ziran: seat proofs (piece 4)", function () {
     await provider.sendAndConfirm(new Transaction().add(create, ix), [almanac]);
     await waitUntil(windowStart(FIRST));
     await openWindow(FIRST);
-    const seed = await seedOf(FIRST);
+    await program.methods.openDraw(FIRST, 0, position(FIRST, 0)).accounts({ almanac: almanac.publicKey, drawRecord: drawRecord(FIRST, 0) } as any).rpc(); // 102A
+    const drawSeed = Buffer.from((await (program.account as any).drawRecord.fetch(drawRecord(FIRST, 0))).seed);
     const tickets: { who: Keypair; t: PublicKey }[] = [];
     for (const who of [alice, bob, carol]) {
-      const ch = sha(Buffer.from("ziran-ticket"), seed, u32(FIRST), Buffer.from([0]), who.publicKey.toBuffer()).toString("hex");
+      const ch = sha(Buffer.from("ziran-ticket"), drawSeed, u32(FIRST), Buffer.from([0]), who.publicKey.toBuffer()).toString("hex");
       const [nonceHex, digestHex] = execFileSync(SOLVER, [ch, "2", "1"], { encoding: "utf8" }).trim().split(" ");
       const nonce = Buffer.from(nonceHex, "hex");
       await program.methods
         .submitTicket(FIRST, 0, position(FIRST, 0), [...nonce], [...Buffer.from(digestHex, "hex")])
         .accounts({
           wallet: who.publicKey,
-          almanac: almanac.publicKey,
           drawRecord: drawRecord(FIRST, 0),
           ticket: ticketAddr(FIRST, 0, who.publicKey, nonce),
         } as any)

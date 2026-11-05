@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { ActivityProvider, useActivity } from "./activity";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
+import { practiceWalletAllowed } from "./build";
+import { PLAY_BUILD } from "./buildenv";
 import { amount, shortKey } from "./format";
 import { Icon } from "./ui";
 import { backupText, practiceKeypair, removePracticeWallet, restorePracticeWallet } from "./wallet";
@@ -157,7 +159,9 @@ function WalletSheet({ close }: { close: () => void }) {
           <h3 id="wallet-h">Practice wallet</h3>
           <button className="btn btn-g" onClick={close} aria-label="Close" style={{ minHeight: 36, padding: "0 10px" }}><Icon name="x" size={16} /></button>
         </div>
-        {!wallet ? (
+        {!practiceWalletAllowed(PLAY_BUILD) ? (
+          <p className="muted small">This site keeps no keys. Connecting a real wallet (Phantom, Backpack, Solflare) comes with devnet; until then it only shows the chain.</p>
+        ) : !wallet ? (
           <>
             <p className="muted small">A wallet kept in this browser, for the play chain only. Its SOL and ZIRAN are play money. Real wallets (Phantom, Backpack, Solflare) come with devnet.</p>
             <button className="btn btn-p" onClick={makeWallet}>Make a practice wallet</button>

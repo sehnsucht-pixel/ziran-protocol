@@ -46,7 +46,12 @@ pub mod ziran {
         instructions::open_window::open_window_handler(ctx, window)
     }
 
-    /// A wallet enters a draw with a drillx solution (83A).
+    /// Anyone, once a draw's time has come: its seed, difficulty and record (102A).
+    pub fn open_draw(ctx: Context<OpenDraw>, window: u32, draw: u8, position: u8) -> Result<()> {
+        instructions::open_draw::open_draw_handler(ctx, window, draw, position)
+    }
+
+    /// A wallet enters an open draw with a drillx solution (83A).
     pub fn submit_ticket(
         ctx: Context<SubmitTicket>,
         window: u32,

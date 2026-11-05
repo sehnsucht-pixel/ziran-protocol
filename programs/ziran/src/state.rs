@@ -89,7 +89,9 @@ pub struct WindowEntry {
     pub roll_captured: u8,
     /// `LOTTERY_*` below.
     pub lottery: u8,
-    pub _reserved: [u8; 4],
+    /// Times its roll aged out uncaptured and was re-armed on later blocks (102B).
+    pub rearms: u8,
+    pub _reserved: [u8; 3],
 }
 
 /// The lottery's state in a window's entry.
@@ -131,7 +133,8 @@ pub struct Ledger {
 pub const NO_DRAW: u64 = u64::MAX;
 
 /// One of the reused draw records (83H). Address: `["draw", position]`, position being
-/// the draw's number modulo `DRAW_RING`.
+/// the draw's number modulo `DRAW_RING`. Taken over by each new draw at its position when the
+/// draw is opened (102A).
 #[account]
 #[derive(InitSpace)]
 pub struct DrawRecord {
@@ -157,6 +160,13 @@ pub struct DrawRecord {
     /// NFTs its winners have minted so far.
     pub minted: u8,
     pub bump: u8,
+    /// The draw's own seed (102A): the newest block hash when it was opened, mixed with its
+    /// number. Its tickets' puzzles use it, so no ticket can be worked on before the draw opens.
+    pub seed: [u8; 32],
+    /// The slot it was opened in.
+    pub opened_slot: u64,
+    /// Times its roll aged out uncaptured and was re-armed on later blocks (102B).
+    pub rearms: u8,
 }
 
 /// One ticket (79J): its own small account, its rent refunded when it is minted from or

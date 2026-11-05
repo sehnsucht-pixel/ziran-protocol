@@ -85,14 +85,15 @@ describe("ziran: the end of Genesis (piece 5)", function () {
   // Enter window w's last draw, then (after the window closes) mint its one NFT.
   async function ticketIn(who: Keypair, w: number): Promise<PublicKey> {
     await waitUntil(windowStart(w) + 5 * DRAW_SECS);
-    const seed = await seedOf(w);
-    const ch = sha(Buffer.from("ziran-ticket"), seed, u32(w), Buffer.from([5]), who.publicKey.toBuffer()).toString("hex");
+    await program.methods.openDraw(w, 5, position(w, 5)).accounts({ almanac: almanac.publicKey, drawRecord: drawRecord(w, 5) } as any).rpc(); // 102A
+    const drawSeed = Buffer.from((await (program.account as any).drawRecord.fetch(drawRecord(w, 5))).seed);
+    const ch = sha(Buffer.from("ziran-ticket"), drawSeed, u32(w), Buffer.from([5]), who.publicKey.toBuffer()).toString("hex");
     const [nh, dh] = execFileSync(SOLVER, [ch, "2", "1"], { encoding: "utf8" }).trim().split(" ");
     const nonce = Buffer.from(nh, "hex");
     const t = pda(Buffer.from("ticket"), u32(w), Buffer.from([5]), who.publicKey.toBuffer(), nonce);
     await program.methods
       .submitTicket(w, 5, position(w, 5), [...nonce], [...Buffer.from(dh, "hex")])
-      .accounts({ wallet: who.publicKey, almanac: almanac.publicKey, drawRecord: drawRecord(w, 5), ticket: t } as any)
+      .accounts({ wallet: who.publicKey, drawRecord: drawRecord(w, 5), ticket: t } as any)
       .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 600_000 })])
       .signers([who])
       .rpc();
