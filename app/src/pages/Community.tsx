@@ -22,7 +22,7 @@ export default function Community() {
   const s = usePoll(z ? async () => {
     const m = await getMint(z.conn, z.addr.ziranMint, "confirmed");
     const l = await z.ledger();
-    return { supply: Number(m.supply) / 1e9, nfts: l.nftCount as number };
+    return { supply: Number(m.supply) / 1e9, nfts: (l.nftCount - l.burned) as number, minted: l.nftCount as number, burned: l.burned as number };
   } : null, 6000);
   const windows = usePoll(z && lastClosed >= z.timing.first ? () => readEntries(z, z.timing.first, lastClosed) : null, 15_000, [lastClosed]);
   const nfts = usePoll(z ? () => allNftTotals(z) : null, 30_000);
@@ -75,7 +75,7 @@ export default function Community() {
 
       <section className="g4">
         <Stat label="ZIRAN minted" value={s ? compact(s.supply) : "…"} sub={`of ${compact(offered)} offered so far`} icon="flame" />
-        <Stat label="NFTs" value={s ? s.nfts.toLocaleString() : "…"} sub={`of ${nftsOffered.toLocaleString()} offered · 215,859 ever`} icon="gift" />
+        <Stat label="NFTs" value={s ? s.nfts.toLocaleString() : "…"} sub={s ? `${s.minted.toLocaleString()} minted of ${nftsOffered.toLocaleString()} offered · ${s.burned.toLocaleString()} burned · 215,859 ever` : "reading…"} icon="gift" />
         <Stat label="Holders" value={spread ? spread.holders.toLocaleString() : "…"} sub={spread ? `the largest holds ${spread.most.toLocaleString()}` : "reading…"} icon="user" />
         <Stat label="Hash wins" value={nfts ? hashWins.toLocaleString() : "…"} sub={nfts ? `of ${proofs.toLocaleString()} paid proofs · ${lotteries} lotteries` : "reading…"} icon="bolt" />
       </section>

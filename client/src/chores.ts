@@ -23,6 +23,8 @@ const HARMLESS = new Set([
   "DrawNotOver",
   "WindowNotClosed",
   "WrongDraw",
+  "NftBurned",
+  "SeatStillOpen",
 ]);
 
 export class ChoreRunner {
@@ -42,6 +44,14 @@ export class ChoreRunner {
       const n = errorName(e);
       if (!HARMLESS.has(n)) this.log(`${name}: ${n}`);
     }
+  }
+
+  private passes = 0;
+
+  /** Count wallet burns (106D) - every 15th pass; nothing read past one account when there are none. */
+  private async countBurns() {
+    if (this.passes++ % 15 !== 0) return;
+    for (const n of await this.z.uncountedBurns()) await this.step(`count burn #${n}`, this.z.recordBurnIx(this.payer.publicKey, n));
   }
 
   /** One pass over the windows near now. */
@@ -74,6 +84,7 @@ export class ChoreRunner {
           else if (!rec.rollCaptured) await this.step(`roll draw ${w}.${d}`, this.z.captureDrawRollIx(w, d));
         }
       }
+      await this.countBurns();
     } finally {
       this.busy = false;
     }

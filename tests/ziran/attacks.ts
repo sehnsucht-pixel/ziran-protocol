@@ -366,7 +366,9 @@ describe("ziran: an attacker among honest miners (101E)", function () {
     // Opening a window twice, or before its time.
     "open a window out of turn": async () => {
       const cd = await currentDraw();
-      if (!cd) return false;
+      // Only once the chores have opened it: opening a window on time is anyone's to do, so
+      // in its first seconds the attacker could simply be first (seen once, 2026-11-05).
+      if (!cd || (await z.entry(cd.w)).openedSlot === 0) return false;
       await refused("open a window out of turn", z.send([z.openWindowIx(cd.w)], [attacker]), ["WindowAlreadyOpen"]);
       await refused("open a window out of turn", z.send([z.openWindowIx(cd.w + 2)], [attacker]), ["WindowNotStarted"]);
       return true;

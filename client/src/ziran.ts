@@ -11,7 +11,7 @@ import {
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { Addresses, WindowEntry, coreOwner, readEntry } from "./accounts";
+import { Addresses, WindowEntry, collectionCounts, coreBurned, coreOwner, readEntry } from "./accounts";
 import { errorName, registerErrorCodes } from "./errors";
 import { NO_WINDOW, SHARDS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
@@ -204,6 +204,27 @@ export class Ziran {
       .instruction();
   }
 
+  /** The holder burns NFT `number` through the program (106C). */
+  burnNftIx(holder: PublicKey, number: number) {
+    return this.program.methods
+      .burnNft(number)
+      .accounts({
+        holder,
+        almanac: this.almanac,
+        nftRecord: this.addr.nftRecord(number),
+        asset: this.addr.asset(number),
+        collection: this.addr.collection,
+      } as any)
+      .instruction();
+  }
+  /** Anyone counts NFT `number`'s wallet burn (106D). */
+  recordBurnIx(payer: PublicKey, number: number) {
+    return this.program.methods
+      .recordBurn(number)
+      .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), asset: this.addr.asset(number) } as any)
+      .instruction();
+  }
+
   /** Send instructions as one transaction, `signers[0]` paying. */
   async send(ixs: (TransactionInstruction | Promise<TransactionInstruction>)[], signers: Keypair[], units?: number): Promise<string> {
     const tx = new Transaction();
@@ -331,6 +352,75 @@ export class Ziran {
   async settle(payer: Keypair, number: number) {
     const s = await this.seat(number);
     await this.send([this.settleIx(payer.publicKey, number, s.holder)], [payer], 200_000);
+  }
+
+  /** Whether NFT `number` can be burned and counted now (106E), and if not, why: its last
+   *  seat must be in a closed window, and - so its pay isn't left behind on an NFT nobody
+   *  holds - an unpaid last seat needs its roll, to be settled in the same transaction. */
+  async burnReadiness(number: number): Promise<{ ok: boolean; why?: string; settleFirst: boolean }> {
+    const r = await this.acct.nftRecord.fetch(this.addr.nftRecord(number));
+    if (r.burnedAt.toNumber() !== 0) return { ok: false, why: "already burned", settleFirst: false };
+    const s = r.seat;
+    if (s.window === NO_WINDOW) return { ok: true, settleFirst: false };
+    const e = await this.entry(s.window);
+    if (e.closedSlot === 0) return { ok: false, why: `its seat in window ${s.window + 1} counts until that window closes`, settleFirst: false };
+    if (s.settled) return { ok: true, settleFirst: false };
+    if (!e.rollCaptured) return { ok: false, why: `its last seat's pay waits for window ${s.window + 1}'s roll - a few seconds`, settleFirst: false };
+    return { ok: true, settleFirst: true };
+  }
+
+  /** Burn NFT `number` (106C), paying its last seat first in the same transaction if it's
+   *  unpaid (106E). */
+  async burn(holder: Keypair, number: number) {
+    const ready = await this.burnReadiness(number);
+    if (!ready.ok) throw new Error(`NFT #${number} can't be burned yet: ${ready.why}`);
+    const ixs = [];
+    if (ready.settleFirst) ixs.push(this.settleIx(holder.publicKey, number, (await this.seat(number)).holder));
+    ixs.push(this.burnNftIx(holder.publicKey, number));
+    return this.send(ixs, [holder], 400_000);
+  }
+
+  /** Count NFT `number`'s wallet burn (106D). */
+  async recordBurn(payer: Keypair, number: number) {
+    return this.send([this.recordBurnIx(payer.publicKey, number)], [payer]);
+  }
+
+  /** NFTs that exist now, as the program counts them (106B): minted less burned. */
+  async liveNfts(): Promise<{ minted: number; burned: number; live: number }> {
+    const l = await this.ledger();
+    return { minted: l.nftCount, burned: l.burned, live: l.nftCount - l.burned };
+  }
+
+  /** NFTs burned from a wallet but not counted yet (106D). Free when there are none: Core's
+   *  collection counts every NFT that still exists, so only when it holds fewer than the
+   *  program counts are the collection's recent transactions read for Core burns. */
+  async uncountedBurns(scan = 200): Promise<number[]> {
+    const { current } = await collectionCounts(this.conn, this.addr.collection);
+    const { live } = await this.liveNfts();
+    if (current >= live) return [];
+    const sigs = await this.conn.getSignaturesForAddress(this.addr.collection, { limit: scan }, "confirmed");
+    const assets = new Set<string>();
+    for (let i = 0; i < sigs.length; i += 25) {
+      const txs = await this.conn.getTransactions(sigs.slice(i, i + 25).map((x) => x.signature), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+      for (const tx of txs) {
+        if (!tx || tx.meta?.err) continue;
+        const keys = tx.transaction.message.getAccountKeys().staticAccountKeys;
+        for (const ix of tx.transaction.message.compiledInstructions) {
+          if (!keys[ix.programIdIndex]?.equals(this.addr.core())) continue;
+          if (ix.data[0] !== 12) continue; // Core's BurnV1
+          assets.add(keys[ix.accountKeyIndexes[0]].toBase58());
+        }
+      }
+    }
+    const out: number[] = [];
+    for (const a of assets) {
+      const rows = await this.acct.nftRecord.all([{ memcmp: { offset: 8, bytes: a } }]);
+      for (const row of rows) {
+        if (row.account.burnedAt.toNumber() !== 0) continue;
+        if (await coreBurned(this.conn, new PublicKey(a))) out.push(row.account.number);
+      }
+    }
+    return out.sort((x, y) => x - y);
   }
 
   /** Mine `count` proofs for an NFT in the open window (84A), settling its last seat

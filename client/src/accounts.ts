@@ -81,6 +81,26 @@ export async function readEntry(conn: Connection, almanac: PublicKey, window: nu
   return decodeEntry(a.data);
 }
 
+/** Whether a Core NFT's address holds what a burn leaves (106C, 106D): Core's own one-byte
+ *  account marked burned (Key::Uninitialized), or nothing at all. */
+export async function coreBurned(conn: Connection, asset: PublicKey): Promise<boolean> {
+  const a = await conn.getAccountInfo(asset, "confirmed");
+  if (!a) return true;
+  return a.owner.equals(CORE_PROGRAM_ID) && a.data.length === 1 && a.data[0] === 0;
+}
+
+/** A Core collection's counts: NFTs ever minted into it, and those that still exist (Core
+ *  lowers the second on every burn, through the program or from a wallet). */
+export async function collectionCounts(conn: Connection, collection: PublicKey): Promise<{ minted: number; current: number }> {
+  const a = await conn.getAccountInfo(collection, "confirmed");
+  if (!a) throw new Error("no collection");
+  const d = a.data;
+  let o = 1 + 32; // key, update authority
+  o += 4 + d.readUInt32LE(o); // name
+  o += 4 + d.readUInt32LE(o); // uri
+  return { minted: d.readUInt32LE(o), current: d.readUInt32LE(o + 4) };
+}
+
 /** The owner of a Core NFT, read from its account (84D). */
 export async function coreOwner(conn: Connection, asset: PublicKey): Promise<PublicKey | null> {
   const a = await conn.getAccountInfo(asset, "confirmed");
