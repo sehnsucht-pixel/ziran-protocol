@@ -27,13 +27,15 @@ What things cost is in [the tokenomics, §7](./ZIRAN-Tokenomics-v3.md#7-what-it-
 
 ## 2. Home
 
-The character being revealed, its chapter and the clock; three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter.
+The character being revealed, its chapter and the clock, with the text running through the ring: the characters revealed so far on the left, fading toward the edge, and dots for those still to come on the right, drifting slowly toward the ring (a shorter line on a phone; still if your device asks for less motion). When a window closes, its character slides out of the ring into the line. In a meditation the line shows the chapter just completed. Then three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter.
 
 **The last window** sits under the clock once a window has closed and its roll is in: its character (tap it for its page), how many seats and proofs revealed it, the NFTs born in it, and whether its lottery was drawn - and your part: your seats there, their hash wins, the lottery if you won it, and your pay, due or paid. In a meditation it's the chapter's last character, with **Chapter N complete**. Its ✕ hides it until the next window. Your part is read from your NFTs' seats and pay records (the first 10 NFTs you hold), so it counts only seats that were yours, not a bought NFT's earlier ones.
 
-If you helped reveal it, **Share that you helped** makes a card: the character, "I helped reveal 和", its place in the text and how many seats revealed it. No price, no amounts, no wallet address; your NFT's number only if you tick it. **Download image**, **Copy text** (one line and a link to the character's page), and on a phone **Share**. A character's own page has the same button when you helped reveal it.
+If you helped reveal it, **Share that you helped** makes a card: the character, "I helped reveal 和", its place in the text and how many seats revealed it. No price, no amounts, no wallet address; your NFT's number only if you tick it. **Download image**, **Copy text** (one line and a link to the character's page), on a phone **Share** (which sends the image too), and **Post on X**, **Email** and **Text message**, which open those with the words and the link filled in - not the image. Any link to the site shows the site's own preview picture. A character's own page has the same button when you helped reveal it.
 
 ## 3. Mint: earning a chapter NFT
+
+Under the heading, chapter 9's first line - "To hold and fill a vessel to the brim is not as good as stopping in time" (Lao Tzu) - and what it means here: each window's reward is shared by every NFT, so mint only what you can mine. How the draws work sits just above **Make tickets**.
 
 Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
 - the draw now (draw 4 of 6, say),

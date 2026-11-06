@@ -42,8 +42,12 @@ export default function Mint() {
         <div>
           <span className="eyebrow">Mint</span>
           <h1>Earn a chapter NFT</h1>
-          <p>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win. A draw mints at most one NFT for every {z.ticketsPerNft} tickets, so even a quiet draw is a lottery. <a href="#/how/tickets" className="small">How this works</a></p>
-          <p className="small" style={{ marginTop: 8 }}><b>Each window's reward is shared by every NFT in existence. An NFT you can't fill earns nothing and makes everyone's share smaller, yours included. Mint only what you can mine.</b></p>
+          {/* 111B: chapter 9's first line, the point of minting only what you can mine. */}
+          <blockquote className="lao">
+            <p>“To hold and fill a vessel to the brim is not as good as stopping in time.”</p>
+            <cite>Lao Tzu, Tao Te Ching, chapter 9</cite>
+          </blockquote>
+          <p className="small" style={{ marginTop: 10 }}><b>Each window's reward is shared by every NFT in existence. An NFT you can't fill earns nothing and makes everyone's share smaller, yours included. Mint only what you can mine.</b></p>
         </div>
       </div>
 
@@ -57,6 +61,9 @@ export default function Mint() {
           <Stat label="Difficulty" value={draw ? `${draw.bits} bits` : "…"} sub={odds === null ? "–" : `each ticket's chance now: ${odds * 100 < 1 ? (odds * 100).toFixed(1) : Math.round(odds * 100)}%${odds === per && z.ticketsPerNft > 1 ? ` (at most 1 in ${z.ticketsPerNft})` : ""}`} icon="bolt" />
         </section>
       )}
+
+      {/* 111A: how the draws work, just before making tickets for them. */}
+      <p className="muted" style={{ marginBottom: -12 }}>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win. A draw mints at most one NFT for every {z.ticketsPerNft} tickets, so even a quiet draw is a lottery. <a href="#/how/tickets" className="small">How this works</a></p>
 
       <section className="card hi">
         <div className="ch">

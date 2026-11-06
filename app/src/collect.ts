@@ -60,3 +60,32 @@ export function cardWords(o: { glyph: string; window: number; seatsInWindow: num
     text: `I helped reveal ${o.glyph}, character ${n.toLocaleString("en-US")} of the Tao Te Ching's 5,288, on Ziran Protocol. ${o.site}/#/char/${n}`,
   };
 }
+
+/** The reveal line through Home's ring (111C, 111F): the last `n` characters revealed, oldest
+ *  first - in a meditation, the chapter just completed - and how many dots stand for the
+ *  characters still to come (none in a meditation or once Genesis is done). */
+export function revealLine(clock: Clock | null, first: number, n: number, dots: number): { left: number[]; right: number } {
+  if (!clock || clock.kind === "countdown") return { left: [], right: dots };
+  if (clock.kind === "complete") return { left: range(5288 - n, 5288), right: 0 };
+  if (clock.kind === "meditation") {
+    const done = clock.next - 1;
+    const ch = chapterOf(done)!.chapter;
+    return { left: range(Math.max(startOf(ch), first, clock.next - n), clock.next), right: 0 };
+  }
+  const w = clock.window;
+  return { left: range(Math.max(first, w - n), w), right: Math.min(dots, 5288 - w - 1) };
+}
+const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+
+/** Links that open X's posting page, a new email and a new text message with the card's
+ *  words filled in (111G). They carry words and the link, not the image. */
+export function shareLinks(w: { headline: string; text: string }, url: string) {
+  const line = w.text.replace(` ${url}`, "");
+  const q = (s: string) => encodeURIComponent(s);
+  return {
+    x: `https://x.com/intent/post?text=${q(line)}&url=${q(url)}`,
+    email: `mailto:?subject=${q(`${w.headline} · Ziran Protocol`)}&body=${q(w.text)}`,
+    // "sms:?&body=" opens a new message with the text on both iPhone and Android.
+    sms: `sms:?&body=${q(w.text)}`,
+  };
+}

@@ -118,6 +118,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - Its How it works page (`app/src/pages/How.tsx`, 108) explains the protocol from the whitepaper, in the site's words; its numbers are checked against the program like the documents'.
   - Each character's page (`pages/Char.tsx`, 109E) and the live roll witness (`witness.tsx`, 109B), run above the pages like the helper.
   - The last window on Home (`pages/Recap.tsx`), the chapter grid on My NFTs and the share card drawn in the browser (`share.tsx`), with their rules in `collect.ts` and your part in a window in `mypart.ts` (110).
+  - The reveal line through Home's ring (`revealline.tsx`, 111) and the site's link preview: one image and its tags (`app/previewtags.ts`, added to the page by `vite.config.ts`); a build for a public site sets `VITE_ZIRAN_SITE_URL` so the image's address is complete, which X needs.
   - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`).
   - The play build keeps a practice wallet and follows `?rpc=`. Any other build has one fixed chain and real wallets (102D).
   - The one key any build keeps in the browser is a chore helper's, if its owner makes one (107A): it signs only chores, which need no permission, and holds only the SOL put on it for fees. The site runs the chore runner with it on any page while helping is on.
@@ -151,7 +152,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - an attacker trying 23 hostile moves among honest miners;
   - two chore helpers alone keeping windows and draws moving, settling a seat left waiting, and the health check reading on time and late (`helpers-chores.ts`, 107K);
   - check it yourself: a window's numbers, draw and seats worked out again and passing, a witness's rolls from the slot hashes matching the program's, planted faults failing, and the command-line verifier (`verify.ts`, 109H).
-- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the verifier's copies of the program's rules (`verify-rules.ts`, 109H), the recap, grid and share card's rules (`app-collect.ts`, 110K), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
+- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the verifier's copies of the program's rules (`verify-rules.ts`, 109H), the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
 
 ## 11. Costs at a glance
 

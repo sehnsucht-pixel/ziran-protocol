@@ -303,10 +303,15 @@ html, body { margin: 0; background: #05070A; }
     .page { padding: 32px 0 64px; }
     .brand .bp, .brand .bc { display: none; }
     .card { padding: 18px; }
-    .side, .side.l { display: none; }
-    .line { grid-template-columns: minmax(0, 1fr); }
-    .stage .ringbox { width: 260px; height: 260px; justify-self: center; }
-    .stage .ring { width: 204px; height: 204px; }
+    /* 111E: a shorter line on phones - the 5 nearest characters and 3 dots a side. */
+    .line { gap: 10px; }
+    .side { font-size: 16px; letter-spacing: .06em; }
+    .side .c:not(.near) { display: none; }
+    /* 111E: a little smaller, so the reveal line keeps about 3 characters a side. */
+    .stage .ringbox { width: 224px; height: 224px; justify-self: center; }
+    .stage .ring { width: 176px; height: 176px; }
+    .stage .ring .gl { font-size: 84px; }
+    .stage .ring.wait .gl { font-size: 70px; }
     .cdown { font-size: 36px; }
     .cgr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .giftbox { flex-direction: column; align-items: flex-start; }
@@ -449,4 +454,30 @@ html, body { margin: 0; background: #05070A; }
     .colgrid { gap: 4px; }
     .colc { font-size: 11px; border-radius: 6px; }
   }
+}
+
+/* Chapter 9 on Mint (111B). */
+.look {
+  .lao { margin: 12px 0 0; padding: 2px 0 2px 16px; border-left: 2px solid rgba(127,227,255,.4); }
+  .lao p { font-family: 'Noto Serif TC', 'Noto Serif CJK TC', Georgia, serif; font-style: italic; font-size: 18px; color: #DDF7FF; margin: 0; }
+  .lao cite { display: block; margin-top: 4px; font-style: normal; font-size: 13px; color: #72879A; }
+  .lao cite::before { content: "— "; }
+}
+
+/* The reveal line's fade and movement (111C, 111D). */
+.look {
+  .side.l { -webkit-mask-image: linear-gradient(to right, transparent, #000 85%); mask-image: linear-gradient(to right, transparent, #000 85%); }
+  .side.r { -webkit-mask-image: linear-gradient(to left, transparent, #000 70%); mask-image: linear-gradient(to left, transparent, #000 70%); }
+  .side .strip { display: inline-flex; }
+  .side .c { display: inline-block; width: 1.18em; text-align: center; }
+  .side.r .c { opacity: .7; }
+  /* A new character slides out of the ring into the line. */
+  .side.l .strip { animation: line-arrive 1.6s cubic-bezier(.2, .7, .2, 1) both; }
+  .side.l .strip .c:last-child { animation: line-glyph 1.6s ease-out both; }
+  @keyframes line-arrive { from { transform: translateX(1.18em); } to { transform: translateX(0); } }
+  @keyframes line-glyph { from { opacity: 0; color: #DDF7FF; text-shadow: 0 0 18px rgba(127,227,255,.9); } to { opacity: 1; } }
+  /* The dots still to come ease toward the ring, one place every 7 seconds. */
+  .side.r .strip.drift { animation: line-drift 7s linear infinite; }
+  @keyframes line-drift { from { transform: translateX(0); } to { transform: translateX(-1.18em); } }
+  @media (prefers-reduced-motion: reduce) { .side .strip, .side .strip .c { animation: none !important; } }
 }

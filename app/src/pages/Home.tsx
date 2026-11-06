@@ -10,6 +10,7 @@ import { chineseNumber, countdown } from "../format";
 import { BarRow, Icon, Ring } from "../ui";
 import { CharLinks } from "../charlinks";
 import { Recap } from "./Recap";
+import { RevealLine } from "../revealline";
 
 export default function Home() {
   const { z, now, clock, wallet } = useChain();
@@ -53,7 +54,9 @@ export default function Home() {
     <div className="page">
       <section className="stage">
         <span className="eyeb">{eyebrow}</span>
-        <Ring glyph={glyph} waiting={waiting} elapsed={elapsed} label={label} rest={rest} />
+        <RevealLine clock={clock} first={t.first}>
+          <Ring glyph={glyph} waiting={waiting} elapsed={elapsed} label={label} rest={rest} />
+        </RevealLine>
         <p className="ink2 num" style={{ minHeight: "1.5em" }}>{sub}</p>
         {act.mining && clock.kind === "window" && (
           <a className="minestrip" href="#/mine" aria-label="Your mining this window: open Mine">

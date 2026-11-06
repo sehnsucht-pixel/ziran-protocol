@@ -3,7 +3,7 @@
 // no amounts, and no wallet address; your NFT's number only if you choose.
 import { useEffect, useRef, useState } from "react";
 import { TEXT } from "../../client/src";
-import { cardWords } from "./collect";
+import { cardWords, shareLinks } from "./collect";
 
 export const CARD_W = 1200;
 export const CARD_H = 630;
@@ -30,7 +30,7 @@ export async function drawCard(c: HTMLCanvasElement, o: { window: number; seatsI
   g.shadowBlur = 0;
   // The words.
   g.textAlign = "left"; g.textBaseline = "alphabetic";
-  g.fillStyle = "#72879A"; fit(g, "ZIRAN PROTOCOL · THE TAO TE CHING", 600, 170, 540, 22, `500 {px}px ${SANS}`);
+  g.fillStyle = "#72879A"; fit(g, "Ziran Protocol · the Tao Te Ching".toUpperCase(), 600, 170, 540, 22, `500 {px}px ${SANS}`);
   g.fillStyle = "#E6F3F9"; g.font = `500 58px ${SANS}`;
   g.fillText("I helped reveal", 600, 260);
   g.font = `64px ${CJK}`; g.fillStyle = "#7FE3FF"; g.fillText(glyph, 600, 340);
@@ -69,6 +69,7 @@ export function SharePanel({ window: win, seatsInWindow, nfts }: { window: numbe
   const site = window.location.origin;
   const nft = withNft ? nfts[0] : undefined;
   const words = cardWords({ glyph: TEXT[win], window: win, seatsInWindow, nft, site });
+  const links = shareLinks(words, `${site}/#/char/${win + 1}`);
   useEffect(() => {
     let gone = false;
     (async () => {
@@ -104,7 +105,13 @@ export function SharePanel({ window: win, seatsInWindow, nfts }: { window: numbe
         <button className="btn btn-g sm" onClick={copy}>Copy text</button>
         {canShare && <button className="btn btn-g sm" onClick={share}>Share</button>}
       </div>
-      <p className="small muted" style={{ marginTop: 8 }}>No price, no amounts and no wallet address on it: just the character and your part in revealing it.</p>
+      {/* 111G: the words and the link, to X, an email or a text; the image goes by Share or Download. */}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+        <a className="btn btn-g sm" href={links.x} target="_blank" rel="noreferrer">Post on X</a>
+        <a className="btn btn-g sm" href={links.email}>Email</a>
+        <a className="btn btn-g sm" href={links.sms}>Text message</a>
+      </div>
+      <p className="small muted" style={{ marginTop: 8 }}>No price, no amounts and no wallet address on it: just the character and your part in revealing it. X, email and text send the words and the link; to send the picture itself, use {canShare ? "Share or " : ""}Download image.</p>
       {msg && <p className="small" role="status" style={{ marginTop: 6, overflowWrap: "anywhere" }}>{msg}</p>}
     </div>
   );
