@@ -47,13 +47,17 @@ there is no treasury to drain.
 - **The attack:** a missing check that lets someone mint, mine or be paid for free, or
   pass a fake account.
 - **Today:**
-  - The program's suite on a local chain: 57 tests.
-  - 45 unit tests on each of three builds.
+  - The program's suite on a local chain: 76 tests.
+  - 47 unit tests on each of three builds.
   - 14 property tests on thousands of random cases.
   - An attack test that tries 23 hostile moves in random order and checks the books after
     every one.
   - An internal review against the known Solana attack list (2026-11, no finding of theft
     or minting).
+  - Burns (106B-106E): a burn counted while its NFT held a seat in an open window would let
+    that window share out more than its offer, so it's refused until the window closes; a
+    burn can't be counted twice, by anyone but the holder through the program, or for an NFT
+    whose address still holds a live asset (`burns.ts`, `burns-site.ts`).
 - **The gap:** an outside audit; Trident-style instruction fuzzing; a bug bounty.
 - **The plan:** the outside audit before mainnet (budget), the bug bounty at launch (101J).
 

@@ -24,7 +24,7 @@ The program cuts any payment that would take the supply past 100M (`within_ceili
 
 Each window offers **100,000,000 ÷ 5,288 ≈ 18,910.74 ZIRAN**, the same for every window. (Exactly: 12,500,000 ÷ 661 ZIRAN.)
 
-That offer is split among the NFTs that exist when the window closes. Each one's **budget** is:
+That offer is split among the NFTs that exist when the window closes: every NFT minted, less those burned (§6). Each one's **budget** is:
 
 > budget = 18,910.74 ÷ NFTs at the close
 
@@ -83,6 +83,21 @@ The simulator ran all 5,288 windows under five kinds of community (`tools/ziran-
 
 These are a model's guesses about people, not forecasts. They show the shape: the supply is whatever the community earns, and an inactive community mints less, not the same amount to fewer people.
 
+The simulator leaves burns (§6) out: nobody knows how many people will burn NFTs they can't fill, so it doesn't guess.
+
+### The full vessel
+
+> *Fill a vessel to the brim and it will spill.* (chapter 9)
+> *He who hoards will suffer heavy loss. ... He who knows when to stop does not find himself in trouble.* (chapter 44)
+
+Every NFT that exists divides each window's offer, whether or not anyone mines it. So an NFT nobody fills earns nothing, and it makes every other seat's budget smaller, its holder's other NFTs' included. Its own share is never minted.
+
+Minting is cheap, and an NFT can be sold, so many people will mint more than their machines can fill. Each extra NFT is a small gain for one person and a small cost to everyone else. Added up, it's large: in the simulator's grassroots run, near the end of Genesis fewer than half of all NFTs held a seat in a given window (43%). Every filled seat's budget was less than half of what it would have been if the idle NFTs didn't exist. Pushing harder to get more NFTs gets everyone, together, less per NFT.
+
+The flip side: **a burn raises everyone's share.** Burning an NFT you can't fill gives every seat a bigger budget from the next window on, the burner's own other NFTs included. For an NFT you *can* fill, a burn pays only if you hold many others: it's a remedy for idle NFTs, not a strategy.
+
+Nothing enforces any of this. The program counts what exists, and the choice is each holder's.
+
 ## 6. The NFTs
 
 | | |
@@ -95,6 +110,8 @@ These are a model's guesses about people, not forecasts. They show the shape: th
 | Ticket difficulty | follows demand: harder after a busy draw (by how far it overshot, at most 8 bits at once), one bit easier after a quiet one, never below 8 bits |
 
 A slot nobody wins is gone: the 215,859 is a ceiling, like the supply. Each NFT keeps its chapter, its mint number and its lifetime totals: ZIRAN paid, seats, proofs, hash wins and lotteries.
+
+**Burning.** An NFT's holder can burn it, through the program or straight from their wallet. From then on, every window closed divides its offer among one fewer NFT. The NFTs that exist are the NFTs minted less the NFTs burned. A burn doesn't reopen a slot, and mint numbers never change. A burn counts once the NFT's last seat is in a window that has closed, so a window's seats never share out more than its offer. A wallet burn is counted by anyone, once the program has checked the NFT is really gone; the site's chores do it within a minute. The NFT's record, with its lifetime totals, stays on the chain, and its last seat can still be paid to whoever mined it.
 
 ## 7. What it costs to take part
 
@@ -114,7 +131,7 @@ In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NF
 
 - **No treasury and no fee.** Nothing flows to the protocol, so there is nothing to spend or steal.
 - **No liquidity held.** The protocol opens no pools; trading happens in pools others open.
-- **No burns.** With no fee income, there is nothing to burn.
+- **No ZIRAN burns.** With no fee income, there is no ZIRAN to burn. (NFTs can be burned by their holders, §6.)
 - **No staking, no accelerations, no royalties.** Paying to earn more would make pay a function of money, not work.
 
 ## Quick reference
@@ -127,5 +144,5 @@ In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NF
 | Seat | up to 50 proofs |
 | Split | 60% hash wins (1 in 64), 35% participation, 5% lottery |
 | Maturation | 50% → 100% over 70 days, again with each new holder |
-| NFTs | at most 215,859; at most 1 per 10 tickets |
+| NFTs | at most 215,859; at most 1 per 10 tickets; burnable by their holders, which raises everyone else's share |
 | Claim period after Genesis | 90 days |

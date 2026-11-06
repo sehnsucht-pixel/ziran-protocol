@@ -99,7 +99,7 @@ The cap of 50 is the heart of the design. Past 50 proofs a window, more hashing 
 
 ### Pay
 
-Each window offers 100,000,000 ÷ 5,288 ≈ 18,910.74 ZIRAN. Every NFT that exists when the window closes has an equal budget: the window's offer divided by the number of NFTs. A seat's pay comes from its own proofs:
+Each window offers 100,000,000 ÷ 5,288 ≈ 18,910.74 ZIRAN. Every NFT that exists when the window closes has an equal budget: the window's offer divided by the number of NFTs. An NFT its holder has burned no longer exists, and no longer divides it. A seat's pay comes from its own proofs:
 
 - **60% hash wins.** After the window closes, a roll from blocks nobody could see decides a byte. A proof whose byte matches it in its first 6 bits wins, a 1-in-64 chance per proof.
 - **35% participation,** a share for every proof.
@@ -191,6 +191,20 @@ The protocol's usefulness comes from what isn't there:
 - No fees, so no one to profit from your activity.
 - No team share, so no one who was paid before the work began.
 
+### The full vessel
+
+> "Fill a vessel to the brim and it will spill."
+> *— Chapter 9*
+>
+> "He who hoards will suffer heavy loss. A contented man is never disappointed. He who knows when to stop does not find himself in trouble."
+> *— Chapter 44*
+
+Each window's offer is shared by every NFT that exists, mined or not. An NFT its holder can't fill earns nothing, and it makes every other seat's share smaller, the holder's own other NFTs' included. Minting more NFTs than you can mine is pushing harder to get less: a little more for one, a little less for everyone, and in the end less for all.
+
+The flip side is a burn. Burning an NFT you can't fill gives every remaining seat a larger share, the burner's own included: helping yourself helps everyone else.
+
+The protocol enforces neither. It counts what exists; the choice, and the lesson, are each holder's.
+
 ### A journey of a thousand miles
 
 > "A journey of a thousand miles begins with a single step."
@@ -208,7 +222,7 @@ The first step is a ticket. The journey is 5,288 windows, about two years, one c
 | Text | the Tao Te Ching (Wang Bi edition): 81 chapters, 5,288 characters |
 | Windows | 3 hours each, one character; a 12-hour meditation after each chapter; about 701 days in all |
 | Offered per window | about 18,910.74 ZIRAN |
-| NFTs | at most 215,859: `82 − chapter` per window, from 81 (chapter 1) to 1 (chapter 81) |
+| NFTs | at most 215,859: `82 − chapter` per window, from 81 (chapter 1) to 1 (chapter 81); a holder may burn one, which raises every other NFT's share |
 | Draws | 6 per window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot |
 | Ticket puzzle | drillx, tied to the draw's own seed and the wallet; difficulty follows demand |
 | Seat | up to 50 proofs per NFT per window; SHA-256, 24 bits matching the character's hash |

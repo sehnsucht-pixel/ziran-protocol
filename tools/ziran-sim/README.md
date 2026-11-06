@@ -24,6 +24,6 @@ checks that a seed repeats, that every ZIRAN minted was a seat's pay, never more
 slots, the hash-win odds, that the retarget is exactly the program's, the pay formula at
 other odds, and the caps.
 
-Left out: network delays, failed transactions, mistakes, priority fees and ZIRAN's price.
+Left out: network delays, failed transactions, mistakes, priority fees, ZIRAN's price, and NFT burns (106H: nobody knows how many holders will burn NFTs they can't fill).
 Miners are counted by kind, not one by one. Results: `docs/sim/2026-11-04-genesis.html`
 (the first run, which found 97A-97C) and `docs/sim/2026-11-04-after-97.html`.

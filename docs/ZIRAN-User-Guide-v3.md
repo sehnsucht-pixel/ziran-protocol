@@ -43,6 +43,8 @@ Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
 - **Keep screen awake:** stops a phone or laptop sleeping while it works (needs https).
 - **Your tickets:** tickets waiting for their draw's result.
 
+**Mint only what you can mine.** The Mint page says it under its heading: *each window's reward is shared by every NFT in existence; an NFT you can't fill earns nothing and makes everyone's share smaller, yours included.* The Mine page's **One seat** tile shows how long one seat takes on your device: a 3-hour window divided by that is about how many seats it can fill while it's online. More NFTs than that don't raise your pay; they lower everyone's. Nothing stops you, but the lesson is there to see ([the tokenomics, "The full vessel"](./ZIRAN-Tokenomics-v3.md#the-full-vessel)).
+
 **Odds:** a draw mints at most one NFT for every 10 tickets, and never more than its NFT slots. In a quiet draw every ticket has a 1-in-10 chance. In a busy one the slots are shared among more tickets. A draw takes at most 81 tickets per slot; after that it's full until the next draw.
 
 ### The native miner (laptops and desktops)
@@ -77,6 +79,11 @@ Open an NFT (or go to `#/nfts/<number>`) for its full page:
 - **Now:** who holds it, its maturation, its last seat;
 - **Lifetime:** ZIRAN earned, seats paid, hash wins, lotteries (kept on the NFT itself, so a buyer can check them);
 - **Pay history:** every window it was paid for, read from the chain when you ask (**Show its payments**, then **Show more**).
+- **Burn this NFT** (its holder only): for an NFT you can't fill. The card shows what it has earned and that its maturation goes with it, then asks you to confirm: **this can't be undone.** The NFT is destroyed and its rent comes back to you. If its last seat hasn't been paid, the same step pays it to you first. If the NFT is mining a window that's still open, it says so: the burn can count once that window closes.
+
+After a burn, the NFT's page shows when it was burned, and its record and earnings stay. Every NFT left gets a slightly bigger share of each window from then on, your own other NFTs included.
+
+**Burning from your wallet** works too: your wallet's own burn destroys the NFT, and the program counts it once anyone tells it to. The site's chores do that within about a minute. Until then the NFT's page says **not counted yet**, with a **Count the burn** button anyone can press.
 
 ## 6. You: your record
 
@@ -91,7 +98,7 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 
 ## 7. Community: everyone
 
-- **Tiles:** ZIRAN minted against what's been offered, NFTs against what's been offered, how many wallets hold NFTs, hash wins.
+- **Tiles:** ZIRAN minted against what's been offered, the NFTs that exist (with minted, offered and burned under them), how many wallets hold NFTs, hash wins.
 - **Each window:** the last 60 windows' NFTs, seats, proofs, tickets and ticket difficulty.
 - **Who holds the NFTs:** the share held by the largest holder, the top 1% and 10% of holders, and the top 100. One person can hold many wallets, so this shows the least concentration there could be.
 - **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls re-armed.
@@ -110,6 +117,8 @@ The 81 chapters, each with its interactive page once its characters are revealed
 **Why is my pay lower than the budget?** Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days).
 
 **What if I stop for a while?** Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends.
+
+**Should I burn an NFT?** Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone.
 
 **Can someone take my NFT or my pay?** No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both.
 

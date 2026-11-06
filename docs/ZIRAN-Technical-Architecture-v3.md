@@ -24,10 +24,10 @@
 | --- | --- | --- | --- |
 | Genesis record | `["genesis"]` | Every fixed number, the start time, the text's SHA-256, the addresses below | forever, written once |
 | Almanac | made by the deployer, taken over at `initialize` | One 80-byte entry per window: seed, opened/closed slots, NFT count at close, seats, proofs, lottery, roll byte, re-arms, tickets and highest difficulty | forever (5,288 × 80 bytes, about 423 KB) |
-| Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFT count | forever |
+| Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFTs minted (the last mint number) and the NFTs burned (106B) | forever |
 | Draw record | `["draw", position]`, position = draw number mod 48 | One draw: its seed, slots, difficulty, tickets, close slot, roll, winners, minted, re-arms | reused every 48 draws (a day) |
 | Ticket | `["ticket", window, draw, wallet, nonce]` | Its owner, draw and number | until it mints or is closed (rent back) |
-| NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals | forever |
+| NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals, when its burn was counted (0 while it exists) | forever, burned or not |
 | Shard | `["shard", window mod 4, part]`, 16 parts | One part of a window's running seats and proofs | reused every 4 windows |
 | ZIRAN mint | `["ziran_mint"]` | SPL mint; its authority is `["mint_authority"]`, which no person holds | forever; authority removed after the final claim period |
 | Collection | `["collection"]` | Metaplex Core collection "Ziran Protocol"; update authority `["nft_authority"]` | forever |
@@ -49,9 +49,11 @@ Every account the program owns holds exactly its rent. Its two signing addresses
 | `mint_nft` | a winning ticket's owner | Mints the next-numbered Core NFT into the collection, makes its record, closes the ticket |
 | `close_ticket` | anyone | A losing ticket after its roll, or any ticket whose draw record has moved on; rent to its owner |
 | `submit_proofs` | an NFT's holder, in the window | Up to 50 proofs a window for its seat |
-| `close_window` | anyone, after the window ends | Records the NFT count and adds up the 16 shards |
+| `close_window` | anyone, after the window ends | Records the NFTs that exist (minted less burned) and adds up the 16 shards |
 | `capture_window_roll` | anyone, 32 produced slots later | The roll byte and the lottery seat; re-arms if it aged out |
-| `settle` | anyone | Pays an NFT's last seat to the wallet that mined it, in ZIRAN |
+| `settle` | anyone | Pays an NFT's last seat to the wallet that mined it, in ZIRAN (burned or not) |
+| `burn_nft` | an NFT's holder | Burns the Core NFT (its rent, less one byte's, to the holder), marks its record and counts it (106C). Refused while its last seat is in a window not yet closed |
+| `record_burn` | anyone | Counts an NFT burned from its wallet, once, after checking its address holds only Core's one-byte remains (106D). Same seat rule |
 | `retire_mint` | anyone, after the final claim period | Removes ZIRAN's mint authority for good |
 
 Errors are named (`errors.rs`); new ones are added at the end so the others keep their numbers.
@@ -91,7 +93,7 @@ Window `i` mines character `i`. It opens at the start time plus one window lengt
 
 ## 7. Closing a window and paying seats
 
-- **`close_window`** records the NFT count, the budget's divisor. Every NFT that mined the window exists by then, so the count includes them all. It also adds up the shards' seats and proofs. It reads the 16 shard accounts, each re-derived and checked, about 50,000 compute units.
+- **`close_window`** records the NFTs that exist, the budget's divisor: the NFTs minted less the NFTs burned (106B). Every NFT that mined the window is in that count. A burn only counts once the NFT's last seat is in a closed window (106E), so no NFT seated in a window can drop out of it before its close, and a window's seats never share out more than its offer. A burned NFT can't mine again (`submit_proofs` refuses it), but its last seat can still be settled. It also adds up the shards' seats and proofs. It reads the 16 shard accounts, each re-derived and checked, about 50,000 compute units.
 - **`capture_window_roll`** takes the roll byte from 32 produced slots after the close, and draws the lottery seat uniformly among seats with proofs.
 - **`settle`** pays a seat (`rewards.rs`, exact integer arithmetic, rounding down):
 
@@ -107,7 +109,8 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
 - **Client library** (`client/`): addresses, readers and instruction builders, and a mirror of every rule the site needs to predict (retarget, winners, pay). Also:
   - the wallet history reader (`history.ts`, 103C);
   - the community readers (`community.ts`, 103D);
-  - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first.
+  - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first. Every 15th pass it also counts wallet burns (106D): Core's collection counts the NFTs that still exist, so one read shows whether any burn is uncounted, and only then are the collection's recent transactions read for Core burns;
+  - burns (`ziran.ts`): `burnReadiness` (can it burn now, and why not), `burn` (pays an unpaid last seat first, in the same transaction), `recordBurn`, `liveNfts`, `uncountedBurns`.
 - **The site** (`app/`): React and Vite, reading the chain directly; no server.
   - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`).
   - The play build keeps a practice wallet and follows `?rpc=`. Any other build has one fixed chain and real wallets (102D).
@@ -135,6 +138,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - tickets and draws;
   - seats;
   - settling;
+  - burns: through the program and from a wallet, the seat rule, the divisor at the close, pay after a burn (`burns.ts`), and the same through the client and the chore runner (`burns-site.ts`);
   - the end of Genesis;
   - a 12-window crowd with the books checked every window;
   - an attacker trying 23 hostile moves among honest miners.
@@ -149,3 +153,4 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
 | A seat's proofs | small (SHA-256 per proof) | fee |
 | Closing a window / capturing its roll | about 50,000 each | fee |
 | Settling | under 200,000 | fee (+ the holder's ZIRAN account once) |
+| Burning an NFT | small | fee; the NFT's rent, less one byte's, back to its holder |
