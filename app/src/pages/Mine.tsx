@@ -24,7 +24,7 @@ export default function Mine() {
         <div>
           <span className="eyebrow">Mine</span>
           <h1>Fill your seats</h1>
-          <p>Each NFT has a seat in every window: up to 50 proofs whose hash matches the character being revealed. A full seat earns its whole share; more speed only fills it sooner.</p>
+          <p>Each NFT has a seat in every window: up to 50 proofs whose hash matches the character being revealed. A full seat earns its whole share; more speed only fills it sooner. <a href="#/how/seats" className="small">How this works</a></p>
         </div>
       </div>
 

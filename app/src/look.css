@@ -378,3 +378,36 @@ html, body { margin: 0; background: #05070A; }
   .nftdetail { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
   @media (max-width: 720px) { .nftdetail { grid-template-columns: minmax(0, 1fr); } }
 }
+
+/* How it works (108C, 108E). */
+.look {
+  .how { scroll-margin-top: 84px; }
+  .how p + p, .how p + ul, .how ul + p, .how figure + p { margin-top: 12px; }
+  .how p { color: #C9D6E0; line-height: 1.6; }
+  .how b { color: #E6F3F9; font-weight: 500; }
+  .howjump { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; background: #0A0F14; border: 1px solid rgba(255,255,255,.06); border-radius: 12px; }
+  .howjump .tab { display: inline-flex; align-items: center; min-height: 36px; font-size: 13px; padding: 0 12px; color: #A3B4C2; }
+  .howjump .tab:hover { background: #141C24; }
+  .howlist { display: flex; flex-direction: column; gap: 10px; padding-left: 18px; margin-top: 12px; color: #C9D6E0; line-height: 1.6; }
+  .howlist li::marker { color: #7FE3FF; }
+  .howh { font-size: 14px; font-weight: 500; color: #E6F3F9; margin: 18px 0 0; }
+  .howsplit { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 12px; background: #0E151C; border: 1px solid rgba(255,255,255,.06); color: #A3B4C2; }
+  .howsplit .num { font-size: 24px; color: #7FE3FF; }
+  .howqa { display: flex; flex-direction: column; }
+  .howqa details { border-bottom: 1px solid rgba(255,255,255,.05); padding: 12px 0; }
+  .howqa details:last-child { border-bottom: 0; }
+  .howqa summary { cursor: pointer; color: #E6F3F9; font-size: 14px; min-height: 24px; }
+  .howqa details p { margin-top: 8px; color: #A3B4C2; }
+  .tl { margin: 18px 0 0; display: flex; flex-direction: column; gap: 10px; }
+  .tl-draws { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .tl-draw { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 10px; background: #0E151C; border: 1px solid rgba(127,227,255,.14); color: #C9D6E0; }
+  .tl-draw .sec { font-size: 11px; color: #7FE3FF; }
+  .tl-seats { padding: 10px 12px; border-radius: 10px; background: rgba(61,190,92,.07); border: 1px solid rgba(61,190,92,.3); color: #C9D6E0; }
+  .tl-after { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: #7FE3FF; }
+  .tl-step { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.1); color: #C9D6E0; font-size: 13px; }
+  .tl figcaption { margin-top: 2px; }
+  @media (max-width: 720px) {
+    .tl-draws { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .tl-after > .ic { display: none; }
+  }
+}

@@ -4195,6 +4195,22 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
     - *Two test-run failures, fixed (Claude):* (1) the last draw's roll was on the chain a moment before the helper that sent it heard back and counted it, so the test's tally missed it - the test now waits for both; (2) one refusal arrived as a bare error object with no message and was read as "[object Object]", so it counted as unexpected - `errorName` now reads such objects and names the program error inside (a check added to `client`), and the test prints what the helpers said if it ever fails that way again.
 
 
+
+**Decided 2026-11-06: the How it works page (108A-108H) - dev, all as recommended.** From the site ideas (2026-11-05): the dev said How it works "should be on the site, we had that in last build. It'll also be on discord, but I know not everyone does discord." The last build's page (`design/ui/preview/HowTo.html`) described the protocol before the overhaul - blessings, keepers, swap, pools, governance - none of which exists now, so it was written fresh.
+- **108A. Its own page,** "How it works" (`#/how`), last in the menu; a "New here? How it works" link on Home under the three step cards. *(Recommended.)*
+- **108B. Written from the Vision Whitepaper v3** in the site's plain words: shorter, no formulas, nothing from the old page. *(Recommended.)*
+- **108C. Twelve sections, each a card,** with jump links at the top (`#/how/<section>`): what it is; the windows; earning an NFT; mining; pay; who runs it; fairness, and its limits; the supply; what it is not; the end of Genesis; the User Guide's questions; a quick reference. *(Recommended.)*
+- **108D. Its numbers checked like the documents':** the page is one of `docs-numbers`' documents, so a wrong figure fails `npm test`. On the play build a note gives that chain's faster clock, read from the chain; the page keeps the real numbers. *(Recommended.)*
+- **108E. One picture:** a window - six draws, the seats under them all window, then the character revealed, the roll and pay - drawn in HTML so it reflows on a phone. *(Recommended.)*
+- **108F. No links to the documents while the repository is private** (they'd 404 for everyone else); one switch, `DOCS_PUBLIC` in `How.tsx`, turns them on. *(Recommended.)*
+- **108G. "How this works" links** on Mint, Mine and the Community Health card, to the matching section. *(Recommended.)*
+- **108H. Tests:** the numbers (108D); every jump link and every link into the page names a section that exists. A browser check before hand-off. *(Recommended.)*
+- *Claude's call, flagged and kept by the dev:* "Fairness, and its limits" is on the site as in the whitepaper - farms win more tickets, phones stay near nothing, one person can hold many wallets.
+- **Built:** `app/src/pages/How.tsx` (new), the route in `App.tsx`, the links in `Home.tsx`, `Mint.tsx`, `Mine.tsx` and `Keep.tsx`, styles in `look.css`; `tests/app-how.ts` (new); `tests/docs-numbers.ts` reads the page; the User Guide's section 9 and the Technical Architecture's site notes.
+  - *Found in the browser and changed (Claude):* the practice note read "windows of 1m 00s" - now "1 minute"; the draw boxes' "roll · winners mint" wrapped to three lines on a phone - now "winners mint".
+  - *Not done:* the site has one theme (dark), so 108H's light-and-dark check was the dark theme only.
+  - *Checked in a browser here (Chrome, the play build on a local chain):* Home's link opens the page; the practice note shows the chain's clock; a jump link and Mint's "How this works" land on their sections; at phone width (390 px) nothing scrolls sideways and the draws fold to two rows of three; no page errors (only the local chain's unused websocket refusing).
+  - *Checks:* `npm test` 33 passing (28 before, plus the page's 5). A planted "700 days" on the page failed `docs-numbers`, naming the page, and passed once restored. The site type-checks and builds. No program or client change, so the chain suite isn't affected.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

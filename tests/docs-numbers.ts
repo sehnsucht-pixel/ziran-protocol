@@ -33,6 +33,8 @@ const DOCS = {
   tokenomics: "docs/ZIRAN-Tokenomics-v3.md",
   guide: "docs/ZIRAN-User-Guide-v3.md",
   technical: "docs/ZIRAN-Technical-Architecture-v3.md",
+  // The site's How it works page (108D): its numbers are checked the same way.
+  site: "app/src/pages/How.tsx",
 };
 type Doc = keyof typeof DOCS;
 
@@ -47,39 +49,39 @@ describe("the documents' numbers agree with the program (104D)", () => {
   it("the supply ceiling and each window's offer", () => {
     const ceiling = constant("SUPPLY_CEILING_UNITS") / 10 ** constant("ZIRAN_DECIMALS");
     assert.equal(ceiling, 100_000_000);
-    states(["whitepaper", "tokenomics"], "the ceiling", fmt(ceiling));
+    states(["whitepaper", "tokenomics", "site"], "the ceiling", fmt(ceiling));
     const perWindow = (constant("REWARD_NUMERATOR") / constant("REWARD_DENOMINATOR")).toFixed(2);
     assert.equal(perWindow, "18910.74");
-    states(["whitepaper", "tokenomics"], "each window's offer", "18,910.74");
+    states(["whitepaper", "tokenomics", "site"], "each window's offer", "18,910.74");
   });
 
   it("the text and the windows", () => {
     const characters = constant("TOTAL_CHARACTERS");
     assert.equal(characters, chapters.reduce((a, c) => a + c.length, 0));
-    states(["whitepaper", "tokenomics", "technical"], "the characters", fmt(characters));
+    states(["whitepaper", "tokenomics", "technical", "site"], "the characters", fmt(characters));
     assert.equal(constant("TOTAL_CHAPTERS"), 81);
-    states(["whitepaper"], "the chapters", "81 chapters");
+    states(["whitepaper", "site"], "the chapters", "81 chapters");
     assert.equal(constant("WINDOW_SECS"), 3 * 3600);
-    states(["whitepaper"], "a window's length", "three hours", "3 hours");
+    states(["whitepaper", "site"], "a window's length", "three hours", "3 hours");
     assert.equal(constant("MEDITATION_SECS"), 12 * 3600);
-    states(["whitepaper", "guide"], "a meditation's length", "twelve-hour", "12-hour");
+    states(["whitepaper", "guide", "site"], "a meditation's length", "twelve-hour", "12-hour");
     const days = (characters * constant("WINDOW_SECS") + 81 * constant("MEDITATION_SECS")) / 86400;
     assert.equal(Math.floor(days), 701);
-    states(["whitepaper"], "Genesis's length", "701 days");
+    states(["whitepaper", "site"], "Genesis's length", "701 days");
   });
 
   it("the NFTs and the draws", () => {
     const base = constant("NFT_SLOT_BASE");
     const nfts = chapters.reduce((a, c, i) => a + c.length * (base - (i + 1)), 0);
     assert.equal(nfts, 215_859);
-    states(["whitepaper", "tokenomics"], "the NFT ceiling", fmt(nfts));
-    states(["whitepaper", "tokenomics", "technical"], "slots per window", `${base} − c`, `${base} − chapter`);
+    states(["whitepaper", "tokenomics", "site"], "the NFT ceiling", fmt(nfts));
+    states(["whitepaper", "tokenomics", "technical", "site"], "slots per window", `${base} − c`, `${base} − chapter`);
     assert.equal(constant("DRAWS_PER_WINDOW"), 6);
-    states(["whitepaper", "guide"], "draws a window", "six draws", "6 draws");
+    states(["whitepaper", "guide", "site"], "draws a window", "six draws", "6 draws");
     assert.equal(constant("TICKETS_PER_NFT"), 10);
-    states(["whitepaper", "tokenomics", "guide"], "one NFT per ten tickets", "every ten tickets", "1 per 10 tickets", "every 10 tickets");
+    states(["whitepaper", "tokenomics", "guide", "site"], "one NFT per ten tickets", "every ten tickets", "1 per 10 tickets", "every 10 tickets");
     assert.equal(constant("TICKETS_PER_SLOT_CAP"), 81);
-    states(["whitepaper", "tokenomics", "guide", "technical"], "the cap per slot", "81 tickets per NFT slot", "81 tickets per slot", "81 per NFT slot", "81 tickets per slot");
+    states(["whitepaper", "tokenomics", "guide", "technical", "site"], "the cap per slot", "81 tickets per NFT slot", "81 tickets per slot", "81 per NFT slot", "81 tickets per slot");
     assert.equal(constant("TICKET_DIFFICULTY_FLOOR"), 8);
     states(["tokenomics", "technical"], "the difficulty floor", "8 bits");
     assert.equal(constant("RETARGET_MAX_CLIMB"), 8);
@@ -87,24 +89,24 @@ describe("the documents' numbers agree with the program (104D)", () => {
 
   it("seats and pay", () => {
     assert.equal(constant("SEAT_PROOF_CAP"), 50);
-    states(["whitepaper", "tokenomics", "guide", "technical"], "the seat", "50 proofs");
+    states(["whitepaper", "tokenomics", "guide", "technical", "site"], "the seat", "50 proofs");
     assert.equal(constant("SEAT_DIFFICULTY_BITS"), 24);
-    states(["whitepaper", "guide", "technical"], "a proof's bits", "24 bits");
+    states(["whitepaper", "guide", "technical", "site"], "a proof's bits", "24 bits");
     assert.equal(constant("HASH_ODDS"), 64);
-    states(["whitepaper", "tokenomics", "guide"], "the hash odds", "1 in 64", "1-in-64");
+    states(["whitepaper", "tokenomics", "guide", "site"], "the hash odds", "1 in 64", "1-in-64");
     const split = /PAY_SPLIT_BPS: \[u16; 3\] = \[([\d_]+), ([\d_]+), ([\d_]+)\]/.exec(constants)!.slice(1).map((x) => Number(x.replace(/_/g, "")) / 100);
     assert.deepEqual(split, [60, 35, 5]);
-    states(["whitepaper", "tokenomics"], "the split", "60%");
-    states(["whitepaper", "tokenomics"], "the split", "35%");
-    states(["whitepaper", "tokenomics"], "the split", "5%");
+    states(["whitepaper", "tokenomics", "site"], "the split", "60%");
+    states(["whitepaper", "tokenomics", "site"], "the split", "35%");
+    states(["whitepaper", "tokenomics", "site"], "the split", "5%");
   });
 
   it("maturation and the end", () => {
     assert.equal(constant("MATURATION_PERIOD_SECS") / 86400, 70);
-    states(["whitepaper", "tokenomics", "guide", "technical"], "the maturation period", "70 days");
+    states(["whitepaper", "tokenomics", "guide", "technical", "site"], "the maturation period", "70 days");
     assert.equal(constant("MATURATION_START") / constant("MATURATION_ONE"), 0.5);
-    states(["whitepaper", "tokenomics", "guide"], "maturation's start", "50%");
+    states(["whitepaper", "tokenomics", "guide", "site"], "maturation's start", "50%");
     assert.equal(constant("FINAL_CLAIM_SECS") / 86400, 90);
-    states(["whitepaper", "tokenomics", "guide", "technical"], "the final claim period", "90 days");
+    states(["whitepaper", "tokenomics", "guide", "technical", "site"], "the final claim period", "90 days");
   });
 });

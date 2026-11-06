@@ -17,6 +17,7 @@ import Nfts from "./pages/Nfts";
 import You from "./pages/You";
 import Community from "./pages/Community";
 import Chapters from "./pages/Chapters";
+import How from "./pages/How";
 
 const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: () => JSX.Element | null }[] = [
   { route: "", label: "Home", icon: "home", page: Home },
@@ -26,6 +27,7 @@ const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: 
   { route: "you", label: "You", icon: "chart", sep: true, page: You },
   { route: "community", label: "Community", icon: "chart", page: Community },
   { route: "chapters", label: "Chapters", icon: "book", page: Chapters },
+  { route: "how", label: "How it works", icon: "info", page: How },
 ];
 
 function useRoute(): string {

@@ -1,0 +1,246 @@
+// How it works (108A-108H): the protocol explained on the site, for people who don't read the
+// documents or use Discord. Written from the Vision Whitepaper v3 in the site's own words;
+// its numbers are checked against the program by tests/docs-numbers.ts (108D), and its
+// section links by tests/app-how.ts (108H).
+import { useEffect } from "react";
+import { useChain } from "../chain";
+import { PLAY_BUILD } from "../buildenv";
+import { Icon, Note } from "../ui";
+
+/** The sections, in order: their link names (#/how/<id>) and titles (108C). */
+export const SECTIONS = [
+  { id: "what", title: "What it is" },
+  { id: "windows", title: "The windows" },
+  { id: "tickets", title: "Earning an NFT" },
+  { id: "seats", title: "Mining" },
+  { id: "pay", title: "Pay" },
+  { id: "chores", title: "Who runs it" },
+  { id: "fairness", title: "Fairness, and its limits" },
+  { id: "supply", title: "The supply" },
+  { id: "not", title: "What it is not" },
+  { id: "end", title: "The end of Genesis" },
+  { id: "questions", title: "Questions" },
+  { id: "reference", title: "Quick reference" },
+] as const;
+
+/** 108F: the documents are linked once the repository is public. */
+export const DOCS_PUBLIC = false;
+const DOCS_BASE = "https://github.com/sehnsucht-pixel/ziran-protocol/blob/main/docs/";
+const DOC_LINKS: [string, string][] = [
+  ["Vision Whitepaper", "ZIRAN-Vision-Whitepaper-v3.md"],
+  ["Tokenomics", "ZIRAN-Tokenomics-v3.md"],
+  ["User Guide", "ZIRAN-User-Guide-v3.md"],
+  ["Threat model", "THREAT-MODEL.md"],
+];
+
+/** "1 minute", "10 seconds", "3 hours": the practice chain's clock in words (108D). */
+export function inWords(secs: number): string {
+  const [n, unit] = secs % 3600 === 0 ? [secs / 3600, "hour"] : secs % 60 === 0 ? [secs / 60, "minute"] : [secs, "second"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}
+
+const titleOf = (id: (typeof SECTIONS)[number]["id"]) => SECTIONS.find((s) => s.id === id)!.title;
+
+function Part({ id, children }: { id: (typeof SECTIONS)[number]["id"]; children: React.ReactNode }) {
+  return (
+    <section className="card how" id={`how-${id}`} aria-labelledby={`how-${id}-h`}>
+      <div className="ch"><h2 id={`how-${id}-h`}>{titleOf(id)}</h2></div>
+      {children}
+    </section>
+  );
+}
+
+/** One window, drawn (108E): six draws side by side, the seats under them all window, and
+ *  what happens after it ends. HTML rather than a picture, so it reflows on a phone. */
+function OneWindow() {
+  return (
+    <figure className="tl" aria-label="One window: six draws for tickets, seats mined all window, then the character is revealed, a roll is taken and seats are paid.">
+      <div className="tl-draws">
+        {[1, 2, 3, 4, 5, 6].map((d) => (
+          <div className="tl-draw" key={d}>
+            <span className="sec">Draw {d}</span>
+            <span className="small">tickets in</span>
+            <span className="small muted">winners mint</span>
+          </div>
+        ))}
+      </div>
+      <div className="tl-seats">
+        <span className="small"><b>Seats</b> · every NFT mines up to 50 proofs, all window long</span>
+      </div>
+      <div className="tl-after">
+        <span className="tl-step"><Icon name="book" size={14} />window ends: the character is revealed</span>
+        <Icon name="arrowr" size={14} />
+        <span className="tl-step"><Icon name="clock" size={14} />its roll, from blocks nobody could see</span>
+        <Icon name="arrowr" size={14} />
+        <span className="tl-step"><Icon name="check" size={14} />seats paid in ZIRAN</span>
+      </div>
+      <figcaption className="small muted">One window of three hours. The draws make new NFTs; the seats pay the NFTs that already exist.</figcaption>
+    </figure>
+  );
+}
+
+const QUESTIONS: [string, string][] = [
+  ["Why didn't my ticket win?", "Most don't: at best 1 in 10. A busy draw shares its slots among more tickets, so each one's chance is lower."],
+  ["Why is my pay lower than the budget?", "Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days)."],
+  ["What if I stop for a while?", "Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends."],
+  ["Should I burn an NFT?", "Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone."],
+  ["Can someone take my NFT or my pay?", "No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both."],
+  ["Who runs this?", "Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. Anyone can switch on Help keep it moving on the Community page, and helpers take turns."],
+];
+
+const REFERENCE: [string, string][] = [
+  ["Supply", "at most 100,000,000 ZIRAN, all mined; the mint is closed after Genesis"],
+  ["Text", "the Tao Te Ching (Wang Bi edition): 81 chapters, 5,288 characters"],
+  ["Windows", "3 hours each, one character; a 12-hour meditation after each chapter; about 701 days in all"],
+  ["Offered per window", "about 18,910.74 ZIRAN"],
+  ["NFTs", "at most 215,859: 82 − chapter per window, from 81 (chapter 1) to 1 (chapter 81)"],
+  ["Draws", "6 draws a window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot"],
+  ["Seat", "up to 50 proofs per NFT per window; each proof's hash matches the character's in its first 24 bits"],
+  ["Pay split", "60% hash wins (1 in 64 per proof), 35% participation, 5% lottery"],
+  ["Maturation", "50% to 100% over 70 days, again from 50% with each new holder"],
+  ["After Genesis", "90 days to claim, then the mint is closed for good"],
+  ["Upgrades", "bug fixes only, by a multisig, for 12 months after mainnet; then frozen"],
+  ["The protocol holds", "nothing: no SOL, no pools, no treasury"],
+];
+
+export default function How() {
+  const { z } = useChain();
+
+  // #/how/<section> jumps to that section (108C, 108G); the page itself opens at the top.
+  useEffect(() => {
+    const go = () => {
+      const part = window.location.hash.replace(/^#\/?/, "").split("/")[1];
+      if (!part) return;
+      setTimeout(() => document.getElementById(`how-${part}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    };
+    go();
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, []);
+
+  // 108D: the practice chain's faster clock, read from the chain itself.
+  const fast = PLAY_BUILD && z && z.timing.windowSecs !== 3 * 3600 ? z.timing : null;
+
+  return (
+    <div className="page">
+      <div className="ph">
+        <div>
+          <span className="eyebrow">How it works</span>
+          <h1>The text, revealed by work</h1>
+          <p>What the protocol is, how NFTs are earned and mined, how pay works, and what it doesn't promise.</p>
+        </div>
+      </div>
+
+      {fast && (
+        <Note icon="clock">This practice chain runs faster: windows of {inWords(fast.windowSecs)}, draws of {inWords(fast.windowSecs / 6)}. The page below gives the real protocol's numbers.</Note>
+      )}
+
+      <nav className="howjump" aria-label="Sections">
+        {SECTIONS.map((s) => <a key={s.id} className="tab" href={`#/how/${s.id}`}>{s.title}</a>)}
+      </nav>
+
+      <Part id="what">
+        <p>Ziran Protocol reveals the Tao Te Ching on the Solana chain, one character at a time. Its 81 chapters hold 5,288 characters, and each has its own window of work. When a window ends, its character is revealed for good.</p>
+        <p>Two kinds of work keep it going. <b>Tickets</b> earn chapter NFTs. <b>Proofs</b>, mined with those NFTs, earn ZIRAN, the protocol's token. Every ZIRAN that will ever exist is mined this way: there was no sale, no team share and no treasury.</p>
+        <OneWindow />
+      </Part>
+
+      <Part id="windows">
+        <p>Genesis is 5,288 windows of three hours, one for each character, in order. After each chapter's last character comes a 12-hour meditation, a pause before the next chapter. All of Genesis takes about 701 days.</p>
+        <p>The Home page shows the character being revealed now, its chapter and the time left. The Chapters page shows every chapter as far as it has been revealed, with the English unfolding alongside.</p>
+      </Part>
+
+      <Part id="tickets">
+        <p>Each window has six draws of thirty minutes. A window offers 82 − chapter NFTs: 81 in each of chapter 1's windows, down to 1 in chapter 81's. Over the whole text that is 215,859 NFTs, the most there can ever be.</p>
+        <ul className="howlist">
+          <li><b>A ticket is work.</b> When a draw opens, its puzzle exists for the first time. Your device solves it to make a ticket. A solution is tied to the draw and to your wallet, so it can't be copied or worked on early.</li>
+          <li><b>The draw is a lottery.</b> When the draw ends, blocks nobody could see when the tickets went in decide which tickets win. A draw mints at most one NFT for every ten tickets, so even a quiet draw is a lottery, and every ticket in it has the same chance.</li>
+          <li><b>The difficulty follows the crowd.</b> A busy draw makes the next one's tickets harder; a quiet one makes them easier. A draw takes at most 81 tickets per NFT slot, so no flood can fill it.</li>
+          <li><b>The winner mints.</b> A winning ticket's owner mints the NFT, paying only what the chain charges for it. Losing tickets' rent comes back.</li>
+        </ul>
+        <p>Each NFT carries the chapter it was drawn in, and its art is that chapter's page. It's yours to keep or sell anywhere: the protocol adds no royalties and no freezes.</p>
+        <p className="small muted">Laptops and desktops can run the free native miner, many times faster than a browser. Mint only what you can mine: see the next section.</p>
+      </Part>
+
+      <Part id="seats">
+        <p>During each window, every NFT has a <b>seat</b>: room for up to 50 proofs. A proof is a hash, tied to the window, the NFT and the character being revealed, whose first 24 bits match the character's own. Searching for them is the work of revealing the character.</p>
+        <p>The cap of 50 is the heart of the design. Past 50 proofs a window, more hashing earns nothing. A faster machine fills its seat sooner; it doesn't fill more seats than the NFTs it holds. The site's miner fills your seats for you while it's open.</p>
+      </Part>
+
+      <Part id="pay">
+        <p>Each window offers about 18,910.74 ZIRAN (100,000,000 shared over 5,288 windows). Every NFT that exists when the window closes has an equal budget: the window's offer divided by the number of NFTs. A burned NFT no longer exists, and no longer divides it.</p>
+        <div className="g3" style={{ margin: "14px 0" }}>
+          <div className="howsplit"><span className="num">60%</span><span className="small"><b>Hash wins.</b> After the window closes, a roll from blocks nobody could see picks a value. Each proof that matches it wins: a 1 in 64 chance per proof.</span></div>
+          <div className="howsplit"><span className="num">35%</span><span className="small"><b>Participation.</b> A share for every proof in the seat.</span></div>
+          <div className="howsplit"><span className="num">5%</span><span className="small"><b>The lottery.</b> One seat, drawn from all the seats that mined.</span></div>
+        </div>
+        <p>Pay is scaled by <b>maturation</b>: an NFT starts at 50% with each new holder and rises evenly to 100% over 70 days. A full seat of a fully matured NFT expects its whole budget. What isn't earned (empty seats, the unmatured share) is never minted.</p>
+        <p>Anyone can settle a seat, and the ZIRAN always goes to the wallet that mined it. An NFT sold mid-window keeps that window's seat with its seller; the buyer starts with the next window, at 50% maturation.</p>
+      </Part>
+
+      <Part id="chores">
+        <p>There are no operators. Opening and closing windows and draws, taking their rolls, counting burns and settling seats are chores that anyone can do, and the program checks each one. Nobody is paid for them; they cost a tiny fee.</p>
+        <p>Anyone can switch on <a href="#/community">Help keep it moving</a> on the Community page: the browser then takes its turn at the chores while the site is open, with other helpers taking theirs. Always-on computers can run the same chores from the command line. The Community page's Health card shows whether each window and draw was kept on time.</p>
+      </Part>
+
+      <Part id="fairness">
+        <p>Fairness here means the rules are the same for everyone and anyone can check them. It doesn't mean every outcome is equal.</p>
+        <h3 className="howh">What the design does</h3>
+        <ul className="howlist">
+          <li><b>Seats are equal.</b> Once held, a phone's NFT and a server farm's NFT have the same 50-proof seat and the same budget.</li>
+          <li><b>Tickets are bound to the wallet and the draw.</b> No copying, no working ahead, no flood past the cap.</li>
+          <li><b>The randomness can't be aimed.</b> Winners are decided by blocks produced after the tickets and proofs are in, read by the program itself.</li>
+          <li><b>Ordinary computers can compete for tickets.</b> The ticket puzzle favours ordinary processors over graphics cards, and the free native miner makes a laptop many times faster than a browser.</li>
+        </ul>
+        <h3 className="howh">What it doesn't do</h3>
+        <ul className="howlist">
+          <li><b>More machines win more tickets.</b> Ticket work is work: a farm running around the clock gets more NFTs than a phone opened once a day. In the simulator, always-on multi-machine miners keep the largest share of NFTs, the native miner takes laptops to 12-19%, and phones stay near nothing.</li>
+          <li><b>One person can hold many wallets.</b> Nothing on a chain can tell them apart.</li>
+          <li><b>Randomness from blocks has a known edge.</b> The validators producing a roll's last blocks could skip theirs to nudge it. It only pays if they also hold tickets or seats in that draw, and costs them their block rewards. It's recorded and accepted.</li>
+        </ul>
+        <p className="small muted">The Community page shows how NFTs are actually spread across wallets, so anyone can watch whether the design is holding.</p>
+      </Part>
+
+      <Part id="supply">
+        <p><b>100,000,000 ZIRAN is a ceiling, not a target.</b> Every unit is minted to a seat by the pay rule, the program cuts the last payment if it would pass the ceiling, and the mint is closed for good after Genesis.</p>
+        <p>How much is actually minted depends on how many seats are filled, and by how matured their NFTs are. If most seats are filled by matured NFTs, the final supply comes close to 100M; if few are, it ends well below. The Community page shows, live, what has been minted against what has been offered.</p>
+      </Part>
+
+      <Part id="not">
+        <ul className="howlist">
+          <li><b>Not a seller.</b> It never sells ZIRAN or NFTs. You pay the chain's own costs: a fee per transaction, and rent, most of which comes back.</li>
+          <li><b>Not a bank.</b> It holds no deposits and owes no one anything.</li>
+          <li><b>Not a government.</b> There are no votes, no proposals and no treasury to fund.</li>
+          <li><b>Not a promise of value.</b> ZIRAN and the NFTs are worth what people choose to pay for them, which may be nothing. This is a work of revealing a text, with a token paid for that work, not an investment.</li>
+        </ul>
+      </Part>
+
+      <Part id="end">
+        <p>When the last window has ended and the final meditation is over, every character has been revealed. Pay can still be claimed for 90 days after that. Then anyone can close the mint, and no ZIRAN can ever be minted again.</p>
+        <p>What remains: the full text on the chain; the record of every window, with its seats, its proofs and its roll; and the NFTs, each carrying its chapter and its lifetime record of what it earned.</p>
+      </Part>
+
+      <Part id="questions">
+        <div className="howqa">
+          {QUESTIONS.map(([q, a]) => (
+            <details key={q}>
+              <summary>{q}</summary>
+              <p className="small">{a}</p>
+            </details>
+          ))}
+        </div>
+      </Part>
+
+      <Part id="reference">
+        <div className="rows">
+          {REFERENCE.map(([k, v]) => <div className="row" key={k}><span className="k">{k}</span><span className="small">{v}</span></div>)}
+        </div>
+        {DOCS_PUBLIC && (
+          <p className="small" style={{ marginTop: 14 }}>
+            The full documents: {DOC_LINKS.map(([t, f], i) => <span key={f}>{i > 0 && " · "}<a href={DOCS_BASE + f} target="_blank" rel="noreferrer">{t}</a></span>)}
+          </p>
+        )}
+      </Part>
+    </div>
+  );
+}

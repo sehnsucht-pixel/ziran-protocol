@@ -109,6 +109,7 @@ export default function Home() {
           <p className="small" style={{ marginTop: 12, color: "var(--glow)" }}>{wallet ? "See your NFTs" : "Make a practice wallet first"} <Icon name="arrowr" size={14} /></p>
         </a>
       </section>
+      <p className="small" style={{ marginTop: -12 }}><a href="#/how">New here? How it works <Icon name="arrowr" size={14} /></a></p>
 
       {act.log.length > 0 && (
         <section className="card" aria-labelledby="log-h">

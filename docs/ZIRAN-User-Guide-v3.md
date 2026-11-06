@@ -114,6 +114,10 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 
 The 81 chapters, each with its interactive page once its characters are revealed.
 
+## 9. How it works
+
+The protocol explained on the site, last in the menu: the windows, tickets and draws, seats and proofs, pay, who runs it, fairness and its limits, the supply, what it is not, the end of Genesis, these questions and a quick reference. Home links to it for newcomers, and **How this works** on Mint, Mine and the Community Health card jumps to the matching part. On the practice chain it says how much faster that chain's clock runs.
+
 ---
 
 ## Questions

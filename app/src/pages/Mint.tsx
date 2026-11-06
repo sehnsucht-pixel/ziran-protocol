@@ -42,7 +42,7 @@ export default function Mint() {
         <div>
           <span className="eyebrow">Mint</span>
           <h1>Earn a chapter NFT</h1>
-          <p>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win. A draw mints at most one NFT for every {z.ticketsPerNft} tickets, so even a quiet draw is a lottery.</p>
+          <p>Six draws a window. Your device works a drillx puzzle for each ticket; when the draw ends, blocks nobody could see decide which tickets win. A draw mints at most one NFT for every {z.ticketsPerNft} tickets, so even a quiet draw is a lottery. <a href="#/how/tickets" className="small">How this works</a></p>
           <p className="small" style={{ marginTop: 8 }}><b>Each window's reward is shared by every NFT in existence. An NFT you can't fill earns nothing and makes everyone's share smaller, yours included. Mint only what you can mine.</b></p>
         </div>
       </div>
