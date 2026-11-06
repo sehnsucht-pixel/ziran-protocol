@@ -73,6 +73,7 @@ pub fn submit_proofs_handler(
         entry.seed
     };
 
+    require!(ctx.accounts.nft_record.burned_at == 0, ZiranError::NftBurned);
     // Who holds the NFT, read from Core's account: its kind, then its owner (84D).
     let holder = ctx.accounts.holder.key();
     let asset_key = ctx.accounts.asset.key().to_bytes();

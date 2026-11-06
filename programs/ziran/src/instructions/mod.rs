@@ -1,3 +1,4 @@
+pub mod burn;
 pub mod close_ticket;
 pub mod draw_roll;
 pub mod initialize;
@@ -11,6 +12,7 @@ pub mod submit_ticket;
 pub mod window_close;
 pub mod write_token_metadata;
 
+pub use burn::*;
 pub use close_ticket::*;
 pub use draw_roll::*;
 pub use initialize::*;

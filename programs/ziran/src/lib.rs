@@ -6,6 +6,7 @@
 //! Piece 3 (83A-83K): tickets, the six draws a window, the retarget, minting the winners' NFTs.
 //! Piece 4 (84A-84I): seat proofs - the character puzzle, the 50-proof cap, maturation, shards.
 //! Piece 5 (85A-85J): closing windows, their rolls and lotteries, settling seats, the deadline.
+//! Burns (106B-106E): an NFT burned is no longer counted in the windows after it.
 #![allow(unexpected_cfgs)]
 
 use anchor_lang::prelude::*;
@@ -103,6 +104,16 @@ pub mod ziran {
     /// Anyone: pay an NFT's last seat to its holder (85F).
     pub fn settle(ctx: Context<Settle>, number: u32) -> Result<()> {
         instructions::settle::settle_handler(ctx, number)
+    }
+
+    /// The holder burns their NFT; every window closed afterwards counts one fewer (106C).
+    pub fn burn_nft(ctx: Context<BurnNft>, number: u32) -> Result<()> {
+        instructions::burn::burn_nft_handler(ctx, number)
+    }
+
+    /// Anyone: count an NFT burned from its holder's wallet (106D).
+    pub fn record_burn(ctx: Context<RecordBurn>, number: u32) -> Result<()> {
+        instructions::burn::record_burn_handler(ctx, number)
     }
 
     /// Anyone, after the final claim period: remove ZIRAN's mint authority for good (85H).

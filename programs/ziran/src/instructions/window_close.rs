@@ -11,7 +11,7 @@ use crate::state::{
 };
 
 /// The two steps after a window ends (85A, 85B), each open to anyone; the site runs them
-/// at once. `close_window` records the NFT count and adds up the 16 shards;
+/// at once. `close_window` records the NFTs that exist (minted less burned, 106B) and adds up the 16 shards;
 /// `capture_window_roll`, 32 produced slots later, takes the roll's byte and draws the
 /// lottery's seat. Both are passed the window's 16 shard accounts, in order, after the
 /// named accounts - including any not created yet (they count as empty).
@@ -77,7 +77,8 @@ pub fn close_window_handler<'info>(ctx: Context<'_, '_, 'info, 'info, WindowStep
     let e = &mut almanac.entries[window as usize];
     require!(e.closed_slot == 0, ZiranError::WindowAlreadyClosed);
     e.closed_slot = clock.slot;
-    e.nft_count = ctx.accounts.ledger.nft_count;
+    // The NFTs that exist at the close, burned ones left out (106B).
+    e.nft_count = ctx.accounts.ledger.live_nfts();
     match shards {
         Some(counts) => {
             e.seats = counts.iter().map(|c| c.0).sum();

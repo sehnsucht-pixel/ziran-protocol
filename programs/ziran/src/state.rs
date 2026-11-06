@@ -139,6 +139,16 @@ pub struct Ledger {
     /// NFTs minted: the last mint number (82F). The next NFT is #(nft_count + 1).
     pub nft_count: u32,
     pub bump: u8,
+    /// NFTs burned and counted (106B-106E). The NFTs that exist - each window's divisor at
+    /// its close - are `nft_count - burned`; mint numbers and the slot limit never change.
+    pub burned: u32,
+}
+
+impl Ledger {
+    /// The NFTs that exist now: minted less burned (106B).
+    pub fn live_nfts(&self) -> u32 {
+        self.nft_count.saturating_sub(self.burned)
+    }
 }
 
 pub const NO_DRAW: u64 = u64::MAX;
@@ -216,6 +226,8 @@ pub struct NftRecord {
     /// Its record over its whole life, kept as each seat is paid (93B) - it travels with
     /// the NFT, so anyone (a buyer, say) can read what it has earned.
     pub totals: NftTotals,
+    /// When its burn was counted (106C, 106D); 0 while it exists. The record stays forever.
+    pub burned_at: i64,
 }
 
 /// An NFT's lifetime totals (93B), all from paid seats.

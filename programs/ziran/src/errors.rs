@@ -102,4 +102,10 @@ pub enum ZiranError {
     DrawNotOpen,
     #[msg("This draw is already open")]
     DrawAlreadyOpen,
+    #[msg("This NFT has been burned")]
+    NftBurned,
+    #[msg("This NFT still exists: there is no burn to count")]
+    NotBurned,
+    #[msg("This NFT's seat is in a window not yet closed: its burn counts once that window closes")]
+    SeatStillOpen,
 }
