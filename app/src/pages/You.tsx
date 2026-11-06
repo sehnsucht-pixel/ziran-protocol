@@ -5,6 +5,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { useEffect, useMemo, useState } from "react";
 import { type WalletHistory, walletHistory } from "../../../client/src";
+import { cacheKey, cached, keep } from "../historycache";
 import { heldNfts, problemOf, usePoll, useChain } from "../chain";
 import { amount, shortKey } from "../format";
 import { BarRow, Note, Stat } from "../ui";
@@ -13,22 +14,6 @@ import { BarRow, Note, Stat } from "../ui";
 function addressInHash(): string | null {
   const m = /^#\/?you\/([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(window.location.hash);
   return m ? m[1] : null;
-}
-
-function cacheKey(z: { program: { programId: PublicKey }; timing: { start: number } }, wallet: string) {
-  // A fresh chain is a new game: its own key, so an old chain's history is never mixed in.
-  return `ziran.history.${z.program.programId.toBase58()}.${z.timing.start}.${wallet}`;
-}
-function cached(key: string): WalletHistory | undefined {
-  try {
-    const t = localStorage.getItem(key);
-    return t ? (JSON.parse(t) as WalletHistory) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-function keep(key: string, h: WalletHistory) {
-  try { localStorage.setItem(key, JSON.stringify(h)); } catch { /* storage full or off: read again next time */ }
 }
 
 const sol = (lamports: number) => amount(lamports / 1e9);

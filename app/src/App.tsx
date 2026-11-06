@@ -18,8 +18,10 @@ import You from "./pages/You";
 import Community from "./pages/Community";
 import Chapters from "./pages/Chapters";
 import How from "./pages/How";
+import Char from "./pages/Char";
+import { WitnessProvider } from "./witness";
 
-const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: () => JSX.Element | null }[] = [
+const PAGES: { route: string; label: string; icon: string; sep?: boolean; hidden?: boolean; page: () => JSX.Element | null }[] = [
   { route: "", label: "Home", icon: "home", page: Home },
   { route: "mint", label: "Mint", icon: "gift", page: Mint },
   { route: "mine", label: "Mine", icon: "mine", page: Mine },
@@ -28,6 +30,8 @@ const PAGES: { route: string; label: string; icon: string; sep?: boolean; page: 
   { route: "community", label: "Community", icon: "chart", page: Community },
   { route: "chapters", label: "Chapters", icon: "book", page: Chapters },
   { route: "how", label: "How it works", icon: "info", page: How },
+  // Each character's own page (109E), opened from the characters themselves, not the menu.
+  { route: "char", label: "Character", icon: "book", hidden: true, page: Char },
 ];
 
 function useRoute(): string {
@@ -47,7 +51,9 @@ export default function App() {
     <ChainProvider>
       <ActivityProvider>
         <HelpingProvider>
-          <Shell />
+          <WitnessProvider>
+            <Shell />
+          </WitnessProvider>
         </HelpingProvider>
       </ActivityProvider>
     </ChainProvider>
@@ -113,7 +119,7 @@ function Nav({ current, label, openWallet }: { current: string; label: string; o
           </button>
           {open && (
             <nav className="menu" role="menu">
-              {PAGES.map((p) => (
+              {PAGES.filter((p) => !p.hidden).map((p) => (
                 <span key={p.route} style={{ display: "contents" }}>
                   <a role="menuitem" className={p.route === current ? "mi on" : "mi"} href={`#/${p.route}`} onClick={() => setOpen(false)}>
                     <Icon name={p.icon} size={17} />{p.label}

@@ -88,13 +88,13 @@ export default function Community() {
         <div className="ch"><h3>Each window</h3><Tabs value={metric} onChange={setMetric} items={METRICS} /></div>
         {!windows ? <p className="empty">Reading the almanac…</p> : recent.length === 0 ? <p className="empty">No window has closed yet.</p> : (
           <>
-            <div role="img" aria-label={`${label[metric]}, for the last ${recent.length} windows`} style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 140, marginTop: 8 }}>
+            <div role="group" aria-label={`${label[metric]}, for the last ${recent.length} windows: each opens its character`} style={{ display: "flex", alignItems: "flex-end", gap: 2, height: 140, marginTop: 8 }}>
               {recent.map((e) => (
-                <div key={e.window} title={`Window ${e.window + 1}: ${value(e).toLocaleString()}`} style={{ flex: 1, minWidth: 2, maxWidth: 28, height: `${most ? Math.max(2, (value(e) / most) * 100) : 0}%`, background: "#1B9CCB", borderRadius: "2px 2px 0 0" }} />
+                <a key={e.window} className="wbar" href={`#/char/${e.window + 1}`} title={`Window ${e.window + 1}: ${value(e).toLocaleString()} - open its character`} aria-label={`Window ${e.window + 1}: ${value(e).toLocaleString()}`} style={{ flex: 1, minWidth: 2, maxWidth: 28, height: `${most ? Math.max(2, (value(e) / most) * 100) : 0}%`, background: "#1B9CCB", borderRadius: "2px 2px 0 0" }} />
               ))}
             </div>
             <div className="barl" style={{ marginTop: 6 }}><span className="small muted">window {recent[0].window + 1}</span><span className="small muted">window {recent[recent.length - 1].window + 1}</span></div>
-            <p className="small muted" style={{ marginTop: 6 }}>{label[metric]}. The last {recent.length} closed window{recent.length === 1 ? "" : "s"}; the highest {most.toLocaleString()}.</p>
+            <p className="small muted" style={{ marginTop: 6 }}>{label[metric]}. The last {recent.length} closed window{recent.length === 1 ? "" : "s"}; the highest {most.toLocaleString()}. Tap a bar for its character's page, with Check it yourself.</p>
           </>
         )}
       </section>

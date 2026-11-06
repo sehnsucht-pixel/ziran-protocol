@@ -6,6 +6,7 @@ import { englishSoFar, hiddenDots } from "../english";
 import { chineseNumber } from "../format";
 import { BarRow, Icon } from "../ui";
 import { startOfChapter } from "./Home";
+import { CharLinks, GoToCharacter } from "../charlinks";
 
 export default function Chapters() {
   const { z, clock } = useChain();
@@ -28,6 +29,7 @@ export default function Chapters() {
             <h3 id="cur-h"><span className="cjk">第{chineseNumber(cur)}章</span> <span className="muted small">Chapter {cur}{eng.title ? ` · ${eng.title}` : ""}</span></h3>
             <span className="tag c num">{curShown} of {CHAPTER_LENGTHS[cur - 1]}</span>
           </div>
+          {curShown > 0 && <p className="cjk" style={{ fontSize: 22, lineHeight: 1.7, letterSpacing: ".08em", overflowWrap: "anywhere", marginBottom: 12 }}><CharLinks from={startOfChapter(cur)} text={TEXT.slice(startOfChapter(cur), startOfChapter(cur) + curShown).join("")} /></p>}
           <span className="eyeb">{eng.hidden === 0 ? "The meaning" : "The meaning, unfolding"}</span>
           <p className="eng" style={{ marginTop: 6 }}>
             {eng.text || <span className="muted">The first words appear as the chapter's characters are revealed.</span>}
@@ -35,6 +37,10 @@ export default function Chapters() {
           </p>
         </section>
       )}
+      <section className="card" aria-label="Open a character's page">
+        <p className="small muted" style={{ marginBottom: 10 }}>Every revealed character has its own page: its window, the NFTs born in it, and Check it yourself. Tap one above, or open it by number.</p>
+        <GoToCharacter revealed={revealed - z.timing.first > 0 ? revealed : 0} />
+      </section>
       <div className="cgr">
         {CHAPTER_LENGTHS.map((len, i) => {
           const c = i + 1, s = startOfChapter(c);

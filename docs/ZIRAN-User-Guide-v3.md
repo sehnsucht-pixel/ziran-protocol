@@ -99,7 +99,7 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 ## 7. Community: everyone
 
 - **Tiles:** ZIRAN minted against what's been offered, the NFTs that exist (with minted, offered and burned under them), how many wallets hold NFTs, hash wins.
-- **Each window:** the last 60 windows' NFTs, seats, proofs, tickets and ticket difficulty.
+- **Each window:** the last 60 windows' NFTs, seats, proofs, tickets and ticket difficulty. Tap a window's bar for its character's page.
 - **Who holds the NFTs:** the share held by the largest holder, the top 1% and 10% of holders, and the top 100. One person can hold many wallets, so this shows the least concentration there could be.
 - **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls re-armed.
 - **The NFTs that have earned most,** and how much ZIRAN can still exist.
@@ -112,7 +112,18 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 
 ## 8. Chapters
 
-The 81 chapters, each with its interactive page once its characters are revealed.
+The 81 chapters, each with its interactive page once its characters are revealed. The chapter under way shows its revealed characters; tap one, or type a number into **Character**, to open its page.
+
+### A character's page
+
+Every revealed character has its own page (also reached from Home's chapter card and Community's windows): its window's NFTs at the close, seats, proofs and tickets; when it opened, ended and closed; its roll and lottery; the NFTs born in it; and your own seats there.
+
+**Check it yourself** works the window out again in your browser with the program's rules and compares it with what the program recorded, each check marked passed, failed or can't be checked:
+- the window's own numbers (at most 50 proofs a seat, no more seats than NFTs, its lottery seat among its seats);
+- its draws while their records are kept, about a day: the winners from the roll, the winning ticket numbers, and the NFTs minted;
+- the seats NFTs still hold for it: each proof against the roll, and the pay to the base unit against what was paid. Older paid seats get a range check (their maturation then isn't recorded).
+
+A roll itself can only be worked out while the chain keeps its slots' hashes, about 3.4 minutes. Whenever the site is open, your browser does that for each new roll and shows it here as **witnessed**. The same checks run from a terminal: `npx ts-node -P client/tsconfig.json client/bin/verify.ts <character number> <rpc-url>`.
 
 ## 9. How it works
 

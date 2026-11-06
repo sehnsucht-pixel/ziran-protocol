@@ -8,6 +8,7 @@ import { englishSoFar, hiddenDots } from "../english";
 import { useFeed } from "../feed";
 import { chineseNumber, countdown } from "../format";
 import { BarRow, Icon, Ring } from "../ui";
+import { CharLinks } from "../charlinks";
 
 export default function Home() {
   const { z, now, clock, wallet } = useChain();
@@ -71,7 +72,7 @@ export default function Home() {
             <span className="tag c num">{shown} of {lengthOf(ch.chapter)} revealed</span>
           </div>
           <p className="cjk" style={{ fontSize: 26, lineHeight: 1.7, letterSpacing: ".08em", overflowWrap: "anywhere" }}>
-            {chapterText || <span className="muted">Nothing revealed in this chapter yet.</span>}
+            {chapterText ? <CharLinks from={startOfChapter(ch.chapter)} text={chapterText} /> : <span className="muted">Nothing revealed in this chapter yet.</span>}
             {clock.kind === "window" && <span className="hid" title="Being mined now: revealed when the window closes" aria-label="the character being mined, hidden">?</span>}
           </p>
           {eng && (

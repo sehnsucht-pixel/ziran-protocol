@@ -198,7 +198,7 @@ export default function How() {
           <li><b>One person can hold many wallets.</b> Nothing on a chain can tell them apart.</li>
           <li><b>Randomness from blocks has a known edge.</b> The validators producing a roll's last blocks could skip theirs to nudge it. It only pays if they also hold tickets or seats in that draw, and costs them their block rewards. It's recorded and accepted.</li>
         </ul>
-        <p className="small muted">The Community page shows how NFTs are actually spread across wallets, so anyone can watch whether the design is holding.</p>
+        <p className="small muted">The Community page shows how NFTs are actually spread across wallets, so anyone can watch whether the design is holding. Each revealed character's page has <b>Check it yourself</b>: your browser works that window out again with the program's rules and compares it with what was recorded.</p>
       </Part>
 
       <Part id="supply">
