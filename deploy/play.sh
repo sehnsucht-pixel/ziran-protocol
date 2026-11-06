@@ -11,6 +11,9 @@
 #   bash deploy/play.sh stop                      stop everything (the chain's data is kept)
 #   bash deploy/play.sh status                    what's running
 #   bash deploy/play.sh logs                      the chore runner's and the site's last lines
+#   bash deploy/play.sh chores-off                stop only the tower's chore runner, so the
+#                                                 site's helpers alone keep the chain moving (107K)
+#   bash deploy/play.sh chores-on                 start it again, as the backstop (107L)
 #
 # On the tower it runs as the ziran account only (92K), through the `z` shortcut:
 #   z 'bash deploy/play.sh status'
@@ -235,12 +238,23 @@ status)
   done
   running site && echo "site: http://$(address):5173"
   ;;
+chores-off)
+  stop_one chores
+  echo "The tower's chore runner is off. Windows and draws now move only if a site helper is on."
+  ;;
+chores-on)
+  if running chores; then echo "chores: already running"; exit 0; fi
+  running chain || { echo "The chain isn't running - start everything with: bash deploy/play.sh start"; exit 1; }
+  setsid npx ts-node -P client/tsconfig.json client/bin/chores.ts "$RPC" "$WALLET" >>"$HERE/chores.log" 2>&1 &
+  echo $! >"$HERE/chores.pid"
+  echo "The tower's chore runner is on again, taking turns with any site helpers."
+  ;;
 logs)
   echo "--- chores"; tail -n 15 "$HERE/chores.log" 2>/dev/null || true
   echo "--- site"; tail -n 5 "$HERE/site.log" 2>/dev/null || true
   ;;
 *)
-  echo "usage: z 'bash deploy/play.sh setup | pull | start [first-character] | site | stop | status | logs'"
+  echo "usage: z 'bash deploy/play.sh setup | pull | start [first-character] | site | stop | status | logs | chores-off | chores-on'"
   exit 1
   ;;
 esac

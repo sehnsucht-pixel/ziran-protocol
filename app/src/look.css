@@ -297,6 +297,8 @@ html, body { margin: 0; background: #05070A; }
     .nav-r { gap: 10px; }
     .g2, .g4 { grid-template-columns: minmax(0, 1fr); }
     .price, .pill, .health span { display: none; }
+    /* 107I: on a phone the status text is hidden, but a late or stuck chore still shows as the amber dot. */
+    .health span.dot.w { display: block; }
     .ph h1 { font-size: 28px; }
     .page { padding: 32px 0 64px; }
     .brand .bp, .brand .bc { display: none; }

@@ -89,7 +89,7 @@ describe("ziran: burns on the site and in the chores (106D-106F)", function () {
     });
     await provider.sendAndConfirm(new Transaction().add(create, ix), [almanac]);
     await z.load();
-    chores = new ChoreRunner(z, choreWallet, (s) => logs.push(s));
+    chores = new ChoreRunner(z, choreWallet, (s) => logs.push(s), { turnMs: 0, settleOthers: false });
     await waitUntil(start);
     await chores.tick(); // opens the window and its first draw
     const tickets = [];

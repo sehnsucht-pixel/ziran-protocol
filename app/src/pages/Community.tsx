@@ -8,6 +8,7 @@ import { DRAWS_PER_WINDOW, LOTTERY, allNftTotals, drawTimes, holderSpread, readE
 import { usePoll, useChain } from "../chain";
 import { amount, compact, pct } from "../format";
 import { BarRow, Note, Stat, Tabs } from "../ui";
+import { HealthCard, HelpCard } from "./Keep";
 
 const PER_WINDOW = 100_000_000 / 5288;
 type Metric = "nfts" | "seats" | "proofs" | "tickets" | "difficulty";
@@ -79,6 +80,9 @@ export default function Community() {
         <Stat label="Holders" value={spread ? spread.holders.toLocaleString() : "…"} sub={spread ? `the largest holds ${spread.most.toLocaleString()}` : "reading…"} icon="user" />
         <Stat label="Hash wins" value={nfts ? hashWins.toLocaleString() : "…"} sub={nfts ? `of ${proofs.toLocaleString()} paid proofs · ${lotteries} lotteries` : "reading…"} icon="bolt" />
       </section>
+
+      <HealthCard />
+      <HelpCard />
 
       <section className="card">
         <div className="ch"><h3>Each window</h3><Tabs value={metric} onChange={setMetric} items={METRICS} /></div>

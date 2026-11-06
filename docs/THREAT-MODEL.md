@@ -47,7 +47,7 @@ there is no treasury to drain.
 - **The attack:** a missing check that lets someone mint, mine or be paid for free, or
   pass a fake account.
 - **Today:**
-  - The program's suite on a local chain: 76 tests.
+  - The program's suite on a local chain: 86 tests.
   - 47 unit tests on each of three builds.
   - 14 property tests on thousands of random cases.
   - An attack test that tries 23 hostile moves in random order and checks the books after
@@ -100,6 +100,10 @@ there is no treasury to drain.
   - On the play chain, a browser-kept practice wallet holds play money.
   - The site builds every transaction itself from the program's interface.
   - The native miner holds no key and answers only Ziran's addresses.
+  - A chore helper's key (107A), if its owner makes one, is kept in the browser on every
+    build. It signs only chores, which need no permission, and holds only the SOL its owner
+    put on it for fees (0.01 suggested); anything that can read that browser's storage
+    could spend that much, and nothing more.
 - **The gap:** the practice wallet and the `?rpc=` link are always on (Z-04).
 - **The plan:**
   - 102D: both only in play builds; devnet with real wallets and a fixed chain address.

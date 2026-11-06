@@ -21,7 +21,7 @@ Everything the site does, you could do yourself: every step is an instruction to
 - **Back up** shows the wallet's key. Keep it to use the same wallet on another device: open the wallet button there and paste it into **Restore**.
 - Clearing the browser's data removes the wallet. Back it up first.
 
-**On devnet and mainnet** (to come), the site keeps no keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain.
+**On devnet and mainnet** (to come), the site keeps no keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
 
 What things cost is in [the tokenomics, §7](./ZIRAN-Tokenomics-v3.md#7-what-it-costs-to-take-part): a few thousandths of a SOL per NFT, most of a ticket's rent back, tiny fees.
 
@@ -103,6 +103,12 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 - **Who holds the NFTs:** the share held by the largest holder, the top 1% and 10% of holders, and the top 100. One person can hold many wallets, so this shows the least concentration there could be.
 - **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls re-armed.
 - **The NFTs that have earned most,** and how much ZIRAN can still exist.
+- **Health:** whether the protocol is moving on time. The window and draws under way, the last few windows (how long after its end each was closed, and whether its roll came in or had to be re-armed), seats waiting to be paid, and burns not yet counted. Something late turns the status at the top of every page amber; tap it to come here.
+- **Help keep it moving:** windows and draws only open, close and get their rolls when someone sends those chores, and there are no operators. Switch this on and your browser takes its turn at them while the site is open, alongside other helpers.
+  - A small **helper key** is made in your browser and signs the chores, so your wallet isn't asked about each one. It holds only the SOL you put on it: on the play chain, from your practice wallet; on devnet and mainnet, sent to its address from your own wallet. 0.01 SOL lasts a long while. **Send it all back** returns what's left whenever you like.
+  - Helpers take turns: each waits its own time, up to 15 seconds, and does a chore only if nobody has yet. Now and then two land together and one is refused, costing a fee.
+  - Helpers also pay a seat its holder left waiting for more than two windows, as long as the holder already has a ZIRAN account. The pay always goes to the holder.
+  - Helping is a gift: the protocol pays helpers nothing. It costs about 0.001 SOL a day if one helper did every chore, less when shared. Opening a draw at a record position never used before also costs about 0.0017 SOL of rent, once per position for the protocol's life.
 
 ## 8. Chapters
 
@@ -122,4 +128,4 @@ The 81 chapters, each with its interactive page once its characters are revealed
 
 **Can someone take my NFT or my pay?** No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both.
 
-**Who runs this?** Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. The site and its chore runner do them; so can you.
+**Who runs this?** Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. Anyone can switch on **Help keep it moving** on the Community page, and always-on computers can run the chore runner; helpers take turns. So can you.

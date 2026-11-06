@@ -14,6 +14,7 @@ async function main() {
   if (id) idl.address = new PublicKey(id).toBase58();
   else idl.address = LOCAL_PROGRAM_ID.toBase58();
   const z = await new Ziran(new anchor.Program(idl, provider)).load();
+  // Takes turns with every other helper (107C, 107H) and settles seats left waiting (107E).
   const r = new ChoreRunner(z, payer, (s) => console.log(new Date().toISOString(), s));
   console.log(`chores running against ${url}`);
   r.start();

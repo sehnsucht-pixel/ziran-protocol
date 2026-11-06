@@ -16,7 +16,10 @@ export function errorName(e: any): string {
     const m = /Error Code: (\w+)/.exec(l);
     if (m) return m[1];
   }
-  const text = String(e?.message ?? e);
+  // A failed transaction's error can arrive as a bare object ({"InstructionError":[0,
+  // {"Custom":6018}]}) with no message, which String() turns into "[object Object]" (107).
+  let text = e?.message ?? e;
+  if (typeof text !== "string") { try { text = JSON.stringify(text); } catch { text = String(text); } }
   const m = /Error Code: (\w+)/.exec(text);
   if (m) return m[1];
   const custom = /"Custom":\s*(\d+)/.exec(text) ?? /custom program error: (0x[0-9a-f]+)/i.exec(text);

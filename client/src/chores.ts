@@ -1,11 +1,18 @@
-// The chores (77M, 85A-85B, 83D, 102A): open each window and each draw with NFT slots as it
-// starts, close windows and draws as they end, and capture their rolls. Anyone can run them; the site will, and
-// any miner's software can. Wrong is impossible, only late - every step is checked by
-// the program, and a step someone else already did is simply refused.
-import { Keypair } from "@solana/web3.js";
+// The chores (77M, 85A-85B, 83D, 102A, 106D, 107A-107L): open each window and each draw with
+// NFT slots as it starts, close windows and draws as they end, capture their rolls, count
+// burns, and settle seats left waiting. Anyone can run them; the site does for anyone who
+// opts in (107A), and the command-line runner does on always-on computers (107H). Wrong is
+// impossible, only late - every step is checked by the program, and a step someone else
+// already did is simply refused.
+//
+// Taking turns (107C): a chore is done only once it has been needed for this helper's own
+// wait (turns.ts), so several helpers share the work instead of racing for it.
+import { utils } from "@coral-xyz/anchor";
+import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { DRAWS_PER_WINDOW } from "./constants";
 import { errorName } from "./errors";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
+import { SETTLE_AFTER_WINDOWS, TURN_MS, turnDelayMs } from "./turns";
 import { Ziran } from "./ziran";
 
 /** Refusals that only mean someone else got there first, or it isn't time yet. */
@@ -25,67 +32,256 @@ const HARMLESS = new Set([
   "WrongDraw",
   "NftBurned",
   "SeatStillOpen",
+  // Another helper settled it first (107C, 107E).
+  "AlreadySettled",
 ]);
+
+/** Where an NFT record keeps its seat's window and its `settled` flag (state.rs: the
+ *  record's fields in order after Anchor's 8-byte name; checked against a decoded record in
+ *  tests/ziran/helpers-chores.ts). */
+export const SEAT_WINDOW_OFFSET = 99;
+export const SEAT_SETTLED_OFFSET = 207;
+/** How many windows back helpers look for seats left waiting (107E). */
+export const SETTLE_LOOKBACK = 8;
+
+const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b; };
+
+export interface ChoreOptions {
+  /** The longest this helper waits for its turn (107C); 0 does every chore at once (tests). */
+  turnMs?: number;
+  /** Settle other people's seats left waiting (107E). */
+  settleOthers?: boolean;
+}
+
+/** One chore this runner has done (or tried), for the site's count and the logs; `why` is
+ *  the program's refusal. */
+export interface ChoreDone { name: string; at: number; ok: boolean; why?: string }
+
+/** A roll needs the hashes of the 32 blocks after its close (draws.rs, ROLL_SLOTS), and the
+ *  chain's record of block hashes runs to the block before the current one: so it can be
+ *  captured from 34 slots after the close. Trying sooner is refused (RollNotYet). */
+export const ROLL_READY_SLOTS = 34;
+
+/** A helper opens a draw at a never-used record position (paying its rent, once for the
+ *  protocol's life) only if this much would still be left for fees afterwards. */
+export const RENT_RESERVE_LAMPORTS = 2_000_000;
+/** A chore that failed for a real reason (not "someone did it first") waits this long. */
+export const RETRY_AFTER_MS = 30_000;
+
+/** A refusal, short enough for a log line. */
+export function shortReason(e: unknown): string {
+  const n = errorName(e);
+  if (/insufficient lamports|insufficient funds|Attempt to debit/i.test(n)) return "not enough SOL";
+  return n.length > 80 ? n.slice(0, 80) + "…" : n;
+}
+
+/** NFT records whose seat is in window `w` and not yet paid (107E, 107I). */
+export async function unsettledSeatsIn(z: Ziran, w: number): Promise<{ number: number; holder: PublicKey; proofs: number }[]> {
+  const rows: { account: any }[] = await z.acct.nftRecord.all([
+    { memcmp: { offset: SEAT_WINDOW_OFFSET, bytes: utils.bytes.bs58.encode(u32(w)) } },
+    { memcmp: { offset: SEAT_SETTLED_OFFSET, bytes: utils.bytes.bs58.encode(Buffer.from([0])) } },
+  ]);
+  return rows
+    .filter((r) => r.account.seat.window === w && !r.account.seat.settled)
+    .map((r) => ({ number: r.account.number, holder: r.account.seat.holder as PublicKey, proofs: r.account.seat.proofs }));
+}
+
+/** A chore: its name (the same for every helper), whether it's still needed (read fresh
+ *  just before sending, 107C), its instruction, and anything to tidy once it's been tried. */
+interface Chore {
+  name: string;
+  check: () => Promise<boolean>;
+  ix: () => Promise<TransactionInstruction>;
+  units?: number;
+  after?: () => void;
+}
 
 export class ChoreRunner {
   private timer: ReturnType<typeof setInterval> | null = null;
   private busy = false;
+  private passes = 0;
+  /** Chores waiting for this helper's turn (107C), and those being sent now. */
+  private turns = new Map<string, ReturnType<typeof setTimeout>>();
+  private sending = new Set<string>();
+  /** Burns found by the last scan, still to count (106D). */
+  private burns = new Set<number>();
+  /** Seats found waiting by the last scan, still to settle (107E). */
+  private seats = new Map<number, { window: number; holder: PublicKey }>();
+  readonly turnMs: number;
+  readonly settleOthers: boolean;
   /** Every step taken, for tests and logs. */
   readonly done: string[] = [];
+  /** Every chore sent, done or refused (107G's count). */
+  readonly sent: ChoreDone[] = [];
+  /** Chores another helper did before this one's turn came (107C). */
+  othersFirst = 0;
+  /** When a chore last failed for a real reason, so it isn't retried every pass. */
+  private failedAt = new Map<string, number>();
+  private drawRent: number | null = null;
 
-  constructor(readonly z: Ziran, readonly payer: Keypair, readonly log: (s: string) => void = () => {}) {}
+  constructor(readonly z: Ziran, readonly payer: Keypair, readonly log: (s: string) => void = () => {}, opts: ChoreOptions = {}) {
+    this.turnMs = opts.turnMs ?? TURN_MS;
+    this.settleOthers = opts.settleOthers ?? true;
+  }
 
-  private async step(name: string, ix: Promise<any>) {
+  private async step(name: string, ix: Promise<TransactionInstruction>, units?: number) {
     try {
-      await this.z.send([ix], [this.payer]);
+      await this.z.send([ix], [this.payer], units);
       this.done.push(name);
+      this.sent.push({ name, at: Date.now(), ok: true });
       this.log(name);
     } catch (e) {
       const n = errorName(e);
-      if (!HARMLESS.has(n)) this.log(`${name}: ${n}`);
+      this.sent.push({ name, at: Date.now(), ok: false, why: n });
+      if (!HARMLESS.has(n)) {
+        this.failedAt.set(name, Date.now());
+        this.log(`${name}: ${shortReason(e)}`);
+      }
     }
   }
 
-  private passes = 0;
+  /** Try a chore now: if `recheck`, only if it's still needed (someone may have done it). */
+  private async attempt(c: Chore, recheck: boolean) {
+    if (this.sending.has(c.name)) return;
+    this.sending.add(c.name);
+    try {
+      if (recheck && !(await c.check().catch(() => true))) {
+        this.othersFirst++;
+        return;
+      }
+      await this.step(c.name, c.ix(), c.units);
+    } finally {
+      this.sending.delete(c.name);
+      c.after?.();
+    }
+  }
 
-  /** Count wallet burns (106D) - every 15th pass; nothing read past one account when there are none. */
-  private async countBurns() {
-    if (this.passes++ % 15 !== 0) return;
-    for (const n of await this.z.uncountedBurns()) await this.step(`count burn #${n}`, this.z.recordBurnIx(this.payer.publicKey, n));
+  /** A chore that's needed: done at once if this helper's wait is 0, otherwise when its turn
+   *  comes (107C) - unless a later pass finds it no longer needed first. */
+  private async offer(c: Chore, seen: Set<string>) {
+    seen.add(c.name);
+    if (this.turns.has(c.name) || this.sending.has(c.name)) return;
+    const failed = this.failedAt.get(c.name);
+    if (failed !== undefined && Date.now() - failed < RETRY_AFTER_MS) return;
+    const wait = turnDelayMs(c.name, this.payer.publicKey, this.longestTurn);
+    if (wait === 0) return this.attempt(c, false);
+    this.turns.set(c.name, setTimeout(() => {
+      this.turns.delete(c.name);
+      void this.attempt(c, true);
+    }, wait));
+  }
+
+  /** Whether this helper can open the draw: a record position used before costs only the
+   *  fee; a never-used one costs its rent too, paid only with RENT_RESERVE_LAMPORTS left. */
+  private async canOpen(w: number, d: number): Promise<boolean> {
+    if (await this.z.drawRecord(w, d)) return true;
+    if (this.drawRent === null) {
+      const size = this.z.acct.drawRecord.size;
+      this.drawRent = await this.z.conn.getMinimumBalanceForRentExemption(size);
+    }
+    const balance = await this.z.conn.getBalance(this.payer.publicKey, "confirmed");
+    return balance >= this.drawRent + RENT_RESERVE_LAMPORTS;
+  }
+
+  /** Look for burns to count (106D) - every 15th pass; nothing read past one account when there are none. */
+  private async scanBurns() {
+    if ((this.passes - 1) % 15 !== 0) return;
+    this.burns = new Set(await this.z.uncountedBurns());
+  }
+
+  /** Look for seats left waiting (107E) - every 15th pass, from the last few windows that
+   *  closed more than SETTLE_AFTER_WINDOWS windows ago. A holder with no ZIRAN account yet
+   *  is skipped: making one would cost the helper its rent. */
+  private async scanSeats(lastClosed: number) {
+    if (!this.settleOthers || (this.passes - 1) % 15 !== 7) return; // the 8th pass, then every 15th
+    const newest = lastClosed - SETTLE_AFTER_WINDOWS;
+    const found = new Map<number, { window: number; holder: PublicKey }>();
+    for (let w = newest; w > newest - SETTLE_LOOKBACK && w >= this.z.timing.first; w--) {
+      const e = await this.z.entry(w);
+      if (!e.rollCaptured) continue;
+      for (const s of await unsettledSeatsIn(this.z, w)) found.set(s.number, { window: w, holder: s.holder });
+    }
+    if (found.size) {
+      const list = [...found.entries()];
+      const accounts = await this.z.conn.getMultipleAccountsInfo(list.map(([, s]) => this.z.ziranAccount(s.holder)), "confirmed");
+      list.forEach(([n], i) => { if (!accounts[i]) found.delete(n); });
+    }
+    this.seats = found;
   }
 
   /** One pass over the windows near now. */
   async tick() {
     if (this.busy) return;
     this.busy = true;
+    this.passes++;
+    const seen = new Set<string>();
+    const z = this.z;
     try {
-      const t = this.z.timing;
-      const now = await this.z.chainTime();
+      const t = z.timing;
+      const now = await z.chainTime();
       const c = clockAt(t, now);
       if (c.kind === "countdown") return;
+      const slot = await z.conn.getSlot("confirmed");
+      const rollReady = (closedSlot: number) => slot >= closedSlot + ROLL_READY_SLOTS;
       const current = c.kind === "window" ? c.window : c.kind === "meditation" ? c.next - 1 : 5_287;
+      const lastClosed = c.kind === "window" ? c.window - 1 : current;
       for (let w = Math.max(t.first, current - 2); w <= current; w++) {
-        const e = await this.z.entry(w);
+        const e = await z.entry(w);
         const start = windowStart(t, w)!;
         const end = windowEnd(t, w)!;
-        if (e.openedSlot === 0 && now >= start && now < end) await this.step(`open ${w}`, this.z.openWindowIx(w));
-        if (now >= end && e.closedSlot === 0) await this.step(`close ${w}`, this.z.closeWindowIx(w));
-        else if (e.closedSlot !== 0 && !e.rollCaptured) await this.step(`roll ${w}`, this.z.captureWindowRollIx(w));
+        if (e.openedSlot === 0 && now >= start && now < end) {
+          await this.offer({ name: `open ${w}`, check: async () => (await z.entry(w)).openedSlot === 0, ix: () => z.openWindowIx(w) }, seen);
+        }
+        if (now >= end && e.closedSlot === 0) {
+          await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w)).closedSlot === 0, ix: () => z.closeWindowIx(w) }, seen);
+        } else if (e.closedSlot !== 0 && !e.rollCaptured && rollReady(e.closedSlot)) {
+          await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w)).rollCaptured, ix: () => z.captureWindowRollIx(w) }, seen);
+        }
         for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
           const dt = drawTimes(t, w, d)!;
           // A running draw with slots, once its window is open (102A).
-          if (now >= dt.start && now < dt.end && this.z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(await this.z.openDraw(w, d))) {
-            await this.step(`open draw ${w}.${d}`, this.z.openDrawIx(this.payer.publicKey, w, d));
+          if (now >= dt.start && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(await z.openDraw(w, d)) && (await this.canOpen(w, d))) {
+            await this.offer({ name: `open draw ${w}.${d}`, check: async () => !(await z.openDraw(w, d)), ix: () => z.openDrawIx(this.payer.publicKey, w, d) }, seen);
           }
           if (now < dt.end) continue;
-          const rec = await this.z.drawRecord(w, d);
+          const rec = await z.drawRecord(w, d);
           if (!rec || !rec.inUse || rec.draw.toNumber() !== drawIndex(w, d)) continue;
-          if (rec.closedSlot.toNumber() === 0) await this.step(`close draw ${w}.${d}`, this.z.closeDrawIx(w, d));
-          else if (!rec.rollCaptured) await this.step(`roll draw ${w}.${d}`, this.z.captureDrawRollIx(w, d));
+          const fresh = async () => {
+            const r = await z.drawRecord(w, d);
+            return r && r.inUse && r.draw.toNumber() === drawIndex(w, d) ? r : null;
+          };
+          // A window's last draw closes after the window does (85A).
+          if (rec.closedSlot.toNumber() === 0 && (d + 1 < DRAWS_PER_WINDOW || e.closedSlot !== 0)) {
+            await this.offer({ name: `close draw ${w}.${d}`, check: async () => (await fresh())?.closedSlot.toNumber() === 0, ix: () => z.closeDrawIx(w, d) }, seen);
+          } else if (rec.closedSlot.toNumber() !== 0 && !rec.rollCaptured && rollReady(rec.closedSlot.toNumber())) {
+            await this.offer({ name: `roll draw ${w}.${d}`, check: async () => { const r = await fresh(); return !!r && !r.rollCaptured; }, ix: () => z.captureDrawRollIx(w, d) }, seen);
+          }
         }
       }
-      await this.countBurns();
+      await this.scanBurns();
+      for (const n of [...this.burns]) {
+        await this.offer({
+          name: `count burn #${n}`,
+          check: async () => (await z.acct.nftRecord.fetch(z.addr.nftRecord(n))).burnedAt.toNumber() === 0,
+          ix: () => z.recordBurnIx(this.payer.publicKey, n),
+          after: () => this.burns.delete(n),
+        }, seen);
+      }
+      if (lastClosed >= t.first) await this.scanSeats(lastClosed);
+      for (const [n, s] of [...this.seats]) {
+        await this.offer({
+          name: `settle #${n}`,
+          check: async () => { const seat = (await z.acct.nftRecord.fetch(z.addr.nftRecord(n))).seat; return seat.window === s.window && !seat.settled; },
+          ix: () => z.settleIx(this.payer.publicKey, n, s.holder),
+          units: 200_000,
+          after: () => this.seats.delete(n),
+        }, seen);
+      }
     } finally {
+      // Chores no longer needed (someone else did them) are let go.
+      for (const [name, timer] of [...this.turns]) {
+        if (!seen.has(name)) { clearTimeout(timer); this.turns.delete(name); }
+      }
       this.busy = false;
     }
   }
@@ -96,5 +292,14 @@ export class ChoreRunner {
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    for (const t of this.turns.values()) clearTimeout(t);
+    this.turns.clear();
+  }
+  get running() { return this.timer !== null; }
+  /** The longest wait for a turn: `turnMs`, but never more than a third of a draw, so a
+   *  helper's turn to open a draw always comes while it's running (the test build's draws
+   *  last 10 s; production's 30 minutes, where 15 s applies). */
+  get longestTurn(): number {
+    return Math.min(this.turnMs, Math.floor((this.z.timing.windowSecs / DRAWS_PER_WINDOW) * 1000 / 3));
   }
 }

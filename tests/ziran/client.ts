@@ -95,6 +95,7 @@ describe("ziran: the client library's rules (86B)", () => {
     expect(errorName(new Error("failed to send transaction: custom program error: 0x1782"))).to.equal("DrawFull");
     expect(errorName({ logs: ["Program log: AnchorError occurred. Error Code: TooEasy. Error Number: 6017."] })).to.equal("TooEasy");
     expect(errorName(new Error("something else"))).to.equal("something else");
+    expect(errorName({ InstructionError: [0, { Custom: 6018 }] }), "a bare error object").to.equal("DrawFull");
   });
 
   it("has the program's pay rule", () => {

@@ -109,11 +109,14 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
 - **Client library** (`client/`): addresses, readers and instruction builders, and a mirror of every rule the site needs to predict (retarget, winners, pay). Also:
   - the wallet history reader (`history.ts`, 103C);
   - the community readers (`community.ts`, 103D);
-  - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first. Every 15th pass it also counts wallet burns (106D): Core's collection counts the NFTs that still exist, so one read shows whether any burn is uncounted, and only then are the collection's recent transactions read for Core burns;
+  - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first. Every 15th pass it also counts wallet burns (106D): Core's collection counts the NFTs that still exist, so one read shows whether any burn is uncounted, and only then are the collection's recent transactions read for Core burns. Every 15th pass, offset, it looks for seats left unpaid in the 8 windows before the last two closed and settles them, skipping a holder with no ZIRAN account (107E);
+  - taking turns (`turns.ts`, 107C): every runner waits its own time before a chore, from a hash of the chore's name and its key: 15 s + 2 s × ln(u), u even in (0, 1], so 0-15 s with most near 15. It then re-reads whether the chore is still needed and sends only if so. With this spread the sends wasted by two helpers landing together stay near half a chore's worth however many helpers there are; an even spread's grow with their number;
+  - the health check (`health.ts`, 107I): the window and draws near now (late once a chore is past a grace of a tenth of a draw, 20 s to 2 minutes), the last closed windows with how long after their end each closed (the close's block time), re-armed rolls, unpaid seats and uncounted burns;
   - burns (`ziran.ts`): `burnReadiness` (can it burn now, and why not), `burn` (pays an unpaid last seat first, in the same transaction), `recordBurn`, `liveNfts`, `uncountedBurns`.
 - **The site** (`app/`): React and Vite, reading the chain directly; no server.
   - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`).
   - The play build keeps a practice wallet and follows `?rpc=`. Any other build has one fixed chain and real wallets (102D).
+  - The one key any build keeps in the browser is a chore helper's, if its owner makes one (107A): it signs only chores, which need no permission, and holds only the SOL put on it for fees. The site runs the chore runner with it on any page while helping is on.
 - **The native miner** (`tools/ziran-miner`): a local HTTP server on `127.0.0.1:47681` that solves ticket puzzles at native speed.
   - It answers only the site's own addresses (and any given at its start), and holds no key.
   - The site posts each puzzle to it and takes its answers.
@@ -141,8 +144,9 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - burns: through the program and from a wallet, the seat rule, the divisor at the close, pay after a burn (`burns.ts`), and the same through the client and the chore runner (`burns-site.ts`);
   - the end of Genesis;
   - a 12-window crowd with the books checked every window;
-  - an attacker trying 23 hostile moves among honest miners.
-- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, and the docs' numbers against the program's constants (104D).
+  - an attacker trying 23 hostile moves among honest miners;
+  - two chore helpers alone keeping windows and draws moving, settling a seat left waiting, and the health check reading on time and late (`helpers-chores.ts`, 107K).
+- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, and the docs' numbers against the program's constants (104D).
 
 ## 11. Costs at a glance
 

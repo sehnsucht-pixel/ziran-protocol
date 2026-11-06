@@ -1,0 +1,157 @@
+// Helping keep the protocol moving (107A-107J): this browser's chore helper, and the quick
+// health check the nav shows. Like mining, the helper lives above the pages, so it keeps
+// going on any page while the site is open; whether it's on is remembered (107G).
+import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, type Keypair } from "@solana/web3.js";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { ChoreRunner, quickHealth, type HealthItem, type Level } from "../../client/src";
+import { chainNow, problemOf, useChain } from "./chain";
+import {
+  EMPTY_LAMPORTS, helperKey, helperOn, helperStats, keepHelperStats, makeHelperKey, nextStats, removeHelperKey, setHelperOn, type HelperStats,
+} from "./helper";
+import { limit, sleep } from "./timer";
+
+interface Helping {
+  key: Keypair | null;
+  on: boolean;
+  setOn: (on: boolean) => void;
+  /** Whether chores are being done now: on, funded, and the chain loaded. */
+  working: boolean;
+  /** The helper's balance, in lamports. */
+  balance: number | null;
+  stats: HelperStats;
+  /** The last few chores this browser did. */
+  recent: string[];
+  make: () => Keypair | null;
+  /** From the practice wallet (the play build). Real wallets send to the helper's address. */
+  fund: (sol: number) => Promise<void>;
+  /** Everything left on the helper, less the fee, to `to`. */
+  withdraw: (to: PublicKey) => Promise<void>;
+  /** Forget the helper key - only when it's empty. */
+  forget: () => void;
+  /** The quick health check (107I), for the nav and the Health card. */
+  health: { level: Level; items: HealthItem[] } | null;
+  message: string | null;
+}
+
+const Ctx = createContext<Helping | null>(null);
+export const useHelping = (): Helping => useContext(Ctx)!;
+
+export function HelpingProvider({ children }: { children: ReactNode }) {
+  const { z, conn, wallet, refresh } = useChain();
+  const [key, setKey] = useState<Keypair | null>(() => helperKey());
+  const [on, setOnState] = useState(() => helperOn() && !!helperKey());
+  const [balance, setBalance] = useState<number | null>(null);
+  const [stats, setStats] = useState<HelperStats>(() => helperStats());
+  const [recent, setRecent] = useState<string[]>([]);
+  const [health, setHealth] = useState<Helping["health"]>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const runnerRef = useRef<ChoreRunner | null>(null);
+  const counted = useRef({ done: 0, others: 0 });
+
+  const setOn = useCallback((v: boolean) => { setHelperOn(v); setOnState(v); }, []);
+  const funded = balance !== null && balance >= EMPTY_LAMPORTS;
+  const working = on && !!key && !!z && funded;
+
+  // The helper's balance, every 5 s; drops are counted as spending (107G).
+  useEffect(() => {
+    if (!key) { setBalance(null); return; }
+    let stop = false;
+    (async () => {
+      while (!stop) {
+        try {
+          const b = await limit(conn.getBalance(key.publicKey, "confirmed"), "the helper's balance");
+          if (!stop) {
+            setBalance(b);
+            setStats((s) => { const n = nextStats(s, b); keepHelperStats(n); return n; });
+          }
+        } catch { /* next time */ }
+        await sleep(5_000);
+      }
+    })();
+    return () => { stop = true; };
+  }, [key, conn]);
+
+  // The runner: on while working; its chores counted into the stats.
+  useEffect(() => {
+    if (!working || !z || !key) return;
+    const say = (s: string) => setRecent((r) => [`${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} ${s}`, ...r].slice(0, 8));
+    const r = new ChoreRunner(z, key, say);
+    runnerRef.current = r;
+    counted.current = { done: 0, others: 0 };
+    r.start(2_000);
+    const t = setInterval(() => {
+      const d = r.done.length - counted.current.done, o = r.othersFirst - counted.current.others;
+      if (d || o) {
+        counted.current = { done: r.done.length, others: r.othersFirst };
+        setStats((s) => { const n = { ...s, done: s.done + d, othersFirst: s.othersFirst + o }; keepHelperStats(n); return n; });
+      }
+    }, 2_000);
+    return () => { r.stop(); clearInterval(t); runnerRef.current = null; };
+  }, [working, z, key]);
+
+  // The quick health check, every 15 s (107I).
+  useEffect(() => {
+    if (!z) return;
+    let stop = false;
+    (async () => {
+      while (!stop) {
+        try {
+          const h = await limit(quickHealth(z, chainNow()), "the health check");
+          if (!stop) setHealth(h);
+        } catch { /* next time */ }
+        await sleep(15_000);
+      }
+    })();
+    return () => { stop = true; };
+  }, [z]);
+
+  const make = useCallback(() => {
+    const k = makeHelperKey();
+    setKey(k);
+    if (!k) setMessage("This browser won't keep a helper key (private browsing?).");
+    return k;
+  }, []);
+
+  const fund = useCallback(async (sol: number) => {
+    if (!z || !wallet) throw new Error("Make a practice wallet first.");
+    const k = key ?? make();
+    if (!k) throw new Error("This browser won't keep a helper key.");
+    const lamports = Math.round(sol * LAMPORTS_PER_SOL);
+    await z.send([SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: k.publicKey, lamports })], [wallet]);
+    setMessage(`${sol} SOL put on the helper.`);
+    refresh();
+  }, [z, wallet, key, make, refresh]);
+
+  const withdraw = useCallback(async (to: PublicKey) => {
+    if (!z || !key) return;
+    setOn(false);
+    runnerRef.current?.stop();
+    const b = await conn.getBalance(key.publicKey, "confirmed");
+    const fee = 5_000;
+    if (b <= fee) { setMessage("Nothing left to send back."); return; }
+    try {
+      await z.send([SystemProgram.transfer({ fromPubkey: key.publicKey, toPubkey: to, lamports: b - fee })], [key]);
+      setMessage(`${((b - fee) / LAMPORTS_PER_SOL).toFixed(6)} SOL sent back.`);
+      setBalance(0);
+      setStats((s) => { const n = { ...s, lastBalance: 0 }; keepHelperStats(n); return n; });
+      refresh();
+    } catch (e) {
+      setMessage(`Not sent back: ${problemOf(e)}`);
+    }
+  }, [z, key, conn, setOn, refresh]);
+
+  const forget = useCallback(() => {
+    if (balance !== null && balance > 5_000) { setMessage("Send its SOL back first."); return; }
+    removeHelperKey();
+    setKey(null);
+    setOnState(false);
+    setStats(helperStats());
+    setRecent([]);
+  }, [balance]);
+
+  return (
+    <Ctx.Provider value={{ key, on, setOn, working, balance, stats, recent, make, fund, withdraw, forget, health, message }}>
+      {children}
+    </Ctx.Provider>
+  );
+}

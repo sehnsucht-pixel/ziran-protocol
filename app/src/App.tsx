@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { ActivityProvider, useActivity } from "./activity";
+import { HelpingProvider, useHelping } from "./helping";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
 import { practiceWalletAllowed } from "./build";
 import { PLAY_BUILD } from "./buildenv";
@@ -43,7 +44,9 @@ export default function App() {
   return (
     <ChainProvider>
       <ActivityProvider>
-        <Shell />
+        <HelpingProvider>
+          <Shell />
+        </HelpingProvider>
       </ActivityProvider>
     </ChainProvider>
   );
@@ -84,6 +87,9 @@ function Nav({ current, label, openWallet }: { current: string; label: string; o
   const [open, setOpen] = useState(false);
   const { wallet, sol, clock, z } = useChain();
   const act = useActivity();
+  const hp = useHelping();
+  // 107I: the protocol's chores late or stuck - amber, linking to the Health card.
+  const late = hp.health && hp.health.level !== "good";
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".brandw")) setOpen(false); };
@@ -118,7 +124,9 @@ function Nav({ current, label, openWallet }: { current: string; label: string; o
         </div>
         <div className="nav-r">
           {z?.testBuild && <span className="pill">Play chain</span>}
-          {status && <span className="health"><span className={act.mining || act.ticketing ? "dot" : "dot n"} /><span>{status}{act.mining ? " · mining" : ""}{act.ticketing ? " · tickets" : ""}</span></span>}
+          {status && (late
+            ? <a className="health" href="#/community" onClick={() => setTimeout(() => document.getElementById("health")?.scrollIntoView({ behavior: "smooth" }), 300)} title="Some of the protocol's chores are late: see Health" style={{ color: "var(--warn)" }}><span className="dot w" /><span>{status} · {hp.health!.level === "stuck" ? "stuck" : "late"}</span></a>
+            : <span className="health"><span className={act.mining || act.ticketing || hp.working ? "dot" : "dot n"} /><span>{status}{act.mining ? " · mining" : ""}{act.ticketing ? " · tickets" : ""}{hp.working ? " · helping" : ""}</span></span>)}
           <button className="btn btn-g" onClick={openWallet} style={{ minHeight: 40 }}>
             <Icon name="user" size={16} />
             {wallet ? <span className="num">{sol === null ? shortKey(wallet.publicKey.toBase58()) : `${amount(sol)} SOL`}</span> : "Wallet"}

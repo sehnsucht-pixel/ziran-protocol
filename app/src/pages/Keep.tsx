@@ -1,0 +1,158 @@
+// Keeping the protocol moving (107G, 107I), on the Community page: how healthy it is right
+// now, and this browser's chore helper.
+import { PublicKey } from "@solana/web3.js";
+import { useState } from "react";
+import { fullHealth, type Level } from "../../../client/src";
+import { chainNow, problemOf, usePoll, useChain } from "../chain";
+import { PLAY_BUILD } from "../buildenv";
+import { practiceWalletAllowed } from "../build";
+import { amount, duration, shortKey } from "../format";
+import { LOW_SOL, SUGGESTED_SOL } from "../helper";
+import { useHelping } from "../helping";
+import { Icon, Note } from "../ui";
+
+const tagOf = (l: Level) => (l === "good" ? "tag g" : l === "late" ? "tag w" : "tag r");
+const wordOf = (l: Level) => (l === "good" ? "On time" : l === "late" ? "Late" : "Stuck");
+const sol = (lamports: number) => amount(lamports / 1e9);
+
+export function HealthCard() {
+  const { z } = useChain();
+  const h = usePoll(z ? () => fullHealth(z, chainNow()) : null, 30_000);
+  if (!z) return null;
+  return (
+    <section className="card" id="health" aria-labelledby="health-h">
+      <div className="ch">
+        <h3 id="health-h">Health</h3>
+        {h && <span className={tagOf(h.level)}>{wordOf(h.level)}</span>}
+      </div>
+      {!h ? <p className="empty">Checking…</p> : (
+        <>
+          <div className="rows">
+            {/* Windows always; draws only when something's wrong with one (the rest summed up). */}
+            {h.now.filter((i) => !/draw/.test(i.what) || i.level !== "good").map((i) => (
+              <div className="row" key={i.what}>
+                <span className="k">{i.what}</span>
+                <span className="small" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{i.detail}{i.level !== "good" && <span className={tagOf(i.level)}>{wordOf(i.level)}</span>}</span>
+              </div>
+            ))}
+            {(() => {
+              const draws = h.now.filter((i) => /draw/.test(i.what));
+              const ok = draws.filter((i) => i.level === "good").length;
+              return draws.length > 0 && <div className="row"><span className="k">Draws near now</span><span className="small">{ok === draws.length ? `all ${draws.length} on time` : `${ok} of ${draws.length} on time`}</span></div>;
+            })()}
+          </div>
+          {h.windows.length > 0 && (
+            <>
+              <h4 className="small muted" style={{ margin: "16px 0 6px", fontWeight: 500 }}>The last windows</h4>
+              <div className="rows">
+                {h.windows.map((w) => (
+                  <div className="row" key={w.window}>
+                    <span className="k">Window {w.window + 1}</span>
+                    <span className="small num" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                      {w.closedAfter === null ? "closed" : `closed ${duration(w.closedAfter)} after its end`}
+                      {" · "}{w.rollCaptured ? (w.rearms ? `rolled, re-armed ${w.rearms}×` : "rolled") : "roll waiting"}
+                      {w.level !== "good" && <span className={tagOf(w.level)}>{wordOf(w.level)}</span>}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <div className="rows" style={{ marginTop: 12 }}>
+            <div className="row"><span className="k">Seats waiting to be paid</span><span className="num">{h.seatsWaiting.toLocaleString()}{h.seatsWaitingLong ? ` · ${h.seatsWaitingLong.toLocaleString()} for more than 2 windows` : ""}</span></div>
+            <div className="row"><span className="k">Burns not yet counted</span><span className="num">{h.burnsUncounted.toLocaleString()}</span></div>
+          </div>
+          <p className="small muted" style={{ marginTop: 10 }}>Read from the chain: whether each window and draw was opened, closed and rolled in good time. Anyone can do these chores, so it shows what was done and how late, not who did it. Helpers settle seats waiting more than 2 windows, except where the holder has no ZIRAN account yet (making one would cost the helper its rent).</p>
+        </>
+      )}
+    </section>
+  );
+}
+
+export function HelpCard() {
+  const { wallet } = useChain();
+  const hp = useHelping();
+  const [amt, setAmt] = useState(String(SUGGESTED_SOL));
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const play = practiceWalletAllowed(PLAY_BUILD);
+  const run = async (f: () => Promise<void>) => {
+    setBusy(true); setMsg(null);
+    try { await f(); } catch (e) { setMsg(problemOf(e)); } finally { setBusy(false); }
+  };
+  const copy = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setMsg("Address copied."); } catch { setMsg("Select and copy the address by hand."); }
+  };
+  const bal = hp.balance;
+  const addr = hp.key?.publicKey.toBase58() ?? "";
+  return (
+    <section className="card hi" aria-labelledby="help-h">
+      <div className="ch">
+        <h3 id="help-h">Help keep it moving</h3>
+        <span className={hp.working ? "tag g" : hp.on ? "tag w" : "tag"}>{hp.working ? "Helping" : hp.on ? "Waiting for SOL" : "Off"}</span>
+      </div>
+      <p className="muted small">Windows and draws only open, close and get their rolls when someone sends those chores - there are no operators. Switch this on and this browser takes its turn at them while the site is open, with other helpers taking theirs. A small helper key kept in this browser signs them, so your wallet isn't asked each time; it holds only the SOL you put on it for fees. Helping is a gift: the protocol pays helpers nothing.</p>
+
+      {!hp.key ? (
+        <div style={{ marginTop: 12 }}>
+          <button className="btn btn-p" onClick={() => hp.make()}><Icon name="shield" size={16} />Make a helper key</button>
+        </div>
+      ) : (
+        <>
+          <div className="rows" style={{ marginTop: 12 }}>
+            <div className="row"><span className="k">Helper key</span><button className="btn btn-g num" style={{ minHeight: 32, padding: "0 10px", fontSize: 13 }} onClick={() => copy(addr)}>{shortKey(addr)}</button></div>
+            <div className="row"><span className="k">On it</span><span className="num">{bal === null ? "…" : `${sol(bal)} SOL`}</span></div>
+            <div className="row"><span className="k">Chores done by this browser</span><span className="num">{hp.stats.done.toLocaleString()}</span></div>
+            <div className="row"><span className="k">Done by another helper first</span><span className="num">{hp.stats.othersFirst.toLocaleString()}</span></div>
+            <div className="row"><span className="k">SOL spent</span><span className="num">{sol(hp.stats.spent)} SOL</span></div>
+          </div>
+          {bal !== null && bal / 1e9 < LOW_SOL && <Note icon="alert">{bal / 1e9 < 0.00002 ? "The helper has no SOL for fees yet." : `Low: under ${LOW_SOL} SOL left for fees.`} {play ? "Put some on it below." : "Send some to its address from your wallet."}</Note>}
+
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
+            <button className={hp.on ? "btn btn-g" : "btn btn-p"} onClick={() => hp.setOn(!hp.on)}>
+              <Icon name={hp.on ? "x" : "check"} size={16} />{hp.on ? "Stop helping" : "Start helping"}
+            </button>
+            <span className="small muted">About 0.001 SOL a day if one helper did every chore; shared among helpers, less. Opening a draw at a never-used record position also costs about 0.0017 SOL of rent, once per position for the protocol's life.</span>
+          </div>
+
+          {play ? (
+            <div className="field" style={{ marginTop: 14 }}>
+              <label htmlFor="fund">Put practice SOL on the helper (from your practice wallet)</label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input id="fund" value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" style={{ background: "transparent", color: "inherit", border: 0, font: "14px 'Geist Mono', monospace", width: 120 }} />
+                <button className="btn btn-g" disabled={busy || !wallet || !(Number(amt) > 0)} onClick={() => run(() => hp.fund(Number(amt)))}>{busy ? "Sending…" : "Put it on"}</button>
+                <button className="btn btn-g" disabled={busy || !wallet || !bal} onClick={() => run(() => hp.withdraw(wallet!.publicKey))}>Send it all back</button>
+              </div>
+              {!wallet && <span className="small muted">Make a practice wallet first (the wallet button, top right).</span>}
+            </div>
+          ) : (
+            <div className="field" style={{ marginTop: 14 }}>
+              <label>To fund it, send SOL to the helper's address from your wallet ({SUGGESTED_SOL} SOL is plenty for a long while):</label>
+              <code className="num small" style={{ overflowWrap: "anywhere" }}>{addr}</code>
+              <label htmlFor="back">Send what's left back to</label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input id="back" value={to} onChange={(e) => setTo(e.target.value)} placeholder="Your wallet's address" style={{ background: "transparent", color: "inherit", border: 0, font: "13px 'Geist Mono', monospace", flex: 1, minWidth: 200 }} />
+                <button className="btn btn-g" disabled={busy || !bal || !to.trim()} onClick={() => run(async () => {
+                  let pk: PublicKey;
+                  try { pk = new PublicKey(to.trim()); } catch { throw new Error("That isn't a wallet address."); }
+                  await hp.withdraw(pk);
+                })}>Send it back</button>
+              </div>
+            </div>
+          )}
+
+          {hp.recent.length > 0 && (
+            <div className="rows" style={{ marginTop: 12 }}>
+              {hp.recent.map((r) => <div className="row" key={r}><span className="small num">{r}</span></div>)}
+            </div>
+          )}
+          {bal !== null && bal <= 5_000 && !hp.on && (
+            <button className="btn btn-g" style={{ marginTop: 12 }} onClick={() => hp.forget()}>Forget the helper key</button>
+          )}
+        </>
+      )}
+      {(msg || hp.message) && <p className="small" role="status" style={{ marginTop: 8 }}>{msg ?? hp.message}</p>}
+    </section>
+  );
+}
