@@ -12,6 +12,8 @@ import { useWitnessed } from "../witness";
 import { Icon, Note, Stat } from "../ui";
 import { lengthOf, startOfChapter } from "./Home";
 import { GoToCharacter } from "../charlinks";
+import { myPart } from "../mypart";
+import { SharePanel } from "../share";
 
 /** The character number in #/char/<n>, or null. */
 function shownNumber(): number | null {
@@ -52,6 +54,9 @@ export default function Char() {
   // "Check it yourself").
   const polled = usePoll(z && shown ? () => verifyWindow(z, w!, { payments: false }) : null, 30_000, [w, shown]);
   const quick = polled && polled.window === w ? polled : undefined;
+  // Your seats here (110B), from your NFTs' seats and pay records; and the card (110J).
+  const partPolled = usePoll(z && wallet && shown ? () => myPart(z, wallet, w!) : null, 30_000, [w, shown, wallet?.publicKey.toBase58()]);
+  const [sharing, setSharing] = useState(false);
   if (!z || !clock) return null;
 
   if (n === null) return <div className="page"><Note icon="alert">No such character: characters are numbered 1 to 5,288.</Note><GoToCharacter revealed={revealed} /></div>;
@@ -67,9 +72,8 @@ export default function Char() {
 
   const ch = chapterOf(w!)!;
   const inChapter = w! - startOfChapter(ch.chapter) + 1;
-  const mine = wallet ? (quick?.held ?? []).filter((h) => h.holder.equals(wallet.publicKey)) : [];
+  const part = partPolled && partPolled.window === w ? partPolled : undefined;
   const hist = wallet ? cached(cacheKey(z, wallet.publicKey.toBase58())) : undefined;
-  const paidHere = hist?.perWindow[String(w)];
   const heldWins = (quick?.held ?? []).reduce((a, h) => a + h.matches, 0);
 
   const run = async () => {
@@ -129,14 +133,22 @@ export default function Char() {
           <div className="ch"><h3 id="you-h">Your seats here</h3></div>
           {!wallet ? <p className="small muted">Make or connect a wallet to see your own seats.</p> : (
             <div className="rows">
-              {mine.map((h) => (
+              {!part && <p className="small muted">Reading your seats…</p>}
+              {part?.seats.map((h) => (
                 <div className="row" key={h.number}>
-                  <span className="k"><a href={`#/nfts/${h.number}`}>#{h.number}</a> · {h.proofs} proofs, {h.matches} hash win{h.matches === 1 ? "" : "s"}{h.won ? ", the lottery" : ""}</span>
+                  <span className="k"><a href={`#/nfts/${h.number}`}>#{h.number}</a> · {h.proofs} proofs, {h.matches} hash win{h.matches === 1 ? "" : "s"}{h.lottery ? ", the lottery" : ""}</span>
                   <span className="small num">{amount(Number(h.pay) / 1e9)} ZIRAN {h.settled ? "paid" : "due"}</span>
                 </div>
               ))}
-              {paidHere && <div className="row"><span className="k">Paid to you for this window</span><span className="small num">{amount(units(paidHere, 9))} ZIRAN</span></div>}
-              {!mine.length && !paidHere && <p className="small muted">{hist ? "You had no seat in this window." : "None that this browser knows of. Open You to read your record."}</p>}
+              {part?.recordPaid && <div className="row"><span className="k">Paid to you for this window, by your record</span><span className="small num">{amount(units(part.recordPaid, 9))} ZIRAN</span></div>}
+              {part && !part.seats.length && !part.recordPaid && <p className="small muted">{hist ? "You had no seat in this window." : "None found among your NFTs. Open You to read your whole record."}</p>}
+              {part && part.held > part.looked && <p className="small muted">The first {part.looked} of your {part.held} NFTs were looked at.</p>}
+            </div>
+          )}
+          {part?.helped && (
+            <div style={{ marginTop: 12 }}>
+              <button className="btn btn-p sm" onClick={() => setSharing((s) => !s)}>{sharing ? "Close" : "Share that you helped reveal it"}</button>
+              {sharing && entry && <SharePanel window={w!} seatsInWindow={entry.seats} nfts={part.seats.map((s) => s.number)} />}
             </div>
           )}
         </section>

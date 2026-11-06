@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { LOTTERY, NO_WINDOW, matchesOf, seatPay } from "../../../client/src";
 import { heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount } from "../format";
-import { Note } from "../ui";
+import { Icon, Note } from "../ui";
+import { chapterCells } from "../collect";
 import { NftCard } from "./NftCard";
 import NftDetail from "./NftDetail";
 
@@ -28,6 +29,8 @@ function NftList() {
   const { z, wallet, ziran, now, refresh, clock } = useChain();
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
+  // The chapter shown alone, from the collection grid (110D); null shows them all.
+  const [only, setOnly] = useState<number | null>(null);
   const list = usePoll(z && wallet ? async () => {
     const held = await heldNfts(z, wallet.publicKey);
     const out = [];
@@ -77,8 +80,10 @@ function NftList() {
         : !list ? <p className="empty">Reading…</p>
         : list.length === 0 ? <Note icon="gift">You don't hold an NFT yet. Go to <a href="#/mint">Mint</a> and start making tickets.</Note>
         : (
+          <>
+          <Collection chapters={list.map((n) => n.chapter)} first={z.timing.first} current={currentWindow(clock, z.timing.first)} only={only} setOnly={setOnly} />
           <div className="nftgrid">
-            {list.map((n) => {
+            {list.filter((n) => only === null || n.chapter === only).map((n) => {
               const mat = n.mine ? Math.min(1, 0.5 + 0.5 * Math.max(0, now - n.heldSince) / period) : 0.5;
               const s = n.seat;
               return (
@@ -104,8 +109,44 @@ function NftList() {
               );
             })}
           </div>
+          </>
         )}
       {msg && <p className="small" role="status">{msg}</p>}
     </div>
+  );
+}
+
+/** The window open now, or the next to open: chapters up to its own are drawn (110D). */
+function currentWindow(clock: ReturnType<typeof useChain>["clock"], first: number): number {
+  if (!clock) return first - 1;
+  return clock.kind === "window" ? clock.window : clock.kind === "meditation" ? clock.next - 1 : clock.kind === "complete" ? 5287 : first - 1;
+}
+
+/** Your chapters, 9 by 9 (110D, 110E): held, drawn but not yours, or not drawn yet. */
+function Collection({ chapters, first, current, only, setOnly }: { chapters: number[]; first: number; current: number; only: number | null; setOnly: (c: number | null) => void }) {
+  const cells = chapterCells(chapters, first, current);
+  const held = cells.filter((c) => c.state === "held").length;
+  return (
+    <section className="card" aria-labelledby="col-h">
+      <div className="ch">
+        <h3 id="col-h">Your chapters</h3>
+        <span className="tag c num">{held} of 81 chapters</span>
+      </div>
+      <div className="colgrid" role="group" aria-label="The 81 chapters: tap one you hold to show only its NFTs">
+        {cells.map((c) => c.state === "held" ? (
+          <button key={c.chapter} className={only === c.chapter ? "colc held on" : "colc held"} onClick={() => setOnly(only === c.chapter ? null : c.chapter)} aria-pressed={only === c.chapter} aria-label={`Chapter ${c.chapter}: you hold ${c.count}`} title={`Chapter ${c.chapter}: you hold ${c.count}`}>
+            <span className="num">{c.chapter}</span>{c.count > 1 && <span className="colk">×{c.count}</span>}
+          </button>
+        ) : (
+          <span key={c.chapter} className={`colc ${c.state}`} aria-label={`Chapter ${c.chapter}: ${c.state === "drawn" ? "drawn, not yours" : "not drawn yet"}`} title={`Chapter ${c.chapter}: ${c.state === "drawn" ? "drawn, not yours" : "not drawn yet"}`}>
+            {c.state === "locked" ? <Icon name="lock" size={11} /> : <span className="num">{c.chapter}</span>}
+          </span>
+        ))}
+      </div>
+      <p className="small muted" style={{ marginTop: 10 }}>
+        {only !== null ? <>Showing chapter {only} only. <button className="linkb" onClick={() => setOnly(null)}>Show all</button> · </> : null}
+        For collectors: holding more chapters earns nothing extra.
+      </p>
+    </section>
   );
 }

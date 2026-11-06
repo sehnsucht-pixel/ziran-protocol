@@ -425,3 +425,28 @@ html, body { margin: 0; background: #05070A; }
   a.wbar:hover, a.wbar:focus-visible { background: #7FE3FF !important; }
   @media (max-width: 720px) { .charbig { font-size: 56px; } }
 }
+
+/* The last window, your chapters and the share card (110A-110J). */
+.look {
+  .recap-in { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 20px; align-items: center; }
+  .recap-glyph { font-size: 64px; line-height: 1; color: #E6F3F9; text-shadow: 0 0 20px rgba(127,227,255,.35); text-decoration: none; }
+  .recap-glyph:hover { color: #7FE3FF; }
+  .recap p { color: #C9D6E0; }
+  .recap b { color: #E6F3F9; font-weight: 500; }
+  .colgrid { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; max-width: 560px; }
+  .colc { aspect-ratio: 1; display: grid; place-items: center; position: relative; border-radius: 8px; font-size: 13px; border: 1px solid rgba(255,255,255,.06); background: #0A0F14; color: #4A5D6E; }
+  .colc.drawn { color: #72879A; }
+  .colc.locked { color: #3A4B5A; background: transparent; }
+  button.colc { font: inherit; cursor: pointer; }
+  .colc.held { color: #05070A; background: #7FE3FF; border-color: #7FE3FF; font-weight: 500; }
+  .colc.held.on { box-shadow: 0 0 0 2px #05070A, 0 0 0 4px #7FE3FF; }
+  .colk { position: absolute; right: 3px; bottom: 1px; font-size: 9px; }
+  .linkb { background: none; border: 0; padding: 0; color: #7FE3FF; font: inherit; cursor: pointer; }
+  .sharep { margin-top: 14px; }
+  .sharecard { width: 100%; max-width: 600px; height: auto; border-radius: 12px; border: 1px solid rgba(255,255,255,.08); display: block; }
+  @media (max-width: 720px) {
+    .recap-glyph { font-size: 52px; }
+    .colgrid { gap: 4px; }
+    .colc { font-size: 11px; border-radius: 6px; }
+  }
+}

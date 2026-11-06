@@ -29,6 +29,10 @@ What things cost is in [the tokenomics, §7](./ZIRAN-Tokenomics-v3.md#7-what-it-
 
 The character being revealed, its chapter and the clock; three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter.
 
+**The last window** sits under the clock once a window has closed and its roll is in: its character (tap it for its page), how many seats and proofs revealed it, the NFTs born in it, and whether its lottery was drawn - and your part: your seats there, their hash wins, the lottery if you won it, and your pay, due or paid. In a meditation it's the chapter's last character, with **Chapter N complete**. Its ✕ hides it until the next window. Your part is read from your NFTs' seats and pay records (the first 10 NFTs you hold), so it counts only seats that were yours, not a bought NFT's earlier ones.
+
+If you helped reveal it, **Share that you helped** makes a card: the character, "I helped reveal 和", its place in the text and how many seats revealed it. No price, no amounts, no wallet address; your NFT's number only if you tick it. **Download image**, **Copy text** (one line and a link to the character's page), and on a phone **Share**. A character's own page has the same button when you helped reveal it.
+
 ## 3. Mint: earning a chapter NFT
 
 Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
@@ -74,6 +78,8 @@ The tiles show the window, how many of your seats are full, your speed, and how 
 ## 5. My NFTs, and one NFT in full
 
 **My NFTs** lists each NFT you hold: its chapter, its maturation, and its last seat with what it will pay once that window's roll is in. **Settle: collect pay** pays a seat yourself; the miner does it too.
+
+**Your chapters** shows the 81 chapters, 9 by 9: lit for the ones you hold (with how many), dim for ones drawn but not yours, and locked for ones not drawn yet. Tap a lit chapter to list only its NFTs; tap it again for all. It's for collectors: holding more chapters earns nothing extra.
 
 Open an NFT (or go to `#/nfts/<number>`) for its full page:
 - **Now:** who holds it, its maturation, its last seat;

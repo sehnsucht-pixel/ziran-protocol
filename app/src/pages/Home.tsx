@@ -9,6 +9,7 @@ import { useFeed } from "../feed";
 import { chineseNumber, countdown } from "../format";
 import { BarRow, Icon, Ring } from "../ui";
 import { CharLinks } from "../charlinks";
+import { Recap } from "./Recap";
 
 export default function Home() {
   const { z, now, clock, wallet } = useChain();
@@ -64,6 +65,8 @@ export default function Home() {
           </a>
         )}
       </section>
+
+      <Recap />
 
       {ch && (
         <section className="card hi" aria-labelledby="chap-h">
