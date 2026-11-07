@@ -3,7 +3,7 @@ use solana_sysvar::slot_hashes::PodSlotHashes;
 
 use crate::constants::{SHARDS, SHARD_RING};
 use crate::draws::{self, RollLookup};
-use crate::instructions::draw_roll::RollRearmed;
+use crate::instructions::draw_roll::RollAgedOut;
 use crate::errors::ZiranError;
 use crate::schedule;
 use crate::state::{
@@ -131,10 +131,15 @@ pub fn capture_window_roll_handler<'info>(
         }
         RollLookup::NotYet => return err!(ZiranError::RollNotYet),
         RollLookup::Expired => {
-            e.closed_slot = clock.slot;
-            e.rearms = e.rearms.saturating_add(1);
-            emit!(RollRearmed { draw: u64::MAX, window, rearms: e.rearms, after_slot: clock.slot });
-            msg!("Window {} roll aged out uncaptured; re-armed after slot {} ({} times)", window, clock.slot, e.rearms);
+            // Nobody captured it within about 3.4 minutes: no second roll (115A). Its seats
+            // are settled with participation only - hash and lottery pay void, never minted.
+            e.roll_captured = 1;
+            e.rearms = 1;
+            if e.lottery == LOTTERY_PENDING {
+                e.lottery = LOTTERY_VOID;
+            }
+            emit!(RollAgedOut { draw: u64::MAX, window, slot: clock.slot });
+            msg!("Window {} roll aged out uncaptured: hash and lottery pay void, participation paid", window);
         }
     }
     Ok(())

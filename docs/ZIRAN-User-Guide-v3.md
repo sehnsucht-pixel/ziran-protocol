@@ -109,9 +109,9 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 - **Tiles:** ZIRAN minted against what's been offered, the NFTs that exist (with minted, offered and burned under them), how many wallets hold NFTs, hash wins.
 - **Each window:** the last 60 windows' NFTs, seats, proofs, tickets and ticket difficulty. Tap a window's bar for its character's page.
 - **Who holds the NFTs:** the share held by the largest holder, the top 1% and 10% of holders, and the top 100. One person can hold many wallets, so this shows the least concentration there could be.
-- **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls re-armed.
+- **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls that aged out uncaptured.
 - **The NFTs that have earned most,** and how much ZIRAN can still exist.
-- **Health:** whether the protocol is moving on time. The window and draws under way, the last few windows (how long after its end each was closed, and whether its roll came in or had to be re-armed), seats waiting to be paid, and burns not yet counted. Something late turns the status at the top of every page amber; tap it to come here.
+- **Health:** whether the protocol is moving on time. The window and draws under way, the last few windows (how long after its end each was closed, and whether its roll came in or aged out uncaptured), seats waiting to be paid, and burns not yet counted. Something late turns the status at the top of every page amber; tap it to come here.
 - **Help keep it moving:** windows and draws only open, close and get their rolls when someone sends those chores, and there are no operators. Switch this on and your browser takes its turn at them while the site is open, alongside other helpers.
   - A small **helper key** is made in your browser and signs the chores, so your wallet isn't asked about each one. It holds only the SOL you put on it: on the play chain, from your practice wallet; on devnet and mainnet, sent to its address from your own wallet. 0.01 SOL lasts a long while. **Send it all back** returns what's left whenever you like.
   - Helpers take turns: each waits its own time, up to 15 seconds, and does a chore only if nobody has yet. Now and then two land together and one is refused, costing a fee.

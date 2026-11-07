@@ -9,7 +9,10 @@ use crate::state::{Almanac, DrawRecord, GenesisRecord};
 /// The two steps that decide a draw (83D), each open to anyone; the site and every
 /// miner's software run them. `close_draw`, any time after the draw ends, records the
 /// slot it runs in; `capture_draw_roll` then mixes the hashes of the 32 produced slots
-/// after that one - blocks nobody could see when the draw closed.
+/// after that one - blocks nobody could see when the draw closed. If nobody captures it
+/// while the chain still keeps those blocks' hashes (about 3.4 minutes), there is no second
+/// roll (115A): the draw has no winners and its tickets are refunded. A second roll would
+/// let whoever was alone at that moment look at the roll and choose to draw again.
 #[derive(Accounts)]
 #[instruction(window: u32, draw: u8, position: u8)]
 pub struct DrawStep<'info> {
@@ -28,15 +31,15 @@ pub struct DrawStep<'info> {
     pub draw_record: Box<Account<'info, DrawRecord>>,
 }
 
-/// A roll that aged out uncaptured and was re-armed on later blocks (102B): rare, and
-/// visible, so a pattern of them can be seen.
+/// A roll that aged out uncaptured (115A): its draw had no winners, or its window's hash
+/// and lottery pay are void. Rare, and visible.
 #[event]
-pub struct RollRearmed {
+pub struct RollAgedOut {
     /// The draw's number across Genesis, or `u64::MAX` for a window's roll.
     pub draw: u64,
     pub window: u32,
-    pub rearms: u8,
-    pub after_slot: u64,
+    /// The slot it was found aged out in.
+    pub slot: u64,
 }
 
 pub fn close_draw_handler(ctx: Context<DrawStep>, window: u32, draw: u8, _position: u8) -> Result<()> {
@@ -80,12 +83,13 @@ pub fn capture_draw_roll_handler(ctx: Context<DrawStep>, window: u32, draw: u8, 
         }
         RollLookup::NotYet => return err!(ZiranError::RollNotYet),
         RollLookup::Expired => {
-            // Nobody captured it within about 3.4 minutes: a later set of slots is used
-            // (83D) - still unknowable to everyone who entered.
-            record.closed_slot = clock.slot;
-            record.rearms = record.rearms.saturating_add(1);
-            emit!(RollRearmed { draw: record.draw, window, rearms: record.rearms, after_slot: clock.slot });
-            msg!("Draw {}.{} roll aged out uncaptured; re-armed after slot {} ({} times)", window, draw, clock.slot, record.rearms);
+            // Nobody captured it within about 3.4 minutes: no second roll (115A). The draw
+            // has no winners; every ticket can be refunded (close_ticket).
+            record.roll_captured = true;
+            record.winners = 0;
+            record.rearms = 1;
+            emit!(RollAgedOut { draw: record.draw, window, slot: clock.slot });
+            msg!("Draw {}.{} roll aged out uncaptured: no winners; its tickets can be refunded", window, draw);
         }
     }
     Ok(())

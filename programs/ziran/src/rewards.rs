@@ -44,6 +44,16 @@ pub fn matches(bytes: &[u8], roll_byte: u8) -> u8 {
     bytes.iter().filter(|&&b| is_match(b, roll_byte)).count() as u8
 }
 
+/// A seat's hash wins and whether it won the lottery, from its window's entry (85C-85E).
+/// A window whose roll aged out uncaptured (115A) has neither: its seats are paid for
+/// participation only, and the void shares are never minted.
+pub fn seat_outcome(bytes: &[u8], roll_byte: u8, aged_out: bool, lottery_drawn: bool, lottery_is_this_seat: bool) -> (u8, bool) {
+    if aged_out {
+        return (0, false);
+    }
+    (matches(bytes, roll_byte), lottery_drawn && lottery_is_this_seat)
+}
+
 /// A payment cut to fit under the 100M ceiling (85G).
 pub fn within_ceiling(pay: u64, supply: u64) -> u64 {
     pay.min(SUPPLY_CEILING_UNITS.saturating_sub(supply))
@@ -129,6 +139,18 @@ mod tests {
         assert_eq!(within_ceiling(100, 0), 100);
         assert_eq!(within_ceiling(100, SUPPLY_CEILING_UNITS - 40), 40);
         assert_eq!(within_ceiling(100, SUPPLY_CEILING_UNITS), 0);
+    }
+
+    #[test]
+    fn an_aged_out_window_pays_participation_only() {
+        // 115A: no hash wins and no lottery, whatever the bytes; participation stands.
+        let bytes = [0u8; 50];
+        assert_eq!(seat_outcome(&bytes, 0, false, true, true), (50, true));
+        assert_eq!(seat_outcome(&bytes, 0, true, true, true), (0, false));
+        let (m, won) = seat_outcome(&bytes, 0, true, false, false);
+        let pay = seat_pay(50, m, if won { 9 } else { 0 }, MATURATION_ONE, 1);
+        assert_eq!(pay, seat_pay(50, 0, 0, MATURATION_ONE, 1), "participation only");
+        assert!((pay as f64 - 0.35 * SUPPLY_CEILING_UNITS as f64 / f64::from(TOTAL_CHARACTERS)).abs() <= 1.0);
     }
 
     #[test]

@@ -24,10 +24,11 @@ export async function bornIn(z: Ziran, window: number, draw?: number): Promise<n
 }
 
 /** A seat against its window: how many proofs matched the roll byte, whether it was the
- *  lottery seat, and its pay - as the program's settle works them out. */
+ *  lottery seat, and its pay - as the program's settle works them out. A window whose roll
+ *  aged out (115A) pays participation only. */
 export function seatResult(s: Seat, e: WindowEntry): { matches: number; won: boolean; pay: bigint } {
-  const matches = matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte);
-  const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
+  const matches = e.agedOut ? 0 : matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte);
+  const won = !e.agedOut && e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
   return { matches, won, pay: seatPay(s.proofs, matches, won ? e.seats : 0, s.maturation, e.nftCount) };
 }
 

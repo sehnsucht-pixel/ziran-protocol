@@ -49,7 +49,7 @@ export default function Community() {
   const proofs = sum((n) => n.proofs);
   const hashWins = sum((n) => n.hashWins);
   const lotteries = (windows ?? []).filter((e) => e.lottery === LOTTERY.drawn).length;
-  const rearms = (windows ?? []).filter((e) => e.rearms > 0).length;
+  const agedOut = (windows ?? []).filter((e) => e.agedOut).length;
   const top = [...(nfts ?? [])].sort((a, b) => (b.paid > a.paid ? 1 : b.paid < a.paid ? -1 : a.number - b.number)).slice(0, 10).filter((n) => n.paid > 0n);
 
   // --- Each window (the last 60 closed) ---
@@ -121,7 +121,7 @@ export default function Community() {
             <div className="row"><span className="k">Proofs in them</span><span className="num">{nfts ? proofs.toLocaleString() : "…"}</span></div>
             <div className="row"><span className="k">Hash wins</span><span className="num">{nfts ? `${hashWins.toLocaleString()} · expected about ${Math.round(proofs / 64).toLocaleString()}` : "…"}</span></div>
             <div className="row"><span className="k">Lotteries drawn</span><span className="num">{windows ? lotteries.toLocaleString() : "…"}</span></div>
-            <div className="row"><span className="k">Rolls re-armed</span><span className="num">{windows ? (rearms ? `${rearms} window${rearms === 1 ? "" : "s"}` : "none") : "…"}</span></div>
+            <div className="row"><span className="k">Rolls aged out (hash and lottery void)</span><span className="num">{windows ? (agedOut ? `${agedOut} window${agedOut === 1 ? "" : "s"}` : "none") : "…"}</span></div>
           </div>
           <p className="small muted" style={{ marginTop: 12 }}>ZIRAN paid and hash wins are kept on each NFT, not per window, so they're shown in all here.</p>
         </section>

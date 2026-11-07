@@ -48,8 +48,9 @@ function NftList() {
         const e = entries.get(s.window)!;
         if (e.rollCaptured) {
           ready = true;
-          matches = matchesOf((s.bytes as number[]).slice(0, s.proofs), e.rollByte);
-          lottery = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
+          // 115A: a window whose roll aged out pays participation only.
+          matches = e.agedOut ? 0 : matchesOf((s.bytes as number[]).slice(0, s.proofs), e.rollByte);
+          lottery = !e.agedOut && e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
           pay = seatPay(s.proofs, matches, lottery ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount);
         }
       }

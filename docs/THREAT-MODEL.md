@@ -67,12 +67,15 @@ there is no treasury to drain.
 - **Today:** rolls come from 32 blocks produced after the close (SlotHashes, read by
   syscall, so they can't be faked), which nobody could see when tickets or proofs went in.
 - **The gaps:**
-  - Whoever waits out a roll's 3.4 minutes uncaptured gets a re-roll (Z-02).
-  - The validators producing those blocks can nudge them by skipping slots (Z-03).
-  - Both need the attacker to hold tickets or seats in that draw or window. The first also
-    needs nobody else to capture in that time.
+  - The validators producing those blocks can nudge them by skipping slots (Z-03). It
+    needs the attacker to hold tickets or seats in that draw or window.
+- **Closed (115A):** a roll left uncaptured for its 3.4 minutes used to re-arm on later
+  blocks, so whoever was alone then could look at it and draw again (Z-02). Now it ages out
+  with no second roll: the draw has no winners (its tickets are refunded), or the window
+  pays participation only (its hash and lottery pay void, never minted). Skipping the
+  capture gains the one person present nothing. Pages with something riding on a roll
+  capture it themselves if the chores haven't (115B), so an honest age-out is rare.
 - **The plan:**
-  - 102B: re-arms counted and visible, and the chores always capture.
   - 102C: the validator nudge accepted; an oracle's random function is the alternative if
     ever needed.
 
@@ -130,7 +133,8 @@ there is no treasury to drain.
 - **Today:**
   - Every chore is open to anyone, and is only ever late, never wrong.
   - The site and the chore runner do them.
-  - A roll that ages out re-arms.
+  - A roll that ages out is final, with no second roll (115A); pages with seats or tickets
+    riding on it capture it themselves first (115B).
   - A window closed after its shards were reused still closes, with no lottery (85I).
   - Pay can be claimed until 90 days after Genesis.
 - **The gap:** none in the program. In practice, at least one chore runner should always

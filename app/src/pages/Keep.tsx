@@ -50,7 +50,7 @@ export function HealthCard() {
                     <span className="k">Window {w.window + 1}</span>
                     <span className="small num" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                       {w.closedAfter === null ? "closed" : `closed ${duration(w.closedAfter)} after its end`}
-                      {" · "}{w.rollCaptured ? (w.rearms ? `rolled, re-armed ${w.rearms}×` : "rolled") : "roll waiting"}
+                      {" · "}{w.rollCaptured ? (w.rearms ? "roll aged out: hash and lottery void" : "rolled") : "roll waiting"}
                       {w.level !== "good" && <span className={tagOf(w.level)}>{wordOf(w.level)}</span>}
                     </span>
                   </div>

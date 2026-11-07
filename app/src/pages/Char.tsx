@@ -24,7 +24,7 @@ function shownNumber(): number | null {
 function rollWord(e: WindowEntry): string {
   if (e.closedSlot === 0) return "not closed yet";
   if (!e.rollCaptured) return "waiting for its roll";
-  return e.rearms ? `taken after re-arming ${e.rearms}×` : "taken on time";
+  return e.agedOut ? "aged out uncaptured: hash and lottery pay void" : "taken on time";
 }
 function lotteryWord(e: WindowEntry): string {
   if (!e.rollCaptured) return "after the roll";

@@ -18,6 +18,7 @@ import {
   drawIndex,
   errorName,
   isWinner,
+  ROLL_READY_SLOTS,
   ticketChallenge,
   windowEnd,
 } from "../../client/src";
@@ -54,6 +55,13 @@ const OPEN_AFTER_SECS = { key: 20, wallet: 30 } as const;
 const OPEN_DRAW_AFTER_SECS = { key: 0, wallet: 30 } as const;
 /** After a declined approval, nothing more is asked for a minute. */
 const DECLINED_QUIET_MS = 60_000;
+/** 115B: a page with something riding on a roll - a seat in that window, a ticket in that
+ *  draw - closes it and captures its roll itself if nobody has this long after it ended
+ *  (the chores' turns take at most 15 s, and a roll is ready about 14 s after its close).
+ *  A roll left uncaptured for about 3.4 minutes ages out with no second roll (115A). */
+const STAKE_AFTER_SECS = { key: 45, wallet: 60 } as const;
+/** Retry a page's own close or capture no sooner than this. */
+const STAKE_RETRY_MS = 20_000;
 const coreCount = (c: Cores) => {
   const n = Math.max(1, navigator.hardwareConcurrency || 2);
   return c === "most" ? Math.max(1, n - 1) : Math.max(1, Math.floor(n / 2));
@@ -138,6 +146,22 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // A send that a real wallet has to approve may wait for its owner: up to 10 minutes,
   // not the 20 s an ordinary call gets (114B).
   const sendLimit = (ms = APPROVAL_WAIT_MS) => (wallet?.kind === "wallet" ? ms : undefined);
+
+  // 115B: closes and captures this page's own stakes - windows its seats are in, draws its
+  // tickets are in - when the chores haven't, all in one approval with a real wallet.
+  const stakeTried = useRef(new Map<string, number>());
+  const rescue = useCallback(async (steps: { name: string; ix: () => Promise<any> }[]) => {
+    if (!z || !wallet || !steps.length) return;
+    const due = steps.filter((x) => Date.now() - (stakeTried.current.get(x.name) ?? 0) >= STAKE_RETRY_MS);
+    if (!due.length) return;
+    for (const x of due) stakeTried.current.set(x.name, Date.now());
+    try {
+      const results = await limit(z.sendBatch(wallet, due.map((x) => ({ ixs: [x.ix()] }))), "the chores for your seats and tickets", sendLimit());
+      const done = due.filter((_, i) => results[i].ok).map((x) => x.name);
+      if (done.length) say(`Done by this page - nobody else had: ${done.join(", ")}`, "info");
+    } catch { /* declined, or someone did them first: tried again later if still needed */ }
+    viewRef.current?.hurry(5_000);
+  }, [z, wallet, say]);
 
   // Mining and ticket making are work: the shared view reads at its busy pace around each
   // boundary while either runs (114F).
@@ -296,6 +320,17 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             stale = false;
           }
           const nfts = held;
+          // 115B: the windows your last seats are in, closed and their rolls captured by
+          // this page if the chores haven't, after their turn.
+          const slot = v?.snap?.slot ?? 0;
+          const steps: { name: string; ix: () => Promise<any> }[] = [];
+          for (const sw of new Set(recs.filter((r) => r && r.seat.window !== NO_WINDOW && r.seat.window < w && !r.seat.settled).map((r) => r.seat.window as number))) {
+            const e2 = v?.entry(sw);
+            if (!e2 || e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[wallet.kind]) continue;
+            if (e2.closedSlot === 0) steps.push({ name: `close ${sw + 1}`, ix: () => z.closeWindowIx(sw) });
+            else if (slot >= e2.closedSlot + ROLL_READY_SLOTS) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
+          }
+          if (steps.length) void rescue(steps);
           const work: SeatWork[] = [];
           const jobs: { number: number; asset: PublicKey; from: number; need: number; maturation: number; settle: PublicKey | null; payable: boolean }[] = [];
           for (const [i, nft] of nfts.entries()) {
@@ -650,6 +685,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           let acted = false;
           const refunds: { publicKey: PublicKey; position: number; same: boolean }[] = [];
           const wins: { ticket: PublicKey; window: number; draw: number }[] = [];
+          // 115B: the draws your waiting tickets are in, closed and their rolls captured by
+          // this page if the chores haven't, after their turn.
+          const steps = new Map<string, () => Promise<any>>();
+          const slot = v?.snap?.slot ?? 0;
           for (const t of mine) {
             const rec = recOf(t.account.position);
             const idx = t.account.draw.toNumber();
@@ -658,6 +697,20 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             // its ticket can only be refunded.
             const won = !rec ? null : !same ? false : rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.winners, t.account.number) : null;
             list.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / DRAWS_PER_WINDOW), draw: idx % DRAWS_PER_WINDOW, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !rec || !same ? "expired" : won === null ? "waiting" : won ? "won" : "lost" });
+            if (won === null && same && !rec.rollCaptured) {
+              const dw = rec.window as number, dd = rec.drawInWindow as number;
+              const dt = drawTimes(z.timing, dw, dd)!;
+              if (chainNow() - dt.end >= STAKE_AFTER_SECS[wallet.kind]) {
+                if (rec.closedSlot.toNumber() === 0) {
+                  // A window's last draw closes only after the window does (85A).
+                  const we = v?.entry(dw);
+                  if (dd + 1 === DRAWS_PER_WINDOW && we && we.closedSlot === 0) steps.set(`close ${dw + 1}`, () => z.closeWindowIx(dw));
+                  else steps.set(`close draw ${dw + 1}.${dd + 1}`, () => z.closeDrawIx(dw, dd));
+                } else if (slot >= rec.closedSlot.toNumber() + ROLL_READY_SLOTS) {
+                  steps.set(`draw ${dw + 1}.${dd + 1}'s roll`, () => z.captureDrawRollIx(dw, dd));
+                }
+              }
+            }
             if (won === true) {
               wins.push({ ticket: t.publicKey, window: rec.window, draw: rec.drawInWindow });
             } else if (won === false) {
@@ -666,6 +719,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
               refunds.push({ publicKey: t.publicKey, position: t.account.position, same });
             }
           }
+          if (steps.size) void rescue([...steps].map(([name, ix]) => ({ name, ix })));
           // This pass's wins, minted together - one approval with a real wallet (114B). Any
           // refused because someone else minted in between are tried again next pass.
           if (wins.length && Date.now() >= quietUntil) {

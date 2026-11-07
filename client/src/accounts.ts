@@ -45,8 +45,10 @@ export interface WindowEntry {
   rollByte: number;
   rollCaptured: boolean;
   lottery: number;
-  /** Times its roll aged out and was re-armed (102B). */
+  /** 1 if its roll aged out uncaptured (115A; the field counted re-arms before, 102B). */
   rearms: number;
+  /** Whether its roll aged out uncaptured (115A): hash and lottery pay void. */
+  agedOut: boolean;
   /** The highest difficulty its draws asked, and its tickets in all, counted as each draw closes (103E). */
   maxDifficulty: number;
   tickets: number;
@@ -70,6 +72,7 @@ export function decodeEntry(d: Buffer): WindowEntry {
     rollCaptured: d[74] === 1,
     lottery: d[75],
     rearms: d[76],
+    agedOut: d[76] !== 0,
     maxDifficulty: d[77],
     tickets: d.readUInt16LE(78),
   };

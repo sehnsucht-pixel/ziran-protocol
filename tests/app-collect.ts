@@ -58,7 +58,7 @@ describe("the recap, the chapter grid and the share card (110K)", () => {
   });
 
   it("a seat's matches, lottery and pay, as settle works them out (113B)", () => {
-    const e = { seed: new Uint8Array(32), openedSlot: 1, openedAt: 1, closedSlot: 9, nftCount: 4, seats: 3, proofs: 90, lotteryPlace: 2, lotteryShard: 5, rollByte: 0b10110100, rollCaptured: true, lottery: LOTTERY.drawn, rearms: 0, maxDifficulty: 8, tickets: 10 };
+    const e = { seed: new Uint8Array(32), openedSlot: 1, openedAt: 1, closedSlot: 9, nftCount: 4, seats: 3, proofs: 90, lotteryPlace: 2, lotteryShard: 5, rollByte: 0b10110100, rollCaptured: true, lottery: LOTTERY.drawn, rearms: 0, agedOut: false, maxDifficulty: 8, tickets: 10 };
     const bytes = new Array(50).fill(0);
     bytes[0] = 0b10110111; bytes[1] = 0b10110110; bytes[2] = 0b01110100; // two match the first 6 bits, one doesn't
     assert.isTrue(isMatch(bytes[0], e.rollByte) && isMatch(bytes[1], e.rollByte) && !isMatch(bytes[2], e.rollByte));
@@ -68,6 +68,10 @@ describe("the recap, the chapter grid and the share card (110K)", () => {
     assert.equal(r.pay, seatPay(3, 2, 3, MATURATION_ONE, 4));
     const other = seatResult({ ...seat, place: 1 }, e);
     assert.isFalse(other.won, "another place in the shard isn't the lottery seat");
+    // 115A: a window whose roll aged out pays participation only.
+    const aged = seatResult(seat, { ...e, rearms: 1, agedOut: true, lottery: LOTTERY.void });
+    assert.deepEqual([aged.matches, aged.won], [0, false]);
+    assert.equal(aged.pay, seatPay(3, 0, 0, MATURATION_ONE, 4));
     assert.equal(other.pay, seatPay(3, 2, 0, MATURATION_ONE, 4));
   });
 });

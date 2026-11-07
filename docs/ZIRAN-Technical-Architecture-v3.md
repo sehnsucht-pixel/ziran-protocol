@@ -23,9 +23,9 @@
 | Account | Address (seeds) | Holds | Lives |
 | --- | --- | --- | --- |
 | Genesis record | `["genesis"]` | Every fixed number, the start time, the text's SHA-256, the addresses below | forever, written once |
-| Almanac | made by the deployer, taken over at `initialize` | One 80-byte entry per window: seed, opened/closed slots, NFT count at close, seats, proofs, lottery, roll byte, re-arms, tickets and highest difficulty | forever (5,288 × 80 bytes, about 423 KB) |
+| Almanac | made by the deployer, taken over at `initialize` | One 80-byte entry per window: seed, opened/closed slots, NFT count at close, seats, proofs, lottery, roll byte, whether the roll aged out (115A), tickets and highest difficulty | forever (5,288 × 80 bytes, about 423 KB) |
 | Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFTs minted (the last mint number) and the NFTs burned (106B) | forever |
-| Draw record | `["draw", position]`, position = draw number mod 48 | One draw: its seed, slots, difficulty, tickets, close slot, roll, winners, minted, re-arms | reused every 48 draws (a day) |
+| Draw record | `["draw", position]`, position = draw number mod 48 | One draw: its seed, slots, difficulty, tickets, close slot, roll, winners, minted, whether the roll aged out | reused every 48 draws (a day) |
 | Ticket | `["ticket", window, draw, wallet, nonce]` | Its owner, draw and number | until it mints or is closed (rent back) |
 | NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals, when its burn was counted (0 while it exists) | forever, burned or not |
 | Shard | `["shard", window mod 4, part]`, 16 parts | One part of a window's running seats and proofs | reused every 4 windows |
@@ -45,12 +45,12 @@ Every account the program owns holds exactly its rent. Its two signing addresses
 | `open_draw` | anyone, in the draw's time, after its window opens | The draw's own seed; the retarget; takes over its draw record (102A) |
 | `submit_ticket` | a wallet | A drillx solution to its puzzle for the open draw; makes its ticket account |
 | `close_draw` | anyone, after the draw ends | Records the close slot; adds the draw's tickets and difficulty to its window's entry (103E). A window's last draw closes only after the window does |
-| `capture_draw_roll` | anyone, 32 produced slots later | The roll and the number of winners; re-arms if it aged out |
+| `capture_draw_roll` | anyone, 32 produced slots later | The roll and the number of winners; if it aged out, no winners (115A) |
 | `mint_nft` | a winning ticket's owner | Mints the next-numbered Core NFT into the collection, makes its record, closes the ticket |
 | `close_ticket` | anyone | A losing ticket after its roll, or any ticket whose draw record has moved on; rent to its owner |
 | `submit_proofs` | an NFT's holder, in the window | Up to 50 proofs a window for its seat |
 | `close_window` | anyone, after the window ends | Records the NFTs that exist (minted less burned) and adds up the 16 shards |
-| `capture_window_roll` | anyone, 32 produced slots later | The roll byte and the lottery seat; re-arms if it aged out |
+| `capture_window_roll` | anyone, 32 produced slots later | The roll byte and the lottery seat; if it aged out, hash and lottery pay void (115A) |
 | `settle` | anyone | Pays an NFT's last seat to the wallet that mined it, in ZIRAN (burned or not) |
 | `burn_nft` | an NFT's holder | Burns the Core NFT (its rent, less one byte's, to the holder), marks its record and counts it (106C). Refused while its last seat is in a window not yet closed |
 | `record_burn` | anyone | Counts an NFT burned from its wallet, once, after checking its address holds only Core's one-byte remains (106D). Same seat rule |
@@ -76,7 +76,7 @@ Window `i` mines character `i`. It opens at the start time plus one window lengt
   - never below the floor (8 bits in production).
   
   The target is 10 tickets per slot.
-- **The roll:** `close_draw` records the slot it runs in. `capture_draw_roll` hashes the hashes of the first 32 produced slots after it, from SlotHashes. If those have aged out of SlotHashes (512 slots, about 3.4 minutes), it re-arms on later slots and counts the re-arm (102B).
+- **The roll:** `close_draw` records the slot it runs in. `capture_draw_roll` hashes the hashes of the first 32 produced slots after it, from SlotHashes. If those have aged out of SlotHashes (512 slots, about 3.4 minutes), there is no second roll (115A): a draw has no winners and its tickets are refunded; a window is settled with participation only, its hash and lottery pay void and never minted. A second roll would let whoever was alone at that moment look at the roll and draw again.
 - **Winners:**
   - `winners = min(slots, ⌊tickets ÷ 10⌋ + (r₂ mod 10 < tickets mod 10))`, with `r₂` the roll's third 8 bytes.
   - Ticket `i` wins if `(a·i + b) mod tickets < winners`, with `a` coprime to `tickets` and `a`, `b` from the roll's first 16 bytes. That's an exact shuffle: exactly `winners` tickets win, each with the same chance, and any ticket can be checked alone (`is_winner`).
@@ -112,7 +112,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - the community readers (`community.ts`, 103D);
   - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first. Every 15th pass it also counts wallet burns (106D): Core's collection counts the NFTs that still exist, so one read shows whether any burn is uncounted, and only then are the collection's recent transactions read for Core burns. Every 15th pass, offset, it looks for seats left unpaid in the 8 windows before the last two closed and settles them, skipping a holder with no ZIRAN account (107E);
   - taking turns (`turns.ts`, 107C): every runner waits its own time before a chore, from a hash of the chore's name and its key: 15 s + 2 s × ln(u), u even in (0, 1], so 0-15 s with most near 15. It then re-reads whether the chore is still needed and sends only if so. With this spread the sends wasted by two helpers landing together stay near half a chore's worth however many helpers there are; an even spread's grow with their number;
-  - the health check (`health.ts`, 107I): the window and draws near now (late once a chore is past a grace of a tenth of a draw, 20 s to 2 minutes), the last closed windows with how long after their end each closed (the close's block time), re-armed rolls, unpaid seats and uncounted burns;
+  - the health check (`health.ts`, 107I): the window and draws near now (late once a chore is past a grace of a tenth of a draw, 20 s to 2 minutes), the last closed windows with how long after their end each closed (the close's block time), rolls that aged out uncaptured, unpaid seats and uncounted burns;
   - burns (`ziran.ts`): `burnReadiness` (can it burn now, and why not), `burn` (pays an unpaid last seat first, in the same transaction), `recordBurn`, `liveNfts`, `uncountedBurns`.
 - **The site** (`app/`): React and Vite, reading the chain directly; no server.
   - Its How it works page (`app/src/pages/How.tsx`, 108) explains the protocol from the whitepaper, in the site's words; its numbers are checked against the program like the documents'.

@@ -42,8 +42,8 @@ export function graceSecs(windowSecs: number): number {
   return Math.round(Math.min(120, Math.max(20, windowSecs / DRAWS_PER_WINDOW / 10)));
 }
 
-/** A roll is past saving by its own blocks after about 3.4 minutes (32 of them); later it's
- *  re-armed on newer blocks (102B). */
+/** A roll is past saving by its own blocks after about 3.4 minutes; uncaptured by then, it
+ *  ages out with no second roll (115A). */
 export const ROLL_LIFE_SECS = 200;
 
 const worst = (a: Level, b: Level): Level => (a === "stuck" || b === "stuck" ? "stuck" : a === "late" || b === "late" ? "late" : "good");
@@ -68,9 +68,9 @@ export async function quickHealth(z: Ziran, now: number, r: Reader = z): Promise
       items.push({ what: `Window ${w + 1}`, level: now - end > grace ? "late" : "good", detail: `ended ${ago(now - end)} ago, not closed yet` });
     } else if (!e.rollCaptured) {
       // How long since the close is known only roughly here; the full check reads it.
-      items.push({ what: `Window ${w + 1}'s roll`, level: e.rearms > 0 ? "stuck" : now - end > grace + ROLL_LIFE_SECS / 2 ? "late" : "good", detail: e.rearms > 0 ? `re-armed ${e.rearms}×, waiting` : "waiting to be captured" });
+      items.push({ what: `Window ${w + 1}'s roll`, level: now - end > grace + ROLL_LIFE_SECS / 2 ? "late" : "good", detail: "waiting to be captured" });
     } else {
-      items.push({ what: `Window ${w + 1}`, level: e.rearms > 0 ? "late" : "good", detail: e.rearms > 0 ? `closed and rolled (re-armed ${e.rearms}×)` : "closed and rolled" });
+      items.push({ what: `Window ${w + 1}`, level: e.agedOut ? "stuck" : "good", detail: e.agedOut ? "its roll aged out uncaptured: hash and lottery pay void" : "closed and rolled" });
     }
     for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
       if (z.slotsIn(w, d) === 0) continue;
@@ -91,7 +91,9 @@ export async function quickHealth(z: Ziran, now: number, r: Reader = z): Promise
       } else if (mine.closedSlot.toNumber() === 0) {
         items.push({ what: name, level: now - dt.end > grace ? "late" : "good", detail: `ended ${ago(now - dt.end)} ago, not closed yet` });
       } else if (!mine.rollCaptured) {
-        items.push({ what: name, level: mine.rearms > 0 ? "stuck" : now - dt.end > grace + ROLL_LIFE_SECS / 2 ? "late" : "good", detail: mine.rearms > 0 ? `roll re-armed ${mine.rearms}×` : "roll waiting" });
+        items.push({ what: name, level: now - dt.end > grace + ROLL_LIFE_SECS / 2 ? "late" : "good", detail: "roll waiting" });
+      } else if (mine.rearms > 0) {
+        items.push({ what: name, level: "stuck", detail: "its roll aged out uncaptured: no winners, tickets refunded" });
       }
     }
   }
@@ -121,8 +123,8 @@ export async function fullHealth(z: Ziran, now: number, count = 6): Promise<Heal
       const since = now - windowEnd(t, e.window)!;
       const level: Level =
         !e.closedSlot ? (since > grace ? "late" : "good")
-        : !e.rollCaptured ? (e.rearms > 0 ? "stuck" : since > grace + ROLL_LIFE_SECS / 2 ? "late" : "good")
-        : e.rearms > 0 || (closedAfter !== null && closedAfter > grace) ? "late" : "good";
+        : !e.rollCaptured ? (since > grace + ROLL_LIFE_SECS / 2 ? "late" : "good")
+        : e.agedOut ? "stuck" : closedAfter !== null && closedAfter > grace ? "late" : "good";
       windows.push({ window: e.window, closedAfter, rollCaptured: e.rollCaptured, rearms: e.rearms, level });
     }
     for (let w = lastClosed; w > lastClosed - SETTLE_LOOKBACK && w >= t.first; w--) {

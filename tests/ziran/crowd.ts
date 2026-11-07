@@ -2,7 +2,7 @@
 // mine full and partial seats, sell NFTs to each other mid-window and leave seats
 // unsettled, for 12 windows across chapter 1's end and its meditation; the chores run
 // as a separate process, the way the site will. After every window the books are
-// checked; at the end one window's roll is left to age out and re-arm.
+// checked; at the end one window's roll is left to age out, with no second roll (115A).
 //
 // Its own fresh local chain, test build, from character 50. About 18 minutes.
 // CROWD_SEED=<number> replays a run's choices (printed at the start); timings vary.
@@ -21,6 +21,7 @@ import {
   Ziran,
   matchesOf,
   clockAt,
+  drawIndex,
   errorName,
   seatPay,
   windowEnd,
@@ -105,8 +106,9 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
   async function settleOne(payer: Keypair, n: number) {
     const s = await z.seat(n);
     const e = await z.entry(s.window);
-    const m = matchesOf(s.bytes.slice(0, s.proofs), e.rollByte);
-    const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
+    // A window whose roll aged out pays participation only (115A).
+    const m = e.agedOut ? 0 : matchesOf(s.bytes.slice(0, s.proofs), e.rollByte);
+    const won = !e.agedOut && e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
     const expected = seatPay(s.proofs, m, won ? e.seats : 0, s.maturation, e.nftCount);
     const before = await balance(s.holder);
     await z.settle(payer, n);
@@ -248,7 +250,9 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     // the window, so wait for it.
     for (let i = 0; i < 60 && (await z.entry(w)).tickets < (ticketsIn.get(w) ?? 0); i++) await sleep(500);
     expect((await z.entry(w)).tickets).to.equal(ticketsIn.get(w) ?? 0, `window ${w}'s tickets`);
-    if (seats > 0) {
+    if (seats > 0 && e.agedOut) {
+      expect(e.lottery).to.equal(LOTTERY.void, "an aged-out roll draws no lottery (115A)");
+    } else if (seats > 0) {
       expect(e.lottery).to.equal(LOTTERY.drawn);
       expect(places.has(`${e.lotteryShard}/${e.lotteryPlace}`)).to.equal(true, "the lottery drew a real seat");
     } else expect(e.lottery).to.equal(LOTTERY.none);
@@ -329,7 +333,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     });
   }
 
-  it("re-arms a roll nobody captured in time, then pays the last window (83D, 85B)", async () => {
+  it("lets a roll nobody captured age out: no second roll; the window pays participation only, its last draw no one (115A)", async () => {
     const w = LAST;
     await z.send([z.closeWindowIx(w)], [wallets[0]]);
     const closed = (await z.entry(w)).closedSlot;
@@ -339,25 +343,23 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     // SlotHashes remembers 512 produced slots: wait past them.
     await waitFor("512 slots to pass", async () => (await conn.getSlot("confirmed")) > closed + 540, 400);
     await z.send([z.captureWindowRollIx(w)], [wallets[0]]);
-    const rearmed = await z.entry(w);
-    expect(rearmed.rollCaptured).to.equal(false);
-    expect(rearmed.closedSlot).to.be.greaterThan(closed, "re-armed at a later slot");
-    expect(rearmed.rearms).to.equal(1, "the re-arm is counted on chain (102B)");
+    const aged = await z.entry(w);
+    expect(aged.rollCaptured).to.equal(true, "settled from now on - with no second roll");
+    expect(aged.agedOut).to.equal(true, "marked aged out on chain");
+    expect(aged.closedSlot).to.equal(closed, "not re-armed at a later slot");
+    expect(aged.lottery).to.equal(aged.seats > 0 ? LOTTERY.void : LOTTERY.none, "no lottery");
+    expect(errorName(await z.send([z.captureWindowRollIx(w)], [wallets[0]]).then(() => null, (e) => e))).to.equal("RollAlreadyCaptured", "and no way to roll again");
     if (lastDraw) {
       await z.send([z.captureDrawRollIx(w, 5)], [wallets[0]]);
       const rec = await z.drawRecord(w, 5);
-      expect(rec.rollCaptured).to.equal(false);
-      expect(rec.rearms).to.equal(1, "a draw's re-arm is counted too (102B)");
-    } else console.log("      (the last draw wasn't opened this run: its re-arm isn't checked)");
-    await waitFor("the re-armed roll", async () => {
-      try {
-        await z.send([z.captureWindowRollIx(w)], [wallets[0]]);
-        return true;
-      } catch (e) {
-        if (errorName(e) !== "RollNotYet") throw e;
-        return false;
-      }
-    }, 60);
+      expect(rec.rollCaptured).to.equal(true);
+      expect(rec.rearms).to.equal(1, "marked aged out");
+      expect(rec.winners).to.equal(0, "no winners");
+      // Its tickets can only be refunded.
+      const left = (await z.acct.ticket.all()).filter((x: any) => x.account.draw.toNumber() === drawIndex(w, 5));
+      for (const x of left) await z.closeTicket(wallets[0], x.publicKey);
+      console.log(`      its last draw: no winners; ${left.length} ticket${left.length === 1 ? "" : "s"} refunded`);
+    } else console.log("      (the last draw wasn't opened this run: its age-out isn't checked)");
     await checkWindow(w);
     // Pay every seat of the last window, and check the books once more.
     for (const [n] of await ownedBy()) {

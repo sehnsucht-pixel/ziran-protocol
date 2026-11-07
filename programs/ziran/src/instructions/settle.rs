@@ -70,8 +70,14 @@ pub fn settle_handler(ctx: Context<Settle>, number: u32) -> Result<()> {
     let e = ctx.accounts.almanac.load()?.entries[seat.window as usize];
     require!(e.roll_captured == 1, ZiranError::NoRollYet);
 
-    let matches = rewards::matches(&seat.bytes[..usize::from(seat.proofs)], e.roll_byte);
-    let won = e.lottery == LOTTERY_DRAWN && e.lottery_shard == seat.shard && e.lottery_place == seat.place;
+    // 115A: a window whose roll aged out pays participation only.
+    let (matches, won) = rewards::seat_outcome(
+        &seat.bytes[..usize::from(seat.proofs)],
+        e.roll_byte,
+        e.rearms != 0,
+        e.lottery == LOTTERY_DRAWN,
+        e.lottery_shard == seat.shard && e.lottery_place == seat.place,
+    );
     let pay = rewards::seat_pay(seat.proofs, matches, if won { e.seats } else { 0 }, seat.maturation, e.nft_count);
     let paid = rewards::within_ceiling(pay, ctx.accounts.ziran_mint.supply);
     if paid > 0 {

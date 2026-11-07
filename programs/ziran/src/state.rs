@@ -89,7 +89,9 @@ pub struct WindowEntry {
     pub roll_captured: u8,
     /// `LOTTERY_*` below.
     pub lottery: u8,
-    /// Times its roll aged out uncaptured and was re-armed on later blocks (102B).
+    /// 1 if its roll aged out uncaptured (115A, 115C - the field 102B counted re-arms in):
+    /// then no second roll is drawn; the window is settled with its hash and lottery pay void
+    /// (participation is still paid; the void shares are never minted).
     pub rearms: u8,
     /// The highest difficulty any of its draws asked, and its tickets in all, added as each
     /// draw closes (103E) - kept here because draw records are reused after a day. Tickets
@@ -186,7 +188,8 @@ pub struct DrawRecord {
     pub seed: [u8; 32],
     /// The slot it was opened in.
     pub opened_slot: u64,
-    /// Times its roll aged out uncaptured and was re-armed on later blocks (102B).
+    /// 1 if its roll aged out uncaptured (115A, 115C - the field 102B counted re-arms in):
+    /// then the draw has no winners and its tickets can be refunded.
     pub rearms: u8,
 }
 
