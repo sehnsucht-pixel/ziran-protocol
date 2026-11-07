@@ -1,6 +1,8 @@
 // The recap, the chapter grid and the share card's rules (110K): app/src/collect.ts.
 import { assert } from "chai";
 import { cardWords, chapterCells, endsChapter, helpedReveal, recapCandidates } from "../app/src/collect";
+import { PublicKey } from "@solana/web3.js";
+import { LOTTERY, MATURATION_ONE, isMatch, seatPay, seatResult } from "../client/src";
 
 describe("the recap, the chapter grid and the share card (110K)", () => {
   it("the recap is about the last closed window, or the one before while its roll comes in", () => {
@@ -53,5 +55,19 @@ describe("the recap, the chapter grid and the share card (110K)", () => {
     assert.equal(w.text, "I helped reveal 和, character 101 of the Tao Te Ching's 5,288, on Ziran Protocol. https://ziranprotocol.org/#/char/101");
     assert.notMatch(`${w.headline} ${w.place} ${w.together} ${w.text}`, /ZIRAN\b|SOL|\$|[1-9A-HJ-NP-Za-km-z]{32,}/, "no amounts or keys");
     assert.equal(cardWords({ glyph: "和", window: 100, seatsInWindow: 1, nft: 7, site: "x" }).together, "Revealed by 1 seat · mine was NFT #7");
+  });
+
+  it("a seat's matches, lottery and pay, as settle works them out (113B)", () => {
+    const e = { seed: new Uint8Array(32), openedSlot: 1, openedAt: 1, closedSlot: 9, nftCount: 4, seats: 3, proofs: 90, lotteryPlace: 2, lotteryShard: 5, rollByte: 0b10110100, rollCaptured: true, lottery: LOTTERY.drawn, rearms: 0, maxDifficulty: 8, tickets: 10 };
+    const bytes = new Array(50).fill(0);
+    bytes[0] = 0b10110111; bytes[1] = 0b10110110; bytes[2] = 0b01110100; // two match the first 6 bits, one doesn't
+    assert.isTrue(isMatch(bytes[0], e.rollByte) && isMatch(bytes[1], e.rollByte) && !isMatch(bytes[2], e.rollByte));
+    const seat = { window: 7, holder: PublicKey.default, proofs: 3, nextCounter: 0n, bytes, maturation: MATURATION_ONE, shard: 5, place: 2, settled: false };
+    const r = seatResult(seat, e);
+    assert.deepEqual([r.matches, r.won], [2, true]);
+    assert.equal(r.pay, seatPay(3, 2, 3, MATURATION_ONE, 4));
+    const other = seatResult({ ...seat, place: 1 }, e);
+    assert.isFalse(other.won, "another place in the shard isn't the lottery seat");
+    assert.equal(other.pay, seatPay(3, 2, 0, MATURATION_ONE, 4));
   });
 });

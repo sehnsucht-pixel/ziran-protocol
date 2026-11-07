@@ -19,7 +19,6 @@ import Community from "./pages/Community";
 import Chapters from "./pages/Chapters";
 import How from "./pages/How";
 import Char from "./pages/Char";
-import { WitnessProvider } from "./witness";
 
 const PAGES: { route: string; label: string; icon: string; sep?: boolean; hidden?: boolean; page: () => JSX.Element | null }[] = [
   { route: "", label: "Home", icon: "home", page: Home },
@@ -51,9 +50,7 @@ export default function App() {
     <ChainProvider>
       <ActivityProvider>
         <HelpingProvider>
-          <WitnessProvider>
-            <Shell />
-          </WitnessProvider>
+          <Shell />
         </HelpingProvider>
       </ActivityProvider>
     </ChainProvider>

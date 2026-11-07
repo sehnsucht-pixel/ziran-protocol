@@ -14,7 +14,7 @@ import { getAccount } from "@solana/spl-token";
 import { expect } from "chai";
 import * as fs from "fs";
 import {
-  ChoreRunner, LOTTERY, SEAT_SETTLED_OFFSET, SEAT_WINDOW_OFFSET, Ziran, fullHealth, matchesOf, quickHealth, seatPay, windowEnd, windowStart,
+  BORN_DRAW_OFFSET, BORN_WINDOW_OFFSET, ChoreRunner, LOTTERY, SEAT_SETTLED_OFFSET, SEAT_WINDOW_OFFSET, bornIn, Ziran, fullHealth, matchesOf, quickHealth, seatPay, windowEnd, windowStart,
 } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 
@@ -105,12 +105,17 @@ describe("ziran: chore helpers alone keep it moving (107A-107K)", function () {
     expect(await z.mintFrom(bob, tb)).to.equal(2);
   });
 
-  it("the NFT record's seat fields sit where the helpers' search looks for them", async () => {
+  it("the NFT record's seat and birth fields sit where the searches look for them", async () => {
     await z.mine(alice, 1, FIRST, 10);
     const raw = (await conn.getAccountInfo(z.addr.nftRecord(1), "confirmed"))!.data;
     const rec = await z.acct.nftRecord.fetch(z.addr.nftRecord(1));
     expect(raw.readUInt32LE(SEAT_WINDOW_OFFSET)).to.equal(rec.seat.window).and.to.equal(FIRST);
     expect(raw[SEAT_SETTLED_OFFSET]).to.equal(rec.seat.settled ? 1 : 0).and.to.equal(0);
+    // And the birth window and draw the character pages look NFTs up by (113B).
+    expect(raw.readUInt32LE(BORN_WINDOW_OFFSET)).to.equal(rec.window).and.to.equal(FIRST);
+    expect(raw[BORN_DRAW_OFFSET]).to.equal(rec.draw).and.to.equal(0);
+    expect(await bornIn(z, FIRST)).to.deep.equal([1, 2]);
+    expect(await bornIn(z, FIRST, 1)).to.deep.equal([]);
     await z.mine(bob, 2, FIRST, 10);
   });
 

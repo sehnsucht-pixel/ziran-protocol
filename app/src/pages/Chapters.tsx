@@ -38,7 +38,7 @@ export default function Chapters() {
         </section>
       )}
       <section className="card" aria-label="Open a character's page">
-        <p className="small muted" style={{ marginBottom: 10 }}>Every revealed character has its own page: its window, the NFTs born in it, and Check it yourself. Tap one above, or open it by number.</p>
+        <p className="small muted" style={{ marginBottom: 10 }}>Every revealed character has its own page: its window, the NFTs born in it, and your seats there. Tap one above, or open it by number.</p>
         <GoToCharacter revealed={revealed - z.timing.first > 0 ? revealed : 0} />
       </section>
       <div className="cgr">

@@ -13,6 +13,14 @@ import App from "./App";
 import "./look.css";
 import { setClockWorker } from "./timer";
 
+// Check it yourself was removed (113A): the rolls its witness kept in this browser go too (113C).
+try {
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (k?.startsWith("ziran.witness.")) localStorage.removeItem(k);
+  }
+} catch { /* nothing stored, or storage off */ }
+
 // The worker that keeps time while the tab is hidden (92B).
 setClockWorker(() => new Worker(new URL("./workers/clock.ts", import.meta.url), { type: "module" }));
 

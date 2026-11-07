@@ -107,7 +107,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
 ## 8. Off chain
 
 - **Client library** (`client/`): addresses, readers and instruction builders, and a mirror of every rule the site needs to predict (retarget, winners, pay). Also:
-  - `verify.ts` (109A-109D): a window, its kept draws and its held seats worked out again and compared with the program's records; the roll from the SlotHashes sysvar (`rollFromSlotHashes`, the program's `roll_from_entries`) for the witness; `client/bin/verify.ts` runs it from a terminal.
+  - `windowreads.ts` (113B): the NFTs born in a window, and the seats NFTs still hold there with what each matched and earns.
   - the wallet history reader (`history.ts`, 103C);
   - the community readers (`community.ts`, 103D);
   - the chore runner (`chores.ts`): it opens windows and draws, closes them, and captures rolls. A refusal only means someone did it first. Every 15th pass it also counts wallet burns (106D): Core's collection counts the NFTs that still exist, so one read shows whether any burn is uncounted, and only then are the collection's recent transactions read for Core burns. Every 15th pass, offset, it looks for seats left unpaid in the 8 windows before the last two closed and settles them, skipping a holder with no ZIRAN account (107E);
@@ -116,7 +116,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - burns (`ziran.ts`): `burnReadiness` (can it burn now, and why not), `burn` (pays an unpaid last seat first, in the same transaction), `recordBurn`, `liveNfts`, `uncountedBurns`.
 - **The site** (`app/`): React and Vite, reading the chain directly; no server.
   - Its How it works page (`app/src/pages/How.tsx`, 108) explains the protocol from the whitepaper, in the site's words; its numbers are checked against the program like the documents'.
-  - Each character's page (`pages/Char.tsx`, 109E) and the live roll witness (`witness.tsx`, 109B), run above the pages like the helper.
+  - Each character's page (`pages/Char.tsx`, 109E).
   - The last window on Home (`pages/Recap.tsx`), the chapter grid on My NFTs and the share card drawn in the browser (`share.tsx`), with their rules in `collect.ts` and your part in a window in `mypart.ts` (110).
   - The reveal line through Home's ring (`revealline.tsx`, 111) and the site's link preview: one image and its tags (`app/previewtags.ts`, added to the page by `vite.config.ts`); a build for a public site sets `VITE_ZIRAN_SITE_URL` so the image's address is complete, which X needs.
   - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`).
@@ -150,9 +150,8 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - the end of Genesis;
   - a 12-window crowd with the books checked every window;
   - an attacker trying 23 hostile moves among honest miners;
-  - two chore helpers alone keeping windows and draws moving, settling a seat left waiting, and the health check reading on time and late (`helpers-chores.ts`, 107K);
-  - check it yourself: a window's numbers, draw and seats worked out again and passing, a witness's rolls from the slot hashes matching the program's, planted faults failing, and the command-line verifier (`verify.ts`, 109H).
-- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the verifier's copies of the program's rules (`verify-rules.ts`, 109H), the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
+  - two chore helpers alone keeping windows and draws moving, settling a seat left waiting, and the health check reading on time and late (`helpers-chores.ts`, 107K).
+- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
 
 ## 11. Costs at a glance
 

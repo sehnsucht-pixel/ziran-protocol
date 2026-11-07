@@ -1,14 +1,13 @@
 // Each character's own page (109E-109G), at #/char/<number> (counting from 1, as the site
-// shows it): its window as the chain keeps it, the NFTs born in it, your own seats there, and
-// "Check it yourself" (109A, 109B). A character still hidden shows nothing of itself.
+// shows it): its window as the chain keeps it, the NFTs born in it, and your own seats there.
+// A character still hidden shows nothing of itself. (Check it yourself was removed, 113A.)
 import { useEffect, useState } from "react";
 import {
-  LOTTERY, TEXT, chapterOf, tally, verifyWindow, windowEnd, windowStart, witnessChecks, type Check, type WindowCheck, type WindowEntry,
+  LOTTERY, TEXT, bornIn, chapterOf, heldSeatsIn, windowEnd, windowStart, type WindowEntry,
 } from "../../../client/src";
-import { problemOf, usePoll, useChain } from "../chain";
+import { usePoll, useChain } from "../chain";
 import { amount, dateTime, duration, units } from "../format";
 import { cacheKey, cached } from "../historycache";
-import { useWitnessed } from "../witness";
 import { Icon, Note, Stat } from "../ui";
 import { lengthOf, startOfChapter } from "./Home";
 import { GoToCharacter } from "../charlinks";
@@ -21,7 +20,6 @@ function shownNumber(): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 5288 ? n : null;
 }
 
-const mark = (c: Check) => (c.ok === true ? <span className="tag g" aria-label="passed"><Icon name="check" size={12} /></span> : c.ok === false ? <span className="tag r" aria-label="failed"><Icon name="x" size={12} /></span> : <span className="tag" aria-label="can't be checked">-</span>);
 
 function rollWord(e: WindowEntry): string {
   if (e.closedSlot === 0) return "not closed yet";
@@ -35,13 +33,9 @@ function lotteryWord(e: WindowEntry): string {
 
 export default function Char() {
   const { z, clock, wallet } = useChain();
-  const seen = useWitnessed();
   const [n, setN] = useState(shownNumber);
-  const [check, setCheck] = useState<{ v: WindowCheck; witness: Check[] } | null>(null);
-  const [checking, setChecking] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    const on = () => { setN(shownNumber()); setCheck(null); setProblem(null); };
+    const on = () => setN(shownNumber());
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
@@ -50,9 +44,11 @@ export default function Char() {
   const shown = w !== null && z !== null && w >= z.timing.first && w < revealed;
   const entry = usePoll(z && shown ? () => z.entry(w!) : null, 15_000, [w, shown]);
   const closedAt = usePoll(z && entry && entry.closedSlot ? () => z.conn.getBlockTime(entry.closedSlot) : null, 300_000, [entry?.closedSlot]);
-  // NFTs born here and seats still held, for the page itself (no pay lookups: those wait for
-  // "Check it yourself").
-  const polled = usePoll(z && shown ? () => verifyWindow(z, w!, { payments: false }) : null, 30_000, [w, shown]);
+  // NFTs born here and seats still held (113B).
+  const polled = usePoll(z && shown ? async () => {
+    const e = await z.entry(w!);
+    return { window: w!, born: await bornIn(z, w!), held: await heldSeatsIn(z, w!, e) };
+  } : null, 30_000, [w, shown]);
   const quick = polled && polled.window === w ? polled : undefined;
   // Your seats here (110B), from your NFTs' seats and pay records; and the card (110J).
   const partPolled = usePoll(z && wallet && shown ? () => myPart(z, wallet, w!) : null, 30_000, [w, shown, wallet?.publicKey.toBase58()]);
@@ -75,16 +71,6 @@ export default function Char() {
   const part = partPolled && partPolled.window === w ? partPolled : undefined;
   const hist = wallet ? cached(cacheKey(z, wallet.publicKey.toBase58())) : undefined;
   const heldWins = (quick?.held ?? []).reduce((a, h) => a + h.matches, 0);
-
-  const run = async () => {
-    setChecking(true); setProblem(null);
-    try {
-      const v = await verifyWindow(z, w!);
-      setCheck({ v, witness: await witnessChecks(z, w!, seen) });
-    } catch (e) { setProblem(problemOf(e)); } finally { setChecking(false); }
-  };
-  const all = check ? [...check.witness, ...check.v.checks] : [];
-  const t = tally(all);
 
   return (
     <div className="page">
@@ -152,33 +138,6 @@ export default function Char() {
             </div>
           )}
         </section>
-      </section>
-
-      <section className="card hi" aria-labelledby="chk-h">
-        <div className="ch">
-          <h3 id="chk-h">Check it yourself</h3>
-          {check && <span className={t.failed ? "tag r" : "tag g"}>{t.failed ? `${t.failed} failed` : "All passed"}</span>}
-        </div>
-        <p className="small muted">Works this window out again in your browser with the program's rules, from what the chain keeps, and compares it with what the program recorded: its numbers, its draws while their records are kept (about a day), and the seats NFTs still hold, to the base unit. Older paid seats get a range check, since their maturation then isn't recorded. A roll itself can only be worked out while the chain keeps its slots' hashes, about 3.4 minutes - this browser does that whenever the site is open, and shows it here as witnessed.</p>
-        <button className="btn btn-p" style={{ marginTop: 12 }} onClick={run} disabled={checking}><Icon name="shield" size={16} />{checking ? "Checking…" : check ? "Check again" : "Check it yourself"}</button>
-        {problem && <Note icon="alert">{problem}</Note>}
-        {check && (
-          <>
-            <p className="small" style={{ marginTop: 12 }}>{t.passed} passed · {t.failed} failed · {t.cannot} can't be checked</p>
-            <div className="rows chk" style={{ marginTop: 6 }}>
-              {all.map((c, i) => (
-                <div className="chkrow" key={i}>
-                  {mark(c)}
-                  <div><b>{c.what}</b><div className="small muted">{c.detail}</div></div>
-                </div>
-              ))}
-              {Object.entries(check.v.winning).map(([d, list]) => (
-                <div className="row" key={`win${d}`}><span className="k small">Draw {Number(d) + 1}'s winning ticket numbers</span><span className="small num">{list.length ? list.join(", ") : "none"}</span></div>
-              ))}
-            </div>
-            {!check.witness.length && <p className="small muted" style={{ marginTop: 8 }}>This browser didn't witness this window's rolls: it wasn't open in the few minutes after they were taken.</p>}
-          </>
-        )}
       </section>
     </div>
   );

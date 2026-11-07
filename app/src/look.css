@@ -417,16 +417,13 @@ html, body { margin: 0; background: #05070A; }
   }
 }
 
-/* Each character's page and Check it yourself (109E, 109G). */
+/* Each character's page (109E, 109G). */
 .look {
   a.chl { color: inherit; text-decoration: none; border-radius: 4px; }
   a.chl:hover, a.chl:focus-visible { color: #7FE3FF; background: rgba(127,227,255,.08); }
   .charbig { font-size: 72px; line-height: 1; color: #E6F3F9; text-shadow: 0 0 24px rgba(127,227,255,.35); }
   .gochar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .gochar input { background: #0E151C; color: inherit; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; padding: 0 10px; min-height: 36px; width: 120px; font: 14px 'Geist Mono', monospace; }
-  .chkrow { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.05); font-size: 14px; color: #C9D6E0; }
-  .chkrow > div { min-width: 0; overflow-wrap: anywhere; }
-  .chkrow b { font-weight: 500; color: #E6F3F9; }
   a.wbar:hover, a.wbar:focus-visible { background: #7FE3FF !important; }
   @media (max-width: 720px) { .charbig { font-size: 56px; } }
 }

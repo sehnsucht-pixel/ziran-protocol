@@ -57,7 +57,7 @@ export function Recap() {
             </p>
           )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-            <a className="btn btn-g sm" href={`#/char/${pick.w + 1}`}>Its page and Check it yourself</a>
+            <a className="btn btn-g sm" href={`#/char/${pick.w + 1}`}>Its page</a>
             {part?.helped && <button className="btn btn-p sm" onClick={() => setSharing((s) => !s)}>{sharing ? "Close" : "Share that you helped"}</button>}
           </div>
         </div>

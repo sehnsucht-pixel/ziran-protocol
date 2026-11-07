@@ -94,7 +94,7 @@ export default function Community() {
               ))}
             </div>
             <div className="barl" style={{ marginTop: 6 }}><span className="small muted">window {recent[0].window + 1}</span><span className="small muted">window {recent[recent.length - 1].window + 1}</span></div>
-            <p className="small muted" style={{ marginTop: 6 }}>{label[metric]}. The last {recent.length} closed window{recent.length === 1 ? "" : "s"}; the highest {most.toLocaleString()}. Tap a bar for its character's page, with Check it yourself.</p>
+            <p className="small muted" style={{ marginTop: 6 }}>{label[metric]}. The last {recent.length} closed window{recent.length === 1 ? "" : "s"}; the highest {most.toLocaleString()}. Tap a bar for its character's page.</p>
           </>
         )}
       </section>

@@ -2,7 +2,7 @@
 // or, once it has moved on to a later window, its pay record - one lookup per NFT, for up to
 // MAX_LOOKED. Past that, what your record on You says was paid for the window.
 import { PublicKey, type Keypair } from "@solana/web3.js";
-import { heldSeatCheck, type Ziran } from "../../client/src";
+import { seatResult, type Ziran } from "../../client/src";
 import { heldNfts } from "./chain";
 import { cacheKey, cached } from "./historycache";
 import { helpedReveal, type MySeat } from "./collect";
@@ -31,7 +31,7 @@ export async function myPart(z: Ziran, wallet: Keypair, window: number): Promise
     // A seat - or pay - from before you bought it is its seller's, not yours.
     const yours = s.holder.equals(wallet.publicKey);
     if (yours && s.window === window && s.proofs > 0 && e.rollCaptured) {
-      const c = heldSeatCheck(n.number, s, e);
+      const c = seatResult(s, e);
       seats.push({ number: n.number, window, proofs: s.proofs, matches: c.matches, lottery: c.won, pay: c.pay, settled: s.settled });
       continue;
     }

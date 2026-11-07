@@ -47,7 +47,7 @@ there is no treasury to drain.
 - **The attack:** a missing check that lets someone mint, mine or be paid for free, or
   pass a fake account.
 - **Today:**
-  - The program's suite on a local chain: 95 tests.
+  - The program's suite on a local chain: 86 tests.
   - 47 unit tests on each of three builds.
   - 14 property tests on thousands of random cases.
   - An attack test that tries 23 hostile moves in random order and checks the books after
@@ -75,13 +75,6 @@ there is no treasury to drain.
   - 102B: re-arms counted and visible, and the chores always capture.
   - 102C: the validator nudge accepted; an oracle's random function is the alternative if
     ever needed.
-- **Checking it (109A-109D):** anyone can work a window out again with the program's rules
-  (each character's page on the site, or `client/bin/verify.ts`). The roll itself can only
-  be recomputed while the chain keeps its 32 slots' hashes, about 3.4 minutes, so browsers
-  with the site open witness each roll then and compare it with what was recorded (109B).
-  A window keeps only its roll's first byte, so its lottery seat can be re-checked later
-  only by a witness; keeping the whole roll was considered and left for before mainnet
-  (109C: a program change and about 1.1 SOL more rent).
 
 ### 4. Fairness to farms
 
