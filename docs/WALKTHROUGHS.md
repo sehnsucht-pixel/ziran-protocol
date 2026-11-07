@@ -116,7 +116,17 @@ z 'bash deploy/play.sh chores-on'
 
 It needs Chrome with a window (`xvfb-run` gives one on the tower). `ZIRAN_SCENARIOS=helper,miner` measures only those.
 
-## 8. The patch routine
+## 8. Checking the site with a real wallet
+
+`deploy/wallet-check.mjs` builds the site as for devnet (no practice wallet) against a running play chain, puts a stand-in wallet into Chrome - it follows the Wallet Standard as Phantom does, signs with a test key and approves after a pause - and runs ticket making and mining, printing the approvals asked and the NFTs and ZIRAN that came of them (114B):
+
+```
+z 'ZIRAN_NATIVE=1 xvfb-run -a node deploy/wallet-check.mjs 13'
+```
+
+`ZIRAN_NATIVE=1` runs the native miner beside it (built first: section 5); `ZIRAN_DECLINE=1` has the wallet decline its first request.
+
+## 9. The patch routine
 
 Each piece of work arrives as one patch file, built on the latest pushed commit:
 

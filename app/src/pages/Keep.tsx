@@ -107,7 +107,7 @@ export function HelpCard() {
             <div className="row"><span className="k">Done by another helper first</span><span className="num">{hp.stats.othersFirst.toLocaleString()}</span></div>
             <div className="row"><span className="k">SOL spent</span><span className="num">{sol(hp.stats.spent)} SOL</span></div>
           </div>
-          {bal !== null && bal / 1e9 < LOW_SOL && <Note icon="alert">{bal / 1e9 < 0.00002 ? "The helper has no SOL for fees yet." : `Low: under ${LOW_SOL} SOL left for fees.`} {play ? "Put some on it below." : "Send some to its address from your wallet."}</Note>}
+          {bal !== null && bal / 1e9 < LOW_SOL && <Note icon="alert">{bal / 1e9 < 0.00002 ? "The helper has no SOL for fees yet." : `Low: under ${LOW_SOL} SOL left for fees.`} {play || wallet ? "Put some on it below." : "Send some to its address from your wallet."}</Note>}
 
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
             <button className={hp.on ? "btn btn-g" : "btn btn-p"} onClick={() => hp.setOn(!hp.on)}>
@@ -116,9 +116,9 @@ export function HelpCard() {
             <span className="small muted">About 0.001 SOL a day if one helper did every chore; shared among helpers, less. Opening a draw at a never-used record position also costs about 0.0017 SOL of rent, once per position for the protocol's life.</span>
           </div>
 
-          {play ? (
+          {play || wallet ? (
             <div className="field" style={{ marginTop: 14 }}>
-              <label htmlFor="fund">Put practice SOL on the helper (from your practice wallet)</label>
+              <label htmlFor="fund">{play ? "Put practice SOL on the helper (from your practice wallet)" : "Put SOL on the helper from your wallet (it asks you to approve, once)"}</label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <input id="fund" value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" style={{ background: "transparent", color: "inherit", border: 0, font: "14px 'Geist Mono', monospace", width: 120 }} />
                 <button className="btn btn-g" disabled={busy || !wallet || !(Number(amt) > 0)} onClick={() => run(() => hp.fund(Number(amt)))}>{busy ? "Sending…" : "Put it on"}</button>

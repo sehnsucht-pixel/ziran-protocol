@@ -12,7 +12,7 @@ import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, Trans
 import { getAccount } from "@solana/spl-token";
 import { expect } from "chai";
 import * as fs from "fs";
-import { CORE_PROGRAM_ID, ChoreRunner, LOTTERY, Ziran, collectionCounts, coreBurned, matchesOf, seatPay, windowEnd } from "../../client/src";
+import { CORE_PROGRAM_ID, ChoreRunner, LOTTERY, type Signer, Ziran, collectionCounts, coreBurned, errorName, matchesOf, seatPay, windowEnd } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 import { finishWindow } from "./helpers";
 
@@ -160,5 +160,31 @@ describe("ziran: burns on the site and in the chores (106D-106F)", function () {
     expect(await z.owner(1)).to.satisfy((o: PublicKey | null) => !!o && o.equals(alice.publicKey));
     expect(await z.burnReadiness(1)).to.deep.equal({ ok: true, settleFirst: true });
     expect(await z.uncountedBurns()).to.deep.equal([]);
+  });
+  it("sends several transactions signed together: one approval, each taken or refused on its own (114B, 114E)", async () => {
+    // A stand-in for a real wallet: it signs everything it's given in one go, and counts.
+    let approvals = 0;
+    const wallet: Signer = {
+      publicKey: alice.publicKey,
+      kind: "wallet",
+      signAll: async (txs) => { approvals++; for (const t of txs) t.partialSign(alice); return txs; },
+    };
+    const to = Keypair.generate().publicKey;
+    const results = await z.sendBatch(wallet, [
+      { ixs: [SystemProgram.transfer({ fromPubkey: alice.publicKey, toPubkey: to, lamports: 1_000_000 })] },
+      // Alice's NFT still exists, so there's no wallet burn to count: refused.
+      { ixs: [z.recordBurnIx(alice.publicKey, 1)] },
+      { ixs: [SystemProgram.transfer({ fromPubkey: alice.publicKey, toPubkey: to, lamports: 2_000_000 })] },
+    ]);
+    expect(approvals).to.equal(1);
+    expect(results.map((r) => r.ok)).to.deep.equal([true, false, true]);
+    expect(errorName((results[1] as { error: unknown }).error)).to.equal("NotBurned");
+    // Taken only once the chain confirmed it: the SOL is there.
+    expect(await conn.getBalance(to, "confirmed")).to.equal(3_000_000);
+    // And one at a time through the same path (sendAs): a refusal comes back as an error.
+    let thrown: unknown = null;
+    try { await z.sendAs(wallet, [z.recordBurnIx(alice.publicKey, 1)]); } catch (e) { thrown = e; }
+    expect(errorName(thrown)).to.equal("NotBurned");
+    expect(approvals).to.equal(2);
   });
 });

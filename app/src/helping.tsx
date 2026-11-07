@@ -9,6 +9,7 @@ import {
   EMPTY_LAMPORTS, helperKey, helperOn, helperStats, keepHelperStats, makeHelperKey, nextStats, removeHelperKey, setHelperOn, type HelperStats,
 } from "./helper";
 import { limit } from "./timer";
+import { PLAY_BUILD } from "./buildenv";
 
 interface Helping {
   key: Keypair | null;
@@ -112,11 +113,11 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const fund = useCallback(async (sol: number) => {
-    if (!z || !wallet) throw new Error("Make a practice wallet first.");
+    if (!z || !wallet) throw new Error(PLAY_BUILD ? "Make a practice wallet first." : "Connect a wallet first.");
     const k = key ?? make();
     if (!k) throw new Error("This browser won't keep a helper key.");
     const lamports = Math.round(sol * LAMPORTS_PER_SOL);
-    await z.send([SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: k.publicKey, lamports })], [wallet]);
+    await z.sendAs(wallet, [SystemProgram.transfer({ fromPubkey: wallet.publicKey, toPubkey: k.publicKey, lamports })]);
     setMessage(`${sol} SOL put on the helper.`);
     refresh();
   }, [z, wallet, key, make, refresh]);

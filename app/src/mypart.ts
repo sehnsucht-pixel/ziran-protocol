@@ -1,7 +1,7 @@
 // Your part in one window (110B, 110G): your NFTs' seats there, from the seat each still holds
 // or, once it has moved on to a later window, its pay record - one lookup per NFT, for up to
 // MAX_LOOKED. Past that, what your record on You says was paid for the window.
-import { PublicKey, type Keypair } from "@solana/web3.js";
+import { PublicKey } from "@solana/web3.js";
 import { seatResult, type Ziran } from "../../client/src";
 import { heldNfts } from "./chain";
 import { cacheKey, cached } from "./historycache";
@@ -24,7 +24,7 @@ export interface MyPart {
 /** Pay records already found, by NFT and window: a paid seat never changes (114F). */
 const paidSeen = new Map<string, MyWindowSeat | null>();
 
-export async function myPart(z: Ziran, wallet: Keypair, window: number): Promise<MyPart> {
+export async function myPart(z: Ziran, wallet: { publicKey: PublicKey }, window: number): Promise<MyPart> {
   const held = await heldNfts(z, wallet.publicKey);
   const e = await z.entry(window);
   const seats: MyWindowSeat[] = [];

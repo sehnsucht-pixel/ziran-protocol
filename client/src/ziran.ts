@@ -16,6 +16,12 @@ import { errorName, registerErrorCodes } from "./errors";
 import { NO_WINDOW, SHARDS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
 import { Timing, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
+import { type SignerLike, asSigner } from "./signer";
+
+/** One transaction of a batch: its instructions and, if needed, its compute limit. */
+export interface BatchItem { ixs: (TransactionInstruction | Promise<TransactionInstruction>)[]; units?: number }
+/** How one transaction of a batch went: its signature, or why it wasn't taken. */
+export type BatchResult = { ok: true; signature: string } | { ok: false; error: unknown };
 
 /** Something that solves ticket puzzles at a difficulty (83A). */
 export type TicketSolver = (challenge: Uint8Array, bits: number) => Promise<{ nonce: Uint8Array; digest: Uint8Array }>;
@@ -233,6 +239,49 @@ export class Ziran {
     return sendAndConfirmTransaction(this.conn, tx, signers, { commitment: "confirmed" });
   }
 
+  /** Send instructions as one transaction, signed and paid by `signer` - a key or a real
+   *  wallet (114B). Returns once the chain has confirmed it; throws if it wasn't taken. */
+  async sendAs(signer: SignerLike, ixs: BatchItem["ixs"], units?: number): Promise<string> {
+    const [r] = await this.sendBatch(signer, [{ ixs, units }]);
+    if (!r.ok) throw r.error;
+    return r.signature;
+  }
+
+  /** Send several transactions signed together - one approval in a wallet (114B) - and wait
+   *  until the chain has confirmed each, or said why not (114E). Each is its own transaction:
+   *  one refused doesn't stop the others. The results are in the same order. */
+  async sendBatch(signer: SignerLike, items: BatchItem[]): Promise<BatchResult[]> {
+    if (!items.length) return [];
+    const s = asSigner(signer);
+    const { blockhash, lastValidBlockHeight } = await this.conn.getLatestBlockhash("confirmed");
+    const txs: Transaction[] = [];
+    for (const it of items) {
+      const tx = new Transaction({ feePayer: s.publicKey, blockhash, lastValidBlockHeight });
+      if (it.units) tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: it.units }));
+      for (const ix of it.ixs) tx.add(await ix);
+      txs.push(tx);
+    }
+    const signed = await s.signAll(txs);
+    const sent: (string | { error: unknown })[] = [];
+    for (const tx of signed) {
+      try {
+        sent.push(await this.conn.sendRawTransaction(tx.serialize(), { preflightCommitment: "confirmed" }));
+      } catch (error) {
+        sent.push({ error });
+      }
+    }
+    return Promise.all(sent.map(async (x): Promise<BatchResult> => {
+      if (typeof x !== "string") return { ok: false, error: x.error };
+      try {
+        const r = await this.conn.confirmTransaction({ signature: x, blockhash, lastValidBlockHeight }, "confirmed");
+        if (r.value.err) return { ok: false, error: new Error(`Transaction ${x} failed (${JSON.stringify(r.value.err)})`) };
+        return { ok: true, signature: x };
+      } catch (error) {
+        return { ok: false, error };
+      }
+    }));
+  }
+
   // --- A miner's steps -----------------------------------------------------------------
 
   /** The difficulty a ticket for this draw must reach: the draw's own if it has begun,
@@ -256,11 +305,11 @@ export class Ziran {
   }
 
   /** Open the draw if nobody has yet (102A); a refusal because someone just did is fine. */
-  async ensureDrawOpen(payer: Keypair, window: number, draw: number): Promise<{ seed: Uint8Array; difficulty: number }> {
+  async ensureDrawOpen(payer: SignerLike, window: number, draw: number): Promise<{ seed: Uint8Array; difficulty: number }> {
     const open = await this.openDraw(window, draw);
     if (open) return open;
     try {
-      await this.send([this.openDrawIx(payer.publicKey, window, draw)], [payer]);
+      await this.sendAs(payer, [this.openDrawIx(payer.publicKey, window, draw)]);
     } catch (e) {
       if (errorName(e) !== "DrawAlreadyOpen") throw e;
     }
@@ -326,13 +375,13 @@ export class Ziran {
   }
 
   /** Mint the NFT a winning ticket earned (83F); returns its number. */
-  async mintFrom(wallet: Keypair, ticket: PublicKey): Promise<number> {
+  async mintFrom(wallet: SignerLike, ticket: PublicKey): Promise<number> {
     const t = await this.acct.ticket.fetch(ticket);
     const rec = await this.acct.drawRecord.fetch(this.addr.drawRecord(t.position));
     for (let tries = 0; ; tries++) {
       const n = (await this.ledger()).nftCount + 1;
       try {
-        await this.send([this.mintNftIx(wallet.publicKey, rec.window, rec.drawInWindow, n, ticket)], [wallet], 400_000);
+        await this.sendAs(wallet, [this.mintNftIx(wallet.publicKey, rec.window, rec.drawInWindow, n, ticket)], 400_000);
         return n;
       } catch (e: any) {
         // Someone else minted number n first: take the next.
@@ -342,16 +391,27 @@ export class Ziran {
     }
   }
 
+  /** Mint several wins signed together - one approval in a wallet (114B). Mint numbers go
+   *  in order (82F), so each is given the next number in turn; if someone else mints in
+   *  between, the wins after that point are refused (WrongNumber) and can be tried again.
+   *  Returns each win's number, or null where it wasn't taken. */
+  async mintMany(wallet: SignerLike, wins: { ticket: PublicKey; window: number; draw: number }[]): Promise<{ number: number | null; error?: unknown }[]> {
+    if (!wins.length) return [];
+    const next = (await this.ledger()).nftCount + 1;
+    const results = await this.sendBatch(wallet, wins.map((x, i) => ({ ixs: [this.mintNftIx(wallet.publicKey, x.window, x.draw, next + i, x.ticket)], units: 400_000 })));
+    return results.map((r, i) => (r.ok ? { number: next + i } : { number: null, error: r.error }));
+  }
+
   /** Close a ticket that can't mint, its rent to its owner (83G). */
-  async closeTicket(payer: Keypair, ticket: PublicKey) {
+  async closeTicket(payer: SignerLike, ticket: PublicKey) {
     const t = await this.acct.ticket.fetch(ticket);
-    await this.send([this.closeTicketIx(ticket, t.owner, t.position)], [payer]);
+    await this.sendAs(payer, [this.closeTicketIx(ticket, t.owner, t.position)]);
   }
 
   /** Pay an NFT's last seat to its holder (85F). */
-  async settle(payer: Keypair, number: number) {
+  async settle(payer: SignerLike, number: number) {
     const s = await this.seat(number);
-    await this.send([this.settleIx(payer.publicKey, number, s.holder)], [payer], 200_000);
+    await this.sendAs(payer, [this.settleIx(payer.publicKey, number, s.holder)], 200_000);
   }
 
   /** Whether NFT `number` can be burned and counted now (106E), and if not, why: its last
@@ -371,18 +431,18 @@ export class Ziran {
 
   /** Burn NFT `number` (106C), paying its last seat first in the same transaction if it's
    *  unpaid (106E). */
-  async burn(holder: Keypair, number: number) {
+  async burn(holder: SignerLike, number: number) {
     const ready = await this.burnReadiness(number);
     if (!ready.ok) throw new Error(`NFT #${number} can't be burned yet: ${ready.why}`);
     const ixs = [];
     if (ready.settleFirst) ixs.push(this.settleIx(holder.publicKey, number, (await this.seat(number)).holder));
     ixs.push(this.burnNftIx(holder.publicKey, number));
-    return this.send(ixs, [holder], 400_000);
+    return this.sendAs(holder, ixs, 400_000);
   }
 
   /** Count NFT `number`'s wallet burn (106D). */
-  async recordBurn(payer: Keypair, number: number) {
-    return this.send([this.recordBurnIx(payer.publicKey, number)], [payer]);
+  async recordBurn(payer: SignerLike, number: number) {
+    return this.sendAs(payer, [this.recordBurnIx(payer.publicKey, number)]);
   }
 
   /** NFTs that exist now, as the program counts them (106B): minted less burned. */

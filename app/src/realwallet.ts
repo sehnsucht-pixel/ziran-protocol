@@ -1,9 +1,8 @@
 // A real wallet - Phantom, Solflare, Backpack, or any other that follows the Wallet Standard
-// (51B; dev, 2026-10-18). On devnet the app signs with the browser's own wallet instead of
-// the practice wallet: the wallet keeps its key and asks its owner to approve each
-// transaction in its own window. The page builds the same transaction as before (tx.ts),
-// the wallet signs it, and the results server checks it and passes it on (51C) - the same
-// route and the same checks as the practice wallet's.
+// (51B; 114C). On devnet the site signs with the browser's own wallet instead of a practice
+// wallet: the wallet keeps its key and asks its owner to approve in its own window. The page
+// builds the transactions, the wallet signs them - several at once where the work allows, one
+// approval for all (114B) - and the page sends them to the chain itself.
 //
 // Wallets announce themselves to the page (the Wallet Standard's register event); nothing
 // here names a particular wallet, so any standard Solana wallet shows up by itself. The
@@ -11,7 +10,8 @@
 // visit if the wallet allows it.
 
 import { useEffect, useState } from "react";
-import type { Transaction } from "@solana/web3.js";
+import { PublicKey, Transaction } from "@solana/web3.js";
+import type { Signer } from "../../client/src";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import {
@@ -22,7 +22,7 @@ import { SolanaSignTransaction, type SolanaSignTransactionFeature } from "@solan
 import { WALLET_WAIT_MS, noAnswer, withTimeout } from "./site";
 
 /** The chain the wallet is asked to sign for. */
-export const DEVNET = "solana:devnet";
+export const DEVNET = "solana:devnet" as const;
 const REMEMBER = "ziran.wallet.name";
 
 /** A wallet the app can use: it connects, and it signs a Solana transaction without sending it. */
@@ -82,20 +82,36 @@ export async function disconnect() {
 /** The connected wallet's address, or null. */
 export const realAddress = (): string | null => current?.account.address ?? null;
 
-/** Has the connected wallet sign the transaction (its window asks its owner). Returns the
- *  signed transaction's bytes. Throws in plain words if the owner declines. */
-export async function signWithRealWallet(tx: Transaction): Promise<Uint8Array> {
+/** Approvals asked for so far, and those waiting for their owner now (the work loops treat a
+ *  wait for approval as progress, not a stall). */
+export const approvals = { asked: 0, waiting: 0, since: 0 };
+
+/** The connected wallet as a signer (114B): `signAll` asks for one approval for all the
+ *  transactions given. Null when no wallet is connected. */
+export function realSigner(): Signer | null {
   const c = current;
-  if (!c) throw new Error("No wallet is connected.");
-  if (!tx.feePayer || tx.feePayer.toBase58() !== c.account.address) throw new Error("That transaction is for another wallet.");
-  const feature = c.wallet.features[SolanaSignTransaction] as SolanaSignTransactionFeature[typeof SolanaSignTransaction];
-  const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
-  try {
-    const [out] = await feature.signTransaction({ account: c.account, transaction: bytes, chain: DEVNET });
-    return out.signedTransaction;
-  } catch (e: any) {
-    throw new Error(declined(e) ? "You declined it in your wallet. Nothing was sent." : `Your wallet didn't sign it: ${e?.message ?? e}`);
-  }
+  if (!c) return null;
+  return {
+    publicKey: new PublicKey(c.account.address),
+    kind: "wallet",
+    signAll: async (txs: Transaction[]) => {
+      if (!current || current.account.address !== c.account.address) throw new Error("The wallet changed - nothing was sent.");
+      const feature = c.wallet.features[SolanaSignTransaction] as SolanaSignTransactionFeature[typeof SolanaSignTransaction];
+      const inputs = txs.map((tx) => ({ account: c.account, transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }), chain: DEVNET }));
+      approvals.asked++;
+      if (approvals.waiting++ === 0) approvals.since = Date.now();
+      changed();
+      try {
+        const out = await feature.signTransaction(...inputs);
+        return out.map((o) => Transaction.from(o.signedTransaction));
+      } catch (e: any) {
+        throw new Error(declined(e) ? "You declined it in your wallet. Nothing was sent." : `Your wallet didn't sign it: ${e?.message ?? e}`);
+      } finally {
+        approvals.waiting--;
+        changed();
+      }
+    },
+  };
 }
 
 /** A wallet's "the user said no" (wallets word it differently; 4001 is the usual code). */
@@ -126,6 +142,8 @@ export function useRealWallet() {
     wallets,
     wallet: current?.wallet ?? null,
     address: current?.account.address ?? null,
+    /** Approvals waiting for the owner now. */
+    waiting: approvals.waiting,
     connect: (w: Wallet) => connect(w),
     disconnect,
   };

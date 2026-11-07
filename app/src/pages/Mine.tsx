@@ -42,7 +42,11 @@ export default function Mine() {
         </div>
         {!wallet ? <Note>Make a practice wallet first (the wallet button, top right), then mint an NFT.</Note> : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <p className="muted small">It works your most-matured NFTs first (their proofs pay more), sends each seat when it reaches 50, sends what it has 30 seconds before the window ends, and pays your last seats as their rolls come in. Keep this tab in front on a phone.</p>
+            <p className="muted small">
+              {wallet?.kind === "wallet"
+                ? "It works your most-matured NFTs first (their proofs pay more) and sends your seats together, for one approval in your wallet: when every seat is full, or two minutes before the window ends. Each NFT's unpaid last seat is paid in the same approval. Keep this tab open, and in front on a phone."
+                : "It works your most-matured NFTs first (their proofs pay more), sends each seat when it reaches 50, sends what it has 30 seconds before the window ends, and pays your last seats with their next proofs. Keep this tab in front on a phone."}
+            </p>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               <button className={act.mining ? "btn btn-g" : "btn btn-p"} onClick={() => act.setMining(!act.mining)}>
                 <Icon name={act.mining ? "x" : "mine"} size={16} />{act.mining ? "Stop mining" : "Start mining"}

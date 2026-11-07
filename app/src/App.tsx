@@ -172,11 +172,11 @@ function WalletSheet({ close }: { close: () => void }) {
     <div className="scrim" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="wallet-h">
         <div className="ch" style={{ marginBottom: 0 }}>
-          <h3 id="wallet-h">Practice wallet</h3>
+          <h3 id="wallet-h">{PLAY_BUILD ? "Practice wallet" : "Wallet"}</h3>
           <button className="btn btn-g" onClick={close} aria-label="Close" style={{ minHeight: 36, padding: "0 10px" }}><Icon name="x" size={16} /></button>
         </div>
         {!practiceWalletAllowed(PLAY_BUILD) ? (
-          <p className="muted small">This site keeps no keys. Connecting a real wallet (Phantom, Backpack, Solflare) comes with devnet; until then it only shows the chain.</p>
+          <RealWalletPanel />
         ) : !wallet ? (
           <>
             <p className="muted small">A wallet kept in this browser, for the play chain only. Its SOL and ZIRAN are play money. Real wallets (Phantom, Backpack, Solflare) come with devnet.</p>
@@ -212,6 +212,55 @@ function WalletSheet({ close }: { close: () => void }) {
         {msg && <p className="small" role="status">{msg}</p>}
       </div>
     </div>
+  );
+}
+
+/** A real wallet (114C): any Solana wallet in this browser that follows the Wallet Standard -
+ *  Phantom, Solflare, Backpack and others show up by themselves. */
+function RealWalletPanel() {
+  const { real, sol, ziran, z } = useChain();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const copy = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); setMsg("Address copied."); } catch { setMsg("Select and copy the address by hand."); }
+  };
+  if (real.address) {
+    return (
+      <>
+        <div className="rows">
+          <div className="row"><span className="k">Wallet</span><span>{real.wallet?.name}</span></div>
+          <div className="row"><span className="k">Address</span><button className="btn btn-g num" style={{ minHeight: 32, padding: "0 10px", fontSize: 13 }} onClick={() => copy(real.address!)}>{shortKey(real.address)}</button></div>
+          <div className="row"><span className="k">SOL</span><span className="num">{sol === null ? "…" : amount(sol)}</span></div>
+          <div className="row"><span className="k">ZIRAN</span><span className="num">{ziran === null ? "…" : amount(Number(ziran) / 1e9)}</span></div>
+        </div>
+        <p className="small muted">
+          Your wallet keeps its key and asks you to approve. The site asks for work together: tickets a few at a time, a window's proofs
+          at once (an unpaid last seat is paid in the same approval), each new NFT on its own. Keep this tab open and approve when
+          your wallet asks; tickets or proofs left unapproved when their draw or window ends are lost.
+        </p>
+        {z && !z.testBuild && <p className="small muted">Devnet SOL is free: a faucet such as faucet.quicknode.com/solana/devnet sends some to your address.</p>}
+        <button className="btn btn-g" onClick={() => real.disconnect()}>Disconnect</button>
+        {msg && <p className="small" role="status">{msg}</p>}
+      </>
+    );
+  }
+  if (!real.wallets.length) {
+    return <p className="muted small">No Solana wallet found in this browser. Install one - Phantom, Solflare or Backpack - then reload this page. On a phone, open this site in your wallet app's own browser.</p>;
+  }
+  return (
+    <>
+      <p className="muted small">This site keeps no keys. Connect a wallet; it asks you to approve everything the site sends for you.</p>
+      {real.wallets.map((w) => (
+        <button key={w.name} className="btn btn-g" disabled={busy !== null} onClick={async () => {
+          setBusy(w.name); setMsg(null);
+          try { await real.connect(w); } catch (e) { setMsg(problemOf(e)); } finally { setBusy(null); }
+        }}>
+          {w.icon && <img src={w.icon} alt="" width={18} height={18} />}
+          {busy === w.name ? `Asking ${w.name}…` : `Connect ${w.name}`}
+        </button>
+      ))}
+      {msg && <p className="small" role="status">{msg}</p>}
+    </>
   );
 }
 

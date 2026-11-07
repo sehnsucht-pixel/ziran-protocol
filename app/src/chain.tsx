@@ -5,9 +5,10 @@ import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
-import { CORE_PROGRAM_ID, ChainView, Clock, Ziran, clockAt, errorName } from "../../client/src";
+import { CORE_PROGRAM_ID, ChainView, Clock, type Signer, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
 import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
+import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
 import { chooseRpc, practiceWalletAllowed } from "./build";
 import { FIXED_RPC, PLAY_BUILD } from "./buildenv";
 
@@ -27,9 +28,14 @@ export interface Chain {
   /** The chain's time now, in seconds (kept in step with its blocks). */
   now: number;
   clock: Clock | null;
-  wallet: Keypair | null;
+  /** Who signs (114B): the play build's practice wallet, or the connected real wallet. */
+  wallet: Signer | null;
+  /** The play build's practice key (its backup); null in any other build. */
+  practiceKey: Keypair | null;
   makeWallet: () => void;
   setWallet: (k: Keypair | null) => void;
+  /** Real wallets in this browser and the connected one (any build but the play build). */
+  real: RealWallet;
   sol: number | null;
   ziran: bigint | null;
   /** Ask everything that reads the chain to read it again now. */
@@ -47,7 +53,7 @@ let offsetSecs = 0;
 /** The chain's time now, in seconds, read fresh. */
 export const chainNow = (): number => Math.floor(Date.now() / 1000 + offsetSecs);
 
-/** A wallet for Anchor that never signs: the site signs with the practice key itself. */
+/** A wallet for Anchor that never signs: the site signs through its own signers. */
 function readOnly(pk: PublicKey) {
   return {
     publicKey: pk,
@@ -62,7 +68,14 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
   const [tick, setTick] = useState(0);
-  const [wallet, setWallet] = useState<Keypair | null>(() => (practiceWalletAllowed(PLAY_BUILD) ? practiceKeypair() : null));
+  const [practiceKey, setWallet] = useState<Keypair | null>(() => (practiceWalletAllowed(PLAY_BUILD) ? practiceKeypair() : null));
+  const real = useRealWallet();
+  // One signer object per address, so everything keyed on the wallet keeps still (114B).
+  const wallet = useMemo<Signer | null>(
+    () => (PLAY_BUILD ? (practiceKey ? keypairSigner(practiceKey) : null) : real.address ? realSigner() : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [practiceKey, real.address],
+  );
   const [sol, setSol] = useState<number | null>(null);
   const [ziran, setZiran] = useState<bigint | null>(null);
   const [version, setVersion] = useState(0);
@@ -138,7 +151,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     setWallet(practiceKeypair());
   }, []);
   return (
-    <Ctx.Provider value={{ z, view, problem, conn, now, clock, wallet, makeWallet, setWallet, sol, ziran, refresh, version }}>
+    <Ctx.Provider value={{ z, view, problem, conn, now, clock, wallet, practiceKey, makeWallet, setWallet, real, sol, ziran, refresh, version }}>
       {children}
     </Ctx.Provider>
   );
@@ -279,6 +292,6 @@ export function problemOf(e: unknown): string {
     NotBurned: "This NFT still exists - there's no burn to count.",
   };
   if (words[n]) return words[n];
-  if (/insufficient|0x1\b|Attempt to debit/i.test(String((e as any)?.message ?? e))) return "Not enough practice SOL. Use “Get practice SOL”.";
+  if (/insufficient|0x1\b|Attempt to debit/i.test(String((e as any)?.message ?? e))) return PLAY_BUILD ? "Not enough practice SOL. Use “Get practice SOL”." : "Not enough SOL in your wallet for this.";
   return n.length > 120 ? n.slice(0, 120) + "…" : n;
 }
