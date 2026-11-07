@@ -21,13 +21,20 @@ export interface MyPart {
   helped: boolean;
 }
 
+/** Pay records already found, by NFT and window: a paid seat never changes (114F). */
+const paidSeen = new Map<string, MyWindowSeat | null>();
+
 export async function myPart(z: Ziran, wallet: Keypair, window: number): Promise<MyPart> {
   const held = await heldNfts(z, wallet.publicKey);
   const e = await z.entry(window);
   const seats: MyWindowSeat[] = [];
   const look = held.slice(0, MAX_LOOKED);
-  for (const n of look) {
-    const s = await z.seat(n.number);
+  // Their seats in one read (114F).
+  const recs: any[] = look.length ? await z.acct.nftRecord.fetchMultiple(look.map((n) => z.addr.nftRecord(n.number))) : [];
+  for (const [i, n] of look.entries()) {
+    if (!recs[i]) continue;
+    const r = recs[i].seat;
+    const s = { window: r.window, holder: r.holder as PublicKey, proofs: r.proofs, nextCounter: BigInt(r.nextCounter.toString()), bytes: r.bytes, maturation: BigInt(r.maturation.toString()), shard: r.shard, place: r.place, settled: r.settled };
     // A seat - or pay - from before you bought it is its seller's, not yours.
     const yours = s.holder.equals(wallet.publicKey);
     if (yours && s.window === window && s.proofs > 0 && e.rollCaptured) {
@@ -39,10 +46,16 @@ export async function myPart(z: Ziran, wallet: Keypair, window: number): Promise
       seats.push({ number: n.number, window, proofs: s.proofs, matches: 0, lottery: false, pay: 0n, settled: false });
       continue;
     }
-    // Moved on (or never mined it): its pay record for the window, if any.
-    const h = await z.payHistory(n.number, { want: 3, scan: 10 });
-    const p = h.payments.find((x) => x.window === window);
-    if (p && p.proofs > 0 && new PublicKey(p.holder).equals(wallet.publicKey)) seats.push({ number: n.number, window, proofs: p.proofs, matches: p.matches, lottery: p.lottery, pay: p.paid, settled: true });
+    // Moved on (or never mined it): its pay record for the window, if any - looked up once
+    // per NFT and window, then remembered (a paid seat doesn't change).
+    const key = `${n.number}:${window}:${wallet.publicKey.toBase58()}`;
+    if (!paidSeen.has(key)) {
+      const h = await z.payHistory(n.number, { want: 3, scan: 10 });
+      const p = h.payments.find((x) => x.window === window);
+      paidSeen.set(key, p && p.proofs > 0 && new PublicKey(p.holder).equals(wallet.publicKey) ? { number: n.number, window, proofs: p.proofs, matches: p.matches, lottery: p.lottery, pay: p.paid, settled: true } : null);
+    }
+    const found = paidSeen.get(key);
+    if (found) seats.push(found);
   }
   const recordPaid = cached(cacheKey(z, wallet.publicKey.toBase58()))?.perWindow[String(window)];
   // Pay only ever goes to the wallet that mined the seat, so pay in your record counts too

@@ -42,16 +42,16 @@ export default function Char() {
   const w = n === null ? null : n - 1;
   const revealed = !z || !clock ? 0 : clock.kind === "window" ? clock.window : clock.kind === "meditation" ? clock.next : clock.kind === "complete" ? 5288 : z.timing.first;
   const shown = w !== null && z !== null && w >= z.timing.first && w < revealed;
-  const entry = usePoll(z && shown ? () => z.entry(w!) : null, 15_000, [w, shown]);
+  const entry = usePoll(z && shown ? () => z.entry(w!) : null, 30_000, [w, shown]);
   const closedAt = usePoll(z && entry && entry.closedSlot ? () => z.conn.getBlockTime(entry.closedSlot) : null, 300_000, [entry?.closedSlot]);
   // NFTs born here and seats still held (113B).
   const polled = usePoll(z && shown ? async () => {
     const e = await z.entry(w!);
     return { window: w!, born: await bornIn(z, w!), held: await heldSeatsIn(z, w!, e) };
-  } : null, 30_000, [w, shown]);
+  } : null, 60_000, [w, shown]);
   const quick = polled && polled.window === w ? polled : undefined;
   // Your seats here (110B), from your NFTs' seats and pay records; and the card (110J).
-  const partPolled = usePoll(z && wallet && shown ? () => myPart(z, wallet, w!) : null, 30_000, [w, shown, wallet?.publicKey.toBase58()]);
+  const partPolled = usePoll(z && wallet && shown ? () => myPart(z, wallet, w!) : null, 60_000, [w, shown, wallet?.publicKey.toBase58()]);
   const [sharing, setSharing] = useState(false);
   if (!z || !clock) return null;
 

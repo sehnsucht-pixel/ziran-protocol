@@ -1,7 +1,7 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
-import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, chapterOf, drawIndex, drawTimes, isWinner, windowStart } from "../../../client/src";
+import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, chapterOf, drawIndex, drawTimes, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
-import { usePoll, useChain } from "../chain";
+import { useChain } from "../chain";
 import { countdown, duration, shortKey } from "../format";
 import { Icon, Note, Stat } from "../ui";
 
@@ -10,24 +10,14 @@ export default function Mint() {
   const act = useActivity();
   const w = clock?.kind === "window" ? clock.window : null;
   const d = z && w !== null ? Math.min(5, Math.floor((now - windowStart(z.timing, w)!) / (z.timing.windowSecs / 6))) : null;
-  const draw = usePoll(z && w !== null && d !== null ? async () => {
-    const rec = await z.drawRecord(w, d);
-    const live = rec && rec.inUse && rec.draw.toNumber() === drawIndex(w, d);
-    const bits = await z.ticketDifficulty(w, d);
-    return { tickets: live ? rec.tickets : 0, bits };
-  } : null, 2000, [w, d]);
-  const tickets = usePoll(z && wallet ? async () => {
-    const all = await z.acct.ticket.all([{ memcmp: { offset: 8, bytes: wallet.publicKey.toBase58() } }]);
-    const out = [];
-    for (const t of all) {
-      const rec = await z.acct.drawRecord.fetch(z.addr.drawRecord(t.account.position));
-      const same = rec.draw.toString() === t.account.draw.toString();
-      const won = same && rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.winners, t.account.number) : null;
-      const idx = t.account.draw.toNumber();
-      out.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / 6), draw: idx % 6, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !same ? "expired" : won === null ? "waiting" : won ? "won" : "lost" });
-    }
-    return out.sort((a, b) => b.window * 6 + b.draw - (a.window * 6 + a.draw));
-  } : null, 3000, [wallet?.publicKey.toBase58()]);
+  // The running draw, from the shared view's latest reading (114F): no reads of its own.
+  const { view } = useChain();
+  const rec = view && w !== null && d !== null ? view.drawRecord(w, d) : undefined;
+  const bits = view && w !== null && d !== null ? view.ticketDifficulty(w, d) : undefined;
+  const draw = rec === undefined || bits === undefined || w === null || d === null ? undefined
+    : { tickets: rec && rec.inUse && rec.draw.toNumber() === drawIndex(w, d) ? rec.tickets : 0, bits };
+  // Your tickets, as the wins loop last read them.
+  const tickets = act.myTickets;
   if (!z || !clock) return null;
   const ch = w !== null ? chapterOf(w) : null;
   const slots = w !== null && d !== null ? z.slotsIn(w, d) : 0;

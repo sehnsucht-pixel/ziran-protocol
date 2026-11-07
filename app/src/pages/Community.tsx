@@ -24,10 +24,11 @@ export default function Community() {
     const m = await getMint(z.conn, z.addr.ziranMint, "confirmed");
     const l = await z.ledger();
     return { supply: Number(m.supply) / 1e9, nfts: (l.nftCount - l.burned) as number, minted: l.nftCount as number, burned: l.burned as number };
-  } : null, 6000);
-  const windows = usePoll(z && lastClosed >= z.timing.first ? () => readEntries(z, z.timing.first, lastClosed) : null, 15_000, [lastClosed]);
-  const nfts = usePoll(z ? () => allNftTotals(z) : null, 30_000);
-  const spread = usePoll(z ? () => holderSpread(z) : null, 30_000);
+  } : null, 30_000);
+  const windows = usePoll(z && lastClosed >= z.timing.first ? () => readEntries(z, z.timing.first, lastClosed) : null, 60_000, [lastClosed]);
+  // The two whole-collection scans: every 2 minutes (114F).
+  const nfts = usePoll(z ? () => allNftTotals(z) : null, 120_000);
+  const spread = usePoll(z ? () => holderSpread(z) : null, 120_000);
   if (!z || !clock) return null;
 
   // --- Supply (76P) ---

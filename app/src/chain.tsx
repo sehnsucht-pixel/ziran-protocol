@@ -5,8 +5,8 @@ import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
-import { CORE_PROGRAM_ID, Clock, Ziran, clockAt, errorName } from "../../client/src";
-import { limit, sleep } from "./timer";
+import { CORE_PROGRAM_ID, ChainView, Clock, Ziran, clockAt, errorName } from "../../client/src";
+import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { chooseRpc, practiceWalletAllowed } from "./build";
 import { FIXED_RPC, PLAY_BUILD } from "./buildenv";
@@ -19,6 +19,9 @@ export function rpcUrl(): string {
 
 export interface Chain {
   z: Ziran | null;
+  /** The one shared reading of the chain near now (114F): everything near the current
+   *  window, the ledger and the balances, read together at the protocol's own pace. */
+  view: ChainView | null;
   problem: string | null;
   conn: Connection;
   /** The chain's time now, in seconds (kept in step with its blocks). */
@@ -63,7 +66,9 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   const [sol, setSol] = useState<number | null>(null);
   const [ziran, setZiran] = useState<bigint | null>(null);
   const [version, setVersion] = useState(0);
-  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const [view, setView] = useState<ChainView | null>(null);
+  const viewRef = useRef<ChainView | null>(null);
+  const refresh = useCallback(() => { setVersion((v) => v + 1); void viewRef.current?.refresh().catch(() => undefined); }, []);
 
   // Load the program: wait for the play chain and its genesis record.
   useEffect(() => {
@@ -85,39 +90,44 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     return () => { stop = true; };
   }, [conn]);
 
-  // Keep in step with the chain's clock (its blocks' times), and tick every second.
+  // The shared view (114F): read at the protocol's pace, a minute between reads in a hidden
+  // tab, and at once when the tab is shown again. It keeps the chain's clock too.
   useEffect(() => {
-    let stop = false;
-    const sync = async () => {
-      try {
-        const t = await limit(conn.getBlockTime(await limit(conn.getSlot("confirmed"), "the slot")), "the block time");
-        if (t && !stop) { offsetSecs = t - Date.now() / 1000; setOffset(offsetSecs); }
-      } catch { /* the next sync will try again */ }
-    };
-    (async () => {
-      while (!stop) { await sync(); await sleep(15_000); }
-    })();
-    const t = setInterval(() => setTick((x) => x + 1), 1000);
-    return () => { stop = true; clearInterval(t); };
-  }, [conn]);
+    if (!z) return;
+    const v = new ChainView(z, { isHidden: () => document.visibilityState === "hidden", sleep });
+    viewRef.current = v;
+    setView(v);
+    const un = v.subscribe(() => {
+      if (offsetSecs !== v.offsetSecs) { offsetSecs = v.offsetSecs; setOffset(offsetSecs); }
+    });
+    const onShow = () => { if (document.visibilityState === "visible") void v.refresh().catch(() => undefined); };
+    document.addEventListener("visibilitychange", onShow);
+    v.start();
+    return () => { un(); v.stop(); document.removeEventListener("visibilitychange", onShow); viewRef.current = null; setView(null); };
+  }, [z]);
 
-  // Balances.
+  // Tick every second, for the countdowns.
   useEffect(() => {
-    if (!wallet || !z) { setSol(null); setZiran(null); return; }
-    let stop = false;
-    const read = async () => {
-      try {
-        const lamports = await conn.getBalance(wallet.publicKey, "confirmed");
-        let units = 0n;
-        const t = await conn.getTokenAccountBalance(z.ziranAccount(wallet.publicKey), "confirmed").catch(() => null);
-        if (t) units = BigInt(t.value.amount);
-        if (!stop) { setSol(lamports / LAMPORTS_PER_SOL); setZiran(units); }
-      } catch { /* try again next time */ }
-    };
-    read();
-    const i = setInterval(read, 5_000);
-    return () => { stop = true; clearInterval(i); };
-  }, [wallet, z, conn, version]);
+    const t = setInterval(() => setTick((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Balances: the wallet's SOL and ZIRAN come with every reading of the view.
+  useEffect(() => {
+    if (!wallet || !z || !view) { setSol(null); setZiran(null); return; }
+    const ata = z.ziranAccount(wallet.publicKey);
+    const unA = view.watch(wallet.publicKey), unB = view.watch(ata);
+    const un = view.subscribe(() => {
+      const lamports = view.lamports(wallet.publicKey);
+      const units = view.tokenAmount(ata);
+      // A newly watched account arrives with the next reading.
+      if (lamports === undefined || units === undefined) return;
+      setSol((lamports ?? 0) / LAMPORTS_PER_SOL);
+      setZiran(units);
+    });
+    void view.refresh().catch(() => undefined);
+    return () => { un(); unA(); unB(); };
+  }, [wallet, z, view]);
 
   const now = Math.floor(Date.now() / 1000 + offset);
   void tick;
@@ -128,7 +138,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     setWallet(practiceKeypair());
   }, []);
   return (
-    <Ctx.Provider value={{ z, problem, conn, now, clock, wallet, makeWallet, setWallet, sol, ziran, refresh, version }}>
+    <Ctx.Provider value={{ z, view, problem, conn, now, clock, wallet, makeWallet, setWallet, sol, ziran, refresh, version }}>
       {children}
     </Ctx.Provider>
   );
@@ -143,7 +153,9 @@ export function usePoll<T>(read: (() => Promise<T>) | null, ms: number, deps: un
   useEffect(() => {
     if (!readRef.current) return;
     let stop = false;
+    // Nothing is read while the tab is hidden (114F); it reads again as soon as it's shown.
     const go = async () => {
+      if (document.visibilityState === "hidden") return;
       try {
         const r = await readRef.current!();
         if (!stop) setV(r);
@@ -151,7 +163,9 @@ export function usePoll<T>(read: (() => Promise<T>) | null, ms: number, deps: un
     };
     go();
     const i = setInterval(go, ms);
-    return () => { stop = true; clearInterval(i); };
+    const onShow = () => { if (document.visibilityState === "visible") void go(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => { stop = true; clearInterval(i); document.removeEventListener("visibilitychange", onShow); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms, version, ...deps]);
   return v;
@@ -164,8 +178,65 @@ export interface HeldNft {
   asset: PublicKey;
 }
 
-/** Every Ziran NFT a wallet holds: Core accounts it owns in the collection. */
+/** Every Ziran NFT a wallet holds (114G). Through the chain node's asset lookup where it has
+ *  one (Helius and other providers' getAssetsByOwner: one call, however many NFTs exist on
+ *  the chain); otherwise, as on the play chain, a scan of Core's accounts filtered to the
+ *  owner and the collection. Kept for 30 s per wallet, and dropped at a refresh (a mint or
+ *  a burn of your own). */
 export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
+  const key = `${owner.toBase58()}:${heldVersion}`;
+  const hit = heldCache.get(key);
+  if (hit && Date.now() - hit.at < 30_000) return hit.list;
+  const list = (await heldByAssetLookup(z, owner)) ?? (await heldByScan(z, owner));
+  heldCache.clear();
+  heldCache.set(key, { at: Date.now(), list });
+  return list;
+}
+const heldCache = new Map<string, { at: number; list: HeldNft[] }>();
+let heldVersion = 0;
+/** Forget the held NFTs read so far (after your own mint, burn or transfer). */
+export function forgetHeld() { heldVersion++; }
+
+/** Whether this chain node has the asset lookup: unknown until first asked. */
+let assetLookup: boolean | undefined;
+const parseName = (name: string | undefined) => /Chapter (\d+) · #(\d+)/.exec(name ?? "");
+
+async function heldByAssetLookup(z: Ziran, owner: PublicKey): Promise<HeldNft[] | null> {
+  if (assetLookup === false) return null;
+  const out: HeldNft[] = [];
+  const collection = z.addr.collection.toBase58();
+  for (let page = 1; page < 50; page++) {
+    let body: any;
+    try {
+      const r = await fetch(z.conn.rpcEndpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAssetsByOwner", params: { ownerAddress: owner.toBase58(), page, limit: 1000 } }),
+      });
+      body = await r.json();
+    } catch {
+      if (assetLookup === undefined) assetLookup = false;
+      return null;
+    }
+    if (body?.error) {
+      // No such method here (a plain node, the play chain): scan instead from now on.
+      if (assetLookup === undefined) assetLookup = false;
+      return null;
+    }
+    assetLookup = true;
+    const items: any[] = body?.result?.items ?? [];
+    for (const a of items) {
+      if (a?.burnt) continue;
+      if (!(a?.grouping ?? []).some((g: any) => g?.group_key === "collection" && g?.group_value === collection)) continue;
+      const m = parseName(a?.content?.metadata?.name);
+      if (m) out.push({ chapter: Number(m[1]), number: Number(m[2]), asset: new PublicKey(a.id) });
+    }
+    if (items.length < 1000) break;
+  }
+  return out.sort((a, b) => a.number - b.number);
+}
+
+async function heldByScan(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   const accounts = await z.conn.getProgramAccounts(CORE_PROGRAM_ID, {
     commitment: "confirmed",
     filters: [
@@ -178,8 +249,7 @@ export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   for (const a of accounts) {
     const d = a.account.data;
     const n = d.readUInt32LE(66);
-    const name = d.subarray(70, 70 + n).toString("utf8");
-    const m = /Chapter (\d+) · #(\d+)/.exec(name);
+    const m = parseName(d.subarray(70, 70 + n).toString("utf8"));
     if (m) out.push({ chapter: Number(m[1]), number: Number(m[2]), asset: a.pubkey });
   }
   return out.sort((a, b) => a.number - b.number);

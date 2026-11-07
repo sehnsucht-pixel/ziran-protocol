@@ -8,7 +8,7 @@ import { chainNow, problemOf, useChain } from "./chain";
 import {
   EMPTY_LAMPORTS, helperKey, helperOn, helperStats, keepHelperStats, makeHelperKey, nextStats, removeHelperKey, setHelperOn, type HelperStats,
 } from "./helper";
-import { limit, sleep } from "./timer";
+import { limit } from "./timer";
 
 interface Helping {
   key: Keypair | null;
@@ -37,7 +37,7 @@ const Ctx = createContext<Helping | null>(null);
 export const useHelping = (): Helping => useContext(Ctx)!;
 
 export function HelpingProvider({ children }: { children: ReactNode }) {
-  const { z, conn, wallet, refresh } = useChain();
+  const { z, view, conn, wallet, refresh } = useChain();
   const [key, setKey] = useState<Keypair | null>(() => helperKey());
   const [on, setOnState] = useState(() => helperOn() && !!helperKey());
   const [balance, setBalance] = useState<number | null>(null);
@@ -52,33 +52,35 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
   const funded = balance !== null && balance >= EMPTY_LAMPORTS;
   const working = on && !!key && !!z && funded;
 
-  // The helper's balance, every 5 s; drops are counted as spending (107G).
+  // The helper's balance, with every reading of the shared view (114F); drops are counted
+  // as spending (107G).
   useEffect(() => {
-    if (!key) { setBalance(null); return; }
-    let stop = false;
-    (async () => {
-      while (!stop) {
-        try {
-          const b = await limit(conn.getBalance(key.publicKey, "confirmed"), "the helper's balance");
-          if (!stop) {
-            setBalance(b);
-            setStats((s) => { const n = nextStats(s, b); keepHelperStats(n); return n; });
-          }
-        } catch { /* next time */ }
-        await sleep(5_000);
-      }
-    })();
-    return () => { stop = true; };
-  }, [key, conn]);
+    if (!key || !view) { setBalance(null); return; }
+    const unwatch = view.watch(key.publicKey);
+    const un = view.subscribe(() => {
+      const b = view.lamports(key.publicKey);
+      if (b === undefined) return;
+      setBalance(b ?? 0);
+      setStats((s) => { const n = nextStats(s, b ?? 0); keepHelperStats(n); return n; });
+    });
+    void view.refresh().catch(() => undefined);
+    return () => { un(); unwatch(); };
+  }, [key, view]);
 
-  // The runner: on while working; its chores counted into the stats.
+  // The runner: on while working, doing its passes from the shared view's readings (114F);
+  // its chores counted into the stats. Only one tab in this browser helps at a time (the
+  // others would wait the same turns and send twice), through a lock the browser keeps.
   useEffect(() => {
-    if (!working || !z || !key) return;
+    if (!working || !z || !key || !view) return;
     const say = (s: string) => setRecent((r) => [`${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} ${s}`, ...r].slice(0, 8));
-    const r = new ChoreRunner(z, key, say);
+    const r = new ChoreRunner(z, key, say, { view });
     runnerRef.current = r;
     counted.current = { done: 0, others: 0 };
-    r.start(2_000);
+    let release: (() => void) | null = null;
+    const locks = (navigator as any).locks;
+    if (locks?.request) {
+      void locks.request("ziran-helper", () => new Promise<void>((done) => { release = done; r.follow(); }));
+    } else r.follow();
     const t = setInterval(() => {
       const d = r.done.length - counted.current.done, o = r.othersFirst - counted.current.others;
       if (d || o) {
@@ -86,24 +88,21 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
         setStats((s) => { const n = { ...s, done: s.done + d, othersFirst: s.othersFirst + o }; keepHelperStats(n); return n; });
       }
     }, 2_000);
-    return () => { r.stop(); clearInterval(t); runnerRef.current = null; };
-  }, [working, z, key]);
+    return () => { r.dispose(); (release as (() => void) | null)?.(); clearInterval(t); runnerRef.current = null; };
+  }, [working, z, key, view]);
 
-  // The quick health check, every 15 s (107I).
+  // The quick health check (107I), from the shared view's readings: no reads of its own
+  // (114F); worked out at most every 5 s.
   useEffect(() => {
-    if (!z) return;
-    let stop = false;
-    (async () => {
-      while (!stop) {
-        try {
-          const h = await limit(quickHealth(z, chainNow()), "the health check");
-          if (!stop) setHealth(h);
-        } catch { /* next time */ }
-        await sleep(15_000);
-      }
-    })();
-    return () => { stop = true; };
-  }, [z]);
+    if (!z || !view) return;
+    let last = 0, stop = false;
+    const un = view.subscribe(() => {
+      if (Date.now() - last < 5_000) return;
+      last = Date.now();
+      void limit(quickHealth(z, chainNow(), view.reader()), "the health check").then((h) => { if (!stop) setHealth(h); }).catch(() => undefined);
+    });
+    return () => { stop = true; un(); };
+  }, [z, view]);
 
   const make = useCallback(() => {
     const k = makeHelperKey();

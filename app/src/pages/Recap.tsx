@@ -24,9 +24,9 @@ export function Recap() {
       if (e.closedSlot && e.rollCaptured) return { w, e, born: await bornIn(z, w) };
     }
     return null;
-  } : null, 15_000, [cands[0]]);
+  } : null, 30_000, [cands[0]]);
   const w = pick?.w;
-  const mine = usePoll(z && wallet && w !== undefined ? () => myPart(z, wallet, w) : null, 30_000, [w, wallet?.publicKey.toBase58()]);
+  const mine = usePoll(z && wallet && w !== undefined ? () => myPart(z, wallet, w) : null, 60_000, [w, wallet?.publicKey.toBase58()]);
   if (!z || !pick || pick.w === hidden || pick.w === hiddenFor(hiddenKey(z))) return null;
   const { e, born } = pick;
   const ch = chapterOf(pick.w)!;

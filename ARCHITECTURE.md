@@ -4274,6 +4274,25 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - *Found while testing (Claude):* the new `seatResult` check first failed on its own test data - a byte meant to match the roll didn't share its first 6 bits; the byte was corrected, not the code.
   - **Results:** the whole chain suite (11 files, 86 tests) passing; `npm test` 43 passing, 3 runs (50, less the verifier's 8, plus `seatResult`'s); the site and the client type-check, and the site builds.
   - *Checked in a browser here (Chrome, the play build on a local chain, the chores running, Alice holding #1 and #2 and mining #1):* an old witness entry planted in the browser was gone after a reload; Home's last window - 和, 2 seats, 45 proofs, 3 NFTs born, Alice's part "#1 30 proofs, 2 hash wins, the lottery - 5,882 ZIRAN due", "Its page" and Share; the character page - its numbers, window, roll and lottery, #1 #2 #3 born in it, 2 hash wins among the seats still held, Alice's seat and Share - with nothing about Check it yourself or a witness on it or on How it works; no page errors.
+
+**Proposed 2026-11-07: the move to devnet (114A-114T) - from the pre-devnet audit (commit c11f352).** The audit found the program ready for devnet and the site not: no real-wallet signing, reads far over public devnet's and free node plans' limits, and no deploy script. 114A-114T lay out wallets (114B-114E), the reads (114F-114H), the deploy (114I-114M), two mechanics items (114N, 114O), and docs and testers (114P-114T). *Open, except as below.*
+
+**Decided 2026-11-07: the reads first (114F, 114G) - dev: "if you can do it please do."** The dev, after the audit: the redesign of 2026-11-02 was made to escape the old design's polling, and here was polling again. *Claude's answer, before building:* the old design's reads were the protocol's (operators had to watch every wallet, so the cost grew with users and fell on a few); these are the site's own - the same few accounts re-read one at a time every 2 s - and come out without touching the program. The dev asked for that one piece, measured before and after.
+- **114F. One shared reading of the chain near now** (`client/src/view.ts`, `ChainView`): the current window's entry and the two before it, their draw records, the ledger and any watched balances, in two calls (the chain's clock with a third, once a minute). Its pace follows the protocol's clock: a page only being looked at reads every 20 s (60 s hidden) and once just after each window's or draw's start or end; a page doing work (helping, mining, making tickets, a ticket waiting on its roll) reads every 2 s for 75 s after each boundary. The chore runner (in the site and on the command line), the health check, the balances, the Mint page and the mining loops read from it; a chore due is still checked fresh just before it's sent (107C). Scans for burns and seats left waiting run at most every 2 and 5 minutes (the test build keeps its pass count). One tab per browser helps at a time (a browser lock). Page polls stop while a tab is hidden; the whole-collection scans on Community every 2 minutes; your NFTs' records in one read; a paid seat's record looked up once.
+- **114G. A wallet's NFTs through the node's asset lookup** (`getAssetsByOwner`, which Helius and other providers have) where it exists, a scan of Core's accounts otherwise (the play chain); kept 30 s, dropped after your own mint or burn.
+- **Measured** (`deploy/rpc-meter.mjs`: a counting relay between Chrome and the play chain, 3 minutes a scenario; the play build's draws are a minute long, so a boundary comes every minute - production's come every 30):
+
+  | Calls a minute | before (c11f352) | after |
+  | --- | --- | --- |
+  | A visitor's tab | 62 | 11 |
+  | A hidden tab | 60 | 3 |
+  | A tab helping with the chores | 728 | 81 |
+  | A tab mining and making tickets | 463 | 104 (34 of them its own sends) |
+  | The tower's chore runner | 674 | 81 |
+
+  At production timing, from the pace rule itself over a day (`tests/view-pace.ts`): a tab being looked at about 7 calls a minute (3 hidden); a tab doing work about 9 (6 hidden).
+- *Found while measuring (Claude):* (1) the first build of 114F hurried the shared reading every time the chores saw work due, and the hurry woke it at once - readings back to back, 4,428 calls a minute for a helping tab; a hurry now only shortens a long wait, never reads at once. (2) The meter's first runs counted wrongly: changing only the part of the address after # didn't reload the page, so the helper and miner scenarios ran without their keys; and stopping `npx` left its chore runner running, so later runs counted two. Both fixed in the meter, and every number above is from the fixed one, the "before" runner measured on its own.
+- *Not changed:* the program; how anything is sent. Real-wallet signing (114B-114E) is next.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

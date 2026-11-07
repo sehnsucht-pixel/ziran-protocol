@@ -7,6 +7,7 @@ import { readEntries } from "./community";
 import { DRAWS_PER_WINDOW } from "./constants";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
 import { SETTLE_AFTER_WINDOWS } from "./turns";
+import type { Reader } from "./view";
 import type { Ziran } from "./ziran";
 
 /** good: on time. late: past its grace, not done yet. stuck: a roll aged out, or long overdue. */
@@ -48,8 +49,9 @@ export const ROLL_LIFE_SECS = 200;
 const worst = (a: Level, b: Level): Level => (a === "stuck" || b === "stuck" ? "stuck" : a === "late" || b === "late" ? "late" : "good");
 const ago = (s: number) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
 
-/** The quick check: the window and draws near now. A few reads; the site's nav runs it. */
-export async function quickHealth(z: Ziran, now: number): Promise<{ level: Level; items: HealthItem[] }> {
+/** The quick check: the window and draws near now. A few reads; the site's nav runs it,
+ *  answered from its shared view of the chain with no reads of its own (114F). */
+export async function quickHealth(z: Ziran, now: number, r: Reader = z): Promise<{ level: Level; items: HealthItem[] }> {
   const t = z.timing;
   const c = clockAt(t, now);
   const items: HealthItem[] = [];
@@ -57,7 +59,7 @@ export async function quickHealth(z: Ziran, now: number): Promise<{ level: Level
   const grace = graceSecs(t.windowSecs);
   const current = c.kind === "window" ? c.window : c.kind === "meditation" ? c.next - 1 : 5_287;
   for (let w = Math.max(t.first, current - 1); w <= current; w++) {
-    const e = await z.entry(w);
+    const e = await r.entry(w);
     const start = windowStart(t, w)!, end = windowEnd(t, w)!;
     if (now < end) {
       const late = e.openedSlot === 0 && now - start > grace;
@@ -74,7 +76,7 @@ export async function quickHealth(z: Ziran, now: number): Promise<{ level: Level
       if (z.slotsIn(w, d) === 0) continue;
       const dt = drawTimes(t, w, d)!;
       if (now < dt.start) continue;
-      const rec = await z.drawRecord(w, d);
+      const rec = await r.drawRecord(w, d);
       // Records are reused in rotation (83H): one already holding a later draw says nothing
       // about this one, which has had its day.
       if (rec && rec.inUse && rec.draw.toNumber() > drawIndex(w, d)) continue;

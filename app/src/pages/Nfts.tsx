@@ -1,7 +1,7 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
 import { useEffect, useState } from "react";
 import { LOTTERY, NO_WINDOW, matchesOf, seatPay } from "../../../client/src";
-import { heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
+import { forgetHeld, heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount } from "../format";
 import { Icon, Note } from "../ui";
 import { chapterCells } from "../collect";
@@ -34,12 +34,18 @@ function NftList() {
   const list = usePoll(z && wallet ? async () => {
     const held = await heldNfts(z, wallet.publicKey);
     const out = [];
-    for (const n of held) {
-      const r = await z.acct.nftRecord.fetch(z.addr.nftRecord(n.number));
+    // Their records in one read per hundred, and each unpaid seat's window once (114F).
+    const recs: any[] = [];
+    for (let i = 0; i < held.length; i += 100) recs.push(...(await z.acct.nftRecord.fetchMultiple(held.slice(i, i + 100).map((n) => z.addr.nftRecord(n.number)))));
+    const entries = new Map<number, Awaited<ReturnType<typeof z.entry>>>();
+    for (const [i, n] of held.entries()) {
+      const r = recs[i];
+      if (!r) continue;
       const s = r.seat;
       let pay: bigint | null = null, matches = 0, lottery = false, ready = false;
       if (s.window !== NO_WINDOW && !s.settled) {
-        const e = await z.entry(s.window);
+        if (!entries.has(s.window)) entries.set(s.window, await z.entry(s.window));
+        const e = entries.get(s.window)!;
         if (e.rollCaptured) {
           ready = true;
           matches = matchesOf((s.bytes as number[]).slice(0, s.proofs), e.rollByte);
@@ -51,7 +57,7 @@ function NftList() {
       out.push({ ...n, heldSince: r.heldSince.toNumber(), mine, seat: s, pay, matches, lottery, ready, holder: s.holder });
     }
     return out;
-  } : null, 4000, [wallet?.publicKey.toBase58()]);
+  } : null, 15_000, [wallet?.publicKey.toBase58()]);
   if (!z) return null;
   const settle = async (number: number) => {
     if (!wallet) return;
@@ -59,6 +65,7 @@ function NftList() {
     try {
       await z.settle(wallet, number);
       setMsg(`#${number}'s seat paid.`);
+      forgetHeld();
       refresh();
     } catch (e) { setMsg(problemOf(e)); } finally { setBusy(null); }
   };

@@ -7,7 +7,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { useState } from "react";
 import { NO_WINDOW, coreBurned, coreOwner, type Payment } from "../../../client/src";
-import { problemOf, revealedBy, usePoll, useChain } from "../chain";
+import { forgetHeld, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount, dateTime, shortKey } from "../format";
 import { Note, Stat } from "../ui";
 import { NftCard } from "./NftCard";
@@ -22,7 +22,7 @@ export default function NftDetail({ number }: { number: number }) {
     const gone = !counted && !owner && (await coreBurned(z.conn, z.addr.asset(number)));
     const ready = owner ? await z.burnReadiness(number) : null;
     return { r, owner, totals: await z.totals(number), counted, gone, ready };
-  } : null, 6000, [number]);
+  } : null, 15_000, [number]);
   const [burning, setBurning] = useState<"idle" | "confirm" | "busy">("idle");
   const [history, setHistory] = useState<Payment[] | null>(null);
   const [next, setNext] = useState<string | undefined>(undefined);
@@ -54,6 +54,7 @@ export default function NftDetail({ number }: { number: number }) {
     setBurning("busy"); setProblem(null);
     try {
       await z.burn(wallet, number);
+      forgetHeld();
       refresh();
     } catch (e) {
       setProblem(problemOf(e));
@@ -64,6 +65,7 @@ export default function NftDetail({ number }: { number: number }) {
     setBurning("busy"); setProblem(null);
     try {
       await z.recordBurn(wallet, number);
+      forgetHeld();
       refresh();
     } catch (e) {
       setProblem(problemOf(e));
@@ -74,6 +76,7 @@ export default function NftDetail({ number }: { number: number }) {
     setBurning("busy"); setProblem(null);
     try {
       await z.settle(wallet, number);
+      forgetHeld();
       refresh();
     } catch (e) {
       setProblem(problemOf(e));

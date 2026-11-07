@@ -16,10 +16,11 @@ import {
   characterHash,
   drawTimes,
   errorName,
+  isWinner,
   ticketChallenge,
   windowEnd,
 } from "../../client/src";
-import { chainNow, heldNfts, problemOf, useChain } from "./chain";
+import { chainNow, forgetHeld, heldNfts, problemOf, useChain } from "./chain";
 import { feedReset, feedSample } from "./feed";
 import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { after, limit, sleep, stallSeconds } from "./timer";
@@ -31,6 +32,9 @@ const coreCount = (c: Cores) => {
 };
 
 export interface LogLine { at: number; text: string; kind: "good" | "info" | "bad" }
+
+/** One of your tickets, as the Mint page lists it. */
+export interface MyTicket { key: string; window: number; draw: number; number: number; of: number | null; slots: number | null; state: "waiting" | "won" | "lost" | "expired" }
 
 /** One NFT's work this window, as the miner sees it. */
 export interface SeatWork { number: number; chapter: number; maturation: number; onChain: number; found: number; state: "waiting" | "mining" | "sending" | "full" | "paying" }
@@ -56,6 +60,8 @@ interface Activity {
   awake: Awake;
   /** The native miner on this computer, when it's running and answering this site (98F). */
   native: NativeStatus | null;
+  /** Your tickets, newest first (read by the wins loop, 114F). */
+  myTickets: MyTicket[] | undefined;
 }
 
 const Ctx = createContext<Activity | null>(null);
@@ -71,7 +77,12 @@ const first32 = (b: Uint8Array) => ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | 
 
 export function ActivityProvider({ children }: { children: ReactNode }) {
   const chain = useChain();
-  const { z, wallet } = chain;
+  const { z, wallet, view } = chain;
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const [myTickets, setMyTickets] = useState<MyTicket[] | undefined>(undefined);
+  // Set when a ticket of yours goes in, so the wins loop looks for it (114F).
+  const ticketsDirty = useRef(true);
   const [mining, setMining] = useState(false);
   const [ticketing, setTicketing] = useState(false);
   const [cores, setCores] = useState<Cores>("most");
@@ -96,6 +107,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     setLog((l) => [{ at: Date.now(), text, kind }, ...l].slice(0, 40));
   }, []);
 
+  // Mining and ticket making are work: the shared view reads at its busy pace around each
+  // boundary while either runs (114F).
+  useEffect(() => {
+    if (!view) return;
+    view.setWorking("mining", mining);
+    view.setWorking("tickets", ticketing);
+    return () => { view.setWorking("mining", false); view.setWorking("tickets", false); };
+  }, [view, mining, ticketing]);
+
   // --- Seat mining (89G) -------------------------------------------------------------
   useEffect(() => {
     if (!mining || !z || !wallet) return;
@@ -111,6 +131,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     const sent = new Set<number>(); // NFTs whose seat is full or flushed this window
     let beat = Date.now(); // the loop's last pass
     let hashedAt = Date.now(); // the workers' last word
+    // Your NFTs and their records, read again only when something changed (114F): a new
+    // window, a send or a payment of yours, or a minute gone by.
+    let held: Awaited<ReturnType<typeof heldNfts>> = [];
+    let recs: any[] = [];
+    let readAt = 0;
+    let stale = true;
 
     workers.forEach((wk) => {
       wk.onmessage = (ev) => {
@@ -132,6 +158,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       const list = [...counters].sort((a, b) => a - b).map((c) => BigInt(c));
       try {
         await limit(z.send([z.submitProofsIx(me, w, number, list)], [wallet]), `sending #${number}'s proofs`);
+        stale = true;
         say(`#${number}: ${list.length} proofs in for window ${w + 1}${why}`, "good");
       } catch (e) {
         say(`#${number}: proofs not taken - ${problemOf(e)}`, "bad");
@@ -178,16 +205,26 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             busy.clear(); found.clear(); sent.clear();
             window = w;
             feedReset(w, w < 0 ? null : first32(characterHash(w)), z.seatBits);
+            stale = true;
           }
           if (w < 0) { setSeats([]); await sleep(2000); continue; }
-          const e = await limit(z.entry(w), "the window's record");
-          if (e.openedSlot === 0) { await sleep(1500); continue; }
+          const v = viewRef.current;
+          const e = v?.entry(w) ?? (await limit(z.entry(w), "the window's record"));
+          if (e.openedSlot === 0) { v?.hurry(5_000); await sleep(1500); continue; }
           const end = windowEnd(t, w)!;
-          const nfts = await limit(heldNfts(z, me), "your NFTs");
+          if (stale || Date.now() - readAt > 60_000) {
+            held = await limit(heldNfts(z, me), "your NFTs");
+            // All their records in one read.
+            recs = held.length ? await limit<any[]>(z.acct.nftRecord.fetchMultiple(held.map((n) => z.addr.nftRecord(n.number))), "your NFTs' records") : [];
+            readAt = Date.now();
+            stale = false;
+          }
+          const nfts = held;
           const work: SeatWork[] = [];
           const jobs: { number: number; asset: PublicKey; from: number; need: number; maturation: number }[] = [];
-          for (const nft of nfts) {
-            const rec = await limit<Awaited<ReturnType<typeof z.acct.nftRecord.fetch>>>(z.acct.nftRecord.fetch(z.addr.nftRecord(nft.number)), `#${nft.number}'s record`);
+          for (const [i, nft] of nfts.entries()) {
+            const rec = recs[i];
+            if (!rec) continue;
             const s = rec.seat;
             const mat = maturationFor(rec.heldSince.toNumber(), rec.lastHolder, me, chainNow(), z.maturationPeriod);
             const onChain = s.window === w ? s.proofs : 0;
@@ -196,11 +233,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             if (onChain >= 50 || sent.has(nft.number)) { item.state = "full"; work.push(item); continue; }
             if (s.window !== w && s.window !== NO_WINDOW && !s.settled) {
               // Pay the last seat first (85F), once its roll is in.
-              const last = await limit(z.entry(s.window), "the last window's record");
+              const last = v?.entry(s.window) ?? (await limit(z.entry(s.window), "the last window's record"));
               if (last.rollCaptured) {
                 item.state = "paying";
                 try {
-                  await limit(z.settle(wallet, nft.number), `paying #${nft.number}'s last seat`);
+                  await limit(z.send([z.settleIx(me, nft.number, s.holder)], [wallet], 200_000), `paying #${nft.number}'s last seat`);
+                  stale = true;
                   say(`#${nft.number}: window ${s.window + 1}'s seat paid`, "good");
                   refreshRef.current();
                 } catch (err) {
@@ -370,11 +408,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // second - flooding the workers with puzzles each costing a batch of drillx work,
           // which kept them busy for draws afterwards: the laptop's stall, 91C.)
           if (target.end - chainNow() < 3) { beat = Date.now(); await sleep(Math.max(500, (target.end - chainNow()) * 1000 + 300)); continue; }
-          const e = await limit(z.entry(target.w), "the window's record");
-          if (e.openedSlot === 0) { beat = Date.now(); await sleep(1500); continue; }
+          const v = viewRef.current;
+          const e = v?.entry(target.w) ?? (await limit(z.entry(target.w), "the window's record"));
+          if (e.openedSlot === 0) { beat = Date.now(); v?.hurry(5_000); await sleep(1500); continue; }
           // The draw's own seed and difficulty (102A): opened by the chores, or by this page
-          // if it gets there first.
-          const open = await limit(z.ensureDrawOpen(wallet, target.w, target.d), "opening the draw");
+          // if it gets there first. Read from the shared view when it has it (114F).
+          const open = v?.openDraw(target.w, target.d) || (await limit(z.ensureDrawOpen(wallet, target.w, target.d), "opening the draw"));
           const bits = open.difficulty;
           const challenge = ticketChallenge(open.seed, target.w, target.d, me);
           let sol: { nonce: Uint8Array; digest: Uint8Array } | null = null;
@@ -400,6 +439,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           try {
             await limit(z.send([z.submitTicketIx(me, target.w, target.d, sol.nonce, sol.digest)], [wallet], 600_000), "sending the ticket");
             setTicketsMade((x) => x + 1);
+            ticketsDirty.current = true;
             beat = Date.now();
             say(`Ticket in: window ${target.w + 1}, draw ${target.d + 1} (${bits} bits)`, "good");
           } catch (err) {
@@ -430,37 +470,69 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [ticketing, cores, z, wallet, ticketRun]);
 
   // --- Wins and losses (83F, 83G): always on while there's a wallet -------------------
+  // Your tickets are looked up (one scan) when one of yours has just gone in, every 30 s
+  // while any are waiting, and every 2 minutes otherwise (114F). Whether each has won is
+  // read from the draws' records the shared view already holds; only draws further back
+  // than it reads cost a call, all in one.
   useEffect(() => {
-    if (!z || !wallet) return;
+    if (!z || !wallet) { setMyTickets(undefined); return; }
     let stop = false;
     const me = wallet.publicKey;
+    let mine: { publicKey: PublicKey; account: any }[] = [];
+    let scannedAt = 0;
+    const older = new Map<number, { at: number; rec: any }>(); // positions past the view's reach
     (async () => {
       while (!stop) {
         try {
-          const mine = await limit<Awaited<ReturnType<typeof z.acct.ticket.all>>>(z.acct.ticket.all([{ memcmp: { offset: 8, bytes: me.toBase58() } }]), "your tickets");
+          const every = mine.length ? 30_000 : 120_000;
+          if (ticketsDirty.current || Date.now() - scannedAt > every) {
+            ticketsDirty.current = false;
+            mine = await limit<any[]>(z.acct.ticket.all([{ memcmp: { offset: 8, bytes: me.toBase58() } }]), "your tickets");
+            scannedAt = Date.now();
+          }
+          const v = viewRef.current;
+          const missing = [...new Set(mine.map((t) => t.account.position as number))].filter((p) => !v?.snap?.draws.has(p) && !(older.get(p) && Date.now() - older.get(p)!.at < 30_000));
+          if (missing.length) {
+            const got = await limit<any[]>(z.acct.drawRecord.fetchMultiple(missing.map((p) => z.addr.drawRecord(p))), "your tickets' draws");
+            missing.forEach((p, i) => older.set(p, { at: Date.now(), rec: got[i] }));
+          }
+          const recOf = (p: number) => (v?.snap?.draws.has(p) ? v.snap.draws.get(p) : older.get(p)?.rec) ?? null;
+          const list: MyTicket[] = [];
+          let acted = false;
           for (const t of mine) {
-            const won = await limit(z.ticketWon(t.publicKey), "a ticket's draw").catch(() => undefined);
-            if (won === undefined || won === null) continue;
-            if (won) {
+            const rec = recOf(t.account.position);
+            const idx = t.account.draw.toNumber();
+            const same = !!rec && rec.draw.toString() === t.account.draw.toString();
+            // A record that has moved on to a later draw: this one's day is over (83H), and
+            // its ticket can only be refunded.
+            const won = !rec ? null : !same ? false : rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.winners, t.account.number) : null;
+            list.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / DRAWS_PER_WINDOW), draw: idx % DRAWS_PER_WINDOW, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !rec || !same ? "expired" : won === null ? "waiting" : won ? "won" : "lost" });
+            if (won === true) {
               try {
                 const n = await limit(z.mintFrom(wallet, t.publicKey), "minting a win");
+                forgetHeld();
                 say(`Your ticket won: NFT #${n} minted`, "good");
               } catch (err) {
                 say(`Minting a win - ${problemOf(err)}`, "bad");
               }
-            } else {
+              acted = true;
+            } else if (won === false) {
               try {
-                await limit(z.closeTicket(wallet, t.publicKey), "refunding a ticket");
-                say("A ticket didn't win; its rent came back", "info");
+                await limit(z.send([z.closeTicketIx(t.publicKey, me, t.account.position)], [wallet]), "refunding a ticket");
+                say(same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back", "info");
               } catch { /* someone else closed it, or try again next pass */ }
+              acted = true;
             }
-            refreshRef.current();
           }
+          if (!stop) setMyTickets(list.sort((a, b) => b.window * 6 + b.draw - (a.window * 6 + a.draw)));
+          // A ticket waiting on its draw's roll: read at the busy pace until it's decided.
+          v?.setWorking("wins", list.some((x) => x.state === "waiting"));
+          if (acted) { ticketsDirty.current = true; refreshRef.current(); }
         } catch { /* try again */ }
         await sleep(4000);
       }
     })();
-    return () => { stop = true; };
+    return () => { stop = true; viewRef.current?.setWorking("wins", false); };
   }, [z, wallet, say]);
 
   // --- Keep the screen awake while working (92E) ---------------------------------------
@@ -493,7 +565,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, myTickets }}>
       {children}
     </Ctx.Provider>
   );

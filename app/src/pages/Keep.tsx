@@ -17,7 +17,7 @@ const sol = (lamports: number) => amount(lamports / 1e9);
 
 export function HealthCard() {
   const { z } = useChain();
-  const h = usePoll(z ? () => fullHealth(z, chainNow()) : null, 30_000);
+  const h = usePoll(z ? () => fullHealth(z, chainNow()) : null, 60_000);
   if (!z) return null;
   return (
     <section className="card" id="health" aria-labelledby="health-h">

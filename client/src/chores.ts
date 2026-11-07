@@ -7,12 +7,19 @@
 //
 // Taking turns (107C): a chore is done only once it has been needed for this helper's own
 // wait (turns.ts), so several helpers share the work instead of racing for it.
+//
+// What it reads (114F): a pass reads nothing itself. It works from the shared view of the
+// chain near now (view.ts) - the site's, when it runs in a page, or its own - and asks the
+// chain directly only to recheck a chore that's due just before sending it (107C), and for
+// the occasional scans for burns and seats left waiting.
 import { utils } from "@coral-xyz/anchor";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { DRAWS_PER_WINDOW } from "./constants";
 import { errorName } from "./errors";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
+import { readEntries } from "./community";
 import { SETTLE_AFTER_WINDOWS, TURN_MS, turnDelayMs } from "./turns";
+import { ChainView } from "./view";
 import { Ziran } from "./ziran";
 
 /** Refusals that only mean someone else got there first, or it isn't time yet. */
@@ -51,7 +58,14 @@ export interface ChoreOptions {
   turnMs?: number;
   /** Settle other people's seats left waiting (107E). */
   settleOthers?: boolean;
+  /** The shared view to read from (the site's); the runner makes its own if not given. */
+  view?: ChainView;
 }
+
+/** The fewest seconds between scans for burns and for seats left waiting (114F), outside
+ *  test builds; a test build scans on the pass count alone, as before. */
+export const BURN_SCAN_SECS = 120;
+export const SEAT_SCAN_SECS = 300;
 
 /** One chore this runner has done (or tried), for the site's count and the logs; `why` is
  *  the program's refusal. */
@@ -118,10 +132,21 @@ export class ChoreRunner {
   /** When a chore last failed for a real reason, so it isn't retried every pass. */
   private failedAt = new Map<string, number>();
   private drawRent: number | null = null;
+  /** The view it reads from, and whether it's this runner's own (then each pass reads it fresh). */
+  readonly view: ChainView;
+  private ownView: boolean;
+  private unwatch: () => void;
+  private unfollow: (() => void) | null = null;
+  private burnScanAt = 0;
+  private seatScanAt = 0;
 
   constructor(readonly z: Ziran, readonly payer: Keypair, readonly log: (s: string) => void = () => {}, opts: ChoreOptions = {}) {
     this.turnMs = opts.turnMs ?? TURN_MS;
     this.settleOthers = opts.settleOthers ?? true;
+    this.ownView = !opts.view;
+    this.view = opts.view ?? new ChainView(z);
+    // Its own balance comes with every reading (for opening a never-used draw record).
+    this.unwatch = this.view.watch(payer.publicKey);
   }
 
   private async step(name: string, ix: Promise<TransactionInstruction>, units?: number) {
@@ -174,18 +199,29 @@ export class ChoreRunner {
   /** Whether this helper can open the draw: a record position used before costs only the
    *  fee; a never-used one costs its rent too, paid only with RENT_RESERVE_LAMPORTS left. */
   private async canOpen(w: number, d: number): Promise<boolean> {
-    if (await this.z.drawRecord(w, d)) return true;
+    const rec = this.view.drawRecord(w, d);
+    if (rec === undefined ? await this.z.drawRecord(w, d) : rec) return true;
     if (this.drawRent === null) {
       const size = this.z.acct.drawRecord.size;
       this.drawRent = await this.z.conn.getMinimumBalanceForRentExemption(size);
     }
-    const balance = await this.z.conn.getBalance(this.payer.publicKey, "confirmed");
+    const seen = this.view.lamports(this.payer.publicKey);
+    const balance = typeof seen === "number" ? seen : await this.z.conn.getBalance(this.payer.publicKey, "confirmed");
     return balance >= this.drawRent + RENT_RESERVE_LAMPORTS;
   }
 
-  /** Look for burns to count (106D) - every 15th pass; nothing read past one account when there are none. */
+  /** Whether a scan is due (114F): at least `secs` since the last, the first after `offset`
+   *  passes. The test build's one-minute windows keep the old rule, a run of 15 passes, so
+   *  the tests can drive it pass by pass. */
+  private scanDue(offset: number, last: number, secs: number): boolean {
+    if (this.z.timing.windowSecs <= 60) return (this.passes - 1) % 15 === offset;
+    return Date.now() - last >= secs * 1000 && (last !== 0 || this.passes - 1 >= offset);
+  }
+
+  /** Look for burns to count (106D); nothing read past one account when there are none. */
   private async scanBurns() {
-    if ((this.passes - 1) % 15 !== 0) return;
+    if (!this.scanDue(0, this.burnScanAt, BURN_SCAN_SECS)) return;
+    this.burnScanAt = Date.now();
     this.burns = new Set(await this.z.uncountedBurns());
   }
 
@@ -193,12 +229,16 @@ export class ChoreRunner {
    *  closed more than SETTLE_AFTER_WINDOWS windows ago. A holder with no ZIRAN account yet
    *  is skipped: making one would cost the helper its rent. */
   private async scanSeats(lastClosed: number) {
-    if (!this.settleOthers || (this.passes - 1) % 15 !== 7) return; // the 8th pass, then every 15th
+    if (!this.settleOthers || !this.scanDue(7, this.seatScanAt, SEAT_SCAN_SECS)) return; // the 8th pass, then every 15th
+    this.seatScanAt = Date.now();
     const newest = lastClosed - SETTLE_AFTER_WINDOWS;
     const found = new Map<number, { window: number; holder: PublicKey }>();
-    for (let w = newest; w > newest - SETTLE_LOOKBACK && w >= this.z.timing.first; w--) {
-      const e = await this.z.entry(w);
-      if (!e.rollCaptured) continue;
+    const from = Math.max(this.z.timing.first, newest - SETTLE_LOOKBACK + 1);
+    // The windows' entries in one read; only those with seats still need a look.
+    const entries = newest >= from ? await readEntries(this.z, from, newest) : [];
+    for (const e of entries.reverse()) {
+      const w = e.window;
+      if (!e.rollCaptured || e.seats === 0) continue;
       for (const s of await unsettledSeatsIn(this.z, w)) found.set(s.number, { window: w, holder: s.holder });
     }
     if (found.size) {
@@ -209,24 +249,28 @@ export class ChoreRunner {
     this.seats = found;
   }
 
-  /** One pass over the windows near now. */
-  async tick() {
+  /** One pass over the windows near now. With its own view it reads that fresh first (two
+   *  calls); following a shared one (`follow`), it works from the latest reading. */
+  async tick(opts: { fresh?: boolean } = {}) {
     if (this.busy) return;
     this.busy = true;
     this.passes++;
     const seen = new Set<string>();
     const z = this.z;
+    const v = this.view;
     try {
+      if (opts.fresh ?? this.ownView) await v.refresh();
+      if (!v.snap) return;
       const t = z.timing;
-      const now = await z.chainTime();
+      const now = v.now();
       const c = clockAt(t, now);
       if (c.kind === "countdown") return;
-      const slot = await z.conn.getSlot("confirmed");
+      const slot = v.snap.slot;
       const rollReady = (closedSlot: number) => slot >= closedSlot + ROLL_READY_SLOTS;
       const current = c.kind === "window" ? c.window : c.kind === "meditation" ? c.next - 1 : 5_287;
       const lastClosed = c.kind === "window" ? c.window - 1 : current;
       for (let w = Math.max(t.first, current - 2); w <= current; w++) {
-        const e = await z.entry(w);
+        const e = v.entry(w) ?? (await z.entry(w));
         const start = windowStart(t, w)!;
         const end = windowEnd(t, w)!;
         if (e.openedSlot === 0 && now >= start && now < end) {
@@ -240,11 +284,12 @@ export class ChoreRunner {
         for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
           const dt = drawTimes(t, w, d)!;
           // A running draw with slots, once its window is open (102A).
-          if (now >= dt.start && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(await z.openDraw(w, d)) && (await this.canOpen(w, d))) {
+          if (now >= dt.start && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(v.openDraw(w, d) ?? (await z.openDraw(w, d))) && (await this.canOpen(w, d))) {
             await this.offer({ name: `open draw ${w}.${d}`, check: async () => !(await z.openDraw(w, d)), ix: () => z.openDrawIx(this.payer.publicKey, w, d) }, seen);
           }
           if (now < dt.end) continue;
-          const rec = await z.drawRecord(w, d);
+          const seenRec = v.drawRecord(w, d);
+          const rec = seenRec === undefined ? await z.drawRecord(w, d) : seenRec;
           if (!rec || !rec.inUse || rec.draw.toNumber() !== drawIndex(w, d)) continue;
           const fresh = async () => {
             const r = await z.drawRecord(w, d);
@@ -282,20 +327,53 @@ export class ChoreRunner {
       for (const [name, timer] of [...this.turns]) {
         if (!seen.has(name)) { clearTimeout(timer); this.turns.delete(name); }
       }
+      // Something is due: keep reading at the busy pace until it's done (114F).
+      if (seen.size) v.hurry(5_000);
       this.busy = false;
     }
   }
 
-  start(everyMs = 2_000) {
-    this.timer = setInterval(() => this.tick().catch((e) => this.log(`tick: ${errorName(e)}`)), everyMs);
+  /** Run on its own: read and pass at the view's pace (114F) - every 2 s around a boundary
+   *  or while a chore is due, otherwise at the idle pace. `everyMs`, if given, is a fixed
+   *  pace instead (the tests' helpers). */
+  start(everyMs?: number) {
+    if (this.timer || this.unfollow) return;
+    if (everyMs !== undefined) {
+      this.timer = setInterval(() => this.tick().catch((e) => this.log(`tick: ${errorName(e)}`)), everyMs);
+      return;
+    }
+    let stop = false;
+    this.view.setWorking("chores", true);
+    this.unfollow = () => { stop = true; this.view.setWorking("chores", false); };
+    void (async () => {
+      while (!stop) {
+        await this.tick({ fresh: true }).catch((e) => this.log(`tick: ${errorName(e)}`));
+        if (stop) return;
+        await new Promise((r) => setTimeout(r, this.view.paceMs()));
+      }
+    })();
+  }
+  /** Run from a shared view the page keeps reading (114F): a pass on each new reading. */
+  follow() {
+    if (this.timer || this.unfollow) return;
+    this.view.setWorking("chores", true);
+    const un = this.view.subscribe(() => { void this.tick({ fresh: false }).catch((e) => this.log(`tick: ${errorName(e)}`)); });
+    this.unfollow = () => { un(); this.view.setWorking("chores", false); };
   }
   stop() {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.unfollow?.();
+    this.unfollow = null;
     for (const t of this.turns.values()) clearTimeout(t);
     this.turns.clear();
   }
-  get running() { return this.timer !== null; }
+  /** Stop, and stop watching its balance in a shared view. */
+  dispose() {
+    this.stop();
+    this.unwatch();
+  }
+  get running() { return this.timer !== null || this.unfollow !== null; }
   /** The longest wait for a turn: `turnMs`, but never more than a third of a draw, so a
    *  helper's turn to open a draw always comes while it's running (the test build's draws
    *  last 10 s; production's 30 minutes, where 15 s applies). */

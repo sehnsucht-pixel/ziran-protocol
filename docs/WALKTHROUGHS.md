@@ -100,7 +100,23 @@ cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- all
 
 Reports go to `sim-reports/`; the ones kept are in `docs/sim/`.
 
-## 7. The patch routine
+## 7. Counting the site's calls to the chain
+
+`deploy/rpc-meter.mjs` puts a counting relay between Chrome and a running play chain, opens the site through it as a visitor, a hidden tab, a helper and a miner (3 minutes each by default), runs its own chore runner through a second relay, and prints the calls a minute by kind (114F). Stop the play chain's own runner first, or both run:
+
+```
+z 'bash deploy/play.sh chores-off'
+```
+```
+z 'xvfb-run -a node deploy/rpc-meter.mjs 3'
+```
+```
+z 'bash deploy/play.sh chores-on'
+```
+
+It needs Chrome with a window (`xvfb-run` gives one on the tower). `ZIRAN_SCENARIOS=helper,miner` measures only those.
+
+## 8. The patch routine
 
 Each piece of work arrives as one patch file, built on the latest pushed commit:
 
