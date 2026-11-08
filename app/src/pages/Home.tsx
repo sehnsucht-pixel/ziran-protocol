@@ -1,7 +1,7 @@
 // Home: the character being revealed, the clock, and how to take part. The character in
 // its window stays hidden until the window closes (92L); the chapter's English unfolds
 // with its characters (92F); a small view of your mining sits under the ring (92H).
-import { CHAPTER_LENGTHS, TEXT, chapterOf, drawTimes, windowEnd, windowStart } from "../../../client/src";
+import { CHAPTER_LENGTHS, TEXT, chapterOf, windowEnd, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
 import { englishSoFar, hiddenDots } from "../english";
@@ -29,10 +29,9 @@ export default function Home() {
     const s = windowStart(t, w)!, e = windowEnd(t, w)!;
     // Hidden while it's mined - the reveal comes when the window closes (92L).
     waiting = true; glyph = "?"; label = `Character ${w + 1}: hidden until the window closes`; elapsed = (now - s) / (e - s);
-    const d = Math.min(5, Math.floor((now - s) / (t.windowSecs / 6)));
-    const dt = drawTimes(t, w, d)!;
     eyebrow = `Window ${w + 1} of 5,288`;
-    sub = `${countdown(e - now)} left · draw ${d + 1} of 6 ends in ${countdown(dt.end - now)}`;
+    // The window's time only: the draws' clock is on Mint (118A).
+    sub = `${countdown(e - now)} left`;
   } else if (clock.kind === "meditation") {
     revealed = clock.next;
     rest = true; glyph = "息"; label = "Meditation";

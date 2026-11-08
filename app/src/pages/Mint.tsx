@@ -5,6 +5,9 @@ import { useChain } from "../chain";
 import { countdown, duration, shortKey } from "../format";
 import { Icon, Note, Stat } from "../ui";
 
+/** The addresses the native miner answers without being told (tools/ziran-miner, 98C). */
+const OWN_SITES = ["https://ziranprotocol.org", "https://www.ziranprotocol.org", "https://devnet.ziranprotocol.org"];
+
 export default function Mint() {
   const { z, now, clock, wallet, sol } = useChain();
   const act = useActivity();
@@ -89,8 +92,11 @@ export default function Mint() {
         <section className="card" aria-labelledby="native-h">
           <div className="ch"><h3 id="native-h">The native miner</h3><span className="tag">optional</span></div>
           <p className="muted small">A small program for laptops and desktops that makes tickets at full speed - about 60 times this browser on the same machine. It only solves puzzles: this page still sends your tickets and your wallet still signs them; it holds no key and no SOL. Run it on the same computer as this browser and this page finds it by itself.</p>
-          <p className="small" style={{ marginTop: 8 }}>Start it with this page's address allowed:</p>
-          <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>ziran-miner --allow-origin {window.location.origin}</pre>
+          {/* 118D-118E: downloads and its source come with the public release at mainnet. */}
+          <p className="small" style={{ marginTop: 8 }}>Downloads for Windows, Mac and Linux, and its source code, come with the public release at mainnet. Until then, tickets are made in this browser.</p>
+          {/* Ziran's own addresses are trusted by the miner as it is (98C); any other needs naming. */}
+          <p className="small muted" style={{ marginTop: 8 }}>Already have it? Start it{OWN_SITES.includes(window.location.origin) ? "" : " with this page's address allowed"}:</p>
+          <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>{OWN_SITES.includes(window.location.origin) ? "ziran-miner" : `ziran-miner --allow-origin ${window.location.origin}`}</pre>
         </section>
       )}
 
@@ -136,13 +142,20 @@ export function Latest({ title = "Latest", count = 6 }: { title?: string; count?
   );
 }
 
+/** How hard the browser works (87B, 118B): all threads but one, or half. The browser reports
+ *  threads, not cores - most phones and many laptops have 8. Once warm, many devices run
+ *  about as fast on half (laptops slow down with heat; phones' extra cores are slow ones). */
 export function CoresChoice() {
   const act = useActivity();
   const n = Math.max(1, navigator.hardwareConcurrency || 2);
+  const most = Math.max(1, n - 1), gentle = Math.max(1, Math.floor(n / 2));
   return (
-    <div className="tabs" role="group" aria-label="How hard to work">
-      <button className={act.cores === "most" ? "tab on" : "tab"} aria-pressed={act.cores === "most"} onClick={() => act.setCores("most")}>{Math.max(1, n - 1)} core{n - 1 > 1 ? "s" : ""}</button>
-      <button className={act.cores === "gentle" ? "tab on" : "tab"} aria-pressed={act.cores === "gentle"} onClick={() => act.setCores("gentle")}>Gentle ({Math.max(1, Math.floor(n / 2))})</button>
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+      <div className="tabs" role="group" aria-label="How hard to work">
+        <button className={act.cores === "most" ? "tab on" : "tab"} aria-pressed={act.cores === "most"} onClick={() => act.setCores("most")}>Full speed ({most} of {n})</button>
+        <button className={act.cores === "gentle" ? "tab on" : "tab"} aria-pressed={act.cores === "gentle"} onClick={() => act.setCores("gentle")}>Gentle ({gentle} of {n})</button>
+      </div>
+      <span className="small muted">Threads this device reports. Once warm, many laptops and phones run about as fast on Gentle, and cooler: watch the speed and pick what works.</span>
     </div>
   );
 }

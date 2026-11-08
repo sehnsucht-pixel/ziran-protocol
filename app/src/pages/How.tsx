@@ -85,6 +85,8 @@ const QUESTIONS: [string, string][] = [
   ["What if I stop for a while?", "Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends."],
   ["What is transmuting?", "Once an NFT's chapter is complete, its holder can transmute it: it then shows the chapter opened, in the chapter page's colours. It burns about 233.47 ZIRAN, which nobody receives, and can't be undone. It changes how the NFT looks, nothing else: no mining or pay benefit."],
   ["Should I burn an NFT?", "Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone."],
+  ["I closed the tab mid-window. Are my proofs gone?", "Not if you come back before the window ends: the site keeps them on your device and picks them up. Proofs count only once they're on the chain before the window closes, so if you won't be back, press Send what I have now on Mine first."],
+  ["Does mining on my phone and laptop at once help?", "For tickets, always. For seats, only when you hold more NFTs than one device fills in a window: a seat takes 50 proofs whoever finds them, and more speed only fills it sooner."],
   ["Can someone take my NFT or my pay?", "No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both."],
   ["Who runs this?", "Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. Anyone can switch on Help keep it moving on the Community page, and helpers take turns."],
 ];
@@ -160,12 +162,17 @@ export default function How() {
           <li><b>The winner mints.</b> A winning ticket's owner mints the NFT, paying only what the chain charges for it. Losing tickets' rent comes back.</li>
         </ul>
         <p>Each NFT carries the chapter it was drawn in, and its art is that chapter's page. It's yours to keep or sell anywhere: the protocol adds no royalties and no freezes.</p>
-        <p className="small muted">Laptops and desktops can run the free native miner, many times faster than a browser. Mint only what you can mine: see the next section.</p>
+        <p className="small muted">The browser works on all its threads but one, or half on Gentle - once warm, many laptops and phones run about as fast on Gentle, and cooler. Laptops and desktops will be able to run the free native miner, many times faster than a browser; its downloads and source come with the public release at mainnet. A second device always makes more tickets. Mint only what you can mine: see the next section.</p>
       </Part>
 
       <Part id="seats">
         <p>During each window, every NFT has a <b>seat</b>: room for up to 50 proofs. A proof is a hash, tied to the window, the NFT and the character being revealed, whose first 24 bits match the character's own. Searching for them is the work of revealing the character.</p>
         <p>The cap of 50 is the heart of the design. Past 50 proofs a window, more hashing earns nothing. A faster machine fills its seat sooner; it doesn't fill more seats than the NFTs it holds. The site's miner fills your seats for you while it's open.</p>
+        <ul className="howlist">
+          <li><b>Proofs count once they're on the chain, before the window closes.</b> The site sends a seat when it's full, and what it has near the window's end. There is no grace period after the close.</li>
+          <li><b>Found proofs are kept on your device.</b> A reload, a closed tab or a phone put away picks them up again if you're back before the window ends. If you're leaving, press <b>Send what I have now</b> on Mine: the seats that aren't full keep mining.</li>
+          <li><b>A second device fills more seats only past what one fills.</b> Two devices on the same NFT find the same proofs, and the first to send them wins. A second device helps when you hold more NFTs than one device fills in a window; the site starts each device on different NFTs where it can. Two tabs on one device share its cores and add nothing.</li>
+        </ul>
       </Part>
 
       <Part id="pay">
@@ -191,7 +198,7 @@ export default function How() {
           <li><b>Seats are equal.</b> Once held, a phone's NFT and a server farm's NFT have the same 50-proof seat and the same budget.</li>
           <li><b>Tickets are bound to the wallet and the draw.</b> No copying, no working ahead, no flood past the cap.</li>
           <li><b>The randomness can't be aimed.</b> Winners are decided by blocks produced after the tickets and proofs are in, read by the program itself.</li>
-          <li><b>Ordinary computers can compete for tickets.</b> The ticket puzzle favours ordinary processors over graphics cards, and the free native miner makes a laptop many times faster than a browser.</li>
+          <li><b>Ordinary computers can compete for tickets.</b> The ticket puzzle favours ordinary processors over graphics cards, and the free native miner (from the public release at mainnet) makes a laptop many times faster than a browser.</li>
         </ul>
         <h3 className="howh">What it doesn't do</h3>
         <ul className="howlist">
