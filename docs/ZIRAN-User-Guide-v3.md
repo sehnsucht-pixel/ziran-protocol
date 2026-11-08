@@ -1,6 +1,6 @@
 # Ziran Protocol — User Guide v3
 
-*2026-11-05 · dev. How to take part, page by page, on the site as it is now. The rules behind each step are in the [tokenomics](./ZIRAN-Tokenomics-v3.md) and [`ARCHITECTURE.md`](../ARCHITECTURE.md). Replaces v2, kept in [`archive/`](./archive/).*
+*2026-11-05, updated 2026-11-08 · dev. How to take part, page by page, on the site as it is now. The rules behind each step are in the [tokenomics](./ZIRAN-Tokenomics-v3.md) and [`ARCHITECTURE.md`](../ARCHITECTURE.md). Replaces v2, kept in [`archive/`](./archive/).*
 
 ## The short version
 
@@ -27,7 +27,7 @@ What things cost is in [the tokenomics, §7](./ZIRAN-Tokenomics-v3.md#7-what-it-
 
 ## 2. Home
 
-The character being revealed, its chapter and the clock, with the text running through the ring: the characters revealed so far on the left, fading toward the edge, and dots for those still to come on the right, drifting slowly toward the ring (a shorter line on a phone; still if your device asks for less motion). When a window closes, its character slides out of the ring into the line. In a meditation the line shows the chapter just completed. Then three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter.
+The character being revealed, its chapter and the time left in its window (the draws' clock is on Mint), with the text running through the ring: the characters revealed so far on the left, fading toward the edge, and dots for those still to come on the right, drifting slowly toward the ring (a shorter line on a phone; still if your device asks for less motion). When a window closes, its character slides out of the ring into the line. In a meditation the line shows the chapter just completed. Then three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter.
 
 **The last window** sits under the clock once a window has closed and its roll is in: its character (tap it for its page), how many seats and proofs revealed it, the NFTs born in it, and whether its lottery was drawn - and your part: your seats there, their hash wins, the lottery if you won it, and your pay, due or paid. In a meditation it's the chapter's last character, with **Chapter N complete**. Its ✕ hides it until the next window. Your part is read from your NFTs' seats and pay records (the first 10 NFTs you hold), so it counts only seats that were yours, not a bought NFT's earlier ones.
 
@@ -45,7 +45,7 @@ Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
 
 **Make tickets** → **Start making tickets.** Your device works the draw's drillx puzzle and sends each solution as a ticket. When the draw ends, blocks nobody could see decide the winners. A win is minted to you automatically, and losing tickets' rent comes back.
 
-- **Cores:** how many of your processor's cores to use. **Gentle** leaves room for other work.
+- **Full speed / Gentle:** how many of the threads your device reports to use - all but one, or half (on an 8-thread laptop or phone, 7 or 4). Once warm, many laptops slow down with heat and a phone's extra cores are its slow ones, so Gentle often runs about as fast, and cooler. Watch the speed and pick what works.
 - **Keep screen awake:** stops a phone or laptop sleeping while it works (needs https).
 - **Your tickets:** tickets waiting for their draw's result.
 
@@ -57,23 +57,30 @@ Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
 
 A small free program, `ziran-miner`, that solves ticket puzzles many times faster than a browser on the same machine. It only solves: the site still sends the tickets and your wallet still signs them. It holds no key and no SOL.
 
-1. Build it (instructions in [`tools/ziran-miner/README.md`](../tools/ziran-miner/README.md); downloads come with devnet).
-2. Run it on the same computer as the browser. For the play site, give it the site's address: `ziran-miner --allow-origin http://<the site's address>:5173`. The Mint page shows the exact command.
-3. Open Mint. It says **Native miner connected** with its speed, and uses it. If the miner stops, the site goes back to the browser within seconds.
+**Downloads for Windows, Mac and Linux, and its source, come with the public release at mainnet** (118D). Until then, tickets are made in the browser. Once you have it:
 
-Phones can't run it; a phone mints in the browser.
+1. Run it on the same computer as the browser: `ziran-miner`. It trusts Ziran's own addresses (ziranprotocol.org, www. and devnet.) as it is; for any other, such as the play site, give it the address: `ziran-miner --allow-origin http://<the site's address>:5173`. The Mint page shows the exact command.
+2. Open Mint. It says **Native miner connected** with its speed, and uses it. If the miner stops, the site goes back to the browser within seconds.
+
+Building it yourself is in [`tools/ziran-miner/README.md`](../tools/ziran-miner/README.md). Phones can't run it; a phone mints in the browser. A second device of any kind always makes more tickets: each starts its puzzle at its own random point.
 
 ## 4. Mine: filling your seats
 
 Each NFT you hold has a **seat** in every window: up to 50 proofs. A proof is a hash whose first 24 bits match the hash of the window's character.
 
 **Start mining.** The miner:
-- works your most-matured NFTs first (their proofs pay more),
-- sends each seat when it reaches 50 proofs,
-- sends whatever it has 30 seconds before the window ends,
-- and pays your last seats as their rolls come in.
+- works your most-matured NFTs first (their proofs pay more);
+- sends your seats: with a real wallet together, for one approval - when every seat is full, five minutes after the first is, or two minutes before the window ends; with the play chain's practice wallet, each seat when it reaches 50, and whatever it has 30 seconds before the end;
+- and pays each NFT's last seat in the same send, once that window's roll is in.
 
-The tiles show the window, how many of your seats are full, your speed, and how long one seat takes on this device. **Your seats this window** shows each NFT's progress. On a phone, keep the tab in front.
+The tiles show the window, how many of your seats are full, your speed, and how long one seat takes on this device. **Your seats this window** shows each NFT's progress. On a phone, keep the tab in front: a phone pauses a page it can't see.
+
+**Proofs count once they're on the chain, before the window closes.** There is no grace period after the close (117D).
+- **Kept on your device:** each proof is saved in the browser as it's found. A reload, a closed tab, a phone put away or the miner restarting itself picks them up again, if you're back before the window ends. The **Mining** switch is remembered too, so a reload carries on mining.
+- **Send what I have now:** if you're leaving before the window ends, press it. It sends every seat's proofs found so far, full or not, in one approval; the seats that aren't full keep mining.
+- **Work from a page closed for good before its window ends is lost.** Nothing in a browser can send it afterwards.
+
+**A second device:** a proof is tied to the window, the NFT and a counter, so two devices on the same NFT find the same proofs, and the first to send them wins. A seat takes 50 whoever finds them, and more speed only fills it sooner. So a second device fills more seats only when you hold more NFTs than one device fills in a window; the site starts each device on different NFTs where it can. Two tabs on one device share its cores and add nothing: the page says so and offers to stop one.
 
 **Selling an NFT:** the window's seat stays with whoever was mining it; the buyer starts the next window, and their maturation starts at 50%.
 
@@ -140,6 +147,10 @@ The protocol explained on the site, last in the menu: the windows, tickets and d
 **Why is my pay lower than the budget?** Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days).
 
 **What if I stop for a while?** Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends.
+
+**I closed the tab mid-window. Are my proofs gone?** Not if you come back before the window ends: the site keeps them on your device and picks them up. Proofs count only once they're on the chain before the window closes, so if you won't be back, press **Send what I have now** on Mine first.
+
+**Does mining on my phone and laptop at once help?** For tickets, always. For seats, only when you hold more NFTs than one device fills in a window: a seat takes 50 proofs whoever finds them, and more speed only fills it sooner.
 
 **Should I burn an NFT?** Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone.
 

@@ -1,6 +1,6 @@
 # Ziran Protocol — Technical Architecture v3
 
-*2026-11-05 · dev. How the program and the software around it fit together, for the one-program design. The code is the final word; every decision, with its reasons, is in [`ARCHITECTURE.md`](../ARCHITECTURE.md). Security: [the review](./security/2026-11-review.md) and [the threat model](./THREAT-MODEL.md). Replaces v2, kept in [`archive/`](./archive/).*
+*2026-11-05, updated 2026-11-08 · dev. How the program and the software around it fit together, for the one-program design. The code is the final word; every decision, with its reasons, is in [`ARCHITECTURE.md`](../ARCHITECTURE.md). Security: [the review](./security/2026-11-review.md) and [the threat model](./THREAT-MODEL.md). Replaces v2, kept in [`archive/`](./archive/).*
 
 ## 1. Overview
 
@@ -91,6 +91,7 @@ Window `i` mines character `i`. It opens at the start time plus one window lengt
 - **Win bytes:** each proof keeps the last byte of its hash. After the roll, a byte wins if its first 6 bits equal the roll byte's.
 - **Shards:** a seat's count goes to shard `address[0] mod 16`. The 16 shards rotate over 4 windows, so a window closed after its shards were reused (more than about 9 hours late) still closes, but with no lottery (`LOTTERY_VOID`).
 - **Order:** an NFT can't start a new seat until its last one is settled. The site sends both together.
+- **Several sends a window:** a seat takes its proofs in as many sends as its holder likes until the window closes, each with counters above the seat's next counter; a send with one counter below it is refused whole. There is no grace period after the close (117D).
 
 ## 7. Closing a window and paying seats
 
@@ -120,12 +121,15 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - Each character's page (`pages/Char.tsx`, 109E).
   - The last window on Home (`pages/Recap.tsx`), the chapter grid on My NFTs and the share card drawn in the browser (`share.tsx`), with their rules in `collect.ts` and your part in a window in `mypart.ts` (110).
   - The reveal line through Home's ring (`revealline.tsx`, 111) and the site's link preview: one image and its tags (`app/previewtags.ts`, added to the page by `vite.config.ts`); a build for a public site sets `VITE_ZIRAN_SITE_URL` so the image's address is complete, which X needs.
-  - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`).
+  - Ticket and seat work run in Web Workers. Drillx runs in WebAssembly (`tools/drillx-wasm`). The browser uses all its reported threads but one, or half on Gentle (87B, 118B).
+  - Unsent seat proofs (`proofstore.ts`, 117A-117C): saved in `localStorage` as found, by program, chain start, wallet, window and NFT; picked up when mining starts again - after a reload, a closed tab or the watchdog's restart (92D) - and another window's cleared; counters below the seat's next counter on the chain are dropped before sending. Several tabs add to the store rather than replace it. The Mining switch is remembered, and **Send what I have now** sends every seat's unsent proofs at once (117F). Equally matured NFTs are worked in each page's own order, so two devices tend to start on different ones (117G).
+  - Another tab of the browser mining the same wallet is noticed over a `BroadcastChannel` (`othertab.ts`, 117H); nothing goes to the chain.
   - The play build keeps a practice wallet and follows `?rpc=`. Any other build has one fixed chain and real wallets (102D).
   - The one key any build keeps in the browser is a chore helper's, if its owner makes one (107A): it signs only chores, which need no permission, and holds only the SOL put on it for fees. The site runs the chore runner with it on any page while helping is on.
 - **The native miner** (`tools/ziran-miner`): a local HTTP server on `127.0.0.1:47681` that solves ticket puzzles at native speed.
   - It answers only the site's own addresses (and any given at its start), and holds no key.
   - The site posts each puzzle to it and takes its answers.
+  - Downloads (Windows, Mac, Linux) and its source come with the repository's public release at mainnet (118D); the release workflow waits in `tools/ziran-miner/release.yml` until then.
 - **The simulator** (`tools/ziran-sim`): all of Genesis, on the program's own functions, with five kinds of miner. Reports in `docs/sim/`.
 - **The tower's play chain** (`deploy/play.sh`):
   - a local validator that keeps its history (`--limit-ledger-size 5000000`);
@@ -153,7 +157,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - a 12-window crowd with the books checked every window;
   - an attacker trying 23 hostile moves among honest miners;
   - two chore helpers alone keeping windows and draws moving, settling a seat left waiting, and the health check reading on time and late (`helpers-chores.ts`, 107K).
-- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), transmuting's rules (`app-transmute.ts`, 116N), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
+- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), transmuting's rules (`app-transmute.ts`, 116N), unsent proofs kept, picked up and dropped, the work order and the tab check (`app-proofs.ts`, 117), Home, the cores choice and the miner card (`app-118.ts`), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
 
 ## 11. Costs at a glance
 
