@@ -51,9 +51,28 @@ export default function Mine() {
               <button className={act.mining ? "btn btn-g" : "btn btn-p"} onClick={() => act.setMining(!act.mining)}>
                 <Icon name={act.mining ? "x" : "mine"} size={16} />{act.mining ? "Stop mining" : "Start mining"}
               </button>
+              {act.mining && (
+                <button className="btn" onClick={act.sendNow} disabled={act.unsent === 0 || act.sendingNow} title="Sends every seat's proofs found so far; mining carries on for seats that aren't full">
+                  <Icon name="check" size={16} />{act.sendingNow ? "Sending…" : `Send what I have now${act.unsent ? ` (${act.unsent})` : ""}`}
+                </button>
+              )}
               <CoresChoice />
               <AwakeSwitch />
             </div>
+            {act.mining && (
+              <p className="muted small">
+                Proofs are kept on this device as they're found, so a reload, a closed tab or a slept phone picks them up again if you're back before the window ends. Proofs only count once they're on the chain before the window closes: if you're leaving, send what you have now.
+              </p>
+            )}
+            {act.otherTabs > 0 && (
+              <Note>
+                Another tab of this browser is mining this wallet too. Tabs on one device share its cores, so a second adds nothing and can work the same seats.{" "}
+                <button className="btn btn-g" onClick={() => act.setMining(false)}>Stop mining in this tab</button>
+              </Note>
+            )}
+            <p className="muted small">
+              A second device: it always makes more tickets. It fills more seats only when you hold more NFTs than one device fills in a window - a seat takes 50 proofs whoever finds them, and more speed only fills it sooner. Two devices start on different NFTs where they can.
+            </p>
           </div>
         )}
       </section>

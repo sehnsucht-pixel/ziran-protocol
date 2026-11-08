@@ -25,6 +25,8 @@ import {
 import { chainNow, forgetHeld, heldNfts, problemOf, useChain } from "./chain";
 import { feedReset, feedSample } from "./feed";
 import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
+import { TabWatch } from "./othertab";
+import { above, browserStore, forget, miningWasOn, proofKey, rememberMining, restore, save, workOrder } from "./proofstore";
 import { approvals } from "./realwallet";
 import { after, limit, sleep, stallSeconds } from "./timer";
 
@@ -98,6 +100,14 @@ interface Activity {
   native: NativeStatus | null;
   /** Your tickets, newest first (read by the wins loop, 114F). */
   myTickets: MyTicket[] | undefined;
+  /** Proofs found this window and not yet sent (117A, 117F). */
+  unsent: number;
+  /** Sends every seat's unsent proofs now, and keeps mining (117F). */
+  sendNow: () => void;
+  /** A manual send is on its way (117F). */
+  sendingNow: boolean;
+  /** Other tabs of this browser mining the same wallet (117H). */
+  otherTabs: number;
 }
 
 const Ctx = createContext<Activity | null>(null);
@@ -119,7 +129,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [myTickets, setMyTickets] = useState<MyTicket[] | undefined>(undefined);
   // Set when a ticket of yours goes in, so the wins loop looks for it (114F).
   const ticketsDirty = useRef(true);
-  const [mining, setMining] = useState(false);
+  // The Mining switch is remembered (117C): on after a reload or a return if it was on.
+  const [mining, setMiningState] = useState(() => miningWasOn(browserStore()));
+  const setMining = useCallback((on: boolean) => { rememberMining(browserStore(), on); setMiningState(on); }, []);
+  const [unsent, setUnsent] = useState(0);
+  const [sendingNow, setSendingNow] = useState(false);
+  const [otherTabs, setOtherTabs] = useState(0);
+  // Bumped by the Send now button (117F); the mining loop sends on its next pass.
+  const sendNowAsk = useRef(0);
+  const sendNow = useCallback(() => { sendNowAsk.current++; }, []);
   const [ticketing, setTicketing] = useState(false);
   const [cores, setCores] = useState<Cores>("most");
   const [seatRate, setSeatRate] = useState(0);
@@ -193,6 +211,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     let recs: any[] = [];
     let readAt = 0;
     let stale = true;
+    // Unsent proofs are kept in the browser as they're found (117A), so a closed tab, a
+    // reload or a restart by the watchdog (117B) picks them up again.
+    const store = browserStore();
+    const key = proofKey(z, me.toBase58());
+    // This page's own order for equally matured NFTs (117G).
+    const salt = (Math.random() * 2 ** 32) >>> 0;
+    let sendNowSeen = sendNowAsk.current;
+    // Other tabs of this browser mining this wallet (117H).
+    const tabs = new TabWatch(me.toBase58(), setOtherTabs);
 
     workers.forEach((wk) => {
       wk.onmessage = (ev) => {
@@ -202,7 +229,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         if (m.type === "rate") rates.set(wk, (m.hashes / m.ms) * 1000);
         if (m.type === "sample" && nft !== undefined) feedSample(nft, m.h0, m.match, false);
         if (m.type === "found" && nft !== undefined) {
-          found.get(nft)?.push(m.counter);
+          const list = found.get(nft);
+          if (list) {
+            list.push(m.counter);
+            if (store && window >= 0) save(store, key, window, new Map([[nft, list]]));
+          }
           feedSample(nft, m.h0, z.seatBits, true);
         }
       };
@@ -219,9 +250,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     const flushSecs = wallet.kind === "wallet" ? walletFlushSecs(z.timing.windowSecs) : 30;
     /** Sends seats together - one approval for all with a real wallet (114B). A seat whose
      *  last one is unpaid pays it in the same transaction (114B, 85F). A seat counts as sent
-     *  only once the chain has taken it (114E); one not taken keeps its proofs to try again. */
-    const sendSeats = async (list: { number: number; counters: number[]; settle: PublicKey | null; why: string }[], w: number) => {
+     *  only once the chain has taken it (114E); one not taken keeps its proofs to try again.
+     *  `done`: nothing more is mined for the seat this window - it's full, or the window is
+     *  closing; a seat sent early by hand (117F) keeps mining. */
+    const sendSeats = async (list: { number: number; counters: number[]; settle: PublicKey | null; why: string; done: boolean }[], w: number, byHand = false) => {
       sendingSeats = true;
+      if (byHand) setSendingNow(true);
       for (const x of list) inFlight.add(x.number);
       try {
         const items = list.map((x) => ({
@@ -232,8 +266,16 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         results.forEach((r, i) => {
           const x = list[i];
           if (r.ok) {
-            sent.add(x.number);
-            found.delete(x.number);
+            if (store) forget(store, key, w, x.number, x.counters);
+            if (x.done) {
+              sent.add(x.number);
+              found.delete(x.number);
+            } else {
+              // Sent by hand before the seat was full: the rest are still to find (117F).
+              const out = new Set(x.counters);
+              const left = found.get(x.number);
+              if (left) found.set(x.number, left.filter((c) => !out.has(c)));
+            }
             say(`#${x.number}: ${x.counters.length} proofs in for window ${w + 1}${x.settle ? ", its last seat paid" : ""}${x.why}`, "good");
           } else say(`#${x.number}: proofs not taken - ${problemOf(r.error)}`, "bad");
         });
@@ -243,6 +285,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       } finally {
         for (const x of list) inFlight.delete(x.number);
         sendingSeats = false;
+        if (byHand) setSendingNow(false);
         stale = true;
         refreshRef.current();
       }
@@ -289,6 +332,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             busy.clear(); found.clear(); sent.clear();
             firstReady = 0;
             window = w;
+            // Proofs this device found earlier in this window, kept in the browser (117A, 117B).
+            if (w >= 0 && store) {
+              const back = restore(store, key, w);
+              let count = 0;
+              for (const [nft, list] of back) { found.set(nft, list); count += list.length; }
+              if (count) say(`${count} proof${count === 1 ? "" : "s"} found earlier on this device picked up for window ${w + 1}`, "good");
+            }
             feedReset(w, w < 0 ? null : first32(characterHash(w)), z.seatBits);
             stale = true;
           }
@@ -353,10 +403,21 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             item.state = inFlight.has(nft.number) ? "sending" : [...busy.values()].includes(nft.number) ? "mining" : "waiting";
             work.push(item);
             const from = s.window === w ? Number(BigInt(s.nextCounter.toString())) : 0;
+            // Proofs the chain already has past - sent by another device, or by this one
+            // before a reload - are dropped, so they can't sink a whole send (117A).
+            const mine = found.get(nft.number);
+            if (mine?.length) {
+              const kept = above(mine, from);
+              if (kept.length !== mine.length) {
+                if (store) forget(store, key, w, nft.number, mine.filter((c) => c < from));
+                found.set(nft.number, kept);
+              }
+            }
             jobs.push({ number: nft.number, asset: nft.asset, from, need: 50 - onChain, maturation: mat, settle, payable });
           }
-          // Most matured first: their proofs pay more (76I).
-          jobs.sort((a, b) => b.maturation - a.maturation);
+          // Most matured first: their proofs pay more (76I); equally matured ones in this
+          // page's own order, so two devices tend to start on different NFTs (117G).
+          jobs.splice(0, jobs.length, ...workOrder(jobs, salt));
           // Seats that are done. A full seat's workers are free for the next NFT.
           const have = (j: (typeof jobs)[number]) => found.get(j.number)?.length ?? 0;
           for (const j of jobs) if (have(j) >= j.need) for (const [wk, b] of busy) if (b === j.number) busy.delete(wk);
@@ -365,12 +426,26 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const closing = chainNow() >= end - flushSecs;
           // When to send (114B): with a key at once; with a real wallet together - every seat
           // full, five minutes after the first was, or near the end (84I) - one approval.
-          let toSend: { number: number; counters: number[]; settle: PublicKey | null; why: string }[] = [];
+          let toSend: { number: number; counters: number[]; settle: PublicKey | null; why: string; done: boolean }[] = [];
           if (closing) {
             toSend = jobs.filter((j) => have(j) > 0 && !inFlight.has(j.number) && j.payable)
-              .map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: have(j) >= j.need ? "" : " (window closing)" }));
+              .map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: have(j) >= j.need ? "" : " (window closing)", done: true }));
           } else if (ready.length && (wallet.kind === "key" || jobs.every((j) => have(j) >= j.need || inFlight.has(j.number)) || Date.now() - firstReady > walletSeatWaitMs(z.timing.windowSecs))) {
-            toSend = ready.map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: "" }));
+            toSend = ready.map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: "", done: true }));
+          }
+          // Send now, by hand (117F): every seat's unsent proofs, full or not, one approval;
+          // mining carries on for the seats that aren't full.
+          if (sendNowAsk.current !== sendNowSeen && !sendingSeats) {
+            sendNowSeen = sendNowAsk.current;
+            const list = jobs.filter((j) => have(j) > 0 && !inFlight.has(j.number) && j.payable)
+              .map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: " (sent now)", done: have(j) >= j.need }));
+            const waiting = jobs.filter((j) => have(j) > 0 && !j.payable).length;
+            if (waiting) say(`${waiting} seat${waiting === 1 ? " waits" : "s wait"} for the last window's roll before ${waiting === 1 ? "it" : "they"} can be sent`, "info");
+            if (list.length) {
+              firstReady = 0;
+              void sendSeats(list, w, true);
+            } else if (!waiting) say("Nothing to send yet: no unsent proofs this window", "info");
+            toSend = [];
           }
           if (toSend.length && !sendingSeats && Date.now() >= quietUntil) {
             firstReady = 0;
@@ -395,6 +470,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             }
           }
           setSeats(work.map((s) => ({ ...s, found: found.get(s.number)?.length ?? s.found, state: [...busy.values()].includes(s.number) ? "mining" : s.state })));
+          setUnsent(jobs.reduce((a, j) => a + Math.min(have(j), j.need), 0));
         } catch (err) {
           say(`Mining: ${problemOf(err)}`, "bad");
         }
@@ -405,6 +481,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       stop = true;
       clearInterval(rateTimer);
       workers.forEach((wk) => wk.terminate());
+      tabs.stop();
+      setOtherTabs(0);
+      setUnsent(0);
+      setSendingNow(false);
       setSeatRate(0);
       if (restarting.current.mining) restarting.current.mining = false;
       else { say("Mining stopped"); feedReset(-1, null, 0); }
@@ -789,7 +869,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, myTickets }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, myTickets, unsent, sendNow, sendingNow, otherTabs }}>
       {children}
     </Ctx.Provider>
   );
