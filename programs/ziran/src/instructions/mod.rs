@@ -9,6 +9,7 @@ pub mod retire_mint;
 pub mod settle;
 pub mod submit_proofs;
 pub mod submit_ticket;
+pub mod transmute;
 pub mod window_close;
 pub mod write_token_metadata;
 
@@ -23,5 +24,6 @@ pub use retire_mint::*;
 pub use settle::*;
 pub use submit_proofs::*;
 pub use submit_ticket::*;
+pub use transmute::*;
 pub use window_close::*;
 pub use write_token_metadata::*;

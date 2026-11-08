@@ -20,6 +20,25 @@ export function chapterOf(i: number): { chapter: number; last: boolean } | null 
   return null;
 }
 
+/** The last character (window) of chapter 1..81; null for no such chapter. */
+export function chapterLastWindow(chapter: number): number | null {
+  if (!Number.isInteger(chapter) || chapter < 1 || chapter > CHAPTER_LENGTHS.length) return null;
+  let end = 0;
+  for (let c = 0; c < chapter; c++) end += CHAPTER_LENGTHS[c];
+  return end - 1;
+}
+
+/** Whether a chapter is complete at `now` - its last window ended (116B, 116J) - as the
+ *  program decides for transmuting. A chapter wholly before a test build's first window
+ *  counts as complete. */
+export function chapterComplete(t: Timing, chapter: number, now: number): boolean {
+  const last = chapterLastWindow(chapter);
+  if (last === null) return false;
+  if (last < t.first) return true;
+  const end = windowEnd(t, last);
+  return end !== null && now >= end;
+}
+
 function chaptersFinishedBefore(i: number): number {
   const c = chapterOf(i);
   return c ? c.chapter - 1 : CHAPTER_LENGTHS.length;

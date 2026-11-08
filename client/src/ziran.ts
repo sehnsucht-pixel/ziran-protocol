@@ -13,9 +13,9 @@ import {
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, collectionCounts, coreBurned, coreOwner, readEntry } from "./accounts";
 import { errorName, registerErrorCodes } from "./errors";
-import { NO_WINDOW, SHARDS } from "./constants";
+import { NO_WINDOW, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
-import { Timing, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
+import { Timing, chapterComplete, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
 import { type SignerLike, asSigner } from "./signer";
 
 /** One transaction of a batch: its instructions and, if needed, its compute limit. */
@@ -220,6 +220,19 @@ export class Ziran {
         nftRecord: this.addr.nftRecord(number),
         asset: this.addr.asset(number),
         collection: this.addr.collection,
+      } as any)
+      .instruction();
+  }
+  /** The holder transmutes NFT `number` (116F), burning the cost from their ZIRAN. */
+  transmuteIx(holder: PublicKey, number: number) {
+    return this.program.methods
+      .transmute(number)
+      .accounts({
+        holder,
+        nftRecord: this.addr.nftRecord(number),
+        asset: this.addr.asset(number),
+        collection: this.addr.collection,
+        holderZiran: this.ziranAccount(holder),
       } as any)
       .instruction();
   }
@@ -438,6 +451,23 @@ export class Ziran {
     if (ready.settleFirst) ixs.push(this.settleIx(holder.publicKey, number, (await this.seat(number)).holder));
     ixs.push(this.burnNftIx(holder.publicKey, number));
     return this.sendAs(holder, ixs, 400_000);
+  }
+
+  /** Whether NFT `number` can be transmuted now (116B), and if not, why. */
+  async transmuteReadiness(number: number, holder: PublicKey, now?: number): Promise<{ ok: boolean; why?: string }> {
+    const r = await this.acct.nftRecord.fetch(this.addr.nftRecord(number));
+    if (r.burnedAt.toNumber() !== 0) return { ok: false, why: "it has been burned" };
+    if (r.transmutedAt.toNumber() !== 0) return { ok: false, why: "it is already transmuted" };
+    const t = now ?? (await this.chainTime());
+    if (!chapterComplete(this.timing, r.chapter, t)) return { ok: false, why: `after chapter ${r.chapter} is complete` };
+    const bal = await this.conn.getTokenAccountBalance(this.ziranAccount(holder)).then((b) => BigInt(b.value.amount)).catch(() => 0n);
+    if (bal < TRANSMUTE_COST_UNITS) return { ok: false, why: "it needs about 233.47 ZIRAN, to be burned" };
+    return { ok: true };
+  }
+
+  /** Transmute NFT `number` (116A-116F): burns about 233.47 ZIRAN, for good. */
+  async transmute(holder: SignerLike, number: number) {
+    return this.sendAs(holder, [this.transmuteIx(holder.publicKey, number)], 200_000);
   }
 
   /** Count NFT `number`'s wallet burn (106D). */

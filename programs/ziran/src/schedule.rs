@@ -27,6 +27,24 @@ pub fn chapter_of(i: u32) -> Option<(u8, bool)> {
     None
 }
 
+/// The last character (window) of `chapter` (1..=81). `None` for no such chapter.
+pub fn chapter_last_window(chapter: u8) -> Option<u32> {
+    if chapter == 0 || usize::from(chapter) > CHAPTER_LENGTHS.len() {
+        return None;
+    }
+    Some(CHAPTER_LENGTHS[..usize::from(chapter)].iter().map(|&l| u32::from(l)).sum::<u32>() - 1)
+}
+
+/// Whether `chapter` is complete at `now`: its last character revealed, its window ended
+/// (116B, 116J). A chapter wholly before a test build's first window counts as complete.
+pub fn chapter_complete(start: i64, first: u32, chapter: u8, now: i64) -> bool {
+    match chapter_last_window(chapter) {
+        None => false,
+        Some(last) if last < first => true,
+        Some(last) => window_end(start, first, last).is_some_and(|end| now >= end),
+    }
+}
+
 /// How many chapters end before character `i`. `i` may be `TOTAL_CHARACTERS`, which
 /// gives all 81.
 pub fn chapters_finished_before(i: u32) -> u32 {
@@ -190,6 +208,25 @@ mod tests {
         assert_eq!(characters_revealed(T0, 0, T0 + WINDOW_SECS), 1);
         assert_eq!(characters_revealed(T0, 0, window_end(T0, 0, 58).unwrap()), 59);
         assert_eq!(characters_revealed(T0, 0, genesis_end(T0, 0)), TOTAL_CHARACTERS);
+    }
+
+    #[test]
+    fn a_chapter_is_complete_once_its_last_window_ends() {
+        // Chapter 1 is characters 0..=58; chapter 81 ends the text.
+        assert_eq!(chapter_last_window(1), Some(58));
+        assert_eq!(chapter_last_window(81), Some(TOTAL_CHARACTERS - 1));
+        assert_eq!((chapter_last_window(0), chapter_last_window(82)), (None, None));
+        for c in 1..=81u8 {
+            let last = chapter_last_window(c).unwrap();
+            assert_eq!(chapter_of(last), Some((c, true)));
+            let end = window_end(T0, 0, last).unwrap();
+            assert!(!chapter_complete(T0, 0, c, end - 1));
+            assert!(chapter_complete(T0, 0, c, end));
+        }
+        // A test build starting in chapter 2: chapter 1 counts as complete from the start.
+        assert!(chapter_complete(T0, 59, 1, T0));
+        assert!(!chapter_complete(T0, 59, 2, T0));
+        assert!(!chapter_complete(T0, 0, 0, i64::MAX));
     }
 
     #[test]

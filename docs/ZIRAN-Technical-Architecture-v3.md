@@ -24,10 +24,10 @@
 | --- | --- | --- | --- |
 | Genesis record | `["genesis"]` | Every fixed number, the start time, the text's SHA-256, the addresses below | forever, written once |
 | Almanac | made by the deployer, taken over at `initialize` | One 80-byte entry per window: seed, opened/closed slots, NFT count at close, seats, proofs, lottery, roll byte, whether the roll aged out (115A), tickets and highest difficulty | forever (5,288 × 80 bytes, about 423 KB) |
-| Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFTs minted (the last mint number) and the NFTs burned (106B) | forever |
+| Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFTs minted (the last mint number), the NFTs burned (106B), the NFTs transmuted and the ZIRAN burned for them (116F) | forever |
 | Draw record | `["draw", position]`, position = draw number mod 48 | One draw: its seed, slots, difficulty, tickets, close slot, roll, winners, minted, whether the roll aged out | reused every 48 draws (a day) |
 | Ticket | `["ticket", window, draw, wallet, nonce]` | Its owner, draw and number | until it mints or is closed (rent back) |
-| NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals, when its burn was counted (0 while it exists) | forever, burned or not |
+| NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals, when its burn was counted (0 while it exists), when it was transmuted (0 if never, 116F) | forever, burned or not |
 | Shard | `["shard", window mod 4, part]`, 16 parts | One part of a window's running seats and proofs | reused every 4 windows |
 | ZIRAN mint | `["ziran_mint"]` | SPL mint; its authority is `["mint_authority"]`, which no person holds | forever; authority removed after the final claim period |
 | Collection | `["collection"]` | Metaplex Core collection "Ziran Protocol"; update authority `["nft_authority"]` | forever |
@@ -54,6 +54,7 @@ Every account the program owns holds exactly its rent. Its two signing addresses
 | `settle` | anyone | Pays an NFT's last seat to the wallet that mined it, in ZIRAN (burned or not) |
 | `burn_nft` | an NFT's holder | Burns the Core NFT (its rent, less one byte's, to the holder), marks its record and counts it (106C). Refused while its last seat is in a window not yet closed |
 | `record_burn` | anyone | Counts an NFT burned from its wallet, once, after checking its address holds only Core's one-byte remains (106D). Same seat rule |
+| `transmute` | an NFT's holder, once its chapter is complete | Burns about 233.47 ZIRAN from the holder (`TRANSMUTE_COST_UNITS`, a window's offer ÷ 81) and moves the NFT's link to its chapter's transmuted file (the program signs as the collection's update authority); its name stays. Once per NFT; refused for a burned NFT (116A-116F) |
 | `retire_mint` | anyone, after the final claim period | Removes ZIRAN's mint authority for good |
 
 Errors are named (`errors.rs`); new ones are added at the end so the others keep their numbers.
@@ -139,7 +140,7 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
 
 ## 10. Tests
 
-- **Unit tests** in the program, on all three builds: the schedule, the slots, the retarget, the roll, the shuffle, pay, maturation, links, the text against `data/chapters.json`.
+- **Unit tests** in the program, on all three builds: the schedule (with when a chapter is complete, 116J), transmuting's cost, the slots, the retarget, the roll, the shuffle, pay, maturation, links, the text against `data/chapters.json`.
 - **Property tests** (`programs/ziran/tests/properties.rs`): 14 rules on thousands of random cases each.
 - **Chain tests** (`tests/ziran/*.ts`, `bash deploy/test-ziran.sh`), each file on its own fresh local chain:
   - the clock;
@@ -147,11 +148,12 @@ pay = 100,000,000 ZIRAN × maturation × (3,500·p + 6,000·64·m + 500·L·p)
   - seats;
   - settling;
   - burns: through the program and from a wallet, the seat rule, the divisor at the close, pay after a burn (`burns.ts`), and the same through the client and the chore runner (`burns-site.ts`);
+  - transmuting: refused before the chapter is complete, for anyone but the holder, without the ZIRAN, twice and for a burned NFT; the cost burned to the base unit, the link moved, the name kept, and mining and pay as before (`transmute.ts`, 116N);
   - the end of Genesis;
   - a 12-window crowd with the books checked every window;
   - an attacker trying 23 hostile moves among honest miners;
   - two chore helpers alone keeping windows and draws moving, settling a seat left waiting, and the health check reading on time and late (`helpers-chores.ts`, 107K).
-- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
+- **Chain-free tests** (`npm test`): the site's timers and English, the chapter pages against the text, the play-only parts, taking turns at the chores, the recap, grid and share card's rules (`app-collect.ts`, 110K), the Mint quote, the reveal line, the share links and the preview (`app-mint-home-share.ts`, 111I), transmuting's rules (`app-transmute.ts`, 116N), the How it works page's links, and the docs' numbers (the How it works page's too) against the program's constants (104D, 108D).
 
 ## 11. Costs at a glance
 

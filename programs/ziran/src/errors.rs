@@ -108,4 +108,8 @@ pub enum ZiranError {
     NotBurned,
     #[msg("This NFT's seat is in a window not yet closed: its burn counts once that window closes")]
     SeatStillOpen,
+    #[msg("This NFT's chapter isn't complete yet: it can be transmuted once its last character is revealed")]
+    ChapterNotComplete,
+    #[msg("This NFT is already transmuted")]
+    AlreadyTransmuted,
 }

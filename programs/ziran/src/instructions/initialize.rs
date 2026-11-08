@@ -122,6 +122,8 @@ pub fn initialize_handler(ctx: Context<Initialize>, start_time: i64, first_chara
     ledger.current_target = 0;
     ledger.nft_count = 0;
     ledger.burned = 0;
+    ledger.transmuted = 0;
+    ledger.transmute_burned = 0;
     ledger.bump = ctx.bumps.ledger;
 
     let genesis_ends_at = schedule::genesis_end(start_time, first_character);

@@ -47,8 +47,8 @@ there is no treasury to drain.
 - **The attack:** a missing check that lets someone mint, mine or be paid for free, or
   pass a fake account.
 - **Today:**
-  - The program's suite on a local chain: 86 tests.
-  - 47 unit tests on each of three builds.
+  - The program's suite on a local chain: 94 tests.
+  - 50 unit tests on each of three builds.
   - 14 property tests on thousands of random cases.
   - An attack test that tries 23 hostile moves in random order and checks the books after
     every one.
@@ -58,6 +58,11 @@ there is no treasury to drain.
     that window share out more than its offer, so it's refused until the window closes; a
     burn can't be counted twice, by anyone but the holder through the program, or for an NFT
     whose address still holds a live asset (`burns.ts`, `burns-site.ts`).
+  - Transmuting (116F): the program signs as the collection's update authority for one
+    thing only, moving an NFT's link to its chapter's transmuted file, a link fixed when the
+    program is built. Only the NFT's holder can ask, once, after its chapter is complete,
+    for a live NFT, and the ZIRAN burned comes from the holder's own account. Its name,
+    owner and everything else stay (`transmute.ts`).
 - **The gap:** an outside audit; Trident-style instruction fuzzing; a bug bounty.
 - **The plan:** the outside audit before mainnet (budget), the bug bounty at launch (101J).
 

@@ -18,6 +18,7 @@ function constant(name: string): number {
   if (!m) throw new Error(`no ${name} in constants.rs`);
   const expr = m[1]
     .replace(/super::/g, "")
+    .replace(/ as u\d+/g, "")
     .replace(/(\d)_(?=\d)/g, "$1")
     .replace(/\b([A-Z][A-Z0-9_]+)\b/g, (k) => String(constant(k)))
     .replace(/1\s*<<\s*(\d+)/, (_s, b) => String(2 ** Number(b)));
@@ -99,6 +100,12 @@ describe("the documents' numbers agree with the program (104D)", () => {
     states(["whitepaper", "tokenomics", "site"], "the split", "60%");
     states(["whitepaper", "tokenomics", "site"], "the split", "35%");
     states(["whitepaper", "tokenomics", "site"], "the split", "5%");
+  });
+
+  it("transmuting's cost (116K)", () => {
+    const cost = Math.floor(constant("TRANSMUTE_COST_UNITS")) / 10 ** constant("ZIRAN_DECIMALS");
+    assert.equal(cost.toFixed(2), "233.47");
+    states(["whitepaper", "tokenomics", "guide", "technical", "site"], "transmuting's cost", "233.47 ZIRAN");
   });
 
   it("maturation and the end", () => {

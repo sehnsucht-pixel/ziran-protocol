@@ -13,10 +13,12 @@ pub const COLLECTION_NAME: &str = "Ziran Protocol";
 const TOKEN_URI_FILE: &str = include_str!("../../../deploy/token/metadata-uri.txt");
 const COLLECTION_URI_FILE: &str = include_str!("../../../deploy/nft/collection-uri.txt");
 const CHAPTERS_URI_FILE: &str = include_str!("../../../deploy/nft/chapters-uri.txt");
+const TRANSMUTED_URI_FILE: &str = include_str!("../../../deploy/nft/transmuted-uri.txt");
 
 /// Stand-ins a test build uses while the real links are empty (82H).
 const TEST_COLLECTION_URI: &str = "https://arweave.net/ziran-test-collection.json";
 const TEST_CHAPTERS_URI: &str = "https://arweave.net/ziran-test-chapters";
+const TEST_TRANSMUTED_URI: &str = "https://arweave.net/ziran-test-transmuted";
 
 /// ZIRAN's link; empty until uploaded (the token-metadata step then refuses).
 pub fn token_uri() -> &'static str {
@@ -32,6 +34,12 @@ pub fn collection_uri() -> Option<&'static str> {
 /// The folder of chapter files, as for the collection's link.
 pub fn chapters_uri() -> Option<&'static str> {
     pick(CHAPTERS_URI_FILE.trim(), TEST_CHAPTERS_URI)
+}
+
+/// The folder of transmuted chapter files (116I), as for the collection's link. Its
+/// files are named as the chapters folder's: `<chapter>.json`.
+pub fn transmuted_uri() -> Option<&'static str> {
+    pick(TRANSMUTED_URI_FILE.trim(), TEST_TRANSMUTED_URI)
 }
 
 fn pick(real: &'static str, test: &'static str) -> Option<&'static str> {
@@ -70,7 +78,7 @@ mod tests {
 
     #[test]
     fn links_are_permanent_arweave_links() {
-        for uri in [token_uri(), COLLECTION_URI_FILE.trim(), CHAPTERS_URI_FILE.trim()] {
+        for uri in [token_uri(), COLLECTION_URI_FILE.trim(), CHAPTERS_URI_FILE.trim(), TRANSMUTED_URI_FILE.trim()] {
             assert!(uri.is_empty() || (uri.starts_with("https://arweave.net/") && !uri.contains(char::is_whitespace)));
         }
     }

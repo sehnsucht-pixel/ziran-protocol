@@ -34,7 +34,7 @@ The upload kits have their own packages (`deploy/token`, `deploy/nft`), installe
 ```
 cargo test --release -p ziran
 ```
-Expect two lines of `test result: ok`: 47 unit tests, then 14 property tests. The same on the other two builds:
+Expect two lines of `test result: ok`: 50 unit tests, then 14 property tests. The same on the other two builds:
 ```
 cargo test --release -p ziran --features test-timing
 ```

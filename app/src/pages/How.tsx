@@ -83,6 +83,7 @@ const QUESTIONS: [string, string][] = [
   ["Why didn't my ticket win?", "Most don't: at best 1 in 10. A busy draw shares its slots among more tickets, so each one's chance is lower."],
   ["Why is my pay lower than the budget?", "Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days)."],
   ["What if I stop for a while?", "Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends."],
+  ["What is transmuting?", "Once an NFT's chapter is complete, its holder can transmute it: it then shows the chapter opened, in the chapter page's colours. It burns about 233.47 ZIRAN, which nobody receives, and can't be undone. It changes how the NFT looks, nothing else: no mining or pay benefit."],
   ["Should I burn an NFT?", "Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone."],
   ["Can someone take my NFT or my pay?", "No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both."],
   ["Who runs this?", "Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. Anyone can switch on Help keep it moving on the Community page, and helpers take turns."],

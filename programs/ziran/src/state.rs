@@ -144,6 +144,9 @@ pub struct Ledger {
     /// NFTs burned and counted (106B-106E). The NFTs that exist - each window's divisor at
     /// its close - are `nft_count - burned`; mint numbers and the slot limit never change.
     pub burned: u32,
+    /// NFTs transmuted (116F), and the ZIRAN burned to transmute them, in base units.
+    pub transmuted: u32,
+    pub transmute_burned: u64,
 }
 
 impl Ledger {
@@ -231,6 +234,8 @@ pub struct NftRecord {
     pub totals: NftTotals,
     /// When its burn was counted (106C, 106D); 0 while it exists. The record stays forever.
     pub burned_at: i64,
+    /// When it was transmuted to its chapter's opened art (116F); 0 if never. One-way.
+    pub transmuted_at: i64,
 }
 
 /// An NFT's lifetime totals (93B), all from paid seats.

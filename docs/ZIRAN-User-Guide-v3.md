@@ -87,6 +87,7 @@ Open an NFT (or go to `#/nfts/<number>`) for its full page:
 - **Now:** who holds it, its maturation, its last seat;
 - **Lifetime:** ZIRAN earned, seats paid, hash wins, lotteries (kept on the NFT itself, so a buyer can check them);
 - **Pay history:** every window it was paid for, read from the chain when you ask (**Show its payments**, then **Show more**).
+- **Transmute** (its holder only): once the NFT's chapter is complete, its last character revealed, the NFT can show its chapter opened, in the chapter page's colours. It burns about 233.47 ZIRAN, which nobody receives. It asks you to confirm, since it **can't be undone**; the NFT stays yours, mines and earns exactly as before, and stays transmuted if you sell it. Until the chapter is complete it says when it can be; **My NFTs** shows **Transmute…** on each NFT that can be.
 - **Burn this NFT** (its holder only): for an NFT you can't fill. The card shows what it has earned and that its maturation goes with it, then asks you to confirm: **this can't be undone.** The NFT is destroyed and its rent comes back to you. If its last seat hasn't been paid, the same step pays it to you first. If the NFT is mining a window that's still open, it says so: the burn can count once that window closes.
 
 After a burn, the NFT's page shows when it was burned, and its record and earnings stay. Every NFT left gets a slightly bigger share of each window from then on, your own other NFTs included.
@@ -106,7 +107,7 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 
 ## 7. Community: everyone
 
-- **Tiles:** ZIRAN minted against what's been offered, the NFTs that exist (with minted, offered and burned under them), how many wallets hold NFTs, hash wins.
+- **Tiles:** the ZIRAN in existence against what's been offered (with the NFTs transmuted and the ZIRAN burned for them under it), the NFTs that exist (with minted, offered and burned under them), how many wallets hold NFTs, hash wins.
 - **Each window:** the last 60 windows' NFTs, seats, proofs, tickets and ticket difficulty. Tap a window's bar for its character's page.
 - **Who holds the NFTs:** the share held by the largest holder, the top 1% and 10% of holders, and the top 100. One person can hold many wallets, so this shows the least concentration there could be.
 - **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls that aged out uncaptured.
@@ -141,6 +142,8 @@ The protocol explained on the site, last in the menu: the windows, tickets and d
 **What if I stop for a while?** Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends.
 
 **Should I burn an NFT?** Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone.
+
+**What does transmuting do?** Only changes how the NFT looks: once its chapter is complete, it shows the chapter opened, the Chinese text and the translation in the chapter page's colours, instead of the closed page. Wallets show its new picture; marketplaces that play an NFT's page show the opened page. It costs about 233.47 ZIRAN, burned. No mining or pay benefit.
 
 **Can someone take my NFT or my pay?** No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both.
 

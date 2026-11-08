@@ -111,6 +111,12 @@ pub mod ziran {
         instructions::burn::burn_nft_handler(ctx, number)
     }
 
+    /// The holder transmutes their NFT to its chapter's opened art once the chapter is
+    /// complete, burning ZIRAN for it (116A-116F). No effect on mining or pay.
+    pub fn transmute(ctx: Context<Transmute>, number: u32) -> Result<()> {
+        instructions::transmute::transmute_handler(ctx, number)
+    }
+
     /// Anyone: count an NFT burned from its holder's wallet (106D).
     pub fn record_burn(ctx: Context<RecordBurn>, number: u32) -> Result<()> {
         instructions::burn::record_burn_handler(ctx, number)

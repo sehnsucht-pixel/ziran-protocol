@@ -3,17 +3,20 @@
 // read from the chain's log of each payment only when asked (93A). Any NFT by number -
 // yours or someone else's - so a buyer can see what an NFT has earned before buying it.
 // Opened at #/nfts/<number>. Its holder can burn it here (106C, 106F); a burn from a wallet
-// shows as such until it's counted, which anyone can do from here too (106D).
+// shows as such until it's counted, which anyone can do from here too (106D). Once its
+// chapter is complete its holder can transmute it here (116A-116L).
 import { PublicKey } from "@solana/web3.js";
 import { useState } from "react";
-import { NO_WINDOW, coreBurned, coreOwner, type Payment } from "../../../client/src";
+import { NO_WINDOW, chapterComplete, coreBurned, coreOwner, type Payment } from "../../../client/src";
+import { TRANSMUTE_COST_WORDS, transmuteState, transmutedPage, transmutedStill } from "../transmute";
+import { TRANSMUTED_ART } from "../transmuteart";
 import { forgetHeld, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount, dateTime, shortKey } from "../format";
 import { Note, Stat } from "../ui";
 import { NftCard } from "./NftCard";
 
 export default function NftDetail({ number }: { number: number }) {
-  const { z, now, clock, wallet, refresh } = useChain();
+  const { z, now, clock, wallet, ziran, refresh } = useChain();
   const info = usePoll(z ? async () => {
     const r = await z.acct.nftRecord.fetchNullable(z.addr.nftRecord(number));
     if (!r) return null;
@@ -24,6 +27,7 @@ export default function NftDetail({ number }: { number: number }) {
     return { r, owner, totals: await z.totals(number), counted, gone, ready };
   } : null, 15_000, [number]);
   const [burning, setBurning] = useState<"idle" | "confirm" | "busy">("idle");
+  const [transmuting, setTransmuting] = useState<"idle" | "confirm" | "busy">("idle");
   const [history, setHistory] = useState<Payment[] | null>(null);
   const [next, setNext] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(false);
@@ -71,6 +75,21 @@ export default function NftDetail({ number }: { number: number }) {
       setProblem(problemOf(e));
     } finally { setBurning("idle"); }
   };
+  const transmuted = r.transmutedAt.toNumber() !== 0;
+  const tState = transmuteState({ chapter: r.chapter, transmuted, burned: counted || gone, complete: chapterComplete(z.timing, r.chapter, now), balance: ziran ?? 0n });
+  const still = transmuted ? transmutedStill(r.chapter, TRANSMUTED_ART) : null;
+  const opened = transmuted ? transmutedPage(r.chapter, TRANSMUTED_ART) : null;
+  const transmuteIt = async () => {
+    if (!wallet) return;
+    setTransmuting("busy"); setProblem(null);
+    try {
+      await z.transmute(wallet, number);
+      forgetHeld();
+      refresh();
+    } catch (e) {
+      setProblem(problemOf(e));
+    } finally { setTransmuting("idle"); }
+  };
   const payIt = async () => {
     if (!wallet) return;
     setBurning("busy"); setProblem(null);
@@ -107,7 +126,12 @@ export default function NftDetail({ number }: { number: number }) {
       )}
 
       <section className="nftdetail">
-        <div className="card nft"><NftCard number={number} chapter={r.chapter} revealed={revealedBy(clock, z.timing.first)} size={200} /></div>
+        <div className="card nft">
+          {still ? <img src={still} alt={`NFT #${number}: chapter ${r.chapter}, transmuted`} style={{ display: "block", width: "100%", maxWidth: 260, borderRadius: 12 }} />
+            : <NftCard number={number} chapter={r.chapter} revealed={revealedBy(clock, z.timing.first)} size={200} transmuted={transmuted} />}
+          {transmuted && <span className="tag g" style={{ marginTop: 8 }}>transmuted</span>}
+          {opened && <a className="small" href={opened} target="_blank" rel="noreferrer">Open its art</a>}
+        </div>
         <div className="card">
           <div className="ch"><h3>Now</h3>{mine && <span className="tag g">yours</span>}</div>
           <div className="rows">
@@ -125,6 +149,28 @@ export default function NftDetail({ number }: { number: number }) {
         <Stat label="Hash wins" value={totals.hashWins.toLocaleString()} sub={`of ${totals.proofs.toLocaleString()} proofs`} icon="bolt" />
         <Stat label="Lotteries won" value={totals.lotteryWins.toLocaleString()} sub="windows" icon="gift" />
       </section>
+
+      {mine && !counted && !gone && (
+        <section className="card" aria-labelledby="transmute-h">
+          <div className="ch"><h3 id="transmute-h">Transmute</h3>{transmuted && <span className="tag g">done</span>}</div>
+          <p className="muted small">Once its chapter is complete, an NFT can be transmuted: it then shows its chapter opened, in the chapter page's colours. It burns {TRANSMUTE_COST_WORDS} - nobody receives it. Mining, pay and maturation don't change.</p>
+          {transmuted ? (
+            <p className="small" style={{ marginTop: 10 }}>Transmuted on {dateTime(r.transmutedAt.toNumber())}.</p>
+          ) : !tState.can ? (
+            <p className="small" style={{ marginTop: 10 }}>{tState.line}</p>
+          ) : transmuting === "confirm" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10, alignItems: "flex-start" }}>
+              <p className="small" style={{ color: "var(--warn)" }}><b>This can't be undone.</b> {TRANSMUTE_COST_WORDS} is burned for good. #{number} stays yours and mines and earns exactly as before; it stays transmuted if you sell it.</p>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button className="btn btn-p" onClick={transmuteIt}>Transmute #{number}</button>
+                <button className="btn btn-g" onClick={() => setTransmuting("idle")}>Not now</button>
+              </div>
+            </div>
+          ) : (
+            <button className="btn btn-g" style={{ marginTop: 10 }} disabled={transmuting === "busy"} onClick={() => setTransmuting("confirm")}>{transmuting === "busy" ? "Transmuting…" : "Transmute…"}</button>
+          )}
+        </section>
+      )}
 
       {mine && ready && (
         <section className="card" aria-labelledby="burn-h">

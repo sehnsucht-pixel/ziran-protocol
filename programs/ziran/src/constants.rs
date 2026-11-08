@@ -118,6 +118,9 @@ pub const SUPPLY_CEILING_UNITS: u64 = 100_000_000 * 1_000_000_000;
 /// Each character's reward is 12,500,000 / 661 ZIRAN (= 100M / 5,288), §1.1.
 pub const REWARD_NUMERATOR: u64 = 12_500_000;
 pub const REWARD_DENOMINATOR: u64 = 661;
+/// What transmuting an NFT burns (116A, 116K): one 81st of a window's reward, rounded down -
+/// 233.465941988 ZIRAN.
+pub const TRANSMUTE_COST_UNITS: u64 = SUPPLY_CEILING_UNITS / TOTAL_CHARACTERS as u64 / 81;
 /// Each seat's expected pay: hash winners, participation, lottery, in basis points (77B, 79G).
 pub const PAY_SPLIT_BPS: [u16; 3] = [6_000, 3_500, 500];
 /// Maturation in billionths: an NFT starts at 50% with each new holder (76E, 77C).

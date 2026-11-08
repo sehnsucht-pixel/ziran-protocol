@@ -1,19 +1,23 @@
-# The NFTs' files and links (82D, 82E, 82H, 100A-100G)
+# The NFTs' files and links (82D, 82E, 82H, 100A-100G, 116H-116I)
 
-The program is built with two links, read from files here, like ZIRAN's own link
+The program is built with three links, read from files here, like ZIRAN's own link
 (`deploy/token/metadata-uri.txt`):
 
 - `collection-uri.txt`: one line, the Arweave link to the collection's file (name
   "Ziran Protocol", ZIRAN's logo).
 - `chapters-uri.txt`: one line, the Arweave folder holding `1.json` ... `81.json`, one file per
   chapter. An NFT's link is this folder, a slash, and its chapter's number with `.json`.
+- `transmuted-uri.txt`: one line, the Arweave folder of the 81 transmuted chapter files (116I).
+  A transmuted NFT's link is this folder and its chapter's file, the same way.
 
-And one the program doesn't read:
+And two the program doesn't read:
 
 - `art-uri.txt`: the Arweave folder with the art the chapter files point to. It's kept so a
   rerun reuses it.
+- `transmuted-art-uri.txt`: the same for the transmuted art. The site reads it too, to show a
+  transmuted NFT's still.
 
-All three are empty until the upload. While they're empty, a test build uses stand-in links and
+Each is empty until its upload. While they're empty, a test build uses stand-in links and
 a production build refuses to initialize.
 
 ## What an NFT shows
@@ -28,6 +32,18 @@ a production build refuses to initialize.
   Variations). They come from the page's own data block. The pages' ordinals-era labels are
   left out, and the pages themselves aren't changed (100B).
   - Chapter 75's page has no five-attribute block. Its five are in `extra-traits.json` (100C).
+
+## A transmuted NFT (116H)
+
+Once its chapter is complete, a holder can transmute an NFT (burning about 233.47 ZIRAN). Its
+link then moves to its chapter's transmuted file:
+- **Its page:** the chapter page opened, made by `transmuted.mjs` from the page in
+  `app/public/chapters`: every Chinese character shown from the start, the "Click 道" hint and
+  the teachings' pop-ups hidden, and every click stopped. The floating characters, the
+  backdrop, the glow and the date-driven colours stay. Nothing else in the page changes.
+- **Its still:** `art-transmuted/<chapter>.jpg`, made by `render-stills.mjs --transmuted` from
+  that page, and committed like the others.
+- **Its traits:** the same, plus "Transmuted: Yes".
 
 ## Upload (once, before the devnet build)
 
@@ -52,14 +68,19 @@ The real run checks the wallet's free allowance first and uploads nothing if it 
 Then it uploads:
 1. the art folder (81 pages and 81 stills);
 2. the 81 chapter files, pointing at that art;
-3. the collection file.
+3. the collection file;
+4. the transmuted art folder (81 opened pages and 81 stills);
+5. the 81 transmuted chapter files, pointing at that art.
 
-It writes the three links as it goes, so if it stops partway, running it again carries on.
-Once both program links are filled it refuses to run again. Commit the three `.txt` files, then
-build.
+It writes the links as it goes, so if it stops partway, running it again carries on. If the
+first three are already up (as they were before 116), it uploads only the transmuted set. Once
+all three program links are filled it refuses to run again. Commit the `.txt` files, then build.
 
 To render the stills again (needs Playwright with Chromium):
 
 ```
 node deploy/nft/render-stills.mjs
+```
+```
+node deploy/nft/render-stills.mjs --transmuted
 ```

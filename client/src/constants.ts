@@ -18,6 +18,9 @@ export const SHARDS = 16;
 export const SHARD_RING = 4;
 export const NFT_SLOT_BASE = 82;
 export const SUPPLY_CEILING_UNITS = 100_000_000n * 1_000_000_000n;
+/** What transmuting an NFT burns (116A, 116K): one 81st of a window's reward, in base
+ *  units - 233.465941988 ZIRAN. */
+export const TRANSMUTE_COST_UNITS = SUPPLY_CEILING_UNITS / 5_288n / 81n;
 export const MATURATION_ONE = 1_000_000_000n;
 export const PAY_SPLIT_BPS = [6_000n, 3_500n, 500n] as const;
 export const NO_WINDOW = 0xffffffff;

@@ -142,6 +142,14 @@ mod tests {
     }
 
     #[test]
+    fn transmuting_costs_an_81st_of_a_windows_reward() {
+        // 116K: 100M / 5,288 / 81, rounded down - 233.465941988 ZIRAN.
+        assert_eq!(crate::constants::TRANSMUTE_COST_UNITS, 233_465_941_988);
+        let window = u128::from(SUPPLY_CEILING_UNITS) / u128::from(TOTAL_CHARACTERS);
+        assert_eq!(u128::from(crate::constants::TRANSMUTE_COST_UNITS), window / 81);
+    }
+
+    #[test]
     fn an_aged_out_window_pays_participation_only() {
         // 115A: no hash wins and no lottery, whatever the bytes; participation stands.
         let bytes = [0u8; 50];

@@ -4,6 +4,8 @@
 // the NFT's interactive part (animation_url).
 //
 //   node deploy/nft/render-stills.mjs [chapter ...]
+//   node deploy/nft/render-stills.mjs --transmuted [chapter ...]   (116H: the opened pages,
+//                                                   written to deploy/nft/art-transmuted)
 //
 // Needs Playwright with Chromium (PLAYWRIGHT_MODULE names where it's installed, if not in
 // reach). Writes deploy/nft/art/<chapter>.jpg - committed, so the stills are reviewed before
@@ -11,23 +13,34 @@
 import fs from "fs";
 import path from "path";
 import { createRequire } from "module";
+import os from "os";
 import { fileURLToPath, pathToFileURL } from "url";
+import { transmutedChapter } from "./transmuted.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pages = path.join(here, "..", "..", "app", "public", "chapters");
-const out = path.join(here, "art");
+const transmuted = process.argv.includes("--transmuted");
+const out = path.join(here, transmuted ? "art-transmuted" : "art");
+// The transmuted pages are made from the chapter pages as they're rendered; nothing is kept
+// but the stills.
+const made = transmuted ? fs.mkdtempSync(path.join(os.tmpdir(), "ziran-transmuted-")) : null;
 const SIZE = 1000;
 const FREE_LIMIT = 105 * 1024;
 const require = createRequire(process.env.PLAYWRIGHT_MODULE ?? import.meta.url);
 const { chromium } = require("playwright");
 
-const chapters = process.argv.slice(2).map(Number);
+const chapters = process.argv.slice(2).filter((a) => a !== "--transmuted").map(Number);
 const list = chapters.length ? chapters : Array.from({ length: 81 }, (_, i) => i + 1);
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: SIZE, height: SIZE } });
 for (const c of list) {
-  await page.goto(pathToFileURL(path.join(pages, `tao_chapter_${c}.html`)).href);
+  let file = path.join(pages, `tao_chapter_${c}.html`);
+  if (made) {
+    file = path.join(made, `${c}.html`);
+    fs.writeFileSync(file, transmutedChapter(c));
+  }
+  await page.goto(pathToFileURL(file).href);
   await page.waitForTimeout(4000); // the pages fade in
   await page.evaluate((size) => {
     const h = document.documentElement.scrollHeight;
@@ -44,3 +57,4 @@ for (const c of list) {
   console.log(`chapter ${c}: ${buf.length} bytes (quality ${q + 5})`);
 }
 await browser.close();
+if (made) fs.rmSync(made, { recursive: true, force: true });

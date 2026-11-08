@@ -113,9 +113,11 @@ A slot nobody wins is gone: the 215,859 is a ceiling, like the supply. Each NFT 
 
 **Burning.** An NFT's holder can burn it, through the program or straight from their wallet. From then on, every window closed divides its offer among one fewer NFT. The NFTs that exist are the NFTs minted less the NFTs burned. A burn doesn't reopen a slot, and mint numbers never change. A burn counts once the NFT's last seat is in a window that has closed, so a window's seats never share out more than its offer. A wallet burn is counted by anyone, once the program has checked the NFT is really gone; the site's chores do it within a minute. The NFT's record, with its lifetime totals, stays on the chain, and its last seat can still be paid to whoever mined it.
 
+**Transmuting.** Once an NFT's chapter is complete (its last character revealed), its holder may transmute it: the NFT then shows its chapter opened, in the chapter page's colours. It costs about 233.47 ZIRAN, one 81st of a window's offer, and that ZIRAN is burned: nobody receives it, and the supply falls by it. It is optional, done once, and can't be undone; it stays with the NFT through any sale. It changes nothing about mining or pay. Burned ZIRAN is never minted again: each window's pay is worked out from its own offer, not from what's left under the ceiling.
+
 ## 7. What it costs to take part
 
-The protocol charges nothing. The costs are the chain's:
+The protocol charges nothing. The costs are the chain's (transmuting an NFT, which is optional, also burns about 233.47 ZIRAN, §6):
 
 | | About |
 | --- | --- |
@@ -131,7 +133,7 @@ In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NF
 
 - **No treasury and no fee.** Nothing flows to the protocol, so there is nothing to spend or steal.
 - **No liquidity held.** The protocol opens no pools; trading happens in pools others open.
-- **No ZIRAN burns.** With no fee income, there is no ZIRAN to burn. (NFTs can be burned by their holders, §6.)
+- **No fee burns.** With no fee income, there is no fee to burn. The only ZIRAN burned is what a holder chooses to burn to transmute an NFT, and nobody receives it (§6). NFTs can be burned by their holders too (§6).
 - **No staking, no accelerations, no royalties.** Paying to earn more would make pay a function of money, not work.
 
 ## Quick reference

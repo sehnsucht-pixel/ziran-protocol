@@ -1,10 +1,11 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
 import { useEffect, useState } from "react";
-import { LOTTERY, NO_WINDOW, matchesOf, seatPay } from "../../../client/src";
+import { LOTTERY, NO_WINDOW, chapterComplete, matchesOf, seatPay } from "../../../client/src";
 import { forgetHeld, heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount } from "../format";
 import { Icon, Note } from "../ui";
 import { chapterCells } from "../collect";
+import { TRANSMUTE_COST_WORDS } from "../transmute";
 import { NftCard } from "./NftCard";
 import NftDetail from "./NftDetail";
 
@@ -55,7 +56,7 @@ function NftList() {
         }
       }
       const mine = r.lastHolder.equals(wallet.publicKey);
-      out.push({ ...n, heldSince: r.heldSince.toNumber(), mine, seat: s, pay, matches, lottery, ready, holder: s.holder });
+      out.push({ ...n, heldSince: r.heldSince.toNumber(), mine, seat: s, pay, matches, lottery, ready, holder: s.holder, transmuted: r.transmutedAt.toNumber() !== 0 });
     }
     return out;
   } : null, 15_000, [wallet?.publicKey.toBase58()]);
@@ -96,7 +97,7 @@ function NftList() {
               const s = n.seat;
               return (
                 <div className="card nft" key={n.number}>
-                  <NftCard number={n.number} chapter={n.chapter} revealed={revealedBy(clock, z.timing.first)} size={160} />
+                  <NftCard number={n.number} chapter={n.chapter} revealed={revealedBy(clock, z.timing.first)} size={160} transmuted={n.transmuted} />
                   <div className="rows">
                     <div className="row"><span className="k">Maturation</span><span className="num">{Math.round(mat * 1000) / 10}%</span></div>
                     <div className="row"><span className="k">Last seat</span><span className="num">{s.window === NO_WINDOW ? "none yet" : `window ${s.window + 1} · ${s.proofs}/50`}</span></div>
@@ -111,6 +112,9 @@ function NftList() {
                   </div>
                   {n.ready && !s.settled && (
                     <button className="btn btn-p" disabled={busy === n.number} onClick={() => settle(n.number)}>{busy === n.number ? "Paying…" : "Settle: collect pay"}</button>
+                  )}
+                  {!n.transmuted && chapterComplete(z.timing, n.chapter, now) && (
+                    <a className="btn btn-g" href={`#/nfts/${n.number}`} title={`Chapter ${n.chapter} is complete: it can be transmuted (${TRANSMUTE_COST_WORDS}, burned)`}>Transmute…</a>
                   )}
                   <a className="btn btn-g" href={`#/nfts/${n.number}`}>Details and pay history</a>
                 </div>
