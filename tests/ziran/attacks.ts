@@ -16,13 +16,13 @@ import { getAccount, getMint } from "@solana/spl-token";
 import { expect } from "chai";
 import * as fs from "fs";
 import { ChildProcess, spawn } from "child_process";
-import { NO_WINDOW, Ziran, clockAt, errorName, findProofs, ticketChallenge, windowEnd, windowStart } from "../../client/src";
+import { NO_WINDOW, Ziran, clockAt, errorName, findProofs, isTokenAccount, ticketChallenge, windowEnd, windowStart } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const FIRST = 57;
 const LAST = 59; // chapter 1 ends at 58; a meditation; 59 in chapter 2
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const SEED = Number(process.env.ATTACK_SEED ?? Date.now() % 1_000_000);
 
@@ -316,11 +316,37 @@ describe("ziran: an attacker among honest miners (101E)", function () {
         if (s.window === NO_WINDOW) continue;
         if (!s.settled) {
           // A seat whose roll is in: the attacker pays it (to its holder, as anyone may),
-          // then tries again. A paid seat is soon replaced by its NFT's next one.
+          // then tries again. A paid seat is soon replaced by its NFT's next one. A holder
+          // with no ZIRAN account yet: the attacker can't open it (120A) - see below.
           if (!(await z.entry(s.window)).rollCaptured) continue;
+          // (A live token account: the attack below may have left SOL at the address.)
+          if (!isTokenAccount(await conn.getAccountInfo(z.ziranAccount(s.holder), "confirmed"))) continue;
           await settleChecked(attacker, n);
         }
-        await refused("settle twice", z.settle(attacker, n), ["AlreadySettled"]);
+        // 120I: settling again goes through and does nothing - nothing more is paid. Read
+        // again first: an honest miner may have started the NFT's next seat meanwhile.
+        const now = await z.seat(n);
+        if (!now.settled || now.window !== s.window) continue;
+        const before = await balance(s.holder);
+        await z.settle(attacker, n);
+        if ((await balance(s.holder)) !== before) throw new Error("a second settle paid again");
+        tried.set("settle twice", (tried.get("settle twice") ?? 0) + 1);
+        await checkBooks("settle twice");
+        return true;
+      }
+      return false;
+    },
+    // 120A (O-01): making someone pay rent into a holder's ZIRAN account - opening it as a
+    // stranger, even after sending SOL to its address so it isn't empty.
+    "open another's ZIRAN account": async () => {
+      for (const { n } of await owned()) {
+        const s = await z.seat(n);
+        if (s.window === NO_WINDOW || s.settled || s.holder.equals(attacker.publicKey)) continue;
+        if (!(await z.entry(s.window)).rollCaptured) continue;
+        const ata = z.ziranAccount(s.holder);
+        if (isTokenAccount(await conn.getAccountInfo(ata, "confirmed"))) continue;
+        await provider.sendAndConfirm(new Transaction().add(SystemProgram.transfer({ fromPubkey: attacker.publicKey, toPubkey: ata, lamports: 890_880 })), [attacker]);
+        await refused("open another's ZIRAN account", z.settle(attacker, n), ["HolderHasNoZiranAccount"]);
         return true;
       }
       return false;

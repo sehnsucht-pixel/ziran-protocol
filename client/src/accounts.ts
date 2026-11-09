@@ -52,9 +52,11 @@ export interface WindowEntry {
   /** The highest difficulty its draws asked, and its tickets in all, counted as each draw closes (103E). */
   maxDifficulty: number;
   tickets: number;
+  /** Its proofs that won the hash, all seats, counted when its roll was captured (120J). */
+  matches: number;
 }
 
-export const ENTRY_SIZE = 80;
+export const ENTRY_SIZE = 88;
 export const LOTTERY = { pending: 0, drawn: 1, none: 2, void: 3 } as const;
 
 export function decodeEntry(d: Buffer): WindowEntry {
@@ -75,6 +77,7 @@ export function decodeEntry(d: Buffer): WindowEntry {
     agedOut: d[76] !== 0,
     maxDifficulty: d[77],
     tickets: d.readUInt16LE(78),
+    matches: d.readUInt32LE(80),
   };
 }
 

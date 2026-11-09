@@ -112,4 +112,6 @@ pub enum ZiranError {
     ChapterNotComplete,
     #[msg("This NFT is already transmuted")]
     AlreadyTransmuted,
+    #[msg("The seat's holder has no ZIRAN account yet: only they, or the NFT's holder now, can open it")]
+    HolderHasNoZiranAccount,
 }

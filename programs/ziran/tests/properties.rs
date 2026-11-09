@@ -9,7 +9,7 @@ use proptest::prelude::*;
 use solana_sha256_hasher::hashv;
 use ziran::constants::*;
 use ziran::draws::{is_winner, retarget, roll_from_entries, slots_in_draw, slotted_between, winners_of, RollLookup};
-use ziran::rewards::{is_match, matches, seat_pay, within_ceiling};
+use ziran::rewards::{hash_pool, is_match, matches, seat_pay, within_ceiling};
 use ziran::schedule::{clock_at, genesis_end, window_end, window_start, ClockState};
 use ziran::seats::{first_bits_match, maturation};
 
@@ -77,38 +77,84 @@ proptest! {
         prop_assert_eq!(total, u32::from(nft_slots_for_chapter(chapter)));
     }
 
-    // --- Pay (79G, 85C-85G) -------------------------------------------------------------
-
-    /// More proofs, more matches, the lottery or more maturation never pay less; more NFTs
-    /// never pay more.
+    /// 120H (P-04): the easing room open_draw gives - the climb's most plus the room above
+    /// the floor - is never short: easing by it equals easing by however many quiet draws.
     #[test]
-    fn pay_is_monotone(p in 1u8..=50, m in 0u8..=50, l in 0u32..10_000, mat in MATURATION_START..=MATURATION_ONE, n in 1u32..300_000) {
-        let m = m.min(p);
-        let base = seat_pay(p, m, 0, mat, n);
-        if p < 50 { prop_assert!(seat_pay(p + 1, m, 0, mat, n) >= base); }
-        if m < p { prop_assert!(seat_pay(p, m + 1, 0, mat, n) >= base); }
-        prop_assert!(seat_pay(p, m, l, mat, n) >= base);
-        prop_assert!(seat_pay(p, m, 0, MATURATION_ONE, n) >= base);
-        prop_assert!(seat_pay(p, m, 0, mat, n + 1) <= base);
+    fn the_easing_room_is_never_short(d in TICKET_DIFFICULTY_FLOOR..=200u8, t in any::<u32>(), target in 1u32..100_000, gap in 0u64..10_000) {
+        let room = u64::from(d.saturating_add(RETARGET_MAX_CLIMB).saturating_sub(TICKET_DIFFICULTY_FLOOR));
+        prop_assert_eq!(retarget(d, t, target, gap.min(room)), retarget(d, t, target, gap));
     }
 
-    /// A seat with no matches and no lottery gets at most 35% of its budget; a seat's pay
-    /// never passes the most its proofs can earn.
+    /// 120K: a roll starts after its close, always - so no proof or ticket can come after its
+    /// first block - and, when the close comes before the fixed slot, at the fixed slot whatever
+    /// the closer chose.
     #[test]
-    fn pay_has_its_ceilings(p in 1u8..=50, m in 0u8..=50, l in 0u32..300_000, mat in MATURATION_START..=MATURATION_ONE, n in 1u32..300_000) {
+    fn a_roll_starts_after_the_close_and_mostly_at_a_fixed_slot(opened in 1u64..1_000_000_000, delay in 0u64..100_000, offset in 1u64..100_000) {
+        let closed = opened + delay;
+        let target = roll_target(opened, closed, offset);
+        prop_assert!(target > closed);
+        if closed + 1 <= opened + offset {
+            prop_assert_eq!(target, opened + offset);
+        }
+        prop_assert_eq!(roll_target(0, closed, offset), closed + 1);
+    }
+
+    // --- Pay (79G, 85C-85G, 120J) -------------------------------------------------------
+
+    /// More proofs, more matches, the lottery or more maturation never pay less; more NFTs,
+    /// or more matches elsewhere in the window, never pay more.
+    #[test]
+    fn pay_is_monotone(p in 1u8..=50, m in 0u8..=50, l in 0u32..10_000, mat in MATURATION_START..=MATURATION_ONE, n in 1u32..300_000, others in 0u32..1_000_000, other_m in 0u32..100_000) {
         let m = m.min(p);
+        let (wp, wm) = (u32::from(p) + others, u32::from(m) + other_m);
+        let base = seat_pay(p, m, 0, mat, n, wp, wm);
+        if p < 50 { prop_assert!(seat_pay(p + 1, m, 0, mat, n, wp + 1, wm) >= base); }
+        if m < p { prop_assert!(seat_pay(p, m + 1, 0, mat, n, wp, wm + 1) >= base); }
+        prop_assert!(seat_pay(p, m, l, mat, n, wp, wm) >= base);
+        prop_assert!(seat_pay(p, m, 0, MATURATION_ONE, n, wp, wm) >= base);
+        prop_assert!(seat_pay(p, m, 0, mat, n + 1, wp, wm) <= base);
+        prop_assert!(seat_pay(p, m, 0, mat, n, wp, wm + 1) <= base);
+    }
+
+    /// A seat with no matches and no lottery gets at most 35% of its budget; its hash pay is
+    /// at most its matches' share of the window's pool.
+    #[test]
+    fn pay_has_its_ceilings(p in 1u8..=50, m in 0u8..=50, l in 0u32..300_000, mat in MATURATION_START..=MATURATION_ONE, n in 1u32..300_000, others in 0u32..1_000_000, other_m in 0u32..100_000) {
+        let m = m.min(p);
+        let (wp, wm) = (u32::from(p) + others, u32::from(m) + other_m);
         let budget = SUPPLY_CEILING_UNITS as u128 / u128::from(TOTAL_CHARACTERS) / u128::from(n);
-        prop_assert!(u128::from(seat_pay(p, 0, 0, mat, n)) <= budget * 3_500 / 10_000 + 1);
-        let most = budget * (3_500 * u128::from(p) + 6_000 * 64 * u128::from(m) + 500 * u128::from(l) * u128::from(p)) / (10_000 * 50) + 1;
-        prop_assert!(u128::from(seat_pay(p, m, l, mat, n)) <= most);
+        prop_assert!(u128::from(seat_pay(p, 0, 0, mat, n, wp, wm)) <= budget * 3_500 / 10_000 + 1);
+        let pool = u128::from(hash_pool(wp, n));
+        let share = if wm == 0 { 0 } else { pool * u128::from(m) / u128::from(wm) };
+        let most = budget * (3_500 * u128::from(p) + 500 * u128::from(l) * u128::from(p)) / (10_000 * 50) + share + 2;
+        prop_assert!(u128::from(seat_pay(p, m, l, mat, n, wp, wm)) <= most);
     }
 
-    /// Whatever is paid, the supply never passes 100M (85G).
+    /// 120J: a window's seats together are never paid more than its reward, whatever their
+    /// proofs, matches and maturation, and whoever wins the lottery.
     #[test]
-    fn the_ceiling_holds(supply in 0u64..=SUPPLY_CEILING_UNITS, pay in any::<u64>()) {
-        let paid = within_ceiling(pay, supply);
+    fn a_window_never_pays_more_than_its_reward(
+        seats in proptest::collection::vec((1u8..=50, 0u8..=50, MATURATION_START..=MATURATION_ONE), 1..60),
+        extra_nfts in 0u32..100,
+        lottery in any::<prop::sample::Index>(),
+    ) {
+        let seats: Vec<(u8, u8, u64)> = seats.into_iter().map(|(p, m, mat)| (p, m.min(p), mat)).collect();
+        let n = seats.len() as u32 + extra_nfts;
+        let wp: u32 = seats.iter().map(|s| u32::from(s.0)).sum();
+        let wm: u32 = seats.iter().map(|s| u32::from(s.1)).sum();
+        let won = lottery.index(seats.len());
+        let total: u128 = seats.iter().enumerate()
+            .map(|(i, &(p, m, mat))| u128::from(seat_pay(p, m, if i == won { seats.len() as u32 } else { 0 }, mat, n, wp, wm)))
+            .sum();
+        prop_assert!(total <= u128::from(SUPPLY_CEILING_UNITS) / u128::from(TOTAL_CHARACTERS) + 1, "{} seats: {}", seats.len(), total);
+    }
+
+    /// Whatever is paid, what's minted over the protocol's life never passes 100M (85G, 120J).
+    #[test]
+    fn the_ceiling_holds(minted in 0u64..=SUPPLY_CEILING_UNITS, pay in any::<u64>()) {
+        let paid = within_ceiling(pay, minted);
         prop_assert!(paid <= pay);
-        prop_assert!(u128::from(supply) + u128::from(paid) <= u128::from(SUPPLY_CEILING_UNITS));
+        prop_assert!(u128::from(minted) + u128::from(paid) <= u128::from(SUPPLY_CEILING_UNITS));
     }
 
     /// A proof wins the hash for exactly 4 of the 256 roll bytes (1 in 64, 97E), and a

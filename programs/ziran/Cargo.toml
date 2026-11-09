@@ -22,6 +22,8 @@ test-timing = []
 # Playing on a local chain at a human pace (89D): 6-minute windows, production's
 # difficulty. NEVER deploy it either; the genesis record marks it a test build.
 play-timing = []
+# Required with either timing feature for a chain build (120F): only the local scripts pass it.
+localnet = []
 
 [dependencies]
 anchor-lang = { version = "0.32.1", features = ["init-if-needed"] }

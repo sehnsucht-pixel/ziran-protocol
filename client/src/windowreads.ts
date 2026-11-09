@@ -29,7 +29,7 @@ export async function bornIn(z: Ziran, window: number, draw?: number): Promise<n
 export function seatResult(s: Seat, e: WindowEntry): { matches: number; won: boolean; pay: bigint } {
   const matches = e.agedOut ? 0 : matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte);
   const won = !e.agedOut && e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
-  return { matches, won, pay: seatPay(s.proofs, matches, won ? e.seats : 0, s.maturation, e.nftCount) };
+  return { matches, won, pay: seatPay(s.proofs, matches, won ? e.seats : 0, s.maturation, e.nftCount, e.proofs, e.matches) };
 }
 
 export interface HeldSeat { number: number; holder: PublicKey; proofs: number; matches: number; pay: bigint; won: boolean; settled: boolean }

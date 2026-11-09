@@ -13,6 +13,7 @@
 // chain directly only to recheck a chore that's due just before sending it (107C), and for
 // the occasional scans for burns and seats left waiting.
 import { utils } from "@coral-xyz/anchor";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { DRAWS_PER_WINDOW } from "./constants";
 import { errorName } from "./errors";
@@ -71,16 +72,42 @@ export const SEAT_SCAN_SECS = 300;
  *  the program's refusal. */
 export interface ChoreDone { name: string; at: number; ok: boolean; why?: string }
 
-/** A roll needs the hashes of the 32 blocks after its close (draws.rs, ROLL_SLOTS), and the
- *  chain's record of block hashes runs to the block before the current one: so it can be
- *  captured from 34 slots after the close. Trying sooner is refused (RollNotYet). */
+/** A roll needs the hashes of the 32 blocks from its first slot (draws.rs, ROLL_SLOTS), and
+ *  the chain's record of block hashes runs to the block before the current one: so it can
+ *  be captured from 33 slots after its first slot - 34 after the close, when it starts there.
+ *  Trying sooner is refused (RollNotYet). */
 export const ROLL_READY_SLOTS = 34;
+
+/** Whether an account is a live SPL token account (120A): the Token program's, its size.
+ *  An address someone only sent SOL to, or a closed account, isn't. */
+export function isTokenAccount(a: { owner: PublicKey; data: Buffer | Uint8Array } | null | undefined): boolean {
+  return !!a && a.owner.equals(TOKEN_PROGRAM_ID) && a.data.length === 165;
+}
+
+/** Where a roll starts (120K) - the program's `constants::roll_target`: `secs` (the window's
+ *  or draw's length) at 400 ms a slot plus 5% after its opening, or the slot after its close
+ *  if that is later. */
+export function rollTarget(openedSlot: number, closedSlot: number, secs: number): number {
+  const afterClose = closedSlot + 1;
+  if (openedSlot === 0) return afterClose;
+  return Math.max(openedSlot + Math.floor((secs * 2625) / 1000), afterClose);
+}
+
+/** Whether a closed window's or draw's roll can be captured at `slot` (120K). */
+export function rollReady(slot: number, openedSlot: number, closedSlot: number, secs: number): boolean {
+  return closedSlot !== 0 && slot >= rollTarget(openedSlot, closedSlot, secs) + ROLL_READY_SLOTS - 1;
+}
 
 /** A helper opens a draw at a never-used record position (paying its rent, once for the
  *  protocol's life) only if this much would still be left for fees afterwards. */
 export const RENT_RESERVE_LAMPORTS = 2_000_000;
 /** A chore that failed for a real reason (not "someone did it first") waits this long. */
 export const RETRY_AFTER_MS = 30_000;
+
+/** A window or draw is opened this long after it starts, and closed this long after it ends,
+ *  by the chores' clock (120L, C-01): a block's time can trail that clock by a second, and the
+ *  program would refuse it as early. */
+export const OPEN_MARGIN_SECS = 2;
 
 /** A refusal, short enough for a log line. */
 export function shortReason(e: unknown): string {
@@ -244,7 +271,7 @@ export class ChoreRunner {
     if (found.size) {
       const list = [...found.entries()];
       const accounts = await this.z.conn.getMultipleAccountsInfo(list.map(([, s]) => this.z.ziranAccount(s.holder)), "confirmed");
-      list.forEach(([n], i) => { if (!accounts[i]) found.delete(n); });
+      list.forEach(([n], i) => { if (!isTokenAccount(accounts[i])) found.delete(n); });
     }
     this.seats = found;
   }
@@ -266,28 +293,28 @@ export class ChoreRunner {
       const c = clockAt(t, now);
       if (c.kind === "countdown") return;
       const slot = v.snap.slot;
-      const rollReady = (closedSlot: number) => slot >= closedSlot + ROLL_READY_SLOTS;
+      const drawSecs = t.windowSecs / DRAWS_PER_WINDOW;
       const current = c.kind === "window" ? c.window : c.kind === "meditation" ? c.next - 1 : 5_287;
       const lastClosed = c.kind === "window" ? c.window - 1 : current;
       for (let w = Math.max(t.first, current - 2); w <= current; w++) {
         const e = v.entry(w) ?? (await z.entry(w));
         const start = windowStart(t, w)!;
         const end = windowEnd(t, w)!;
-        if (e.openedSlot === 0 && now >= start && now < end) {
+        if (e.openedSlot === 0 && now >= start + OPEN_MARGIN_SECS && now < end) {
           await this.offer({ name: `open ${w}`, check: async () => (await z.entry(w)).openedSlot === 0, ix: () => z.openWindowIx(w) }, seen);
         }
-        if (now >= end && e.closedSlot === 0) {
+        if (now >= end + OPEN_MARGIN_SECS && e.closedSlot === 0) {
           await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w)).closedSlot === 0, ix: () => z.closeWindowIx(w) }, seen);
-        } else if (e.closedSlot !== 0 && !e.rollCaptured && rollReady(e.closedSlot)) {
+        } else if (e.closedSlot !== 0 && !e.rollCaptured && rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs)) {
           await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w)).rollCaptured, ix: () => z.captureWindowRollIx(w) }, seen);
         }
         for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
           const dt = drawTimes(t, w, d)!;
           // A running draw with slots, once its window is open (102A).
-          if (now >= dt.start && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(v.openDraw(w, d) ?? (await z.openDraw(w, d))) && (await this.canOpen(w, d))) {
+          if (now >= dt.start + OPEN_MARGIN_SECS && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(v.openDraw(w, d) ?? (await z.openDraw(w, d))) && (await this.canOpen(w, d))) {
             await this.offer({ name: `open draw ${w}.${d}`, check: async () => !(await z.openDraw(w, d)), ix: () => z.openDrawIx(this.payer.publicKey, w, d) }, seen);
           }
-          if (now < dt.end) continue;
+          if (now < dt.end + OPEN_MARGIN_SECS) continue;
           const seenRec = v.drawRecord(w, d);
           const rec = seenRec === undefined ? await z.drawRecord(w, d) : seenRec;
           if (!rec || !rec.inUse || rec.draw.toNumber() !== drawIndex(w, d)) continue;
@@ -298,7 +325,7 @@ export class ChoreRunner {
           // A window's last draw closes after the window does (85A).
           if (rec.closedSlot.toNumber() === 0 && (d + 1 < DRAWS_PER_WINDOW || e.closedSlot !== 0)) {
             await this.offer({ name: `close draw ${w}.${d}`, check: async () => (await fresh())?.closedSlot.toNumber() === 0, ix: () => z.closeDrawIx(w, d) }, seen);
-          } else if (rec.closedSlot.toNumber() !== 0 && !rec.rollCaptured && rollReady(rec.closedSlot.toNumber())) {
+          } else if (rec.closedSlot.toNumber() !== 0 && !rec.rollCaptured && rollReady(slot, rec.openedSlot.toNumber(), rec.closedSlot.toNumber(), drawSecs)) {
             await this.offer({ name: `roll draw ${w}.${d}`, check: async () => { const r = await fresh(); return !!r && !r.rollCaptured; }, ix: () => z.captureDrawRollIx(w, d) }, seen);
           }
         }
@@ -316,7 +343,13 @@ export class ChoreRunner {
       for (const [n, s] of [...this.seats]) {
         await this.offer({
           name: `settle #${n}`,
-          check: async () => { const seat = (await z.acct.nftRecord.fetch(z.addr.nftRecord(n))).seat; return seat.window === s.window && !seat.settled; },
+          // The holder's ZIRAN account is checked again just before sending (120A): the
+          // program refuses a helper that would have to open it.
+          check: async () => {
+            const seat = (await z.acct.nftRecord.fetch(z.addr.nftRecord(n))).seat;
+            if (seat.window !== s.window || seat.settled) return false;
+            return isTokenAccount(await z.conn.getAccountInfo(z.ziranAccount(s.holder), "confirmed"));
+          },
           ix: () => z.settleIx(this.payer.publicKey, n, s.holder),
           units: 200_000,
           after: () => this.seats.delete(n),

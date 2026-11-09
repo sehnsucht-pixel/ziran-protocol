@@ -17,6 +17,11 @@ pub const TOTAL_CHAPTERS: u8 = 81;
 #[cfg(all(feature = "test-timing", feature = "play-timing"))]
 compile_error!("choose one of test-timing and play-timing");
 
+// 120F (P-05): a test or play build for the chain only compiles with `localnet` as well -
+// `deploy/test-ziran.sh` and `deploy/play.sh` pass it; nothing else should.
+#[cfg(all(target_os = "solana", any(feature = "test-timing", feature = "play-timing"), not(feature = "localnet")))]
+compile_error!("test-timing and play-timing builds are for a local chain only: add the localnet feature, and never deploy them");
+
 #[cfg(not(any(feature = "test-timing", feature = "play-timing")))]
 mod kind {
     pub const WINDOW_SECS: i64 = 3 * 60 * 60;
@@ -103,8 +108,28 @@ pub const TICKETS_PER_SLOT_CAP: u32 = 81;
 pub const RETARGET_MAX_CLIMB: u8 = 8;
 /// The tickets a draw aims for, per NFT slot in it (78B) - a starting value for the sim.
 pub const TICKET_TARGET_PER_SLOT: u16 = 10;
-/// Produced slots whose hashes make a draw's roll, counted from the slot after it closes (83D).
+/// Produced slots whose hashes make a draw's roll, counted from its roll's first slot (83D).
 pub const ROLL_SLOTS: usize = 32;
+/// Where a roll starts (120K, P-01): this many slots after its window or draw was opened -
+/// its length at 400 ms a slot, plus 5% - or the slot after its close if that is later.
+/// Counted from the opening, a closer can't choose which blocks make the roll by when it
+/// closes; the close still comes first when slots run fast, so no proof or ticket can come
+/// after a roll's first block.
+pub const fn roll_offset_slots(secs: i64) -> u64 {
+    (secs as u64) * 2_625 / 1_000
+}
+pub const WINDOW_ROLL_OFFSET_SLOTS: u64 = roll_offset_slots(WINDOW_SECS);
+pub const DRAW_ROLL_OFFSET_SLOTS: u64 = roll_offset_slots(DRAW_SECS);
+/// A roll's first slot: `offset` after `opened_slot`, or the slot after `closed_slot` if later
+/// (120K). An unopened window or draw (opened slot 0) rolls from the slot after its close.
+pub const fn roll_target(opened_slot: u64, closed_slot: u64, offset: u64) -> u64 {
+    let after_close = closed_slot + 1;
+    if opened_slot == 0 {
+        return after_close;
+    }
+    let fixed = opened_slot + offset;
+    if fixed > after_close { fixed } else { after_close }
+}
 /// Parts a window's running totals are split into (79I, 84G), and the windows their
 /// accounts rotate over.
 pub const SHARDS: u8 = 16;
@@ -113,7 +138,8 @@ pub const SHARD_RING: u32 = 4;
 // --- ZIRAN (77B, 76P) -----------------------------------------------------------
 
 pub const ZIRAN_DECIMALS: u8 = 9;
-/// The ceiling: no more than 100,000,000 ZIRAN can ever exist (76P).
+/// The ceiling: no more than 100,000,000 ZIRAN can ever be minted (76P), counted over the
+/// protocol's life - a burn never makes room (120J).
 pub const SUPPLY_CEILING_UNITS: u64 = 100_000_000 * 1_000_000_000;
 /// Each character's reward is 12,500,000 / 661 ZIRAN (= 100M / 5,288), §1.1.
 pub const REWARD_NUMERATOR: u64 = 12_500_000;

@@ -20,7 +20,7 @@ import { nodeSolver } from "../../client/src/node-solver";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const FIRST = 100;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 // Turns scaled to the test build's 10-second draws: up to 4 s instead of 15, with the same
 // 2-second spread (turns.ts), so a helper opens a draw with time left to enter it.
@@ -144,7 +144,7 @@ describe("ziran: chore helpers alone keep it moving (107A-107K)", function () {
     const s = await z.seat(1);
     const e = await z.entry(FIRST + 1);
     const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
-    const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount);
+    const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount, e.proofs, e.matches);
     expect((await balance(alice.publicKey)) - aliceBefore).to.equal(expected, "the pay went to Alice, to the base unit");
     expect((await z.seat(2)).settled).to.equal(false, "Bob's seat waits for Bob");
     expect(helpers.flatMap((h) => h.sent.map((x) => x.name))).to.not.include("settle #2");

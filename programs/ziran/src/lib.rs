@@ -181,8 +181,8 @@ mod tests {
 
     #[test]
     fn the_almanac_size() {
-        // 5,288 entries of 80 bytes: about 423 KB (81C, 85J).
-        assert_eq!(core::mem::size_of::<crate::state::WindowEntry>(), 80);
-        assert_eq!(crate::state::Almanac::SPACE, 8 + 5_288 * 80);
+        // 5,288 entries of 88 bytes: about 465 KB (81C, 85J; 120J added the matches).
+        assert_eq!(core::mem::size_of::<crate::state::WindowEntry>(), 88);
+        assert_eq!(crate::state::Almanac::SPACE, 8 + 5_288 * 88);
     }
 }

@@ -79,12 +79,14 @@ export function ziranAccount(program: Program, holder: PublicKey): PublicKey {
   return getAssociatedTokenAddressSync(pdaOf(program, Buffer.from("ziran_mint")), holder);
 }
 
-/** A seat's pay, exactly as the program works it out (85C-85E). */
-export function seatPay(proofs: number, matches: number, lotterySeats: number, maturation: bigint, nfts: number): bigint {
+/** A seat's pay, exactly as the program works it out (85C-85E, 120J): its matches share the
+ *  window's hash pool. Written out separately from the client's, so each checks the other. */
+export function seatPay(proofs: number, matches: number, lotterySeats: number, maturation: bigint, nfts: number, windowProofs: number, windowMatches: number): bigint {
   if (proofs === 0 || nfts === 0) return 0n;
   const p = BigInt(proofs);
-  const weighted = 3500n * p + 6000n * 64n * BigInt(matches) + 500n * BigInt(lotterySeats) * p;
-  const num = 100_000_000n * 1_000_000_000n * maturation * weighted;
-  const den = 5288n * 1_000_000_000n * 10_000n * 50n * BigInt(nfts);
-  return num / den;
+  const base = (100_000_000n * 1_000_000_000n * maturation * (3500n * p + 500n * BigInt(lotterySeats) * p)) / (5288n * 1_000_000_000n * 10_000n * 50n * BigInt(nfts));
+  const m = Math.min(matches, windowMatches);
+  if (m === 0) return base;
+  const pool = (100_000_000n * 1_000_000_000n * 6000n * BigInt(windowProofs)) / (5288n * 10_000n * 50n * BigInt(nfts));
+  return base + (pool * BigInt(m) * maturation) / (BigInt(windowMatches) * 1_000_000_000n);
 }

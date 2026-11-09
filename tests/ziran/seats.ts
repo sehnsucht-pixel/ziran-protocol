@@ -33,7 +33,7 @@ const DRAW_SECS = 10;
 const FIRST = 57;
 const RING = 8;
 const BITS = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const ONE = 1_000_000_000;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
@@ -282,8 +282,10 @@ describe("ziran: seat proofs (piece 4)", function () {
     // Window 58's seats must be paid before #1 and #2 mine again (85F).
     expect(await errorOf(submit(bob, w, 2, findProofs(seed, w, assetOf(2), 1)))).to.equal("SettleFirst");
     await finishWindow(program, almanac.publicKey, 58);
-    await settleSeat(program, almanac.publicKey, 1, alice.publicKey);
-    await settleSeat(program, almanac.publicKey, 2, bob.publicKey);
+    // #1 is Bob's now: he may open Alice's ZIRAN account to pay her last seat (120A); a
+    // stranger couldn't.
+    await settleSeat(program, almanac.publicKey, 1, alice.publicKey, bob);
+    await settleSeat(program, almanac.publicKey, 2, bob.publicKey, bob);
     // A full seat of 50 in one transaction: what it costs, and that it fits.
     const sig = await submit(bob, w, 1, findProofs(seed, w, assetOf(1), 50));
     // The chain may take a moment to have a just-confirmed transaction's details.
@@ -335,7 +337,7 @@ describe("ziran: seat proofs (piece 4)", function () {
     expect(before.window).to.equal(FIRST);
     // Carol's window-57 seat is paid first (85F).
     await finishWindow(program, almanac.publicKey, FIRST);
-    await settleSeat(program, almanac.publicKey, 3, carol.publicKey);
+    await settleSeat(program, almanac.publicKey, 3, carol.publicKey, carol);
     await submit(carol, w, 3, findProofs(await seedOf(w), w, assetOf(3), 7));
     const after = await acct.shard.fetch(shardOf(w, 3).address);
     expect(after.window).to.equal(w);

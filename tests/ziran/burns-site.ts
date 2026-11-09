@@ -12,13 +12,13 @@ import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, Trans
 import { getAccount } from "@solana/spl-token";
 import { expect } from "chai";
 import * as fs from "fs";
-import { CORE_PROGRAM_ID, ChoreRunner, LOTTERY, type Signer, Ziran, collectionCounts, coreBurned, errorName, matchesOf, seatPay, windowEnd } from "../../client/src";
+import { CORE_PROGRAM_ID, ChoreRunner, LOTTERY, OPEN_MARGIN_SECS, type Signer, Ziran, collectionCounts, coreBurned, errorName, matchesOf, seatPay, windowEnd } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 import { finishWindow } from "./helpers";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const FIRST = 57;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 describe("ziran: burns on the site and in the chores (106D-106F)", function () {
@@ -90,11 +90,11 @@ describe("ziran: burns on the site and in the chores (106D-106F)", function () {
     await provider.sendAndConfirm(new Transaction().add(create, ix), [almanac]);
     await z.load();
     chores = new ChoreRunner(z, choreWallet, (s) => logs.push(s), { turnMs: 0, settleOthers: false });
-    await waitUntil(start);
-    await chores.tick(); // opens the window and its first draw
+    await waitUntil(start + OPEN_MARGIN_SECS);
+    await chores.tick(); // opens the window and its first draw (2 s in, 120L)
     const tickets = [];
     for (const who of people) tickets.push(await z.enterDraw(who, FIRST, 0, solve));
-    await waitUntil(start + z.timing.windowSecs / 6);
+    await waitUntil(start + z.timing.windowSecs / 6 + OPEN_MARGIN_SECS);
     for (;;) {
       await chores.tick(); // closes the draw, then captures its roll
       if ((await z.ticketWon(tickets[0])) !== null) break;
@@ -135,8 +135,11 @@ describe("ziran: burns on the site and in the chores (106D-106F)", function () {
     const s = await z.seat(2);
     const e = await z.entry(FIRST);
     const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
-    const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount);
-    await z.settle(alice, 2);
+    const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount, e.proofs, e.matches);
+    // Bob burned it from his wallet and has no ZIRAN account yet: with the NFT gone, only he
+    // can open it (120A) - Alice can't be made to pay its rent.
+    expect(errorName(await z.settle(alice, 2).then(() => null, (e) => e))).to.equal("HolderHasNoZiranAccount");
+    await z.settle(bob, 2);
     expect(await balance(bob.publicKey)).to.equal(expected);
   });
 
@@ -146,7 +149,7 @@ describe("ziran: burns on the site and in the chores (106D-106F)", function () {
     const s = await z.seat(3);
     const e = await z.entry(FIRST);
     const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
-    const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount);
+    const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount, e.proofs, e.matches);
     const sig = await z.burn(carol, 3);
     const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
     expect(tx!.meta!.logMessages!.join("\n")).to.match(/NFT #3 burned/);

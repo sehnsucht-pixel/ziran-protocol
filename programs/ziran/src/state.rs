@@ -98,6 +98,12 @@ pub struct WindowEntry {
     /// as two little-endian bytes (`window_tickets`): at most 81 slots x 81 = 6,561.
     pub max_difficulty: u8,
     pub tickets: [u8; 2],
+    /// Its proofs that won the hash, all seats, counted from the 16 shards when its roll is
+    /// captured (120J): the hash-win pool is shared among these. 0 if none won, or if the
+    /// hash pay is void (aged out, or closed after its shards were reused).
+    pub matches: u32,
+    /// Room for later; keeps the entry a multiple of 8 bytes.
+    pub spare: [u8; 4],
 }
 
 impl WindowEntry {
@@ -147,6 +153,9 @@ pub struct Ledger {
     /// NFTs transmuted (116F), and the ZIRAN burned to transmute them, in base units.
     pub transmuted: u32,
     pub transmute_burned: u64,
+    /// ZIRAN minted to seats over the protocol's life, in base units (120J): the 100M ceiling
+    /// is checked against this, so a burn never makes room to mint again.
+    pub minted: u64,
 }
 
 impl Ledger {
@@ -303,4 +312,15 @@ pub struct Shard {
     pub seats: u32,
     pub proofs: u32,
     pub bump: u8,
+    /// Its proofs this window by the first 6 bits of their win byte (120J): once the roll is
+    /// known, the bucket of the roll byte's first 6 bits is how many of them won the hash.
+    pub buckets: [u32; HASH_BUCKETS],
+}
+
+/// One bucket for each value of a win byte's first `HASH_MATCH_BITS` bits (120J).
+pub const HASH_BUCKETS: usize = crate::constants::HASH_ODDS as usize;
+
+/// The bucket a win byte falls in (120J): its first `HASH_MATCH_BITS` bits.
+pub fn hash_bucket(byte: u8) -> usize {
+    usize::from(byte >> (8 - crate::constants::HASH_MATCH_BITS))
 }

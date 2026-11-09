@@ -229,6 +229,8 @@ pub struct Result {
     /// a hash win, two or more, the lottery.
     pub swing: Vec<f32>,
     pub swing_kinds: [u64; 4],
+    /// Windows with seats whose hash pool went unpaid: nothing matched (120J).
+    pub pool_unshared: u64,
     pub tickets_max_draw: u64,
     pub draws_with_tickets: u64,
     pub ticket_sum: u64,
@@ -282,21 +284,11 @@ impl Options {
     }
 }
 
-/// A seat's pay by the program's rule (rewards::seat_pay) with other hash odds - the
-/// same formula with `odds` in place of HASH_ODDS. At 256 it is the program's own.
-pub fn seat_pay_at(odds: u16, proofs: u8, matches: u8, lottery_seats: u32, maturation: u64, nfts: u32) -> u64 {
-    if odds == ziran::constants::HASH_ODDS {
-        return rewards::seat_pay(proofs, matches, lottery_seats, maturation, nfts);
-    }
-    if proofs == 0 || nfts == 0 {
-        return 0;
-    }
-    let [hash_bps, part_bps, lot_bps] = ziran::constants::PAY_SPLIT_BPS.map(u128::from);
-    let p = u128::from(proofs);
-    let weighted = part_bps * p + hash_bps * u128::from(odds) * u128::from(matches) + lot_bps * u128::from(lottery_seats) * p;
-    let num = u128::from(SUPPLY_CEILING_UNITS) * u128::from(maturation.min(MATURATION_ONE)) * weighted;
-    let den = u128::from(TOTAL_CHARACTERS) * u128::from(MATURATION_ONE) * 10_000 * u128::from(SEAT_PROOF_CAP) * u128::from(nfts);
-    u64::try_from(num / den).unwrap_or(u64::MAX)
+/// A seat's pay by the program's rule (rewards::seat_pay, 120J): the window's hash pool is
+/// shared among its matches, so other hash odds change only how many matches there are -
+/// `odds` stays for the sim's option, and the pay is the program's own.
+pub fn seat_pay_at(_odds: u16, proofs: u8, matches: u8, lottery_seats: u32, maturation: u64, nfts: u32, window_proofs: u32, window_matches: u32) -> u64 {
+    rewards::seat_pay(proofs, matches, lottery_seats, maturation, nfts, window_proofs, window_matches)
 }
 
 pub struct Sim {
@@ -343,6 +335,7 @@ impl Sim {
             split: [0; 3],
             swing: Vec::new(),
             swing_kinds: [0; 4],
+            pool_unshared: 0,
             tickets_max_draw: 0,
             draws_with_tickets: 0,
             ticket_sum: 0,
@@ -528,13 +521,18 @@ impl Sim {
             }
             let lottery = if seated.is_empty() { usize::MAX } else { self.rng.below(seated.len() as u64) as usize };
             let n_seats = seated.len() as u32;
+            // The window's proofs and hash wins, all seats (120J): its matches share the pool.
+            let (wp, wm) = (50 * n_seats, seated.iter().map(|s| u32::from(s.1)).sum::<u32>());
+            if n_seats > 0 && wm == 0 {
+                r.pool_unshared += 1;
+            }
             for (j, &(i, m, mat)) in seated.iter().enumerate() {
                 let k = nfts[i].kind as usize;
                 let lot = if j == lottery { n_seats } else { 0 };
                 let odds = self.opt.odds;
-                let base = seat_pay_at(odds, 50, 0, 0, mat, at_close);
-                let with_hash = seat_pay_at(odds, 50, m, 0, mat, at_close);
-                let pay = rewards::within_ceiling(seat_pay_at(odds, 50, m, lot, mat, at_close), r.supply);
+                let base = seat_pay_at(odds, 50, 0, 0, mat, at_close, wp, wm);
+                let with_hash = seat_pay_at(odds, 50, m, 0, mat, at_close, wp, wm);
+                let pay = rewards::within_ceiling(seat_pay_at(odds, 50, m, lot, mat, at_close, wp, wm), r.supply);
                 r.supply += pay;
                 r.split[0] += u128::from(base.min(pay));
                 r.split[1] += u128::from(with_hash.saturating_sub(base).min(pay.saturating_sub(base)));
@@ -642,14 +640,11 @@ mod tests {
 
     #[test]
     fn other_odds_keep_the_programs_formula() {
-        for (p, m, l, mat, n) in [(50u8, 0u8, 0u32, MATURATION_ONE, 1u32), (50, 2, 7, 600_000_000, 99), (20, 1, 0, 800_000_000, 5)] {
-            assert_eq!(seat_pay_at(ziran::constants::HASH_ODDS, p, m, l, mat, n), rewards::seat_pay(p, m, l, mat, n));
+        for (p, m, l, mat, n, wp, wm) in [(50u8, 0u8, 0u32, MATURATION_ONE, 1u32, 50u32, 0u32), (50, 2, 7, 600_000_000, 99, 4_000, 60), (20, 1, 0, 800_000_000, 5, 200, 3)] {
+            assert_eq!(seat_pay_at(ziran::constants::HASH_ODDS, p, m, l, mat, n, wp, wm), rewards::seat_pay(p, m, l, mat, n, wp, wm));
         }
-        // At 1 in 256 a hash win is worth 4× one at 1 in 64: the expected pay is the same.
-        let one = rewards::seat_pay(50, 1, 0, MATURATION_ONE, 1) - rewards::seat_pay(50, 0, 0, MATURATION_ONE, 1);
-        let one_256 = seat_pay_at(256, 50, 1, 0, MATURATION_ONE, 1) - seat_pay_at(256, 50, 0, 0, MATURATION_ONE, 1);
-        assert!((one as f64 * 4.0 - one_256 as f64).abs() < 10.0);
-        // Over a whole run the split comes out 60/35/5 at either odds.
+        // Over a whole run the split comes out 60/35/5 at either odds (120J: the pool is
+        // shared among the matches, whatever their odds).
         for odds in [64u16, 256] {
             let r = Sim::new(Scenario::Quiet, 2).options(Options { odds, ..Options::default() }).run();
             let paid: u128 = r.split.iter().sum();

@@ -24,7 +24,7 @@ const FINAL_CLAIM_SECS = 120;
 const DRAW_SECS = 10;
 const FIRST = 5285;
 const RING = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 describe("ziran: the end of Genesis (piece 5)", function () {
@@ -149,7 +149,7 @@ describe("ziran: the end of Genesis (piece 5)", function () {
     await finishWindow(program, almanac.publicKey, 5286);
     await mintFrom(bob, 5286, t2, 2);
     // Window 5287, the last: #1 (after paying 5286) and #2 mine.
-    await settle(program, almanac.publicKey, 1, alice.publicKey);
+    await settle(program, almanac.publicKey, 1, alice.publicKey, alice);
     const seed = await seedOf(5287);
     await submit(alice, 5287, 1, findProofs(seed, 5287, 1, 50));
     await submit(bob, 5287, 2, findProofs(seed, 5287, 2, 50));
@@ -167,7 +167,7 @@ describe("ziran: the end of Genesis (piece 5)", function () {
     await waitUntil(genesisEnd());
     expect(await errorOf(retire())).to.equal("ClaimsStillOpen");
     const before = (await getMint(conn, ziranMint)).supply;
-    await settle(program, almanac.publicKey, 1, alice.publicKey);
+    await settle(program, almanac.publicKey, 1, alice.publicKey, alice);
     expect((await getMint(conn, ziranMint)).supply > before).to.equal(true);
   });
 

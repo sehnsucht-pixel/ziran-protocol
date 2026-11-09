@@ -74,7 +74,9 @@ pub fn capture_draw_roll_handler(ctx: Context<DrawStep>, window: u32, draw: u8, 
     let clock = Clock::get()?;
     let pod = PodSlotHashes::fetch().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     let entries = pod.as_slice().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
-    match draws::roll_from_entries(entries, record.closed_slot + 1) {
+    // 120K: from a slot fixed by the draw's opening, or the slot after its close if later.
+    let target = crate::constants::roll_target(record.opened_slot, record.closed_slot, crate::constants::DRAW_ROLL_OFFSET_SLOTS);
+    match draws::roll_from_entries(entries, target) {
         RollLookup::Ready(roll) => {
             record.roll = roll;
             record.roll_captured = true;

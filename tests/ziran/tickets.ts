@@ -28,7 +28,7 @@ const WINDOW_SECS = 60;
 const DRAW_SECS = 10;
 const FIRST = 5280; // chapter 81 is characters 5231-5287
 const RING = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 

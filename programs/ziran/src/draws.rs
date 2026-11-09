@@ -174,6 +174,15 @@ pub fn is_winner(roll: &[u8; 32], tickets: u32, winners: u8, i: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_busy_draw_then_quiet_ones_ease_to_the_floor() {
+        // 120H (P-04), the auditor's case: 10, then a draw at 8x its target (climbs 3), then
+        // 10 quiet draws - the rule says the floor (8); the old room gave 11.
+        let d = 10u8;
+        let room = u64::from(d.saturating_add(RETARGET_MAX_CLIMB).saturating_sub(TICKET_DIFFICULTY_FLOOR));
+        assert_eq!(retarget(d, 1_120, 140, 10u64.min(room)), TICKET_DIFFICULTY_FLOOR.max(13 - 10));
+    }
     #[allow(unused_imports)]
     use crate::constants::*;
     use crate::text_table::CHAPTER_LENGTHS;

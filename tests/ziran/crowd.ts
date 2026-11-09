@@ -36,7 +36,7 @@ import { nodeSolver } from "../../client/src/node-solver";
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
 const FIRST = 50;
 const LAST = 61; // chapter 1 ends at 58; a meditation; 59-61 in chapter 2
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const SEED = Number(process.env.CROWD_SEED ?? Date.now() % 1_000_000);
 
@@ -109,9 +109,12 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     // A window whose roll aged out pays participation only (115A).
     const m = e.agedOut ? 0 : matchesOf(s.bytes.slice(0, s.proofs), e.rollByte);
     const won = !e.agedOut && e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
-    const expected = seatPay(s.proofs, m, won ? e.seats : 0, s.maturation, e.nftCount);
+    const expected = seatPay(s.proofs, m, won ? e.seats : 0, s.maturation, e.nftCount, e.proofs, e.matches);
     const before = await balance(s.holder);
-    await z.settle(payer, n);
+    // 120A: a holder without a ZIRAN account opens it with their own first settle.
+    const open = await conn.getAccountInfo(z.ziranAccount(s.holder), "confirmed");
+    const by = open ? payer : (wallets.find((w) => w.publicKey.equals(s.holder)) ?? payer);
+    await z.settle(by, n);
     const paid = (await balance(s.holder)) - before;
     expect(paid).to.equal(expected, `#${n}'s seat in window ${s.window}`);
     paidTotal += paid;

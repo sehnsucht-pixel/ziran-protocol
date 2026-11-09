@@ -99,10 +99,14 @@ describe("ziran: the client library's rules (86B)", () => {
   });
 
   it("has the program's pay rule", () => {
-    for (const [p, m, s, mat, n] of [[50, 0, 0, 1_000_000_000n, 1], [50, 1, 2, 550_000_000n, 3], [20, 0, 0, 566_666_666n, 3], [7, 3, 9, 999_999_999n, 215_859]] as [number, number, number, bigint, number][]) {
-      expect(seatPay(p, m, s, mat, n)).to.equal(testSeatPay(p, m, s, mat, n));
+    for (const [p, m, s, mat, n, wp, wm] of [[50, 0, 0, 1_000_000_000n, 1, 50, 0], [50, 1, 2, 550_000_000n, 3, 120, 2], [20, 0, 0, 566_666_666n, 3, 70, 1], [7, 3, 9, 999_999_999n, 215_859, 9_000_000, 140_000], [50, 2, 0, 1_000_000_000n, 2, 100, 2]] as [number, number, number, bigint, number, number, number][]) {
+      expect(seatPay(p, m, s, mat, n, wp, wm)).to.equal(testSeatPay(p, m, s, mat, n, wp, wm));
     }
     // 35% of the reward for one full seat, no match, no lottery.
-    expect(seatPay(50, 0, 0, 1_000_000_000n, 1)).to.equal(100_000_000_000_000_000n * 35n / 100n / 5288n);
+    expect(seatPay(50, 0, 0, 1_000_000_000n, 1, 50, 0)).to.equal(100_000_000_000_000_000n * 35n / 100n / 5288n);
+    // 120J: one NFT, its seat holds the window's only 2 matches - the whole 60% pool, so the
+    // whole reward with the lottery (rounding down only).
+    const all = seatPay(50, 2, 1, 1_000_000_000n, 1, 50, 2);
+    expect(Number(100_000_000_000_000_000n / 5288n - all)).to.be.within(0, 2);
   });
 });

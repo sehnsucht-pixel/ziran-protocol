@@ -33,7 +33,7 @@ const WINDOW_SECS = 60;
 const DRAW_SECS = 10;
 const FIRST = 57;
 const RING = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 describe("ziran: burns (106B-106E)", function () {
@@ -235,8 +235,10 @@ describe("ziran: burns (106B-106E)", function () {
     const s = (await acct.nftRecord.fetch(recordOf(1))).seat;
     const m = s.bytes.slice(0, s.proofs).filter((x: number) => ((x ^ e.rollByte) & 0xff) >> 2 === 0).length;
     const won = s.shard === e.lotteryShard && s.place === e.lotteryPlace;
-    const expected = seatPay(s.proofs, m, won ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount);
-    await settle(program, almanac.publicKey, 1, alice.publicKey, stranger);
+    const expected = seatPay(s.proofs, m, won ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount, e.proofs, e.matches);
+    // The NFT is gone, so only Alice can open her ZIRAN account (120A); a stranger can't.
+    expect(await errorOf(settle(program, almanac.publicKey, 1, alice.publicKey, stranger))).to.equal("HolderHasNoZiranAccount");
+    await settle(program, almanac.publicKey, 1, alice.publicKey, alice);
     const paid = (await getAccount(conn, ziranAccount(program, alice.publicKey))).amount;
     expect(paid).to.equal(expected);
     expect(paid > 0n).to.equal(true);

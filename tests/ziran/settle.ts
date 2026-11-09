@@ -23,7 +23,7 @@ const WINDOW_SECS = 60;
 const DRAW_SECS = 10;
 const FIRST = 57;
 const RING = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 describe("ziran: settling seats (piece 5)", function () {
@@ -199,6 +199,9 @@ describe("ziran: settling seats (piece 5)", function () {
     const seats = [(await acct.nftRecord.fetch(recordOf(1))).seat, (await acct.nftRecord.fetch(recordOf(2))).seat];
     const winners = seats.filter((s: any) => s.shard === e.lotteryShard && s.place === e.lotteryPlace);
     expect(winners.length).to.equal(1);
+    // 120J: the window's hash wins, counted from its shards, are its seats' matches added up.
+    const own = seats.reduce((a: number, s: any) => a + s.bytes.slice(0, s.proofs).filter((x: number) => ((x ^ e.rollByte) & 0xff) >> 2 === 0).length, 0);
+    expect(e.matches).to.equal(own);
     expect(await errorOf(captureWindowRoll(program, almanac.publicKey, FIRST))).to.equal("RollAlreadyCaptured");
   });
 
@@ -209,16 +212,20 @@ describe("ziran: settling seats (piece 5)", function () {
       const s = (await acct.nftRecord.fetch(recordOf(n))).seat;
       const m = s.bytes.slice(0, s.proofs).filter((x: number) => ((x ^ e.rollByte) & 0xff) >> 2 === 0).length; // 1 in 64 (97E)
       const won = s.shard === e.lotteryShard && s.place === e.lotteryPlace;
-      const expected = seatPay(s.proofs, m, won ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount);
+      const expected = seatPay(s.proofs, m, won ? e.seats : 0, BigInt(s.maturation.toString()), e.nftCount, e.proofs, e.matches);
       const before = await balance(holder.publicKey);
-      // Anyone may settle; Bob pays for Alice's ZIRAN account, and she is paid.
-      await settle(program, almanac.publicKey, n, holder.publicKey, bob);
+      // 120A: anyone may settle, but only the holder (or the NFT's holder now) may open a
+      // holder's ZIRAN account - Bob can't be made to pay rent into Alice's. She opens hers.
+      if (n === 1) expect(await errorOf(settle(program, almanac.publicKey, n, holder.publicKey, bob))).to.equal("HolderHasNoZiranAccount");
+      await settle(program, almanac.publicKey, n, holder.publicKey, holder);
       const paid = (await balance(holder.publicKey)) - before;
       console.log(`      #${n}: ${s.proofs} proofs, ${m} matching, lottery ${won ? "won" : "not won"}, maturation ${(Number(s.maturation) / 1e7).toFixed(1)}% -> ${Number(paid) / 1e9} ZIRAN`);
       expect(paid).to.equal(expected);
       expect(paid > 0n).to.equal(true);
       total += paid;
-      expect(await errorOf(settle(program, almanac.publicKey, n, holder.publicKey))).to.equal("AlreadySettled");
+      // 120I: settling it again does nothing - it doesn't fail, and nothing more is paid.
+      await settle(program, almanac.publicKey, n, holder.publicKey);
+      expect(await balance(holder.publicKey)).to.equal(before + paid);
       // Its lifetime record (93B), kept on the NFT itself.
       const t = (await acct.nftRecord.fetch(recordOf(n))).totals;
       expect(BigInt(t.paid.toString())).to.equal(paid);
@@ -227,6 +234,8 @@ describe("ziran: settling seats (piece 5)", function () {
       expect(t.hashWins).to.equal(m);
       expect(t.lotteryWins).to.equal(won ? 1 : 0);
     }
+    // 120J: the window paid no more than its reward, however its matches fell.
+    expect(total <= 100_000_000n * 1_000_000_000n / 5288n).to.equal(true, `paid ${total}`);
     // Its pay history (93A), read back from the chain's log of each payment, and its
     // totals through the client.
     const z = await new Ziran(program).load();

@@ -1,13 +1,14 @@
 use anchor_lang::prelude::*;
 use solana_sysvar::slot_hashes::PodSlotHashes;
 
-use crate::constants::{SHARDS, SHARD_RING};
+use crate::constants::{roll_target, SHARDS, SHARD_RING, WINDOW_ROLL_OFFSET_SLOTS};
 use crate::draws::{self, RollLookup};
 use crate::instructions::draw_roll::RollAgedOut;
 use crate::errors::ZiranError;
 use crate::schedule;
 use crate::state::{
-    Almanac, GenesisRecord, Ledger, Shard, LOTTERY_DRAWN, LOTTERY_NONE, LOTTERY_PENDING, LOTTERY_VOID,
+    hash_bucket, Almanac, GenesisRecord, Ledger, Shard, HASH_BUCKETS, LOTTERY_DRAWN, LOTTERY_NONE, LOTTERY_PENDING,
+    LOTTERY_VOID,
 };
 
 /// The two steps after a window ends (85A, 85B), each open to anyone; the site runs them
@@ -27,27 +28,30 @@ pub struct WindowStep<'info> {
     pub ledger: Box<Account<'info, Ledger>>,
 }
 
-/// One shard's seats and proofs for `window`, from its account: empty if it was never
-/// created or holds an older window; `None` if it has moved on to a later one.
-fn shard_counts(window: u32, part: u8, account: &AccountInfo) -> Result<Option<(u32, u32)>> {
+/// One shard's seats, proofs and proofs by bucket (120J) for `window`, from its account:
+/// empty if it was never created or holds an older window; `None` if it has moved on to a
+/// later one.
+type Counts = (u32, u32, [u32; HASH_BUCKETS]);
+fn shard_counts(window: u32, part: u8, account: &AccountInfo) -> Result<Option<Counts>> {
     let (address, _) =
         Pubkey::find_program_address(&[b"shard", &[(window % SHARD_RING) as u8], &[part]], &crate::ID);
     require_keys_eq!(account.key(), address, ZiranError::WrongShard);
+    let empty = (0, 0, [0; HASH_BUCKETS]);
     if account.owner != &crate::ID || account.data_is_empty() {
-        return Ok(Some((0, 0)));
+        return Ok(Some(empty));
     }
     let shard = Shard::try_deserialize(&mut &account.try_borrow_data()?[..])?;
     if !shard.in_use || shard.window < window {
-        Ok(Some((0, 0)))
+        Ok(Some(empty))
     } else if shard.window == window {
-        Ok(Some((shard.seats, shard.proofs)))
+        Ok(Some((shard.seats, shard.proofs, shard.buckets)))
     } else {
         Ok(None)
     }
 }
 
 /// All 16 shards' counts, or `None` if any has moved on (85I).
-fn all_shards(window: u32, accounts: &[AccountInfo]) -> Result<Option<Vec<(u32, u32)>>> {
+fn all_shards(window: u32, accounts: &[AccountInfo]) -> Result<Option<Vec<Counts>>> {
     require!(accounts.len() == usize::from(SHARDS), ZiranError::WrongShard);
     let mut out = Vec::with_capacity(accounts.len());
     for (part, a) in accounts.iter().enumerate() {
@@ -105,16 +109,24 @@ pub fn capture_window_roll_handler<'info>(
     require!(e.roll_captured == 0, ZiranError::RollAlreadyCaptured);
     let pod = PodSlotHashes::fetch().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     let entries = pod.as_slice().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
-    match draws::roll_from_entries(entries, e.closed_slot + 1) {
+    // 120K: from a slot fixed by the window's opening, or the slot after its close if later.
+    let target = roll_target(e.opened_slot, e.closed_slot, WINDOW_ROLL_OFFSET_SLOTS);
+    match draws::roll_from_entries(entries, target) {
         RollLookup::Ready(roll) => {
             e.roll_byte = roll[0];
             e.roll_captured = 1;
+            // The window's hash wins, all seats (120J): its proofs in the roll byte's bucket.
+            // Its shards reused before the capture: none counted, and the hash pay is void.
+            e.matches = match &shards {
+                Some(counts) => counts.iter().map(|c| c.2[hash_bucket(roll[0])]).sum(),
+                None => 0,
+            };
             if e.lottery == LOTTERY_PENDING {
                 match shards {
                     Some(counts) => {
                         // One seat among those with proofs, each with the same chance (85D).
                         let mut j = u64::from_le_bytes(roll[8..16].try_into().unwrap()) % u64::from(e.seats);
-                        for (part, &(seats, _)) in counts.iter().enumerate() {
+                        for (part, &(seats, _, _)) in counts.iter().enumerate() {
                             if j < u64::from(seats) {
                                 e.lottery_shard = part as u8;
                                 e.lottery_place = j as u32;

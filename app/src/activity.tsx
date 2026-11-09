@@ -18,7 +18,7 @@ import {
   drawIndex,
   errorName,
   isWinner,
-  ROLL_READY_SLOTS,
+  rollReady,
   ticketChallenge,
   windowEnd,
 } from "../../client/src";
@@ -378,7 +378,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             const e2 = v?.entry(sw);
             if (!e2 || e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[wallet.kind]) continue;
             if (e2.closedSlot === 0) steps.push({ name: `close ${sw + 1}`, ix: () => z.closeWindowIx(sw) });
-            else if (slot >= e2.closedSlot + ROLL_READY_SLOTS) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
+            else if (rollReady(slot, e2.openedSlot, e2.closedSlot, t.windowSecs)) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
           }
           if (steps.length) void rescue(steps);
           const work: SeatWork[] = [];
@@ -786,7 +786,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
                   const we = v?.entry(dw);
                   if (dd + 1 === DRAWS_PER_WINDOW && we && we.closedSlot === 0) steps.set(`close ${dw + 1}`, () => z.closeWindowIx(dw));
                   else steps.set(`close draw ${dw + 1}.${dd + 1}`, () => z.closeDrawIx(dw, dd));
-                } else if (slot >= rec.closedSlot.toNumber() + ROLL_READY_SLOTS) {
+                } else if (rollReady(slot, rec.openedSlot.toNumber(), rec.closedSlot.toNumber(), z.timing.windowSecs / DRAWS_PER_WINDOW)) {
                   steps.set(`draw ${dw + 1}.${dd + 1}'s roll`, () => z.captureDrawRollIx(dw, dd));
                 }
               }

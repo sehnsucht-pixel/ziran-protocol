@@ -98,7 +98,7 @@ pub fn findings(r: &Result) -> Findings {
 pub fn one_line(r: &Result) -> String {
     let f = findings(r);
     format!(
-        "{} NFTs ({:.0}% of slots), supply {:.1}M ZIRAN, tickets/draw avg {:.0} max {}, difficulty median {:.1} max {} bits, pay split {:.0}/{:.0}/{:.0}",
+        "{} NFTs ({:.0}% of slots), supply {:.1}M ZIRAN, tickets/draw avg {:.0} max {}, difficulty median {:.1} max {} bits, pay split {:.0}/{:.0}/{:.0}, windows with no hash win {}",
         f.nfts,
         f.slot_share * 100.0,
         f.supply / 1e6,
@@ -108,7 +108,8 @@ pub fn one_line(r: &Result) -> String {
         f.difficulty_max,
         f.split[1] * 100.0,
         f.split[0] * 100.0,
-        f.split[2] * 100.0
+        f.split[2] * 100.0,
+        r.pool_unshared
     )
 }
 
@@ -141,7 +142,7 @@ pub fn to_json(r: &Result) -> String {
         ));
     }
     format!(
-        "{{\"scenario\":\"{}\",\"options\":\"{}\",\"title\":\"{}\",\"seed\":{},\"kinds\":{},\"hours\":{},\"nfts\":{},\"slotShare\":{},\"nftShare\":{},\"peopleShare\":{},\"nftPerHour\":{},\"ticketsPerHour\":{},\"supply\":{},\"split\":{},\"swing\":{},\"swingKinds\":{},\"seatFill\":{},\"solPerNft\":{},\"solPerKZiran\":{},\"ticketsAvg\":{},\"ticketsMax\":{},\"bitsMedian\":{},\"bitsMax\":{},\"cuPerDayMax\":{},\"sales\":{},\"peopleEnd\":{},\"days\":[{}]}}",
+        "{{\"scenario\":\"{}\",\"options\":\"{}\",\"title\":\"{}\",\"seed\":{},\"kinds\":{},\"hours\":{},\"nfts\":{},\"slotShare\":{},\"nftShare\":{},\"peopleShare\":{},\"nftPerHour\":{},\"ticketsPerHour\":{},\"supply\":{},\"split\":{},\"swing\":{},\"swingKinds\":{},\"seatFill\":{},\"solPerNft\":{},\"solPerKZiran\":{},\"ticketsAvg\":{},\"ticketsMax\":{},\"bitsMedian\":{},\"bitsMax\":{},\"cuPerDayMax\":{},\"sales\":{},\"poolUnshared\":{},\"peopleEnd\":{},\"days\":[{}]}}",
         r.scenario.name(),
         r.options,
         r.scenario.title(),
@@ -167,6 +168,7 @@ pub fn to_json(r: &Result) -> String {
         f.difficulty_max,
         f3(f.cu_per_day_max),
         r.sales,
+        r.pool_unshared,
         f3(f.people_end),
         days.join(",")
     )

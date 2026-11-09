@@ -1,36 +1,71 @@
-//! A seat's pay (77B, 79G, 84C, 85C-85E, 85G) as pure functions, unit-tested without a
+//! A seat's pay (77B, 79G, 84C, 85C-85E, 85G, 120J) as pure functions, unit-tested without a
 //! chain.
 //!
 //! A window's reward is 100M ÷ 5,288 ZIRAN. Each seat's budget is that ÷ the NFTs that
 //! existed at the close (76M). Of the budget, for each of the seat's proofs:
 //! - participation: 35% ÷ 50;
-//! - hash: 60% × 64 ÷ 50 for each proof whose byte matches the roll's in its first 6 bits
-//!   (1 in 64, 97E), so a proof's expected hash pay is 60% ÷ 50;
 //! - lottery, for the one seat drawn: 5% × the seats with proofs × its proofs ÷ 50, so a
 //!   proof's expected lottery pay is 5% ÷ 50.
-//! A full seat's expected pay is its whole budget. Then × maturation; the rest is never
-//! minted (76O). Exact integer arithmetic, rounding down only.
+//! - hash (120J): a pool of 60% ÷ 50 of the budget for every proof the window's seats put in,
+//!   shared equally among the window's proofs whose byte matches the roll's in its first 6
+//!   bits (1 in 64, 97E). The pool can only be what the window's proofs brought in, so a
+//!   window never pays more than its reward, however lucky its matches; none matching, none
+//!   of it is minted. Before 120J each match paid a fixed 60% × 64 ÷ 50, which a hot window
+//!   could push past its reward.
+//! A full seat in a window of more than a few seats expects its whole budget. Then ×
+//! maturation; the rest is never minted (76O). Exact integer arithmetic, rounding down only.
 
 use crate::constants::{
-    HASH_MATCH_BITS, HASH_ODDS, MATURATION_ONE, PAY_SPLIT_BPS, SEAT_PROOF_CAP, SUPPLY_CEILING_UNITS, TOTAL_CHARACTERS,
+    HASH_MATCH_BITS, MATURATION_ONE, PAY_SPLIT_BPS, SEAT_PROOF_CAP, SUPPLY_CEILING_UNITS, TOTAL_CHARACTERS,
 };
 
+/// What a window's seats bring in, all of them, for the hash pool (120J): 60% ÷ 50 of the
+/// budget for each proof, in base units, before maturation.
+pub fn hash_pool(window_proofs: u32, nfts: u32) -> u64 {
+    if nfts == 0 {
+        return 0;
+    }
+    let num = u128::from(SUPPLY_CEILING_UNITS) * u128::from(PAY_SPLIT_BPS[0]) * u128::from(window_proofs);
+    let den = u128::from(TOTAL_CHARACTERS) * 10_000 * u128::from(SEAT_PROOF_CAP) * u128::from(nfts);
+    u64::try_from(num / den).unwrap_or(u64::MAX)
+}
+
 /// A seat's pay in ZIRAN base units. `lottery_seats` is the window's seats with proofs if
-/// this seat won the lottery, otherwise 0. `nfts` is the NFTs counted at the close.
-pub fn seat_pay(proofs: u8, matches: u8, lottery_seats: u32, maturation: u64, nfts: u32) -> u64 {
+/// this seat won the lottery, otherwise 0. `nfts` is the NFTs counted at the close;
+/// `window_proofs` and `window_matches` the window's proofs and hash wins, all seats (120J).
+pub fn seat_pay(
+    proofs: u8,
+    matches: u8,
+    lottery_seats: u32,
+    maturation: u64,
+    nfts: u32,
+    window_proofs: u32,
+    window_matches: u32,
+) -> u64 {
     if proofs == 0 || nfts == 0 {
         return 0;
     }
-    let [hash_bps, part_bps, lot_bps] = PAY_SPLIT_BPS.map(u128::from);
+    let mat = u128::from(maturation.min(MATURATION_ONE));
+    let [_, part_bps, lot_bps] = PAY_SPLIT_BPS.map(u128::from);
     let p = u128::from(proofs);
-    let weighted = part_bps * p + hash_bps * u128::from(HASH_ODDS) * u128::from(matches) + lot_bps * u128::from(lottery_seats) * p;
-    let num = u128::from(SUPPLY_CEILING_UNITS) * u128::from(maturation.min(MATURATION_ONE)) * weighted;
+    // Participation and the lottery, as before 120J.
+    let weighted = part_bps * p + lot_bps * u128::from(lottery_seats) * p;
+    let num = u128::from(SUPPLY_CEILING_UNITS) * mat * weighted;
     let den = u128::from(TOTAL_CHARACTERS)
         * u128::from(MATURATION_ONE)
         * 10_000
         * u128::from(SEAT_PROOF_CAP)
         * u128::from(nfts);
-    u64::try_from(num / den).unwrap_or(u64::MAX)
+    let base = num / den;
+    // Its share of the window's hash pool (120J).
+    let m = u32::from(matches).min(window_matches);
+    let hash = if m == 0 {
+        0
+    } else {
+        u128::from(hash_pool(window_proofs, nfts)) * u128::from(m) * mat
+            / (u128::from(window_matches) * u128::from(MATURATION_ONE))
+    };
+    u64::try_from(base + hash).unwrap_or(u64::MAX)
 }
 
 /// Whether a proof's byte wins the hash: its first `HASH_MATCH_BITS` bits are the roll
@@ -54,14 +89,16 @@ pub fn seat_outcome(bytes: &[u8], roll_byte: u8, aged_out: bool, lottery_drawn: 
     (matches(bytes, roll_byte), lottery_drawn && lottery_is_this_seat)
 }
 
-/// A payment cut to fit under the 100M ceiling (85G).
-pub fn within_ceiling(pay: u64, supply: u64) -> u64 {
-    pay.min(SUPPLY_CEILING_UNITS.saturating_sub(supply))
+/// A payment cut to fit under the 100M ceiling (85G), against what has been minted over the
+/// protocol's life (120J) - not the supply now, which burns lower.
+pub fn within_ceiling(pay: u64, minted: u64) -> u64 {
+    pay.min(SUPPLY_CEILING_UNITS.saturating_sub(minted))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::constants::HASH_ODDS;
 
     /// One window's reward, exactly, as a fraction of base units.
     fn reward() -> f64 {
@@ -71,39 +108,77 @@ mod tests {
     #[test]
     fn participation_alone() {
         // One NFT, a full seat, fully matured, no match, no lottery: 35% of the reward.
-        let pay = seat_pay(50, 0, 0, MATURATION_ONE, 1);
+        let pay = seat_pay(50, 0, 0, MATURATION_ONE, 1, 50, 0);
         assert!((pay as f64 - 0.35 * reward()).abs() <= 1.0, "{pay}");
         // Ten NFTs: a tenth.
-        assert!((seat_pay(50, 0, 0, MATURATION_ONE, 10) as f64 - 0.035 * reward()).abs() <= 1.0);
+        assert!((seat_pay(50, 0, 0, MATURATION_ONE, 10, 500, 0) as f64 - 0.035 * reward()).abs() <= 1.0);
         // Half the proofs: half.
-        assert!((seat_pay(25, 0, 0, MATURATION_ONE, 1) as f64 - 0.175 * reward()).abs() <= 1.0);
+        assert!((seat_pay(25, 0, 0, MATURATION_ONE, 1, 25, 0) as f64 - 0.175 * reward()).abs() <= 1.0);
     }
 
     #[test]
-    fn each_match_pays_its_share() {
-        let one = seat_pay(50, 1, 0, MATURATION_ONE, 1) - seat_pay(50, 0, 0, MATURATION_ONE, 1);
-        assert!((one as f64 - 0.6 * 64.0 / 50.0 * reward()).abs() <= 2.0, "{one}");
-        let three = seat_pay(50, 3, 0, MATURATION_ONE, 1) - seat_pay(50, 0, 0, MATURATION_ONE, 1);
-        assert!((three as f64 - 3.0 * one as f64).abs() <= 3.0);
+    fn the_hash_pool_is_shared_by_the_windows_matches() {
+        // 120J: 10 NFTs, all full: the pool is 60% of the reward. 4 matches in the window:
+        // a seat with one of them gets a quarter of it.
+        let pool = hash_pool(500, 10) as f64;
+        assert!((pool - 0.6 * reward()).abs() <= 1.0, "{pool}");
+        let base = seat_pay(50, 0, 0, MATURATION_ONE, 10, 500, 4);
+        let one = seat_pay(50, 1, 0, MATURATION_ONE, 10, 500, 4) - base;
+        assert!((one as f64 - pool / 4.0).abs() <= 1.0, "{one}");
+        let three = seat_pay(50, 3, 0, MATURATION_ONE, 10, 500, 4) - base;
+        assert!((three as f64 - 3.0 * pool / 4.0).abs() <= 1.0);
+        // The same match in a window with 40 matches is worth a tenth as much.
+        let crowded = seat_pay(50, 1, 0, MATURATION_ONE, 10, 500, 40) - base;
+        assert!((crowded as f64 - pool / 40.0).abs() <= 1.0);
+        // Half-empty seats bring in half the pool.
+        assert!((hash_pool(250, 10) as f64 - 0.3 * reward()).abs() <= 1.0);
+        // No matches: none of the pool is paid.
+        assert_eq!(seat_pay(50, 0, 0, MATURATION_ONE, 10, 500, 0), base);
+    }
+
+    /// `seats` full seats of pseudo-random bytes in a window of `nfts`: every seat's pay
+    /// for one roll byte, the lottery to seat 0.
+    fn window_pays(seats: usize, nfts: u32, roll: u8, mat: u64) -> Vec<u64> {
+        let bytes: Vec<Vec<u8>> = (0..seats)
+            .map(|s| (0..50u32).map(|i| ((s as u32).wrapping_mul(2_654_435_761).wrapping_add(i.wrapping_mul(40_503)).rotate_left(i % 13) >> 7) as u8).collect())
+            .collect();
+        let ms: Vec<u8> = bytes.iter().map(|b| matches(b, roll)).collect();
+        let window_matches: u32 = ms.iter().map(|&m| u32::from(m)).sum();
+        let window_proofs = 50 * seats as u32;
+        (0..seats)
+            .map(|s| seat_pay(50, ms[s], if s == 0 { seats as u32 } else { 0 }, mat, nfts, window_proofs, window_matches))
+            .collect()
+    }
+
+    #[test]
+    fn a_window_never_pays_more_than_its_reward() {
+        // 120J: whatever the roll - a hot one with many matches or a cold one - a window's
+        // seats together are paid at most its reward; every NFT full and matured is the most.
+        for seats in [1usize, 2, 5, 40] {
+            for roll in 0..=255u8 {
+                let total: u64 = window_pays(seats, seats as u32, roll, MATURATION_ONE).iter().sum();
+                assert!(total as f64 <= reward() + 1.0, "{seats} seats, roll {roll}: {total}");
+            }
+        }
+        // Even if every proof matched: the pool is shared, not multiplied.
+        let all = seat_pay(50, 50, 1, MATURATION_ONE, 1, 50, 50);
+        assert!(all as f64 <= reward() + 1.0, "{all}");
     }
 
     #[test]
     fn a_full_seat_expects_its_whole_budget() {
-        // Every proof's byte matches 4 of the 256 roll bytes (its first 6 bits), so
-        // averaging over all of them gives the expected hash pay exactly; the lottery,
-        // drawn among `s` seats, is won 1 time in `s`.
-        let bytes: Vec<u8> = (0..50u32).map(|i| (i * 37 % 256) as u8).collect();
-        let (nfts, seats) = (40u32, 30u32);
+        // Averaged over every roll byte and every seat, a full matured seat in a busy window
+        // is paid its budget: the pool is always shared out when anything matches (it does
+        // here for every roll), and the lottery once among the seats.
+        let (seats, nfts) = (40usize, 40u32);
         let mut total = 0f64;
         for roll in 0..=255u8 {
-            let m = matches(&bytes, roll);
-            let won = seat_pay(50, m, seats, MATURATION_ONE, nfts) as f64;
-            let lost = seat_pay(50, m, 0, MATURATION_ONE, nfts) as f64;
-            total += won / f64::from(seats) + lost * (1.0 - 1.0 / f64::from(seats));
+            let pays = window_pays(seats, nfts, roll, MATURATION_ONE);
+            total += pays.iter().sum::<u64>() as f64;
         }
-        let expected = total / 256.0;
+        let per_seat = total / 256.0 / seats as f64;
         let budget = reward() / f64::from(nfts);
-        assert!((expected / budget - 1.0).abs() < 1e-9, "{expected} vs {budget}");
+        assert!((per_seat / budget - 1.0).abs() < 1e-6, "{per_seat} vs {budget}");
     }
 
     #[test]
@@ -119,23 +194,29 @@ mod tests {
 
     #[test]
     fn maturation_scales_pay_and_rounding_only_goes_down() {
-        let full = seat_pay(50, 2, 7, MATURATION_ONE, 3);
-        let half = seat_pay(50, 2, 7, MATURATION_ONE / 2, 3);
-        assert!(half == full / 2 || half + 1 == (full + 1) / 2);
-        assert!(seat_pay(50, 2, 7, MATURATION_ONE, 3) >= seat_pay(49, 2, 7, MATURATION_ONE, 3));
-        assert_eq!(seat_pay(0, 0, 0, MATURATION_ONE, 3), 0);
-        assert_eq!(seat_pay(10, 0, 0, MATURATION_ONE, 0), 0);
+        let full = seat_pay(50, 2, 7, MATURATION_ONE, 3, 150, 5);
+        let half = seat_pay(50, 2, 7, MATURATION_ONE / 2, 3, 150, 5);
+        assert!(half <= full / 2 + 1 && half + 2 >= full / 2, "{half} vs {full}");
+        assert!(seat_pay(50, 2, 7, MATURATION_ONE, 3, 150, 5) >= seat_pay(49, 2, 7, MATURATION_ONE, 3, 149, 5));
+        assert_eq!(seat_pay(0, 0, 0, MATURATION_ONE, 3, 100, 2), 0);
+        assert_eq!(seat_pay(10, 0, 0, MATURATION_ONE, 0, 10, 0), 0);
+        // A seat's matches can't be more than the window's (a bad count pays no more).
+        assert_eq!(seat_pay(50, 9, 0, MATURATION_ONE, 3, 150, 2), seat_pay(50, 2, 0, MATURATION_ONE, 3, 150, 2));
     }
 
     #[test]
     fn the_largest_possible_pay_fits() {
-        // Every proof matching, the lottery among every NFT ever: no overflow.
-        let p = seat_pay(50, 50, 215_859, MATURATION_ONE, 1);
+        // Every proof matching, the lottery among every NFT ever, every proof of every NFT in
+        // the window: no overflow.
+        let p = seat_pay(50, 50, 215_859, MATURATION_ONE, 215_859, 50 * 215_859, 50);
         assert!(p > 0 && p < u64::MAX);
+        // The pool is at most 60% of the reward: a window's proofs are at most 50 per NFT.
+        assert!(hash_pool(50 * 215_859, 215_859) as f64 <= 0.6 * reward() + 1.0);
     }
 
     #[test]
-    fn the_ceiling_cuts_the_last_payment() {
+    fn the_ceiling_counts_everything_minted() {
+        // 120J: against the lifetime count, which a burn doesn't lower.
         assert_eq!(within_ceiling(100, 0), 100);
         assert_eq!(within_ceiling(100, SUPPLY_CEILING_UNITS - 40), 40);
         assert_eq!(within_ceiling(100, SUPPLY_CEILING_UNITS), 0);
@@ -156,8 +237,8 @@ mod tests {
         assert_eq!(seat_outcome(&bytes, 0, false, true, true), (50, true));
         assert_eq!(seat_outcome(&bytes, 0, true, true, true), (0, false));
         let (m, won) = seat_outcome(&bytes, 0, true, false, false);
-        let pay = seat_pay(50, m, if won { 9 } else { 0 }, MATURATION_ONE, 1);
-        assert_eq!(pay, seat_pay(50, 0, 0, MATURATION_ONE, 1), "participation only");
+        let pay = seat_pay(50, m, if won { 9 } else { 0 }, MATURATION_ONE, 1, 50, 0);
+        assert_eq!(pay, seat_pay(50, 0, 0, MATURATION_ONE, 1, 50, 0), "participation only");
         assert!((pay as f64 - 0.35 * SUPPLY_CEILING_UNITS as f64 / f64::from(TOTAL_CHARACTERS)).abs() <= 1.0);
     }
 

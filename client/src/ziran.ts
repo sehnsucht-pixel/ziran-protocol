@@ -206,7 +206,7 @@ export class Ziran {
   settleIx(payer: PublicKey, number: number, holder: PublicKey) {
     return this.program.methods
       .settle(number)
-      .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), seatHolder: holder } as any)
+      .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), asset: this.addr.asset(number), seatHolder: holder } as any)
       .instruction();
   }
 

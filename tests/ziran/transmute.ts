@@ -34,7 +34,7 @@ const WINDOW_SECS = 60;
 const DRAW_SECS = 10;
 const FIRST = 58;
 const RING = 8;
-const ALMANAC_SPACE = 8 + 5_288 * 80;
+const ALMANAC_SPACE = 8 + 5_288 * 88;
 const UPGRADEABLE_LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 describe("ziran: transmuting (116A-116F)", function () {
@@ -183,7 +183,8 @@ describe("ziran: transmuting (116A-116F)", function () {
   it("pays Alice's seat once window 58, the end of chapter 1, closes", async () => {
     await waitUntil(start + WINDOW_SECS);
     await finishWindow(program, almanac.publicKey, FIRST);
-    await settle(program, almanac.publicKey, 1, alice.publicKey, stranger);
+    // Alice opens her ZIRAN account with her first pay (120A).
+    await settle(program, almanac.publicKey, 1, alice.publicKey, alice);
     expect((await balance(alice.publicKey)) > COST).to.equal(true, "enough to transmute");
   });
 

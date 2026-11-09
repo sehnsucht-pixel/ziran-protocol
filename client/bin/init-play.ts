@@ -22,7 +22,7 @@ async function main() {
   }
   const [programData] = PublicKey.findProgramAddressSync([program.programId.toBuffer()], new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"));
   const almanac = Keypair.generate();
-  const space = 8 + 5_288 * 80;
+  const space = 8 + 5_288 * 88;
   const now = (await conn.getBlockTime(await conn.getSlot("confirmed")))!;
   const start = now + Number(delayArg);
   const ix = await program.methods

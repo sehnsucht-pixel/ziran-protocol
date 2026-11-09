@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::constants::{DRAW_RING, TICKET_DIFFICULTY_FLOOR, TICKET_TARGET_PER_SLOT};
+use crate::constants::{DRAW_RING, RETARGET_MAX_CLIMB, TICKET_DIFFICULTY_FLOOR, TICKET_TARGET_PER_SLOT};
 use crate::draws;
 use crate::errors::ZiranError;
 use crate::instructions::open_window::newest_block_hash;
@@ -73,7 +73,9 @@ pub fn open_draw_handler(ctx: Context<OpenDraw>, window: u32, draw: u8, position
     let ledger = &mut ctx.accounts.ledger;
     require!(ledger.current_draw == NO_DRAW || ledger.current_draw < index, ZiranError::DrawRecordAhead);
     if ledger.current_draw != NO_DRAW {
-        let room = u64::from(ledger.difficulty.saturating_sub(TICKET_DIFFICULTY_FLOOR));
+        // The room to ease counts the climb the last draw may add first (120H, P-04): before,
+        // a busy draw then quiet ones left the difficulty above the rule's.
+        let room = u64::from(ledger.difficulty.saturating_add(RETARGET_MAX_CLIMB).saturating_sub(TICKET_DIFFICULTY_FLOOR));
         let gap = draws::slotted_between(ledger.current_draw, index, room);
         ledger.difficulty = draws::retarget(ledger.difficulty, ledger.current_tickets, ledger.current_target, gap);
     }

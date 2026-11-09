@@ -179,7 +179,7 @@ start)
   packages
 
   echo "== Building the $FEATURE build of the program"
-  cargo-build-sbf --manifest-path programs/ziran/Cargo.toml --tools-version v1.56 --features "$FEATURE" --sbf-out-dir target/play >/dev/null
+  cargo-build-sbf --manifest-path programs/ziran/Cargo.toml --tools-version v1.56 --features "$FEATURE localnet" --sbf-out-dir target/play >/dev/null
   mkdir -p target/idl target/types
   # The program's interface, which the site and the chores send with. A failure here used to
   # be hidden and leave the old one in place - a site out of step with the program (103).

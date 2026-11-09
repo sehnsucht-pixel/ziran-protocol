@@ -93,6 +93,7 @@ pub fn submit_proofs_handler(
         sh.window = window;
         sh.seats = 0;
         sh.proofs = 0;
+        sh.buckets = [0; crate::state::HASH_BUCKETS];
         sh.bump = ctx.bumps.shard;
     }
 
@@ -127,7 +128,11 @@ pub fn submit_proofs_handler(
         require!(u16::from(seat.proofs) < SEAT_PROOF_CAP, ZiranError::SeatFull);
         let h = seats::proof_hash(&seed, &asset_key, c);
         require!(seats::first_bits_match(&h, &target, SEAT_DIFFICULTY_BITS), ZiranError::NotAProof);
-        seat.bytes[usize::from(seat.proofs)] = seats::win_byte(&h);
+        let byte = seats::win_byte(&h);
+        seat.bytes[usize::from(seat.proofs)] = byte;
+        // Counted by its first 6 bits, for the window's hash pool (120J).
+        let b = &mut sh.buckets[crate::state::hash_bucket(byte)];
+        *b = b.saturating_add(1);
         seat.proofs += 1;
         seat.next_counter = c.checked_add(1).ok_or(ZiranError::CounterTooLow)?;
     }
