@@ -1,0 +1,26 @@
+# What `npx vercel deploy` leaves out when it uploads this folder (124A): the site builds from
+# app/, client/, data/, deploy/devnet/, deploy/program-addresses.json and one link file of
+# deploy/nft/; everything else - local chains, builds, packages, keys - stays here.
+.git
+.anchor
+test-ledger
+node_modules
+target
+programs
+tools
+tests
+docs
+design
+sim-reports
+keys
+.env*
+*.env
+app/dist
+app/dist-wallet
+app/src/generated
+deploy/*
+!deploy/devnet
+!deploy/program-addresses.json
+!deploy/nft
+deploy/nft/*
+!deploy/nft/transmuted-art-uri.txt

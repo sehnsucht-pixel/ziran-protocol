@@ -37,3 +37,4 @@ target/deploy/*.json
 # Vercel's local notes when the page is deployed from the laptop (53C).
 .vercel/
 /deploy/nft/staging/
+.vercel

@@ -70,23 +70,23 @@ the laptop key before `deploy`; the step checks.
    deploy buffers, closed for their SOL (119J). It lists them and asks for each. Ziran's own
    program is never on the list.
 
-**The site on Vercel**, once step 2 is pushed (`vercel.json` at the repository's top installs the
-repository's and the site's packages and builds the site, which reads `deploy/devnet/ziran.json`;
-before that file exists a build stops, saying so):
-1. Vercel → Add New → Project → import `sehnsucht-pixel/ziran-protocol`. Leave the root directory
-   as the repository's top and the framework as *Other*; `vercel.json` sets the rest. If
-   `devnet.ziranprotocol.org` is still attached to the old protocol's project, remove it there
-   first (Settings → Domains).
-2. Its environment variables (Settings → Environment Variables, for Production):
+**The site on Vercel**, from the laptop with Vercel's command-line tool, as the old site was (53C),
+once step 2 is pushed. `vercel.json` at the repository's top installs the repository's and the
+site's packages and builds the site, which reads `deploy/devnet/ziran.json`; `.vercelignore` keeps
+the upload to what the site needs (about 12 MB - not the local chains, builds and packages). From
+`~/ziran-protocol`, `npx` in front of each command (no install needed):
+1. `npx vercel login`, then `npx vercel link`: a new project (`ziran-devnet`), the directory `./`.
+2. The three settings, each `npx vercel env add <NAME> --environment production`, type *Config*:
    - `VITE_ZIRAN_RPC` = the site's Helius devnet address with its key, the key limited in Helius
-     to `devnet.ziranprotocol.org` (119E);
+     to `devnet.ziranprotocol.org` (119E) - every `VITE_` value is in the site's public code;
    - `VITE_ZIRAN_CHAIN` = `solana:devnet`;
    - `VITE_ZIRAN_SITE_URL` = `https://devnet.ziranprotocol.org`.
    Not `VITE_ZIRAN_PLAY`. A build with anything wrong stops and says why (120F).
-3. Settings → Domains → add `devnet.ziranprotocol.org`. Vercel shows a CNAME record; add it in
-   Cloudflare's DNS for ziranprotocol.org as **DNS only** (grey cloud), so Vercel can make the
-   certificate.
-4. Each push to `main` then rebuilds the site.
+3. `npx vercel deploy --prod` - it ends with the site's `....vercel.app` address.
+4. `npx vercel domains add devnet.ziranprotocol.org` (if the old protocol's project still has it,
+   remove it there first, in its Settings -> Domains). Add the record Vercel shows in Cloudflare's
+   DNS for ziranprotocol.org: a CNAME named `devnet`, **DNS only** (grey cloud).
+5. Later changes: `git pull`, then `npx vercel deploy --prod` again.
 
 The site works with the program from the moment `init` is done: before Genesis it shows the
 countdown.
