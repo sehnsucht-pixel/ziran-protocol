@@ -5,6 +5,7 @@
 //   npm ci --prefix deploy/nft
 //   node deploy/nft/upload-nfts.mjs --dry-run      (builds and checks everything, uploads nothing)
 //   node deploy/nft/upload-nfts.mjs
+//   node deploy/nft/upload-nfts.mjs --pay          (122C: when the free tier won't take it)
 //
 // What goes up, in three steps (each step's link is saved as it finishes, so a rerun after a
 // failure carries on where it stopped):
@@ -24,6 +25,12 @@
 //
 // - Free: every file is under Turbo's 105 KiB free limit, and the script checks the wallet's
 //   free allowance first and stops if anything wouldn't be free. Signing spends no SOL.
+// - Paid, with --pay (122C): Turbo's free tier is 10 MiB for a key's life and for a network
+//   connection's (its docs: "per wallet and subnet"), so the transmuted set found it used up.
+//   --pay asks Turbo what the upload costs in credits, shows it with the SOL it takes, and,
+//   only if the key's credits fall short and you type yes, buys credits with SOL from the
+//   upload key itself (real SOL, on Solana's main network - send a little to its address
+//   first; the script says how much). Then it uploads as before, paid from the credits.
 // - Signed with an upload-only key (deploy/upload-key.mjs, 101): never the deploying wallet.
 // - Once: refuses if chapters-uri.txt and collection-uri.txt both hold links already. The same
 //   links serve devnet and mainnet. Commit the .txt files, then build.
@@ -70,6 +77,10 @@ const ATTRIBUTES = [
 ];
 
 const dry = process.argv.includes("--dry-run");
+const pay = process.argv.includes("--pay");
+const LAMPORTS = 1_000_000_000n;
+/** Per item, what a signed data item adds to a file's bytes (signature, owner, tags). */
+const ITEM_OVERHEAD = 1024;
 const stop = (s) => {
   console.error(`\nSTOPPED: ${s}`);
   process.exit(1);
@@ -188,6 +199,67 @@ export function stageTransmuted(art, link) {
   return { tArt, tDir, bytes: sizes.reduce((a, [, n]) => a + n, 0), files: sizes.length };
 }
 
+/** Every item an upload of these folders sends, in bytes as Turbo prices them: each file, and
+ *  each folder's manifest (about 120 bytes a file). */
+export function itemSizes(folders) {
+  const out = [];
+  for (const f of folders) {
+    const files = fs.readdirSync(f);
+    for (const n of files) out.push(fs.statSync(path.join(f, n)).size + ITEM_OVERHEAD);
+    out.push(files.length * 120 + ITEM_OVERHEAD);
+  }
+  return out;
+}
+
+/** How many lamports of SOL buy enough credits (122C): what's short, a fifth more for the price
+ *  moving and the manifests' estimate, and never under 0.001 SOL. */
+export function lamportsFor(costWinc, haveWinc, wincPerSol) {
+  const want = (costWinc * 6n) / 5n;
+  if (haveWinc >= want) return 0n;
+  const l = ((want - haveWinc) * LAMPORTS + wincPerSol - 1n) / wincPerSol;
+  return l < 1_000_000n ? 1_000_000n : l;
+}
+
+const sol = (lamports) => (Number(lamports) / 1e9).toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+const usd = (n) => `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
+
+/** Credits for the upload (122C): Turbo's price, and a top-up with SOL from the upload key if
+ *  the key's credits fall short - shown first, sent only on a typed yes. */
+async function payFor(turbo, sizes, secret, gateway) {
+  const { USD } = await import("@ardrive/turbo-sdk");
+  const { Connection, Keypair } = await import("@solana/web3.js");
+  const costs = await turbo.getUploadCosts({ bytes: sizes });
+  const cost = costs.reduce((a, c) => a + BigInt(c.winc), 0n);
+  const have = BigInt((await turbo.getBalance()).winc ?? "0");
+  const perSol = BigInt((await turbo.getWincForToken({ tokenAmount: LAMPORTS.toString() })).winc);
+  const perUsd = Number((await turbo.getWincForFiat({ amount: USD(10) })).winc) / 10;
+  const asUsd = (winc) => Number(winc) / perUsd;
+  console.log(`Turbo's price for the ${sizes.length} items: ${cost} credits (winc), about ${usd(asUsd(cost))}`);
+  console.log(`credits on the upload key now: ${have} (about ${usd(asUsd(have))})`);
+  const lamports = lamportsFor(cost, have, perSol);
+  if (lamports === 0n) { console.log("enough credits already - uploading"); return; }
+  const key = Keypair.fromSecretKey(secret);
+  const address = key.publicKey.toBase58();
+  const onKey = BigInt(await new Connection(gateway, "confirmed").getBalance(key.publicKey));
+  const fee = 10_000n; // the transfer's own fee, with room
+  console.log(`credits to buy: ${sol(lamports)} SOL (about ${usd(asUsd((lamports * perSol) / LAMPORTS))} in credits after Turbo's fees), from the upload key ${address}`);
+  console.log(`the upload key holds ${sol(onKey)} SOL on Solana's main network`);
+  if (onKey < lamports + fee) stop(`not enough SOL on the upload key - send at least ${sol(lamports + fee - onKey)} SOL (real SOL, Solana's main network) to ${address}, then run this again. Nothing was spent.`);
+  const readline = await import("readline/promises");
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const answer = (await rl.question(`\nBuy ${sol(lamports)} SOL of Turbo credits for the upload? Type yes to go ahead: `)).trim();
+  rl.close();
+  if (answer !== "yes") stop("nothing was spent or uploaded");
+  const r = await turbo.topUpWithTokens({ tokenAmount: lamports.toString() });
+  console.log(`  sent: ${r.id} (${r.status})`);
+  for (let i = 0; i < 36; i++) {
+    const now = BigInt((await turbo.getBalance()).winc ?? "0");
+    if (now >= cost) { console.log(`  credits now: ${now} - uploading`); return; }
+    await new Promise((res) => setTimeout(res, 5000));
+  }
+  stop(`the SOL was sent (${r.id}) but the credits haven't arrived yet - wait a few minutes and run this again with --pay; it won't buy twice while the credits cover it`);
+}
+
 async function uploadFolder(turbo, folder, what) {
   console.log(`uploading ${what} (${fs.readdirSync(folder).length} files)...`);
   const r = await turbo.uploadFolder({
@@ -225,15 +297,18 @@ async function main() {
   const bs58 = (await import("bs58")).default;
   const { uploadKey } = await import("../upload-key.mjs");
   const { secret } = uploadKey();
-  const services = process.env.ZIRAN_TURBO_URL // a stand-in service, for testing the script
+  // A stand-in service and chain, for testing the script (ZIRAN_TURBO_URL, ZIRAN_TURBO_GATEWAY).
+  const services = process.env.ZIRAN_TURBO_URL
     ? { uploadServiceConfig: { url: process.env.ZIRAN_TURBO_URL }, paymentServiceConfig: { url: process.env.ZIRAN_TURBO_URL } }
     : {};
-  const turbo = TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana", ...services });
+  const gateway = process.env.ZIRAN_TURBO_GATEWAY ?? "https://api.mainnet-beta.solana.com";
+  const turbo = TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana", gatewayUrl: gateway, ...services });
 
   const free = await turbo.getFreeStatus();
   console.log(`free allowance: ${free.bytesRemaining === null ? "unlimited" : `${free.bytesRemaining} bytes`}`);
   const need = (firstDone ? 0 : s.bytes) + t.bytes + 64 * 1024;
-  if (free.bytesRemaining !== null && free.bytesRemaining < need) stop("not enough free allowance - nothing was uploaded");
+  if (pay) await payFor(turbo, itemSizes(firstDone ? [t.tArt, t.tDir] : [path.join(STAGE, "art"), path.join(STAGE, "chapters"), t.tArt, t.tDir]), secret, gateway);
+  else if (free.bytesRemaining !== null && free.bytesRemaining < need) stop("not enough free allowance - nothing was uploaded. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs --pay");
   if (firstDone) {
     console.log("the chapter files and the collection file are already up - only the transmuted set goes");
     await uploadTransmuted(turbo, tArt, stand);
@@ -307,5 +382,9 @@ export async function uploadTransmuted(turbo, tArt, stand) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((e) => stop(String(e?.message ?? e)));
+  main().catch((e) => {
+    const m = String(e?.message ?? e);
+    // Turbo's "pay first" (122C): the free tier didn't take an item.
+    stop(/Status 402/.test(m) && !pay ? `${m.slice(0, 200)}...\nTurbo's free tier didn't take it. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs --pay` : m);
+  });
 }

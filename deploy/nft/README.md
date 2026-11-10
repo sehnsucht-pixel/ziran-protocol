@@ -74,6 +74,22 @@ Then it uploads:
 4. the transmuted art folder (81 opened pages and 81 stills);
 5. the 81 transmuted chapter files, pointing at that art.
 
+**When the free tier won't take it (122C):** Turbo's free tier is 10 MiB for a key's life *and*
+for a network connection's (its docs say "per wallet and subnet"), so the transmuted set, uploaded
+from the same connection as the first set, was refused (a `402`) though the key's own allowance
+showed room. Then:
+
+```
+node deploy/nft/upload-nfts.mjs --pay
+```
+
+It asks Turbo for the upload's price in credits and shows it, with the SOL it takes (never under
+0.001 SOL) and what the upload key holds. Credits are bought with **real SOL, on Solana's main
+network**, from the upload key itself: if it holds too little, the script says how much to send
+to its address, and stops. With enough there, it asks you to type `yes`, buys the credits, waits
+for them, and uploads as before. It buys only what the key's credits are short of, with a fifth
+more to spare; what's left stays on the key as credit.
+
 It writes the links as it goes, so if it stops partway, running it again carries on. If the
 first three are already up (as they were before 116), it uploads only the transmuted set. Once
 all three program links are filled it refuses to run again. Commit the `.txt` files, then build.
