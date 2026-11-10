@@ -11,8 +11,8 @@
 // (deploy/play.sh chores-off), or both run.
 //
 // Environment: ZIRAN_SITE (http://127.0.0.1:5173), ZIRAN_RPC (http://127.0.0.1:8899, the
-// chain the relays pass to; its websocket is the next port up) - on the tower both listen on
-// its Tailscale address (120M), so set them to it; ZIRAN_WALLET (the key that pays the chores,
+// chain the relays pass to; its websocket is the next port up) - on the tower the site listens
+// on its Tailscale address only (120M), so set ZIRAN_SITE to it; ZIRAN_WALLET (the key that pays the chores,
 // the play chain's own chore key by default, 120M); ZIRAN_SCENARIOS (a comma list from:
 // visitor, hidden, helper, miner).
 import { spawn } from "child_process";

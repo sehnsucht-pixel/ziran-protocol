@@ -1,7 +1,7 @@
 # Ziran Protocol
 ## Vision Whitepaper v3: The Text Revealed by Work
 
-*2026-11-05 · dev. Quotes are from the protocol's own translation (`data/chapters.json`). For the one-program design (decisions 76-105 in [`ARCHITECTURE.md`](../ARCHITECTURE.md), which is the source of truth). Replaces v2, kept in [`archive/`](./archive/).*
+*2026-11-05, updated 2026-11-10 (120) · dev. Quotes are from the protocol's own translation (`data/chapters.json`). For the one-program design (decisions 76-105 in [`ARCHITECTURE.md`](../ARCHITECTURE.md), which is the source of truth). Replaces v2, kept in [`archive/`](./archive/).*
 
 > "The Way does nothing, yet leaves nothing undone."
 > *— Lao Tzu, Tao Te Ching, Chapter 37*
@@ -101,13 +101,13 @@ The cap of 50 is the heart of the design. Past 50 proofs a window, more hashing 
 
 Each window offers 100,000,000 ÷ 5,288 ≈ 18,910.74 ZIRAN. Every NFT that exists when the window closes has an equal budget: the window's offer divided by the number of NFTs. An NFT its holder has burned no longer exists, and no longer divides it. A seat's pay comes from its own proofs:
 
-- **60% hash wins.** After the window closes, a roll from blocks nobody could see decides a byte. A proof whose byte matches it in its first 6 bits wins, a 1-in-64 chance per proof.
+- **60% hash wins.** After the window closes, a roll from blocks nobody could see decides a byte. A proof whose byte matches it in its first 6 bits wins, a 1-in-64 chance per proof. The window's hash share is one pool, shared equally among its winning proofs: a lucky window shares it among more, an unlucky one among fewer.
 - **35% participation,** a share for every proof.
 - **5% a lottery,** one seat drawn from all the seats that mined.
 
-A full seat of a fully matured NFT *expects* its whole budget. Pay is scaled by **maturation**: an NFT starts at 50% with each new holder and rises evenly to 100% over 70 days. The part not earned - empty seats, the unmatured share - is never minted.
+A full seat of a fully matured NFT *expects* its whole budget, and a window never pays more than it offers. Pay is scaled by **maturation**: an NFT starts at 50% with each new holder and rises evenly to 100% over 70 days. The part not earned - empty seats, the unmatured share - is never minted.
 
-Anyone can settle a seat, and the ZIRAN always goes to the wallet that mined it. An NFT that was sold mid-window keeps that window's seat with its seller; the buyer starts the next window, at 50% maturation.
+Anyone can settle a seat, and the ZIRAN always goes to the wallet that mined it. The first time a wallet is paid, its ZIRAN account has to be made: only that wallet, or the NFT's next holder, may make it, so nobody can be made to pay someone else's. An NFT that was sold mid-window keeps that window's seat with its seller; the buyer starts the next window, at 50% maturation.
 
 ---
 
@@ -124,7 +124,7 @@ Fairness here means the rules are the same for everyone and can be checked by an
 **What it doesn't do:**
 - **More machines win more tickets.** Ticket work is work: a farm running around the clock gets more NFTs than a phone opened once a day. In the simulator's scenarios, always-on multi-machine miners keep the largest share of NFTs; the native miner takes laptops from almost nothing to 12-19% in the growth and crowd scenarios; phones stay near nothing.
 - **One person can hold many wallets.** Nothing on a chain can tell them apart.
-- **Randomness from blocks has a known edge:** the validators producing the last of a roll's 32 blocks could skip theirs to nudge it. It only pays if they also hold tickets or seats in that draw, and costs them their block rewards. It's recorded in the [threat model](./THREAT-MODEL.md) and accepted.
+- **Randomness from blocks has a known edge:** the validators producing the last of a roll's 32 blocks could skip theirs to nudge it. Which blocks a roll is taken from is fixed when its window or draw opens, so nobody can time a close to choose them. It only pays if they also hold tickets or seats in that draw, and costs them their block rewards. It's recorded in the [threat model](./THREAT-MODEL.md) and accepted.
 
 The Community page shows how NFTs are actually spread across wallets, so anyone can watch whether the design is holding.
 
@@ -132,7 +132,7 @@ The Community page shows how NFTs are actually spread across wallets, so anyone 
 
 ## The supply
 
-**100,000,000 ZIRAN is a ceiling, not a target.** Every unit is minted to a seat by the pay rule; the program cuts the last payment if it would pass 100M, and the mint is closed for good after Genesis.
+**100,000,000 ZIRAN is a ceiling, not a target.** Every unit is minted to a seat by the pay rule, and the mint is closed for good after Genesis. The ceiling counts everything ever minted: ZIRAN burned later never makes room for more. Each window pays at most its own offer, so what a window doesn't pay comes off the 100M for good.
 
 How much is actually minted depends on how many seats are filled, and how matured their NFTs are. Empty seats and the unmatured part of pay are never minted. If, on average, most seats are filled by matured NFTs, the final supply comes close to 100M; if few are, it ends well below. The site shows, live, what has been minted against what has been offered, and the most that can still exist.
 
@@ -226,7 +226,7 @@ The first step is a ticket. The journey is 5,288 windows, about two years, one c
 | Draws | 6 per window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot |
 | Ticket puzzle | drillx, tied to the draw's own seed and the wallet; difficulty follows demand |
 | Seat | up to 50 proofs per NFT per window; SHA-256, 24 bits matching the character's hash |
-| Pay split | 60% hash wins (1 in 64 per proof), 35% participation, 5% lottery |
+| Pay split | 60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery |
 | Maturation | 50% to 100% over 70 days, again from 50% with each new holder |
 | After Genesis | 90 days to claim, then the mint authority is removed for good |
 | Upgrades | bug fixes only, by a multisig, for 12 months after mainnet; then frozen |

@@ -81,11 +81,11 @@ function OneWindow() {
 
 const QUESTIONS: [string, string][] = [
   ["Why didn't my ticket win?", "Most don't: at best 1 in 10. A busy draw shares its slots among more tickets, so each one's chance is lower."],
-  ["Why is my pay lower than the budget?", "Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days)."],
+  ["Why is my pay lower than the budget?", "Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof; the window's hash pool is shared by all its winning proofs, so a match is worth less in a lucky window and more in an unlucky one), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days)."],
   ["What if I stop for a while?", "Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends."],
   ["What is transmuting?", "Once an NFT's chapter is complete, its holder can transmute it: it then shows the chapter opened, in the chapter page's colours. It burns about 233.47 ZIRAN, which nobody receives, and can't be undone. It changes how the NFT looks, nothing else: no mining or pay benefit."],
   ["Should I burn an NFT?", "Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone."],
-  ["I closed the tab mid-window. Are my proofs gone?", "Not if you come back before the window ends: the site keeps them on your device and picks them up. Proofs count only once they're on the chain before the window closes, so if you won't be back, press Send what I have now on Mine first."],
+  ["I closed the tab mid-window. Are my proofs gone?", "Not if you come back before the window ends: the site keeps them on your device and picks them up. Proofs count only once they're on the chain before the window closes, so if you won't be back, press Send what I have now on Mine first - and with a wallet, approve it within about a minute: a slower approval is built again and asked once more."],
   ["Does mining on my phone and laptop at once help?", "For tickets, always. For seats, only when you hold more NFTs than one device fills in a window: a seat takes 50 proofs whoever finds them, and more speed only fills it sooner."],
   ["Can someone take my NFT or my pay?", "No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both."],
   ["Who runs this?", "Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. Anyone can switch on Help keep it moving on the Community page, and helpers take turns."],
@@ -99,7 +99,7 @@ const REFERENCE: [string, string][] = [
   ["NFTs", "at most 215,859: 82 − chapter per window, from 81 (chapter 1) to 1 (chapter 81)"],
   ["Draws", "6 draws a window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot"],
   ["Seat", "up to 50 proofs per NFT per window; each proof's hash matches the character's in its first 24 bits"],
-  ["Pay split", "60% hash wins (1 in 64 per proof), 35% participation, 5% lottery"],
+  ["Pay split", "60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery"],
   ["Maturation", "50% to 100% over 70 days, again from 50% with each new holder"],
   ["After Genesis", "90 days to claim, then the mint is closed for good"],
   ["Upgrades", "bug fixes only, by a multisig, for 12 months after mainnet; then frozen"],
@@ -178,16 +178,16 @@ export default function How() {
       <Part id="pay">
         <p>Each window offers about 18,910.74 ZIRAN (100,000,000 shared over 5,288 windows). Every NFT that exists when the window closes has an equal budget: the window's offer divided by the number of NFTs. A burned NFT no longer exists, and no longer divides it.</p>
         <div className="g3" style={{ margin: "14px 0" }}>
-          <div className="howsplit"><span className="num">60%</span><span className="small"><b>Hash wins.</b> After the window closes, a roll from blocks nobody could see picks a value. Each proof that matches it wins: a 1 in 64 chance per proof.</span></div>
+          <div className="howsplit"><span className="num">60%</span><span className="small"><b>Hash wins.</b> After the window closes, a roll from blocks nobody could see picks a value. Each proof that matches it wins: a 1 in 64 chance per proof. The window's hash share is one pool, shared equally among its winning proofs.</span></div>
           <div className="howsplit"><span className="num">35%</span><span className="small"><b>Participation.</b> A share for every proof in the seat.</span></div>
           <div className="howsplit"><span className="num">5%</span><span className="small"><b>The lottery.</b> One seat, drawn from all the seats that mined.</span></div>
         </div>
-        <p>Pay is scaled by <b>maturation</b>: an NFT starts at 50% with each new holder and rises evenly to 100% over 70 days. A full seat of a fully matured NFT expects its whole budget. What isn't earned (empty seats, the unmatured share) is never minted.</p>
-        <p>Anyone can settle a seat, and the ZIRAN always goes to the wallet that mined it. An NFT sold mid-window keeps that window's seat with its seller; the buyer starts with the next window, at 50% maturation.</p>
+        <p>Pay is scaled by <b>maturation</b>: an NFT starts at 50% with each new holder and rises evenly to 100% over 70 days. A full seat of a fully matured NFT expects its whole budget, and a window never pays more than it offers. What isn't earned (empty seats, the unmatured share) is never minted.</p>
+        <p>Anyone can settle a seat, and the ZIRAN always goes to the wallet that mined it; a wallet's first payment needs its ZIRAN account, which only that wallet or the NFT's next holder may make. An NFT sold mid-window keeps that window's seat with its seller; the buyer starts with the next window, at 50% maturation.</p>
       </Part>
 
       <Part id="chores">
-        <p>There are no operators. Opening and closing windows and draws, taking their rolls, counting burns and settling seats are chores that anyone can do, and the program checks each one. Nobody is paid for them; they cost a tiny fee.</p>
+        <p>There are no operators. Opening and closing windows and draws, taking their rolls, counting burns and settling seats are chores that anyone can do, and the program checks each one. Nobody is paid for them; each costs a transaction fee.</p>
         <p>Anyone can switch on <a href="#/community">Help keep it moving</a> on the Community page: the browser then takes its turn at the chores while the site is open, with other helpers taking theirs. Always-on computers can run the same chores from the command line. The Community page's Health card shows whether each window and draw was kept on time.</p>
       </Part>
 
@@ -210,7 +210,7 @@ export default function How() {
       </Part>
 
       <Part id="supply">
-        <p><b>100,000,000 ZIRAN is a ceiling, not a target.</b> Every unit is minted to a seat by the pay rule, the program cuts the last payment if it would pass the ceiling, and the mint is closed for good after Genesis.</p>
+        <p><b>100,000,000 ZIRAN is a ceiling, not a target.</b> Every unit is minted to a seat by the pay rule, and the mint is closed for good after Genesis. The ceiling counts everything ever minted, so ZIRAN burned later never makes room for more, and each window pays at most its own offer: what a window doesn't pay comes off the 100M for good.</p>
         <p>How much is actually minted depends on how many seats are filled, and by how matured their NFTs are. If most seats are filled by matured NFTs, the final supply comes close to 100M; if few are, it ends well below. The Community page shows, live, what has been minted against what has been offered.</p>
       </Part>
 

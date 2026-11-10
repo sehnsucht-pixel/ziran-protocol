@@ -237,9 +237,10 @@ function RealWalletPanel() {
           <div className="row"><span className="k">ZIRAN</span><span className="num">{ziran === null ? "…" : amount(Number(ziran) / 1e9)}</span></div>
         </div>
         <p className="small muted">
-          Your wallet keeps its key and asks you to approve. The site asks for work together: tickets a few at a time, a window's proofs
-          at once (an unpaid last seat is paid in the same approval), each new NFT on its own. Keep this tab open and approve when
-          your wallet asks; tickets or proofs left unapproved when their draw or window ends are lost.
+          Your wallet keeps its key and asks you to approve, one approval at a time. The site asks for work together: tickets a few
+          at a time, a window's proofs at once (an unpaid last seat is paid in the same approval), wins up to ten at once. Keep this
+          tab open and approve within about a minute - a slower approval is built again and asked once more; tickets or proofs left
+          unapproved when their draw or window ends are lost.
         </p>
         {z && !z.testBuild && <p className="small muted">Devnet SOL is free: a faucet such as faucet.quicknode.com/solana/devnet sends some to your address.</p>}
         <button className="btn btn-g" onClick={() => real.disconnect()}>Disconnect</button>
@@ -252,7 +253,7 @@ function RealWalletPanel() {
   }
   return (
     <>
-      <p className="muted small">This site keeps no keys. Connect a wallet; it asks you to approve everything the site sends for you.</p>
+      <p className="muted small">This site keeps no wallet keys. Connect a wallet; it asks you to approve everything the site sends for you. (A helper key, if you make one on Community, holds only a little SOL for chores.)</p>
       {real.wallets.map((w) => (
         <button key={w.name} className="btn btn-g" disabled={busy !== null} onClick={async () => {
           setBusy(w.name); setMsg(null);

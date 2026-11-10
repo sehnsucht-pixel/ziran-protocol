@@ -1,6 +1,6 @@
 # Walkthroughs
 
-*2026-11-05 · dev (104H). Setting up, building, testing, and the patch routine, for the one-program design. The old walkthroughs are in [`archive/`](./archive/).*
+*2026-11-05, updated 2026-11-10 · dev (104H). Setting up, building, testing, and the patch routine, for the one-program design. The old walkthroughs are in [`archive/`](./archive/).*
 
 ## 1. Tools
 
@@ -58,7 +58,7 @@ All of them take about 45 minutes. One file at a time:
 ```
 bash deploy/test-ziran.sh tickets
 ```
-The files are `client`, `clock`, `tickets`, `seats`, `settle`, `end`, `crowd` (12 windows, about 17 minutes) and `attacks` (an attacker among honest miners, about 4 minutes).
+The files are `attacks` (an attacker among honest miners, about 4 minutes), `burns`, `burns-site`, `client`, `clock`, `crowd` (12 windows, about 17 minutes), `end`, `helpers-chores`, `seats`, `settle`, `tickets` and `transmute`.
 
 ## 4. The play chain on the tower
 
@@ -78,6 +78,12 @@ z 'bash deploy/play.sh site'
 ```
 
 `site` refuses if the program has changed since the chain started; then `stop` and `start` for a fresh chain. `status` and `logs` show what's running.
+
+The site listens on the tower's Tailscale address only, and the chores sign with a key of their own (`~/.ziran-play/chores.json`), given play SOL by `start` and `chores-on` (120M). The chain's RPC and faucet listen on every address whatever the validator is told, so the tower's firewall keeps the home network off them - once, in the dev's own account:
+
+```
+sudo ufw insert 1 deny proto tcp from 192.168.0.0/24 to any port 8899,8900,9900,5173
+```
 
 ## 5. The native miner
 
@@ -108,13 +114,13 @@ Reports go to `sim-reports/`; the ones kept are in `docs/sim/`.
 z 'bash deploy/play.sh chores-off'
 ```
 ```
-z 'xvfb-run -a node deploy/rpc-meter.mjs 3'
+z 'ZIRAN_SITE=http://<tower-tailscale-ip>:5173 xvfb-run -a node deploy/rpc-meter.mjs 3'
 ```
 ```
 z 'bash deploy/play.sh chores-on'
 ```
 
-It needs Chrome with a window (`xvfb-run` gives one on the tower). `ZIRAN_SCENARIOS=helper,miner` measures only those.
+It needs Chrome with a window (`xvfb-run` gives one on the tower). The play site listens on the tower's Tailscale address only (120M), hence `ZIRAN_SITE`; the chain is reached on `127.0.0.1` as before. Its chore runner signs with the play chain's own chore key. `ZIRAN_SCENARIOS=helper,miner` measures only those.
 
 ## 8. Checking the site with a real wallet
 
@@ -124,7 +130,7 @@ It needs Chrome with a window (`xvfb-run` gives one on the tower). `ZIRAN_SCENAR
 z 'ZIRAN_NATIVE=1 xvfb-run -a node deploy/wallet-check.mjs 13'
 ```
 
-`ZIRAN_NATIVE=1` runs the native miner beside it (built first: section 5); `ZIRAN_DECLINE=1` has the wallet decline its first request.
+`ZIRAN_NATIVE=1` runs the native miner beside it (built first: section 5) and turns on "Use my native miner"; `ZIRAN_DECLINE=1` has the wallet decline its first request. It builds its own copy of the site at `127.0.0.1:5174`, which the build guard allows because its chain is on the same computer (120F).
 
 ## 9. The patch routine
 

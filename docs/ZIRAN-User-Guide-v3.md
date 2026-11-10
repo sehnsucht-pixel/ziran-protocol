@@ -1,6 +1,6 @@
 # Ziran Protocol — User Guide v3
 
-*2026-11-05, updated 2026-11-08 · dev. How to take part, page by page, on the site as it is now. The rules behind each step are in the [tokenomics](./ZIRAN-Tokenomics-v3.md) and [`ARCHITECTURE.md`](../ARCHITECTURE.md). Replaces v2, kept in [`archive/`](./archive/).*
+*2026-11-05, updated 2026-11-10 · dev. How to take part, page by page, on the site as it is now. The rules behind each step are in the [tokenomics](./ZIRAN-Tokenomics-v3.md) and [`ARCHITECTURE.md`](../ARCHITECTURE.md). Replaces v2, kept in [`archive/`](./archive/).*
 
 ## The short version
 
@@ -21,7 +21,9 @@ Everything the site does, you could do yourself: every step is an instruction to
 - **Back up** shows the wallet's key. Keep it to use the same wallet on another device: open the wallet button there and paste it into **Restore**.
 - Clearing the browser's data removes the wallet. Back it up first.
 
-**On devnet and mainnet** (to come), the site keeps no keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
+**On devnet and mainnet** (to come), the site keeps no wallet keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
+
+**Approving with a real wallet.** The site gathers work so your wallet asks as seldom as it can: tickets together, a window's proofs together, wins up to ten to an approval. One approval is open at a time; a line at the top of every page says when one is waiting. **Approve within about a minute:** a transaction is built on a recent block and stops being valid soon after, so one approved later is built again and asked once more. If you decline, the site asks nothing for a minute; something that fails waits a minute before it's asked again, then longer.
 
 What things cost is in [the tokenomics, §7](./ZIRAN-Tokenomics-v3.md#7-what-it-costs-to-take-part): a few thousandths of a SOL per NFT, most of a ticket's rent back, tiny fees.
 
@@ -60,7 +62,8 @@ A small free program, `ziran-miner`, that solves ticket puzzles many times faste
 **Downloads for Windows, Mac and Linux, and its source, come with the public release at mainnet** (118D). Until then, tickets are made in the browser. Once you have it:
 
 1. Run it on the same computer as the browser: `ziran-miner`. It trusts Ziran's own addresses (ziranprotocol.org, www. and devnet.) as it is; for any other, such as the play site, give it the address: `ziran-miner --allow-origin http://<the site's address>:5173`. The Mint page shows the exact command.
-2. Open Mint. It says **Native miner connected** with its speed, and uses it. If the miner stops, the site goes back to the browser within seconds.
+2. Open Mint and tick **Use my native miner** (it's remembered). Mint says **Native miner connected** with its speed, and uses it. Chrome may ask once whether the site may reach other apps on this device: allow it. If the miner isn't running yet, start it and press **Look again**. If it stops, the site goes back to the browser within seconds.
+3. Each answer it sends is checked in the browser before your wallet sees it. One that doesn't check out, and the site stops using it for that visit: anything could be listening on its port.
 
 Building it yourself is in [`tools/ziran-miner/README.md`](../tools/ziran-miner/README.md). Phones can't run it; a phone mints in the browser. A second device of any kind always makes more tickets: each starts its puzzle at its own random point.
 
@@ -121,7 +124,7 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 - **The NFTs that have earned most,** and how much ZIRAN can still exist.
 - **Health:** whether the protocol is moving on time. The window and draws under way, the last few windows (how long after its end each was closed, and whether its roll came in or aged out uncaptured), seats waiting to be paid, and burns not yet counted. Something late turns the status at the top of every page amber; tap it to come here.
 - **Help keep it moving:** windows and draws only open, close and get their rolls when someone sends those chores, and there are no operators. Switch this on and your browser takes its turn at them while the site is open, alongside other helpers.
-  - A small **helper key** is made in your browser and signs the chores, so your wallet isn't asked about each one. It holds only the SOL you put on it: on the play chain, from your practice wallet; on devnet and mainnet, sent to its address from your own wallet. 0.01 SOL lasts a long while. **Send it all back** returns what's left whenever you like.
+  - A small **helper key** is made in your browser and signs the chores, so your wallet isn't asked about each one. It holds only the SOL you put on it: on the play chain, from your practice wallet; on devnet and mainnet, from your connected wallet with one approval (**Put it on**), or sent to its address from any wallet. 0.01 SOL lasts a long while, and nobody can make it pay for anything but chores. **Send it all back** returns what's left whenever you like.
   - Helpers take turns: each waits its own time, up to 15 seconds, and does a chore only if nobody has yet. Now and then two land together and one is refused, costing a fee.
   - Helpers also pay a seat its holder left waiting for more than two windows, as long as the holder already has a ZIRAN account. The pay always goes to the holder.
   - Helping is a gift: the protocol pays helpers nothing. It costs about 0.001 SOL a day if one helper did every chore, less when shared. Opening a draw at a record position never used before also costs about 0.0017 SOL of rent, once per position for the protocol's life.
@@ -144,7 +147,11 @@ The protocol explained on the site, last in the menu: the windows, tickets and d
 
 **Why didn't my ticket win?** Most don't: at best 1 in 10. A busy draw shares its slots among more tickets, so each one's chance is lower.
 
-**Why is my pay lower than the budget?** Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days).
+**Why is my pay lower than the budget?** Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days). A match's worth also varies: the window's hash pool is shared by all its winning proofs, so a match is worth less in a window where many matched and more where few did. Over many windows it evens out to the budget.
+
+**Why did my wallet ask again for the same thing?** The approval took longer than about a minute, so the transaction was built again on a fresh block. Approve the second one; the first sent nothing.
+
+**Who pays for my ZIRAN account?** You do, about 0.002 SOL, once: it's made the first time one of your seats is paid. If you sell an NFT before its last seat is paid, the buyer's first proofs pay that seat, and make your account if you have none; the site tells the buyer first.
 
 **What if I stop for a while?** Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends.
 

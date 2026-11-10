@@ -700,8 +700,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const left = target.end - chainNow();
           const drawSecs = z.timing.windowSecs / DRAWS_PER_WINDOW;
           const flushAt = walletTicketFlushSecs(drawSecs);
-          // Send what's solved (114B): with a key at once; with a real wallet together - eight,
-          // three minutes after the first, or near the draw's end - one approval.
+          // Send what's solved (114B): with a key at once; with a real wallet together - 25, a
+          // third of the draw after the first (at most 10 minutes), or near the draw's end - one
+          // approval.
           if (batch.length && !sendingTickets && asking.may("tickets")
             && (!isWallet || batch.length >= WALLET_TICKET_BATCH || Date.now() - batchStarted >= walletTicketWaitMs(drawSecs) || left <= flushAt)) {
             const list = batch;

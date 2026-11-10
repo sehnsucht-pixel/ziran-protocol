@@ -12,7 +12,7 @@
 | [Tokenomics](./docs/ZIRAN-Tokenomics-v3.md) | The supply, the pay rule with a worked example, the NFTs, what taking part costs |
 | [User guide](./docs/ZIRAN-User-Guide-v3.md) | The site, page by page: Mint, Mine, NFTs, You, Community |
 | [Technical architecture](./docs/ZIRAN-Technical-Architecture-v3.md) | The program's accounts, instructions, randomness and pay, and the software around it |
-| [Security review](./docs/security/2026-11-review.md) and [threat model](./docs/THREAT-MODEL.md) | What was checked, what was found, what is accepted, what's still open |
+| Security reviews ([first](./docs/security/2026-11-review.md), [second](./docs/security/2026-11-09-review.md)) and [threat model](./docs/THREAT-MODEL.md) | What was checked, what was found, what is accepted, what's still open |
 | [Walkthroughs](./docs/WALKTHROUGHS.md) | Tools, tests, the play chain, the native miner, the simulator, the patch routine |
 | [Simulator reports](./docs/sim/) | All of Genesis under five kinds of community |
 | [`docs/archive/`](./docs/archive/) | The documents of the design before the 2026-11-02 overhaul, kept as written |
@@ -20,11 +20,12 @@
 ## Where it stands
 
 - **The program** is built and tested; it runs on the dev's play chain.
-- **The site** runs against the play chain, with a practice wallet.
+- **The site** runs against the play chain, with a practice wallet; its build for real wallets is checked against the play chain with a stand-in wallet.
 - **The NFTs' art and metadata,** and ZIRAN's metadata, are on Arweave.
-- **An internal security review** is done (2026-11), and its fixes are in.
+- **Two internal security reviews** are done (2026-11-04 and 2026-11-09), and their fixes are in.
 - **To come:**
-  - devnet: a fresh deploy, a Squads multisig for the upgrade key, verifiable builds, real wallets on the site, the native miner's downloads;
+  - devnet: a fresh deploy, a Squads multisig for the upgrade key, verifiable builds, real wallets on the site;
+  - the native miner's downloads, with the public release at mainnet (118D);
   - an outside audit;
   - a lawyer's view (77P);
   - mainnet, with a public countdown to Genesis;

@@ -47,6 +47,11 @@ describe("the documents' numbers agree with the program (104D)", () => {
     }
   };
 
+  it("the hash share is a pool for the window, and the ceiling counts everything minted (120J)", () => {
+    states(["whitepaper", "tokenomics", "technical", "site", "guide"], "the hash pool", "pool");
+    states(["whitepaper", "tokenomics", "site"], "the ceiling on everything ever minted", "everything ever minted");
+  });
+
   it("the supply ceiling and each window's offer", () => {
     const ceiling = constant("SUPPLY_CEILING_UNITS") / 10 ** constant("ZIRAN_DECIMALS");
     assert.equal(ceiling, 100_000_000);

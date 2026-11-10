@@ -1,10 +1,10 @@
 # Ziran Protocol — Tokenomics v3
 
-*2026-11-05 · dev. For the one-program design; the rules are the program's (`programs/ziran/src/constants.rs`, `rewards.rs`, `draws.rs`) and every decision is in [`ARCHITECTURE.md`](../ARCHITECTURE.md). The key numbers here are checked against the program by a test (`tests/docs-numbers.ts`, 104D). Replaces v2, kept in [`archive/`](./archive/).*
+*2026-11-05, updated 2026-11-10 (120J) · dev. For the one-program design; the rules are the program's (`programs/ziran/src/constants.rs`, `rewards.rs`, `draws.rs`) and every decision is in [`ARCHITECTURE.md`](../ARCHITECTURE.md). The key numbers here are checked against the program by a test (`tests/docs-numbers.ts`, 104D). Replaces v2, kept in [`archive/`](./archive/).*
 
 ## In one paragraph
 
-ZIRAN has a ceiling of 100,000,000, and every unit is minted to an NFT's seat for the proofs it found in a window. Each of the 5,288 windows offers the same amount; each NFT that exists at a window's close has an equal share of it; what a seat doesn't earn, and the part an NFT hasn't matured into, is never minted. There is no team share, no sale, no treasury and no fee. The NFTs that do the mining are earned too: by tickets in draws, at most 215,859 of them.
+ZIRAN has a ceiling of 100,000,000, and every unit is minted to an NFT's seat for the proofs it found in a window. Each of the 5,288 windows offers the same amount; each NFT that exists at a window's close has an equal share of it; what a seat doesn't earn, and the part an NFT hasn't matured into, is never minted: a window never pays more than its offer, and what it doesn't pay comes off the 100M for good. There is no team share, no sale, no treasury and no fee. The NFTs that do the mining are earned too: by tickets in draws, at most 215,859 of them.
 
 ---
 
@@ -18,7 +18,7 @@ ZIRAN has a ceiling of 100,000,000, and every unit is minted to an NFT's seat fo
 | Who can mint | only the program, only to a seat, only by the pay rule |
 | After Genesis | 90 days to claim, then anyone can remove the mint authority for good |
 
-The program cuts any payment that would take the supply past 100M (`within_ceiling`), so the ceiling holds even if luck runs high.
+The ceiling counts everything ever minted, not the supply now (`ledger.minted`, 120J): ZIRAN burned by transmuting never makes room to mint again. The program cuts any payment that would take that count past 100M (`within_ceiling`). It can't be reached in practice: no window pays more than its offer (§3), and what a window doesn't pay is never minted later.
 
 ## 2. What each window offers
 
@@ -32,11 +32,11 @@ An NFT that didn't mine leaves its budget unminted. That's why the supply depend
 
 ## 3. A seat's pay
 
-A seat is up to **50 proofs** in one window. Its pay has three parts, each sized so that a full seat of a fully matured NFT *expects* its whole budget:
+A seat is up to **50 proofs** in one window. Its pay has three parts, each sized so that a full seat of a fully matured NFT *expects* its whole budget, and together never more than the window offers:
 
 | Part | Share of the budget | How it's paid |
 | --- | --- | --- |
-| Hash wins | 60% | Each proof whose byte matches the window's roll in its first 6 bits (1 in 64) pays 60% × 64 ÷ 50 of the budget |
+| Hash wins | 60% | The window's **hash pool** - 60% of the budget for every 50 proofs its seats put in - is shared equally among the proofs whose byte matches the window's roll in its first 6 bits (1 in 64). None matching, none minted |
 | Participation | 35% | Each proof pays 35% ÷ 50 of the budget |
 | Lottery | 5% | One seat among those with proofs is drawn; it's paid 5% × (seats with proofs) × its proofs ÷ 50 of the budget |
 
@@ -47,13 +47,15 @@ Then the whole amount is multiplied by the NFT's **maturation** (§4), rounding 
 1,000 NFTs exist at a window's close, so each NFT's budget is **18.91 ZIRAN**. Take a fully matured NFT with a full seat of 50 proofs, in a window where 600 seats mined:
 
 - **Participation:** 50 × (35% ÷ 50) × 18.91 = **6.62 ZIRAN**, always.
-- **Hash wins:** each matching proof pays 0.6 × 64 ÷ 50 × 18.91 = **14.52 ZIRAN**. With 50 proofs at 1 in 64, the seat expects 0.78 wins, so **11.35 ZIRAN** on average: often nothing, sometimes 14.52, now and then 29.05 or more.
+- **Hash wins:** the window's 600 full seats put in 30,000 proofs, so its hash pool is 0.6 × 18.91 × 600 = **6,807.87 ZIRAN**. About 30,000 ÷ 64 ≈ 469 proofs match, so each match is worth about **14.52 ZIRAN** - more when fewer match, less when more do. With 50 proofs at 1 in 64, the seat expects 0.78 of them, so **11.35 ZIRAN** on average: often nothing, sometimes one match, now and then two or more.
 - **Lottery:** if it's the one seat drawn, 0.05 × 600 × 50 ÷ 50 × 18.91 = **567.32 ZIRAN**. Its chance is 1 in 600, so **0.95 ZIRAN** on average.
 - **Expected in all:** 6.62 + 11.35 + 0.95 = **18.91 ZIRAN**, its whole budget.
 
-The same NFT at 60% maturation would get 60% of each amount. A seat with 20 proofs would get 20/50 of the participation, its own matches, and, if drawn, 20/50 of the lottery.
+The same NFT at 60% maturation would get 60% of each amount. A seat with 20 proofs would get 20/50 of the participation, its own matches' share of the pool, and, if drawn, 20/50 of the lottery.
 
-Because pay is per seat and expected rather than fixed, a lucky window can mint a little more than its share and an unlucky one less. Over many windows the split comes out at 60/35/5: in the simulator it did in every scenario (35.0% / 60.0% / 5.0%).
+The pool is what holds a window to its offer (120J). Before it, each match paid a fixed amount, so a lucky window - or seats whose proofs were picked to match each other - could pay more than the window offered. Now a lucky window shares the same pool among more matches, and an unlucky one among fewer; what a seat expects is the same.
+
+A window never mints more than its offer; one where no proof matches, or nobody mined, mints less. Over many windows the split comes out at 60/35/5: in the simulator it did in every scenario (35.0% / 60.0% / 5.0%), and no window's hash pool went unshared.
 
 ## 4. Maturation
 
@@ -113,7 +115,7 @@ A slot nobody wins is gone: the 215,859 is a ceiling, like the supply. Each NFT 
 
 **Burning.** An NFT's holder can burn it, through the program or straight from their wallet. From then on, every window closed divides its offer among one fewer NFT. The NFTs that exist are the NFTs minted less the NFTs burned. A burn doesn't reopen a slot, and mint numbers never change. A burn counts once the NFT's last seat is in a window that has closed, so a window's seats never share out more than its offer. A wallet burn is counted by anyone, once the program has checked the NFT is really gone; the site's chores do it within a minute. The NFT's record, with its lifetime totals, stays on the chain, and its last seat can still be paid to whoever mined it.
 
-**Transmuting.** Once an NFT's chapter is complete (its last character revealed), its holder may transmute it: the NFT then shows its chapter opened, in the chapter page's colours. It costs about 233.47 ZIRAN, one 81st of a window's offer, and that ZIRAN is burned: nobody receives it, and the supply falls by it. It is optional, done once, and can't be undone; it stays with the NFT through any sale. It changes nothing about mining or pay. Burned ZIRAN is never minted again: each window's pay is worked out from its own offer, not from what's left under the ceiling.
+**Transmuting.** Once an NFT's chapter is complete (its last character revealed), its holder may transmute it: the NFT then shows its chapter opened, in the chapter page's colours. It costs about 233.47 ZIRAN, one 81st of a window's offer, and that ZIRAN is burned: nobody receives it, and the supply falls by it. It is optional, done once, and can't be undone; it stays with the NFT through any sale. It changes nothing about mining or pay. Burned ZIRAN is never minted again: each window's pay is worked out from its own offer, and the ceiling counts everything ever minted, so a burn never makes room. (Until 120J the ceiling was checked against the supply now, so in principle it could have; the pool and the lifetime count closed that.)
 
 ## 7. What it costs to take part
 
@@ -125,7 +127,7 @@ The protocol charges nothing. The costs are the chain's (transmuting an NFT, whi
 | A ticket's rent | 0.001 SOL, refunded when it loses or mints |
 | Minting a won NFT | 0.005 SOL in all: the NFT's account and its record (rent), and Metaplex's fee |
 | A seat's proofs | one transaction's fee per submission |
-| The first payment to a wallet | its ZIRAN account's rent, about 0.002 SOL, paid once by whoever settles |
+| The first payment to a wallet | its ZIRAN account's rent, about 0.002 SOL, once: paid by the wallet itself, or by the NFT's buyer when they pay the seller's last seat (120A) |
 
 In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NFT's record keeps its rent, since it lives as long as the NFT.
 
@@ -144,7 +146,7 @@ In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NF
 | Windows | 5,288, one character each |
 | Offered per window | ≈ 18,910.74 ZIRAN |
 | Seat | up to 50 proofs |
-| Split | 60% hash wins (1 in 64), 35% participation, 5% lottery |
+| Split | 60% hash wins (a pool shared by the window's matches, 1 in 64 a proof), 35% participation, 5% lottery |
 | Maturation | 50% → 100% over 70 days, again with each new holder |
 | NFTs | at most 215,859; at most 1 per 10 tickets; burnable by their holders, which raises everyone else's share |
 | Claim period after Genesis | 90 days |
