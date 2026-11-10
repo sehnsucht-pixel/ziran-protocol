@@ -5,7 +5,7 @@ import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { ActivityProvider, useActivity } from "./activity";
 import { HelpingProvider, useHelping } from "./helping";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
-import { TEST_CHAIN_REFUSED, practiceWalletAllowed } from "./build";
+import { TEST_CHAIN_REFUSED, practiceWalletAllowed, shownRpc } from "./build";
 import { approvals, useRealWallet } from "./realwallet";
 import { PLAY_BUILD } from "./buildenv";
 import { amount, shortKey } from "./format";
@@ -274,7 +274,7 @@ function Foot() {
     <footer className="foot">
       <div className="wrap">
         <span>Ziran Protocol · 道德經, revealed one character a window</span>
-        <span className="num">{z ? `${z.testBuild ? "Play chain" : "Chain"} · ${rpcUrl()}` : rpcUrl()}</span>
+        <span className="num">{z ? `${z.testBuild ? "Play chain" : "Chain"} · ${shownRpc(rpcUrl())}` : shownRpc(rpcUrl())}</span>
       </div>
     </footer>
   );

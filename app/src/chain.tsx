@@ -9,7 +9,7 @@ import { CORE_PROGRAM_ID, ChainView, Clock, type Signer, Ziran, clockAt, errorNa
 import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
-import { chainRefusal, chooseRpc, practiceWalletAllowed } from "./build";
+import { chainRefusal, chooseRpc, practiceWalletAllowed, shownRpc } from "./build";
 import { FIXED_RPC, PLAY_BUILD } from "./buildenv";
 
 /** The chain's address (102D): in the play build, `?rpc=` if given, otherwise port 8899 on
@@ -99,7 +99,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
           if (!stop) { setZ(loaded); setProblem(null); }
           return;
         } catch (e) {
-          if (!stop) setProblem(/fetch|Failed|network/i.test(String(e)) ? `Can't reach the chain at ${rpcUrl()}.` : "The chain is up, but Genesis hasn't been set up on it yet.");
+          if (!stop) setProblem(/fetch|Failed|network/i.test(String(e)) ? `Can't reach the chain at ${shownRpc(rpcUrl())}.` : "The chain is up, but Genesis hasn't been set up on it yet.");
           await new Promise((r) => setTimeout(r, 3000));
         }
       }

@@ -12,6 +12,18 @@ export function chooseRpc(play: boolean, search: string, protocol: string, hostn
   return new URLSearchParams(search).get("rpc") ?? `${protocol}//${hostname}:8899`;
 }
 
+/** The chain's address as the page shows it (125A): its host and port, never a node key in
+ *  its query (`?api-key=...`). The key is in the page's code either way - what protects it is
+ *  the node allowing it only from the site's own address - but it needn't be on screen. */
+export function shownRpc(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.host}${u.pathname === "/" ? "" : u.pathname}`;
+  } catch {
+    return url.replace(/\?.*$/, "");
+  }
+}
+
 /** Whether this build may keep a practice wallet (a key in browser storage). */
 export const practiceWalletAllowed = (play: boolean) => play;
 
