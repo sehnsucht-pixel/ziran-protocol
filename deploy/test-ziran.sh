@@ -32,7 +32,8 @@ fi
 echo "== Building the test build"
 cargo-build-sbf --manifest-path programs/ziran/Cargo.toml --tools-version v1.56 --features "test-timing localnet" >/dev/null
 mkdir -p target/idl target/types
-anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts >/dev/null 2>&1
+# --features localnet: the interface carries the local-test address, as the build does (121A).
+anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts -- --features localnet >/dev/null 2>&1
 # The ticket solver the tests mint with (83A).
 cargo build --release -q --manifest-path tools/ziran-ticket/Cargo.toml
 

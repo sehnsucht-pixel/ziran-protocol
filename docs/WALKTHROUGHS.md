@@ -132,7 +132,11 @@ z 'ZIRAN_NATIVE=1 xvfb-run -a node deploy/wallet-check.mjs 13'
 
 `ZIRAN_NATIVE=1` runs the native miner beside it (built first: section 5) and turns on "Use my native miner"; `ZIRAN_DECLINE=1` has the wallet decline its first request. It builds its own copy of the site at `127.0.0.1:5174`, which the build guard allows because its chain is on the same computer (120F).
 
-## 9. The patch routine
+## 9. Devnet
+
+`deploy/devnet.sh`, on the laptop, one step at a time: `setup`, `key`, `build`, `deploy`, `init`, `squads`, then `verify` and `close-old` (121). The steps, what they cost and the site on Vercel are in [`deploy/README.md`](../deploy/README.md#devnet-119g-119j-121).
+
+## 10. The patch routine
 
 Each piece of work arrives as one patch file, built on the latest pushed commit:
 

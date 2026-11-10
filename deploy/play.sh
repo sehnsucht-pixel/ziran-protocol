@@ -202,7 +202,7 @@ start)
   # The program's interface, which the site and the chores send with. A failure here used to
   # be hidden and leave the old one in place - a site out of step with the program (103).
   rm -f target/idl/ziran.json
-  if ! anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts >"$HERE/idl.log" 2>&1 || [ ! -s target/idl/ziran.json ]; then
+  if ! anchor idl build -p ziran -o target/idl/ziran.json -t target/types/ziran.ts -- --features localnet >"$HERE/idl.log" 2>&1 || [ ! -s target/idl/ziran.json ]; then
     echo "The program's interface didn't build - see $HERE/idl.log"; tail -20 "$HERE/idl.log"; exit 1
   fi
   mkdir -p app/src/generated

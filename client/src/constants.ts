@@ -3,6 +3,8 @@ import { PublicKey } from "@solana/web3.js";
 
 // The local-test address; the devnet and mainnet addresses are passed in (80C).
 export const LOCAL_PROGRAM_ID = new PublicKey("71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW");
+/** Devnet's program (121A), written by `deploy/devnet.sh key`; null until then. */
+export const DEVNET_PROGRAM_ID: PublicKey | null = null; // devnet-address
 export const CORE_PROGRAM_ID = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
 
 export const DRAWS_PER_WINDOW = 6;

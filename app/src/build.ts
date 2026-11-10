@@ -44,11 +44,22 @@ const hostOf = (url: string): string | null => {
 /** The build's settings, as Vite reads them (VITE_ZIRAN_*). */
 export interface BuildSettings { play?: string; rpc?: string; siteUrl?: string; chain?: string }
 
+/** Which program interface a build is made with (121B), as a path from the repository's top:
+ *  a build for a real chain uses the one committed for it (`deploy/devnet/ziran.json`,
+ *  written by `deploy/devnet.sh build`); the play build and a check against a chain on this
+ *  computer use the one `deploy/play.sh` copies in, which git ignores. */
+export function idlFile(s: BuildSettings): string {
+  const h = s.rpc ? hostOf(s.rpc) : null;
+  if ((s.play ?? "") !== "" || h === null || localHost(h)) return GENERATED_IDL;
+  return `deploy/${(s.chain || "solana:devnet").replace(/^solana:/, "")}/ziran.json`;
+}
+export const GENERATED_IDL = "app/src/generated/ziran.json";
+
 /** Why this build must not be made, or null (120F, O-06). The play build keeps practice keys,
  *  so it can't name a public address; any other build names its chain, and unless that chain
  *  is on this computer (a check against a local chain), the program's interface it's built
  *  with must be the one committed for that chain - not one a play chain left behind. */
-export function buildRefusal(s: BuildSettings, idlAddress: string | null, committed: Record<string, string>): string | null {
+export function buildRefusal(s: BuildSettings, idlAddress: string | null, committed: Record<string, string>, idlPath = idlFile(s)): string | null {
   const play = s.play ?? "";
   if (play !== "" && play !== "1") return `VITE_ZIRAN_PLAY is "${play}": set it to 1 for the play build, or leave it unset.`;
   if (play === "1") {
@@ -60,11 +71,11 @@ export function buildRefusal(s: BuildSettings, idlAddress: string | null, commit
   const rpcHost = hostOf(s.rpc);
   if (rpcHost === null) return `VITE_ZIRAN_RPC isn't an address: ${s.rpc}`;
   if (localHost(rpcHost)) return null;
-  if (!idlAddress) return "The program's interface (app/src/generated/ziran.json) is missing.";
+  if (!idlAddress) return `The program's interface (${idlPath}) is missing${idlPath === GENERATED_IDL ? "" : " - deploy/devnet.sh build writes it"}.`;
   const chain = s.chain || "solana:devnet";
   const expected = committed[chain];
   if (!expected) return `No program address is committed for ${chain} yet (deploy/program-addresses.json - deploy/devnet.sh writes devnet's).`;
-  if (idlAddress !== expected) return `The program's interface (app/src/generated/ziran.json) is for ${idlAddress}, not ${chain}'s program ${expected} - one a play chain left behind? Build from a clean copy.`;
+  if (idlAddress !== expected) return `The program's interface (${idlPath}) is for ${idlAddress}, not ${chain}'s program ${expected}${idlPath === GENERATED_IDL ? " - one a play chain left behind? Build from a clean copy" : ""}.`;
   return null;
 }
 

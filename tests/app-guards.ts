@@ -1,7 +1,7 @@
 // The site's build guards (120F, O-06): what a build may be made for, and where a page may run.
 import { assert } from "chai";
 import * as fs from "fs";
-import { buildRefusal, chainRefusal, localHost, privateHost, runRefusal } from "../app/src/build";
+import { GENERATED_IDL, buildRefusal, chainRefusal, idlFile, localHost, privateHost, runRefusal } from "../app/src/build";
 
 const DEVNET = "Dev1111111111111111111111111111111111111111";
 const LOCAL = "71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW";
@@ -28,7 +28,7 @@ describe("the site's build guards (120F)", () => {
     assert.match(buildRefusal({}, DEVNET, committed)!, /VITE_ZIRAN_RPC/);
     assert.match(buildRefusal({ rpc: "not a url" }, DEVNET, committed)!, /isn't an address/);
     assert.isNull(buildRefusal({ rpc: "https://devnet.helius-rpc.com/?api-key=x" }, DEVNET, committed));
-    assert.match(buildRefusal({ rpc: "https://devnet.helius-rpc.com/" }, LOCAL, committed)!, /a play chain left behind/);
+    assert.match(buildRefusal({ rpc: "https://devnet.helius-rpc.com/" }, LOCAL, committed)!, /is for 71jDE9[^ ]*, not solana:devnet's program/);
     assert.match(buildRefusal({ rpc: "https://devnet.helius-rpc.com/" }, null, committed)!, /missing/);
     assert.match(buildRefusal({ rpc: "https://mainnet.helius-rpc.com/", chain: "solana:mainnet" }, DEVNET, committed)!, /No program address is committed for solana:mainnet/);
   });
@@ -36,13 +36,24 @@ describe("the site's build guards (120F)", () => {
   it("a check build against a chain on this computer may carry any program", () => {
     assert.isNull(buildRefusal({ rpc: "http://127.0.0.1:8899" }, LOCAL, committed));
     assert.isNull(buildRefusal({ rpc: "http://localhost:8899" }, null, committed));
-    assert.match(buildRefusal({ rpc: "http://10.0.0.5:8899" }, LOCAL, committed)!, /a play chain left behind/, "a home network's chain isn't this computer");
+    assert.match(buildRefusal({ rpc: "http://10.0.0.5:8899" }, LOCAL, committed)!, /is for 71jDE9/, "a home network's chain isn't this computer");
+    assert.match(buildRefusal({ rpc: "http://10.0.0.5:8899" }, LOCAL, committed, "app/src/generated/ziran.json")!, /a play chain left behind/, "the copied interface, named as such");
   });
 
   it("the committed addresses are read from deploy/program-addresses.json", () => {
     const file = JSON.parse(fs.readFileSync("deploy/program-addresses.json", "utf8"));
     assert.property(file, "solana:devnet");
     assert.property(file, "solana:mainnet");
+  });
+
+  it("a build for a real chain reads the interface committed for it; play and local checks the copied one (121B)", () => {
+    assert.equal(idlFile({ rpc: "https://devnet.helius-rpc.com/?api-key=x" }), "deploy/devnet/ziran.json");
+    assert.equal(idlFile({ rpc: "https://mainnet.helius-rpc.com/", chain: "solana:mainnet" }), "deploy/mainnet/ziran.json");
+    assert.equal(idlFile({ play: "1" }), GENERATED_IDL);
+    assert.equal(idlFile({ rpc: "http://127.0.0.1:8899" }), GENERATED_IDL);
+    assert.equal(idlFile({}), GENERATED_IDL);
+    assert.match(buildRefusal({ rpc: "https://devnet.helius-rpc.com/" }, null, committed)!, /deploy\/devnet\/ziran.json\) is missing - deploy\/devnet.sh build writes it/);
+    assert.match(buildRefusal({ rpc: "https://devnet.helius-rpc.com/" }, LOCAL, committed)!, /deploy\/devnet\/ziran.json\) is for 71jDE9/);
   });
 
   it("a play page at a public address doesn't start", () => {

@@ -24,9 +24,15 @@ pub mod text_table;
 
 use instructions::*;
 
-// A local-test address only. The real program key is made on the dev's laptop at
-// devnet time (80C); no private key for this address is kept anywhere.
+// The program's address (121A). A build for a local chain (test or play, with `localnet`)
+// has the local-test address, for which no private key is kept anywhere. The production
+// build has devnet's: `deploy/devnet.sh key` makes the program key on the dev's laptop and
+// writes its address on the line marked below (the local one stands in until then). So a
+// test or play build can never run at devnet's address, nor production at the local one.
+#[cfg(feature = "localnet")]
 declare_id!("71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW");
+#[cfg(not(feature = "localnet"))]
+declare_id!("71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW"); // devnet-address
 
 #[program]
 pub mod ziran {

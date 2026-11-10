@@ -1,6 +1,6 @@
 # deploy/
 
-*Last updated 2026-11-10 (120M).*
+*Last updated 2026-11-10 (121).*
 
 - `play.sh` - the play chain on the tower: `setup | pull | start | site | stop | status | logs`,
   run as the `ziran` account with the `z` shortcut. See `app/README.md`. The site and the chain's
@@ -12,8 +12,11 @@
 
       sudo ufw insert 1 deny proto tcp from 192.168.0.0/24 to any port 8899,8900,9900,5173
 
+- `devnet.sh` - Ziran on devnet, step by step (121): see **Devnet** below.
+- `devnet/` - what `devnet.sh build` writes and you commit: `ziran.json`, the interface the
+  devnet site is built with (121B), and `build.txt`, the build's commit and hash.
 - `program-addresses.json` - the program's address on devnet and mainnet. A site built for one
-  of those chains must carry that program's interface (120F); `devnet.sh` will write devnet's.
+  of those chains must carry that program's interface (120F); `devnet.sh key` writes devnet's.
 - `play-check.mjs` - a check of the site left working in a hidden tab, on a running play chain.
 - `test-ziran.sh` - builds the program with Metaplex Core, starts a local chain with only them,
   runs `tests/ziran`, and stops the chain.
@@ -23,5 +26,73 @@
   `~/ziran-keys/arweave-upload.json`, never the deployer's.
 
 The install, update, operator-download, practice-chain, devnet-deploy and devnet-site scripts
-from before the overhaul were removed in 101A (they're in git history). A devnet deploy
-script for the new program comes with devnet.
+from before the overhaul were removed in 101A (they're in git history).
+
+## Devnet (119G-119J, 121)
+
+All on the laptop, in WSL, from `~/ziran-protocol`. Every step says what it will do and asks
+you to type `yes` before it spends anything; each can be run again. `bash deploy/devnet.sh
+status` shows where you are.
+
+**What it costs:** about 9 SOL stays spent (the program's rent about 5.8, the almanac's about
+3.2), and the deploy needs about 5.8 more for a moment, back at once. Have about **15.4 SOL** on
+the laptop key before `deploy`; the step checks.
+
+**Before you start**
+1. Docker Desktop running on Windows, with *Settings → Resources → WSL integration* on for your
+   Ubuntu.
+2. `bash deploy/devnet.sh setup` - the Solana tools (as the tower's) and `solana-verify`.
+3. The transmuted upload (119P): `deploy/nft/transmuted-uri.txt` and `transmuted-art-uri.txt`
+   filled, committed and pushed. `build` refuses while any link file is empty.
+4. Optional but steadier for the deploy's many writes: a Helius devnet address,
+   `export ZIRAN_DEVNET_RPC="https://devnet.helius-rpc.com/?api-key=<your key>"`. Use a key
+   that isn't the site's (the site's is locked to its domain).
+
+**The steps**
+1. `bash deploy/devnet.sh key` - makes the program key in `~/ziran-keys/devnet-program.json`
+   and writes its address into the program, the client and `program-addresses.json`. Commit and
+   push. (Back the key up with the upload key; after the deploy it has no power.)
+2. `bash deploy/devnet.sh build` - the verifiable build of the pushed commit, in Docker
+   (several minutes the first time), and `deploy/devnet/ziran.json` and `build.txt`. Commit and
+   push those.
+3. `bash deploy/devnet.sh deploy` - deploys with the laptop key as the upgrade authority, then
+   checks the deployed program's hash against the build's.
+4. `bash deploy/devnet.sh init "2026-11-16 18:00 CST"` - Genesis's start, with its time zone,
+   at least 24 hours ahead. It shows the time back in UTC and US Central before you confirm,
+   then makes the almanac, sets up Genesis, writes ZIRAN's token metadata, and reads it all
+   back - every line should say `ok`.
+5. **In the same sitting,** the Squads multisig (119H: the laptop key, your phone wallet, a paper
+   key kept offline; 2 of 3). Make it at app.squads.so on devnet, copy its **vault** address
+   (Squads shows it on the multisig's page - not the multisig's own address), and run
+   `bash deploy/devnet.sh squads <vault address>`.
+6. `bash deploy/devnet.sh verify` - any time, the deployed program against the build.
+7. `bash deploy/devnet.sh close-old` - the seven retired programs of 2026-10-24 and any leftover
+   deploy buffers, closed for their SOL (119J). It lists them and asks for each. Ziran's own
+   program is never on the list.
+
+**The site on Vercel**, once step 2 is pushed (`vercel.json` at the repository's top installs the
+repository's and the site's packages and builds the site, which reads `deploy/devnet/ziran.json`;
+before that file exists a build stops, saying so):
+1. Vercel → Add New → Project → import `sehnsucht-pixel/ziran-protocol`. Leave the root directory
+   as the repository's top and the framework as *Other*; `vercel.json` sets the rest. If
+   `devnet.ziranprotocol.org` is still attached to the old protocol's project, remove it there
+   first (Settings → Domains).
+2. Its environment variables (Settings → Environment Variables, for Production):
+   - `VITE_ZIRAN_RPC` = the site's Helius devnet address with its key, the key limited in Helius
+     to `devnet.ziranprotocol.org` (119E);
+   - `VITE_ZIRAN_CHAIN` = `solana:devnet`;
+   - `VITE_ZIRAN_SITE_URL` = `https://devnet.ziranprotocol.org`.
+   Not `VITE_ZIRAN_PLAY`. A build with anything wrong stops and says why (120F).
+3. Settings → Domains → add `devnet.ziranprotocol.org`. Vercel shows a CNAME record; add it in
+   Cloudflare's DNS for ziranprotocol.org as **DNS only** (grey cloud), so Vercel can make the
+   certificate.
+4. Each push to `main` then rebuilds the site.
+
+The site works with the program from the moment `init` is done: before Genesis it shows the
+countdown.
+
+*Checked here on a local chain (121H):* every step with a stand-in program key, laptop key and
+vault; the site built from a fresh copy as Vercel does, reading Genesis's countdown. *Not
+checked here:* the Docker build (Docker's image registry isn't reachable from here), ZIRAN's
+token metadata (Metaplex's Token Metadata program doesn't run on a local chain), a real Squads
+vault, and devnet itself. If any of those stops, its error says where; send it over.
