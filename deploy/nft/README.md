@@ -42,7 +42,9 @@ link then moves to its chapter's transmuted file:
   the teachings' pop-ups hidden, and every click stopped. The floating characters, the
   backdrop, the glow and the date-driven colours stay. Nothing else in the page changes.
 - **Its still:** `art-transmuted/<chapter>.jpg`, made by `render-stills.mjs --transmuted` from
-  that page, and committed like the others.
+  that page, and committed like the others. These are saved at JPG quality 60 (the originals at
+  85), about the originals' size, so the transmuted set fits what was left of the upload key's
+  free allowance (122A).
 - **Its traits:** the same, plus "Transmuted: Yes".
 
 ## Upload (once, before the devnet build)
@@ -82,5 +84,11 @@ To render the stills again (needs Playwright with Chromium):
 node deploy/nft/render-stills.mjs
 ```
 ```
-node deploy/nft/render-stills.mjs --transmuted
+ZIRAN_STILL_QUALITY=60 node deploy/nft/render-stills.mjs --transmuted
 ```
+
+`ZIRAN_STILL_QUALITY` sets the quality a set starts from (85 if unset; a still over the free
+limit still steps down from there); `ZIRAN_STILL_OUT` writes the stills to another folder, to
+compare. The upload checks the key's free allowance first (`getFreeStatus`): the first upload
+and ZIRAN's metadata used about 6.4 MB of what looks like 12 MiB for the key's life, leaving
+6.2 MB for the transmuted set (5.8 MB).

@@ -102,7 +102,7 @@ link_files_filled() {
     [ -n "$(tr -d '[:space:]' <"$f" 2>/dev/null)" ] || missing="$missing $f"
   done
   [ -z "$missing" ] || fail "These link files are empty:$missing
-Upload first - the transmuted upload is deploy/nft/transmuted.mjs (119P) - then commit and push them."
+Upload first - the transmuted upload is: node deploy/nft/upload-nfts.mjs (119P) - then commit and push them."
 }
 
 case "${1:-}" in

@@ -20,12 +20,16 @@ import { transmutedChapter } from "./transmuted.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pages = path.join(here, "..", "..", "app", "public", "chapters");
 const transmuted = process.argv.includes("--transmuted");
-const out = path.join(here, transmuted ? "art-transmuted" : "art");
+const out = process.env.ZIRAN_STILL_OUT ?? path.join(here, transmuted ? "art-transmuted" : "art");
 // The transmuted pages are made from the chapter pages as they're rendered; nothing is kept
 // but the stills.
 const made = transmuted ? fs.mkdtempSync(path.join(os.tmpdir(), "ziran-transmuted-")) : null;
 const SIZE = 1000;
 const FREE_LIMIT = 105 * 1024;
+// The JPG quality to start from (85; lower only steps down further for a still over the free
+// limit). ZIRAN_STILL_QUALITY sets it for a whole set, so the set fits the upload key's free
+// allowance (121J); ZIRAN_STILL_OUT writes the stills elsewhere, to compare.
+const QUALITY = Number(process.env.ZIRAN_STILL_QUALITY ?? 85);
 const require = createRequire(process.env.PLAYWRIGHT_MODULE ?? import.meta.url);
 const { chromium } = require("playwright");
 
@@ -47,7 +51,7 @@ for (const c of list) {
     if (h > size) document.documentElement.style.zoom = String(size / h);
   }, SIZE);
   await page.waitForTimeout(500);
-  let q = 85, buf;
+  let q = QUALITY, buf;
   do {
     buf = await page.screenshot({ type: "jpeg", quality: q });
     q -= 5;
