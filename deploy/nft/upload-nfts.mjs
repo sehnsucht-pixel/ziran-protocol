@@ -199,6 +199,16 @@ export function stageTransmuted(art, link) {
   return { tArt, tDir, bytes: sizes.reduce((a, [, n]) => a + n, 0), files: sizes.length };
 }
 
+/** A call to Turbo or Solana, named and tried a few times, so a network hiccup says which. */
+async function ask(what, f) {
+  for (let i = 1; ; i++) {
+    try { return await f(); } catch (e) {
+      if (i === 4) stop(`couldn't get ${what} (${String(e?.message ?? e)}) - nothing was spent; try again in a minute`);
+      await new Promise((res) => setTimeout(res, 2000 * i));
+    }
+  }
+}
+
 /** Every item an upload of these folders sends, in bytes as Turbo prices them: each file, and
  *  each folder's manifest (about 120 bytes a file). */
 export function itemSizes(folders) {
@@ -228,19 +238,24 @@ const usd = (n) => `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
 async function payFor(turbo, sizes, secret, gateway) {
   const { USD } = await import("@ardrive/turbo-sdk");
   const { Connection, Keypair } = await import("@solana/web3.js");
-  const costs = await turbo.getUploadCosts({ bytes: sizes });
-  const cost = costs.reduce((a, c) => a + BigInt(c.winc), 0n);
-  const have = BigInt((await turbo.getBalance()).winc ?? "0");
-  const perSol = BigInt((await turbo.getWincForToken({ tokenAmount: LAMPORTS.toString() })).winc);
-  const perUsd = Number((await turbo.getWincForFiat({ amount: USD(10) })).winc) / 10;
+  // The price is asked for the items' total bytes, plus one smallest item's price per item for
+  // the per-item part - two requests (122C: one per item, all at once, came back "fetch failed"
+  // on the dev's laptop), never less than pricing them one by one.
+  const total = sizes.reduce((a, n) => a + n, 0);
+  const [bulk] = await ask("the upload's price from Turbo", () => turbo.getUploadCosts({ bytes: [total] }));
+  const [one] = await ask("an item's price from Turbo", () => turbo.getUploadCosts({ bytes: [1] }));
+  const cost = BigInt(bulk.winc) + BigInt(one.winc) * BigInt(sizes.length);
+  const have = BigInt((await ask("the upload key's credits from Turbo", () => turbo.getBalance())).winc ?? "0");
+  const perSol = BigInt((await ask("the price of credits in SOL from Turbo", () => turbo.getWincForToken({ tokenAmount: LAMPORTS.toString() }))).winc);
+  const perUsd = Number((await ask("the price of credits in dollars from Turbo", () => turbo.getWincForFiat({ amount: USD(10) }))).winc) / 10;
   const asUsd = (winc) => Number(winc) / perUsd;
-  console.log(`Turbo's price for the ${sizes.length} items: ${cost} credits (winc), about ${usd(asUsd(cost))}`);
+  console.log(`Turbo's price for the ${sizes.length} items (${total} bytes): ${cost} credits (winc), about ${usd(asUsd(cost))}`);
   console.log(`credits on the upload key now: ${have} (about ${usd(asUsd(have))})`);
   const lamports = lamportsFor(cost, have, perSol);
   if (lamports === 0n) { console.log("enough credits already - uploading"); return; }
   const key = Keypair.fromSecretKey(secret);
   const address = key.publicKey.toBase58();
-  const onKey = BigInt(await new Connection(gateway, "confirmed").getBalance(key.publicKey));
+  const onKey = BigInt(await ask("the upload key's SOL from Solana", () => new Connection(gateway, "confirmed").getBalance(key.publicKey)));
   const fee = 10_000n; // the transfer's own fee, with room
   console.log(`credits to buy: ${sol(lamports)} SOL (about ${usd(asUsd((lamports * perSol) / LAMPORTS))} in credits after Turbo's fees), from the upload key ${address}`);
   console.log(`the upload key holds ${sol(onKey)} SOL on Solana's main network`);
@@ -304,7 +319,7 @@ async function main() {
   const gateway = process.env.ZIRAN_TURBO_GATEWAY ?? "https://api.mainnet-beta.solana.com";
   const turbo = TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana", gatewayUrl: gateway, ...services });
 
-  const free = await turbo.getFreeStatus();
+  const free = await ask("the free allowance from Turbo", () => turbo.getFreeStatus());
   console.log(`free allowance: ${free.bytesRemaining === null ? "unlimited" : `${free.bytesRemaining} bytes`}`);
   const need = (firstDone ? 0 : s.bytes) + t.bytes + 64 * 1024;
   if (pay) await payFor(turbo, itemSizes(firstDone ? [t.tArt, t.tDir] : [path.join(STAGE, "art"), path.join(STAGE, "chapters"), t.tArt, t.tDir]), secret, gateway);
