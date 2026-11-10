@@ -51,6 +51,8 @@ if [ "$TEST" = 1 ] && ! [[ "$RPC" =~ ^http://(127\.0\.0\.1|localhost): ]]; then
 fi
 
 say() { printf '%s\n' "$*"; }
+# The chain's address as shown: a node key in it (api-key=...) hidden (123B).
+SHOWN_RPC=$(printf '%s' "$RPC" | sed -E 's/(api[-_]?key=)[^&]+/\1***/I')
 fail() { printf '\n%s\n' "$*" >&2; exit 1; }
 confirm() {
   local answer
@@ -206,7 +208,7 @@ deploy)
   say "The laptop key ($(solana-keygen pubkey "$DEPLOYER")) has $HAVE_SOL SOL; about $NEED SOL is needed in all."
   node -e 'process.exit(Number(process.argv[1]) >= Number(process.argv[2]) ? 0 : 1)' "$HAVE_SOL" "$NEED" \
     || fail "Not enough SOL - put at least $NEED SOL on the laptop key first."
-  confirm "Deploy to $RPC with the laptop key as its upgrade authority?"
+  confirm "Deploy to $SHOWN_RPC with the laptop key as its upgrade authority?"
   solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$PROGRAM_KEY" --upgrade-authority "$DEPLOYER" \
     --use-rpc --max-sign-attempts 50 --with-compute-unit-price 20000 \
     || fail "The deploy stopped. Run it again: the step picks up, and a half-written buffer can be closed with: bash deploy/devnet.sh close-old"
@@ -240,7 +242,7 @@ init)
   say "  UTC        $(date -u -d "@$START" '+%A %Y-%m-%d %H:%M UTC')"
   say "  in about   $(( (START - NOW) / 3600 )) hours"
   say "Character 1, 3-hour windows, production timing. This can't be changed once sent."
-  confirm "Set up Genesis on $ADDRESS at $RPC (the almanac's rent, about $(rent $((8 + 5288 * 88))) SOL, from the laptop key)?"
+  confirm "Set up Genesis on $ADDRESS at $SHOWN_RPC (the almanac's rent, about $(rent $((8 + 5288 * 88))) SOL, from the laptop key)?"
   npx ts-node -P client/tsconfig.json client/bin/init-devnet.ts "$RPC" "$DEPLOYER" "$IDL" "$START"
   say "Next, in the same sitting: bash deploy/devnet.sh squads <the Squads vault's address>"
   ;;
@@ -278,7 +280,7 @@ verify)
 
 status)
   ADDRESS=$(written_address)
-  say "chain:          $RPC"
+  say "chain:          $SHOWN_RPC"
   [ -f "$DEPLOYER" ] && say "laptop key:     $(solana-keygen pubkey "$DEPLOYER") ($(balance) SOL)"
   say "program key:    $([ -f "$PROGRAM_KEY" ] && solana-keygen pubkey "$PROGRAM_KEY" || echo "not made")"
   say "address:        ${ADDRESS:-not written}"
