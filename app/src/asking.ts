@@ -3,7 +3,10 @@
 // goes through one of these, by name:
 // - after a failure, that work waits a minute before asking again, then two, four... up to ten;
 // - a decline quiets every kind of work for a minute;
-// - a success clears its own wait.
+// - a success clears its own wait;
+// - while one approval is open, nothing else asks - and that's no failure (found in 120M: a
+//   seat refused only because a ticket approval was open waited a minute, and a window could
+//   close on it).
 // A key held in the page (the play build's practice wallet) asks nobody, so it never waits.
 
 export const FIRST_WAIT_MS = 60_000;
@@ -15,11 +18,17 @@ export class Asking {
   private fails = new Map<string, number>();
   private quiet = 0;
 
-  constructor(private readonly wallet: boolean, private readonly now: () => number = () => Date.now()) {}
+  constructor(
+    private readonly wallet: boolean,
+    private readonly now: () => number = () => Date.now(),
+    /** Whether an approval is open in the wallet now. */
+    private readonly busy: () => boolean = () => false,
+  ) {}
 
   /** Whether work `name` may ask the wallet now. */
   may(name: string): boolean {
     if (!this.wallet) return true;
+    if (this.busy()) return false;
     const t = this.now();
     return t >= this.quiet && t >= (this.until.get(name) ?? 0);
   }
@@ -43,8 +52,10 @@ export class Asking {
     if (this.wallet) this.quiet = this.now() + DECLINED_QUIET_MS;
   }
 
-  /** After a send that threw: a decline quiets everything, anything else counts as a failure. */
+  /** After a send that threw: a decline quiets everything; another approval being open asks
+   *  again on the next pass; anything else counts as a failure. */
   threw(name: string, err: unknown) {
+    if (isBusy(err)) return;
     if (isDeclined(err)) this.declined();
     else this.failed(name);
   }
@@ -52,3 +63,6 @@ export class Asking {
 
 /** A wallet's "no", as the site's signer words it (realwallet.ts). */
 export const isDeclined = (err: unknown): boolean => /declined/i.test(String((err as Error)?.message ?? err));
+
+/** Refused by the site itself because another approval is open (realwallet.ts): not a failure. */
+export const isBusy = (err: unknown): boolean => /already open in your wallet/i.test(String((err as Error)?.message ?? err));

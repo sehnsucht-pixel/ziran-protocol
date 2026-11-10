@@ -5,8 +5,8 @@ import { chooseRpc, practiceWalletAllowed } from "../app/src/build";
 
 describe("the site's play-only parts (102D)", () => {
   it("the play build follows ?rpc=, else the page's own host on port 8899", () => {
-    assert.equal(chooseRpc(true, "?rpc=http://10.0.0.5:8899", "http:", "100.64.61.31", "unused"), "http://10.0.0.5:8899");
-    assert.equal(chooseRpc(true, "", "http:", "100.64.61.31", "unused"), "http://100.64.61.31:8899");
+    assert.equal(chooseRpc(true, "?rpc=http://10.0.0.5:8899", "http:", "100.101.102.103", "unused"), "http://10.0.0.5:8899");
+    assert.equal(chooseRpc(true, "", "http:", "100.101.102.103", "unused"), "http://100.101.102.103:8899");
   });
 
   it("any other build ignores ?rpc= and uses its fixed chain", () => {

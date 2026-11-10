@@ -25,29 +25,6 @@ let wasm_bindgen;
         return ptr;
     }
 
-    function getArrayU8FromWasm0(ptr, len) {
-        ptr = ptr >>> 0;
-        return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
-    }
-    /**
-     * Solve a ticket puzzle: `challenge` is 32 bytes, `bits` the difficulty. Returns the
-     * nonce (8 bytes) followed by the digest (16 bytes), or an empty array if no solution
-     * was found within `max_tries` nonces from `first_nonce`.
-     * @param {Uint8Array} challenge
-     * @param {number} bits
-     * @param {bigint} first_nonce
-     * @param {number} max_tries
-     * @returns {Uint8Array}
-     */
-    __exports.solve = function(challenge, bits, first_nonce, max_tries) {
-        const ptr0 = passArray8ToWasm0(challenge, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.solve(ptr0, len0, bits, first_nonce, max_tries);
-        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-        return v2;
-    };
-
     let cachedFloat64ArrayMemory0 = null;
 
     function getFloat64ArrayMemory0() {
@@ -74,6 +51,29 @@ let wasm_bindgen;
         const ret = wasm.bench(ptr0, len0, first_nonce, ms);
         var v2 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+        return v2;
+    };
+
+    function getArrayU8FromWasm0(ptr, len) {
+        ptr = ptr >>> 0;
+        return getUint8ArrayMemory0().subarray(ptr / 1, ptr / 1 + len);
+    }
+    /**
+     * Solve a ticket puzzle: `challenge` is 32 bytes, `bits` the difficulty. Returns the
+     * nonce (8 bytes) followed by the digest (16 bytes), or an empty array if no solution
+     * was found within `max_tries` nonces from `first_nonce`.
+     * @param {Uint8Array} challenge
+     * @param {number} bits
+     * @param {bigint} first_nonce
+     * @param {number} max_tries
+     * @returns {Uint8Array}
+     */
+    __exports.solve = function(challenge, bits, first_nonce, max_tries) {
+        const ptr0 = passArray8ToWasm0(challenge, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.solve(ptr0, len0, bits, first_nonce, max_tries);
+        var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
         return v2;
     };
 

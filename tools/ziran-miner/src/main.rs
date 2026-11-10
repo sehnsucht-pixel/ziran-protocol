@@ -8,7 +8,9 @@
 //!     ziran-miner [--threads N] [--port P] [--allow-origin URL]... [--quiet]
 //!
 //! It listens on 127.0.0.1 only (98B), and answers browser pages only from Ziran's own
-//! addresses and any given with --allow-origin, such as the play site (98C).
+//! addresses and any given with --allow-origin, such as the play site (98C). A request must
+//! name this computer as the address it was sent to (120M, O-08), so a page that renames
+//! its own address to 127.0.0.1 (DNS rebinding) can't read it either.
 //!
 //! The site's side, plain HTTP with JSON:
 //!   GET  /status                    the miner, its speed, the puzzle it's on
@@ -130,7 +132,7 @@ fn usage(why: &str) -> ! {
         eprintln!("{why}");
     }
     eprintln!("usage: ziran-miner [--threads N] [--port P] [--allow-origin URL]... [--quiet]");
-    eprintln!("  --allow-origin  a site address allowed to use this miner, e.g. http://100.64.61.31:5173");
+    eprintln!("  --allow-origin  a site address allowed to use this miner, e.g. http://<tower-tailscale-ip>:5173");
     std::process::exit(2)
 }
 
@@ -138,14 +140,31 @@ fn header(k: &str, v: &str) -> Header {
     Header::from_bytes(k.as_bytes(), v.as_bytes()).unwrap()
 }
 
-/// The request's Origin, and whether it may use the miner. No Origin: not a web page
-/// (a command-line tool on this computer) - allowed.
-fn origin_ok(req: &Request, allowed: &[String]) -> (Option<String>, bool) {
-    let origin = req.headers().iter().find(|h| h.field.equiv("Origin")).map(|h| h.value.as_str().to_string());
-    let ok = match &origin {
-        None => true,
+/// The request's Origin, and whether it may use the miner.
+///
+/// - It must have been sent to this computer by name - `127.0.0.1`, `localhost` or `[::1]`,
+///   on the miner's port (120M, O-08). A page that has made its own name point at 127.0.0.1
+///   (DNS rebinding) is same-origin with the miner, so the browser sends no Origin on a GET;
+///   but the Host it sends is still the page's own name, and that's refused.
+/// - A web page must be one of the allowed sites.
+/// - No Origin: a command-line tool on this computer, or the address typed into the browser
+///   - allowed; but a browser's request from another site with no Origin is not.
+fn allowed(host: Option<&str>, origin: Option<&str>, fetch_site: Option<&str>, allowed: &[String], port: u16) -> bool {
+    let here = [format!("127.0.0.1:{port}"), format!("localhost:{port}"), format!("[::1]:{port}")];
+    let Some(host) = host else { return false };
+    if !here.iter().any(|h| h.eq_ignore_ascii_case(host.trim())) {
+        return false;
+    }
+    match origin {
         Some(o) => allowed.iter().any(|a| a == o),
-    };
+        None => matches!(fetch_site, None | Some("none") | Some("same-origin")),
+    }
+}
+
+fn origin_ok(req: &Request, opts: &Options) -> (Option<String>, bool) {
+    let get = |k: &'static str| req.headers().iter().find(|h| h.field.equiv(k)).map(|h| h.value.as_str().to_string());
+    let origin = get("Origin");
+    let ok = allowed(get("Host").as_deref(), origin.as_deref(), get("Sec-Fetch-Site").as_deref(), &opts.origins, opts.port);
     (origin, ok)
 }
 
@@ -165,7 +184,7 @@ fn respond(req: Request, status: u16, body: Value, origin: Option<String>) {
 }
 
 fn handle(mut req: Request, state: &Arc<State>, opts: &Options) {
-    let (origin, ok) = origin_ok(&req, &opts.origins);
+    let (origin, ok) = origin_ok(&req, opts);
     if !ok {
         let _ = req.respond(Response::from_string("{\"error\":\"this site may not use the miner - start it with --allow-origin for it\"}").with_status_code(403));
         return;
@@ -332,6 +351,31 @@ mod tests {
         }
         assert!(s.job.lock().unwrap().solutions.is_empty());
         assert_ne!(s.generation.load(Ordering::Acquire), g);
+    }
+
+    #[test]
+    fn answers_only_requests_sent_to_this_computer_from_allowed_sites() {
+        let sites = vec!["https://ziranprotocol.org".to_string(), "http://10.0.0.5:5173".to_string()];
+        let ok = |host: Option<&str>, origin: Option<&str>, site: Option<&str>| allowed(host, origin, site, &sites, 47681);
+        // The site, from its own address.
+        assert!(ok(Some("127.0.0.1:47681"), Some("https://ziranprotocol.org"), Some("cross-site")));
+        assert!(ok(Some("localhost:47681"), Some("http://10.0.0.5:5173"), Some("cross-site")));
+        assert!(ok(Some("[::1]:47681"), Some("https://ziranprotocol.org"), None));
+        // A command-line tool on this computer, or the address typed into a browser.
+        assert!(ok(Some("127.0.0.1:47681"), None, None));
+        assert!(ok(Some("127.0.0.1:47681"), None, Some("none")));
+        // Another site.
+        assert!(!ok(Some("127.0.0.1:47681"), Some("https://evil.example"), Some("cross-site")));
+        // DNS rebinding (O-08): evil.example now points at 127.0.0.1, so its page's GET is
+        // same-origin and carries no Origin - but the Host is still evil.example.
+        assert!(!ok(Some("evil.example:47681"), None, Some("same-origin")));
+        assert!(!ok(Some("evil.example:47681"), None, None));
+        // Another port's name, or no Host at all.
+        assert!(!ok(Some("127.0.0.1:80"), None, None));
+        assert!(!ok(None, None, None));
+        // A browser's request from another site that somehow has no Origin.
+        assert!(!ok(Some("127.0.0.1:47681"), None, Some("cross-site")));
+        assert!(!ok(Some("127.0.0.1:47681"), None, Some("same-site")));
     }
 
     #[test]

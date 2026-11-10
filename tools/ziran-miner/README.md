@@ -8,6 +8,8 @@ talks to the chain (98A).
 - It listens on this computer only: `127.0.0.1`, port 47681 (98B).
 - It answers only Ziran's own site addresses (`https://ziranprotocol.org`, `www.`, `devnet.`) and
   any address you give it with `--allow-origin`. A page anywhere else gets 403 (98C).
+- It answers only requests sent to `127.0.0.1`, `localhost` or `[::1]` on its port, so a page
+  that points its own name at this computer (DNS rebinding) can't read it either (120M).
 - It makes tickets only. Seats stay in the browser (98D).
 - Mint finds it by itself ("Native miner connected · N threads · R tries a second"). If it stops, Mint goes back to
   the browser's workers within seconds (98F).
@@ -39,10 +41,11 @@ The status line shows tries a second, the puzzle it's on and the tickets it foun
 
 ## Playing on the tower (98H)
 
-The play site is `http://100.64.61.31:5173`, so give the miner that address:
+The play site is at the tower's Tailscale address, port 5173 (`z 'bash deploy/play.sh status'`
+prints it), so give the miner that address:
 
 ```
-tools/ziran-miner/target/release/ziran-miner --allow-origin http://100.64.61.31:5173
+tools/ziran-miner/target/release/ziran-miner --allow-origin http://<tower-tailscale-ip>:5173
 ```
 
 On a Windows laptop, build and run it in **WSL** (the same Linux steps as above). WSL forwards
@@ -89,4 +92,5 @@ cargo test --release --manifest-path tools/ziran-miner/Cargo.toml
 ```
 
 These check that every ticket it finds is a valid drillx solution at the asked difficulty with
-no repeated nonce, that a new puzzle drops the old one's answers, and that hex parsing works.
+no repeated nonce, that a new puzzle drops the old one's answers, that hex parsing works, and
+which requests it answers (the site's, a local tool's, not another site's or a rebinding page's).

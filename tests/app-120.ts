@@ -4,7 +4,7 @@
 import { assert } from "chai";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { Asking, DECLINED_QUIET_MS, FIRST_WAIT_MS, MOST_WAIT_MS, isDeclined } from "../app/src/asking";
+import { Asking, DECLINED_QUIET_MS, FIRST_WAIT_MS, MOST_WAIT_MS, isBusy, isDeclined } from "../app/src/asking";
 import { RECORD_NUMBER_OFFSET, RECORD_TOTALS_OFFSET, STALE_MARGIN_BLOCKS, Ziran, decodeTotals, isTokenAccount, type Signer } from "../client/src";
 
 describe("when the site may ask a wallet again (120B)", () => {
@@ -45,6 +45,18 @@ describe("when the site may ask a wallet again (120B)", () => {
     assert.isTrue(a.may("seat #1"), "a refusal holds up only its own work");
     assert.isTrue(isDeclined(new Error("You declined it in your wallet.")));
     assert.isFalse(isDeclined(new Error("Blockhash not found")));
+  });
+
+  it("while an approval is open nothing else asks, and being refused for that isn't a failure (120M)", () => {
+    let t = 0, open = true;
+    const a = new Asking(true, () => t, () => open);
+    assert.isFalse(a.may("seat #1"), "waits while the ticket approval is open");
+    open = false;
+    assert.isTrue(a.may("seat #1"), "asks the moment it closes");
+    a.threw("seat #1", new Error("Another approval is already open in your wallet - nothing more is asked until it's done."));
+    assert.isTrue(a.may("seat #1"), "no minute's wait for that");
+    assert.isTrue(isBusy(new Error("Another approval is already open in your wallet")));
+    assert.isFalse(isBusy(new Error("You declined it in your wallet.")));
   });
 
   it("a key in the page asks nobody, so it never waits", () => {

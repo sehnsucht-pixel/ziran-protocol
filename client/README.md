@@ -11,6 +11,10 @@ miner will.
 - `src/ziran.ts` - the `Ziran` class: instructions and a miner's steps.
 - `src/chores.ts` - opens, closes and captures windows and draws (77M). Anyone can run it:
 
-      npx ts-node -P client/tsconfig.json client/bin/chores.ts [rpc-url] [keypair.json] [program-id]
+      npx ts-node -P client/tsconfig.json client/bin/chores.ts <rpc-url> <keypair.json> <program-id>
+
+  All three are needed, and it refuses the Solana command line's own key
+  (`~/.config/solana/id.json`) and the program's upgrade key: its key signs all the time, so
+  give it one of its own with a little SOL (120M).
 
 - `src/node-solver.ts` - solves ticket puzzles with `tools/ziran-ticket` (Node only).

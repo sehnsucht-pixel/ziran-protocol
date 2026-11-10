@@ -160,6 +160,9 @@ try {
   const t = await tab("about:blank");
   await t.send("Page.enable");
   await t.send("Page.addScriptToEvaluateOnNewDocument", { source: walletScript });
+  // The native miner is used only once Mint's "Use my native miner" is on (120G): on, as a
+  // laptop owner would leave it.
+  if (native) await t.send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.setItem("ziran.native.on", "1"); } catch {}` });
   await t.send("Page.navigate", { url: `${SITE}/#/` });
   await sleep(5000);
   // Connect through the wallet sheet, as a person would.

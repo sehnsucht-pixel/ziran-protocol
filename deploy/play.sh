@@ -20,6 +20,13 @@
 # (ZIRAN_PLAY_ANY_USER=1 lifts that, for a machine without a ziran account.)
 #
 # The play build can never go to devnet or mainnet: its genesis record says so.
+#
+# The site and the chain's own network ports listen on the tower's Tailscale address only
+# (120M, O-12), not every network it's on (ZIRAN_PLAY_BIND chooses another; without Tailscale,
+# this computer only). The chain's RPC (8899, 8900) and faucet (9900) listen on every address
+# whatever the validator is told - found testing 120M - so the firewall keeps the home network
+# off those (deploy/README.md). The chore runner has a key of its own, not the play wallet
+# that deployed the program ($HOME/.ziran-play/chores.json, 120M).
 # ZIRAN_PLAY_BUILD=test-timing uses the test build instead (60-second windows, easy
 # puzzles) - for a quick check that everything works, not for playing.
 set -euo pipefail
@@ -44,6 +51,7 @@ WALLET="${ANCHOR_WALLET:-$HOME/.config/solana/id.json}"
 HERE="$HOME/.ziran-play"
 FEATURE="${ZIRAN_PLAY_BUILD:-play-timing}"
 RPC="http://127.0.0.1:8899"
+CHORES_KEY="$HERE/chores.json"
 
 running() { [ -f "$HERE/$1.pid" ] && kill -0 "$(cat "$HERE/$1.pid")" 2>/dev/null; }
 stop_one() {
@@ -53,15 +61,17 @@ stop_one() {
   fi
   rm -f "$HERE/$1.pid"
 }
+# The address the site and the chain listen on (120M): the Tailscale one, else this computer.
 address() {
-  if command -v tailscale >/dev/null && tailscale ip -4 >/dev/null 2>&1; then tailscale ip -4 | head -1
-  else hostname -I | awk '{print $1}'; fi
+  if [ -n "${ZIRAN_PLAY_BIND:-}" ]; then echo "$ZIRAN_PLAY_BIND"
+  elif command -v tailscale >/dev/null && tailscale ip -4 >/dev/null 2>&1; then tailscale ip -4 | head -1
+  else echo 127.0.0.1; fi
 }
 
 # Every port the play chain and site use: the chain's RPC and websocket, its faucet, the
 # gossip port and the site.
 PORTS="8899 8900 9900 8000 5173"
-port_taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+port_taken() { (exec 3<>"/dev/tcp/$(address)/$1") 2>/dev/null || (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 # The top-level packages, again whenever package-lock.json has changed (92J).
 packages() {
@@ -74,6 +84,14 @@ packages() {
   fi
 }
 
+# The chore runner's own key (120M): made once, and given play SOL on each chain it runs on.
+chores_key() {
+  [ -f "$CHORES_KEY" ] || solana-keygen new -s --no-bip39-passphrase -o "$CHORES_KEY" >/dev/null
+  local have
+  have=$(solana -u "$RPC" balance "$(solana-keygen pubkey "$CHORES_KEY")" 2>/dev/null | awk '{print int($1)}')
+  if [ "${have:-0}" -lt 10 ]; then solana -u "$RPC" airdrop 100 "$(solana-keygen pubkey "$CHORES_KEY")" >/dev/null; fi
+}
+
 # The site: build it and start it on 5173.
 start_site() {
   echo "== Building and starting the site"
@@ -81,7 +99,7 @@ start_site() {
   # `cd` on its own line: with `cd app && setsid ... &` the pid saved was a subshell's, not
   # the site's, so `stop` missed the site and left it holding 5173 (found 2026-11-04).
   ( cd app
-    setsid npx vite preview --host 0.0.0.0 --port 5173 --strictPort >"$HERE/site.log" 2>&1 &
+    setsid npx vite preview --host "$(address)" --port 5173 --strictPort >"$HERE/site.log" 2>&1 &
     echo $! >"$HERE/site.pid" )
   for _ in $(seq 1 20); do port_taken 5173 && break; sleep 1; done
   port_taken 5173 || { echo "The site didn't start - see $HERE/site.log"; exit 1; }
@@ -209,7 +227,7 @@ start)
   # --limit-ledger-size: the default keeps only 10,000 shreds, so after a day of play a wallet's
   # early transactions were gone and the You page couldn't count them (103). 5,000,000 is at
   # most about 6 GB of disk, reached only by a long game.
-  setsid solana-test-validator --quiet --reset --ledger "$HERE/ledger" --bind-address 0.0.0.0 --limit-ledger-size 5000000 \
+  setsid solana-test-validator --quiet --reset --ledger "$HERE/ledger" --bind-address "$(address)" --gossip-host "$(address)" --limit-ledger-size 5000000 \
     --upgradeable-program "$PROGRAM_ID" target/play/ziran.so "$WALLET" \
     --bpf-program "$CORE_ID" "$CORE_SO" >"$HERE/chain.log" 2>&1 &
   echo $! >"$HERE/chain.pid"
@@ -220,8 +238,9 @@ start)
   echo "== Setting up Genesis (character $((FIRST + 1)), in one minute)"
   npx ts-node -P client/tsconfig.json client/bin/init-play.ts "$RPC" "$WALLET" "$FIRST" 60
 
-  echo "== Starting the chore runner"
-  setsid npx ts-node -P client/tsconfig.json client/bin/chores.ts "$RPC" "$WALLET" >"$HERE/chores.log" 2>&1 &
+  echo "== Starting the chore runner, with its own key"
+  chores_key
+  setsid npx ts-node -P client/tsconfig.json client/bin/chores.ts "$RPC" "$CHORES_KEY" "$PROGRAM_ID" >"$HERE/chores.log" 2>&1 &
   echo $! >"$HERE/chores.pid"
 
   start_site
@@ -245,7 +264,8 @@ chores-off)
 chores-on)
   if running chores; then echo "chores: already running"; exit 0; fi
   running chain || { echo "The chain isn't running - start everything with: bash deploy/play.sh start"; exit 1; }
-  setsid npx ts-node -P client/tsconfig.json client/bin/chores.ts "$RPC" "$WALLET" >>"$HERE/chores.log" 2>&1 &
+  chores_key
+  setsid npx ts-node -P client/tsconfig.json client/bin/chores.ts "$RPC" "$CHORES_KEY" "$PROGRAM_ID" >>"$HERE/chores.log" 2>&1 &
   echo $! >"$HERE/chores.pid"
   echo "The tower's chore runner is on again, taking turns with any site helpers."
   ;;

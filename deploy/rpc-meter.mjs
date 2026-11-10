@@ -11,8 +11,10 @@
 // (deploy/play.sh chores-off), or both run.
 //
 // Environment: ZIRAN_SITE (http://127.0.0.1:5173), ZIRAN_RPC (http://127.0.0.1:8899, the
-// chain the relays pass to; its websocket is the next port up), ZIRAN_WALLET (the play wallet,
-// which pays the chores), ZIRAN_SCENARIOS (a comma list from: visitor, hidden, helper, miner).
+// chain the relays pass to; its websocket is the next port up) - on the tower both listen on
+// its Tailscale address (120M), so set them to it; ZIRAN_WALLET (the key that pays the chores,
+// the play chain's own chore key by default, 120M); ZIRAN_SCENARIOS (a comma list from:
+// visitor, hidden, helper, miner).
 import { spawn } from "child_process";
 import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { createRequire } from "module";
@@ -25,7 +27,8 @@ const { Connection, Keypair, LAMPORTS_PER_SOL } = require("@solana/web3.js");
 
 const SITE = process.env.ZIRAN_SITE ?? "http://127.0.0.1:5173";
 const RPC = new URL(process.env.ZIRAN_RPC ?? "http://127.0.0.1:8899");
-const WALLET = process.env.ZIRAN_WALLET ?? `${process.env.HOME}/.config/solana/id.json`;
+const WALLET = process.env.ZIRAN_WALLET ?? `${process.env.HOME}/.ziran-play/chores.json`;
+const PROGRAM_ID = "71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW";
 const MINUTES = Number(process.argv[2] ?? 3);
 const SCENARIOS = (process.env.ZIRAN_SCENARIOS ?? "visitor,hidden,helper,miner").split(",");
 const DEBUG_PORT = 9341;
@@ -138,7 +141,7 @@ try {
   JSON.parse(readFileSync(WALLET, "utf8"));
   // The chore runner, through its own relay, for the whole run.
   // ZIRAN_CHORES_DIR: run another copy's chore runner (an older commit, to compare).
-  runner = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", `http://127.0.0.1:${CHORES_RELAY}`, WALLET], { stdio: "ignore", cwd: process.env.ZIRAN_CHORES_DIR ?? process.cwd(), detached: true });
+  runner = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", `http://127.0.0.1:${CHORES_RELAY}`, WALLET, PROGRAM_ID], { stdio: "ignore", cwd: process.env.ZIRAN_CHORES_DIR ?? process.cwd(), detached: true });
   const started = Date.now();
   await devtools("/json/version");
   await sleep(5000);

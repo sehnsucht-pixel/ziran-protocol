@@ -293,7 +293,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     fs.mkdirSync(".anchor", { recursive: true });
     fs.writeFileSync(".anchor/crowd-chores.json", JSON.stringify(Array.from(choresKey.secretKey)));
     // Its own process group, so stopping it stops npx's child too.
-    chores = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", conn.rpcEndpoint, ".anchor/crowd-chores.json"], {
+    chores = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", conn.rpcEndpoint, ".anchor/crowd-chores.json", program.programId.toBase58()], {
       detached: true,
       stdio: ["ignore", fs.openSync(".anchor/crowd-chores.log", "w"), fs.openSync(".anchor/crowd-chores.log", "a")],
     });

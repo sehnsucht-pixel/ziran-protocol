@@ -28,7 +28,7 @@ import { feedReset, feedSample } from "./feed";
 import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { TabWatch } from "./othertab";
 import { above, browserStore, forget, miningWasOn, proofKey, rememberMining, restore, save, workOrder } from "./proofstore";
-import { Asking } from "./asking";
+import { Asking, isBusy } from "./asking";
 import { approvals } from "./realwallet";
 import { after, limit, sleep, stallSeconds } from "./timer";
 
@@ -189,7 +189,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
 
   // When each kind of work may ask the wallet again (120B): one rule for every loop, kept
   // for the connected wallet.
-  const asking = useMemo(() => new Asking(wallet?.kind === "wallet"), [wallet]);
+  const asking = useMemo(() => new Asking(wallet?.kind === "wallet", undefined, () => approvals.waiting > 0), [wallet]);
 
   // 115B: closes and captures this page's own stakes - windows its seats are in, draws its
   // tickets are in - when the chores haven't, all in one approval with a real wallet.
@@ -317,7 +317,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         });
       } catch (e) {
         for (const x of list) asking.threw(`seat #${x.number}`, e);
-        say(`Proofs not sent - ${problemOf(e)}`, "bad");
+        if (!isBusy(e)) say(`Proofs not sent - ${problemOf(e)}`, "bad");
       } finally {
         for (const x of list) inFlight.delete(x.number);
         sendingSeats = false;
@@ -620,7 +620,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         if (fullDraw === drawIndex(list[0].w, list[0].d)) say(`Draw ${list[0].d + 1} is full - waiting for the next draw`, "info");
       } catch (err) {
         asking.threw("tickets", err);
-        say(`Tickets not sent - ${problemOf(err)}`, "bad");
+        if (!isBusy(err)) say(`Tickets not sent - ${problemOf(err)}`, "bad");
       } finally {
         sendingTickets = false;
         beat = Date.now();
@@ -754,6 +754,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
               asking.ok("open draw");
             } catch (err) {
               asking.threw("open draw", err);
+              // Only another approval open in the wallet: try again on a later pass.
+              if (isBusy(err)) { openDrawTried = -1; await sleep(1000); continue; }
               say(`Opening draw ${target.d + 1} - ${problemOf(err)}; waiting for someone else to`, "bad");
               await sleep(3000);
               continue;

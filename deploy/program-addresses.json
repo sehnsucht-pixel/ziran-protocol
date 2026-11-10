@@ -1,0 +1,5 @@
+{
+  "_": "The program's address on each real chain (120F). A site built for one of these chains must carry this program's interface; the build refuses any other. deploy/devnet.sh writes devnet's.",
+  "solana:devnet": "",
+  "solana:mainnet": ""
+}

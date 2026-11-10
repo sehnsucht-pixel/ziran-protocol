@@ -9,7 +9,7 @@ import { CORE_PROGRAM_ID, ChainView, Clock, type Signer, Ziran, clockAt, errorNa
 import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
-import { chooseRpc, practiceWalletAllowed } from "./build";
+import { chainRefusal, chooseRpc, practiceWalletAllowed } from "./build";
 import { FIXED_RPC, PLAY_BUILD } from "./buildenv";
 
 /** The chain's address (102D): in the play build, `?rpc=` if given, otherwise port 8899 on
@@ -92,6 +92,10 @@ export function ChainProvider({ children }: { children: ReactNode }) {
       while (!stop) {
         try {
           const loaded = await new Ziran(program).load();
+          // A build for the real chain doesn't work with a test or play build of the
+          // program (120F): its genesis record says which it is.
+          const refused = chainRefusal(PLAY_BUILD, rpcUrl(), loaded.testBuild);
+          if (refused) { if (!stop) setProblem(refused); return; }
           if (!stop) { setZ(loaded); setProblem(null); }
           return;
         } catch (e) {

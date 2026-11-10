@@ -5,7 +5,7 @@ import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { ActivityProvider, useActivity } from "./activity";
 import { HelpingProvider, useHelping } from "./helping";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
-import { practiceWalletAllowed } from "./build";
+import { TEST_CHAIN_REFUSED, practiceWalletAllowed } from "./build";
 import { approvals, useRealWallet } from "./realwallet";
 import { PLAY_BUILD } from "./buildenv";
 import { amount, shortKey } from "./format";
@@ -85,7 +85,8 @@ function Waiting({ problem }: { problem: string | null }) {
     <div className="page" style={{ alignItems: "center", textAlign: "center", paddingTop: 120 }}>
       <img src="/brand/dao_logo_transparent_128x128.png" width={72} height={72} alt="" style={{ filter: "drop-shadow(0 0 12px rgba(127,227,255,.5))" }} />
       <p className="muted">{problem ?? "Reading the chain…"}</p>
-      {problem && <p className="small muted">The play chain runs on the tower: <span className="num">deploy/play.sh start</span>. This page keeps trying.</p>}
+      {problem && PLAY_BUILD && <p className="small muted">The play chain runs on the tower: <span className="num">deploy/play.sh start</span>. This page keeps trying.</p>}
+      {problem && !PLAY_BUILD && problem !== TEST_CHAIN_REFUSED && <p className="small muted">This page keeps trying.</p>}
     </div>
   );
 }

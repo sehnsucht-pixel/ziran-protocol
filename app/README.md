@@ -33,8 +33,20 @@ production's difficulty: 24-bit seats, tickets from 10 bits with a floor of 8.
 
 `deploy/play.sh` builds the site with `VITE_ZIRAN_PLAY=1`: a practice wallet kept in the
 browser, and `?rpc=` to point it at a chain (`src/build.ts`). Any other build talks to one
-fixed chain (`VITE_ZIRAN_RPC`, devnet's public node by default), ignores `?rpc=`, and keeps no
-key. For the play site by hand: `VITE_ZIRAN_PLAY=1 npx vite build`.
+fixed chain (`VITE_ZIRAN_RPC`), ignores `?rpc=`, and keeps no key. For the play site by hand:
+`VITE_ZIRAN_PLAY=1 npx vite build`.
+
+The build checks itself (120F, `buildRefusal` in `src/build.ts`, run by `vite.config.ts`):
+
+- `VITE_ZIRAN_PLAY` is `1` or unset - nothing else;
+- a play build is never for a public address (`VITE_ZIRAN_SITE_URL`);
+- any other build sets `VITE_ZIRAN_RPC`, and unless that chain is on the same computer (a check
+  against a local chain), the program's interface in `src/generated/` must be the one committed
+  for its chain in `deploy/program-addresses.json` (`VITE_ZIRAN_CHAIN`, devnet by default) -
+  so a play chain's leftover interface never goes into a real site.
+
+And the page checks itself as it starts: a play build at a public address doesn't run, and a
+build for a real chain refuses a chain whose genesis record says it runs a test or play build.
 
 ## The native miner (98A-98J)
 

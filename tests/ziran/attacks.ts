@@ -509,7 +509,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
     await conn.confirmTransaction(await conn.requestAirdrop(choresKey.publicKey, 20 * LAMPORTS_PER_SOL), "confirmed");
     fs.mkdirSync(".anchor", { recursive: true });
     fs.writeFileSync(".anchor/attack-chores.json", JSON.stringify(Array.from(choresKey.secretKey)));
-    chores = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", conn.rpcEndpoint, ".anchor/attack-chores.json"], {
+    chores = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", conn.rpcEndpoint, ".anchor/attack-chores.json", program.programId.toBase58()], {
       detached: true,
       stdio: ["ignore", fs.openSync(".anchor/attack-chores.log", "w"), fs.openSync(".anchor/attack-chores.log", "a")],
     });

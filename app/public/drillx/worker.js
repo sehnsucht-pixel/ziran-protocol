@@ -1,7 +1,7 @@
 // Solves ticket puzzles with drillx in the browser (83A, 89H). Built from ORE's
 // open-source crate by tools/drillx-wasm (see its README to rebuild these two files).
 importScripts("drillx_wasm.js");
-const ready = wasm_bindgen("drillx_wasm_bg.wasm");
+const ready = wasm_bindgen({ module_or_path: "drillx_wasm_bg.wasm" });
 let job = null;
 const BATCH = 4;
 
