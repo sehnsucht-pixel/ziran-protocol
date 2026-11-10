@@ -1,0 +1,3454 @@
+{
+  "address": "B2ANi9Nt8DuhpM4eq5uDA7KZ3PJvFB6iGHhVwqkEGLwd",
+  "metadata": {
+    "name": "ziran",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Ziran Protocol - revealing the Tao Te Ching on Solana by proof of work (77A)"
+  },
+  "instructions": [
+    {
+      "name": "burn_nft",
+      "docs": [
+        "The holder burns their NFT; every window closed afterwards counts one fewer (106C)."
+      ],
+      "discriminator": [
+        119,
+        13,
+        183,
+        17,
+        194,
+        243,
+        38,
+        31
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "relations": [
+            "nft_record"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "capture_draw_roll",
+      "docs": [
+        "Anyone, 32 produced slots later: the draw's roll (83D)."
+      ],
+      "discriminator": [
+        219,
+        214,
+        69,
+        217,
+        126,
+        222,
+        142,
+        77
+      ],
+      "accounts": [
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "docs": [
+            "Written by `close_draw`: the window's ticket count and highest difficulty (103E)."
+          ],
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "draw_record",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "capture_window_roll",
+      "docs": [
+        "Anyone, 32 produced slots later: the window's roll byte and lottery seat (85B, 85D)."
+      ],
+      "discriminator": [
+        185,
+        89,
+        196,
+        95,
+        8,
+        174,
+        88,
+        231
+      ],
+      "accounts": [
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "ledger",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "close_draw",
+      "docs": [
+        "Anyone, after a draw ends: record the slot it closes in (83D)."
+      ],
+      "discriminator": [
+        128,
+        127,
+        153,
+        89,
+        19,
+        81,
+        63,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "docs": [
+            "Written by `close_draw`: the window's ticket count and highest difficulty (103E)."
+          ],
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "draw_record",
+          "writable": true
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "close_ticket",
+      "docs": [
+        "Anyone: a ticket that can no longer mint, its rent to its owner (83G, 83H)."
+      ],
+      "discriminator": [
+        66,
+        209,
+        114,
+        197,
+        75,
+        27,
+        182,
+        117
+      ],
+      "accounts": [
+        {
+          "name": "ticket",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "relations": [
+            "ticket"
+          ]
+        },
+        {
+          "name": "draw_record"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_window",
+      "docs": [
+        "Anyone, after a window ends: record its NFT count and add up its shards (85A)."
+      ],
+      "discriminator": [
+        254,
+        46,
+        169,
+        88,
+        40,
+        214,
+        216,
+        17
+      ],
+      "accounts": [
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "ledger",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "initialize",
+      "docs": [
+        "Deploy-time, upgrade authority only: the genesis record and the almanac (81C, 81E)."
+      ],
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [
+        {
+          "name": "deployer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "docs": [
+            "Created by the deployer just before, owned by this program and all zeros."
+          ],
+          "writable": true
+        },
+        {
+          "name": "program",
+          "address": "B2ANi9Nt8DuhpM4eq5uDA7KZ3PJvFB6iGHhVwqkEGLwd"
+        },
+        {
+          "name": "program_data"
+        },
+        {
+          "name": "ledger",
+          "docs": [
+            "The running ledger (83J)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint",
+          "docs": [
+            "ZIRAN (82A): classic SPL Token, 9 decimals, no freeze authority. Its mint",
+            "authority is this program's address - nobody holds a key that can mint ZIRAN, and",
+            "nothing is minted here."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  122,
+                  105,
+                  114,
+                  97,
+                  110,
+                  95,
+                  109,
+                  105,
+                  110,
+                  116
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "collection",
+          "docs": [
+            "with this program signing for the address."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  101,
+                  99,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "start_time",
+          "type": "i64"
+        },
+        {
+          "name": "first_character",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "mint_nft",
+      "docs": [
+        "A winning ticket's owner mints their NFT (83F)."
+      ],
+      "discriminator": [
+        211,
+        57,
+        6,
+        167,
+        15,
+        219,
+        35,
+        251
+      ],
+      "accounts": [
+        {
+          "name": "wallet",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "draw_record",
+          "writable": true
+        },
+        {
+          "name": "ticket",
+          "writable": true
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collection",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "nft_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        },
+        {
+          "name": "number",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "open_draw",
+      "docs": [
+        "Anyone, once a draw's time has come: its seed, difficulty and record (102A)."
+      ],
+      "discriminator": [
+        112,
+        254,
+        220,
+        225,
+        218,
+        132,
+        209,
+        144
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "draw_record",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        }
+      ]
+    },
+    {
+      "name": "open_window",
+      "docs": [
+        "Anyone, once a window's time has come: record its seed (79D, 81B)."
+      ],
+      "discriminator": [
+        51,
+        40,
+        53,
+        181,
+        170,
+        43,
+        128,
+        168
+      ],
+      "accounts": [
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "record_burn",
+      "docs": [
+        "Anyone: count an NFT burned from its holder's wallet (106D)."
+      ],
+      "discriminator": [
+        254,
+        128,
+        98,
+        33,
+        0,
+        74,
+        165,
+        252
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "relations": [
+            "nft_record"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "retire_mint",
+      "docs": [
+        "Anyone, after the final claim period: remove ZIRAN's mint authority for good (85H)."
+      ],
+      "discriminator": [
+        20,
+        141,
+        232,
+        95,
+        39,
+        103,
+        243,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "mint_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "settle",
+      "docs": [
+        "Anyone: pay an NFT's last seat to its holder (85F)."
+      ],
+      "discriminator": [
+        175,
+        42,
+        185,
+        87,
+        144,
+        131,
+        102,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "ledger",
+          "docs": [
+            "Counts what's been minted over the protocol's life, for the ceiling (120J)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "relations": [
+            "nft_record"
+          ]
+        },
+        {
+          "name": "seat_holder"
+        },
+        {
+          "name": "holder_ziran",
+          "docs": [
+            "opened below if it doesn't exist yet and the payer may open it (120A)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "account",
+                "path": "seat_holder"
+              },
+              {
+                "kind": "account",
+                "path": "token_program"
+              },
+              {
+                "kind": "account",
+                "path": "ziran_mint"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "associated_token_program"
+            }
+          }
+        },
+        {
+          "name": "ziran_mint",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "mint_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "submit_proofs",
+      "docs": [
+        "An NFT's holder submits proofs for its seat in the open window (84A)."
+      ],
+      "discriminator": [
+        177,
+        110,
+        2,
+        91,
+        147,
+        176,
+        187,
+        46
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "relations": [
+            "nft_record"
+          ]
+        },
+        {
+          "name": "shard",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "number",
+          "type": "u32"
+        },
+        {
+          "name": "ring",
+          "type": "u8"
+        },
+        {
+          "name": "part",
+          "type": "u8"
+        },
+        {
+          "name": "counters",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ]
+    },
+    {
+      "name": "submit_ticket",
+      "docs": [
+        "A wallet enters an open draw with a drillx solution (83A)."
+      ],
+      "discriminator": [
+        180,
+        57,
+        11,
+        108,
+        162,
+        36,
+        145,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "wallet",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "draw_record",
+          "docs": [
+            "The draw's record at its position, taken over when the draw was opened (83H, 102A)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "ticket",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        },
+        {
+          "name": "nonce",
+          "type": {
+            "array": [
+              "u8",
+              8
+            ]
+          }
+        },
+        {
+          "name": "digest",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "transmute",
+      "docs": [
+        "The holder transmutes their NFT to its chapter's opened art once the chapter is",
+        "complete, burning ZIRAN for it (116A-116F). No effect on mining or pay."
+      ],
+      "discriminator": [
+        97,
+        58,
+        40,
+        56,
+        44,
+        113,
+        140,
+        231
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "relations": [
+            "nft_record"
+          ]
+        },
+        {
+          "name": "collection",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "nft_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "holder_ziran",
+          "docs": [
+            "The holder's ZIRAN, which the cost is burned from."
+          ],
+          "writable": true
+        },
+        {
+          "name": "ziran_mint",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "number",
+          "type": "u32"
+        }
+      ]
+    },
+    {
+      "name": "write_token_metadata",
+      "docs": [
+        "Anyone, once: ZIRAN's locked token metadata (82B)."
+      ],
+      "discriminator": [
+        85,
+        178,
+        148,
+        20,
+        69,
+        219,
+        57,
+        212
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ziran_mint",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "mint_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "metadata",
+          "docs": [
+            "creates and checks it (and refuses if it already exists)."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "token_metadata_program"
+              },
+              {
+                "kind": "account",
+                "path": "ziran_mint"
+              }
+            ],
+            "program": {
+              "kind": "account",
+              "path": "token_metadata_program"
+            }
+          }
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "rent",
+          "address": "SysvarRent111111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Almanac",
+      "discriminator": [
+        167,
+        117,
+        37,
+        97,
+        136,
+        244,
+        52,
+        142
+      ]
+    },
+    {
+      "name": "DrawRecord",
+      "discriminator": [
+        249,
+        216,
+        8,
+        178,
+        230,
+        90,
+        230,
+        184
+      ]
+    },
+    {
+      "name": "GenesisRecord",
+      "discriminator": [
+        22,
+        160,
+        245,
+        112,
+        178,
+        126,
+        177,
+        106
+      ]
+    },
+    {
+      "name": "Ledger",
+      "discriminator": [
+        43,
+        41,
+        21,
+        213,
+        180,
+        176,
+        95,
+        32
+      ]
+    },
+    {
+      "name": "NftRecord",
+      "discriminator": [
+        174,
+        190,
+        114,
+        100,
+        177,
+        14,
+        90,
+        254
+      ]
+    },
+    {
+      "name": "Shard",
+      "discriminator": [
+        141,
+        83,
+        41,
+        244,
+        139,
+        88,
+        245,
+        70
+      ]
+    },
+    {
+      "name": "Ticket",
+      "discriminator": [
+        41,
+        228,
+        24,
+        165,
+        78,
+        90,
+        235,
+        200
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "DrawOpened",
+      "discriminator": [
+        115,
+        154,
+        69,
+        194,
+        0,
+        227,
+        121,
+        20
+      ]
+    },
+    {
+      "name": "NftBurned",
+      "discriminator": [
+        98,
+        90,
+        30,
+        11,
+        112,
+        99,
+        246,
+        155
+      ]
+    },
+    {
+      "name": "NftTransmuted",
+      "discriminator": [
+        87,
+        65,
+        20,
+        135,
+        210,
+        142,
+        130,
+        173
+      ]
+    },
+    {
+      "name": "ProofsSubmitted",
+      "discriminator": [
+        98,
+        37,
+        121,
+        233,
+        81,
+        141,
+        27,
+        5
+      ]
+    },
+    {
+      "name": "RollAgedOut",
+      "discriminator": [
+        201,
+        194,
+        162,
+        117,
+        160,
+        77,
+        44,
+        142
+      ]
+    },
+    {
+      "name": "SeatSettled",
+      "discriminator": [
+        32,
+        9,
+        67,
+        129,
+        165,
+        179,
+        88,
+        7
+      ]
+    },
+    {
+      "name": "TicketEntered",
+      "discriminator": [
+        201,
+        29,
+        113,
+        10,
+        10,
+        251,
+        13,
+        242
+      ]
+    },
+    {
+      "name": "WindowClosed",
+      "discriminator": [
+        121,
+        79,
+        118,
+        86,
+        121,
+        66,
+        96,
+        11
+      ]
+    },
+    {
+      "name": "WindowOpened",
+      "discriminator": [
+        159,
+        141,
+        177,
+        171,
+        68,
+        255,
+        97,
+        133
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "NotUpgradeAuthority",
+      "msg": "Only the program's upgrade authority can initialize it"
+    },
+    {
+      "code": 6001,
+      "name": "StartTooSoon",
+      "msg": "Genesis must start at least the countdown after deploy"
+    },
+    {
+      "code": 6002,
+      "name": "TestBuildOnly",
+      "msg": "Starting partway through the text is for test builds only"
+    },
+    {
+      "code": 6003,
+      "name": "PastTheText",
+      "msg": "That character is past the end of the text"
+    },
+    {
+      "code": 6004,
+      "name": "AlmanacWrongSize",
+      "msg": "The almanac account is the wrong size"
+    },
+    {
+      "code": 6005,
+      "name": "NoSuchWindow",
+      "msg": "This window doesn't exist"
+    },
+    {
+      "code": 6006,
+      "name": "WindowNotStarted",
+      "msg": "This window hasn't started yet"
+    },
+    {
+      "code": 6007,
+      "name": "WindowOver",
+      "msg": "This window is over"
+    },
+    {
+      "code": 6008,
+      "name": "WindowAlreadyOpen",
+      "msg": "This window is already open"
+    },
+    {
+      "code": 6009,
+      "name": "SlotHashesUnavailable",
+      "msg": "The recent block hashes couldn't be read"
+    },
+    {
+      "code": 6010,
+      "name": "LinkNotReady",
+      "msg": "A link this build needs is still empty (deploy/token or deploy/nft)"
+    },
+    {
+      "code": 6011,
+      "name": "WindowNotOpen",
+      "msg": "This window hasn't been opened yet - it has no seed"
+    },
+    {
+      "code": 6012,
+      "name": "NoSuchDraw",
+      "msg": "This draw doesn't exist"
+    },
+    {
+      "code": 6013,
+      "name": "DrawNotStarted",
+      "msg": "This draw hasn't started yet"
+    },
+    {
+      "code": 6014,
+      "name": "DrawOver",
+      "msg": "This draw is over"
+    },
+    {
+      "code": 6015,
+      "name": "NoSlotsInDraw",
+      "msg": "This draw has no NFT slots"
+    },
+    {
+      "code": 6016,
+      "name": "InvalidSolution",
+      "msg": "Not a valid solution to this ticket's puzzle"
+    },
+    {
+      "code": 6017,
+      "name": "TooEasy",
+      "msg": "The solution doesn't reach the draw's difficulty"
+    },
+    {
+      "code": 6018,
+      "name": "DrawFull",
+      "msg": "This draw is full: it has taken 81 tickets for each of its NFT slots"
+    },
+    {
+      "code": 6019,
+      "name": "DrawRecordAhead",
+      "msg": "The draw record holds a later draw"
+    },
+    {
+      "code": 6020,
+      "name": "WrongDraw",
+      "msg": "The draw record holds a different draw"
+    },
+    {
+      "code": 6021,
+      "name": "DrawNotOver",
+      "msg": "This draw isn't over yet"
+    },
+    {
+      "code": 6022,
+      "name": "DrawAlreadyClosed",
+      "msg": "This draw is already closed"
+    },
+    {
+      "code": 6023,
+      "name": "DrawNotClosed",
+      "msg": "This draw hasn't been closed"
+    },
+    {
+      "code": 6024,
+      "name": "RollAlreadyCaptured",
+      "msg": "This roll is already captured"
+    },
+    {
+      "code": 6025,
+      "name": "RollNotYet",
+      "msg": "The blocks this roll needs haven't all been produced yet"
+    },
+    {
+      "code": 6026,
+      "name": "NoRollYet",
+      "msg": "This draw's roll hasn't been captured yet"
+    },
+    {
+      "code": 6027,
+      "name": "NotAWinner",
+      "msg": "This ticket didn't win"
+    },
+    {
+      "code": 6028,
+      "name": "StillToMint",
+      "msg": "This ticket won: its owner mints from it"
+    },
+    {
+      "code": 6029,
+      "name": "WrongNumber",
+      "msg": "Wrong mint number - the next NFT has a different number"
+    },
+    {
+      "code": 6030,
+      "name": "NotTheOwner",
+      "msg": "That isn't the ticket's owner"
+    },
+    {
+      "code": 6031,
+      "name": "WrongPosition",
+      "msg": "Wrong draw record position for this draw"
+    },
+    {
+      "code": 6032,
+      "name": "NotACoreAsset",
+      "msg": "That account isn't a Core NFT"
+    },
+    {
+      "code": 6033,
+      "name": "NotTheHolder",
+      "msg": "Only the NFT's holder can mine with it"
+    },
+    {
+      "code": 6034,
+      "name": "SeatTaken",
+      "msg": "Another wallet already has this NFT's seat this window"
+    },
+    {
+      "code": 6035,
+      "name": "CounterTooLow",
+      "msg": "Each proof's counter must be higher than the last"
+    },
+    {
+      "code": 6036,
+      "name": "NotAProof",
+      "msg": "Not a proof: the hash doesn't match the character's"
+    },
+    {
+      "code": 6037,
+      "name": "SeatFull",
+      "msg": "This seat already has its 50 proofs"
+    },
+    {
+      "code": 6038,
+      "name": "NoProofs",
+      "msg": "No proofs given"
+    },
+    {
+      "code": 6039,
+      "name": "WrongShard",
+      "msg": "Wrong shard for this NFT and window"
+    },
+    {
+      "code": 6040,
+      "name": "WindowNotOver",
+      "msg": "This window isn't over yet"
+    },
+    {
+      "code": 6041,
+      "name": "WindowAlreadyClosed",
+      "msg": "This window is already closed"
+    },
+    {
+      "code": 6042,
+      "name": "WindowNotClosed",
+      "msg": "This window hasn't been closed"
+    },
+    {
+      "code": 6043,
+      "name": "SettleFirst",
+      "msg": "Settle this NFT's last seat first"
+    },
+    {
+      "code": 6044,
+      "name": "NoSeat",
+      "msg": "This NFT has no seat to settle"
+    },
+    {
+      "code": 6045,
+      "name": "AlreadySettled",
+      "msg": "This seat is already settled"
+    },
+    {
+      "code": 6046,
+      "name": "ClaimsOver",
+      "msg": "The final claim period is over"
+    },
+    {
+      "code": 6047,
+      "name": "ClaimsStillOpen",
+      "msg": "The final claim period isn't over yet"
+    },
+    {
+      "code": 6048,
+      "name": "DrawNotOpen",
+      "msg": "This draw hasn't been opened yet"
+    },
+    {
+      "code": 6049,
+      "name": "DrawAlreadyOpen",
+      "msg": "This draw is already open"
+    },
+    {
+      "code": 6050,
+      "name": "NftBurned",
+      "msg": "This NFT has been burned"
+    },
+    {
+      "code": 6051,
+      "name": "NotBurned",
+      "msg": "This NFT still exists: there is no burn to count"
+    },
+    {
+      "code": 6052,
+      "name": "SeatStillOpen",
+      "msg": "This NFT's seat is in a window not yet closed: its burn counts once that window closes"
+    },
+    {
+      "code": 6053,
+      "name": "ChapterNotComplete",
+      "msg": "This NFT's chapter isn't complete yet: it can be transmuted once its last character is revealed"
+    },
+    {
+      "code": 6054,
+      "name": "AlreadyTransmuted",
+      "msg": "This NFT is already transmuted"
+    },
+    {
+      "code": 6055,
+      "name": "HolderHasNoZiranAccount",
+      "msg": "The seat's holder has no ZIRAN account yet: only they, or the NFT's holder now, can open it"
+    }
+  ],
+  "types": [
+    {
+      "name": "Almanac",
+      "docs": [
+        "Every window's record, one entry per character (81C). Created once at deploy by the",
+        "deployer, who pays its rent; too big to create from inside a program, so the",
+        "deployer creates the account and `initialize` takes it over."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "entries",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "WindowEntry"
+                  }
+                },
+                5288
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "DrawOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "draw",
+            "type": "u8"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "difficulty",
+            "type": "u8"
+          },
+          {
+            "name": "slots",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "DrawRecord",
+      "docs": [
+        "One of the reused draw records (83H). Address: `[\"draw\", position]`, position being",
+        "the draw's number modulo `DRAW_RING`. Taken over by each new draw at its position when the",
+        "draw is opened (102A)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "in_use",
+            "docs": [
+              "False until the record's first draw; afterwards it always holds some draw."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "draw",
+            "docs": [
+              "The draw it holds now. When a later draw at this position takes its first ticket,",
+              "the record is reset and anything left from this one has expired (83H)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "draw_in_window",
+            "type": "u8"
+          },
+          {
+            "name": "slots",
+            "docs": [
+              "NFT slots in this draw (83C), and the difficulty its tickets had to reach."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "difficulty",
+            "type": "u8"
+          },
+          {
+            "name": "tickets",
+            "type": "u32"
+          },
+          {
+            "name": "closed_slot",
+            "docs": [
+              "The slot the draw was closed in, after its end; the roll comes from the slots",
+              "after it (83D). 0 while not closed."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "roll",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "roll_captured",
+            "type": "bool"
+          },
+          {
+            "name": "winners",
+            "docs": [
+              "How many tickets win (93E, 95C): set with the roll - the lesser of its slots and one",
+              "per `TICKETS_PER_NFT` tickets."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "minted",
+            "docs": [
+              "NFTs its winners have minted so far."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "seed",
+            "docs": [
+              "The draw's own seed (102A): the newest block hash when it was opened, mixed with its",
+              "number. Its tickets' puzzles use it, so no ticket can be worked on before the draw opens."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "opened_slot",
+            "docs": [
+              "The slot it was opened in."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "rearms",
+            "docs": [
+              "1 if its roll aged out uncaptured (115A, 115C - the field 102B counted re-arms in):",
+              "then the draw has no winners and its tickets can be refunded."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GenesisRecord",
+      "docs": [
+        "The genesis record (81E): written once at deploy, never changed. Everything a",
+        "reader needs to check the protocol's rules is here, and the program reads its",
+        "timing from it."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "deployer",
+            "docs": [
+              "The upgrade authority that deployed and initialized the program (77G)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "almanac",
+            "docs": [
+              "The almanac: every window's record (81C)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "ziran_mint",
+            "docs": [
+              "The ZIRAN mint (82A)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "collection",
+            "docs": [
+              "The NFTs' Core collection (82D)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "start_time",
+            "docs": [
+              "When window `first_character` opens (77L)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "first_character",
+            "docs": [
+              "The first window: 0 in production; later only in a test build (81F)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "genesis_ends_at",
+            "docs": [
+              "When the final meditation ends and every character is revealed (81D)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "claims_end_at",
+            "docs": [
+              "When the final claim period ends and the mint is retired (80G)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "test_build",
+            "docs": [
+              "True for a test build - never on devnet or mainnet (81E)."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "window_secs",
+            "type": "i64"
+          },
+          {
+            "name": "meditation_secs",
+            "type": "i64"
+          },
+          {
+            "name": "final_claim_secs",
+            "type": "i64"
+          },
+          {
+            "name": "total_characters",
+            "type": "u32"
+          },
+          {
+            "name": "total_chapters",
+            "type": "u8"
+          },
+          {
+            "name": "text_sha256",
+            "docs": [
+              "SHA-256 of the text the protocol reveals."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "nft_slot_base",
+            "type": "u8"
+          },
+          {
+            "name": "seat_proof_cap",
+            "type": "u16"
+          },
+          {
+            "name": "hash_odds",
+            "type": "u16"
+          },
+          {
+            "name": "seat_difficulty_bits",
+            "type": "u8"
+          },
+          {
+            "name": "draws_per_window",
+            "type": "u8"
+          },
+          {
+            "name": "ticket_target_per_slot",
+            "type": "u16"
+          },
+          {
+            "name": "tickets_per_nft",
+            "docs": [
+              "A draw mints at most one NFT for this many tickets (93E)."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "ticket_difficulty_start",
+            "type": "u8"
+          },
+          {
+            "name": "ticket_difficulty_floor",
+            "type": "u8"
+          },
+          {
+            "name": "shards",
+            "type": "u8"
+          },
+          {
+            "name": "draw_ring",
+            "docs": [
+              "Draw records kept in rotation (83H): clients need it to find a draw's record."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "ziran_decimals",
+            "type": "u8"
+          },
+          {
+            "name": "supply_ceiling_units",
+            "type": "u64"
+          },
+          {
+            "name": "reward_numerator",
+            "type": "u64"
+          },
+          {
+            "name": "reward_denominator",
+            "type": "u64"
+          },
+          {
+            "name": "pay_split_bps",
+            "type": {
+              "array": [
+                "u16",
+                3
+              ]
+            }
+          },
+          {
+            "name": "maturation_start",
+            "type": "u64"
+          },
+          {
+            "name": "maturation_period_secs",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ledger",
+      "docs": [
+        "The running ledger (83J): the current ticket difficulty and draw, and the NFT count."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "difficulty",
+            "docs": [
+              "Leading-zero bits a ticket must reach (78B, 83I)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "current_draw",
+            "docs": [
+              "The draw now taking tickets (its number across Genesis); `NO_DRAW` before the first."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "current_tickets",
+            "docs": [
+              "Tickets it has so far, and the number it aims for (10 per NFT slot)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "current_target",
+            "type": "u32"
+          },
+          {
+            "name": "nft_count",
+            "docs": [
+              "NFTs minted: the last mint number (82F). The next NFT is #(nft_count + 1)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "burned",
+            "docs": [
+              "NFTs burned and counted (106B-106E). The NFTs that exist - each window's divisor at",
+              "its close - are `nft_count - burned`; mint numbers and the slot limit never change."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "transmuted",
+            "docs": [
+              "NFTs transmuted (116F), and the ZIRAN burned to transmute them, in base units."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "transmute_burned",
+            "type": "u64"
+          },
+          {
+            "name": "minted",
+            "docs": [
+              "ZIRAN minted to seats over the protocol's life, in base units (120J): the 100M ceiling",
+              "is checked against this, so a burn never makes room to mint again."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NftBurned",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "number",
+            "type": "u32"
+          },
+          {
+            "name": "by",
+            "docs": [
+              "Who burned it: the holder (`burn_nft`), or whoever counted a wallet burn (`record_burn`)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "from_wallet",
+            "docs": [
+              "Burned through the program, or from a wallet and counted afterwards."
+            ],
+            "type": "bool"
+          },
+          {
+            "name": "burned",
+            "docs": [
+              "NFTs burned in all, and those left."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "live",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NftRecord",
+      "docs": [
+        "An NFT's record (79C): lives forever. Address: `[\"nft_record\", number]`. Piece 4 adds",
+        "its seat."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "number",
+            "docs": [
+              "Its mint number, #1 onward (82E, 82F)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "chapter",
+            "docs": [
+              "The chapter of the window it was drawn in (78C), and that window and draw."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "draw",
+            "type": "u8"
+          },
+          {
+            "name": "minted_at",
+            "type": "i64"
+          },
+          {
+            "name": "last_holder",
+            "docs": [
+              "Who held it last as far as this program has seen, and since when (76E)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "held_since",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "seat",
+            "docs": [
+              "Its seat: the latest window it mined (84A-84F). `NO_WINDOW` until it first mines."
+            ],
+            "type": {
+              "defined": {
+                "name": "Seat"
+              }
+            }
+          },
+          {
+            "name": "totals",
+            "docs": [
+              "Its record over its whole life, kept as each seat is paid (93B) - it travels with",
+              "the NFT, so anyone (a buyer, say) can read what it has earned."
+            ],
+            "type": {
+              "defined": {
+                "name": "NftTotals"
+              }
+            }
+          },
+          {
+            "name": "burned_at",
+            "docs": [
+              "When its burn was counted (106C, 106D); 0 while it exists. The record stays forever."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "transmuted_at",
+            "docs": [
+              "When it was transmuted to its chapter's opened art (116F); 0 if never. One-way."
+            ],
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NftTotals",
+      "docs": [
+        "An NFT's lifetime totals (93B), all from paid seats."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "paid",
+            "docs": [
+              "ZIRAN paid for its seats, in base units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "seats",
+            "docs": [
+              "Seats paid: windows it mined in."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "proofs",
+            "docs": [
+              "Proofs counted in those seats."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "hash_wins",
+            "docs": [
+              "Proofs that won the hash (their byte matched the window's roll)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "lottery_wins",
+            "docs": [
+              "Windows whose lottery it won."
+            ],
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NftTransmuted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "number",
+            "type": "u32"
+          },
+          {
+            "name": "chapter",
+            "type": "u8"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "burned",
+            "docs": [
+              "ZIRAN burned, in base units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "transmuted",
+            "docs": [
+              "NFTs transmuted in all."
+            ],
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProofsSubmitted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "number",
+            "type": "u32"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "added",
+            "type": "u8"
+          },
+          {
+            "name": "proofs",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RollAgedOut",
+      "docs": [
+        "A roll that aged out uncaptured (115A): its draw had no winners, or its window's hash",
+        "and lottery pay are void. Rare, and visible."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "draw",
+            "docs": [
+              "The draw's number across Genesis, or `u64::MAX` for a window's roll."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "slot",
+            "docs": [
+              "The slot it was found aged out in."
+            ],
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Seat",
+      "docs": [
+        "An NFT's seat in one window (76G, 79C, 79F, 84A-84G)."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "holder",
+            "docs": [
+              "The wallet whose proofs these are, and who is paid for them (76Q, 84F)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "proofs",
+            "type": "u8"
+          },
+          {
+            "name": "next_counter",
+            "docs": [
+              "The lowest counter the next proof may use (84B)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "bytes",
+            "docs": [
+              "One byte of each proof's hash, in order: a proof wins the hash if its byte matches",
+              "the window's roll (79F, 84C)."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                50
+              ]
+            }
+          },
+          {
+            "name": "maturation",
+            "docs": [
+              "Maturation, measured at the seat's first submission in the window (84E)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "shard",
+            "docs": [
+              "Its shard and its place among that shard's seats this window (84G)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "place",
+            "type": "u32"
+          },
+          {
+            "name": "settled",
+            "docs": [
+              "True once its pay has been minted (85F)."
+            ],
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SeatSettled",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "number",
+            "type": "u32"
+          },
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "proofs",
+            "type": "u8"
+          },
+          {
+            "name": "matches",
+            "type": "u8"
+          },
+          {
+            "name": "lottery",
+            "type": "bool"
+          },
+          {
+            "name": "paid",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Shard",
+      "docs": [
+        "One part of a window's running totals (79I, 84G). Address: `[\"shard\", ring, shard]`,",
+        "ring being the window modulo `SHARD_RING`: reused every fourth window."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "in_use",
+            "type": "bool"
+          },
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "seats",
+            "docs": [
+              "Seats in this shard with proofs this window, and their proofs."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "proofs",
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "buckets",
+            "docs": [
+              "Its proofs this window by the first 6 bits of their win byte (120J): once the roll is",
+              "known, the bucket of the roll byte's first 6 bits is how many of them won the hash."
+            ],
+            "type": {
+              "array": [
+                "u32",
+                64
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "Ticket",
+      "docs": [
+        "One ticket (79J): its own small account, its rent refunded when it is minted from or",
+        "closed (83F, 83G). Address: `[\"ticket\", window, draw, owner, nonce]`, so a solution counts once."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "draw",
+            "type": "u64"
+          },
+          {
+            "name": "position",
+            "docs": [
+              "Its draw record's position (the draw's number modulo `DRAW_RING`)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "number",
+            "docs": [
+              "Its place in the draw's tickets, in the order they came in."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TicketEntered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "draw",
+            "type": "u8"
+          },
+          {
+            "name": "number",
+            "type": "u32"
+          },
+          {
+            "name": "difficulty",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WindowClosed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "nft_count",
+            "type": "u32"
+          },
+          {
+            "name": "seats",
+            "type": "u32"
+          },
+          {
+            "name": "proofs",
+            "type": "u32"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WindowEntry",
+      "docs": [
+        "One window's record in the almanac. Piece 1 fills the opening; later pieces add the",
+        "roll, the per-seat budget and the lottery (81C)."
+      ],
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "seed",
+            "docs": [
+              "The window's seed (79D, 81B); zero until the window is opened."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "opened_slot",
+            "docs": [
+              "The slot the window was opened in; 0 means not opened (yet, or ever)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "opened_at",
+            "docs": [
+              "The time it was opened."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "closed_slot",
+            "docs": [
+              "The slot it was closed in, after its end; 0 while not closed (85A). Its roll comes",
+              "from the slots after it (85B)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "nft_count",
+            "docs": [
+              "NFTs that existed when it was closed: each seat's budget is the reward divided by",
+              "this (76M, 85A)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "seats",
+            "docs": [
+              "Seats with proofs, and their proofs, added up from the 16 shards at the close."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "proofs",
+            "type": "u32"
+          },
+          {
+            "name": "lottery_place",
+            "docs": [
+              "The lottery's seat: its place within its shard, and the shard (85D)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "lottery_shard",
+            "type": "u8"
+          },
+          {
+            "name": "roll_byte",
+            "docs": [
+              "The roll's byte a proof's win byte must match (79F, 85B)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "roll_captured",
+            "docs": [
+              "1 once the roll is captured."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "lottery",
+            "docs": [
+              "`LOTTERY_*` below."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "rearms",
+            "docs": [
+              "1 if its roll aged out uncaptured (115A, 115C - the field 102B counted re-arms in):",
+              "then no second roll is drawn; the window is settled with its hash and lottery pay void",
+              "(participation is still paid; the void shares are never minted)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "max_difficulty",
+            "docs": [
+              "The highest difficulty any of its draws asked, and its tickets in all, added as each",
+              "draw closes (103E) - kept here because draw records are reused after a day. Tickets",
+              "as two little-endian bytes (`window_tickets`): at most 81 slots x 81 = 6,561."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "tickets",
+            "type": {
+              "array": [
+                "u8",
+                2
+              ]
+            }
+          },
+          {
+            "name": "matches",
+            "docs": [
+              "Its proofs that won the hash, all seats, counted from the 16 shards when its roll is",
+              "captured (120J): the hash-win pool is shared among these. 0 if none won, or if the",
+              "hash pay is void (aged out, or closed after its shards were reused)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "spare",
+            "docs": [
+              "Room for later; keeps the entry a multiple of 8 bytes."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                4
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "WindowOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "window",
+            "type": "u32"
+          },
+          {
+            "name": "seed",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "slot",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}
