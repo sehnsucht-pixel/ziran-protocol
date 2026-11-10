@@ -242,7 +242,8 @@ pub struct Result {
 /// The next draw's difficulty, as the program sets it (83I, 97A-97B): the program's own
 /// `retarget`, easing only for quiet draws that had slots, counted as far as it can fall.
 fn next_difficulty(d: u8, tickets: u32, target: u32, last: u64, idx: u64) -> u8 {
-    let room = u64::from(d.saturating_sub(ziran::constants::TICKET_DIFFICULTY_FLOOR));
+    // The room counts the climb first, as open_draw does (120H).
+    let room = u64::from(d.saturating_add(ziran::constants::RETARGET_MAX_CLIMB).saturating_sub(ziran::constants::TICKET_DIFFICULTY_FLOOR));
     draws::retarget(d, tickets, target, draws::slotted_between(last, idx, room))
 }
 
@@ -630,8 +631,10 @@ mod tests {
     fn the_retarget_is_the_programs() {
         // The sim's step is the program's retarget with the program's quiet-draw count.
         for (d, t, tg, last, idx) in [(12u8, 300u32, 130u32, 10u64, 11u64), (12, 20, 130, 10, 17), (9, 130, 130, 4, 5)] {
-            let room = u64::from(d - ziran::constants::TICKET_DIFFICULTY_FLOOR);
+            let room = u64::from(d + ziran::constants::RETARGET_MAX_CLIMB - ziran::constants::TICKET_DIFFICULTY_FLOOR);
             assert_eq!(next_difficulty(d, t, tg, last, idx), draws::retarget(d, t, tg, draws::slotted_between(last, idx, room)));
+            // However many quiet draws, unbounded (120H): the room is never short.
+            assert_eq!(next_difficulty(d, t, tg, last, idx), draws::retarget(d, t, tg, draws::slotted_between(last, idx, u64::MAX)));
         }
         // Chapter 81's first five draws have no slots: they don't ease.
         let w81 = TOTAL_CHARACTERS - 1;

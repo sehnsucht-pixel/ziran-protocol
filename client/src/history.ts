@@ -10,6 +10,8 @@ export interface WalletHistory {
   wallet: string;
   /** The newest transaction counted; the next read starts after it. */
   newest?: string;
+  /** Only the newest transactions were read (120E): older ones weren't counted. */
+  capped?: boolean;
   /** Transactions counted that called the program (failed ones included, for their fees). */
   transactions: number;
   tickets: number;
@@ -49,7 +51,7 @@ export async function walletHistory(
   z: Ziran,
   wallet: PublicKey,
   since?: WalletHistory,
-  opts: { page?: number; onProgress?: (done: number) => void } = {},
+  opts: { page?: number; onProgress?: (done: number) => void; max?: number } = {},
 ): Promise<WalletHistory> {
   const h: WalletHistory = since && since.wallet === wallet.toBase58() ? structuredClone(since) : emptyHistory(wallet);
   const page = opts.page ?? 50;
@@ -59,6 +61,12 @@ export async function walletHistory(
   for (;;) {
     const batch = await z.conn.getSignaturesForAddress(wallet, { before, until: h.newest, limit: 1000 }, "confirmed");
     sigs.push(...batch);
+    // 120E (O-05): a cap reads only the newest transactions - the rest stay unread, said so.
+    if (opts.max !== undefined && sigs.length >= opts.max) {
+      if (batch.length === 1000 || sigs.length > opts.max) h.capped = true;
+      sigs.length = Math.min(sigs.length, opts.max);
+      break;
+    }
     if (batch.length < 1000) break;
     before = batch[batch.length - 1].signature;
   }

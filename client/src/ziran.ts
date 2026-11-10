@@ -13,7 +13,7 @@ import {
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, collectionCounts, coreBurned, coreOwner, readEntry } from "./accounts";
 import { errorName, registerErrorCodes } from "./errors";
-import { NO_WINDOW, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
+import { NO_WINDOW, RETARGET_MAX_CLIMB, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
 import { Timing, chapterComplete, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
 import { type SignerLike, asSigner } from "./signer";
@@ -22,6 +22,10 @@ import { type SignerLike, asSigner } from "./signer";
 export interface BatchItem { ixs: (TransactionInstruction | Promise<TransactionInstruction>)[]; units?: number }
 /** How one transaction of a batch went: its signature, or why it wasn't taken. */
 export type BatchResult = { ok: true; signature: string } | { ok: false; error: unknown };
+
+/** A transaction whose block is this close to too old (about 8 seconds) is built again before
+ *  sending (120C). */
+export const STALE_MARGIN_BLOCKS = 20;
 
 /** Something that solves ticket puzzles at a difficulty (83A). */
 export type TicketSolver = (challenge: Uint8Array, bits: number) => Promise<{ nonce: Uint8Array; digest: Uint8Array }>;
@@ -127,18 +131,7 @@ export class Ziran {
     return this.acct.drawRecord.fetchNullable(this.addr.drawRecord(this.position(window, draw)));
   }
   async seat(number: number): Promise<Seat> {
-    const s = (await this.acct.nftRecord.fetch(this.addr.nftRecord(number))).seat;
-    return {
-      window: s.window,
-      holder: s.holder,
-      proofs: s.proofs,
-      nextCounter: BigInt(s.nextCounter.toString()),
-      bytes: s.bytes,
-      maturation: BigInt(s.maturation.toString()),
-      shard: s.shard,
-      place: s.place,
-      settled: s.settled,
-    };
+    return seatOf((await this.acct.nftRecord.fetch(this.addr.nftRecord(number))).seat);
   }
   owner(number: number): Promise<PublicKey | null> {
     return coreOwner(this.conn, this.addr.asset(number));
@@ -263,18 +256,27 @@ export class Ziran {
   /** Send several transactions signed together - one approval in a wallet (114B) - and wait
    *  until the chain has confirmed each, or said why not (114E). Each is its own transaction:
    *  one refused doesn't stop the others. The results are in the same order. */
-  async sendBatch(signer: SignerLike, items: BatchItem[]): Promise<BatchResult[]> {
+  async sendBatch(signer: SignerLike, items: BatchItem[], opts: { onStale?: () => void } = {}): Promise<BatchResult[]> {
     if (!items.length) return [];
     const s = asSigner(signer);
-    const { blockhash, lastValidBlockHeight } = await this.conn.getLatestBlockhash("confirmed");
-    const txs: Transaction[] = [];
-    for (const it of items) {
-      const tx = new Transaction({ feePayer: s.publicKey, blockhash, lastValidBlockHeight });
-      if (it.units) tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: it.units }));
-      for (const ix of it.ixs) tx.add(await ix);
-      txs.push(tx);
+    const ixs = await Promise.all(items.map((it) => Promise.all(it.ixs)));
+    const build = (blockhash: string, lastValidBlockHeight: number) =>
+      items.map((it, i) => {
+        const tx = new Transaction({ feePayer: s.publicKey, blockhash, lastValidBlockHeight });
+        if (it.units) tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: it.units }));
+        for (const ix of ixs[i]) tx.add(ix);
+        return tx;
+      });
+    let { blockhash, lastValidBlockHeight } = await this.conn.getLatestBlockhash("confirmed");
+    let signed = await s.signAll(build(blockhash, lastValidBlockHeight));
+    // 120C (O-03): a transaction names a recent block, good for about 60-90 seconds. A wallet's
+    // owner may take longer to approve; then it's built again on a fresh block and asked once
+    // more, rather than sent to be refused. (A key in the page signs at once.)
+    if (s.kind === "wallet" && (await this.conn.getBlockHeight("confirmed")) > lastValidBlockHeight - STALE_MARGIN_BLOCKS) {
+      opts.onStale?.();
+      ({ blockhash, lastValidBlockHeight } = await this.conn.getLatestBlockhash("confirmed"));
+      signed = await s.signAll(build(blockhash, lastValidBlockHeight));
     }
-    const signed = await s.signAll(txs);
     const sent: (string | { error: unknown })[] = [];
     for (const tx of signed) {
       try {
@@ -306,7 +308,8 @@ export class Ziran {
     const l = await this.ledger();
     const current = BigInt(l.currentDraw.toString());
     if (current === 0xffffffffffffffffn || Number(current) === idx) return l.difficulty;
-    const room = Math.max(0, l.difficulty - this.ticketFloor);
+    // The room counts the climb the last draw may add first, as the program does (120H).
+    const room = Math.max(0, l.difficulty + RETARGET_MAX_CLIMB - this.ticketFloor);
     return retarget(l.difficulty, l.currentTickets, l.currentTarget, slottedBetween(Number(current), idx, room), this.ticketFloor);
   }
 
@@ -533,4 +536,20 @@ export class Ziran {
     const c = chapterOf(window);
     return c ? slotsInDraw(c.chapter, draw) : 0;
   }
+}
+
+/** A record's seat, as the client types it (120D: read from records already fetched, rather
+ *  than once more each). */
+export function seatOf(s: any): Seat {
+  return {
+    window: s.window,
+    holder: s.holder,
+    proofs: s.proofs,
+    nextCounter: BigInt(s.nextCounter.toString()),
+    bytes: s.bytes,
+    maturation: BigInt(s.maturation.toString()),
+    shard: s.shard,
+    place: s.place,
+    settled: s.settled,
+  };
 }

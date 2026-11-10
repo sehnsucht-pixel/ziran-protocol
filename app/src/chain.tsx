@@ -200,7 +200,11 @@ export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   const key = `${owner.toBase58()}:${heldVersion}`;
   const hit = heldCache.get(key);
   if (hit && Date.now() - hit.at < 30_000) return hit.list;
-  const list = (await heldByAssetLookup(z, owner)) ?? (await heldByScan(z, owner));
+  // 120D (O-04): only the play chain falls back to scanning Core's accounts - on devnet or
+  // mainnet that scan covers every Core NFT of every project, which public nodes refuse.
+  const found = await heldByAssetLookup(z, owner);
+  if (!found && !scanAllowed()) throw new Error(NO_ASSET_LOOKUP);
+  const list = found ?? (await heldByScan(z, owner));
   heldCache.clear();
   heldCache.set(key, { at: Date.now(), list });
   return list;
@@ -209,6 +213,16 @@ const heldCache = new Map<string, { at: number; list: HeldNft[] }>();
 let heldVersion = 0;
 /** Forget the held NFTs read so far (after your own mint, burn or transfer). */
 export function forgetHeld() { heldVersion++; }
+
+/** Whether Core's accounts may be scanned for a wallet's NFTs (120D): on the play chain, or
+ *  any chain on this same machine (a local check of a devnet-style build) - never a public node. */
+function scanAllowed(): boolean {
+  if (PLAY_BUILD) return true;
+  try { return ["127.0.0.1", "localhost"].includes(new URL(FIXED_RPC).hostname); } catch { return false; }
+}
+
+/** A real build's node without the asset lookup (120D). */
+export const NO_ASSET_LOOKUP = "This site's chain node can't list a wallet's NFTs: it needs the asset lookup (getAssetsByOwner), which Helius and other providers have.";
 
 /** Whether this chain node has the asset lookup: unknown until first asked. */
 let assetLookup: boolean | undefined;
@@ -228,7 +242,8 @@ async function heldByAssetLookup(z: Ziran, owner: PublicKey): Promise<HeldNft[] 
       });
       body = await r.json();
     } catch {
-      if (assetLookup === undefined) assetLookup = false;
+      // Unreachable: on the play chain, scan from now on; elsewhere try again next time.
+      if (assetLookup === undefined && scanAllowed()) assetLookup = false;
       return null;
     }
     if (body?.error) {

@@ -19,10 +19,11 @@ import {
   type StandardConnectFeature, type StandardDisconnectFeature, type StandardEventsFeature,
 } from "@wallet-standard/features";
 import { SolanaSignTransaction, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
+import { WALLET_CHAIN } from "./buildenv";
 import { WALLET_WAIT_MS, noAnswer, withTimeout } from "./site";
 
-/** The chain the wallet is asked to sign for. */
-export const DEVNET = "solana:devnet" as const;
+/** The chain the wallet is asked to sign for: the build's (120M, O-10). */
+export const DEVNET = WALLET_CHAIN;
 const REMEMBER = "ziran.wallet.name";
 
 /** A wallet the app can use: it connects, and it signs a Solana transaction without sending it. */
@@ -96,6 +97,8 @@ export function realSigner(): Signer | null {
     kind: "wallet",
     signAll: async (txs: Transaction[]) => {
       if (!current || current.account.address !== c.account.address) throw new Error("The wallet changed - nothing was sent.");
+      // One approval open at a time (120C): another waits its turn rather than stacking windows.
+      if (approvals.waiting > 0) throw new Error("Another approval is already open in your wallet - nothing more is asked until it's done.");
       const feature = c.wallet.features[SolanaSignTransaction] as SolanaSignTransactionFeature[typeof SolanaSignTransaction];
       const inputs = txs.map((tx) => ({ account: c.account, transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }), chain: DEVNET }));
       approvals.asked++;

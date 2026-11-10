@@ -30,8 +30,10 @@ export default function Community() {
   } : null, 30_000);
   const windows = usePoll(z && lastClosed >= z.timing.first ? () => readEntries(z, z.timing.first, lastClosed) : null, 60_000, [lastClosed]);
   // The two whole-collection scans: every 2 minutes (114F).
-  const nfts = usePoll(z ? () => allNftTotals(z) : null, 120_000);
-  const spread = usePoll(z ? () => holderSpread(z) : null, 120_000);
+  // Every NFT's totals and who holds them: read once a visit, then every 10 minutes (120D) -
+  // they move slowly, and each read covers every NFT.
+  const nfts = usePoll(z ? () => allNftTotals(z) : null, 600_000);
+  const spread = usePoll(z ? () => holderSpread(z) : null, 600_000);
   if (!z || !clock) return null;
 
   // --- Supply (76P) ---

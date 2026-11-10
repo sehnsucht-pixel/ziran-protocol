@@ -16,6 +16,9 @@ function addressInHash(): string | null {
   return m ? m[1] : null;
 }
 
+/** Another wallet's first read stops at its newest this many transactions (120E). */
+const FOREIGN_FIRST = 2_000;
+
 const sol = (lamports: number) => amount(lamports / 1e9);
 const zir = (raw: string | bigint) => amount(Number(BigInt(raw)) / 1e9);
 
@@ -35,17 +38,27 @@ export default function You() {
   const [progress, setProgress] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
-  // The history: what this browser kept, then anything newer from the chain, every 20 s.
+  // The history: what this browser kept, then anything newer from the chain. Your own wallet's
+  // every 20 s; another wallet's only when asked, the newest 2,000 first (120E, O-05) - a link
+  // to a busy address mustn't set every visitor's browser reading its whole history. One read
+  // at a time: a tick while one is running is skipped.
+  const own = !lookup || (wallet?.publicKey.toBase58() === lookup);
+  const [asked, setAsked] = useState<{ max?: number } | null>(null);
+  useEffect(() => { setAsked(null); }, [lookup]);
   useEffect(() => {
     if (!z || !who) return;
     let stop = false;
+    let running = false;
     const key = cacheKey(z, who.toBase58());
     const start = cached(key);
     setH(start ?? null);
-    const read = async (from?: WalletHistory) => {
+    if (!own && !asked) return;
+    const read = async (from?: WalletHistory, max?: number) => {
+      if (running) return from;
+      running = true;
       try {
         setProblem(null);
-        const next = await walletHistory(z, who, from, { onProgress: (n) => !stop && setProgress(n) });
+        const next = await walletHistory(z, who, from, { onProgress: (n) => !stop && setProgress(n), max });
         if (stop) return next;
         setProgress(null);
         setH(next);
@@ -54,13 +67,17 @@ export default function You() {
       } catch (e) {
         if (!stop) { setProblem(problemOf(e)); setProgress(null); }
         return from;
+      } finally {
+        running = false;
       }
     };
-    let last = start;
-    void read(start).then((n) => { last = n; });
+    // "Read everything" starts again from the oldest, uncapped.
+    let last = asked?.max === undefined && start?.capped ? undefined : start;
+    void read(last, own ? undefined : asked?.max).then((n) => { last = n; });
+    if (!own) return () => { stop = true; };
     const i = setInterval(() => { void read(last).then((n) => { last = n; }); }, 20_000);
     return () => { stop = true; clearInterval(i); };
-  }, [z, who?.toBase58()]);
+  }, [z, who?.toBase58(), own, asked]);
 
   // NFTs held now, and each one's maturation, from the chain.
   const held = usePoll(z && who ? async () => {
@@ -103,6 +120,18 @@ export default function You() {
     </section>
   );
   if (!who) return <div className="page">{header}<Note>Make or connect a wallet to see your record, or look one up by address.</Note>{lookupBox}</div>;
+  // Another wallet: read on a button, the newest 2,000 first (120E).
+  const readButtons = !own && (
+    <section className="card">
+      <p className="small muted">Another wallet's record is read from its own transactions when you ask - the newest {FOREIGN_FIRST.toLocaleString()} first.</p>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginTop: 10 }}>
+        <button className="btn btn-g" disabled={progress !== null} onClick={() => setAsked({ max: FOREIGN_FIRST })}>{h ? "Read newer" : "Read its record"}</button>
+        {h?.capped && <button className="btn" disabled={progress !== null} onClick={() => setAsked({})}>Read everything (may take a while)</button>}
+      </div>
+      {h?.capped && <p className="small muted" style={{ marginTop: 8 }}>Counted from its newest {FOREIGN_FIRST.toLocaleString()} transactions only.</p>}
+    </section>
+  );
+  if (!h && !own && progress === null) return <div className="page">{header}{readButtons}{problem && <Note>{problem}</Note>}{lookupBox}</div>;
   if (!h) return <div className="page">{header}<p className="empty">{progress !== null ? `Reading this wallet's transactions… ${progress}` : "Reading this wallet's transactions…"}</p>{problem && <Note>{problem}</Note>}{lookupBox}</div>;
 
   // --- The numbers (103B) ---
@@ -126,6 +155,7 @@ export default function You() {
     <div className="page">
       {header}
       {problem && <Note>{problem}</Note>}
+      {readButtons}
 
       <section className="g4">
         <Stat label="ZIRAN earned" value={zir(h.paid)} sub={`over ${h.seats.toLocaleString()} paid seats`} icon="flame" />

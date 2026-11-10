@@ -70,13 +70,39 @@ export interface NftEarnings {
 }
 
 /** Every NFT's lifetime totals (93B), from the NFTs' own records. */
+/** Where an NFT record's number, chapter and lifetime totals sit (8-byte account mark, then
+ *  the fields in order: asset 32, number 4, chapter 1, window 4, draw 1, minted 8, last
+ *  holder 32, held since 8, bump 1, seat 109, totals 28). */
+export const RECORD_NUMBER_OFFSET = 40;
+export const RECORD_TOTALS_OFFSET = 208;
+const RECORD_SLICE = RECORD_TOTALS_OFFSET + 28 - RECORD_NUMBER_OFFSET;
+
+/** Every NFT's lifetime totals, from a slice of each record (120D, O-04): 196 of its 252
+ *  bytes. The bigger saving is the Community page reading it every 10 minutes, not 2; at
+ *  the full 215,859 NFTs that's still about 42 MB a read - before mainnet, a summary the
+ *  chores keep, or an indexer, should take its place. */
 export async function allNftTotals(z: Ziran): Promise<NftEarnings[]> {
-  const rows: { account: any }[] = await z.acct.nftRecord.all();
-  return rows.map(({ account: a }) => {
-    const t = a.totals;
-    return {
-      number: a.number, chapter: a.chapter, paid: BigInt(t.paid.toString()), seats: t.seats,
-      proofs: Number(t.proofs.toString()), hashWins: t.hashWins, lotteryWins: t.lotteryWins,
-    };
+  // The record kind's 8-byte mark, as the account client's own `all()` filters by.
+  const client = z.acct.nftRecord as any;
+  const disc = client.coder.accounts.memcmp(client._idlAccount.name);
+  const rows = await z.conn.getProgramAccounts(z.program.programId, {
+    commitment: "confirmed",
+    dataSlice: { offset: RECORD_NUMBER_OFFSET, length: RECORD_SLICE },
+    filters: [{ memcmp: disc }],
   });
+  return rows.map(({ account }) => decodeTotals(Buffer.from(account.data)));
+}
+
+/** One record's number, chapter and totals from the slice above. */
+export function decodeTotals(d: Buffer): NftEarnings {
+  const t = RECORD_TOTALS_OFFSET - RECORD_NUMBER_OFFSET;
+  return {
+    number: d.readUInt32LE(0),
+    chapter: d[4],
+    paid: d.readBigUInt64LE(t),
+    seats: d.readUInt32LE(t + 8),
+    proofs: Number(d.readBigUInt64LE(t + 12)),
+    hashWins: d.readUInt32LE(t + 20),
+    lotteryWins: d.readUInt32LE(t + 24),
+  };
 }

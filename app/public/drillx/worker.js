@@ -30,6 +30,11 @@ onmessage = async (ev) => {
       // Let a "stop" message in.
       await new Promise((r) => setTimeout(r, 0));
     }
+  } else if (m.type === "check") {
+    // An answer from the native miner, checked here before it goes to the wallet (120M,
+    // O-09): this browser's own best solution for that one nonce, if it reaches the bits.
+    const out = wasm_bindgen.solve(m.challenge, m.bits, BigInt(m.nonce), 1);
+    postMessage({ type: "checked", id: m.id, digest: out.length ? Array.from(out.slice(8)) : null });
   } else if (m.type === "stop") {
     job = null;
   }

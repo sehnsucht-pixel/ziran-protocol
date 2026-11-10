@@ -97,6 +97,15 @@ export default function Mint() {
           {/* Ziran's own addresses are trusted by the miner as it is (98C); any other needs naming. */}
           <p className="small muted" style={{ marginTop: 8 }}>Already have it? Start it{OWN_SITES.includes(window.location.origin) ? "" : " with this page's address allowed"}:</p>
           <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>{OWN_SITES.includes(window.location.origin) ? "ziran-miner" : `ziran-miner --allow-origin ${window.location.origin}`}</pre>
+          {/* 120G: the page looks for it only when asked. */}
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
+            <label className="awake">
+              <input type="checkbox" checked={act.nativeOn} onChange={(e) => act.setNativeOn(e.target.checked)} />
+              Use my native miner
+            </label>
+            {act.nativeOn && act.nativeMissed && <button className="btn" onClick={act.lookAgain}>Look again</button>}
+          </div>
+          <p className="small muted" style={{ marginTop: 6 }}>Only then does this page look for it on this computer. Your browser may ask whether the site may reach apps on this device: that's the miner - allow it.</p>
         </section>
       )}
 

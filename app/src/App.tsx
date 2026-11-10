@@ -6,6 +6,7 @@ import { ActivityProvider, useActivity } from "./activity";
 import { HelpingProvider, useHelping } from "./helping";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
 import { practiceWalletAllowed } from "./build";
+import { approvals, useRealWallet } from "./realwallet";
 import { PLAY_BUILD } from "./buildenv";
 import { amount, shortKey } from "./format";
 import { Icon } from "./ui";
@@ -69,6 +70,7 @@ function Shell() {
       <div className="look"><Nav current={page.route} label={page.label} openWallet={() => setSheet(true)} /></div>
       <div className="look grow">
         <main className="wrap">
+          <ApprovalWaiting />
           {z ? <Page /> : <Waiting problem={problem} />}
         </main>
       </div>
@@ -273,5 +275,24 @@ function Foot() {
         <span className="num">{z ? `${z.testBuild ? "Play chain" : "Chain"} · ${rpcUrl()}` : rpcUrl()}</span>
       </div>
     </footer>
+  );
+}
+
+/** A wallet approval waiting for its owner (120C): approve within a minute - after that the
+ *  chain no longer takes it, and the site asks once more on a fresh block. */
+function ApprovalWaiting() {
+  const rw = useRealWallet();
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!rw.waiting) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [rw.waiting]);
+  if (!rw.waiting) return null;
+  const secs = Math.round((Date.now() - approvals.since) / 1000);
+  return (
+    <p className="note" role="status" style={{ marginBottom: 12 }}>
+      <span>Approve in {rw.wallet?.name ?? "your wallet"} - within a minute. {secs >= 60 ? "It took longer than the chain allows, so the site will ask once more on a fresh block." : `Waiting ${secs}s.`}</span>
+    </p>
   );
 }

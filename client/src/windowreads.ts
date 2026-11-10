@@ -6,7 +6,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { LOTTERY, type WindowEntry } from "./accounts";
 import { matchesOf, seatPay } from "./pay";
 import { SEAT_WINDOW_OFFSET } from "./chores";
-import type { Seat, Ziran } from "./ziran";
+import { seatOf, type Seat, type Ziran } from "./ziran";
 
 /** Where an NFT record keeps the window and draw it was born in (after the 8-byte
  *  discriminator, the asset, the number and the chapter). */
@@ -41,9 +41,10 @@ export async function heldSeatsIn(z: Ziran, window: number, e: WindowEntry, limi
   const rows: { account: any }[] = await z.acct.nftRecord.all([{ memcmp: { offset: SEAT_WINDOW_OFFSET, bytes: utils.bytes.bs58.encode(u32(window)) } }]);
   const seats = rows.filter((r) => r.account.seat.window === window && r.account.seat.proofs > 0).sort((a, b) => a.account.number - b.account.number).slice(0, limit);
   const out: HeldSeat[] = [];
+  // Each seat from the record already read - not read again one by one (120D, O-04).
   for (const r of seats) {
     const number = r.account.number as number;
-    const s = await z.seat(number);
+    const s = seatOf(r.account.seat);
     const c = seatResult(s, e);
     out.push({ number, holder: s.holder, proofs: s.proofs, matches: c.matches, pay: c.pay, won: c.won, settled: s.settled });
   }
