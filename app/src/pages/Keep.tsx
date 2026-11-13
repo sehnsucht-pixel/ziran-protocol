@@ -64,6 +64,13 @@ export function HealthCard() {
           <div className="rows" style={{ marginTop: 12 }}>
             <div className="row"><span className="k">Seats waiting to be paid</span><span className="num">{h.seatsWaiting.toLocaleString()}{h.seatsWaitingLong ? ` · ${h.seatsWaitingLong.toLocaleString()} for more than 2 windows` : ""}</span></div>
             <div className="row"><span className="k">Unpaid seats older than {SETTLE_LOOKBACK} windows</span><span className="num">{h.seatsOlder.toLocaleString()}</span></div>
+            {/* Which windows, and what each waits for (139D). */}
+            {h.olderWindows.map((o) => (
+              <div className="row" key={o.window}>
+                <span className="k" style={{ paddingLeft: 12 }}>Window {o.window + 1}: {o.seats} seat{o.seats === 1 ? "" : "s"}</span>
+                <span className="num">{o.waiting ? `waiting for ${o.waiting} - helpers do it` : "paid when the NFT mines again"}</span>
+              </div>
+            ))}
             <div className="row"><span className="k">Burns not yet counted</span><span className="num">{h.burnsUncounted.toLocaleString()}</span></div>
           </div>
           <p className="small muted" style={{ marginTop: 10 }}>Read from the chain: whether each window and draw was opened, closed and rolled in good time. Anyone can do these chores, so it shows what was done and how late, not who did it. Helpers settle seats waiting more than 2 windows, except where the holder has no ZIRAN account yet (making one would cost the helper its rent). <a href="#/how/chores">How this works</a></p>

@@ -50,3 +50,11 @@ export function minerLine(s: MinerStatus, left: string): string | null {
     default: return null;
   }
 }
+
+/** Mine's line for NFTs that can't send proofs until an old window is finished (139C). */
+export function stuckLine(s: { nfts: number; windows: { window: number; what: string }[] } | null): string | null {
+  if (!s || s.nfts === 0) return null;
+  const nfts = `${s.nfts} of your NFTs can't send proofs`;
+  const ws = s.windows.map((x) => `window ${x.window + 1} (${x.what})`).join(", ");
+  return `${nfts} until their last seat's window is finished: ${ws}. This page is finishing it - approve in your wallet if it asks; then they're paid and mine as usual.`;
+}

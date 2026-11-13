@@ -2,7 +2,7 @@
 // live view of the hashing (92G): a few of the hashes being tried against the target, and
 // each proof dropping into its seat. The character itself stays hidden (92L).
 import { AlertSwitches } from "../alertswitches";
-import { minerLine, minerStatus, minerTag } from "../minerstatus";
+import { minerLine, minerStatus, minerTag, stuckLine } from "../minerstatus";
 import { OtherWalletNote } from "../otherwallet";
 import { chapterOf, windowEnd } from "../../../client/src";
 import { useActivity } from "../activity";
@@ -48,6 +48,7 @@ export default function Mine() {
           <h3>Miner</h3>
           <span className={tag.on ? "tag g" : "tag"}>{tag.text}</span>
         </div>
+        {stuckLine(act.stuckSeats) && <Note icon="info">{stuckLine(act.stuckSeats)}</Note>}
         {statusLine && wallet && <Note icon={status.kind === "no-nfts" ? "gift" : "info"}>{statusLine}{status.kind === "no-nfts" && <> <a href="#/mint">Go to Mint</a></>}</Note>}
         {!wallet ? <Note>Make a practice wallet first (the wallet button, top right), then mint an NFT.</Note> : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>

@@ -16,6 +16,7 @@ import { utils } from "@coral-xyz/anchor";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
 import { DRAWS_PER_WINDOW, NO_WINDOW } from "./constants";
+import type { WindowEntry } from "./accounts";
 import { errorName } from "./errors";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
 import { readEntries } from "./community";
@@ -190,6 +191,10 @@ export class ChoreRunner {
   private unfollow: (() => void) | null = null;
   private burnScanAt = 0;
   private seatScanAt = 0;
+  /** Windows older than the passes reach whose unpaid seats are held up by them - not closed,
+   *  or closed without their roll (139B) - as last read. */
+  private stuck = new Map<number, WindowEntry>();
+  private stuckScanAt = 0;
 
   constructor(readonly z: Ziran, readonly payer: Keypair, readonly log: (s: string) => void = () => {}, opts: ChoreOptions = {}) {
     this.turnMs = opts.turnMs ?? TURN_MS;
@@ -274,6 +279,21 @@ export class ChoreRunner {
     if (!this.scanDue(0, this.burnScanAt, BURN_SCAN_SECS)) return;
     this.burnScanAt = Date.now();
     this.burns = new Set(await this.z.uncountedBurns());
+  }
+
+  /** Look for windows holding seats up (139B), every SEAT_SCAN_SECS: unpaid seats in a window
+   *  older than the passes reach (the last three) that isn't closed, or has no roll yet. Such a
+   *  seat can't be paid, so its NFT can't send proofs - however old the window. */
+  private async scanStuck(oldestReached: number) {
+    if (!this.scanDue(11, this.stuckScanAt, SEAT_SCAN_SECS)) return;
+    this.stuckScanAt = Date.now();
+    const windows = new Set((await unsettledSeatsAll(this.z)).map((s) => s.window).filter((w) => w < oldestReached));
+    const next = new Map<number, WindowEntry>();
+    for (const w of windows) {
+      const e = await this.z.entry(w);
+      if (!e.rollCaptured) next.set(w, e);
+    }
+    this.stuck = next;
   }
 
   /** Look for seats left waiting (107E) - every 15th pass, from the last few windows that
@@ -366,6 +386,16 @@ export class ChoreRunner {
         }, seen);
       }
       if (lastClosed >= t.first) await this.scanSeats(lastClosed);
+      // Old windows holding seats up (139B): closed, then their roll captured - which, this
+      // late, marks it aged out and lets its seats be paid for participation.
+      await this.scanStuck(Math.max(t.first, current - 2));
+      for (const [w, e] of [...this.stuck]) {
+        if (e.closedSlot === 0) {
+          await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w, { fresh: true })).closedSlot === 0, ix: () => z.closeWindowIx(w), after: () => this.stuck.delete(w) }, seen);
+        } else if (rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs)) {
+          await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w, { fresh: true })).rollCaptured, ix: () => z.captureWindowRollIx(w), after: () => this.stuck.delete(w) }, seen);
+        }
+      }
       for (const [n, s] of [...this.seats]) {
         await this.offer({
           name: `settle #${n}`,

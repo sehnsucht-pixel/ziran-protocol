@@ -83,6 +83,7 @@ export interface LogLine { at: number; text: string; kind: "good" | "info" | "ba
 export interface MyTicket { key: string; window: number; draw: number; number: number; of: number | null; slots: number | null; state: "waiting" | "won" | "lost" | "expired" }
 
 /** One NFT's work this window, as the miner sees it. */
+export interface StuckSeats { nfts: number; windows: { window: number; what: string }[] }
 export interface SeatWork { number: number; chapter: number; maturation: number; onChain: number; found: number; state: "waiting" | "mining" | "sending" | "full" | "paying" }
 
 /** The screen-awake switch (92E): on and holding, on but not possible here, or off. */
@@ -137,6 +138,8 @@ interface Activity {
   otherTabs: number;
   /** How many NFTs the wallet holds, as the miner last read it; null until read (132A). */
   heldCount: number | null;
+  /** NFTs that can't send proofs until an old window is finished, and those windows (139C). */
+  stuckSeats: StuckSeats | null;
 }
 
 const Ctx = createContext<Activity | null>(null);
@@ -182,6 +185,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [ticketsAwaiting, setTicketsAwaiting] = useState(false);
   const [otherTicketTabs, setOtherTicketTabs] = useState(0);
   const [heldCount, setHeldCount] = useState<number | null>(null);
+  const [stuckSeats, setStuckSeats] = useState<StuckSeats | null>(null);
   const [ticketing, setTicketing] = useState(false);
   const [cores, setCores] = useState<Cores>("most");
   const [seatRate, setSeatRate] = useState(0);
@@ -447,13 +451,22 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // this page if the chores haven't, after their turn.
           const slot = v?.snap?.slot ?? 0;
           const steps: { name: string; ix: () => Promise<any> }[] = [];
+          // 139A: any window, however old - from the chain when the shared view doesn't hold it
+          // (read at most every 10 s since 138A). Before, a window older than the view's three
+          // was skipped, and an NFT whose last seat was there could never send proofs again.
+          const stuck = new Map<number, string>();
           for (const sw of new Set(recs.filter((r) => r && r.seat.window !== NO_WINDOW && r.seat.window < w && !r.seat.settled).map((r) => r.seat.window as number))) {
-            const e2 = v?.entry(sw);
-            if (!e2 || e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[wallet.kind]) continue;
+            const e2 = v?.entry(sw) ?? (await limit(z.entry(sw), "the last seat's window"));
+            if (e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[wallet.kind]) continue;
+            stuck.set(sw, e2.closedSlot === 0 ? "closing" : "its roll");
             if (e2.closedSlot === 0) steps.push({ name: `close ${sw + 1}`, ix: () => z.closeWindowIx(sw) });
             else if (rollReady(slot, e2.openedSlot, e2.closedSlot, t.windowSecs)) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
           }
           if (steps.length) void rescue(steps);
+          // What Mine says about NFTs held back by such a window (139C).
+          const heldBack = recs.filter((r) => r && !r.seat.settled && stuck.has(r.seat.window)).length;
+          const nextStuck = heldBack ? { nfts: heldBack, windows: [...stuck].map(([window, what]) => ({ window, what })) } : null;
+          setStuckSeats((was) => (JSON.stringify(was) === JSON.stringify(nextStuck) ? was : nextStuck));
           const work: SeatWork[] = [];
           const jobs: { number: number; asset: PublicKey; from: number; need: number; maturation: number; settle: PublicKey | null; payable: boolean }[] = [];
           for (const [i, nft] of nfts.entries()) {
@@ -567,6 +580,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       tabs.stop();
       setOtherTabs(0);
       setHeldCount(null);
+      setStuckSeats(null);
       setUnsent(0);
       setSendingNow(false);
       setSeatRate(0);
@@ -1119,7 +1133,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats }}>
       {children}
     </Ctx.Provider>
   );
