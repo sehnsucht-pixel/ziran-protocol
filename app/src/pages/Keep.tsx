@@ -1,7 +1,8 @@
 // Keeping the protocol moving (107G, 107I), on the Community page: how healthy it is right
 // now, and this browser's chore helper.
 import { PublicKey } from "@solana/web3.js";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { callCounts, callSummary, resetCalls } from "../callcount";
 import { fullHealth, type Level } from "../../../client/src";
 import { chainNow, problemOf, usePoll, useChain } from "../chain";
 import { PLAY_BUILD } from "../buildenv";
@@ -65,7 +66,48 @@ export function HealthCard() {
           <p className="small muted" style={{ marginTop: 10 }}>Read from the chain: whether each window and draw was opened, closed and rolled in good time. Anyone can do these chores, so it shows what was done and how late, not who did it. Helpers settle seats waiting more than 2 windows, except where the holder has no ZIRAN account yet (making one would cost the helper its rent). <a href="#/how/chores">How this works</a></p>
         </>
       )}
+      <PageCalls />
     </section>
+  );
+}
+
+const SHOW_CALLS = "ziran.calls.show";
+
+/** This page's calls to the node (136E), behind a switch: total, per minute, an hour at that
+ *  rate, and by kind - counted in this tab since it opened or the last Reset. */
+function PageCalls() {
+  const [show, setShow] = useState(() => { try { return localStorage.getItem(SHOW_CALLS) === "1"; } catch { return false; } });
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!show) return;
+    const t = setInterval(() => tick((n) => n + 1), 5_000);
+    return () => clearInterval(t);
+  }, [show]);
+  const turn = (on: boolean) => { try { if (on) localStorage.setItem(SHOW_CALLS, "1"); else localStorage.removeItem(SHOW_CALLS); } catch { /* this visit */ } setShow(on); };
+  const s = callSummary(callCounts());
+  return (
+    <div style={{ marginTop: 14 }}>
+      <label className="awake">
+        <input type="checkbox" checked={show} onChange={(e) => turn(e.target.checked)} />
+        Show this page's calls
+      </label>
+      {show && (
+        <div style={{ marginTop: 10 }}>
+          <div className="rows">
+            <div className="row"><span className="k">Calls since {s.minutes < 1 ? "just now" : `${duration(Math.round(s.minutes * 60))} ago`}</span><span className="num">{s.total.toLocaleString()}</span></div>
+            <div className="row"><span className="k">A minute</span><span className="num">{s.perMinute.toFixed(1)}</span></div>
+            <div className="row"><span className="k">An hour, at this rate</span><span className="num">{Math.round(s.perHour).toLocaleString()}</span></div>
+            {s.kinds.map((k) => (
+              <div className="row" key={k.method}><span className="k num" style={{ fontSize: 12 }}>{k.method}</span><span className="num">{k.n.toLocaleString()} · {k.perMinute.toFixed(1)}/min</span></div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
+            <button className="btn btn-g" style={{ minHeight: 32, padding: "0 10px", fontSize: 13 }} onClick={() => { resetCalls(); tick((n) => n + 1); }}>Reset</button>
+            <span className="small muted">Every call this tab makes to the node - reads, sends, a helper key's chores - counted here only, nothing sent anywhere. A reload starts over. Other tabs count their own.</span>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

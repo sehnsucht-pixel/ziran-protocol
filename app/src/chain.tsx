@@ -1,6 +1,7 @@
 // The chain, as the pages see it (89B): the program through the client library, the
 // chain's clock, the practice wallet and its balances. Everything is read straight from
 // the chain - there is no server in between.
+import { countingFetch } from "./callcount";
 import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -63,7 +64,8 @@ function readOnly(pk: PublicKey) {
 }
 
 export function ChainProvider({ children }: { children: ReactNode }) {
-  const conn = useMemo(() => new Connection(rpcUrl(), "confirmed"), []);
+  // Every call counted as it goes, for the Health card's "This page's calls" (136E).
+  const conn = useMemo(() => new Connection(rpcUrl(), { commitment: "confirmed", fetch: countingFetch(globalThis.fetch.bind(globalThis)) }), []);
   const [z, setZ] = useState<Ziran | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
