@@ -1,6 +1,7 @@
 // Mine (89G): your NFTs' seats this window, the distributor and the miner's speed, and a
 // live view of the hashing (92G): a few of the hashes being tried against the target, and
 // each proof dropping into its seat. The character itself stays hidden (92L).
+import { AlertSwitches } from "../alertswitches";
 import { minerLine, minerStatus, minerTag } from "../minerstatus";
 import { OtherWalletNote } from "../otherwallet";
 import { chapterOf, windowEnd } from "../../../client/src";
@@ -66,6 +67,7 @@ export default function Mine() {
               )}
               <CoresChoice />
               <AwakeSwitch />
+              <AlertSwitches />
             </div>
             {act.mining && (
               <p className="muted small">

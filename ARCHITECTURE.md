@@ -4532,6 +4532,14 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **132E. The quiet reconnect stays** - 132C and 132D show the wallet it picked. *(recommended)*
 
 *Checked:* `tests/app-132.ts` (the miner's states, tags and lines; the remembered wallet and its warning; damaged storage); the chain-free suite three times; the site built for devnet and play. The User Guide says both. *Not checked here:* the pages in a browser - no play chain in the sandbox this session.
+
+**Decided 2026-11-12: 126N and 126O, approval alerts and close-old's lookup (133A-133D) - dev, all recommended.**
+- **133A. The tab's title** while an approval waits: "(!) Approve in Solflare · ..." (`app/src/approvalalert.ts`), kept up as pages change, back after. *(recommended)*
+- **133B. A soft chime** (two notes made in the page, no sound file) when an approval opens with the tab out of sight; on unless the **Sound** switch on Mint and Mine is turned off, remembered in this browser. A browser plays it only after a click on the page. *(recommended)*
+- **133C. A browser notification,** off unless **Notify me when an approval waits** is pressed and the browser allows it; only with the tab out of sight; a click brings the tab forward. Blocked in the browser's settings, the button says so. *(recommended)*
+- **133D. `devnet.sh close-old`** says when a lookup failed - the node (its key hidden), the node's last words and the command for devnet's public node - and stops; "none" only when the lookup worked. *(recommended)*
+
+*Checked:* `tests/app-133.ts` (the title, when to chime and notify, the switches remembered); `tests/devnet-script.ts` runs close-old with a stand-in `solana` - a failed lookup, an empty one, one that finds a program; the chain-free suite three times; the site built for devnet and play. *Not checked here:* the chime and notification in a browser.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

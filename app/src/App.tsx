@@ -7,6 +7,8 @@ import { HelpingProvider, useHelping } from "./helping";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
 import { TEST_CHAIN_REFUSED, practiceWalletAllowed, shownRpc } from "./build";
 import { approvals, realName, useRealWallet } from "./realwallet";
+import { browserStore } from "./proofstore";
+import { alertTitle, alertsFor, chime, notifyOn, soundOn } from "./approvalalert";
 import { PLAY_BUILD } from "./buildenv";
 import { amount, shortKey } from "./format";
 import { Icon } from "./ui";
@@ -295,8 +297,22 @@ function ApprovalWaiting() {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!rw.waiting) return;
-    const t = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(t);
+    // 126N: when it opens with the page out of sight, a chime and (if turned on) a notification.
+    const store = browserStore();
+    const how = alertsFor(document.hidden, soundOn(store), notifyOn(store), typeof Notification === "undefined" ? null : Notification.permission);
+    if (how.chime) chime();
+    let note: Notification | null = null;
+    if (how.notify) {
+      try {
+        note = new Notification(`Approve in ${rw.wallet?.name ?? "your wallet"}`, { body: "Ziran Protocol is waiting for your approval - within a minute.", tag: "ziran-approval" });
+        note.onclick = () => { window.focus(); note?.close(); };
+      } catch { /* not here */ }
+    }
+    // The tab's title says so while it waits (133A), kept up each second as pages change.
+    const show = () => { document.title = alertTitle(document.title, true, rw.wallet?.name ?? null); };
+    show();
+    const t = setInterval(() => { show(); tick((n) => n + 1); }, 1000);
+    return () => { clearInterval(t); note?.close(); document.title = alertTitle(document.title, false, null); };
   }, [rw.waiting]);
   if (!rw.waiting) return null;
   const secs = Math.round((Date.now() - approvals.since) / 1000);

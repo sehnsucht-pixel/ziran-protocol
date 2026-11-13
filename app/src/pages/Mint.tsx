@@ -1,4 +1,5 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
+import { AlertSwitches } from "../alertswitches";
 import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, WALLET_BATCH_MAX, chapterOf, drawIndex, drawTimes, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
@@ -86,6 +87,7 @@ export default function Mint() {
               )}
               <CoresChoice />
               <AwakeSwitch />
+              <AlertSwitches />
               <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>
             </div>
             {act.ticketing && wallet?.kind === "wallet" && (() => {

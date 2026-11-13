@@ -131,9 +131,9 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
 - [x] **126M. The connected wallet shown plainly:** its name and short address beside the SOL figure,
   and a line on Mine and My NFTs when another wallet in this browser was the one last used for NFTs.
   *Recommended: yes.* *Built 2026-11-12 (132C-132E).*
-- [ ] **126N. An alert when an approval waits:** a browser notification, a sound, the tab's title.
-  Smaller once 126H is in. *Recommended: yes, small.*
-- [ ] **126O. `devnet.sh close-old`** says when its lookup failed instead of "none". *Recommended: yes.*
+- [x] **126N. An alert when an approval waits:** a browser notification, a sound, the tab's title.
+  Smaller once 126H is in. *Recommended: yes, small.* *Built 2026-11-12 (133A-133C).*
+- [x] **126O. `devnet.sh close-old`** says when its lookup failed instead of "none". *Recommended: yes.* *Built 2026-11-12 (133D).*
 
 ### RPC
 - [ ] **126J. Trim:** measure a miner's calls by method on the play chain at production timing

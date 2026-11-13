@@ -299,9 +299,23 @@ close-old)
   ADDRESS=$(written_address)
   ME=$(solana-keygen pubkey "$DEPLOYER")
   say "Programs and buffers the laptop key ($ME) can close, other than Ziran's ($ADDRESS):"
-  mapfile -t OLD < <(sol program show --programs 2>/dev/null | awk 'length($1) >= 32 && $1 ~ /^[1-9A-HJ-NP-Za-km-z]+$/ {print $1}' | grep -v "^${ADDRESS:-none}$" || true)
-  mapfile -t BUFFERS < <(sol program show --buffers 2>/dev/null | awk 'length($1) >= 32 && $1 ~ /^[1-9A-HJ-NP-Za-km-z]+$/ {print $1}' || true)
-  [ ${#OLD[@]} -gt 0 ] || [ ${#BUFFERS[@]} -gt 0 ] || { say "  none"; exit 0; }
+  # 126O (133D): a lookup that fails says so - "none" only when it worked and found none.
+  # (Some paid nodes refuse the program scan these lookups make; devnet's public node takes it.)
+  lookup() {
+    local out
+    if ! out=$(sol program show "$1" 2>&1); then
+      fail "Couldn't look up the laptop key's ${1#--} on $SHOWN_RPC:
+  $(printf '%s' "$out" | tail -n 3)
+Try devnet's public node:
+  ZIRAN_DEVNET_RPC=https://api.devnet.solana.com bash deploy/devnet.sh close-old"
+    fi
+    printf '%s\n' "$out" | awk 'length($1) >= 32 && $1 ~ /^[1-9A-HJ-NP-Za-km-z]+$/ {print $1}'
+  }
+  PROGRAMS_FOUND=$(lookup --programs) || exit 1
+  BUFFERS_FOUND=$(lookup --buffers) || exit 1
+  mapfile -t OLD < <(printf '%s\n' "$PROGRAMS_FOUND" | grep -v -e "^${ADDRESS:-none}$" -e '^$' || true)
+  mapfile -t BUFFERS < <(printf '%s\n' "$BUFFERS_FOUND" | grep -v '^$' || true)
+  [ ${#OLD[@]} -gt 0 ] || [ ${#BUFFERS[@]} -gt 0 ] || { say "  none (the lookup on $SHOWN_RPC worked and found nothing to close)"; exit 0; }
   for p in "${OLD[@]}"; do say "  program $p"; done
   for b in "${BUFFERS[@]}"; do say "  buffer  $b"; done
   say "Closing a program can't be undone: its address can never hold a program again."

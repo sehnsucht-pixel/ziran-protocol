@@ -3,6 +3,9 @@
 // (ARCHITECTURE.md, 121); this keeps the repository in the shape it expects.
 import { assert } from "chai";
 import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { spawnSync } from "child_process";
 
 const read = (p: string) => fs.readFileSync(p, "utf8");
 
@@ -44,5 +47,44 @@ describe("what deploy/devnet.sh writes into and reads (121)", () => {
   it("the link files the build checks exist", () => {
     for (const f of ["deploy/token/metadata-uri.txt", "deploy/nft/collection-uri.txt", "deploy/nft/chapters-uri.txt", "deploy/nft/transmuted-uri.txt", "deploy/nft/transmuted-art-uri.txt"])
       assert.isTrue(fs.existsSync(f), f);
+  });
+});
+
+describe("devnet.sh close-old says when its lookup failed (126O, 133D)", () => {
+  /** Runs close-old with a stand-in `solana` whose program lookups print `show` and end with `code`. */
+  function run(show: string, code: number) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "closeold-"));
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash\ncase "$*" in *--programs*|*--buffers*) printf '%b\\n' ${JSON.stringify(show)}; exit ${code};; *balance*) echo "1 SOL";; esac\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "solana-keygen"), "#!/usr/bin/env bash\necho LaptopKey1111111111111111111111111111111111\n", { mode: 0o755 });
+    const r = spawnSync("bash", ["deploy/devnet.sh", "close-old"], {
+      env: { ...process.env, HOME: dir, PATH: `${bin}:${process.env.PATH}`, ZIRAN_DEVNET_RPC: "https://devnet.helius-rpc.com/?api-key=SECRET", ZIRAN_DEPLOYER: path.join(dir, "id.json") },
+      encoding: "utf8", input: "no\n",
+    });
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { code: r.status, out: r.stdout + r.stderr };
+  }
+
+  it("a failed lookup is said, with the node (its key hidden) and the command to try - not 'none'", () => {
+    const r = run("Error: 429 Too Many Requests", 1);
+    assert.equal(r.code, 1);
+    assert.include(r.out, "Couldn't look up the laptop key's programs");
+    assert.include(r.out, "429 Too Many Requests");
+    assert.include(r.out, "api-key=***");
+    assert.notInclude(r.out, "SECRET");
+    assert.include(r.out, "ZIRAN_DEVNET_RPC=https://api.devnet.solana.com bash deploy/devnet.sh close-old");
+    assert.notMatch(r.out, /^\s*none/m);
+  });
+
+  it("a lookup that worked and found nothing says none, and that it worked", () => {
+    const r = run("Program Id | Slot | Authority | Balance", 0);
+    assert.equal(r.code, 0);
+    assert.include(r.out, "none (the lookup on");
+  });
+
+  it("what it finds is listed before anything is closed", () => {
+    const r = run("Program Id | Slot | Authority | Balance\nHw5DuP9x2bTq7CkKz3Jm8RfVnYgLsE4aWp6NoQ1tUiXy | 5 | LaptopKey | 1 SOL", 0);
+    assert.include(r.out, "program Hw5DuP9x2bTq7CkKz3Jm8RfVnYgLsE4aWp6NoQ1tUiXy");
   });
 });
