@@ -21,7 +21,7 @@ Everything the site does, you could do yourself: every step is an instruction to
 - **Back up** shows the wallet's key. Keep it to use the same wallet on another device: open the wallet button there and paste it into **Restore**.
 - Clearing the browser's data removes the wallet. Back it up first.
 
-**On devnet and mainnet** (to come), the site keeps no wallet keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
+**On devnet and mainnet** (to come), the site keeps no wallet keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The wallet button (top right) shows which wallet is connected - its name, short address and SOL - and the site reconnects the one you used last. If that isn't the wallet that last held NFTs in this browser, Mine and My NFTs say so. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
 
 **Approving with a real wallet.** The site gathers work so your wallet asks as seldom as it can: tickets together, a window's proofs together, wins together - never more than eight transactions to an approval (some wallets refuse bigger batches), so more simply means a second approval straight after. One approval is open at a time; a line at the top of every page says when one is waiting. **Approve within about a minute:** a transaction is built on a recent block and stops being valid soon after, so one approved later is built again and asked once more. If you decline, the site asks nothing for a minute; something that fails waits a minute before it's asked again, then longer.
 
@@ -77,6 +77,8 @@ Each NFT you hold has a **seat** in every window: up to 50 proofs. A proof is a 
 - works your most-matured NFTs first (their proofs pay more);
 - sends your seats: with a real wallet together, for one approval - when every seat is full, five minutes after the first is, or two minutes before the window ends; with the play chain's practice wallet, each seat when it reaches 50, and whatever it has 30 seconds before the end;
 - and pays each NFT's last seat in the same send, once that window's roll is in.
+
+The Miner card says what it's really doing: **Running** only while there's a seat to fill; **All seats full** with when the next window opens; **No NFTs** when the wallet holds none; or waiting for the next window.
 
 The tiles show the window, how many of your seats are full, your speed, and how long one seat takes on this device. **Your seats this window** shows each NFT's progress. On a phone, keep the tab in front: a phone pauses a page it can't see.
 

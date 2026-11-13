@@ -83,6 +83,8 @@ export async function disconnect() {
 
 /** The connected wallet's address, or null. */
 export const realAddress = (): string | null => current?.account.address ?? null;
+/** The connected wallet's name (Phantom, Solflare...), or null (132C). */
+export const realName = (): string | null => current?.wallet.name ?? null;
 
 /** Approvals asked for so far, and those waiting for their owner now (the work loops treat a
  *  wait for approval as progress, not a stall). */

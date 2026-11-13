@@ -478,3 +478,6 @@ html, body { margin: 0; background: #05070A; }
   @keyframes line-drift { from { transform: translateX(0); } to { transform: translateX(-1.18em); } }
   @media (prefers-reduced-motion: reduce) { .side .strip, .side .strip .c { animation: none !important; } }
 }
+
+/* The wallet button's name (126M, 132C): dropped on a phone, where the address and SOL stay. */
+@media (max-width: 720px) { .wname { display: none; } }

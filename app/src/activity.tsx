@@ -31,7 +31,8 @@ import { TabWatch } from "./othertab";
 import { above, browserStore, forget, miningWasOn, proofKey, rememberMining, restore, save, workOrder } from "./proofstore";
 import { Asking, isBusy, isDeclined } from "./asking";
 import { type HeldTicket, forgetTickets, keepTickets, keptTickets, nonceOf, sendBy, ticketKey } from "./ticketstore";
-import { approvals } from "./realwallet";
+import { approvals, realName } from "./realwallet";
+import { nftWalletKey, noteNftWallet } from "./walletmemo";
 import { after, limit, sleep, stallSeconds } from "./timer";
 
 export type Cores = "most" | "gentle";
@@ -133,6 +134,8 @@ interface Activity {
   otherTicketTabs: number;
   /** Other tabs of this browser mining the same wallet (117H). */
   otherTabs: number;
+  /** How many NFTs the wallet holds, as the miner last read it; null until read (132A). */
+  heldCount: number | null;
 }
 
 const Ctx = createContext<Activity | null>(null);
@@ -173,6 +176,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [ticketsSendBy, setTicketsSendBy] = useState<number | null>(null);
   const [ticketsAwaiting, setTicketsAwaiting] = useState(false);
   const [otherTicketTabs, setOtherTicketTabs] = useState(0);
+  const [heldCount, setHeldCount] = useState<number | null>(null);
   const [ticketing, setTicketing] = useState(false);
   const [cores, setCores] = useState<Cores>("most");
   const [seatRate, setSeatRate] = useState(0);
@@ -425,6 +429,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
           if (stale || Date.now() - readAt > 60_000) {
             held = await limit(heldNfts(z, me), "your NFTs");
+            setHeldCount(held.length);
+            // The wallet that holds NFTs here, remembered for the warning on another (132D).
+            if (wallet.kind === "wallet") noteNftWallet(store, nftWalletKey(z), { address: me.toBase58(), name: realName() ?? "a wallet" }, held.length);
             // All their records in one read.
             recs = held.length ? await limit<any[]>(z.acct.nftRecord.fetchMultiple(held.map((n) => z.addr.nftRecord(n.number))), "your NFTs' records") : [];
             readAt = Date.now();
@@ -554,6 +561,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       workers.forEach((wk) => wk.terminate());
       tabs.stop();
       setOtherTabs(0);
+      setHeldCount(null);
       setUnsent(0);
       setSendingNow(false);
       setSeatRate(0);
@@ -1098,7 +1106,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount }}>
       {children}
     </Ctx.Provider>
   );

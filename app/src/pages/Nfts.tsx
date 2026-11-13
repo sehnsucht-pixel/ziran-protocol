@@ -1,4 +1,8 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
+import { OtherWalletNote } from "../otherwallet";
+import { browserStore } from "../proofstore";
+import { realName } from "../realwallet";
+import { nftWalletKey, noteNftWallet } from "../walletmemo";
 import { useEffect, useState } from "react";
 import { LOTTERY, NO_WINDOW, chapterComplete, matchesOf, seatPay } from "../../../client/src";
 import { forgetHeld, heldNfts, problemOf, revealedBy, usePoll, useChain } from "../chain";
@@ -34,6 +38,8 @@ function NftList() {
   const [only, setOnly] = useState<number | null>(null);
   const list = usePoll(z && wallet ? async () => {
     const held = await heldNfts(z, wallet.publicKey);
+    // The wallet that holds NFTs here, remembered for the warning on another (132D).
+    if (wallet.kind === "wallet") noteNftWallet(browserStore(), nftWalletKey(z), { address: wallet.publicKey.toBase58(), name: realName() ?? "a wallet" }, held.length);
     const out = [];
     // Their records in one read per hundred, and each unpaid seat's window once (114F).
     const recs: any[] = [];
@@ -85,6 +91,7 @@ function NftList() {
           <span className="v num">{ziran === null ? "–" : amount(Number(ziran) / 1e9)}</span>
         </div>
       </div>
+      <OtherWalletNote />
       {!wallet ? <Note>Make a practice wallet first (the wallet button, top right).</Note>
         : !list ? <p className="empty">Reading…</p>
         : list.length === 0 ? <Note icon="gift">You don't hold an NFT yet. Go to <a href="#/mint">Mint</a> and start making tickets.</Note>

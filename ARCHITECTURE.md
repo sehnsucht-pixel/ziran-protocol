@@ -4523,6 +4523,15 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 *Checked:* `tests/app-130.ts` (the store: whole round trip, tabs adding, one draw only, taken out by nonce, damaged storage, the cap, storage off, a key per chain and wallet; the Mint line and its time; the tabs' channels); the chain-free suite three times; the site built for devnet and play. *Not checked here:* the ticket loop's pick-up and keep-on-decline in a browser - the sandbox had no Solana toolchain for a play chain; first seen by the dev on devnet.
 
 **Found and fixed 2026-11-12: Solflare's "Invalid account" (131A)** - dev, on devnet after 130: two ticket batches refused as `Your wallet didn't sign it (Solflare: "Invalid account")`, no window opening (our own check had passed, 441,557 and 446,204 compute units). The site kept the wallet's account object from connecting and signed with it ever after; a wallet may make a new object for the same address (a reconnect, a refresh), and Solflare refuses an old one. Now each signing looks the account up in the wallet's own list by address (`accountNow`, as Solana's own libraries do), and says so plainly if the wallet no longer shares it. The refused tickets were kept by 130D and go on the next ask. A bug fix, no decision needed. Test: `tests/app-130.ts`.
+
+**Decided 2026-11-12: 126L and 126M, the miner's state and the connected wallet (132A-132E) - dev, all recommended.**
+- **132A. The Mine page says what's true** (`app/src/minerstatus.ts`): the tag is **Running** only while a seat is still to fill; otherwise **Stopped**, **Waiting for a window**, **Looking at your NFTs**, **No NFTs** ("This wallet holds no NFTs... Mint one on Mint first", with a link), or **All seats full** ("All 5 seats full for window 12 - mining resumes when window 13 opens, in 1:42"; "filled... waiting to be sent" when found but not all on chain). The live-hashes card shows only while running. The miner's own read of the wallet's NFTs gives the count. *(recommended)*
+- **132B. Display only** - the miner already rests with nothing to fill. *(recommended)*
+- **132C. The wallet button shows which wallet:** "Solflare · 6u8m…eJAN · 1.23 SOL"; on a phone, the address and SOL. *(recommended)*
+- **132D. Another wallet, said plainly** (`app/src/walletmemo.ts`, `otherwallet.tsx`): the wallet last seen holding NFTs here is remembered in this browser, per chain, by the miner's read and My NFTs'; Mine and My NFTs connected with a different one say "Connected: … NFTs were last mined here with … (Phantom). Switch wallets if you meant that one." A wallet seen holding NFTs takes over. *(recommended)*
+- **132E. The quiet reconnect stays** - 132C and 132D show the wallet it picked. *(recommended)*
+
+*Checked:* `tests/app-132.ts` (the miner's states, tags and lines; the remembered wallet and its warning; damaged storage); the chain-free suite three times; the site built for devnet and play. The User Guide says both. *Not checked here:* the pages in a browser - no play chain in the sandbox this session.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

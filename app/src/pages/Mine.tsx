@@ -1,6 +1,8 @@
 // Mine (89G): your NFTs' seats this window, the distributor and the miner's speed, and a
 // live view of the hashing (92G): a few of the hashes being tried against the target, and
 // each proof dropping into its seat. The character itself stays hidden (92L).
+import { minerLine, minerStatus, minerTag } from "../minerstatus";
+import { OtherWalletNote } from "../otherwallet";
 import { chapterOf, windowEnd } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
@@ -18,6 +20,10 @@ export default function Mine() {
   const end = w !== null ? windowEnd(z.timing, w)! : null;
   const seatSecs = act.seatRate > 0 ? (50 * 2 ** z.seatBits) / act.seatRate : null;
   const full = act.seats.filter((s) => s.state === "full").length;
+  // What the miner is really doing (126L, 132A).
+  const status = minerStatus(act.mining, w, act.heldCount, act.seats);
+  const tag = minerTag(status);
+  const statusLine = minerLine(status, end !== null ? countdown(Math.max(0, end - now)) : "");
   return (
     <div className="page">
       <div className="ph">
@@ -27,6 +33,7 @@ export default function Mine() {
           <p>Each NFT has a seat in every window: up to 50 proofs whose hash matches the character being revealed. A full seat earns its whole share; more speed only fills it sooner. <a href="#/how/seats" className="small">How this works</a></p>
         </div>
       </div>
+      <OtherWalletNote />
 
       <section className="g4">
         <Stat label="Window" value={w !== null ? `${w + 1}` : "–"} sub={w !== null ? `chapter ${chapterOf(w)?.chapter} · ${countdown(end! - now)} left` : clock.kind} icon="clock" />
@@ -38,8 +45,9 @@ export default function Mine() {
       <section className="card hi">
         <div className="ch">
           <h3>Miner</h3>
-          <span className={act.mining ? "tag g" : "tag"}>{act.mining ? "Running" : "Stopped"}</span>
+          <span className={tag.on ? "tag g" : "tag"}>{tag.text}</span>
         </div>
+        {statusLine && wallet && <Note icon={status.kind === "no-nfts" ? "gift" : "info"}>{statusLine}{status.kind === "no-nfts" && <> <a href="#/mint">Go to Mint</a></>}</Note>}
         {!wallet ? <Note>Make a practice wallet first (the wallet button, top right), then mint an NFT.</Note> : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <p className="muted small">
@@ -77,7 +85,7 @@ export default function Mine() {
         )}
       </section>
 
-      {act.mining && w !== null && feed.window === w && feed.target !== null && <LiveHashes feed={feed} rate={act.seatRate} />}
+      {status.kind === "running" && w !== null && feed.window === w && feed.target !== null && <LiveHashes feed={feed} rate={act.seatRate} />}
 
       <Latest />
 

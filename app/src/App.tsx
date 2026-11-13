@@ -6,7 +6,7 @@ import { ActivityProvider, useActivity } from "./activity";
 import { HelpingProvider, useHelping } from "./helping";
 import { ChainProvider, problemOf, rpcUrl, useChain } from "./chain";
 import { TEST_CHAIN_REFUSED, practiceWalletAllowed, shownRpc } from "./build";
-import { approvals, useRealWallet } from "./realwallet";
+import { approvals, realName, useRealWallet } from "./realwallet";
 import { PLAY_BUILD } from "./buildenv";
 import { amount, shortKey } from "./format";
 import { Icon } from "./ui";
@@ -137,7 +137,14 @@ function Nav({ current, label, openWallet }: { current: string; label: string; o
             : <span className="health"><span className={act.mining || act.ticketing || hp.working ? "dot" : "dot n"} /><span>{status}{act.mining ? " · mining" : ""}{act.ticketing ? " · tickets" : ""}{hp.working ? " · helping" : ""}</span></span>)}
           <button className="btn btn-g" onClick={openWallet} style={{ minHeight: 40 }}>
             <Icon name="user" size={16} />
-            {wallet ? <span className="num">{sol === null ? shortKey(wallet.publicKey.toBase58()) : `${amount(sol)} SOL`}</span> : "Wallet"}
+            {wallet ? (
+              // Which wallet, plainly (126M, 132C): its name and short address beside the SOL -
+              // on a phone the address and SOL only.
+              <span className="num">
+                {wallet.kind === "wallet" && realName() && <span className="wname">{realName()} · </span>}
+                {sol === null ? shortKey(wallet.publicKey.toBase58()) : <><span className="waddr">{shortKey(wallet.publicKey.toBase58())} · </span>{amount(sol)} SOL</>}
+              </span>
+            ) : "Wallet"}
           </button>
         </div>
       </div>

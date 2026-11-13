@@ -125,12 +125,12 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
   asked for. *Recommended: yes.* *Built 2026-11-12 (130A).*
 - [x] **126G. Unsent tickets kept in the browser,** as proofs are (117A), and a declined batch kept
   for the next ask while its draw is open. *Recommended: yes.* *Built 2026-11-12 with 126F (130A-130E).*
-- [ ] **126L. The Mine page says what's true:** "All N seats full for window W - mining resumes in
+- [x] **126L. The Mine page says what's true:** "All N seats full for window W - mining resumes in
   h:mm" when every seat is full; "This wallet holds no NFTs" when it holds none - not "Running".
-  *Recommended: yes.*
-- [ ] **126M. The connected wallet shown plainly:** its name and short address beside the SOL figure,
+  *Recommended: yes.* *Built 2026-11-12 (132A, 132B).*
+- [x] **126M. The connected wallet shown plainly:** its name and short address beside the SOL figure,
   and a line on Mine and My NFTs when another wallet in this browser was the one last used for NFTs.
-  *Recommended: yes.*
+  *Recommended: yes.* *Built 2026-11-12 (132C-132E).*
 - [ ] **126N. An alert when an approval waits:** a browser notification, a sound, the tab's title.
   Smaller once 126H is in. *Recommended: yes, small.*
 - [ ] **126O. `devnet.sh close-old`** says when its lookup failed instead of "none". *Recommended: yes.*
