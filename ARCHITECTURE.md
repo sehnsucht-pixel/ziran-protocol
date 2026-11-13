@@ -4478,6 +4478,16 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **126C. Sealed NFTs** - the dev: the NFT "would open after user transmutes it (burning ziran)". Until then a sealed still everywhere, as the site's card. *Reverses 116C* ("as it is now"); details in 126I.
 - **126D. RPC: trim, then miners bring their own node** (126J, 126K) - agreed as the direction: the dev doesn't want to carry miners' RPC costs alone. The mining key to require the holder's own node.
 - **126E-126P** (the site's fixes, the trim, the node setting, the mining key's and the sealed NFT's designs, the fresh deploy) are listed with recommendations in `docs/DEVNET-RUN-1.md`, not yet decided.
+
+**Decided 2026-11-12: one patch at a time, each with its own decisions** - dev: "If we're only doing one patch at a time then let decisions for each patch come with that patch." The rest of 126E-126P is decided piece by piece as each is built, not in one list.
+
+**Decided 2026-11-12: 126E, our own priority fee (127A-127D) - dev, as recommended.** Phantom's own docs say it adds a priority fee only to a transaction with no compute-budget instructions; ours already set a compute limit and Phantom added one anyway (devnet run 1), so this is tested on devnet, not assumed.
+- **127A. The price:** a fixed 1,000 micro-lamports a compute unit (`PRIORITY_MICRO_LAMPORTS`) - a ticket's 600,000 units add 600 lamports (0.0000006 SOL), against about 60,000 the wallets added. Fixed, so it costs no RPC lookup; how mainnet prices it stays 119P. *(recommended)*
+- **127B. Where:** in `send` and `sendBatch` (`computeBudget()` in `client/src/ziran.ts`), so every transaction the site builds carries it - tickets, mints, proofs, chores, the helper's top-up. *(recommended)*
+- **127C. A ticket's limit to 480,000** (from 600,000) - *not built, flagged:* Solana's toolchain couldn't be downloaded in Claude's sandbox this session, so a ticket's compute couldn't be measured again on a local chain against today's program (the 420,813 is from 2026-11-02, 83). Built only once it is re-measured; until then the limit stays 600,000.
+- **127D. If Phantom still fails:** the dev tries one ticket alone, then a batch, before anything else changes - to tell batch size from the ticket's compute. *(recommended)*
+
+*Checked:* the largest transaction the site sends (settling a seat and a full seat of 50 proofs) is 1,095 bytes with the price, from 1,083 - under the 1,232 limit; a full seat alone 835. Tests: `tests/app-126.ts` (the price and the limit on every transaction, ahead of the work).
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

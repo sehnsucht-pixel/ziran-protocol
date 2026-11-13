@@ -27,6 +27,22 @@ export type BatchResult = { ok: true; signature: string } | { ok: false; error: 
  *  sending (120C). */
 export const STALE_MARGIN_BLOCKS = 20;
 
+/** The compute-unit price every transaction carries (126E, 127A), in micro-lamports a unit:
+ *  set by us, so a wallet has no fee of its own to add (devnet's first run found Phantom and
+ *  Solflare adding one). A ticket's 600,000-unit limit makes it 600 lamports, 0.0000006 SOL,
+ *  on top of the 5,000-lamport base. Fixed, so it costs no lookup; how mainnet prices it is
+ *  119P. */
+export const PRIORITY_MICRO_LAMPORTS = 1_000;
+
+/** The compute-budget instructions that open every transaction (126E): the limit, when one
+ *  is asked for, and always the price. */
+export function computeBudget(units?: number): TransactionInstruction[] {
+  const out: TransactionInstruction[] = [];
+  if (units) out.push(ComputeBudgetProgram.setComputeUnitLimit({ units }));
+  out.push(ComputeBudgetProgram.setComputeUnitPrice({ microLamports: PRIORITY_MICRO_LAMPORTS }));
+  return out;
+}
+
 /** Something that solves ticket puzzles at a difficulty (83A). */
 export type TicketSolver = (challenge: Uint8Array, bits: number) => Promise<{ nonce: Uint8Array; digest: Uint8Array }>;
 
@@ -239,8 +255,7 @@ export class Ziran {
 
   /** Send instructions as one transaction, `signers[0]` paying. */
   async send(ixs: (TransactionInstruction | Promise<TransactionInstruction>)[], signers: Keypair[], units?: number): Promise<string> {
-    const tx = new Transaction();
-    if (units) tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units }));
+    const tx = new Transaction().add(...computeBudget(units));
     for (const ix of ixs) tx.add(await ix);
     return sendAndConfirmTransaction(this.conn, tx, signers, { commitment: "confirmed" });
   }
@@ -262,8 +277,7 @@ export class Ziran {
     const ixs = await Promise.all(items.map((it) => Promise.all(it.ixs)));
     const build = (blockhash: string, lastValidBlockHeight: number) =>
       items.map((it, i) => {
-        const tx = new Transaction({ feePayer: s.publicKey, blockhash, lastValidBlockHeight });
-        if (it.units) tx.add(ComputeBudgetProgram.setComputeUnitLimit({ units: it.units }));
+        const tx = new Transaction({ feePayer: s.publicKey, blockhash, lastValidBlockHeight }).add(...computeBudget(it.units));
         for (const ix of ixs[i]) tx.add(ix);
         return tx;
       });

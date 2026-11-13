@@ -112,7 +112,8 @@ winning NFTs (drillx tickets, the 1-in-10 rule, 81 tickets a slot, difficulty fo
 Each with a recommendation, for "all recommended" or exceptions. Ticked when done.
 
 ### The site (no program change)
-- [ ] **126E. Our own priority fee.** Every transaction the site builds sets a small compute-unit
+- [x] **126E. Our own priority fee.** *Built 2026-11-12 (127A, 127B; 127C waits on a fresh
+  measurement) - the devnet test with Phantom and Solflare to follow.* Every transaction the site builds sets a small compute-unit
   price, so wallets have nothing to add; tested by the dev against Phantom and Solflare on devnet
   straight after. If Phantom still fails, look further (batch size, simulation of drillx's compute).
   *Recommended: yes - first, as it decides whether testers can use Phantom at all.*
