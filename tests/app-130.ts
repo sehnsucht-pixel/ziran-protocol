@@ -109,3 +109,15 @@ describe("tabs making tickets are watched apart from tabs mining (130E)", () => 
     assert.deepEqual(opened, ["ziran.mining", "ziran.tickets"]);
   });
 });
+
+describe("signing with the wallet's account as it is now (131A)", () => {
+  it("finds the wallet's current object for the address, not the one kept from connecting", async () => {
+    const { accountNow } = await import("../app/src/asking");
+    const old = { address: "A", label: "from connect" };
+    const now = [{ address: "B" }, { address: "A", label: "after a refresh" }];
+    const got = accountNow(now, old.address);
+    assert.strictEqual(got, now[1], "the wallet's own object");
+    assert.notStrictEqual(got as unknown, old);
+    assert.isNull(accountNow(now, "C"), "no longer shared: nothing to sign with");
+  });
+});

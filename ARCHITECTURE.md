@@ -4521,6 +4521,8 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 *Also - Claude, flagged:* losing tickets' refunds are asked for 8 at a time (from 10), one approval's worth since 129.
 
 *Checked:* `tests/app-130.ts` (the store: whole round trip, tabs adding, one draw only, taken out by nonce, damaged storage, the cap, storage off, a key per chain and wallet; the Mint line and its time; the tabs' channels); the chain-free suite three times; the site built for devnet and play. *Not checked here:* the ticket loop's pick-up and keep-on-decline in a browser - the sandbox had no Solana toolchain for a play chain; first seen by the dev on devnet.
+
+**Found and fixed 2026-11-12: Solflare's "Invalid account" (131A)** - dev, on devnet after 130: two ticket batches refused as `Your wallet didn't sign it (Solflare: "Invalid account")`, no window opening (our own check had passed, 441,557 and 446,204 compute units). The site kept the wallet's account object from connecting and signed with it ever after; a wallet may make a new object for the same address (a reconnect, a refresh), and Solflare refuses an old one. Now each signing looks the account up in the wallet's own list by address (`accountNow`, as Solana's own libraries do), and says so plainly if the wallet no longer shares it. The refused tickets were kept by 130D and go on the next ask. A bug fix, no decision needed. Test: `tests/app-130.ts`.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

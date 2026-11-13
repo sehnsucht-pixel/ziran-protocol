@@ -21,7 +21,7 @@ import {
 import { SolanaSignTransaction, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import { WALLET_CHAIN } from "./buildenv";
 import { WALLET_WAIT_MS, noAnswer, withTimeout } from "./site";
-import { walletWords } from "./asking";
+import { accountNow, walletWords } from "./asking";
 
 /** The chain the wallet is asked to sign for: the build's (120M, O-10). */
 export const DEVNET = WALLET_CHAIN;
@@ -100,8 +100,14 @@ export function realSigner(): Signer | null {
       if (!current || current.account.address !== c.account.address) throw new Error("The wallet changed - nothing was sent.");
       // One approval open at a time (120C): another waits its turn rather than stacking windows.
       if (approvals.waiting > 0) throw new Error("Another approval is already open in your wallet - nothing more is asked until it's done.");
+      // The wallet's own account object as it is now (131A): a wallet may make a new one for the
+      // same address after a reconnect or a refresh, and some (Solflare) refuse an old one with
+      // "Invalid account", before any window opens.
+      const account = accountNow(c.wallet.accounts, c.account.address);
+      if (!account) throw new Error(`${c.wallet.name} isn't sharing this account with the site anymore - connect it again. Nothing was sent.`);
+      if (current?.wallet === c.wallet && current.account !== account) current = { wallet: c.wallet, account };
       const feature = c.wallet.features[SolanaSignTransaction] as SolanaSignTransactionFeature[typeof SolanaSignTransaction];
-      const inputs = txs.map((tx) => ({ account: c.account, transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }), chain: DEVNET }));
+      const inputs = txs.map((tx) => ({ account, transaction: tx.serialize({ requireAllSignatures: false, verifySignatures: false }), chain: DEVNET }));
       approvals.asked++;
       if (approvals.waiting++ === 0) approvals.since = Date.now();
       changed();

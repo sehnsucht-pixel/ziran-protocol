@@ -74,3 +74,10 @@ export function walletWords(name: string, e: any): string {
   const msg = String(e?.message ?? e ?? "no message").slice(0, 200);
   return `${name}${code}: "${msg}"`;
 }
+
+/** The wallet's account for `address` as the wallet holds it now (131A), or null if it no
+ *  longer shares it. Wallets check that the account they're asked to sign with is one of
+ *  theirs, and some compare the object itself, not only its address. */
+export function accountNow<A extends { address: string }>(accounts: readonly A[], address: string): A | null {
+  return accounts.find((a) => a.address === address) ?? null;
+}
