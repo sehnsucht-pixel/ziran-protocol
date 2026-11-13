@@ -1,9 +1,9 @@
 // Keeping the protocol moving (107G, 107I), on the Community page: how healthy it is right
 // now, and this browser's chore helper.
 import { PublicKey } from "@solana/web3.js";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { callCounts, callSummary, resetCalls } from "../callcount";
-import { fullHealth, type Level } from "../../../client/src";
+import { fullHealth, newHealthCache, type Level } from "../../../client/src";
 import { chainNow, problemOf, usePoll, useChain } from "../chain";
 import { PLAY_BUILD } from "../buildenv";
 import { practiceWalletAllowed } from "../build";
@@ -17,8 +17,10 @@ const wordOf = (l: Level) => (l === "good" ? "On time" : l === "late" ? "Late" :
 const sol = (lamports: number) => amount(lamports / 1e9);
 
 export function HealthCard() {
-  const { z } = useChain();
-  const h = usePoll(z ? () => fullHealth(z, chainNow()) : null, 60_000);
+  const { z, view } = useChain();
+  // From the shared view where it can; close times kept; scans every 5 minutes (137C).
+  const cache = useRef(newHealthCache());
+  const h = usePoll(z ? () => fullHealth(z, chainNow(), 6, view ? view.reader() : z, cache.current) : null, 60_000);
   if (!z) return null;
   return (
     <section className="card" id="health" aria-labelledby="health-h">
@@ -101,6 +103,22 @@ function PageCalls() {
               <div className="row" key={k.method}><span className="k num" style={{ fontSize: 12 }}>{k.method}</span><span className="num">{k.n.toLocaleString()} · {k.perMinute.toFixed(1)}/min</span></div>
             ))}
           </div>
+          {s.readKinds.length > 0 && (
+            <>
+              <p className="small muted" style={{ margin: "12px 0 4px" }}>Single reads (getAccountInfo), by what they read</p>
+              <div className="rows">
+                {s.readKinds.map((k) => (
+                  <div className="row" key={k.name}><span className="k">{k.name}</span><span className="num">{k.n.toLocaleString()} · {k.perMinute.toFixed(1)}/min</span></div>
+                ))}
+              </div>
+              <p className="small muted" style={{ margin: "12px 0 4px" }}>The accounts read most</p>
+              <div className="rows">
+                {s.topAccounts.map((a) => (
+                  <div className="row" key={a.address}><span className="k">{a.name} <span className="num muted" style={{ fontSize: 12 }}>{shortKey(a.address)}</span></span><span className="num">{a.n.toLocaleString()} · {a.perMinute.toFixed(1)}/min</span></div>
+                ))}
+              </div>
+            </>
+          )}
           <div style={{ display: "flex", gap: 10, alignItems: "center", marginTop: 8, flexWrap: "wrap" }}>
             <button className="btn btn-g" style={{ minHeight: 32, padding: "0 10px", fontSize: 13 }} onClick={() => { resetCalls(); tick((n) => n + 1); }}>Reset</button>
             <span className="small muted">Every call this tab makes to the node - reads, sends, a helper key's chores - counted here only, nothing sent anywhere. A reload starts over. Other tabs count their own.</span>

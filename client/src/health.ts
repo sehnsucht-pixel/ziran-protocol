@@ -100,11 +100,26 @@ export async function quickHealth(z: Ziran, now: number, r: Reader = z): Promise
   return { level: items.reduce<Level>((a, i) => worst(a, i.level), "good"), items };
 }
 
+/** What the full check keeps between runs (137C): a closed window's close time never changes,
+ *  and the scans for seats waiting and burns not counted move slowly. */
+export interface HealthCache {
+  closeTimes: Map<number, number | null>;
+  scannedAt: number;
+  seatsWaiting: number;
+  seatsWaitingLong: number;
+  burnsUncounted: number;
+}
+export const newHealthCache = (): HealthCache => ({ closeTimes: new Map(), scannedAt: 0, seatsWaiting: 0, seatsWaitingLong: 0, burnsUncounted: 0 });
+/** How often the full check scans for seats waiting and burns not counted, given a cache (137C). */
+export const HEALTH_SCAN_MS = 5 * 60_000;
+
 /** The full check (107I): the quick one, the last `count` closed windows with how late each
- *  closed, seats waiting and burns not counted. */
-export async function fullHealth(z: Ziran, now: number, count = 6): Promise<Health> {
+ *  closed, seats waiting and burns not counted. With a reader (the site's shared view) and a
+ *  cache, it asks the chain only for what the view doesn't hold and what may have changed
+ *  (137C); without them, it reads everything, as before. */
+export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z, cache: HealthCache | null = null, nowMs = Date.now()): Promise<Health> {
   const t = z.timing;
-  const quick = await quickHealth(z, now);
+  const quick = await quickHealth(z, now, r);
   const c = clockAt(t, now);
   const lastClosed = c.kind === "window" ? c.window - 1 : c.kind === "meditation" ? c.next - 1 : c.kind === "complete" ? 5_287 : t.first - 1;
   const grace = graceSecs(t.windowSecs);
@@ -116,7 +131,10 @@ export async function fullHealth(z: Ziran, now: number, count = 6): Promise<Heal
     for (const e of entries.reverse()) {
       let closedAfter: number | null = null;
       if (e.closedSlot) {
-        const bt = await z.conn.getBlockTime(e.closedSlot).catch(() => null);
+        // A close's block time never changes: asked once (137C).
+        const known = cache?.closeTimes.get(e.closedSlot);
+        const bt = known !== undefined && known !== null ? known : await z.conn.getBlockTime(e.closedSlot).catch(() => null);
+        if (cache && bt) cache.closeTimes.set(e.closedSlot, bt);
         if (bt) closedAfter = Math.max(0, bt - windowEnd(t, e.window)!);
       }
       // A roll still on its way in is late only past the same grace the quick check gives it.
@@ -127,13 +145,25 @@ export async function fullHealth(z: Ziran, now: number, count = 6): Promise<Heal
         : e.agedOut ? "stuck" : closedAfter !== null && closedAfter > grace ? "late" : "good";
       windows.push({ window: e.window, closedAfter, rollCaptured: e.rollCaptured, rearms: e.rearms, level });
     }
-    for (let w = lastClosed; w > lastClosed - SETTLE_LOOKBACK && w >= t.first; w--) {
-      const n = (await unsettledSeatsIn(z, w)).length;
-      seatsWaiting += n;
-      if (w <= lastClosed - SETTLE_AFTER_WINDOWS) seatsWaitingLong += n;
+    if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
+      for (let w = lastClosed; w > lastClosed - SETTLE_LOOKBACK && w >= t.first; w--) {
+        const n = (await unsettledSeatsIn(z, w)).length;
+        seatsWaiting += n;
+        if (w <= lastClosed - SETTLE_AFTER_WINDOWS) seatsWaitingLong += n;
+      }
+    } else {
+      seatsWaiting = cache.seatsWaiting;
+      seatsWaitingLong = cache.seatsWaitingLong;
     }
   }
-  const burnsUncounted = (await z.uncountedBurns()).length;
+  // The scans run every HEALTH_SCAN_MS with a cache (137C), every time without one.
+  let burnsUncounted: number;
+  if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
+    burnsUncounted = (await z.uncountedBurns()).length;
+    if (cache) Object.assign(cache, { scannedAt: nowMs, seatsWaiting, seatsWaitingLong, burnsUncounted });
+  } else {
+    burnsUncounted = cache.burnsUncounted;
+  }
   // A finished window that wasn't closed and rolled in good time is the newest item to worry about.
   let level = quick.level;
   if (windows[0] && windows[0].level !== "good") level = worst(level, windows[0].level);

@@ -1,7 +1,7 @@
 // The chain, as the pages see it (89B): the program through the client library, the
 // chain's clock, the practice wallet and its balances. Everything is read straight from
 // the chain - there is no server in between.
-import { countingFetch } from "./callcount";
+import { countingFetch, setAccountNames } from "./callcount";
 import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -84,6 +84,39 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<ChainView | null>(null);
   const viewRef = useRef<ChainView | null>(null);
   const refresh = useCallback(() => { setVersion((v) => v + 1); void viewRef.current?.refresh().catch(() => undefined); }, []);
+
+  // What the call counter names accounts by (137A): the protocol's fixed accounts and this
+  // wallet's, the program's account kinds, and other programs by owner.
+  useEffect(() => {
+    if (!z) return;
+    const kinds = new Map<string, string>();
+    const say: Record<string, string> = { Almanac: "the almanac", DrawRecord: "a draw record", GenesisRecord: "the genesis record", Ledger: "the ledger", NftRecord: "an NFT record", Shard: "a seat shard", Ticket: "a ticket" };
+    for (const a of ((z.program.idl as any).accounts ?? []) as { name: string; discriminator?: number[] }[]) {
+      if (a.discriminator) kinds.set(a.discriminator.map((x) => x.toString(16).padStart(2, "0")).join(""), say[a.name] ?? a.name);
+    }
+    const fixed = new Map<string, string>([
+      [z.almanac.toBase58(), "the almanac"],
+      [z.addr.ledger.toBase58(), "the ledger"],
+      [z.addr.genesis.toBase58(), "the genesis record"],
+      [z.addr.ziranMint.toBase58(), "the ZIRAN mint"],
+      [z.addr.collection.toBase58(), "the NFT collection"],
+    ]);
+    if (wallet) {
+      fixed.set(wallet.publicKey.toBase58(), "your wallet");
+      fixed.set(z.ziranAccount(wallet.publicKey).toBase58(), "your ZIRAN account");
+    }
+    setAccountNames({
+      fixed,
+      kinds,
+      program: z.program.programId.toBase58(),
+      owners: new Map([
+        ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "a token account"],
+        ["TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "a token account"],
+        [CORE_PROGRAM_ID.toBase58(), "an NFT (Core)"],
+        ["11111111111111111111111111111111", "a wallet"],
+      ]),
+    });
+  }, [z, wallet]);
 
   // Load the program: wait for the play chain and its genesis record.
   useEffect(() => {
@@ -241,7 +274,8 @@ async function heldByAssetLookup(z: Ziran, owner: PublicKey): Promise<HeldNft[] 
   for (let page = 1; page < 50; page++) {
     let body: any;
     try {
-      const r = await fetch(z.conn.rpcEndpoint, {
+      // Through the call counter too (137B): it goes around the connection.
+      const r = await countingFetch(globalThis.fetch.bind(globalThis))(z.conn.rpcEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAssetsByOwner", params: { ownerAddress: owner.toBase58(), page, limit: 1000 } }),

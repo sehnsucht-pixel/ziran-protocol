@@ -3,7 +3,7 @@ import { assert } from "chai";
 import { Connection, Keypair } from "@solana/web3.js";
 import { callCounts, callSummary, countBody, countingFetch, resetCalls, type CallCounts } from "../app/src/callcount";
 
-const fresh = (): CallCounts => ({ since: 0, total: 0, byMethod: new Map() });
+const fresh = (): CallCounts => ({ since: 0, total: 0, byMethod: new Map(), byAccount: new Map() });
 
 describe("this page's calls, counted (136E)", () => {
   it("a call, a batch of calls, and something that isn't a call", () => {
@@ -17,7 +17,7 @@ describe("this page's calls, counted (136E)", () => {
   });
 
   it("per minute and an hour at that rate, busiest kinds first", () => {
-    const c: CallCounts = { since: 0, total: 30, byMethod: new Map([["getSlot", 10], ["sendTransaction", 20]]) };
+    const c: CallCounts = { since: 0, total: 30, byMethod: new Map([["getSlot", 10], ["sendTransaction", 20]]), byAccount: new Map() };
     const s = callSummary(c, 10 * 60_000);
     assert.equal(s.perMinute, 3);
     assert.equal(s.perHour, 180);
