@@ -44,6 +44,11 @@ export const PRIORITY_MICRO_LAMPORTS = 1_000;
  *  more and passed under 10; both failed at 25. 8 leaves room under Solflare's. */
 export const WALLET_BATCH_MAX = 8;
 
+/** How often a batch's transactions are asked after together while they confirm (135A). */
+export let CONFIRM_EVERY_MS = 2_000;
+/** For the checks: a shorter wait between rounds. */
+export function setConfirmEvery(ms: number) { CONFIRM_EVERY_MS = ms; }
+
 /** The compute-budget instructions that open every transaction (126E): the limit, when one
  *  is asked for, and always the price. */
 export function computeBudget(units?: number): TransactionInstruction[] {
@@ -347,16 +352,41 @@ export class Ziran {
         sent.push({ error });
       }
     }
-    return Promise.all(sent.map(async (x): Promise<BatchResult> => {
-      if (typeof x !== "string") return { ok: false, error: x.error };
+    return this.confirmAll(sent, lastValidBlockHeight);
+  }
+
+  /** Waits for a batch's transactions together (135A): one `getSignatureStatuses` for all of
+   *  them and one block height a round, every `CONFIRM_EVERY_MS`, until each is confirmed,
+   *  failed, or its block has passed - instead of each transaction asking on its own (the meter
+   *  found about 3.4 calls a ticket). */
+  private async confirmAll(sent: (string | { error: unknown })[], lastValidBlockHeight: number): Promise<BatchResult[]> {
+    const out: (BatchResult | null)[] = sent.map((x) => (typeof x === "string" ? null : { ok: false, error: x.error }));
+    // A node that stops answering can't keep it waiting: a block stamp lasts about 90 s.
+    const giveUpAt = Date.now() + 150 * CONFIRM_EVERY_MS / 2;
+    for (;;) {
+      const waiting = out.map((r, i) => (r === null ? i : -1)).filter((i) => i >= 0);
+      if (!waiting.length) return out as BatchResult[];
+      if (Date.now() > giveUpAt) return out.map((r, i) => r ?? { ok: false, error: new Error(`Transaction ${sent[i]} wasn't confirmed in time - it may still land`) });
+      await new Promise((r) => setTimeout(r, CONFIRM_EVERY_MS));
       try {
-        const r = await this.conn.confirmTransaction({ signature: x, blockhash, lastValidBlockHeight }, "confirmed");
-        if (r.value.err) return { ok: false, error: new Error(`Transaction ${x} failed (${JSON.stringify(r.value.err)})`) };
-        return { ok: true, signature: x };
-      } catch (error) {
-        return { ok: false, error };
+        const sigs = waiting.map((i) => sent[i] as string);
+        const statuses: any[] = [];
+        for (let k = 0; k < sigs.length; k += 256) statuses.push(...(await this.conn.getSignatureStatuses(sigs.slice(k, k + 256))).value);
+        waiting.forEach((i, k) => {
+          const s = statuses[k];
+          if (!s) return;
+          if (s.err) out[i] = { ok: false, error: new Error(`Transaction ${sent[i]} failed (${JSON.stringify(s.err)})`) };
+          else if (s.confirmationStatus === "confirmed" || s.confirmationStatus === "finalized") out[i] = { ok: true, signature: sent[i] as string };
+        });
+        if (out.every((r) => r !== null)) return out as BatchResult[];
+        // Past its block, a transaction not yet seen never will be.
+        if ((await this.conn.getBlockHeight("confirmed")) > lastValidBlockHeight) {
+          return out.map((r, i) => r ?? { ok: false, error: new Error(`Transaction ${sent[i]} expired before it was confirmed (block height exceeded)`) });
+        }
+      } catch {
+        /* the node didn't answer this round: ask again next round */
       }
-    }));
+    }
   }
 
   // --- A miner's steps -----------------------------------------------------------------

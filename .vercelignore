@@ -17,6 +17,7 @@ keys
 *.env
 app/dist
 app/dist-wallet
+app/dist-meter
 app/src/generated
 deploy/*
 !deploy/devnet

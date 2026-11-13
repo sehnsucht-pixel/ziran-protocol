@@ -30,6 +30,7 @@ import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { TabWatch } from "./othertab";
 import { above, browserStore, forget, miningWasOn, proofKey, rememberMining, restore, save, workOrder } from "./proofstore";
 import { Asking, isBusy, isDeclined } from "./asking";
+import { type SentTicket, pendingTickets, scanDue, stillPending } from "./ticketscan";
 import { type HeldTicket, forgetTickets, keepTickets, keptTickets, nonceOf, sendBy, ticketKey } from "./ticketstore";
 import { approvals, realName } from "./realwallet";
 import { nftWalletKey, noteNftWallet } from "./walletmemo";
@@ -157,6 +158,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [myTickets, setMyTickets] = useState<MyTicket[] | undefined>(undefined);
   // Set when a ticket of yours goes in, so the wins loop looks for it (114F).
   const ticketsDirty = useRef(true);
+  // Tickets this page sent since the last scan of your tickets (135B): shown as waiting at once,
+  // and the scan runs when their draw ends - when the chain's numbering of them matters -
+  // rather than after every send.
+  const sentTickets = useRef<SentTicket[]>([]);
   // The Mining switch is remembered (117C): on after a reload or a return if it was on.
   const [mining, setMiningState] = useState(() => miningWasOn(browserStore()));
   const setMining = useCallback((on: boolean) => { rememberMining(browserStore(), on); setMiningState(on); }, []);
@@ -674,7 +679,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         const back: Solved[] = [];
         results.forEach((r, i) => {
           const x = list[i];
-          if (r.ok) { ok++; drop([x]); }
+          if (r.ok) {
+            ok++;
+            drop([x]);
+            sentTickets.current.push({ key: z.addr.ticket(x.w, x.d, me, x.nonce).toBase58(), w: x.w, d: x.d, end: drawTimes(z.timing, x.w, x.d)!.end });
+          }
           // A later approval of the batch declined or not signed (129B): kept for the next ask
           // (130D). Only the chain's own refusals drop a ticket.
           else if (isWallet && walletSide(r.error)) back.push(x);
@@ -690,7 +699,6 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         if (ok) {
           const x = list[0];
           setTicketsMade((n) => n + ok);
-          ticketsDirty.current = true;
           say(ok === 1 ? `Ticket in: window ${x.w + 1}, draw ${x.d + 1} (${x.bits} bits)` : `${ok} tickets in: window ${x.w + 1}, draw ${x.d + 1}`, "good");
         }
         if (fullDraw === drawIndex(list[0].w, list[0].d)) say(`Draw ${list[0].d + 1} is full - waiting for the next draw`, "info");
@@ -980,11 +988,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (async () => {
       while (!stop) {
         try {
-          const every = mine.length ? 30_000 : 120_000;
-          if (ticketsDirty.current || Date.now() - scannedAt > every) {
+          // The scan of your tickets (135B): when something of ours changed (a mint, a refund),
+          // when a draw we sent tickets to has ended, and every 10 minutes as a backstop (another
+          // tab or device) - not after every send.
+          if (scanDue(ticketsDirty.current, scannedAt, Date.now(), sentTickets.current, chainNow())) {
             ticketsDirty.current = false;
             mine = await limit<any[]>(z.acct.ticket.all([{ memcmp: { offset: 8, bytes: me.toBase58() } }]), "your tickets");
             scannedAt = Date.now();
+            sentTickets.current = stillPending(sentTickets.current, new Set(mine.map((t) => t.publicKey.toBase58())), chainNow());
           }
           const v = viewRef.current;
           const missing = [...new Set(mine.map((t) => t.account.position as number))].filter((p) => !v?.snap?.draws.has(p) && !(older.get(p) && Date.now() - older.get(p)!.at < 30_000));
@@ -1031,6 +1042,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
               refunds.push({ publicKey: t.publicKey, position: t.account.position, same });
             }
           }
+          // Sent since the last scan, numbered by the chain only when it's read (135B).
+          list.push(...pendingTickets(sentTickets.current, new Set(mine.map((t) => t.publicKey.toBase58()))));
           if (steps.size && leader) void rescue([...steps].map(([name, ix]) => ({ name, ix })));
           // This pass's wins, minted together - one approval with a real wallet (114B). Any
           // refused because someone else minted in between are tried again next pass.

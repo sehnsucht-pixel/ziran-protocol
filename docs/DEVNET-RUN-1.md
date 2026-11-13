@@ -140,7 +140,7 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
   (`deploy/rpc-meter.mjs`), find the single reads outside the shared reader and fold them into it,
   and rescan tickets only when something changed (a send, a draw's end). Target: a fraction of
   today's per-miner use, measured before and after. *Recommended: yes - before 126H, since the mining
-  key makes all-day miners normal.*
+  key makes all-day miners normal.* *Built 2026-11-12 (135A-135D); ticked once measured again on the tower.*
 - [ ] **126K. Bring your own node:** a setting where anyone can paste their own RPC address (a free
   Helius or QuickNode key, about 1M credits a month); the site's own key serves everyone else, under
   a hard daily cap set in Helius, so its cost has a ceiling. **The mining key (126H) requires your own

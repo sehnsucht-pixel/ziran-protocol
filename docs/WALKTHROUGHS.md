@@ -120,6 +120,8 @@ z 'ZIRAN_SITE=http://<tower-tailscale-ip>:5173 xvfb-run -a node deploy/rpc-meter
 z 'bash deploy/play.sh chores-on'
 ```
 
+The `wallet` scenario (135D) builds the site as for devnet at `127.0.0.1:5174`, connects the stand-in wallet and mines and makes tickets in batches for one approval each, as devnet's testers do; every scenario that sends also prints its calls per transaction sent. On the tower, Chrome and `xvfb` are installed once: `sudo apt-get install -y xvfb`, and Chrome from Google's `.deb`.
+
 It needs Chrome with a window (`xvfb-run` gives one on the tower). The play site listens on the tower's Tailscale address only (120M), hence `ZIRAN_SITE`; the chain is reached on `127.0.0.1` as before. Its chore runner signs with the play chain's own chore key. `ZIRAN_SCENARIOS=helper,miner` measures only those.
 
 ## 8. Checking the site with a real wallet

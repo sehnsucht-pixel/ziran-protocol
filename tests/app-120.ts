@@ -5,7 +5,10 @@ import { assert } from "chai";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Asking, DECLINED_QUIET_MS, FIRST_WAIT_MS, MOST_WAIT_MS, isBusy, isDeclined } from "../app/src/asking";
-import { RECORD_NUMBER_OFFSET, RECORD_TOTALS_OFFSET, STALE_MARGIN_BLOCKS, Ziran, decodeTotals, isTokenAccount, type Signer } from "../client/src";
+import { setConfirmEvery, RECORD_NUMBER_OFFSET, RECORD_TOTALS_OFFSET, STALE_MARGIN_BLOCKS, Ziran, decodeTotals, isTokenAccount, type Signer } from "../client/src";
+
+// Batches confirm in rounds (135A): the checks don't wait 2 s a round.
+setConfirmEvery(1);
 
 describe("when the site may ask a wallet again (120B)", () => {
   it("waits a minute after a failure, then two, four... at most ten", () => {
@@ -78,6 +81,7 @@ describe("a slow approval is built again on a fresh block (120C)", () => {
       async getBlockHeight() { return c.height; },
       async sendRawTransaction(b: Buffer) { c.sent.push(Transaction.from(b)); return `sig${c.sent.length}`; },
       async confirmTransaction() { return { value: { err: null } }; },
+      async getSignatureStatuses(sigs: string[]) { return { value: sigs.map(() => ({ confirmationStatus: "confirmed", err: null })) }; },
     };
     return c;
   }

@@ -14,14 +14,21 @@
 // chain the relays pass to; its websocket is the next port up) - on the tower the site listens
 // on its Tailscale address only (120M), so set ZIRAN_SITE to it; ZIRAN_WALLET (the key that pays the chores,
 // the play chain's own chore key by default, 120M); ZIRAN_SCENARIOS (a comma list from:
-// visitor, hidden, helper, miner).
-import { spawn } from "child_process";
+// visitor, hidden, helper, miner, wallet).
+//
+// "wallet" (135D) mines and makes tickets as a real wallet does: the site built as for devnet
+// (no practice wallet) and served here on 127.0.0.1:5174, talking to the chain through the
+// relay, with the stand-in wallet (deploy/standin-wallet.mjs) - so tickets go in batches of 8
+// for one approval, as they do for devnet's testers. "miner" signs with a key in the page and
+// sends each ticket the moment it's solved.
+import { spawn, spawnSync } from "child_process";
 import { mkdtempSync, readFileSync, rmSync } from "fs";
 import { createRequire } from "module";
 import net from "net";
 import http from "http";
 import { tmpdir } from "os";
 import { join } from "path";
+import { walletScript } from "./standin-wallet.mjs";
 const require = createRequire(import.meta.url);
 const { Connection, Keypair, LAMPORTS_PER_SOL } = require("@solana/web3.js");
 
@@ -30,7 +37,8 @@ const RPC = new URL(process.env.ZIRAN_RPC ?? "http://127.0.0.1:8899");
 const WALLET = process.env.ZIRAN_WALLET ?? `${process.env.HOME}/.ziran-play/chores.json`;
 const PROGRAM_ID = "71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW";
 const MINUTES = Number(process.argv[2] ?? 3);
-const SCENARIOS = (process.env.ZIRAN_SCENARIOS ?? "visitor,hidden,helper,miner").split(",");
+const SCENARIOS = (process.env.ZIRAN_SCENARIOS ?? "visitor,hidden,helper,miner,wallet").split(",");
+const WALLET_SITE = "http://127.0.0.1:5174";
 const DEBUG_PORT = 9341;
 const SITE_RELAY = 8897; // and its websocket, 8898
 const CHORES_RELAY = 8895; // and 8896
@@ -80,6 +88,10 @@ function report(name, counts, secs) {
   const perMin = (n) => (n * 60 / secs).toFixed(1);
   console.log(`\n${name}: ${perMin(total)} calls a minute (${total} in ${Math.round(secs)} s)`);
   for (const [m, n] of [...counts.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${m.padEnd(28)} ${perMin(n).padStart(7)} /min`);
+  // Per transaction sent (135D): the cost of sending, whatever the play chain's pace.
+  const sends = counts.get("sendTransaction") ?? 0;
+  const confirming = ["sendTransaction", "getSignatureStatuses", "getBlockHeight", "getLatestBlockhash"].reduce((a, m) => a + (counts.get(m) ?? 0), 0);
+  if (sends) console.log(`  sending and confirming: ${(confirming / sends).toFixed(1)} calls a transaction sent`);
   return Number(perMin(total));
 }
 
@@ -127,15 +139,47 @@ const siteUrl = (hash = "") => `${SITE}/?rpc=http://127.0.0.1:${SITE_RELAY}&_=${
 const site = relay(SITE_RELAY);
 const choresRelay = relay(CHORES_RELAY);
 let runner = null;
+let walletSite = null;
 const results = {};
 const finish = (code) => {
   // The whole group: npx leaves its child running if only npx is stopped.
   try { if (runner?.pid) process.kill(-runner.pid, "SIGTERM"); } catch { /* already gone */ }
+  try { if (walletSite?.pid) process.kill(-walletSite.pid, "SIGTERM"); } catch { /* already gone */ }
   chrome.kill();
   site.close(); choresRelay.close();
   try { rmSync(profile, { recursive: true, force: true }); } catch {}
   process.exit(code);
 };
+
+/** Ticket making and mining with the stand-in wallet (135D): connect it as a person would, start
+ *  both, and count the site's calls. */
+async function walletScenario() {
+  const me = Keypair.generate();
+  await conn.confirmTransaction(await conn.requestAirdrop(me.publicKey, 50 * LAMPORTS_PER_SOL), "confirmed");
+  const t = await tab("about:blank");
+  await t.send("Page.enable");
+  await t.send("Page.addScriptToEvaluateOnNewDocument", { source: walletScript(me) });
+  await t.send("Page.navigate", { url: `${WALLET_SITE}/?_=${++loads}#/` });
+  await sleep(5000);
+  if (!(await t.run(clickButton("Wallet")))) throw new Error("wallet scenario: no wallet button");
+  if (!(await t.run(clickButton("Connect Test Wallet")))) throw new Error("wallet scenario: the stand-in wallet isn't offered");
+  await sleep(2000);
+  await t.run(`document.querySelector('[aria-label="Close"]')?.click(); true`);
+  await t.run(`location.hash = "#/mint"; true`);
+  if (!(await t.run(clickButton("Start making tickets")))) throw new Error("wallet scenario: no Start making tickets button");
+  await t.run(`location.hash = "#/mine"; true`);
+  if (!(await t.run(clickButton("Start mining")))) throw new Error("wallet scenario: no Start mining button");
+  log(`wallet: measuring for ${MINUTES} min`);
+  site.reset();
+  const from = Date.now();
+  await sleep(MINUTES * 60_000);
+  const w = JSON.parse(await t.run("JSON.stringify(window.__testWallet)"));
+  const perMin = report("Site, wallet (batches, as devnet's testers)", site.counts, (Date.now() - from) / 1000);
+  console.log(`  approvals ${w.asked}, transactions signed ${w.txs}`);
+  await t.close();
+  await sleep(2000);
+  return perMin;
+}
 
 try {
   JSON.parse(readFileSync(WALLET, "utf8"));
@@ -144,9 +188,22 @@ try {
   runner = spawn("npx", ["ts-node", "-P", "client/tsconfig.json", "client/bin/chores.ts", `http://127.0.0.1:${CHORES_RELAY}`, WALLET, PROGRAM_ID], { stdio: "ignore", cwd: process.env.ZIRAN_CHORES_DIR ?? process.cwd(), detached: true });
   const started = Date.now();
   await devtools("/json/version");
+  // The devnet-style site for "wallet" (135D), built once, its chain the site relay - allowed,
+  // as the chain is on this same computer (120F).
+  if (SCENARIOS.includes("wallet")) {
+    log("building the site as for devnet, for the wallet scenario");
+    const built = spawnSync("npx", ["vite", "build", "--outDir", "dist-meter"], { cwd: "app", env: { ...process.env, VITE_ZIRAN_PLAY: "", VITE_ZIRAN_RPC: `http://127.0.0.1:${SITE_RELAY}` }, stdio: "ignore" });
+    if (built.status !== 0) throw new Error("the devnet-style site didn't build");
+    walletSite = spawn("npx", ["vite", "preview", "--outDir", "dist-meter", "--port", "5174", "--strictPort", "--host", "127.0.0.1"], { cwd: "app", stdio: "ignore", detached: true });
+    for (let i = 0; i < 40; i++) { try { await fetch(WALLET_SITE); break; } catch { await sleep(500); } }
+  }
   await sleep(5000);
 
   for (const name of SCENARIOS) {
+    if (name === "wallet") {
+      results.wallet = await walletScenario();
+      continue;
+    }
     // A fresh profile state for each: no keys left from the scenario before.
     const t = await tab(siteUrl());
     await sleep(4000);
@@ -185,7 +242,7 @@ try {
     await t.close();
     await sleep(2000);
   }
-  results.chores = report("Chore runner (the tower's)", choresRelay.counts, (Date.now() - started) / 1000);
+  results.chores = report("Chore runner (the meter's own)", choresRelay.counts, (Date.now() - started) / 1000);
   console.log("\n--- summary (calls a minute)");
   for (const [k, v] of Object.entries(results)) console.log(`  ${k.padEnd(10)} ${String(v).padStart(8)}`);
   finish(0);

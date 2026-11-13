@@ -4,7 +4,10 @@
 import { assert } from "chai";
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { walletWords } from "../app/src/asking";
-import { PRIORITY_MICRO_LAMPORTS, WALLET_BATCH_MAX, Ziran, computeBudget, type Signer } from "../client/src";
+import { setConfirmEvery, PRIORITY_MICRO_LAMPORTS, WALLET_BATCH_MAX, Ziran, computeBudget, type Signer } from "../client/src";
+
+// Batches confirm in rounds (135A): the checks don't wait 2 s a round.
+setConfirmEvery(1);
 
 /** A compute-budget instruction's kind and figure: 2 is the limit, 3 the price. */
 function budgetOf(tx: Transaction) {
@@ -21,6 +24,7 @@ describe("our own priority fee (126E)", () => {
       async getBlockHeight() { return 1_000; },
       async sendRawTransaction(b: Buffer) { c.sent.push(Transaction.from(b)); return `sig${c.sent.length}`; },
       async confirmTransaction() { return { value: { err: null } }; },
+      async getSignatureStatuses(sigs: string[]) { return { value: sigs.map(() => ({ confirmationStatus: "confirmed", err: null })) }; },
     };
     return c;
   }
@@ -122,6 +126,7 @@ describe("never more than eight to an approval (129A, 129B)", () => {
       async getBlockHeight() { return 1_000; },
       async sendRawTransaction() { c.sent++; return `sig${c.sent}`; },
       async confirmTransaction() { return { value: { err: null } }; },
+      async getSignatureStatuses(sigs: string[]) { return { value: sigs.map(() => ({ confirmationStatus: "confirmed", err: null })) }; },
     };
     return c;
   }

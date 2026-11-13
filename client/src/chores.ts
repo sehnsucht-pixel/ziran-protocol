@@ -310,8 +310,10 @@ export class ChoreRunner {
         }
         for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
           const dt = drawTimes(t, w, d)!;
-          // A running draw with slots, once its window is open (102A).
-          if (now >= dt.start + OPEN_MARGIN_SECS && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(v.openDraw(w, d) ?? (await z.openDraw(w, d))) && (await this.canOpen(w, d))) {
+          // A running draw with slots, once its window is open (102A). The view's "not open"
+          // (null) is its answer; only a draw it hasn't read (undefined) is read here (135C -
+          // before, "not open" fell through to a fresh read on every pass).
+          if (now >= dt.start + OPEN_MARGIN_SECS && now < dt.end && z.slotsIn(w, d) > 0 && e.openedSlot !== 0 && !(await knownOrRead(v.openDraw(w, d), () => z.openDraw(w, d))) && (await this.canOpen(w, d))) {
             await this.offer({ name: `open draw ${w}.${d}`, check: async () => !(await z.openDraw(w, d)), ix: () => z.openDrawIx(this.payer.publicKey, w, d) }, seen);
           }
           if (now < dt.end + OPEN_MARGIN_SECS) continue;
@@ -413,4 +415,10 @@ export class ChoreRunner {
   get longestTurn(): number {
     return Math.min(this.turnMs, Math.floor((this.z.timing.windowSecs / DRAWS_PER_WINDOW) * 1000 / 3));
   }
+}
+
+/** The view's answer when it has one - `null` included, meaning "read, and not there" - and a
+ *  read from the chain only when it hasn't read it (`undefined`) (135C). */
+export async function knownOrRead<T>(known: T | null | undefined, read: () => Promise<T | null>): Promise<T | null> {
+  return known === undefined ? read() : known;
 }
