@@ -113,7 +113,8 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
 
 ### The site (no program change)
 - [x] **126E. Our own priority fee.** *Built 2026-11-12 (127A, 127B; 127C waits on a fresh
-  measurement) - the devnet test with Phantom and Solflare to follow.* Every transaction the site builds sets a small compute-unit
+  measurement). Tested by the dev: Phantom still fails to simulate ticket batches, and its
+  Confirm (unsafe) came back as "declined" - diagnostics 128A-128D follow.* Every transaction the site builds sets a small compute-unit
   price, so wallets have nothing to add; tested by the dev against Phantom and Solflare on devnet
   straight after. If Phantom still fails, look further (batch size, simulation of drillx's compute).
   *Recommended: yes - first, as it decides whether testers can use Phantom at all.*
@@ -172,6 +173,8 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
 ### Docs and the Discord
 - [ ] The how-to's step 1: "If your wallet warns that the site is malicious, it's still set to
   mainnet: switch it to devnet and try again."
+- [ ] The how-to, for Phantom (128C), until it's solved: "Phantom may say it 'failed to simulate'
+  ticket batches on devnet. Solflare is the smoother wallet for devnet testing for now."
 - [ ] The Whitepaper's Trust section says the multisig holds the upgrade key "through devnet"; 123A
   leaves it with the laptop key on devnet. Correct it.
 - [ ] After 126P, the Whitepaper, Tokenomics and User Guide (25 bits, the mining key, sealed NFTs, your

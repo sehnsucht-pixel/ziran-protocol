@@ -78,6 +78,11 @@ export default function Mint() {
               <button className={act.ticketing ? "btn btn-g" : "btn btn-p"} onClick={() => act.setTicketing(!act.ticketing)}>
                 <Icon name={act.ticketing ? "x" : "gift"} size={16} />{act.ticketing ? "Stop making tickets" : "Start making tickets"}
               </button>
+              {act.ticketing && wallet?.kind === "wallet" && (
+                <button className="btn" onClick={act.sendTicketsNow} disabled={act.ticketsHeld === 0 || act.sendingTicketsNow} title="Sends the tickets solved so far for one approval, even one; ticket making carries on">
+                  <Icon name="check" size={16} />{act.sendingTicketsNow ? "Sending…" : `Send tickets now${act.ticketsHeld ? ` (${act.ticketsHeld})` : ""}`}
+                </button>
+              )}
               <CoresChoice />
               <AwakeSwitch />
               <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>

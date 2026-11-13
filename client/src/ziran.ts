@@ -8,6 +8,8 @@ import {
   PublicKey,
   Transaction,
   TransactionInstruction,
+  TransactionMessage,
+  VersionedTransaction,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
@@ -22,6 +24,9 @@ import { type SignerLike, asSigner } from "./signer";
 export interface BatchItem { ixs: (TransactionInstruction | Promise<TransactionInstruction>)[]; units?: number }
 /** How one transaction of a batch went: its signature, or why it wasn't taken. */
 export type BatchResult = { ok: true; signature: string } | { ok: false; error: unknown };
+/** Our own check of a transaction (128A): whether it ran, the compute it used, and if not,
+ *  the error and the program's last log lines. */
+export interface Simulated { ok: boolean; units: number | null; error: string | null; said: string[] }
 
 /** A transaction whose block is this close to too old (about 8 seconds) is built again before
  *  sending (120C). */
@@ -251,6 +256,24 @@ export class Ziran {
       .recordBurn(number)
       .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), asset: this.addr.asset(number) } as any)
       .instruction();
+  }
+
+  /** Our own check of one transaction (128A): the node runs it as it stands now, without
+   *  signatures and on a fresh block, so it says whether the transaction itself works -
+   *  apart from what a wallet's own check makes of it. One call to the node. */
+  async simulateItem(payer: PublicKey, item: BatchItem): Promise<Simulated> {
+    const ixs = [...computeBudget(item.units), ...(await Promise.all(item.ixs))];
+    const { blockhash } = await this.conn.getLatestBlockhash("confirmed");
+    const msg = new TransactionMessage({ payerKey: payer, recentBlockhash: blockhash, instructions: ixs }).compileToLegacyMessage();
+    const r = await this.conn.simulateTransaction(new VersionedTransaction(msg), { sigVerify: false, replaceRecentBlockhash: true, commitment: "confirmed" });
+    const logs = r.value.logs ?? [];
+    return {
+      ok: !r.value.err,
+      units: r.value.unitsConsumed ?? null,
+      error: r.value.err ? JSON.stringify(r.value.err) : null,
+      // The program's last words: where a failing one says why.
+      said: logs.filter((l) => /Error|failed|exceeded|log: /i.test(l)).slice(-2),
+    };
   }
 
   /** Send instructions as one transaction, `signers[0]` paying. */

@@ -66,3 +66,11 @@ export const isDeclined = (err: unknown): boolean => /declined/i.test(String((er
 
 /** Refused by the site itself because another approval is open (realwallet.ts): not a failure. */
 export const isBusy = (err: unknown): boolean => /already open in your wallet/i.test(String((err as Error)?.message ?? err));
+
+/** What a wallet answered, in its own words (128D): its name, its code if it gave one, and
+ *  its message. */
+export function walletWords(name: string, e: any): string {
+  const code = e?.code !== undefined ? ` code ${e.code}` : "";
+  const msg = String(e?.message ?? e ?? "no message").slice(0, 200);
+  return `${name}${code}: "${msg}"`;
+}

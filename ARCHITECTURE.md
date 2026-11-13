@@ -4488,6 +4488,16 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **127D. If Phantom still fails:** the dev tries one ticket alone, then a batch, before anything else changes - to tell batch size from the ticket's compute. *(recommended)*
 
 *Checked:* the largest transaction the site sends (settling a seat and a full seat of 50 proofs) is 1,095 bytes with the price, from 1,083 - under the 1,232 limit; a full seat alone 835. Tests: `tests/app-126.ts` (the price and the limit on every transaction, ahead of the work).
+
+**Found 2026-11-12: Phantom still fails with our own fee** - dev, on devnet after 126E: still "failed to simulate" on ticket batches; no NFT has ever been minted with Phantom, since every ticket batch fails; pressing *Confirm (unsafe)* only got the site's "You declined it" - so the site's reading of the wallet's answer hid what Phantom really said. The fee wasn't the cause, or not the only one.
+
+**Decided 2026-11-12: diagnostics for Phantom (128A-128D) - dev, all recommended ("go with recommended").**
+- **128A. Our own check first:** with a real wallet, before asking for a ticket batch, the site has the node run the batch's first ticket as it would be sent (unsigned, on a fresh block; `Ziran.simulateItem`) and writes the result in Activity: the compute it used, or the program's error and last log lines. Ours passing while Phantom's fails puts the fault in Phantom's check, not the ticket. One call to the node a batch. *(recommended)*
+- **128B. "Send tickets now"** on Mint, as the seats' send-now (117F): what's solved goes for one approval, even one ticket; the puzzle being solved is dropped so the send needn't wait; a press also goes past `asking`'s wait after a failure (it's the owner's choice). Makes the one-ticket test (127D) possible. *(recommended)*
+- **128C. If ours passes and Phantom's still fails:** look into Phantom's handling of heavy transactions (and whether mainnet differs) before touching the program; meanwhile the testers' how-to says what the warning means and that Solflare is smoother on devnet. *(recommended)*
+- **128D. The wallet's own words** - *Claude's addition, flagged:* every wallet refusal now carries the wallet's name, code and message (`walletWords`), e.g. `You declined it in your wallet. Nothing was sent. (Phantom code 4001: "...")`, and the whole answer goes to the browser's console - so a "declined" after pressing Confirm shows what Phantom answered.
+
+*Checked:* `tests/app-126.ts` (128A: the check runs the transaction as sent and reports compute or the program's words; 128D: the wallet's words); the chain-free suite three times; the site built for devnet and play. *Not checked here:* the send-now button and the check in a browser - the sandbox had no Solana toolchain for a play chain this session; first seen by the dev on devnet.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

@@ -1,8 +1,9 @@
-// 126E (127A, 127B): every transaction the site builds carries our own compute-unit price,
+// 126E (127A, 127B) and the diagnostics after it (128A, 128D): every transaction the site builds carries our own compute-unit price,
 // so a wallet has no priority fee of its own to add; and the compute limit asked for is
 // still there, ahead of the work.
 import { assert } from "chai";
-import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
+import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, VersionedTransaction } from "@solana/web3.js";
+import { walletWords } from "../app/src/asking";
 import { PRIORITY_MICRO_LAMPORTS, Ziran, computeBudget, type Signer } from "../client/src";
 
 /** A compute-budget instruction's kind and figure: 2 is the limit, 3 the price. */
@@ -67,5 +68,48 @@ describe("our own priority fee (126E)", () => {
     const lamports = (600_000 * PRIORITY_MICRO_LAMPORTS) / 1_000_000;
     assert.equal(lamports, 600);
     assert.isBelow(lamports, 5_000, "below the base fee itself");
+  });
+});
+
+describe("our own check before asking a wallet (128A)", () => {
+  const zOn = (conn: unknown) => Object.assign(Object.create(Ziran.prototype), { program: { provider: { connection: conn } } }) as Ziran;
+  function node(answer: { err: unknown; unitsConsumed?: number; logs?: string[] }) {
+    const seen: { tx?: VersionedTransaction; config?: any } = {};
+    const conn = {
+      async getLatestBlockhash() { return { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1 }; },
+      async simulateTransaction(tx: VersionedTransaction, config: any) { seen.tx = tx; seen.config = config; return { context: { slot: 1 }, value: answer }; },
+    };
+    return { conn, seen };
+  }
+  const payer = Keypair.generate().publicKey;
+  const item = { ixs: [SystemProgram.transfer({ fromPubkey: payer, toPubkey: payer, lamports: 1 })], units: 600_000 };
+
+  it("runs the transaction as it would be sent - same budget, unsigned, on a fresh block - and reports its compute", async () => {
+    const { conn, seen } = node({ err: null, unitsConsumed: 421_350, logs: ["Program log: Instruction: SubmitTicket"] });
+    const r = await zOn(conn).simulateItem(payer, item);
+    assert.deepEqual(r, { ok: true, units: 421_350, error: null, said: ["Program log: Instruction: SubmitTicket"] });
+    assert.isFalse(seen.config.sigVerify, "no signature is needed for the check");
+    assert.isTrue(seen.config.replaceRecentBlockhash);
+    const keys = seen.tx!.message.staticAccountKeys;
+    const progs = seen.tx!.message.compiledInstructions.map((ix) => keys[ix.programIdIndex].toBase58());
+    assert.deepEqual(progs, [ComputeBudgetProgram.programId.toBase58(), ComputeBudgetProgram.programId.toBase58(), SystemProgram.programId.toBase58()]);
+    assert.isTrue(keys[0].equals(payer), "the miner pays, as when sent");
+  });
+
+  it("a failing one says why, with the program's last words", async () => {
+    const { conn } = node({ err: { InstructionError: [2, { Custom: 6012 }] }, unitsConsumed: 3_000, logs: ["Program log: AnchorError occurred. Error Code: DrawFull.", "Program B2AN failed: custom program error: 0x177c"] });
+    const r = await zOn(conn).simulateItem(payer, item);
+    assert.isFalse(r.ok);
+    assert.include(r.error!, "6012");
+    assert.lengthOf(r.said, 2);
+    assert.include(r.said[0], "DrawFull");
+  });
+});
+
+describe("a wallet's own words (128D)", () => {
+  it("names the wallet, its code and its message", () => {
+    assert.equal(walletWords("Phantom", { code: 4001, message: "User rejected the request." }), 'Phantom code 4001: "User rejected the request."');
+    assert.equal(walletWords("Solflare", new Error("Transaction simulation failed")), 'Solflare: "Transaction simulation failed"');
+    assert.equal(walletWords("Backpack", undefined), 'Backpack: "no message"');
   });
 });

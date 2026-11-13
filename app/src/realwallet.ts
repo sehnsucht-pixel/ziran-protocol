@@ -21,6 +21,7 @@ import {
 import { SolanaSignTransaction, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
 import { WALLET_CHAIN } from "./buildenv";
 import { WALLET_WAIT_MS, noAnswer, withTimeout } from "./site";
+import { walletWords } from "./asking";
 
 /** The chain the wallet is asked to sign for: the build's (120M, O-10). */
 export const DEVNET = WALLET_CHAIN;
@@ -108,7 +109,11 @@ export function realSigner(): Signer | null {
         const out = await feature.signTransaction(...inputs);
         return out.map((o) => Transaction.from(o.signedTransaction));
       } catch (e: any) {
-        throw new Error(declined(e) ? "You declined it in your wallet. Nothing was sent." : `Your wallet didn't sign it: ${e?.message ?? e}`);
+        // 128D: the wallet's own words go along, so "declined" after pressing a wallet's
+        // Confirm shows what the wallet really answered.
+        console.warn("The wallet answered:", e);
+        const words = walletWords(c.wallet.name, e);
+        throw new Error(declined(e) ? `You declined it in your wallet. Nothing was sent. (${words})` : `Your wallet didn't sign it (${words})`);
       } finally {
         approvals.waiting--;
         changed();

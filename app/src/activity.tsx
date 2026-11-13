@@ -116,6 +116,12 @@ interface Activity {
   sendNow: () => void;
   /** A manual send is on its way (117F). */
   sendingNow: boolean;
+  /** Tickets solved and held for the next approval (128B). */
+  ticketsHeld: number;
+  /** Sends the held tickets now, even one, and keeps making more (128B). */
+  sendTicketsNow: () => void;
+  /** A manual ticket send is on its way (128B). */
+  sendingTicketsNow: boolean;
   /** Other tabs of this browser mining the same wallet (117H). */
   otherTabs: number;
 }
@@ -148,6 +154,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // Bumped by the Send now button (117F); the mining loop sends on its next pass.
   const sendNowAsk = useRef(0);
   const sendNow = useCallback(() => { sendNowAsk.current++; }, []);
+  // The same for tickets (128B): the tickets loop sends what it holds on its next pass.
+  const sendTicketsAsk = useRef(0);
+  // Set by the tickets loop: stops the puzzle being solved, so the send needn't wait for it.
+  const interruptTickets = useRef<() => void>(() => {});
+  const sendTicketsNow = useCallback(() => { sendTicketsAsk.current++; setSendingTicketsNow(true); interruptTickets.current(); }, []);
+  const [ticketsHeld, setTicketsHeld] = useState(0);
+  const [sendingTicketsNow, setSendingTicketsNow] = useState(false);
   const [ticketing, setTicketing] = useState(false);
   const [cores, setCores] = useState<Cores>("most");
   const [seatRate, setSeatRate] = useState(0);
@@ -587,6 +600,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     type Solved = { w: number; d: number; nonce: Uint8Array; digest: Uint8Array; bits: number };
     let batch: Solved[] = [];
     let batchStarted = 0;
+    let sendTicketsSeen = sendTicketsAsk.current;
     let sendingTickets = false;
     let fullDraw = -1; // a draw found full (97C): no more solving for it
     let openTried = -1;
@@ -595,9 +609,22 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     let openDrawTried = -1;
     const sendTickets = async (list: Solved[]) => {
       sendingTickets = true;
+      setTicketsHeld(0);
       try {
+        const items = list.map((x) => ({ ixs: [z.submitTicketIx(me, x.w, x.d, x.nonce, x.digest)], units: 600_000 }));
+        // Our own check first (128A), with a real wallet: the node runs the first ticket as it
+        // stands, so a wallet's "failed to simulate" can be told from a ticket that really fails.
+        if (wallet.kind === "wallet") {
+          try {
+            const sim = await z.simulateItem(me, items[0]);
+            if (sim.ok) say(`Our own check: the ticket runs on the chain${sim.units !== null ? ` (${sim.units.toLocaleString()} compute units)` : ""} - asking your wallet for ${list.length}`, "info");
+            else say(`Our own check: the ticket fails on the chain - ${sim.error}${sim.said.length ? ` - ${sim.said.join(" | ")}` : ""}`, "bad");
+          } catch (err) {
+            say(`Our own check couldn't run - ${problemOf(err)}`, "info");
+          }
+        }
         const results = await limit(
-          z.sendBatch(wallet, list.map((x) => ({ ixs: [z.submitTicketIx(me, x.w, x.d, x.nonce, x.digest)], units: 600_000 }))),
+          z.sendBatch(wallet, items),
           list.length === 1 ? "sending the ticket" : `sending ${list.length} tickets`, sendLimit(),
         );
         let ok = 0, refused = 0;
@@ -623,6 +650,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         if (!isBusy(err)) say(`Tickets not sent - ${problemOf(err)}`, "bad");
       } finally {
         sendingTickets = false;
+        setSendingTicketsNow(false);
         beat = Date.now();
       }
     };
@@ -654,6 +682,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         stopCurrent = () => { if (!done) { done = true; workers.forEach((x) => x.postMessage({ type: "stop" })); resolve(null); } };
       });
     let stopCurrent = () => {};
+    interruptTickets.current = () => stopCurrent();
 
     // The watchdog (92D): the loop or the workers must show progress within a draw.
     const stallMs = stallSeconds(z.timing.windowSecs) * 1000;
@@ -694,6 +723,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (batch.length && (!target || drawIndex(batch[0].w, batch[0].d) !== drawIndex(target.w, target.d))) {
             say(`${batch.length} ticket${batch.length === 1 ? "" : "s"} for draw ${batch[0].d + 1} weren't sent before it ended`, "bad");
             batch = [];
+            setTicketsHeld(0);
           }
           if (!target) { beat = Date.now(); await sleep(2000); continue; }
           const isWallet = wallet.kind === "wallet";
@@ -703,8 +733,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // Send what's solved (114B): with a key at once; with a real wallet together - 25, a
           // third of the draw after the first (at most 10 minutes), or near the draw's end - one
           // approval.
-          if (batch.length && !sendingTickets && asking.may("tickets")
-            && (!isWallet || batch.length >= WALLET_TICKET_BATCH || Date.now() - batchStarted >= walletTicketWaitMs(drawSecs) || left <= flushAt)) {
+          // Send now (128B): the owner asked; what's held goes, even one ticket.
+          const byHand = sendTicketsAsk.current !== sendTicketsSeen;
+          if (byHand && !batch.length && !sendingTickets) { sendTicketsSeen = sendTicketsAsk.current; setSendingTicketsNow(false); }
+          if (batch.length && !sendingTickets && (byHand || asking.may("tickets"))
+            && (!isWallet || byHand || batch.length >= WALLET_TICKET_BATCH || Date.now() - batchStarted >= walletTicketWaitMs(drawSecs) || left <= flushAt)) {
+            sendTicketsSeen = sendTicketsAsk.current;
             const list = batch;
             batch = [];
             if (isWallet) void sendTickets(list);
@@ -800,6 +834,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (chainNow() >= target.end) { say(`Ticket for draw ${target.d + 1} solved just after it ended`, "info"); continue; }
           if (!batch.length) batchStarted = Date.now();
           batch.push({ w: target.w, d: target.d, nonce: sol.nonce, digest: sol.digest, bits });
+          setTicketsHeld(batch.length);
           beat = Date.now();
         } catch (err) {
           say(`Tickets: ${problemOf(err)}`, "bad");
@@ -810,6 +845,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     return () => {
       stop = true;
       stopCurrent();
+      interruptTickets.current = () => {};
+      setTicketsHeld(0);
+      setSendingTicketsNow(false);
       nativeTickets.stop();
       clearInterval(rateTimer);
       workers.forEach((wk) => wk.terminate());
@@ -974,7 +1012,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, otherTabs }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, otherTabs }}>
       {children}
     </Ctx.Provider>
   );
