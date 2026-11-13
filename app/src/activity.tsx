@@ -22,6 +22,7 @@ import {
   rollReady,
   ticketChallenge,
   windowEnd,
+  WALLET_BATCH_MAX,
 } from "../../client/src";
 import { chainNow, forgetHeld, heldNfts, problemOf, useChain } from "./chain";
 import { feedReset, feedSample } from "./feed";
@@ -45,10 +46,11 @@ const APPROVAL_WAIT_MS = 10 * 60_000;
 const walletFlushSecs = (windowSecs: number) => Math.min(120, windowSecs / 6);
 const walletSeatWaitMs = (windowSecs: number) => Math.min(5 * 60_000, (windowSecs / 6) * 1000);
 /** With a real wallet, tickets are sent together: in production about once a draw - 90 s
- *  before it ends, or sooner if 25 are waiting or the first has waited 10 minutes (a quarter
+ *  before it ends, or sooner if 8 are waiting (129A; 25 before Solflare's limit was found) or the first has waited 10 minutes (a quarter
  *  and a third of a draw at most, for the play build's 1-minute draws). Sending late costs
  *  nothing: every ticket in a draw has the same chance, whenever it came in. */
-const WALLET_TICKET_BATCH = 25;
+// One approval's worth (129A): sent as soon as this many are solved.
+const WALLET_TICKET_BATCH = WALLET_BATCH_MAX;
 const walletTicketWaitMs = (drawSecs: number) => Math.min(10 * 60_000, (drawSecs / 3) * 1000);
 const walletTicketFlushSecs = (drawSecs: number) => Math.min(90, drawSecs / 4);
 /** With a real wallet, losing tickets' rent is asked back together: ten at a time, or once
@@ -941,7 +943,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // This pass's wins, minted together - one approval with a real wallet (114B). Any
           // refused because someone else minted in between are tried again next pass.
           if (wins.length && leader && asking.may("mint")) {
-            const take = wins.slice(0, contended ? 1 : 10);
+            const take = wins.slice(0, contended ? 1 : WALLET_BATCH_MAX); // one approval's worth (129B)
             try {
               const out = await limit(z.mintMany(wallet, take), take.length === 1 ? "minting a win" : `minting ${take.length} wins`, sendLimit());
               const got = out.filter((o) => o.number !== null).map((o) => `#${o.number}`);

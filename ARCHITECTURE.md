@@ -4498,6 +4498,18 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **128D. The wallet's own words** - *Claude's addition, flagged:* every wallet refusal now carries the wallet's name, code and message (`walletWords`), e.g. `You declined it in your wallet. Nothing was sent. (Phantom code 4001: "...")`, and the whole answer goes to the browser's console - so a "declined" after pressing Confirm shows what Phantom answered.
 
 *Checked:* `tests/app-126.ts` (128A: the check runs the transaction as sent and reports compute or the program's words; 128D: the wallet's words); the chain-free suite three times; the site built for devnet and play. *Not checked here:* the send-now button and the check in a browser - the sandbox had no Solana toolchain for a play chain this session; first seen by the dev on devnet.
+
+**Found 2026-11-12: it was the batch size** - dev, on devnet with 128's Send tickets now: one ticket passed in both Phantom and Solflare; Phantom passed 17 in one approval; Solflare warned that the transaction was "for mainnet" at 10 or more and passed under 10. So the wallets' checks refuse big batches, not the ticket; the "wrong chain" warning was Solflare's way of saying it. Our own check (128A) measured a ticket at **444,000 compute units** against today's program (421,000 on 2026-11-02).
+
+**Decided 2026-11-12: wallet batches (129A-129D) - dev, all recommended.**
+- **129A. Ticket batches of 8** to an approval (from 25), the same for every wallet: under Solflare's 10 with room; a size per wallet would be guesswork for wallets not tried (Backpack). *(recommended)*
+- **129B. The same cap on everything the site asks a wallet for** - *Claude's judgment, flagged:* `sendBatch` asks a real wallet for at most `WALLET_BATCH_MAX` (8) transactions at a time and sends more as approvals one after another (seats for 10+ NFTs, refunds); wins are minted 8 to an approval (from 10). If a later approval is declined, the ones sent stand and the rest carry the refusal; a first one declined is thrown, as before. A key in the page isn't capped. *(recommended)*
+- **129C. The other triggers stay:** a batch goes at 8, a third of the draw after its first ticket, or near the draw's end; Send tickets now (128B) stays. *(recommended)*
+- **129D. Recorded here and in the run's log;** packing several tickets into one transaction dropped - not needed. *(recommended)*
+
+**127C dropped** - *Claude, flagged:* at 444,000 units, 480,000 leaves 8% headroom, not the 14% planned, to save about 0.0000001 SOL a ticket; a ticket over its limit fails. The limit stays 600,000.
+
+*Checked:* `tests/app-126.ts` (129: 20 for a wallet go as 8, 8 and 4 in order; 8 or fewer one approval; a key signs any number at once; a later decline keeps what was sent; a first decline thrown); the chain-free suite three times; the site built for devnet and play. The User Guide, the Technical Architecture and the wallet panel say "never more than eight to an approval".
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

@@ -237,8 +237,9 @@ function RealWalletPanel() {
           <div className="row"><span className="k">ZIRAN</span><span className="num">{ziran === null ? "…" : amount(Number(ziran) / 1e9)}</span></div>
         </div>
         <p className="small muted">
-          Your wallet keeps its key and asks you to approve, one approval at a time. The site asks for work together: tickets a few
-          at a time, a window's proofs at once (an unpaid last seat is paid in the same approval), wins up to ten at once. Keep this
+          Your wallet keeps its key and asks you to approve, one approval at a time. The site asks for work together: tickets up to
+          eight at a time, a window's proofs (an unpaid last seat is paid in the same approval), wins - never more than eight
+          to an approval, as some wallets refuse bigger batches; more come as a second approval straight after. Keep this
           tab open and approve within about a minute - a slower approval is built again and asked once more; tickets or proofs left
           unapproved when their draw or window ends are lost.
         </p>

@@ -1,10 +1,10 @@
-// 126E (127A, 127B) and the diagnostics after it (128A, 128D): every transaction the site builds carries our own compute-unit price,
+// 126E (127A, 127B) the diagnostics after it (128A, 128D), and the wallet batch cap (129A, 129B): every transaction the site builds carries our own compute-unit price,
 // so a wallet has no priority fee of its own to add; and the compute limit asked for is
 // still there, ahead of the work.
 import { assert } from "chai";
 import { ComputeBudgetProgram, Keypair, PublicKey, SystemProgram, Transaction, VersionedTransaction } from "@solana/web3.js";
 import { walletWords } from "../app/src/asking";
-import { PRIORITY_MICRO_LAMPORTS, Ziran, computeBudget, type Signer } from "../client/src";
+import { PRIORITY_MICRO_LAMPORTS, WALLET_BATCH_MAX, Ziran, computeBudget, type Signer } from "../client/src";
 
 /** A compute-budget instruction's kind and figure: 2 is the limit, 3 the price. */
 function budgetOf(tx: Transaction) {
@@ -111,5 +111,72 @@ describe("a wallet's own words (128D)", () => {
     assert.equal(walletWords("Phantom", { code: 4001, message: "User rejected the request." }), 'Phantom code 4001: "User rejected the request."');
     assert.equal(walletWords("Solflare", new Error("Transaction simulation failed")), 'Solflare: "Transaction simulation failed"');
     assert.equal(walletWords("Backpack", undefined), 'Backpack: "no message"');
+  });
+});
+
+describe("never more than eight to an approval (129A, 129B)", () => {
+  function fakeChain() {
+    const c = {
+      sent: 0,
+      async getLatestBlockhash() { return { blockhash: Keypair.generate().publicKey.toBase58(), lastValidBlockHeight: 1_150 }; },
+      async getBlockHeight() { return 1_000; },
+      async sendRawTransaction() { c.sent++; return `sig${c.sent}`; },
+      async confirmTransaction() { return { value: { err: null } }; },
+    };
+    return c;
+  }
+  function signer(kind: "wallet" | "key", refuseAt = -1): Signer & { approvals: number[] } {
+    const k = Keypair.generate();
+    const s = {
+      publicKey: k.publicKey,
+      kind,
+      approvals: [] as number[],
+      async signAll(txs: Transaction[]) {
+        if (s.approvals.length === refuseAt) throw new Error("You declined it in your wallet. Nothing was sent.");
+        s.approvals.push(txs.length);
+        for (const t of txs) t.partialSign(k);
+        return txs;
+      },
+    };
+    return s;
+  }
+  const zOn = (chain: unknown) => Object.assign(Object.create(Ziran.prototype), { program: { provider: { connection: chain } } }) as Ziran;
+  const items = (to: PublicKey, n: number) => Array.from({ length: n }, (_, i) => ({ ixs: [SystemProgram.transfer({ fromPubkey: to, toPubkey: to, lamports: i + 1 })] }));
+
+  it("the cap is eight, under Solflare's ten", () => assert.equal(WALLET_BATCH_MAX, 8));
+
+  it("twenty for a real wallet go as approvals of 8, 8 and 4, the results in order", async () => {
+    const chain = fakeChain();
+    const w = signer("wallet");
+    const r = await zOn(chain).sendBatch(w, items(w.publicKey, 20));
+    assert.deepEqual(w.approvals, [8, 8, 4]);
+    assert.lengthOf(r, 20);
+    assert.deepEqual(r.map((x) => (x.ok ? x.signature : "x")), Array.from({ length: 20 }, (_, i) => `sig${i + 1}`));
+  });
+
+  it("eight or fewer is one approval, as before; a key in the page signs any number at once", async () => {
+    const w = signer("wallet");
+    await zOn(fakeChain()).sendBatch(w, items(w.publicKey, 8));
+    assert.deepEqual(w.approvals, [8]);
+    const k = signer("key");
+    await zOn(fakeChain()).sendBatch(k, items(k.publicKey, 20));
+    assert.deepEqual(k.approvals, [20]);
+  });
+
+  it("a later approval declined: the ones sent stand, the rest carry the refusal", async () => {
+    const chain = fakeChain();
+    const w = signer("wallet", 1);
+    const r = await zOn(chain).sendBatch(w, items(w.publicKey, 20));
+    assert.deepEqual(w.approvals, [8]);
+    assert.equal(chain.sent, 8);
+    assert.deepEqual(r.map((x) => x.ok), [...Array(8).fill(true), ...Array(12).fill(false)]);
+    assert.include(String((r[8] as any).error.message), "declined");
+  });
+
+  it("the first approval declined is thrown, as before, so the page's back-off sees it", async () => {
+    const w = signer("wallet", 0);
+    let threw: unknown = null;
+    try { await zOn(fakeChain()).sendBatch(w, items(w.publicKey, 20)); } catch (e) { threw = e; }
+    assert.include(String((threw as Error)?.message), "declined");
   });
 });

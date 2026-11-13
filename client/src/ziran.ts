@@ -39,6 +39,11 @@ export const STALE_MARGIN_BLOCKS = 20;
  *  119P. */
 export const PRIORITY_MICRO_LAMPORTS = 1_000;
 
+/** The most transactions a real wallet is asked to approve at once (129A, 129B). Found on
+ *  devnet: Phantom passed 17 tickets in one approval; Solflare warned "for mainnet" at 10 or
+ *  more and passed under 10; both failed at 25. 8 leaves room under Solflare's. */
+export const WALLET_BATCH_MAX = 8;
+
 /** The compute-budget instructions that open every transaction (126E): the limit, when one
  *  is asked for, and always the price. */
 export function computeBudget(units?: number): TransactionInstruction[] {
@@ -293,10 +298,30 @@ export class Ziran {
 
   /** Send several transactions signed together - one approval in a wallet (114B) - and wait
    *  until the chain has confirmed each, or said why not (114E). Each is its own transaction:
-   *  one refused doesn't stop the others. The results are in the same order. */
+   *  one refused doesn't stop the others. The results are in the same order.
+   *  A real wallet is asked for at most `WALLET_BATCH_MAX` at a time (129B): more go in
+   *  approvals one after another. If the first approval is refused, that's thrown, as before;
+   *  if a later one is, the ones already sent stand and the rest carry its refusal. */
   async sendBatch(signer: SignerLike, items: BatchItem[], opts: { onStale?: () => void } = {}): Promise<BatchResult[]> {
     if (!items.length) return [];
     const s = asSigner(signer);
+    if (s.kind !== "wallet" || items.length <= WALLET_BATCH_MAX) return this.sendChunk(s, items, opts);
+    const out: BatchResult[] = [];
+    for (let i = 0; i < items.length; i += WALLET_BATCH_MAX) {
+      const chunk = items.slice(i, i + WALLET_BATCH_MAX);
+      try {
+        out.push(...(await this.sendChunk(s, chunk, opts)));
+      } catch (error) {
+        if (i === 0) throw error;
+        out.push(...chunk.map((): BatchResult => ({ ok: false, error })), ...items.slice(i + WALLET_BATCH_MAX).map((): BatchResult => ({ ok: false, error })));
+        break;
+      }
+    }
+    return out;
+  }
+
+  /** One approval's worth of `sendBatch`. */
+  private async sendChunk(s: ReturnType<typeof asSigner>, items: BatchItem[], opts: { onStale?: () => void }): Promise<BatchResult[]> {
     const ixs = await Promise.all(items.map((it) => Promise.all(it.ixs)));
     const build = (blockhash: string, lastValidBlockHeight: number) =>
       items.map((it, i) => {
