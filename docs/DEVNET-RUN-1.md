@@ -121,10 +121,10 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
   price, so wallets have nothing to add; tested by the dev against Phantom and Solflare on devnet
   straight after. If Phantom still fails, look further (batch size, simulation of drillx's compute).
   *Recommended: yes - first, as it decides whether testers can use Phantom at all.*
-- [ ] **126F. "Tickets waiting to send"** on Mint: how many are solved and held, and when they'll be
-  asked for. *Recommended: yes.*
-- [ ] **126G. Unsent tickets kept in the browser,** as proofs are (117A), and a declined batch kept
-  for the next ask while its draw is open. *Recommended: yes.*
+- [x] **126F. "Tickets waiting to send"** on Mint: how many are solved and held, and when they'll be
+  asked for. *Recommended: yes.* *Built 2026-11-12 (130A).*
+- [x] **126G. Unsent tickets kept in the browser,** as proofs are (117A), and a declined batch kept
+  for the next ask while its draw is open. *Recommended: yes.* *Built 2026-11-12 with 126F (130A-130E).*
 - [ ] **126L. The Mine page says what's true:** "All N seats full for window W - mining resumes in
   h:mm" when every seat is full; "This wallet holds no NFTs" when it holds none - not "Running".
   *Recommended: yes.*

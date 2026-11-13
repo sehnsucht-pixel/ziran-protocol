@@ -1,8 +1,9 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
-import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, chapterOf, drawIndex, drawTimes, windowStart } from "../../../client/src";
+import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, WALLET_BATCH_MAX, chapterOf, drawIndex, drawTimes, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
 import { countdown, duration, shortKey } from "../format";
+import { heldLine } from "../ticketstore";
 import { Icon, Note, Stat } from "../ui";
 
 /** The addresses the native miner answers without being told (tools/ziran-miner, 98C). */
@@ -87,6 +88,23 @@ export default function Mint() {
               <AwakeSwitch />
               <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>
             </div>
+            {act.ticketing && wallet?.kind === "wallet" && (() => {
+              // What the held tickets are waiting for (126F, 130A).
+              const line = heldLine(act.ticketsHeld, act.ticketsSendBy, act.ticketsAwaiting, WALLET_BATCH_MAX,
+                (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
+              return line && <p className="small" style={{ margin: 0 }}><Icon name="info" size={14} /> {line}</p>;
+            })()}
+            {act.ticketing && wallet?.kind === "wallet" && (
+              <p className="muted small" style={{ margin: 0 }}>
+                Solved tickets are kept on this device until they're sent, so a reload or a closed tab picks them up again if you're back before the draw ends.
+              </p>
+            )}
+            {act.otherTicketTabs > 0 && (
+              <Note>
+                Another tab of this browser is making tickets for this wallet too. Tabs on one device share its cores, so a second adds nothing and the same kept tickets could be sent twice.{" "}
+                <button className="btn btn-g" onClick={() => act.setTicketing(false)}>Stop making tickets in this tab</button>
+              </Note>
+            )}
           </div>
         )}
       </section>

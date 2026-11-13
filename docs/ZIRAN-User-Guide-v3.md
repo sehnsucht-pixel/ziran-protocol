@@ -47,6 +47,8 @@ Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
 
 **Make tickets** → **Start making tickets.** Your device works the draw's drillx puzzle and sends each solution as a ticket. When the draw ends, blocks nobody could see decide the winners. A win is minted to you automatically, and losing tickets' rent comes back.
 
+With a real wallet, solved tickets wait to go together, for one approval: when 8 are ready, a third of the draw after the first, or 90 seconds before the draw ends - whichever is first. A line under the buttons says how many are waiting and by when; **Send tickets now** sends them at once, even one. They're kept on your device until sent, so a reload or a closed tab picks them up again if you're back before the draw ends, and a batch you decline is asked for again a minute later.
+
 - **Full speed / Gentle:** how many of the threads your device reports to use - all but one, or half (on an 8-thread laptop or phone, 7 or 4). Once warm, many laptops slow down with heat and a phone's extra cores are its slow ones, so Gentle often runs about as fast, and cooler. Watch the speed and pick what works.
 - **Keep screen awake:** stops a phone or laptop sleeping while it works (needs https).
 - **Your tickets:** tickets waiting for their draw's result.

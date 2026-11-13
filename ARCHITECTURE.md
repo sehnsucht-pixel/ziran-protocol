@@ -4510,6 +4510,17 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 **127C dropped** - *Claude, flagged:* at 444,000 units, 480,000 leaves 8% headroom, not the 14% planned, to save about 0.0000001 SOL a ticket; a ticket over its limit fails. The limit stays 600,000.
 
 *Checked:* `tests/app-126.ts` (129: 20 for a wallet go as 8, 8 and 4 in order; 8 or fewer one approval; a key signs any number at once; a later decline keeps what was sent; a first decline thrown); the chain-free suite three times; the site built for devnet and play. The User Guide, the Technical Architecture and the wallet panel say "never more than eight to an approval".
+
+**Decided 2026-11-12: 126F and 126G, tickets waiting and kept (130A-130E) - dev, all recommended.**
+- **130A. What the held tickets wait for,** on Mint under the buttons, with a real wallet: "5 tickets solved, waiting to send: at 8, or by 7:42 pm, whichever comes first" - the time the earlier of a third of the draw after the first and 90 s before its end; "...asking your wallet next" at 8; "Sending your tickets - approve in your wallet if it's asking" while a batch is out. Send tickets now (128B) beside it. *(recommended)*
+- **130B. Kept in the browser** (`app/src/ticketstore.ts`), as proofs are (117A): each ticket saved as it's solved, by program, chain start and wallet; one draw's only - a ticket can only enter its own draw, so a new draw clears the old; taken out when sent, refused by the chain, or found already in. Damaged or edited storage is ignored; storage off or full changes nothing else. *(recommended)*
+- **130C. Picked up on return:** when ticket making starts again in the same draw, the kept tickets join the waiting batch, after one read of the chain (`getMultipleAccountsInfo`, up to 100 a call) drops any already in; then the usual rules, or Send tickets now. *(recommended)*
+- **130D. A declined batch is kept** and asked for again after the minute's quiet while its draw is open - the whole batch, or a later approval of it (129B); also a wallet that didn't sign or had another approval open. Only the chain's own refusals (draw full, invalid) drop a ticket. A key in the page lets go of what it couldn't send, as before. *(recommended)*
+- **130E. Tabs share the store,** without locks: a tab starting takes up what's kept; a ticket sent twice is refused the second time, for a small fee. Other tabs making tickets for the wallet are warned about on Mint, as for mining (117H) - `TabWatch` on its own channel. *(recommended, flagged)*
+
+*Also - Claude, flagged:* losing tickets' refunds are asked for 8 at a time (from 10), one approval's worth since 129.
+
+*Checked:* `tests/app-130.ts` (the store: whole round trip, tabs adding, one draw only, taken out by nonce, damaged storage, the cap, storage off, a key per chain and wallet; the Mint line and its time; the tabs' channels); the chain-free suite three times; the site built for devnet and play. *Not checked here:* the ticket loop's pick-up and keep-on-decline in a browser - the sandbox had no Solana toolchain for a play chain; first seen by the dev on devnet.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

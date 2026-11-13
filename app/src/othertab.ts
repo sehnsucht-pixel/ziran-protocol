@@ -15,9 +15,10 @@ export class TabWatch {
   private heard = new Map<string, number>();
   private timer: ReturnType<typeof setInterval> | null = null;
 
-  constructor(private wallet: string, private onChange: (others: number) => void, make?: () => BroadcastChannel) {
+  /** `channel`: what the tabs are doing - mining (117H) by default, or making tickets (130E). */
+  constructor(private wallet: string, private onChange: (others: number) => void, make?: () => BroadcastChannel, channel = CHANNEL) {
     try {
-      this.ch = make ? make() : new BroadcastChannel(CHANNEL);
+      this.ch = make ? make() : new BroadcastChannel(channel);
     } catch {
       this.ch = null; // an old browser: no warning, nothing else changes
       return;
