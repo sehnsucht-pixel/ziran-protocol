@@ -15,7 +15,7 @@
 import { utils } from "@coral-xyz/anchor";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
-import { DRAWS_PER_WINDOW } from "./constants";
+import { DRAWS_PER_WINDOW, NO_WINDOW } from "./constants";
 import { errorName } from "./errors";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
 import { readEntries } from "./community";
@@ -125,6 +125,30 @@ export async function unsettledSeatsIn(z: Ziran, w: number): Promise<{ number: n
   return rows
     .filter((r) => r.account.seat.window === w && !r.account.seat.settled)
     .map((r) => ({ number: r.account.number, holder: r.account.seat.holder as PublicKey, proofs: r.account.seat.proofs }));
+}
+
+/** Every NFT record whose seat isn't paid yet, any window (138D): one scan. */
+export async function unsettledSeatsAll(z: Ziran): Promise<{ number: number; window: number }[]> {
+  const rows: { account: any }[] = await z.acct.nftRecord.all([
+    { memcmp: { offset: SEAT_SETTLED_OFFSET, bytes: utils.bytes.bs58.encode(Buffer.from([0])) } },
+  ]);
+  return rows
+    .filter((r) => !r.account.seat.settled && r.account.seat.window !== NO_WINDOW)
+    .map((r) => ({ number: r.account.number as number, window: r.account.seat.window as number }));
+}
+
+/** Unpaid seats counted by how long they've waited (107E, 138D): in the last `lookback` closed
+ *  windows; of those, more than `after` windows ago; and older than the look-back. */
+export function countUnpaid(seats: { window: number }[], lastClosed: number, lookback: number, after: number) {
+  let waiting = 0, waitingLong = 0, older = 0;
+  for (const s of seats) {
+    if (s.window > lastClosed) continue; // a window still open: not waiting
+    if (s.window > lastClosed - lookback) {
+      waiting++;
+      if (s.window <= lastClosed - after) waitingLong++;
+    } else older++;
+  }
+  return { waiting, waitingLong, older };
 }
 
 /** A chore: its name (the same for every helper), whether it's still needed (read fresh
@@ -301,12 +325,12 @@ export class ChoreRunner {
         const start = windowStart(t, w)!;
         const end = windowEnd(t, w)!;
         if (e.openedSlot === 0 && now >= start + OPEN_MARGIN_SECS && now < end) {
-          await this.offer({ name: `open ${w}`, check: async () => (await z.entry(w)).openedSlot === 0, ix: () => z.openWindowIx(w) }, seen);
+          await this.offer({ name: `open ${w}`, check: async () => (await z.entry(w, { fresh: true })).openedSlot === 0, ix: () => z.openWindowIx(w) }, seen);
         }
         if (now >= end + OPEN_MARGIN_SECS && e.closedSlot === 0) {
-          await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w)).closedSlot === 0, ix: () => z.closeWindowIx(w) }, seen);
+          await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w, { fresh: true })).closedSlot === 0, ix: () => z.closeWindowIx(w) }, seen);
         } else if (e.closedSlot !== 0 && !e.rollCaptured && rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs)) {
-          await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w)).rollCaptured, ix: () => z.captureWindowRollIx(w) }, seen);
+          await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w, { fresh: true })).rollCaptured, ix: () => z.captureWindowRollIx(w) }, seen);
         }
         for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
           const dt = drawTimes(t, w, d)!;

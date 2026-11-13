@@ -2,7 +2,7 @@
 // draws were opened, closed and rolled on time, seats waiting to be paid, burns not yet
 // counted and rolls that aged out. It says what was done and how late - not who did it,
 // which the chain doesn't record (107J).
-import { SETTLE_LOOKBACK, unsettledSeatsIn } from "./chores";
+import { SETTLE_LOOKBACK, countUnpaid, unsettledSeatsAll } from "./chores";
 import { readEntries } from "./community";
 import { DRAWS_PER_WINDOW } from "./constants";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
@@ -33,6 +33,8 @@ export interface Health {
   /** Seats in recently closed windows not yet paid; and those waiting long enough for helpers (107E). */
   seatsWaiting: number;
   seatsWaitingLong: number;
+  /** Seats unpaid in windows older than the look-back (138D). */
+  seatsOlder: number;
   burnsUncounted: number;
 }
 
@@ -107,9 +109,10 @@ export interface HealthCache {
   scannedAt: number;
   seatsWaiting: number;
   seatsWaitingLong: number;
+  seatsOlder: number;
   burnsUncounted: number;
 }
-export const newHealthCache = (): HealthCache => ({ closeTimes: new Map(), scannedAt: 0, seatsWaiting: 0, seatsWaitingLong: 0, burnsUncounted: 0 });
+export const newHealthCache = (): HealthCache => ({ closeTimes: new Map(), scannedAt: 0, seatsWaiting: 0, seatsWaitingLong: 0, seatsOlder: 0, burnsUncounted: 0 });
 /** How often the full check scans for seats waiting and burns not counted, given a cache (137C). */
 export const HEALTH_SCAN_MS = 5 * 60_000;
 
@@ -124,7 +127,7 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
   const lastClosed = c.kind === "window" ? c.window - 1 : c.kind === "meditation" ? c.next - 1 : c.kind === "complete" ? 5_287 : t.first - 1;
   const grace = graceSecs(t.windowSecs);
   const windows: WindowHealth[] = [];
-  let seatsWaiting = 0, seatsWaitingLong = 0;
+  let seatsWaiting = 0, seatsWaitingLong = 0, seatsOlder = 0;
   if (lastClosed >= t.first) {
     const from = Math.max(t.first, lastClosed - count + 1);
     const entries = await readEntries(z, from, lastClosed);
@@ -146,21 +149,23 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
       windows.push({ window: e.window, closedAfter, rollCaptured: e.rollCaptured, rearms: e.rearms, level });
     }
     if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
-      for (let w = lastClosed; w > lastClosed - SETTLE_LOOKBACK && w >= t.first; w--) {
-        const n = (await unsettledSeatsIn(z, w)).length;
-        seatsWaiting += n;
-        if (w <= lastClosed - SETTLE_AFTER_WINDOWS) seatsWaitingLong += n;
-      }
+      // One scan of every unpaid seat (138D), counted by how long each has waited - the
+      // look-back's windows as before, and the older ones it used to miss.
+      const u = countUnpaid(await unsettledSeatsAll(z), lastClosed, SETTLE_LOOKBACK, SETTLE_AFTER_WINDOWS);
+      seatsWaiting = u.waiting;
+      seatsWaitingLong = u.waitingLong;
+      seatsOlder = u.older;
     } else {
       seatsWaiting = cache.seatsWaiting;
       seatsWaitingLong = cache.seatsWaitingLong;
+      seatsOlder = cache.seatsOlder;
     }
   }
   // The scans run every HEALTH_SCAN_MS with a cache (137C), every time without one.
   let burnsUncounted: number;
   if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
     burnsUncounted = (await z.uncountedBurns()).length;
-    if (cache) Object.assign(cache, { scannedAt: nowMs, seatsWaiting, seatsWaitingLong, burnsUncounted });
+    if (cache) Object.assign(cache, { scannedAt: nowMs, seatsWaiting, seatsWaitingLong, seatsOlder, burnsUncounted });
   } else {
     burnsUncounted = cache.burnsUncounted;
   }
@@ -169,5 +174,5 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
   if (windows[0] && windows[0].level !== "good") level = worst(level, windows[0].level);
   // Seats waiting don't change the level: helpers skip a holder with no ZIRAN account yet
   // (107E), so some can wait for their own holder however well the chores are kept.
-  return { level, now: quick.items, windows, seatsWaiting, seatsWaitingLong, burnsUncounted };
+  return { level, now: quick.items, windows, seatsWaiting, seatsWaitingLong, seatsOlder, burnsUncounted };
 }

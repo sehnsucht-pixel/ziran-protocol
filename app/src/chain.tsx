@@ -6,7 +6,7 @@ import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
-import { CORE_PROGRAM_ID, ChainView, Clock, type Signer, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
+import { CORE_PROGRAM_ID, ENTRY_SIZE, ChainView, Clock, type Signer, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
 import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
@@ -109,6 +109,8 @@ export function ChainProvider({ children }: { children: ReactNode }) {
       fixed,
       kinds,
       program: z.program.programId.toBase58(),
+      almanac: z.almanac.toBase58(),
+      entrySize: ENTRY_SIZE,
       owners: new Map([
         ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "a token account"],
         ["TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "a token account"],
@@ -127,6 +129,8 @@ export function ChainProvider({ children }: { children: ReactNode }) {
       while (!stop) {
         try {
           const loaded = await new Ziran(program).load();
+          // Window records kept in the page (138A, 138B): read at most every 10 s, final ones once.
+          loaded.entryCache = new Map();
           // A build for the real chain doesn't work with a test or play build of the
           // program (120F): its genesis record says which it is.
           const refused = chainRefusal(PLAY_BUILD, rpcUrl(), loaded.testBuild);

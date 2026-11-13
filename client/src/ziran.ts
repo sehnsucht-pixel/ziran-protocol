@@ -15,9 +15,9 @@ import {
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, collectionCounts, coreBurned, coreOwner, readEntry } from "./accounts";
 import { errorName, registerErrorCodes } from "./errors";
-import { NO_WINDOW, RETARGET_MAX_CLIMB, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
+import { DRAWS_PER_WINDOW, NO_WINDOW, RETARGET_MAX_CLIMB, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
-import { Timing, chapterComplete, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
+import { Timing, windowEnd, chapterComplete, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
 import { type SignerLike, asSigner } from "./signer";
 
 /** One transaction of a batch: its instructions and, if needed, its compute limit. */
@@ -38,6 +38,20 @@ export const STALE_MARGIN_BLOCKS = 20;
  *  on top of the 5,000-lamport base. Fixed, so it costs no lookup; how mainnet prices it is
  *  119P. */
 export const PRIORITY_MICRO_LAMPORTS = 1_000;
+
+/** A window's record is read from the chain at most this often per page, with the site's
+ *  memory on (138A). */
+export const ENTRY_KEEP_MS = 10_000;
+
+/** Whether a window's record can't change any more (138B): closed, its roll in or aged out, and
+ *  two draws' time past its end - its last draw closes after the window does and adds its
+ *  tickets to the record (85A, 103E), so closed and rolled alone isn't final. `now` in chain
+ *  seconds (this device's clock is near enough for a margin of two draws). */
+export function entryFinal(t: Timing, window: number, e: WindowEntry, now: number): boolean {
+  const end = windowEnd(t, window);
+  if (end === null || e.closedSlot === 0 || !(e.rollCaptured || e.agedOut)) return false;
+  return now > end + 2 * (t.windowSecs / DRAWS_PER_WINDOW);
+}
 
 /** The most transactions a real wallet is asked to approve at once (129A, 129B). Found on
  *  devnet: Phantom passed 17 tickets in one approval; Solflare warned "for mainnet" at 10 or
@@ -152,8 +166,26 @@ export class Ziran {
     const slot = await this.conn.getSlot("confirmed");
     return (await this.conn.getBlockTime(slot))!;
   }
-  entry(window: number): Promise<WindowEntry> {
-    return readEntry(this.conn, this.almanac, window);
+  /** Window records kept in the page (138A, 138B), when the site turns it on: one asked again
+   *  within `ENTRY_KEEP_MS` gets the last answer, and a final one is kept for good. Off (null)
+   *  for the chain tests and the tower's chore runner, which read every time, as before. */
+  entryCache: Map<number, { e: WindowEntry; at: number }> | null = null;
+  private entryReading = new Map<number, Promise<WindowEntry>>();
+
+  /** A window's record. `fresh`: from the chain whatever is kept - the check before sending a
+   *  chore (138A). */
+  entry(window: number, opts: { fresh?: boolean } = {}): Promise<WindowEntry> {
+    const c = this.entryCache;
+    if (!c) return readEntry(this.conn, this.almanac, window);
+    const now = Date.now();
+    const hit = c.get(window);
+    if (!opts.fresh && hit && (entryFinal(this.timing, window, hit.e, now / 1000) || now - hit.at < ENTRY_KEEP_MS)) return Promise.resolve(hit.e);
+    // Asked again while a read is on its way: the same read.
+    const on = this.entryReading.get(window);
+    if (on && !opts.fresh) return on;
+    const p = readEntry(this.conn, this.almanac, window).then((e) => { c.set(window, { e, at: Date.now() }); return e; }).finally(() => this.entryReading.delete(window));
+    this.entryReading.set(window, p);
+    return p;
   }
   async ledger() {
     return this.acct.ledger.fetch(this.addr.ledger);
@@ -207,7 +239,9 @@ export class Ziran {
   mintNftIx(wallet: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
     return this.program.methods
       .mintNft(window, draw, this.position(window, draw), number)
-      .accounts({ wallet, ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)) } as any)
+      // The collection given (138E): left out, Anchor read the genesis record from the chain to
+      // find it, every time a win was built.
+      .accounts({ wallet, ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection } as any)
       .instruction();
   }
   closeTicketIx(ticket: PublicKey, owner: PublicKey, position: number) {
@@ -230,7 +264,8 @@ export class Ziran {
   settleIx(payer: PublicKey, number: number, holder: PublicKey) {
     return this.program.methods
       .settle(number)
-      .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), asset: this.addr.asset(number), seatHolder: holder } as any)
+      // The ZIRAN mint and the holder's ZIRAN account given (138E), so building it reads nothing.
+      .accounts({ payer, almanac: this.almanac, nftRecord: this.addr.nftRecord(number), asset: this.addr.asset(number), seatHolder: holder, ziranMint: this.addr.ziranMint, holderZiran: this.ziranAccount(holder) } as any)
       .instruction();
   }
 
@@ -257,6 +292,7 @@ export class Ziran {
         asset: this.addr.asset(number),
         collection: this.addr.collection,
         holderZiran: this.ziranAccount(holder),
+        ziranMint: this.addr.ziranMint, // 138E
       } as any)
       .instruction();
   }

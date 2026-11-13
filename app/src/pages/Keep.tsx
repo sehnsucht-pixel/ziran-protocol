@@ -2,8 +2,8 @@
 // now, and this browser's chore helper.
 import { PublicKey } from "@solana/web3.js";
 import { useEffect, useRef, useState } from "react";
-import { callCounts, callSummary, resetCalls } from "../callcount";
-import { fullHealth, newHealthCache, type Level } from "../../../client/src";
+import { baseAddress, callCounts, callSummary, resetCalls } from "../callcount";
+import { SETTLE_LOOKBACK, fullHealth, newHealthCache, type Level } from "../../../client/src";
 import { chainNow, problemOf, usePoll, useChain } from "../chain";
 import { PLAY_BUILD } from "../buildenv";
 import { practiceWalletAllowed } from "../build";
@@ -63,6 +63,7 @@ export function HealthCard() {
           )}
           <div className="rows" style={{ marginTop: 12 }}>
             <div className="row"><span className="k">Seats waiting to be paid</span><span className="num">{h.seatsWaiting.toLocaleString()}{h.seatsWaitingLong ? ` · ${h.seatsWaitingLong.toLocaleString()} for more than 2 windows` : ""}</span></div>
+            <div className="row"><span className="k">Unpaid seats older than {SETTLE_LOOKBACK} windows</span><span className="num">{h.seatsOlder.toLocaleString()}</span></div>
             <div className="row"><span className="k">Burns not yet counted</span><span className="num">{h.burnsUncounted.toLocaleString()}</span></div>
           </div>
           <p className="small muted" style={{ marginTop: 10 }}>Read from the chain: whether each window and draw was opened, closed and rolled in good time. Anyone can do these chores, so it shows what was done and how late, not who did it. Helpers settle seats waiting more than 2 windows, except where the holder has no ZIRAN account yet (making one would cost the helper its rent). <a href="#/how/chores">How this works</a></p>
@@ -114,7 +115,7 @@ function PageCalls() {
               <p className="small muted" style={{ margin: "12px 0 4px" }}>The accounts read most</p>
               <div className="rows">
                 {s.topAccounts.map((a) => (
-                  <div className="row" key={a.address}><span className="k">{a.name} <span className="num muted" style={{ fontSize: 12 }}>{shortKey(a.address)}</span></span><span className="num">{a.n.toLocaleString()} · {a.perMinute.toFixed(1)}/min</span></div>
+                  <div className="row" key={a.address}><span className="k">{a.name} <span className="num muted" style={{ fontSize: 12 }}>{shortKey(baseAddress(a.address))}</span></span><span className="num">{a.n.toLocaleString()} · {a.perMinute.toFixed(1)}/min</span></div>
                 ))}
               </div>
             </>

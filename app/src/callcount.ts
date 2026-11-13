@@ -18,16 +18,27 @@ let counts: CallCounts = empty(Date.now());
 // --- What each account is (137A) ---------------------------------------------------------
 /** What the site knows to name an account by: fixed addresses (almanac, ledger, your wallet...),
  *  the program's account kinds by their first 8 bytes, and other programs by owner. */
-export interface AccountNames { fixed: Map<string, string>; kinds: Map<string, string>; owners: Map<string, string>; program: string }
+export interface AccountNames {
+  fixed: Map<string, string>; kinds: Map<string, string>; owners: Map<string, string>; program: string;
+  /** The almanac and its record size: its reads are named by the windows they ask for (138C). */
+  almanac?: string; entrySize?: number;
+}
 let names: AccountNames = { fixed: new Map(), kinds: new Map(), owners: new Map(), program: "" };
 /** Learned from the chain's answers: an address's kind, once seen. */
 const learned = new Map<string, string>();
 export function setAccountNames(n: AccountNames) { names = n; }
 
-/** An account's name: a fixed one, else what its answer showed it to be, else "other". */
-export function accountName(address: string): string {
-  return names.fixed.get(address) ?? learned.get(address) ?? "other";
+/** An account's name: a fixed one, else what its answer showed it to be, else "other". A
+ *  read of part of the almanac (`address@from-to`) says which windows (shown from 1, 138C). */
+export function accountName(key: string): string {
+  const [address, part] = key.split("@");
+  const name = names.fixed.get(address) ?? learned.get(address) ?? "other";
+  if (!part) return name;
+  const [from, to] = part.split("-").map(Number);
+  return from === to ? `${name}, window ${from + 1}` : `${name}, windows ${from + 1}-${to + 1}`;
 }
+/** The account a counted read was of, without the windows. */
+export const baseAddress = (key: string) => key.split("@")[0];
 
 /** Learns an account's kind from a getAccountInfo answer: the program's own account by its
  *  first 8 bytes, another program's by its owner, a wallet by the system program. */
@@ -68,7 +79,16 @@ export function countBody(body: unknown, into: CallCounts = counts): number {
 
 /** The account a call reads alone (getAccountInfo), or null. */
 function singleRead(call: any): string | null {
-  return call?.method === "getAccountInfo" && typeof call?.params?.[0] === "string" ? call.params[0] : null;
+  if (call?.method !== "getAccountInfo" || typeof call?.params?.[0] !== "string") return null;
+  const a: string = call.params[0];
+  // Part of the almanac: which windows (138C).
+  const slice = call.params?.[1]?.dataSlice;
+  if (a === names.almanac && names.entrySize && slice && typeof slice.offset === "number" && typeof slice.length === "number") {
+    const from = Math.floor((slice.offset - 8) / names.entrySize);
+    const to = from + Math.max(1, Math.round(slice.length / names.entrySize)) - 1;
+    return `${a}@${from}-${to}`;
+  }
+  return a;
 }
 
 /** A fetch that counts each JSON-RPC call it carries, then sends it as `inner` would; a single
@@ -79,8 +99,9 @@ export function countingFetch(inner: typeof fetch): typeof fetch {
     let read: string | null = null;
     try { const j = typeof init?.body === "string" ? JSON.parse(init.body) : null; read = j && !Array.isArray(j) ? singleRead(j) : null; } catch { /* not JSON */ }
     const res = inner(input, init);
-    if (read && !names.fixed.has(read) && !learned.has(read)) {
-      void res.then((r) => r.clone().json()).then((b) => { if (b?.result && "value" in b.result) learnFrom(read!, b.result.value); }).catch(() => undefined);
+    const base = read ? baseAddress(read) : null;
+    if (base && !names.fixed.has(base) && !learned.has(base)) {
+      void res.then((r) => r.clone().json()).then((b) => { if (b?.result && "value" in b.result) learnFrom(base, b.result.value); }).catch(() => undefined);
     }
     return res;
   }) as typeof fetch;
@@ -106,7 +127,7 @@ export function callSummary(c: CallCounts, now = Date.now()) {
     perHour: (c.total / minutes) * 60,
     kinds: [...c.byMethod.entries()].sort((a, b) => b[1] - a[1]).map(([method, n]) => ({ method, n, perMinute: n / minutes })),
     // Single reads by kind of account, and the accounts read most (137A).
-    readKinds: [...groupBy(c.byAccount, accountName).entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n, perMinute: n / minutes })),
+    readKinds: [...groupBy(c.byAccount, (k) => accountName(baseAddress(k))).entries()].sort((a, b) => b[1] - a[1]).map(([name, n]) => ({ name, n, perMinute: n / minutes })),
     topAccounts: [...c.byAccount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([address, n]) => ({ address, name: accountName(address), n, perMinute: n / minutes })),
   };
 }
