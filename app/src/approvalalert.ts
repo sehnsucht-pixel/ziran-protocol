@@ -1,5 +1,5 @@
 // Telling the owner an approval is waiting when the page isn't in front (126N, 133A-133C):
-// the tab's title, a soft chime, and - if they turn it on - a browser notification.
+// the tab's title, a chime, and - if they turn it on - a browser notification.
 import type { Store } from "./proofstore";
 
 const PREFIX = "(!) ";
@@ -34,7 +34,10 @@ export function alertsFor(hidden: boolean, sound: boolean, notify: boolean, perm
   return { chime: hidden && sound, notify: hidden && notify && permission === "granted" };
 }
 
-/** A short, soft two-note chime, made in the page (no sound file). Quiet if the browser won't
+/** The chime's loudness, 0-1 (134B: 0.35, from 0.12). */
+export const CHIME_GAIN = 0.35;
+
+/** A short three-note chime, made in the page (no sound file). Quiet if the browser won't
  *  play sound yet (before the first click on the page). */
 export function chime() {
   try {
@@ -42,19 +45,20 @@ export function chime() {
     if (!Ctx) return;
     const ctx: AudioContext = new Ctx();
     const at = ctx.currentTime;
-    for (const [i, hz] of [660, 880].entries()) {
+    // 134B: louder than at first (0.12, missed over a video), a little longer and brighter.
+    for (const [i, hz] of [784, 1047, 1319].entries()) {
       const o = ctx.createOscillator();
       const g = ctx.createGain();
       o.type = "sine";
       o.frequency.value = hz;
-      const t = at + i * 0.18;
+      const t = at + i * 0.16;
       g.gain.setValueAtTime(0, t);
-      g.gain.linearRampToValueAtTime(0.12, t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+      g.gain.linearRampToValueAtTime(CHIME_GAIN, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
       o.connect(g).connect(ctx.destination);
       o.start(t);
-      o.stop(t + 0.5);
+      o.stop(t + 0.65);
     }
-    setTimeout(() => { void ctx.close().catch(() => {}); }, 1200);
+    setTimeout(() => { void ctx.close().catch(() => {}); }, 1500);
   } catch { /* no sound here */ }
 }

@@ -301,14 +301,25 @@ close-old)
   say "Programs and buffers the laptop key ($ME) can close, other than Ziran's ($ADDRESS):"
   # 126O (133D): a lookup that fails says so - "none" only when it worked and found none.
   # (Some paid nodes refuse the program scan these lookups make; devnet's public node takes it.)
+  # A node limiting requests (429) is waited out: 15 s, up to three more tries (134A).
   lookup() {
-    local out
-    if ! out=$(sol program show "$1" 2>&1); then
+    local out tries=0
+    until out=$(sol program show "$1" 2>&1); do
+      if printf '%s' "$out" | grep -q "429" && [ $tries -lt 3 ]; then
+        tries=$((tries + 1))
+        say "  the node is limiting requests (429) - trying again in 15 s ($tries of 3)" >&2
+        sleep "${CLOSE_OLD_WAIT:-15}"
+        continue
+      fi
+      local hint="Try devnet's public node:
+  ZIRAN_DEVNET_RPC=https://api.devnet.solana.com bash deploy/devnet.sh close-old"
+      if [ "$RPC" = "https://api.devnet.solana.com" ]; then
+        hint="Devnet's public node limits how often this heavy lookup may run. Try again in a few minutes."
+      fi
       fail "Couldn't look up the laptop key's ${1#--} on $SHOWN_RPC:
   $(printf '%s' "$out" | tail -n 3)
-Try devnet's public node:
-  ZIRAN_DEVNET_RPC=https://api.devnet.solana.com bash deploy/devnet.sh close-old"
-    fi
+$hint"
+    done
     printf '%s\n' "$out" | awk 'length($1) >= 32 && $1 ~ /^[1-9A-HJ-NP-Za-km-z]+$/ {print $1}'
   }
   PROGRAMS_FOUND=$(lookup --programs) || exit 1

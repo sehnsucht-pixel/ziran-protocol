@@ -4540,6 +4540,11 @@ The phone held its speed; the laptop's all-core rate fell by nearly two thirds o
 - **133D. `devnet.sh close-old`** says when a lookup failed - the node (its key hidden), the node's last words and the command for devnet's public node - and stops; "none" only when the lookup worked. *(recommended)*
 
 *Checked:* `tests/app-133.ts` (the title, when to chime and notify, the switches remembered); `tests/devnet-script.ts` runs close-old with a stand-in `solana` - a failed lookup, an empty one, one that finds a program; the chain-free suite three times; the site built for devnet and play. *Not checked here:* the chime and notification in a browser.
+
+**Found and fixed 2026-11-12 (134A, 134B)** - dev, on devnet after 133: the approval came up while on another tab, the chime "barely" heard over a video; and `close-old` on devnet's public node failed with **429 Too Many Requests** - so the "none" of 2026-11-11 was very likely this refusal, hidden - while its message suggested the public node it was already on.
+- **134A.** `close-old` waits out a 429: 15 s, up to three more tries. Still refused on the public node, it says the node limits this heavy lookup and to try again in a few minutes; the public node is suggested only from another node.
+- **134B.** The chime about three times as loud (0.35 from 0.12), three notes, a little longer.
+Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited out; still refused on the public node).
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

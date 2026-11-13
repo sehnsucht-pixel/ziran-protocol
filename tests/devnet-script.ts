@@ -52,14 +52,16 @@ describe("what deploy/devnet.sh writes into and reads (121)", () => {
 
 describe("devnet.sh close-old says when its lookup failed (126O, 133D)", () => {
   /** Runs close-old with a stand-in `solana` whose program lookups print `show` and end with `code`. */
-  function run(show: string, code: number) {
+  function run(show: string, code: number, opts: { rpc?: string; failFirst?: number } = {}) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "closeold-"));
     const bin = path.join(dir, "bin");
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash\ncase "$*" in *--programs*|*--buffers*) printf '%b\\n' ${JSON.stringify(show)}; exit ${code};; *balance*) echo "1 SOL";; esac\n`, { mode: 0o755 });
+    // failFirst: the first lookups answer 429, as a node limiting requests does.
+    const count = path.join(dir, "count");
+    fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash\ncase "$*" in *--programs*|*--buffers*) n=$(cat ${count} 2>/dev/null || echo 0); echo $((n+1)) > ${count}; if [ $n -lt ${opts.failFirst ?? 0} ]; then echo "Error: HTTP status client error (429 Too Many Requests)"; exit 1; fi; printf '%b\\n' ${JSON.stringify(show)}; exit ${code};; *balance*) echo "1 SOL";; esac\n`, { mode: 0o755 });
     fs.writeFileSync(path.join(bin, "solana-keygen"), "#!/usr/bin/env bash\necho LaptopKey1111111111111111111111111111111111\n", { mode: 0o755 });
     const r = spawnSync("bash", ["deploy/devnet.sh", "close-old"], {
-      env: { ...process.env, HOME: dir, PATH: `${bin}:${process.env.PATH}`, ZIRAN_DEVNET_RPC: "https://devnet.helius-rpc.com/?api-key=SECRET", ZIRAN_DEPLOYER: path.join(dir, "id.json") },
+      env: { ...process.env, HOME: dir, PATH: `${bin}:${process.env.PATH}`, ZIRAN_DEVNET_RPC: opts.rpc ?? "https://devnet.helius-rpc.com/?api-key=SECRET", CLOSE_OLD_WAIT: "0", ZIRAN_DEPLOYER: path.join(dir, "id.json") },
       encoding: "utf8", input: "no\n",
     });
     fs.rmSync(dir, { recursive: true, force: true });
@@ -86,5 +88,20 @@ describe("devnet.sh close-old says when its lookup failed (126O, 133D)", () => {
   it("what it finds is listed before anything is closed", () => {
     const r = run("Program Id | Slot | Authority | Balance\nHw5DuP9x2bTq7CkKz3Jm8RfVnYgLsE4aWp6NoQ1tUiXy | 5 | LaptopKey | 1 SOL", 0);
     assert.include(r.out, "program Hw5DuP9x2bTq7CkKz3Jm8RfVnYgLsE4aWp6NoQ1tUiXy");
+  });
+
+  it("a node limiting requests (429) is waited out and tried again (134A)", () => {
+    const r = run("Program Id | Slot | Authority | Balance", 0, { failFirst: 2 });
+    assert.equal(r.code, 0);
+    assert.include(r.out, "trying again in 15 s (1 of 3)");
+    assert.include(r.out, "none (the lookup on");
+  });
+
+  it("still refused on devnet's public node: try again later, not 'try the public node' (134A)", () => {
+    const r = run("Error: 429 Too Many Requests", 1, { rpc: "https://api.devnet.solana.com" });
+    assert.equal(r.code, 1);
+    assert.include(r.out, "(3 of 3)");
+    assert.include(r.out, "Try again in a few minutes");
+    assert.notInclude(r.out, "ZIRAN_DEVNET_RPC=https://api.devnet.solana.com bash");
   });
 });

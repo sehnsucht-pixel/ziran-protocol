@@ -22,7 +22,7 @@ export function AlertSwitches() {
   };
   return (
     <>
-      <label className="awake" title="A soft chime when your wallet is waiting for an approval and this tab isn't in front">
+      <label className="awake" title="A chime when your wallet is waiting for an approval and this tab isn't in front">
         <input type="checkbox" checked={sound} onChange={(e) => { setSound(store, e.target.checked); setSoundState(e.target.checked); }} />
         Sound
       </label>
