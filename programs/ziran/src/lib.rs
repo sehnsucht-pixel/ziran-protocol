@@ -80,6 +80,46 @@ pub mod ziran {
         instructions::draw_roll::capture_draw_roll_handler(ctx, window, draw, position)
     }
 
+    /// The holder's mining key enters a draw for them (126H, 140A): the ticket the holder's,
+    /// its rent the key's (141B).
+    pub fn submit_ticket_by_key(
+        ctx: Context<SubmitTicketByKey>,
+        window: u32,
+        draw: u8,
+        position: u8,
+        nonce: [u8; 8],
+        digest: [u8; 16],
+    ) -> Result<()> {
+        instructions::submit_ticket::submit_ticket_by_key_handler(ctx, window, draw, position, nonce, digest)
+    }
+
+    /// The holder's mining key mints a winning ticket of theirs, the NFT to the holder (140A, 140B).
+    pub fn mint_nft_by_key(ctx: Context<MintNftByKey>, window: u32, draw: u8, position: u8, number: u32) -> Result<()> {
+        instructions::mint_nft::mint_nft_by_key_handler(ctx, window, draw, position, number)
+    }
+
+    /// The holder's mining key sends proofs for the holder's NFT, while it's still theirs (140A, 140C).
+    pub fn submit_proofs_by_key(
+        ctx: Context<SubmitProofsByKey>,
+        window: u32,
+        number: u32,
+        ring: u8,
+        part: u8,
+        counters: Vec<u64>,
+    ) -> Result<()> {
+        instructions::submit_proofs::submit_proofs_by_key_handler(ctx, window, number, ring, part, counters)
+    }
+
+    /// The holder names their mining key, replacing any before (140C, 140G).
+    pub fn set_mining_key(ctx: Context<SetMiningKey>, key: Pubkey) -> Result<()> {
+        instructions::mining_key::set_mining_key_handler(ctx, key)
+    }
+
+    /// The holder removes their mining key (140C).
+    pub fn clear_mining_key(ctx: Context<ClearMiningKey>) -> Result<()> {
+        instructions::mining_key::clear_mining_key_handler(ctx)
+    }
+
     /// A winning ticket's owner mints their NFT (83F).
     pub fn mint_nft(ctx: Context<MintNft>, window: u32, draw: u8, position: u8, number: u32) -> Result<()> {
         instructions::mint_nft::mint_nft_handler(ctx, window, draw, position, number)

@@ -5,7 +5,8 @@ use crate::errors::ZiranError;
 use crate::instructions::mint_nft::NFT_RECORD_SEED;
 use crate::schedule;
 use crate::seats;
-use crate::state::{Almanac, GenesisRecord, NftRecord, Seat, Shard};
+use crate::instructions::submit_ticket::MINING_KEY_SEED;
+use crate::state::{Almanac, GenesisRecord, MiningKey, NftRecord, Seat, Shard};
 
 /// Core's mark for an asset account (its first byte).
 const CORE_ASSET_KEY: u8 = 1;
@@ -60,25 +61,91 @@ pub fn submit_proofs_handler(
     part: u8,
     counters: Vec<u64>,
 ) -> Result<()> {
+    let a = ctx.accounts;
+    let holder = a.holder.key();
+    prove(&a.genesis, &a.almanac, &mut a.nft_record, &a.asset, &mut a.shard, ctx.bumps.shard, holder, window, number, ring, part, counters)
+}
+
+/// The holder's mining key sends proofs for the holder's NFT (126H, 140A): the seat is the
+/// holder's, as if they'd sent it; the NFT must still be theirs (140C - a sold one isn't);
+/// the key pays the fee and a new shard's rent (140F).
+#[derive(Accounts)]
+#[instruction(window: u32, number: u32, ring: u8, part: u8)]
+pub struct SubmitProofsByKey<'info> {
+    #[account(mut)]
+    pub key: Signer<'info>,
+
+    /// CHECK: the wallet the key mines for, checked against the NFT's owner below; its
+    /// mining-key record names this signer.
+    pub holder: UncheckedAccount<'info>,
+
+    #[account(seeds = [MINING_KEY_SEED, holder.key().as_ref()], bump = mining_key.bump, constraint = mining_key.key == key.key() @ ZiranError::NotTheMiningKey)]
+    pub mining_key: Box<Account<'info, MiningKey>>,
+
+    #[account(seeds = [b"genesis"], bump = genesis.bump, has_one = almanac)]
+    pub genesis: Box<Account<'info, GenesisRecord>>,
+
+    pub almanac: AccountLoader<'info, Almanac>,
+
+    #[account(mut, seeds = [NFT_RECORD_SEED, &number.to_le_bytes()], bump = nft_record.bump, has_one = asset)]
+    pub nft_record: Box<Account<'info, NftRecord>>,
+
+    /// CHECK: the NFT; its owner is read from Core's account bytes (84D).
+    #[account(owner = mpl_core::ID @ ZiranError::NotACoreAsset)]
+    pub asset: UncheckedAccount<'info>,
+
+    #[account(init_if_needed, payer = key, space = 8 + Shard::INIT_SPACE, seeds = [b"shard".as_ref(), &[ring], &[part]], bump)]
+    pub shard: Box<Account<'info, Shard>>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn submit_proofs_by_key_handler(
+    ctx: Context<SubmitProofsByKey>,
+    window: u32,
+    number: u32,
+    ring: u8,
+    part: u8,
+    counters: Vec<u64>,
+) -> Result<()> {
+    let a = ctx.accounts;
+    let holder = a.holder.key();
+    prove(&a.genesis, &a.almanac, &mut a.nft_record, &a.asset, &mut a.shard, ctx.bumps.shard, holder, window, number, ring, part, counters)
+}
+
+/// A seat's checks and proofs, for the holder's own and the key's (141A).
+#[allow(clippy::too_many_arguments)]
+fn prove<'info>(
+    g: &GenesisRecord,
+    almanac: &AccountLoader<'info, Almanac>,
+    record: &mut NftRecord,
+    asset: &UncheckedAccount<'info>,
+    sh: &mut Shard,
+    shard_bump: u8,
+    holder: Pubkey,
+    window: u32,
+    number: u32,
+    ring: u8,
+    part: u8,
+    counters: Vec<u64>,
+) -> Result<()> {
     require!(!counters.is_empty(), ZiranError::NoProofs);
-    let g = &ctx.accounts.genesis;
     let now = Clock::get()?.unix_timestamp;
     let start = schedule::window_start(g.start_time, g.first_character, window).ok_or(ZiranError::NoSuchWindow)?;
     require!(now >= start, ZiranError::WindowNotStarted);
     require!(now < start + g.window_secs, ZiranError::WindowOver);
     let seed = {
-        let almanac = ctx.accounts.almanac.load()?;
+        let almanac = almanac.load()?;
         let entry = &almanac.entries[window as usize];
         require!(entry.opened_slot != 0, ZiranError::WindowNotOpen);
         entry.seed
     };
 
-    require!(ctx.accounts.nft_record.burned_at == 0, ZiranError::NftBurned);
+    require!(record.burned_at == 0, ZiranError::NftBurned);
     // Who holds the NFT, read from Core's account: its kind, then its owner (84D).
-    let holder = ctx.accounts.holder.key();
-    let asset_key = ctx.accounts.asset.key().to_bytes();
+    let asset_key = asset.key().to_bytes();
     {
-        let data = ctx.accounts.asset.try_borrow_data()?;
+        let data = asset.try_borrow_data()?;
         require!(data.len() >= 33 && data[0] == CORE_ASSET_KEY, ZiranError::NotACoreAsset);
         require!(data[1..33] == holder.to_bytes(), ZiranError::NotTheHolder);
     }
@@ -86,7 +153,6 @@ pub fn submit_proofs_handler(
     require!(part == seats::shard_of(&asset_key), ZiranError::WrongShard);
 
     // The shard: reset when this ring position comes round to a new window.
-    let sh = &mut ctx.accounts.shard;
     if !sh.in_use || sh.window != window {
         require!(!sh.in_use || sh.window < window, ZiranError::WrongShard);
         sh.in_use = true;
@@ -94,10 +160,9 @@ pub fn submit_proofs_handler(
         sh.seats = 0;
         sh.proofs = 0;
         sh.buckets = [0; crate::state::HASH_BUCKETS];
-        sh.bump = ctx.bumps.shard;
+        sh.bump = shard_bump;
     }
 
-    let record = &mut ctx.accounts.nft_record;
     if record.seat.window != window {
         // The last seat must be paid first (79H, 85F).
         require!(record.seat.window == crate::state::NO_WINDOW || record.seat.settled, ZiranError::SettleFirst);

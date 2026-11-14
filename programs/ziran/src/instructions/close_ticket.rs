@@ -4,17 +4,17 @@ use crate::draws;
 use crate::errors::ZiranError;
 use crate::state::{DrawRecord, Ticket};
 
-/// Anyone: closes a ticket that can no longer mint, its rent always going back to its
-/// owner (83G) - a losing ticket once its draw's roll is in, or any ticket whose draw
+/// Anyone: closes a ticket that can no longer mint, its rent always going back to whoever
+/// paid it - its owner, or the owner's mining key (83G, 141B) - a losing ticket once its draw's roll is in, or any ticket whose draw
 /// record has moved on to a later draw (83H: unminted wins have expired).
 #[derive(Accounts)]
 pub struct CloseTicket<'info> {
-    #[account(mut, close = owner, has_one = owner @ ZiranError::NotTheOwner)]
+    #[account(mut, close = payer, has_one = payer @ ZiranError::NotTheOwner)]
     pub ticket: Box<Account<'info, Ticket>>,
 
-    /// CHECK: the ticket's owner, who gets its rent back.
+    /// CHECK: the ticket's payer, who gets its rent back.
     #[account(mut)]
-    pub owner: UncheckedAccount<'info>,
+    pub payer: UncheckedAccount<'info>,
 
     #[account(
         seeds = [b"draw".as_ref(), &[ticket.position]],

@@ -98,7 +98,7 @@ const REFERENCE: [string, string][] = [
   ["Offered per window", "about 18,910.74 ZIRAN"],
   ["NFTs", "at most 215,859: 82 − chapter per window, from 81 (chapter 1) to 1 (chapter 81)"],
   ["Draws", "6 draws a window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot"],
-  ["Seat", "up to 50 proofs per NFT per window; each proof's hash matches the character's in its first 24 bits"],
+  ["Seat", "up to 50 proofs per NFT per window; each proof's hash matches the character's in its first 25 bits"],
   ["Pay split", "60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery"],
   ["Maturation", "50% to 100% over 70 days, again from 50% with each new holder"],
   ["After Genesis", "90 days to claim, then the mint is closed for good"],
@@ -166,7 +166,7 @@ export default function How() {
       </Part>
 
       <Part id="seats">
-        <p>During each window, every NFT has a <b>seat</b>: room for up to 50 proofs. A proof is a hash, tied to the window, the NFT and the character being revealed, whose first 24 bits match the character's own. Searching for them is the work of revealing the character.</p>
+        <p>During each window, every NFT has a <b>seat</b>: room for up to 50 proofs. A proof is a hash, tied to the window, the NFT and the character being revealed, whose first 25 bits match the character's own. Searching for them is the work of revealing the character.</p>
         <p>The cap of 50 is the heart of the design. Past 50 proofs a window, more hashing earns nothing. A faster machine fills its seat sooner; it doesn't fill more seats than the NFTs it holds. The site's miner fills your seats for you while it's open.</p>
         <ul className="howlist">
           <li><b>Proofs count once they're on the chain, before the window closes.</b> The site sends a seat when it's full, and what it has near the window's end. There is no grace period after the close.</li>

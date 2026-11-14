@@ -151,11 +151,11 @@ describe("ziran: tickets and draws (piece 3)", function () {
       await waitSlots(8);
     }
   }
-  const closeTicket = async (t: PublicKey, owner: PublicKey) => {
+  const closeTicket = async (t: PublicKey, payer: PublicKey) => {
     const tk = await (program.account as any).ticket.fetch(t);
     return program.methods
       .closeTicket()
-      .accounts({ ticket: t, owner, drawRecord: pda(Buffer.from("draw"), Buffer.from([tk.position])) } as any)
+      .accounts({ ticket: t, payer, drawRecord: pda(Buffer.from("draw"), Buffer.from([tk.position])) } as any)
       .rpc();
   };
   const mint = (who: Keypair, w: number, d: number, t: PublicKey, number: number) =>

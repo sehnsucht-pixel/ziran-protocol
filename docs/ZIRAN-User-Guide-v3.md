@@ -73,7 +73,7 @@ Building it yourself is in [`tools/ziran-miner/README.md`](../tools/ziran-miner/
 
 ## 4. Mine: filling your seats
 
-Each NFT you hold has a **seat** in every window: up to 50 proofs. A proof is a hash whose first 24 bits match the hash of the window's character.
+Each NFT you hold has a **seat** in every window: up to 50 proofs. A proof is a hash whose first 25 bits match the hash of the window's character.
 
 **Start mining.** The miner:
 - works your most-matured NFTs first (their proofs pay more);

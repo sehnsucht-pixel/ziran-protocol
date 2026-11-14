@@ -78,11 +78,20 @@ pub fn close_window_handler<'info>(ctx: Context<'_, '_, 'info, 'info, WindowStep
     require!(clock.unix_timestamp >= end, ZiranError::WindowNotOver);
     let shards = all_shards(window, ctx.remaining_accounts)?;
     let mut almanac = ctx.accounts.almanac.load_mut()?;
+    // The NFTs that exist at the close, burned ones left out (106B) - or, closed late (more than
+    // a draw after its end) with the next window opened, those alive when it opened, about this
+    // window's end (141D): a late close doesn't share its pay among NFTs born since.
+    let live = ctx.accounts.ledger.live_nfts();
+    let late = clock.unix_timestamp > end + g.window_secs / i64::from(crate::constants::DRAWS_PER_WINDOW);
+    let next = (window as usize) + 1;
+    let at_next_open = if next < almanac.entries.len() && almanac.entries[next].opened_slot != 0 { Some(almanac.entries[next].nft_count) } else { None };
     let e = &mut almanac.entries[window as usize];
     require!(e.closed_slot == 0, ZiranError::WindowAlreadyClosed);
     e.closed_slot = clock.slot;
-    // The NFTs that exist at the close, burned ones left out (106B).
-    e.nft_count = ctx.accounts.ledger.live_nfts();
+    e.nft_count = match at_next_open {
+        Some(n) if late => n,
+        _ => live,
+    };
     match shards {
         Some(counts) => {
             e.seats = counts.iter().map(|c| c.0).sum();

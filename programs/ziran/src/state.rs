@@ -217,6 +217,20 @@ pub struct Ticket {
     /// Its place in the draw's tickets, in the order they came in.
     pub number: u32,
     pub bump: u8,
+    /// Who paid its rent, and gets it back (141B): the owner, or the owner's mining key.
+    pub payer: Pubkey,
+}
+
+/// A holder's mining key (126H, 140A-140G): a key the holder names that may submit tickets,
+/// mint wins and send seat proofs for them - never transfer, sell, burn or transmute, and
+/// never hold what's earned (NFTs mint to the holder, pay goes to the holder). One per
+/// holder; naming another replaces it. Address: `["mining_key", holder]`.
+#[account]
+#[derive(InitSpace)]
+pub struct MiningKey {
+    pub holder: Pubkey,
+    pub key: Pubkey,
+    pub bump: u8,
 }
 
 /// An NFT's record (79C): lives forever. Address: `["nft_record", number]`. Piece 4 adds

@@ -1021,7 +1021,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const recOf = (p: number) => (v?.snap?.draws.has(p) ? v.snap.draws.get(p) : older.get(p)?.rec) ?? null;
           const list: MyTicket[] = [];
           let acted = false;
-          const refunds: { publicKey: PublicKey; position: number; same: boolean }[] = [];
+          const refunds: { publicKey: PublicKey; position: number; same: boolean; payer: PublicKey }[] = []; // rent back to whoever paid (141B)
           const wins: { ticket: PublicKey; window: number; draw: number }[] = [];
           // 115B: the draws your waiting tickets are in, closed and their rolls captured by
           // this page if the chores haven't, after their turn.
@@ -1054,7 +1054,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             } else if (won === false) {
               const key = t.publicKey.toBase58();
               if (!losers.has(key)) losers.set(key, Date.now());
-              refunds.push({ publicKey: t.publicKey, position: t.account.position, same });
+              refunds.push({ publicKey: t.publicKey, position: t.account.position, same, payer: (t.account.payer as PublicKey | undefined) ?? me });
             }
           }
           // Sent since the last scan, numbered by the chain only when it's read (135B).
@@ -1083,7 +1083,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (refunds.length && leader && asking.may("refund") && (wallet.kind === "key" || refunds.length >= WALLET_REFUND_BATCH || Date.now() - oldest >= WALLET_REFUND_WAIT_MS)) {
             const list = refunds.slice(0, 20);
             try {
-              const results = await limit(z.sendBatch(wallet, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, me, r.position)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
+              const results = await limit(z.sendBatch(wallet, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
               const back = results.filter((r) => r.ok).length;
               if (back) asking.ok("refund"); else asking.failed("refund");
               if (back) say(back === 1 ? (list[0].same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");

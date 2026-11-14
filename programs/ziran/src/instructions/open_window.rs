@@ -4,7 +4,7 @@ use solana_sysvar::slot_hashes::PodSlotHashes;
 
 use crate::errors::ZiranError;
 use crate::schedule;
-use crate::state::{Almanac, GenesisRecord};
+use crate::state::{Almanac, GenesisRecord, Ledger};
 
 /// Anyone: records a window's seed once its start time has come (79D, 81B). Usually the
 /// site does it the moment a window begins. The seed is the newest block hash at that
@@ -19,6 +19,10 @@ pub struct OpenWindow<'info> {
 
     #[account(mut)]
     pub almanac: AccountLoader<'info, Almanac>,
+
+    /// Its live NFTs are noted at the opening (141D), for a late close of the window before.
+    #[account(seeds = [b"ledger"], bump = ledger.bump)]
+    pub ledger: Box<Account<'info, Ledger>>,
 }
 
 #[event]
@@ -44,6 +48,10 @@ pub fn open_window_handler(ctx: Context<OpenWindow>, window: u32) -> Result<()> 
     entry.seed = seed;
     entry.opened_slot = clock.slot;
     entry.opened_at = clock.unix_timestamp;
+    // The NFTs alive as it opens - about when the window before ended (141D). Its own close
+    // sets the count it pays by; until then this is what a late close of the window before
+    // uses, so a close left for days doesn't share that window's pay among NFTs born since.
+    entry.nft_count = ctx.accounts.ledger.live_nfts();
 
     emit!(WindowOpened { window, seed, slot: clock.slot });
     msg!("Window {} opened in slot {}", window, clock.slot);

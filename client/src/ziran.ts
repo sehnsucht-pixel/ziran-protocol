@@ -244,8 +244,53 @@ export class Ziran {
       .accounts({ wallet, ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection } as any)
       .instruction();
   }
-  closeTicketIx(ticket: PublicKey, owner: PublicKey, position: number) {
-    return this.program.methods.closeTicket().accounts({ ticket, owner, drawRecord: this.addr.drawRecord(position) } as any).instruction();
+  /** Closes a ticket that can no longer mint, its rent back to `payer` - who paid it: its owner,
+   *  or the owner's mining key (141B). Named both ways, so it builds for programs before 141
+   *  (`owner`, always the payer there) and after (`payer`). */
+  closeTicketIx(ticket: PublicKey, payer: PublicKey, position: number) {
+    return this.program.methods.closeTicket().accounts({ ticket, payer, owner: payer, drawRecord: this.addr.drawRecord(position) } as any).instruction();
+  }
+
+  // --- The mining key (126H, 140A-140G, 141A-141C) ---------------------------------------
+  /** The holder's mining-key record's address. */
+  miningKeyAddress(holder: PublicKey): PublicKey {
+    return PublicKey.findProgramAddressSync([Buffer.from("mining_key"), holder.toBuffer()], this.program.programId)[0];
+  }
+  /** The key the holder has named, or null. */
+  async miningKeyOf(holder: PublicKey): Promise<PublicKey | null> {
+    const r = await this.acct.miningKey.fetchNullable(this.miningKeyAddress(holder));
+    return r ? (r.key as PublicKey) : null;
+  }
+  /** The holder names `key` as their mining key, replacing any before (140C, 140G). */
+  setMiningKeyIx(holder: PublicKey, key: PublicKey) {
+    return this.program.methods.setMiningKey(key).accounts({ holder, miningKey: this.miningKeyAddress(holder) } as any).instruction();
+  }
+  /** The holder removes their mining key (140C). */
+  clearMiningKeyIx(holder: PublicKey) {
+    return this.program.methods.clearMiningKey().accounts({ holder, miningKey: this.miningKeyAddress(holder) } as any).instruction();
+  }
+  /** The key enters a draw for the holder: the ticket the holder's, its rent the key's (140A, 141B). */
+  submitTicketByKeyIx(key: PublicKey, holder: PublicKey, window: number, draw: number, nonce: Uint8Array, digest: Uint8Array) {
+    return this.program.methods
+      .submitTicketByKey(window, draw, this.position(window, draw), [...nonce], [...digest])
+      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), drawRecord: this.addr.drawRecord(this.position(window, draw)), ticket: this.addr.ticket(window, draw, holder, nonce) } as any)
+      .instruction();
+  }
+  /** The key mints the holder's winning ticket, the NFT to the holder (140A, 140B, 141C). */
+  mintNftByKeyIx(key: PublicKey, holder: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
+    return this.program.methods
+      .mintNftByKey(window, draw, this.position(window, draw), number)
+      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection } as any)
+      .instruction();
+  }
+  /** The key sends proofs for the holder's NFT, while it's still the holder's (140A, 140C). */
+  submitProofsByKeyIx(key: PublicKey, holder: PublicKey, window: number, number: number, counters: bigint[]) {
+    const asset = this.addr.asset(number);
+    const part = this.addr.partOf(asset);
+    return this.program.methods
+      .submitProofsByKey(window, number, window % 4, part, counters.map((c) => new BN(c.toString())))
+      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), almanac: this.almanac, nftRecord: this.addr.nftRecord(number), asset, shard: this.addr.shard(window, part) } as any)
+      .instruction();
   }
   submitProofsIx(holder: PublicKey, window: number, number: number, counters: bigint[]) {
     const asset = this.addr.asset(number);
@@ -553,7 +598,7 @@ export class Ziran {
   /** Close a ticket that can't mint, its rent to its owner (83G). */
   async closeTicket(payer: SignerLike, ticket: PublicKey) {
     const t = await this.acct.ticket.fetch(ticket);
-    await this.sendAs(payer, [this.closeTicketIx(ticket, t.owner, t.position)]);
+    await this.sendAs(payer, [this.closeTicketIx(ticket, t.payer ?? t.owner, t.position)]);
   }
 
   /** Pay an NFT's last seat to its holder (85F). */

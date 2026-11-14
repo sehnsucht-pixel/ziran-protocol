@@ -3,7 +3,10 @@ use anchor_lang::prelude::*;
 use crate::constants::TICKETS_PER_SLOT_CAP;
 use crate::draws;
 use crate::errors::ZiranError;
-use crate::state::{DrawRecord, GenesisRecord, Ledger, Ticket};
+use crate::state::{DrawRecord, GenesisRecord, Ledger, MiningKey, Ticket};
+
+/// A mining key's record's seed (126H): `["mining_key", holder]`.
+pub const MINING_KEY_SEED: &[u8] = b"mining_key";
 
 /// A wallet enters a draw with a drillx solution to its ticket puzzle (77H, 78A-78B,
 /// 83A-83C, 102A). The draw must have been opened (`open_draw`), which set its seed and
@@ -55,7 +58,78 @@ pub fn submit_ticket_handler(
     nonce: [u8; 8],
     digest: [u8; 16],
 ) -> Result<()> {
-    let g = &ctx.accounts.genesis;
+    let a = ctx.accounts;
+    let wallet = a.wallet.key();
+    enter(&a.genesis, &mut a.ledger, &mut a.draw_record, &mut a.ticket, ctx.bumps.ticket, wallet, wallet, window, draw, position, nonce, digest)
+}
+
+/// The holder's mining key enters a draw for them (126H, 140A): the ticket is the holder's -
+/// its puzzle the holder's, a win minted to the holder - and the key pays its rent and gets
+/// it back (140F, 141B).
+#[derive(Accounts)]
+#[instruction(window: u32, draw: u8, position: u8, nonce: [u8; 8])]
+pub struct SubmitTicketByKey<'info> {
+    #[account(mut)]
+    pub key: Signer<'info>,
+
+    /// CHECK: the wallet the key mines for; its mining-key record names this signer.
+    pub holder: UncheckedAccount<'info>,
+
+    #[account(seeds = [MINING_KEY_SEED, holder.key().as_ref()], bump = mining_key.bump, constraint = mining_key.key == key.key() @ ZiranError::NotTheMiningKey)]
+    pub mining_key: Box<Account<'info, MiningKey>>,
+
+    #[account(seeds = [b"genesis"], bump = genesis.bump)]
+    pub genesis: Box<Account<'info, GenesisRecord>>,
+
+    #[account(mut, seeds = [b"ledger"], bump = ledger.bump)]
+    pub ledger: Box<Account<'info, Ledger>>,
+
+    #[account(mut, seeds = [b"draw".as_ref(), &[position]], bump = draw_record.bump)]
+    pub draw_record: Box<Account<'info, DrawRecord>>,
+
+    #[account(
+        init,
+        payer = key,
+        space = 8 + Ticket::INIT_SPACE,
+        seeds = [b"ticket".as_ref(), &window.to_le_bytes(), &[draw], holder.key().as_ref(), &nonce],
+        bump,
+    )]
+    pub ticket: Box<Account<'info, Ticket>>,
+
+    pub system_program: Program<'info, System>,
+}
+
+pub fn submit_ticket_by_key_handler(
+    ctx: Context<SubmitTicketByKey>,
+    window: u32,
+    draw: u8,
+    position: u8,
+    nonce: [u8; 8],
+    digest: [u8; 16],
+) -> Result<()> {
+    let a = ctx.accounts;
+    let (holder, key) = (a.holder.key(), a.key.key());
+    enter(&a.genesis, &mut a.ledger, &mut a.draw_record, &mut a.ticket, ctx.bumps.ticket, holder, key, window, draw, position, nonce, digest)
+}
+
+/// A ticket's checks and entry, for the holder's own and the key's (141A): the draw open and
+/// running, room in it, a valid drillx solution to the owner's puzzle at the draw's
+/// difficulty; then the ticket, the owner's, its rent the payer's.
+#[allow(clippy::too_many_arguments)]
+fn enter(
+    g: &GenesisRecord,
+    ledger: &mut Ledger,
+    record: &mut DrawRecord,
+    ticket: &mut Ticket,
+    bump: u8,
+    owner: Pubkey,
+    payer: Pubkey,
+    window: u32,
+    draw: u8,
+    position: u8,
+    nonce: [u8; 8],
+    digest: [u8; 16],
+) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let (start, end) = draws::draw_times(g.start_time, g.first_character, window, draw).ok_or(ZiranError::NoSuchDraw)?;
     require!(now >= start, ZiranError::DrawNotStarted);
@@ -63,7 +137,6 @@ pub fn submit_ticket_handler(
     let index = draws::draw_index(window, draw);
     // The record holds this draw only once it's been opened (102A); its slots, difficulty
     // and seed were set then. Its position is checked by its address.
-    let record = &mut ctx.accounts.draw_record;
     require!(record.in_use && record.draw == index, ZiranError::DrawNotOpen);
     require!(u64::from(position) == index % crate::constants::DRAW_RING, ZiranError::WrongPosition);
 
@@ -71,23 +144,22 @@ pub fn submit_ticket_handler(
     // costly work check.
     require!(record.tickets < TICKETS_PER_SLOT_CAP * u32::from(record.slots), ZiranError::DrawFull);
 
-    // The work (83A, 83B): a valid drillx solution to this wallet's puzzle, at least as
-    // hard as the draw asks. One ticket, one entry, however hard it came out.
-    let challenge = draws::ticket_challenge(&record.seed, window, draw, &ctx.accounts.wallet.key().to_bytes());
+    // The work (83A, 83B): a valid drillx solution to the owner's puzzle, at least as hard as
+    // the draw asks. One ticket, one entry, however hard it came out.
+    let challenge = draws::ticket_challenge(&record.seed, window, draw, &owner.to_bytes());
     let solution = drillx::Solution::new(digest, nonce);
     require!(solution.is_valid(&challenge), ZiranError::InvalidSolution);
     require!(solution.to_hash().difficulty() >= u32::from(record.difficulty), ZiranError::TooEasy);
 
-    let ticket = &mut ctx.accounts.ticket;
-    ticket.owner = ctx.accounts.wallet.key();
+    ticket.owner = owner;
+    ticket.payer = payer;
     ticket.draw = index;
     ticket.position = position;
     ticket.number = record.tickets;
-    ticket.bump = ctx.bumps.ticket;
+    ticket.bump = bump;
     record.tickets += 1;
     // The ledger counts the draw opened last; a ticket can only be for it, since a later
     // draw can't open while this one runs.
-    let ledger = &mut ctx.accounts.ledger;
     if ledger.current_draw == index {
         ledger.current_tickets += 1;
     }

@@ -96,8 +96,8 @@ describe("the documents' numbers agree with the program (104D)", () => {
   it("seats and pay", () => {
     assert.equal(constant("SEAT_PROOF_CAP"), 50);
     states(["whitepaper", "tokenomics", "guide", "technical", "site"], "the seat", "50 proofs");
-    assert.equal(constant("SEAT_DIFFICULTY_BITS"), 24);
-    states(["whitepaper", "guide", "technical", "site"], "a proof's bits", "24 bits");
+    assert.equal(constant("SEAT_DIFFICULTY_BITS"), 25);
+    states(["whitepaper", "guide", "technical", "site"], "a proof's bits", "25 bits");
     assert.equal(constant("HASH_ODDS"), 64);
     states(["whitepaper", "tokenomics", "guide", "site"], "the hash odds", "1 in 64", "1-in-64");
     const split = /PAY_SPLIT_BPS: \[u16; 3\] = \[([\d_]+), ([\d_]+), ([\d_]+)\]/.exec(constants)!.slice(1).map((x) => Number(x.replace(/_/g, "")) / 100);

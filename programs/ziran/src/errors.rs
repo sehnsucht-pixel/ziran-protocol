@@ -114,4 +114,6 @@ pub enum ZiranError {
     AlreadyTransmuted,
     #[msg("The seat's holder has no ZIRAN account yet: only they, or the NFT's holder now, can open it")]
     HolderHasNoZiranAccount,
+    #[msg("This key isn't the holder's mining key")]
+    NotTheMiningKey,
 }

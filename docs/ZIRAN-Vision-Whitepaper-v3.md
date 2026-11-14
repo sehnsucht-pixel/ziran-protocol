@@ -93,7 +93,7 @@ Each NFT carries the chapter it was drawn in. The collection is one Metaplex Cor
 
 ### Mining with the NFT: seats and proofs
 
-During each window, every NFT has a **seat**: room for up to 50 proofs. A proof is a SHA-256 hash of the window's seed, the NFT and a counter whose first 24 bits match the hash of the window's own character. Searching for them is the work of revealing the character.
+During each window, every NFT has a **seat**: room for up to 50 proofs. A proof is a SHA-256 hash of the window's seed, the NFT and a counter whose first 25 bits match the hash of the window's own character. Searching for them is the work of revealing the character.
 
 The cap of 50 is the heart of the design. Past 50 proofs a window, more hashing earns nothing. A faster machine fills its seat sooner; it doesn't fill more seats than the NFTs it holds.
 
@@ -225,7 +225,7 @@ The first step is a ticket. The journey is 5,288 windows, about two years, one c
 | NFTs | at most 215,859: `82 − chapter` per window, from 81 (chapter 1) to 1 (chapter 81); a holder may burn one, which raises every other NFT's share |
 | Draws | 6 per window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot |
 | Ticket puzzle | drillx, tied to the draw's own seed and the wallet; difficulty follows demand |
-| Seat | up to 50 proofs per NFT per window; SHA-256, 24 bits matching the character's hash |
+| Seat | up to 50 proofs per NFT per window; SHA-256, 25 bits matching the character's hash |
 | Pay split | 60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery |
 | Maturation | 50% to 100% over 70 days, again from 50% with each new holder |
 | After Genesis | 90 days to claim, then the mint authority is removed for good |

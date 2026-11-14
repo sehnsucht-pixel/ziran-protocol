@@ -32,8 +32,8 @@ mod kind {
     pub const FINAL_CLAIM_SECS: i64 = 90 * 24 * 60 * 60;
     /// Maturation runs from 50% to 100% over 70 days (77C, §1.7).
     pub const MATURATION_PERIOD_SECS: i64 = 70 * 24 * 60 * 60;
-    /// Leading bits a seat proof must match (76H, 84A, 87A).
-    pub const SEAT_DIFFICULTY_BITS: u8 = 24;
+    /// Leading bits a seat proof must match (76H, 84A, 87A; 25 from 24, 126A).
+    pub const SEAT_DIFFICULTY_BITS: u8 = 25;
     /// Ticket difficulty in drillx's leading-zero bits: start and floor (78B, 83I).
     pub const TICKET_DIFFICULTY_START: u8 = 10;
     pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;

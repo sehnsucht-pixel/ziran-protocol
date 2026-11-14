@@ -76,8 +76,8 @@ winning NFTs (drillx tickets, the 1-in-10 rule, 81 tickets a slot, difficulty fo
 
 | Bits | Phone a seat | Phone seats a window | Laptop a seat | Laptop seats a window |
 | --- | --- | --- | --- | --- |
-| 24 (now) | ~4.5 min | ~40 | ~1.5 min | ~110 |
-| 25 | ~9 min | ~20 | ~3 min | ~55 |
+| 24 (run 1) | ~4.5 min | ~40 | ~1.5 min | ~110 |
+| 25 (from 126P) | ~9 min | ~20 | ~3 min | ~55 |
 | 26 | ~18 min | ~10 | ~6.5 min | ~28 |
 | 27 | ~36 min | ~5 | ~13 min | ~14 |
 
@@ -101,6 +101,7 @@ winning NFTs (drillx tickets, the 1-in-10 rule, 81 tickets a slot, difficulty fo
 ## 3. Decided (126A-126D)
 
 - **126A.** Seat difficulty **25 bits** (from 24), in the genesis record with the fresh deploy.
+  *Built 2026-11-14 in the program (141E); it takes effect with the fresh deploy (126P).*
 - **126B.** **A mining key:** the holder names a key once and it mines for them unattended. A program
   change, with the fresh deploy. Its design is 126H below.
 - **126C.** **Sealed NFTs:** the NFT opens only when its holder transmutes it, burning ZIRAN (116).
@@ -148,7 +149,8 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
   *Built 2026-11-13 as 136B, revised: no site key at all - visitors look through the public node, work needs your own (136F).*
 
 ### The program (with the fresh devnet deploy before testers)
-- [ ] **126H. The mining key's design:**
+- [x] **126H. The mining key's design:** *The program's part built 2026-11-14 (140A-140G,
+  141A-141D); the site's part is next.*
   - (a) it may submit proofs, submit tickets and mint wins - all three, or a day away still misses
     every draw;
   - (b) it pays fees and ticket rent from SOL put on it; losing tickets' rent comes back to it;

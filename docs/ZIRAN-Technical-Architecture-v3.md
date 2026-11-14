@@ -85,7 +85,7 @@ Window `i` mines character `i`. It opens at the start time plus one window lengt
 
 ## 6. Seats and proofs
 
-- **A proof:** `h = sha256("ziran-seat", window seed, NFT address, counter)`, valid if its first 24 bits equal the first 24 bits of `sha256(character)`. Counters only go up, so a proof counts once. At most 50 a window.
+- **A proof:** `h = sha256("ziran-seat", window seed, NFT address, counter)`, valid if its first 25 bits equal the first 25 bits of `sha256(character)`. Counters only go up, so a proof counts once. At most 50 a window.
 - **Who may mine:** the NFT's holder, read from Core's account bytes (owner checked as Core, the asset key, owner at bytes 1-32), and the record's `has_one = asset`. A seat belongs to the wallet that started it, for that window (76Q, 84F).
 - **Maturation:** measured at a seat's first proof. `0.5 + 0.5 × min(held, 70 days) ÷ 70 days`, from when the program first saw the current holder.
 - **Win bytes:** each proof keeps the last byte of its hash. After the roll, a byte wins if its first 6 bits equal the roll byte's.
