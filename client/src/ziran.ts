@@ -4,6 +4,7 @@ import { BN, BorshCoder, EventParser, Program } from "@coral-xyz/anchor";
 import {
   ComputeBudgetProgram,
   Connection,
+  SystemProgram,
   Keypair,
   PublicKey,
   Transaction,
@@ -12,7 +13,7 @@ import {
   VersionedTransaction,
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Addresses, WindowEntry, collectionCounts, coreBurned, coreOwner, readEntry } from "./accounts";
 import { errorName, registerErrorCodes } from "./errors";
 import { DRAWS_PER_WINDOW, NO_WINDOW, RETARGET_MAX_CLIMB, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
@@ -252,6 +253,34 @@ export class Ziran {
   }
 
   // --- The mining key (126H, 140A-140G, 141A-141C) ---------------------------------------
+  /** Whether this program has the mining key (141): the interface file the site carries before
+   *  the fresh deploy (126P) doesn't, and the site's mining-key card stays hidden (142). */
+  get hasMiningKey(): boolean {
+    return (((this.program.idl as any).instructions ?? []) as { name: string }[]).some((i) => i.name === "set_mining_key" || i.name === "setMiningKey");
+  }
+  /** Turning the mining key on (142A), all in one transaction the holder approves: `key` named,
+   *  the holder's ZIRAN account opened if it isn't (so the key can settle their seats - only the
+   *  holder may open it, 107E), and `lamports` put on the key. */
+  miningKeyOnIxs(holder: PublicKey, key: PublicKey, lamports: number): (TransactionInstruction | Promise<TransactionInstruction>)[] {
+    const ixs: (TransactionInstruction | Promise<TransactionInstruction>)[] = [
+      this.setMiningKeyIx(holder, key),
+      createAssociatedTokenAccountIdempotentInstruction(holder, this.ziranAccount(holder), holder, this.addr.ziranMint),
+    ];
+    if (lamports > 0) ixs.push(SystemProgram.transfer({ fromPubkey: holder, toPubkey: key, lamports }));
+    return ixs;
+  }
+  /** A ticket for `holder`, sent by `signer`: the holder's own, or by their mining key (142B). */
+  ticketIxFor(signer: PublicKey, holder: PublicKey, window: number, draw: number, nonce: Uint8Array, digest: Uint8Array) {
+    return signer.equals(holder) ? this.submitTicketIx(holder, window, draw, nonce, digest) : this.submitTicketByKeyIx(signer, holder, window, draw, nonce, digest);
+  }
+  /** A win of `holder`'s minted, sent by `signer`: the holder, or their mining key (142B). */
+  mintIxFor(signer: PublicKey, holder: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
+    return signer.equals(holder) ? this.mintNftIx(holder, window, draw, number, ticket) : this.mintNftByKeyIx(signer, holder, window, draw, number, ticket);
+  }
+  /** A seat's proofs for `holder`'s NFT, sent by `signer`: the holder, or their mining key (142B). */
+  proofsIxFor(signer: PublicKey, holder: PublicKey, window: number, number: number, counters: bigint[]) {
+    return signer.equals(holder) ? this.submitProofsIx(holder, window, number, counters) : this.submitProofsByKeyIx(signer, holder, window, number, counters);
+  }
   /** The holder's mining-key record's address. */
   miningKeyAddress(holder: PublicKey): PublicKey {
     return PublicKey.findProgramAddressSync([Buffer.from("mining_key"), holder.toBuffer()], this.program.programId)[0];
@@ -588,10 +617,11 @@ export class Ziran {
    *  in order (82F), so each is given the next number in turn; if someone else mints in
    *  between, the wins after that point are refused (WrongNumber) and can be tried again.
    *  Returns each win's number, or null where it wasn't taken. */
-  async mintMany(wallet: SignerLike, wins: { ticket: PublicKey; window: number; draw: number }[]): Promise<{ number: number | null; error?: unknown }[]> {
+  async mintMany(wallet: SignerLike, wins: { ticket: PublicKey; window: number; draw: number }[], holder: PublicKey = wallet.publicKey): Promise<{ number: number | null; error?: unknown }[]> {
     if (!wins.length) return [];
     const next = (await this.ledger()).nftCount + 1;
-    const results = await this.sendBatch(wallet, wins.map((x, i) => ({ ixs: [this.mintNftIx(wallet.publicKey, x.window, x.draw, next + i, x.ticket)], units: 400_000 })));
+    // `holder`: whose wins - signed by them, or by their mining key (142B).
+    const results = await this.sendBatch(wallet, wins.map((x, i) => ({ ixs: [this.mintIxFor(wallet.publicKey, holder, x.window, x.draw, next + i, x.ticket)], units: 400_000 })));
     return results.map((r, i) => (r.ok ? { number: next + i } : { number: null, error: r.error }));
   }
 

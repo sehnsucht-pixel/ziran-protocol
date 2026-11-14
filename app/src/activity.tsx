@@ -23,8 +23,9 @@ import {
   ticketChallenge,
   windowEnd,
   WALLET_BATCH_MAX,
+  type Signer,
 } from "../../client/src";
-import { chainNow, forgetHeld, heldNfts, problemOf, useChain, canWork } from "./chain";
+import { chainNow, forgetHeld, heldNfts, problemOf as problemOfBase, useChain, canWork } from "./chain";
 import { feedReset, feedSample } from "./feed";
 import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { TabWatch } from "./othertab";
@@ -33,6 +34,7 @@ import { Asking, isBusy, isDeclined } from "./asking";
 import { type SentTicket, pendingTickets, scanDue, stillPending } from "./ticketscan";
 import { type HeldTicket, forgetTickets, keepTickets, keptTickets, nonceOf, sendBy, ticketKey } from "./ticketstore";
 import { approvals, realName } from "./realwallet";
+import { useMiningKey } from "./miningkey";
 import { nftWalletKey, noteNftWallet } from "./walletmemo";
 import { after, limit, sleep, stallSeconds } from "./timer";
 
@@ -136,6 +138,9 @@ interface Activity {
   otherTicketTabs: number;
   /** Other tabs of this browser mining the same wallet (117H). */
   otherTabs: number;
+  /** Whether the work asks the wallet - false with a key in the page, or while the mining key
+   *  signs for it (142B). */
+  signsWithWallet: boolean;
   /** How many NFTs the wallet holds, as the miner last read it; null until read (132A). */
   heldCount: number | null;
   /** NFTs that can't send proofs until an old window is finished, and those windows (139C). */
@@ -156,6 +161,22 @@ const first32 = (b: Uint8Array) => ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | 
 export function ActivityProvider({ children }: { children: ReactNode }) {
   const chain = useChain();
   const { z, wallet, view } = chain;
+  // Who signs the work (142B): this browser's mining key when the wallet has named it - the
+  // wallet isn't asked - or else the wallet itself. Whose work it is stays the wallet's (`me`).
+  const mk = useMiningKey();
+  const signer = useMemo<Signer | null>(() => (wallet ? mk.signer ?? wallet : null), [wallet, mk.signer]);
+  // Under the key's low mark new tickets wait (142D); proofs, mints and refunds carry on.
+  const keyLow = useRef(false);
+  keyLow.current = !!mk.signer && mk.low;
+  // Said as the key's when it signed (142B): "the mining key is out of SOL", not the wallet.
+  const byKeyNow = useRef(false);
+  byKeyNow.current = !!mk.signer;
+  const problemOf = (e: unknown) => problemOfBase(e, byKeyNow.current);
+  // Chores this page steps in for - opening a window or draw, closing and rolling its own
+  // stakes - wait the chores' turns with the mining key, as with a wallet (142B, found in the
+  // browser run): the key paying for every new draw record and opening draws ahead of the
+  // helpers spent most of its SOL on a fresh chain. The key still sends its own work at once.
+  const patience = (s: Signer): "key" | "wallet" => (s !== wallet ? "wallet" : s.kind);
   const viewRef = useRef(view);
   viewRef.current = view;
   const [myTickets, setMyTickets] = useState<MyTicket[] | undefined>(undefined);
@@ -223,22 +244,22 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
 
   // A send that a real wallet has to approve may wait for its owner: up to 10 minutes,
   // not the 20 s an ordinary call gets (114B).
-  const sendLimit = (ms = APPROVAL_WAIT_MS) => (wallet?.kind === "wallet" ? ms : undefined);
+  const sendLimit = (ms = APPROVAL_WAIT_MS) => (signer?.kind === "wallet" ? ms : undefined);
 
   // When each kind of work may ask the wallet again (120B): one rule for every loop, kept
   // for the connected wallet.
-  const asking = useMemo(() => new Asking(wallet?.kind === "wallet", undefined, () => approvals.waiting > 0), [wallet]);
+  const asking = useMemo(() => new Asking(signer?.kind === "wallet", undefined, () => approvals.waiting > 0), [signer]);
 
   // 115B: closes and captures this page's own stakes - windows its seats are in, draws its
   // tickets are in - when the chores haven't, all in one approval with a real wallet.
   const stakeTried = useRef(new Map<string, number>());
   const rescue = useCallback(async (steps: { name: string; ix: () => Promise<any> }[]) => {
-    if (!z || !wallet || !steps.length) return;
+    if (!z || !signer || !steps.length) return;
     const due = steps.filter((x) => Date.now() - (stakeTried.current.get(x.name) ?? 0) >= STAKE_RETRY_MS && asking.may(x.name));
     if (!due.length) return;
     for (const x of due) stakeTried.current.set(x.name, Date.now());
     try {
-      const results = await limit(z.sendBatch(wallet, due.map((x) => ({ ixs: [x.ix()] }))), "the chores for your seats and tickets", sendLimit());
+      const results = await limit(z.sendBatch(signer, due.map((x) => ({ ixs: [x.ix()] }))), "the chores for your seats and tickets", sendLimit());
       const done = due.filter((_, i) => results[i].ok).map((x) => x.name);
       due.forEach((x, i) => (results[i].ok ? asking.ok(x.name) : asking.failed(x.name)));
       if (done.length) say(`Done by this page - nobody else had: ${done.join(", ")}`, "info");
@@ -247,7 +268,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       for (const x of due) asking.threw(x.name, err);
     }
     viewRef.current?.hurry(5_000);
-  }, [z, wallet, say, asking]);
+  }, [z, signer, say, asking]);
 
   // Mining and ticket making are work: the shared view reads at its busy pace around each
   // boundary while either runs (114F).
@@ -261,7 +282,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // --- Seat mining (89G) -------------------------------------------------------------
   useEffect(() => {
     // Work needs your own node (136B): the public node is for looking.
-    if (!mining || !z || !wallet || !canWork()) return;
+    if (!mining || !z || !wallet || !signer || !canWork()) return;
     let stop = false;
     const me = wallet.publicKey;
     const n = coreCount(cores);
@@ -289,6 +310,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     let sendNowSeen = sendNowAsk.current;
     // NFTs whose seller's account rent this page has told about (120A).
     const toldRent = new Set<number>();
+    // NFTs waiting for the wallet because the mining key can't open a seller's ZIRAN account.
+    const noSellerAccount = new Set<number>();
     // Other tabs of this browser mining this wallet (117H).
     const tabs = new TabWatch(me.toBase58(), setOtherTabs);
 
@@ -317,7 +340,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     let sendingSeats = false;
     let firstReady = 0;
     let openTried = -1;
-    const flushSecs = wallet.kind === "wallet" ? walletFlushSecs(z.timing.windowSecs) : 30;
+    const flushSecs = signer.kind === "wallet" ? walletFlushSecs(z.timing.windowSecs) : 30;
     /** Sends seats together - one approval for all with a real wallet (114B). A seat whose
      *  last one is unpaid pays it in the same transaction (114B, 85F). A seat counts as sent
      *  only once the chain has taken it (114E); one not taken keeps its proofs to try again.
@@ -329,10 +352,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       for (const x of list) inFlight.add(x.number);
       try {
         const items = list.map((x) => ({
-          ixs: [...(x.settle ? [z.settleIx(me, x.number, x.settle)] : []), z.submitProofsIx(me, w, x.number, [...x.counters].sort((a, b) => a - b).map((c) => BigInt(c)))],
+          ixs: [...(x.settle ? [z.settleIx(signer.publicKey, x.number, x.settle)] : []), z.proofsIxFor(signer.publicKey, me, w, x.number, [...x.counters].sort((a, b) => a - b).map((c) => BigInt(c)))],
           units: x.settle ? 400_000 : undefined,
         }));
-        const results = await limit(z.sendBatch(wallet, items), list.length === 1 ? `sending #${list[0].number}'s proofs` : `sending ${list.length} seats' proofs`, sendLimit());
+        const results = await limit(z.sendBatch(signer, items), list.length === 1 ? `sending #${list[0].number}'s proofs` : `sending ${list.length} seats' proofs`, sendLimit());
         results.forEach((r, i) => {
           const x = list[i];
           if (r.ok) {
@@ -424,10 +447,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (e.openedSlot === 0) {
             v?.hurry(5_000);
             // Nobody has opened it (114N): after the chores' turns, this page does.
-            if (openTried !== w && asking.may("open window") && chainNow() - (end - t.windowSecs) >= OPEN_AFTER_SECS[wallet.kind]) {
+            if (openTried !== w && asking.may("open window") && chainNow() - (end - t.windowSecs) >= OPEN_AFTER_SECS[patience(signer)]) {
               openTried = w;
               try {
-                await limit(z.sendAs(wallet, [z.openWindowIx(w)]), "opening the window", sendLimit());
+                await limit(z.sendAs(signer, [z.openWindowIx(w)]), "opening the window", sendLimit());
                 say(`Window ${w + 1} opened by this page - nobody else had`, "info");
               } catch (err) {
                 if (errorName(err) !== "WindowAlreadyOpen") { asking.threw("open window", err); say(`Opening the window - ${problemOf(err)}`, "bad"); }
@@ -458,7 +481,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const stuck = new Map<number, string>();
           for (const sw of new Set(recs.filter((r) => r && r.seat.window !== NO_WINDOW && r.seat.window < w && !r.seat.settled).map((r) => r.seat.window as number))) {
             const e2 = v?.entry(sw) ?? (await limit(z.entry(sw), "the last seat's window"));
-            if (e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[wallet.kind]) continue;
+            if (e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[patience(signer)]) continue;
             stuck.set(sw, e2.closedSlot === 0 ? "closing" : "its roll");
             if (e2.closedSlot === 0) steps.push({ name: `close ${sw + 1}`, ix: () => z.closeWindowIx(sw) });
             else if (rollReady(slot, e2.openedSlot, e2.closedSlot, t.windowSecs)) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
@@ -491,9 +514,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
               if (payable && !s.holder.equals(me) && !toldRent.has(nft.number)) {
                 toldRent.add(nft.number);
                 if (!isTokenAccount(await limit(z.conn.getAccountInfo(z.ziranAccount(s.holder), "confirmed"), "the seller's ZIRAN account"))) {
-                  say(`#${nft.number}: its seller's last seat is paid with your first proofs. They have no ZIRAN account yet, so it opens one for them: about 0.002 SOL of rent from you, theirs to keep.`, "info");
+                  // The mining key can't open it (only the NFT's holder or the seller may, 107E):
+                  // this NFT waits for the wallet (142B, flagged).
+                  if (signer !== wallet) { noSellerAccount.add(nft.number); say(`#${nft.number}: its seller's last seat must be paid before it mines, and they have no ZIRAN account - only your wallet can open one for them (about 0.002 SOL). Turn mining while you're away off for one window to send it with your wallet.`, "bad"); }
+                  else say(`#${nft.number}: its seller's last seat is paid with your first proofs. They have no ZIRAN account yet, so it opens one for them: about 0.002 SOL of rent from you, theirs to keep.`, "info");
                 }
               }
+              if (noSellerAccount.has(nft.number)) payable = false;
             }
             item.state = inFlight.has(nft.number) ? "sending" : [...busy.values()].includes(nft.number) ? "mining" : "waiting";
             work.push(item);
@@ -525,7 +552,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (closing) {
             toSend = jobs.filter((j) => have(j) > 0 && !inFlight.has(j.number) && j.payable)
               .map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: have(j) >= j.need ? "" : " (window closing)", done: true }));
-          } else if (ready.length && (wallet.kind === "key" || jobs.every((j) => have(j) >= j.need || inFlight.has(j.number)) || Date.now() - firstReady > walletSeatWaitMs(z.timing.windowSecs))) {
+          } else if (ready.length && (signer.kind === "key" || jobs.every((j) => have(j) >= j.need || inFlight.has(j.number)) || Date.now() - firstReady > walletSeatWaitMs(z.timing.windowSecs))) {
             toSend = ready.map((j) => ({ number: j.number, counters: found.get(j.number)!.slice(0, j.need), settle: j.settle, why: "", done: true }));
           }
           // Send now, by hand (117F): every seat's unsent proofs, full or not, one approval;
@@ -589,7 +616,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       else { say("Mining stopped"); feedReset(-1, null, 0); }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mining, cores, z, wallet, miningRun]);
+  }, [mining, cores, z, signer, miningRun]);
 
   // --- The native miner (98F, 120G) ---------------------------------------------------
   // Looked for only once its owner switches on "Use my native miner" on Mint: a page that
@@ -622,9 +649,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
 
   // --- Tickets (89H) -----------------------------------------------------------------
   useEffect(() => {
-    if (!ticketing || !z || !wallet || !canWork()) return; // your own node (136B)
+    if (!ticketing || !z || !wallet || !signer || !canWork()) return; // your own node (136B)
     let stop = false;
     const me = wallet.publicKey;
+    // Made by the mining key (142B): told once when its SOL runs low and tickets wait (142D).
+    const byKey = signer !== wallet;
+    let toldLow = false;
     const n = coreCount(cores);
     const workers = Array.from({ length: n }, () => new Worker("/drillx/worker.js"));
     let id = 1;
@@ -671,12 +701,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       sendingTickets = true;
       setTicketsHeld(0);
       showSendBy(null);
-      const isWallet = wallet.kind === "wallet";
+      const isWallet = signer.kind === "wallet";
       try {
-        const items = list.map((x) => ({ ixs: [z.submitTicketIx(me, x.w, x.d, x.nonce, x.digest)], units: 600_000 }));
+        const items = list.map((x) => ({ ixs: [z.ticketIxFor(signer.publicKey, me, x.w, x.d, x.nonce, x.digest)], units: 600_000 }));
         // Our own check first (128A), with a real wallet: the node runs the first ticket as it
         // stands, so a wallet's "failed to simulate" can be told from a ticket that really fails.
-        if (wallet.kind === "wallet") {
+        if (signer.kind === "wallet") {
           try {
             const sim = await z.simulateItem(me, items[0]);
             if (sim.ok) say(`Our own check: the ticket runs on the chain${sim.units !== null ? ` (${sim.units.toLocaleString()} compute units)` : ""} - asking your wallet for ${list.length}`, "info");
@@ -687,7 +717,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         }
         if (isWallet) setTicketsAwaiting(true);
         const results = await limit(
-          z.sendBatch(wallet, items),
+          z.sendBatch(signer, items),
           list.length === 1 ? "sending the ticket" : `sending ${list.length} tickets`, sendLimit(),
         );
         let ok = 0, refused = 0;
@@ -809,6 +839,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             showSendBy(null);
           }
           if (!target) { beat = Date.now(); await sleep(2000); continue; }
+          // The mining key low on SOL (142D): new tickets wait until some is put on it.
+          if (byKey && keyLow.current) {
+            if (!toldLow) { toldLow = true; say("The mining key is low on SOL: new tickets wait until some is put on it (Keep, the helper card). Proofs, mints and refunds carry on.", "bad"); }
+            beat = Date.now();
+            await sleep(5000);
+            continue;
+          }
+          toldLow = false;
           // Tickets kept from before - a reload, a closed tab, another tab (130C, 130E) - for this
           // draw are taken up once; any the chain already has are dropped first (one read).
           const di = drawIndex(target.w, target.d);
@@ -831,7 +869,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
               }
             }
           }
-          const isWallet = wallet.kind === "wallet";
+          const isWallet = signer.kind === "wallet";
           const left = target.end - chainNow();
           const drawSecs = z.timing.windowSecs / DRAWS_PER_WINDOW;
           const flushAt = walletTicketFlushSecs(drawSecs);
@@ -871,10 +909,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             v?.hurry(5_000);
             // Nobody has opened the window (114N): after the chores' turns, this page does.
             const winStart = windowEnd(z.timing, target.w)! - z.timing.windowSecs;
-            if (openTried !== target.w && asking.may("open window") && chainNow() - winStart >= OPEN_AFTER_SECS[wallet.kind]) {
+            if (openTried !== target.w && asking.may("open window") && chainNow() - winStart >= OPEN_AFTER_SECS[patience(signer)]) {
               openTried = target.w;
               try {
-                await limit(z.sendAs(wallet, [z.openWindowIx(target.w)]), "opening the window", sendLimit());
+                await limit(z.sendAs(signer, [z.openWindowIx(target.w)]), "opening the window", sendLimit());
                 say(`Window ${target.w + 1} opened by this page - nobody else had`, "info");
               } catch (err) {
                 if (errorName(err) !== "WindowAlreadyOpen") { asking.threw("open window", err); say(`Opening the window - ${problemOf(err)}`, "bad"); }
@@ -889,14 +927,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // which asks). Read from the shared view when it has it (114F).
           let open = v?.openDraw(target.w, target.d) || null;
           if (!open) {
-            if (chainNow() - drawStart < OPEN_DRAW_AFTER_SECS[wallet.kind]) { beat = Date.now(); v?.hurry(5_000); await sleep(1500); continue; }
+            if (chainNow() - drawStart < OPEN_DRAW_AFTER_SECS[patience(signer)]) { beat = Date.now(); v?.hurry(5_000); await sleep(1500); continue; }
             // Once a draw (120B, O-02): if this page's try didn't open it - declined, refused -
             // it waits for the chores or another page instead of asking every two seconds.
             const di = drawIndex(target.w, target.d);
             if (openDrawTried === di || !asking.may("open draw")) { beat = Date.now(); v?.hurry(5_000); await sleep(3000); continue; }
             openDrawTried = di;
             try {
-              open = await limit(z.ensureDrawOpen(wallet, target.w, target.d), "opening the draw", sendLimit());
+              open = await limit(z.ensureDrawOpen(signer, target.w, target.d), "opening the draw", sendLimit());
               asking.ok("open draw");
             } catch (err) {
               asking.threw("open draw", err);
@@ -973,7 +1011,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       else say("Ticket making stopped");
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticketing, cores, z, wallet, ticketRun]);
+  }, [ticketing, cores, z, signer, ticketRun]);
 
   // --- Wins and losses (83F, 83G): always on while there's a wallet -------------------
   // Your tickets are looked up (one scan) when one of yours has just gone in, every 30 s
@@ -981,7 +1019,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // read from the draws' records the shared view already holds; only draws further back
   // than it reads cost a call, all in one.
   useEffect(() => {
-    if (!z || !wallet || !canWork()) { setMyTickets(undefined); return; } // your own node (136B)
+    if (!z || !wallet || !signer || !canWork()) { setMyTickets(undefined); return; } // your own node (136B)
     let stop = false;
     const me = wallet.publicKey;
     let mine: { publicKey: PublicKey; account: any }[] = [];
@@ -1038,7 +1076,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             if (won === null && same && !rec.rollCaptured) {
               const dw = rec.window as number, dd = rec.drawInWindow as number;
               const dt = drawTimes(z.timing, dw, dd)!;
-              if (chainNow() - dt.end >= STAKE_AFTER_SECS[wallet.kind]) {
+              if (chainNow() - dt.end >= STAKE_AFTER_SECS[patience(signer)]) {
                 if (rec.closedSlot.toNumber() === 0) {
                   // A window's last draw closes only after the window does (85A).
                   const we = v?.entry(dw);
@@ -1065,7 +1103,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (wins.length && leader && asking.may("mint")) {
             const take = wins.slice(0, contended ? 1 : WALLET_BATCH_MAX); // one approval's worth (129B)
             try {
-              const out = await limit(z.mintMany(wallet, take), take.length === 1 ? "minting a win" : `minting ${take.length} wins`, sendLimit());
+              const out = await limit(z.mintMany(signer, take, me), take.length === 1 ? "minting a win" : `minting ${take.length} wins`, sendLimit());
               const got = out.filter((o) => o.number !== null).map((o) => `#${o.number}`);
               if (got.length) { forgetHeld(); say(got.length === 1 ? `Your ticket won: NFT ${got[0]} minted` : `Your tickets won: NFTs ${got.join(", ")} minted`, "good"); }
               const lost = out.some((o) => o.number === null && errorName(o.error) === "WrongNumber");
@@ -1080,10 +1118,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             acted = true;
           }
           const oldest = Math.min(...refunds.map((r) => losers.get(r.publicKey.toBase58())!));
-          if (refunds.length && leader && asking.may("refund") && (wallet.kind === "key" || refunds.length >= WALLET_REFUND_BATCH || Date.now() - oldest >= WALLET_REFUND_WAIT_MS)) {
+          if (refunds.length && leader && asking.may("refund") && (signer.kind === "key" || refunds.length >= WALLET_REFUND_BATCH || Date.now() - oldest >= WALLET_REFUND_WAIT_MS)) {
             const list = refunds.slice(0, 20);
             try {
-              const results = await limit(z.sendBatch(wallet, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
+              const results = await limit(z.sendBatch(signer, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
               const back = results.filter((r) => r.ok).length;
               if (back) asking.ok("refund"); else asking.failed("refund");
               if (back) say(back === 1 ? (list[0].same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");
@@ -1102,7 +1140,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       }
     })();
     return () => { stop = true; release(); viewRef.current?.setWorking("wins", false); };
-  }, [z, wallet, say, rescue, asking]);
+  }, [z, signer, say, rescue, asking]);
 
   // --- Keep the screen awake while working (92E) ---------------------------------------
   useEffect(() => {
@@ -1134,7 +1172,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats }}>
+    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats, signsWithWallet: signer?.kind === "wallet" }}>
       {children}
     </Ctx.Provider>
   );

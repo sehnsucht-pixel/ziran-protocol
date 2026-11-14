@@ -346,7 +346,8 @@ export function revealedBy(clock: Clock | null, first: number): number {
 }
 
 /** A failed action, in words. */
-export function problemOf(e: unknown): string {
+/** `byKey`: the mining key signed it (142B), so a shortfall is the key's, not the wallet's. */
+export function problemOf(e: unknown, byKey = false): string {
   if ((e as any)?.name === "NoAnswer") return `${(e as Error).message} - trying again`;
   // The node itself (136C): over its limit, refused, out of reach - said plainly.
   const node = nodeProblem(e, ownNode() !== null);
@@ -363,8 +364,10 @@ export function problemOf(e: unknown): string {
     SeatStillOpen: "Its seat's window hasn't closed yet - the burn can count once it has.",
     NftBurned: "This NFT has been burned.",
     NotBurned: "This NFT still exists - there's no burn to count.",
+    NotTheMiningKey: "This browser's key isn't your wallet's mining key any more (changed in another browser?) - this page stops using it within 5 minutes.",
+    HolderHasNoZiranAccount: "The seat's holder has no ZIRAN account yet, and only they or the NFT's holder can open one.",
   };
   if (words[n]) return words[n];
-  if (/insufficient|0x1\b|Attempt to debit/i.test(String((e as any)?.message ?? e))) return PLAY_BUILD ? "Not enough practice SOL. Use “Get practice SOL”." : "Not enough SOL in your wallet for this.";
+  if (/insufficient|0x1\b|Attempt to debit/i.test(String((e as any)?.message ?? e))) return byKey ? "The mining key is out of SOL - put more on it (Mine while I'm away)." : PLAY_BUILD ? "Not enough practice SOL. Use “Get practice SOL”." : "Not enough SOL in your wallet for this.";
   return n.length > 120 ? n.slice(0, 120) + "…" : n;
 }

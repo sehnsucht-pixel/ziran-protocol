@@ -150,7 +150,7 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
 
 ### The program (with the fresh devnet deploy before testers)
 - [x] **126H. The mining key's design:** *The program's part built 2026-11-14 (140A-140G,
-  141A-141D); the site's part is next.*
+  141A-141D); the site's part 2026-11-14 (142A-142H) - live on devnet with 126P.*
   - (a) it may submit proofs, submit tickets and mint wins - all three, or a day away still misses
     every draw;
   - (b) it pays fees and ticket rent from SOL put on it; losing tickets' rent comes back to it;

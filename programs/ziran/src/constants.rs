@@ -71,7 +71,7 @@ mod kind {
     pub const MIN_COUNTDOWN_SECS: i64 = 0;
     pub const FINAL_CLAIM_SECS: i64 = 10 * 60;
     pub const MATURATION_PERIOD_SECS: i64 = 2 * 60 * 60;
-    pub const SEAT_DIFFICULTY_BITS: u8 = 24;
+    pub const SEAT_DIFFICULTY_BITS: u8 = 25; // as production (142H, the dev)
     pub const TICKET_DIFFICULTY_START: u8 = 10;
     pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
     pub const DRAW_RING: u64 = 48;

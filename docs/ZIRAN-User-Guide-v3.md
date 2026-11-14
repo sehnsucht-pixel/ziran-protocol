@@ -95,6 +95,13 @@ The tiles show the window, how many of your seats are full, your speed, and how 
 
 **Selling an NFT:** the window's seat stays with whoever was mining it; the buyer starts the next window, and their maturation starts at 50%.
 
+**Mine while I'm away** (on Mine and Mint; after the fresh devnet deploy): the helper key (section 7) becomes your wallet's **mining key**. It makes your tickets, mints your wins and sends your seats' proofs, signing by itself, so your wallet isn't asked each time.
+- Your wallet approves twice in all. **Turn on** names the key on chain, opens your ZIRAN account if you don't have one, and puts SOL on the key, all in one approval. **Turn off** removes it.
+- Everything it earns is yours: NFTs mint to your wallet and pay goes to your wallet. It can't move, sell, burn or transmute anything. If someone copied it from your browser, they could spend only the SOL on it.
+- It pays its own way. A ticket's rent is about 0.0015 SOL, back when it loses; a win costs about 0.0047 SOL, the NFT's own rent, which stays with the NFT. 0.05 SOL is a good start. Under 0.01 SOL new tickets wait, while proofs, mints and refunds carry on.
+- **It only works while a tab with the site is open.** Closing the tab, or the computer sleeping, stops it. To mine unattended, leave a tab open on a computer that stays on.
+- One key per wallet: turning it on in another browser replaces this one. An NFT you sell stops being covered by itself. It needs your own node, as all work does.
+
 ## 5. My NFTs, and one NFT in full
 
 **My NFTs** lists each NFT you hold: its chapter, its maturation, and its last seat with what it will pay once that window's roll is in. **Settle: collect pay** pays a seat yourself; the miner does it too.

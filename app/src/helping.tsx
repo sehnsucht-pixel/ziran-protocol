@@ -128,10 +128,13 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
     setOn(false);
     runnerRef.current?.stop();
     const b = await conn.getBalance(key.publicKey, "confirmed");
-    const fee = 5_000;
+    // The fee: 5,000 lamports a signature, and the priority price (127A) on a compute limit set
+    // small for a transfer - 1 lamport. Without the limit the price was asked on the default
+    // 200,000 units (200 lamports), more than was held back, and the send was refused (142, found).
+    const fee = 5_000 + 1;
     if (b <= fee) { setMessage("Nothing left to send back."); return; }
     try {
-      await z.send([SystemProgram.transfer({ fromPubkey: key.publicKey, toPubkey: to, lamports: b - fee })], [key]);
+      await z.send([SystemProgram.transfer({ fromPubkey: key.publicKey, toPubkey: to, lamports: b - fee })], [key], 1_000);
       setMessage(`${((b - fee) / LAMPORTS_PER_SOL).toFixed(6)} SOL sent back.`);
       setBalance(0);
       setStats((s) => { const n = { ...s, lastBalance: 0 }; keepHelperStats(n); return n; });

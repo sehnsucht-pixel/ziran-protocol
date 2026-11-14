@@ -1,5 +1,6 @@
 // The Ziran site (89A): mint NFTs, mine with them, watch the Tao Te Ching revealed.
 // On the play chain a practice wallet in the browser signs everything (89F).
+import { MiningKeyProvider } from "./miningkey";
 import { NodeSetup } from "./nodesetup";
 import { useEffect, useState } from "react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
@@ -52,11 +53,13 @@ function useRoute(): string {
 export default function App() {
   return (
     <ChainProvider>
-      <ActivityProvider>
-        <HelpingProvider>
-          <Shell />
-        </HelpingProvider>
-      </ActivityProvider>
+      <HelpingProvider>
+        <MiningKeyProvider>
+          <ActivityProvider>
+            <Shell />
+          </ActivityProvider>
+        </MiningKeyProvider>
+      </HelpingProvider>
     </ChainProvider>
   );
 }

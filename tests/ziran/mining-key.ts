@@ -144,6 +144,7 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
     }
     expect(await lamports(alice.publicKey)).to.equal(aliceBefore, "Alice spent nothing");
     expect(before - (await lamports(key.publicKey))).to.be.greaterThan(0);
+    console.log(`      cost: 4 tickets ${(before - (await lamports(key.publicKey))) / 1e9} SOL from the key`);
     // Mallory's key, for Alice: refused.
     const { seed, difficulty } = (await z.openDraw(tw, td))!;
     const { nonce, digest } = await solve(ticketChallenge(seed, tw, td, alice.publicKey), difficulty);
@@ -165,14 +166,17 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
   it("the key mints Alice's wins: the NFT hers, its rent the key's, the ticket's rent back to the key (140B, 141C)", async () => {
     for (const t of won) {
       const before = await lamports(key.publicKey);
-      const number = (await z.ledger()).nftCount + 1;
-      await z.send([z.mintNftByKeyIx(key.publicKey, alice.publicKey, tw0, td0, number, t)], [key], 400_000);
+      // As the site mints (142B): the key signs, the wins Alice's.
+      const [out] = await z.mintMany(key, [{ ticket: t, window: tw0, draw: td0 }], alice.publicKey);
+      expect(out.number, String(out.error)).to.not.equal(null);
+      const number = out.number!;
       nfts.push(number);
       expect((await coreOwner(conn, z.addr.asset(number)))!.toBase58()).to.equal(alice.publicKey.toBase58(), "Alice owns it");
       const rec = await z.acct.nftRecord.fetch(z.addr.nftRecord(number));
       expect(rec.lastHolder.toBase58()).to.equal(alice.publicKey.toBase58());
       expect(await conn.getAccountInfo(t)).to.equal(null, "the ticket closed");
       expect(before - (await lamports(key.publicKey))).to.be.greaterThan(0, "the key paid the NFT's rent, less the ticket's back");
+      console.log(`      cost: a win minted ${(before - (await lamports(key.publicKey))) / 1e9} SOL from the key, net of the ticket's rent back`);
     }
     // Losing tickets: their rent back to the key - to the key only.
     for (const l of lost) {
@@ -180,6 +184,7 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
       const before = await lamports(key.publicKey);
       await z.send([z.closeTicketIx(l.t, key.publicKey, l.position)], [mallory]);
       expect((await lamports(key.publicKey)) - before).to.be.greaterThan(0, "the rent back to the key");
+      console.log(`      cost: a losing ticket's refund ${((await lamports(key.publicKey)) - before) / 1e9} SOL back to the key`);
     }
   });
 
@@ -189,7 +194,9 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
     await until(`window ${w} open`, 30, async () => (await z.entry(w)).openedSlot !== 0);
     const e = await z.entry(w);
     const counters = findProofs(e.seed, w, z.addr.asset(n), 5, z.seatBits);
+    const beforeProofs = await lamports(key.publicKey);
     await z.send([z.submitProofsByKeyIx(key.publicKey, alice.publicKey, w, n, counters)], [key]);
+    console.log(`      cost: a seat's proofs ${(beforeProofs - (await lamports(key.publicKey))) / 1e9} SOL from the key`);
     const seat = await z.seat(n);
     expect(seat.holder.toBase58()).to.equal(alice.publicKey.toBase58(), "Alice's seat");
     expect(seat.proofs).to.equal(5);
@@ -227,13 +234,33 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
     const { seed, difficulty } = await z.ensureDrawOpen(key2, ww, dd);
     const a = await solve(ticketChallenge(seed, ww, dd, alice.publicKey), difficulty);
     expect(await errorOf(z.send([z.submitTicketByKeyIx(key.publicKey, alice.publicKey, ww, dd, a.nonce, a.digest)], [key], 600_000))).to.equal("NotTheMiningKey");
-    await z.send([z.submitTicketByKeyIx(key2.publicKey, alice.publicKey, ww, dd, a.nonce, a.digest)], [key2], 600_000);
+    await z.send([z.ticketIxFor(key2.publicKey, alice.publicKey, ww, dd, a.nonce, a.digest)], [key2], 600_000);
     const before = await lamports(alice.publicKey);
     await z.send([z.clearMiningKeyIx(alice.publicKey)], [alice]);
     expect(await z.miningKeyOf(alice.publicKey)).to.equal(null);
     expect((await lamports(alice.publicKey)) - before).to.be.greaterThan(0, "the record's rent back to Alice");
     const b = await solve(ticketChallenge(seed, ww, dd, alice.publicKey), difficulty);
     expect(await errorOf(z.send([z.submitTicketByKeyIx(key2.publicKey, alice.publicKey, ww, dd, b.nonce, b.digest)], [key2], 600_000))).to.equal("AccountNotInitialized");
+  });
+
+  it("the site's turning on: one approval names the key, opens the ZIRAN account, funds the key; sending it all back empties it (142A, 142E)", async () => {
+    const carol = Keypair.generate();
+    const key3 = Keypair.generate();
+    await conn.confirmTransaction(await conn.requestAirdrop(carol.publicKey, 2 * LAMPORTS_PER_SOL), "confirmed");
+    expect(await conn.getAccountInfo(z.ziranAccount(carol.publicKey))).to.equal(null, "no ZIRAN account yet");
+    await z.sendAs(carol, z.miningKeyOnIxs(carol.publicKey, key3.publicKey, 0.05 * LAMPORTS_PER_SOL));
+    expect((await z.miningKeyOf(carol.publicKey))!.toBase58()).to.equal(key3.publicKey.toBase58());
+    expect(await conn.getAccountInfo(z.ziranAccount(carol.publicKey))).to.not.equal(null, "her ZIRAN account opened");
+    expect(await lamports(key3.publicKey)).to.equal(0.05 * LAMPORTS_PER_SOL);
+    // Again, with the account there: the opening is skipped, not refused.
+    await z.sendAs(carol, z.miningKeyOnIxs(carol.publicKey, key3.publicKey, 0));
+    // Send it all back (the helper card, 142E): everything less the fee, the key left empty.
+    const b = await lamports(key3.publicKey);
+    // As it was before 142: 5,000 held back, the priority price on the default compute limit -
+    // refused, the key's SOL stuck.
+    expect(await errorOf(z.send([SystemProgram.transfer({ fromPubkey: key3.publicKey, toPubkey: carol.publicKey, lamports: b - 5_000 })], [key3]))).to.not.equal("no error");
+    await z.send([SystemProgram.transfer({ fromPubkey: key3.publicKey, toPubkey: carol.publicKey, lamports: b - 5_001 })], [key3], 1_000);
+    expect(await lamports(key3.publicKey)).to.equal(0);
   });
 
   it("a window closed late pays by the NFTs alive at its end, not those born since (141D)", async () => {

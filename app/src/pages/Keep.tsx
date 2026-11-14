@@ -12,6 +12,7 @@ import { practiceWalletAllowed } from "../build";
 import { amount, duration, shortKey } from "../format";
 import { LOW_SOL, SUGGESTED_SOL } from "../helper";
 import { useHelping } from "../helping";
+import { useMiningKey } from "../miningkey";
 import { Icon, Note } from "../ui";
 
 const tagOf = (l: Level) => (l === "good" ? "tag g" : l === "late" ? "tag w" : "tag r");
@@ -144,6 +145,7 @@ function PageCalls() {
 export function HelpCard() {
   const { wallet } = useChain();
   const hp = useHelping();
+  const mk = useMiningKey();
   const [amt, setAmt] = useState(String(SUGGESTED_SOL));
   const [to, setTo] = useState("");
   const [busy, setBusy] = useState(false);
@@ -181,6 +183,7 @@ export function HelpCard() {
           </div>
           {bal !== null && bal / 1e9 < LOW_SOL && <Note icon="alert">{bal / 1e9 < 0.00002 ? "The helper has no SOL for fees yet." : `Low: under ${LOW_SOL} SOL left for fees.`} {play || wallet ? "Put some on it below." : "Send some to its address from your wallet."}</Note>}
 
+          {mk.state === "on" && <Note icon="info">This key is also your wallet's mining key (Mine while I'm away, on Mine and Mint): the SOL on it pays for your tickets and wins too.</Note>}
           {!canWork() && <div style={{ marginTop: 14 }}><NodeNeeded what="Helping" /></div>}
           <div hidden={!canWork()} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
             <button className={hp.on ? "btn btn-g" : "btn btn-p"} onClick={() => hp.setOn(!hp.on)}>
@@ -195,7 +198,12 @@ export function HelpCard() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <input id="fund" value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" style={{ background: "transparent", color: "inherit", border: 0, font: "14px 'Geist Mono', monospace", width: 120 }} />
                 <button className="btn btn-g" disabled={busy || !wallet || !(Number(amt) > 0)} onClick={() => run(() => hp.fund(Number(amt)))}>{busy ? "Sending…" : "Put it on"}</button>
-                <button className="btn btn-g" disabled={busy || !wallet || !bal} onClick={() => run(() => hp.withdraw(wallet!.publicKey))}>Send it all back</button>
+                <button className="btn btn-g" disabled={busy || !wallet || !bal} onClick={() => run(async () => {
+                  // 142E: while it's the wallet's mining key, turned off first (one approval), so
+                  // it doesn't go on making tickets with nothing to pay for them.
+                  if (mk.state === "on") await mk.turnOff();
+                  await hp.withdraw(wallet!.publicKey);
+                })}>{mk.state === "on" ? "Turn off mining while away and send it all back" : "Send it all back"}</button>
               </div>
               {!wallet && <span className="small muted">Make a practice wallet first (the wallet button, top right).</span>}
             </div>

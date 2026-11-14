@@ -1,4 +1,5 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
+import { MiningKeyCard } from "../miningkeycard";
 import { NodeNeeded } from "../nodesetup";
 import { AlertSwitches } from "../alertswitches";
 import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, WALLET_BATCH_MAX, chapterOf, drawIndex, drawTimes, windowStart } from "../../../client/src";
@@ -82,7 +83,7 @@ export default function Mint() {
               <button className={act.ticketing ? "btn btn-g" : "btn btn-p"} onClick={() => act.setTicketing(!act.ticketing)}>
                 <Icon name={act.ticketing ? "x" : "gift"} size={16} />{act.ticketing ? "Stop making tickets" : "Start making tickets"}
               </button>
-              {act.ticketing && wallet?.kind === "wallet" && (
+              {act.ticketing && act.signsWithWallet && (
                 <button className="btn" onClick={act.sendTicketsNow} disabled={act.ticketsHeld === 0 || act.sendingTicketsNow} title="Sends the tickets solved so far for one approval, even one; ticket making carries on">
                   <Icon name="check" size={16} />{act.sendingTicketsNow ? "Sending…" : `Send tickets now${act.ticketsHeld ? ` (${act.ticketsHeld})` : ""}`}
                 </button>
@@ -92,13 +93,13 @@ export default function Mint() {
               <AlertSwitches />
               <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>
             </div>
-            {act.ticketing && wallet?.kind === "wallet" && (() => {
+            {act.ticketing && act.signsWithWallet && (() => {
               // What the held tickets are waiting for (126F, 130A).
               const line = heldLine(act.ticketsHeld, act.ticketsSendBy, act.ticketsAwaiting, WALLET_BATCH_MAX,
                 (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
               return line && <p className="small" style={{ margin: 0 }}><Icon name="info" size={14} /> {line}</p>;
             })()}
-            {act.ticketing && wallet?.kind === "wallet" && (
+            {act.ticketing && act.signsWithWallet && (
               <p className="muted small" style={{ margin: 0 }}>
                 Solved tickets are kept on this device until they're sent, so a reload or a closed tab picks them up again if you're back before the draw ends.
               </p>
@@ -112,6 +113,8 @@ export default function Mint() {
           </div>
         )}
       </section>
+
+      <MiningKeyCard />
 
       <Latest />
 

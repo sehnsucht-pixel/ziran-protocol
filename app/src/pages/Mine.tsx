@@ -2,6 +2,7 @@
 // live view of the hashing (92G): a few of the hashes being tried against the target, and
 // each proof dropping into its seat. The character itself stays hidden (92L).
 import { NodeNeeded } from "../nodesetup";
+import { MiningKeyCard } from "../miningkeycard";
 import { AlertSwitches } from "../alertswitches";
 import { minerLine, minerStatus, minerTag, stuckLine } from "../minerstatus";
 import { OtherWalletNote } from "../otherwallet";
@@ -54,7 +55,7 @@ export default function Mine() {
         {!wallet ? <Note>Make a practice wallet first (the wallet button, top right), then mint an NFT.</Note> : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <p className="muted small">
-              {wallet?.kind === "wallet"
+              {act.signsWithWallet
                 ? "It works your most-matured NFTs first (their proofs pay more) and sends your seats together, for one approval in your wallet: when every seat is full, or two minutes before the window ends. Each NFT's unpaid last seat is paid in the same approval. Keep this tab open, and in front on a phone."
                 : "It works your most-matured NFTs first (their proofs pay more), sends each seat when it reaches 50, sends what it has 30 seconds before the window ends, and pays your last seats with their next proofs. Keep this tab in front on a phone."}
             </p>
@@ -89,6 +90,8 @@ export default function Mine() {
           </div>
         )}
       </section>
+
+      <MiningKeyCard />
 
       {status.kind === "running" && w !== null && feed.window === w && feed.target !== null && <LiveHashes feed={feed} rate={act.seatRate} />}
 
