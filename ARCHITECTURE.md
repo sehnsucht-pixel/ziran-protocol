@@ -4677,6 +4677,14 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 *Found, flagged - Claude's, in 142:* `tests/app-142.ts` read `app/src/generated/ziran.json` as the devnet site's interface; the devnet build reads `deploy/devnet/ziran.json` (`vite.config.ts`, 121B). The conclusion held (run 1's interface, no mining key - the card hidden on devnet until 126P), but the test would have failed once `build` writes the new one. Now it checks the card follows that file either way.
 *Checked:* `tests/devnet-script.ts` - `key` without `--fresh` refuses another address and names `--fresh`; with it, the deployed key kept as `devnet-program-run1.json`, a new one made and written into the program, the client and the list; run again, the undeployed new key kept (a stand-in `solana` and `solana-keygen`). The chain-free suite three times.
 
+**Found 2026-11-14: the fresh deploy put run 1's program at the new address (144b) - Claude's script, flagged.** The dev ran `key --fresh`, then `deploy` - through Helius, after the public node stalled - then `init`. `build` hadn't run for the new address, and nothing checked that: `deploy` compared the program file only with `build.txt`'s hash, and both were still run 1's (commit edb56ef), so it deployed **run 1's program at the new address 97djy6PS…**. `init` read the interface file, still run 1's, so it looked at run 1's addresses, found run 1's Genesis and said "already set up"; `status` showed `genesis: not yet` for the new address. Nothing was set up at the new address and nothing of value is lost - the laptop key is its upgrade authority, so it's upgraded in place. The site's own guard caught it (Vercel refused to build: the interface for B2ANi9Nt…, not 97djy6PS…).
+- **`deploy`** refuses a `build.txt` for another address, before sending anything. Deployed already but not this build: it shows both hashes, whether Genesis is set up there, and the SOL an upgrade holds, asks, upgrades (the laptop key as upgrade authority; the program grown as needed), and waits for the chain to show the new hash. Already this build: says so.
+- **`init`** refuses an interface file for another address, and a program on the chain that isn't the build.
+- **`status`** says when the build is another address's.
+- After `init`: "no squads step on devnet (123A)", not "next, squads".
+- Reading the deployed hash keeps only the hash: `solana-verify` prints its retries on the same output, and one was read as a hash.
+*Checked:* `tests/devnet-script.ts` (deploy and init refused from run 1's build at the fresh address, nothing sent; status says it); and on a local chain, the whole of what happened, with this script: `key --fresh`, another program deployed at the new address, `build`, `deploy` - the upgrade, its hash matched - `deploy` again ("already ... this build"), `init` - all as expected.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

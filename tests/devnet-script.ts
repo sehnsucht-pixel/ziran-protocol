@@ -174,3 +174,48 @@ exit 1
     t.done();
   });
 });
+
+describe("devnet.sh won't deploy or set up Genesis from another address's build (144b)", () => {
+  /** A copy of the repository's files the steps read, with build.txt and the interface for
+   *  `builtFor`, the address written `address`, and stand-in tools: the program `deployed` or not. */
+  function run(step: string[], builtFor: string, address: string, deployed: boolean) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stale-"));
+    const repo = path.join(dir, "repo");
+    for (const f of ["deploy/devnet.sh", "programs/ziran/src/lib.rs", "client/src/constants.ts"]) {
+      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+      fs.copyFileSync(f, path.join(repo, f));
+    }
+    fs.writeFileSync(path.join(repo, "deploy/program-addresses.json"), JSON.stringify({ "solana:devnet": address }));
+    fs.mkdirSync(path.join(repo, "deploy/devnet"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "deploy/devnet/build.txt"), `program: ${builtFor}\ncommit: abc\nhash: HASH\n`);
+    fs.writeFileSync(path.join(repo, "deploy/devnet/ziran.json"), JSON.stringify({ address: builtFor }));
+    fs.mkdirSync(path.join(repo, "target/deploy"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "target/deploy/ziran.so"), "so");
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, "solana-verify"), "#!/usr/bin/env bash\necho HASH\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "solana-keygen"), "#!/usr/bin/env bash\necho LaptopKey1111111111111111111111111111111111\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash\ncase "$*" in *"program show"*) ${deployed ? `echo "Program Id: ${address}"; echo "Authority: LaptopKey1111111111111111111111111111111111"; exit 0` : "exit 1"};; *deploy*) echo DEPLOYED-SENT; exit 0;; *balance*) echo "50 SOL";; *rent*) echo "Rent-exempt minimum: 1 SOL";; *account*) exit 1;; esac\n`, { mode: 0o755 });
+    const r = spawnSync("bash", ["deploy/devnet.sh", ...step], { cwd: repo, env: { ...process.env, HOME: dir, PATH: `${bin}:${process.env.PATH}`, ZIRAN_DEPLOYER: path.join(dir, "id.json") }, encoding: "utf8", input: "yes\n" });
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { code: r.status, out: r.stdout + r.stderr };
+  }
+  const RUN1 = "B2ANi9Nt8DuhpM4eq5uDA7KZ3PJvFB6iGHhVwqkEGLwd", FRESH = "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD";
+
+  it("deploy: run 1's build at the fresh address is refused - nothing sent - and says to build", () => {
+    const r = run(["deploy"], RUN1, FRESH, false);
+    assert.equal(r.code, 1);
+    assert.include(r.out, `is the build for ${RUN1}, not ${FRESH}`);
+    assert.include(r.out, "devnet.sh build");
+    assert.notInclude(r.out, "DEPLOYED-SENT");
+  });
+  it("init: run 1's interface at the fresh address is refused - it read run 1's Genesis before", () => {
+    const r = run(["init", "2030-01-01 18:00 CST"], RUN1, FRESH, true);
+    assert.equal(r.code, 1);
+    assert.include(r.out, `is the interface for ${RUN1}, not ${FRESH}`);
+  });
+  it("status says when the build is another address's", () => {
+    const r = run(["status"], RUN1, FRESH, true);
+    assert.include(r.out, `for ${RUN1}, NOT this address: run build`);
+  });
+});

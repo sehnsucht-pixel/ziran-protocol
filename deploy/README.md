@@ -56,7 +56,9 @@ stay where they are until closed.
    written in as below. Commit and push.
 2. `bash deploy/devnet.sh close-old` - now lists run 1's program: close it for its SOL (about 5.8),
    which the deploy needs. Its NFTs can't be mined after.
-3. Then `build`, `deploy` and `init` as below; skip `squads` on devnet (123A).
+3. Then `build` (commit and push it), `deploy` and `init` as below - `build` first: `deploy` and
+   `init` refuse the last address's build (144b). A program already at the address that isn't the
+   build is upgraded by `deploy`. Skip `squads` on devnet (123A).
 
 **The steps**
 1. `bash deploy/devnet.sh key` - makes the program key in `~/ziran-keys/devnet-program.json`

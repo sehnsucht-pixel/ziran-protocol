@@ -90,12 +90,17 @@ genesis_address() {
 exists() { solana -u "$RPC" account "$1" >/dev/null 2>&1; }
 # The deployed program's hash; solana-verify reads finalized blocks, so just after a deploy
 # it waits a little.
+# With a second argument, it waits (up to 2 minutes) for the hash to become that one: just after
+# an upgrade, the finalized blocks still hold the program before it (144b).
 onchain_hash() {
-  local i
+  local i h=""
   for i in $(seq 1 24); do
-    solana-verify get-program-hash -u "$RPC" "$1" 2>/dev/null && return 0
+    # Only the hash: solana-verify prints its retries ("RPC call failed...") on the same output.
+    h=$(solana-verify get-program-hash -u "$RPC" "$1" 2>/dev/null | grep -oE '^[0-9a-f]{64}$' | tail -1 || true)
+    if [ -n "$h" ] && { [ -z "${2:-}" ] || [ "$h" = "$2" ]; }; then printf '%s\n' "$h"; return 0; fi
     sleep 5
   done
+  [ -n "$h" ] && { printf '%s\n' "$h"; return 0; }
   return 1
 }
 
@@ -212,9 +217,34 @@ deploy)
   WANT=$(sed -n 's/^hash: //p' "$BUILD_INFO")
   HAVE=$(solana-verify get-executable-hash "$SO")
   [ "$WANT" = "$HAVE" ] || fail "$SO isn't the build in $BUILD_INFO (hash $HAVE, not $WANT) - run: bash deploy/devnet.sh build"
+  # 144b: the build must be this address's. A fresh address with the last deploy's build still
+  # here deployed run 1's program at the new address (found 2026-11-14).
+  BUILT_FOR=$(sed -n 's/^program: //p' "$BUILD_INFO")
+  [ "$BUILT_FOR" = "$ADDRESS" ] || fail "$BUILD_INFO is the build for $BUILT_FOR, not $ADDRESS - run: bash deploy/devnet.sh build (Docker running), commit and push it, then deploy."
   if shown "$ADDRESS" | grep -q "^Program Id: $ADDRESS"; then
-    say "The program is already deployed at $ADDRESS:"; shown "$ADDRESS"
-    say "Next: bash deploy/devnet.sh init \"<start time>\""; exit 0
+    ONCHAIN=$(onchain_hash "$ADDRESS") || fail "The program at $ADDRESS couldn't be read - try again in a minute."
+    if [ "$ONCHAIN" = "$WANT" ]; then
+      say "The program is already deployed at $ADDRESS, and it's this build ($WANT):"; shown "$ADDRESS"
+      say "Next: bash deploy/devnet.sh init \"<start time>\""; exit 0
+    fi
+    # 144b: deployed, but not this build - an upgrade, with the laptop key as upgrade authority.
+    ME=$(solana-keygen pubkey "$DEPLOYER")
+    shown "$ADDRESS" | grep -q "^Authority: $ME" || fail "The program at $ADDRESS isn't this build, and its upgrade authority isn't the laptop key ($ME) - it can't be upgraded from here."
+    say "The program at $ADDRESS isn't this build: on the chain $ONCHAIN, built $WANT."
+    if exists "$(genesis_address "$ADDRESS")"; then
+      say "Genesis is set up there: an upgrade keeps its accounts, so it must read them as they are."
+    else
+      say "Genesis isn't set up there yet, so nothing on the chain depends on what's there now."
+    fi
+    say "The laptop key has $(balance) SOL; an upgrade holds about $(rent $(( $(stat -c %s "$SO") + 45 ))) SOL for a moment while it's written (back at once), and more if the program grew."
+    confirm "Upgrade the program at $ADDRESS to this build (commit $(sed -n 's/^commit: //p' "$BUILD_INFO" | cut -c1-7)), through $SHOWN_RPC?"
+    solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$ADDRESS" --upgrade-authority "$DEPLOYER" \
+      --use-rpc --max-sign-attempts 50 --with-compute-unit-price 20000 \
+      || fail "The upgrade stopped. Run it again; a half-written buffer can be closed with: bash deploy/devnet.sh close-old"
+    ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Upgraded, but its hash couldn't be read yet - check later with: bash deploy/devnet.sh verify"
+    [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
+    say "Next: bash deploy/devnet.sh init \"<start time>\""
+    exit 0
   fi
   [ -f "$PROGRAM_KEY" ] || fail "The program key isn't here ($PROGRAM_KEY) - the first deploy needs it."
   SIZE=$(stat -c %s "$SO")
@@ -232,7 +262,7 @@ deploy)
     --use-rpc --max-sign-attempts 50 --with-compute-unit-price 20000 \
     || fail "The deploy stopped. Run it again: the step picks up, and a half-written buffer can be closed with: bash deploy/devnet.sh close-old"
   shown "$ADDRESS"
-  ONCHAIN=$(onchain_hash "$ADDRESS") || fail "Deployed, but its hash couldn't be read yet - check later with: bash deploy/devnet.sh verify"
+  ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Deployed, but its hash couldn't be read yet - check later with: bash deploy/devnet.sh verify"
   [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
   say "Next: bash deploy/devnet.sh init \"<start time>\""
   ;;
@@ -241,7 +271,16 @@ init)
   need solana; need node
   ADDRESS=$(program_id)
   [ -f "$IDL" ] || fail "No interface file ($IDL) - run: bash deploy/devnet.sh build"
+  # 144b: the interface must be this address's - with the last deploy's, init read run 1's
+  # Genesis and said it was set up (found 2026-11-14).
+  IDL_FOR=$(node -e 'process.stdout.write(require("./'"$IDL"'").address)')
+  [ "$IDL_FOR" = "$ADDRESS" ] || fail "$IDL is the interface for $IDL_FOR, not $ADDRESS - run: bash deploy/devnet.sh build, commit and push it, then deploy."
   shown "$ADDRESS" | grep -q "^Program Id: $ADDRESS" || fail "The program isn't deployed yet - run: bash deploy/devnet.sh deploy"
+  if [ -f "$BUILD_INFO" ]; then
+    WANT=$(sed -n 's/^hash: //p' "$BUILD_INFO")
+    ONCHAIN=$(onchain_hash "$ADDRESS") || fail "The program at $ADDRESS couldn't be read - try again in a minute."
+    [ "$ONCHAIN" = "$WANT" ] || fail "The program at $ADDRESS isn't the build in $BUILD_INFO (on the chain $ONCHAIN, built $WANT) - run: bash deploy/devnet.sh deploy"
+  fi
   ME=$(solana-keygen pubkey "$DEPLOYER")
   if exists "$(genesis_address "$ADDRESS")"; then
     # Done before: what's left (the token metadata, if it failed) and the read-back.
@@ -263,7 +302,7 @@ init)
   say "Character 1, 3-hour windows, production timing. This can't be changed once sent."
   confirm "Set up Genesis on $ADDRESS at $SHOWN_RPC (the almanac's rent, about $(rent $((8 + 5288 * 88))) SOL, from the laptop key)?"
   npx ts-node -P client/tsconfig.json client/bin/init-devnet.ts "$RPC" "$DEPLOYER" "$IDL" "$START"
-  say "Next, in the same sitting: bash deploy/devnet.sh squads <the Squads vault's address>"
+  say "Done. On devnet the upgrade key stays the laptop key (123A): no squads step. On mainnet, in the same sitting: bash deploy/devnet.sh squads <the Squads vault's address>"
   ;;
 
 squads)
@@ -304,7 +343,12 @@ status)
   say "program key:    $([ -f "$PROGRAM_KEY" ] && solana-keygen pubkey "$PROGRAM_KEY" || echo "not made")"
   say "address:        ${ADDRESS:-not written}"
   [ -n "$ADDRESS" ] || exit 0
-  [ -f "$BUILD_INFO" ] && say "build:          $(sed -n 's/^hash: //p' "$BUILD_INFO") (commit $(sed -n 's/^commit: //p' "$BUILD_INFO" | cut -c1-7))" || say "build:          not yet"
+  if [ -f "$BUILD_INFO" ]; then
+    BUILT_FOR=$(sed -n 's/^program: //p' "$BUILD_INFO")
+    say "build:          $(sed -n 's/^hash: //p' "$BUILD_INFO") (commit $(sed -n 's/^commit: //p' "$BUILD_INFO" | cut -c1-7))$([ "$BUILT_FOR" = "$ADDRESS" ] || echo " - for $BUILT_FOR, NOT this address: run build")"
+  else
+    say "build:          not yet"
+  fi
   if shown "$ADDRESS" | grep -q "^Program Id"; then
     say "deployed:       yes, authority $(shown "$ADDRESS" | sed -n 's/^Authority: //p')"
     exists "$(genesis_address "$ADDRESS")" && say "genesis:        set up" || say "genesis:        not yet"
