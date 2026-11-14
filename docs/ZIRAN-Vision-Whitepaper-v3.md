@@ -89,7 +89,7 @@ Each window has six draws of thirty minutes. A window in chapter *c* offers `82 
 - **The difficulty follows the crowd.** When a draw is busy the next one asks for harder tickets, and when it's quiet, easier ones. A draw takes at most 81 tickets per NFT slot, so no flood can fill it.
 - **The winner mints.** A winning ticket's owner mints the NFT, paying only its cost on chain (its rent and Metaplex's fee). Losing tickets' rent comes back.
 
-Each NFT carries the chapter it was drawn in. The collection is one Metaplex Core collection, "Ziran Protocol"; each NFT's art is its chapter's interactive page. Once its chapter is complete, a holder may transmute the NFT to show the chapter opened, burning about 233.47 ZIRAN that nobody receives; it changes nothing about mining or pay. The protocol adds no royalties, freezes or delegates: an NFT is its holder's, to keep or sell anywhere.
+Each NFT carries the chapter it was drawn in. The collection is one Metaplex Core collection, "Ziran Protocol"; each NFT is minted **sealed**: in a wallet it shows a card with its chapter and a "?", and nothing of the text. Once its chapter is complete, a holder may transmute the NFT to open it, showing the chapter's page opened, burning about 233.47 ZIRAN that nobody receives; it changes nothing about mining or pay. The protocol adds no royalties, freezes or delegates: an NFT is its holder's, to keep or sell anywhere.
 
 ### Mining with the NFT: seats and proofs
 

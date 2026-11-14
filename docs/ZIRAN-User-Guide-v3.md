@@ -176,7 +176,7 @@ The protocol explained on the site, last in the menu: the windows, tickets and d
 
 **Should I burn an NFT?** Only one you can't fill. An idle NFT earns nothing and lowers everyone's share; burning it raises everyone's, yours included. An NFT you fill is earning its share. A burn can't be undone.
 
-**What does transmuting do?** Only changes how the NFT looks: once its chapter is complete, it shows the chapter opened, the Chinese text and the translation in the chapter page's colours, instead of the closed page. Wallets show its new picture; marketplaces that play an NFT's page show the opened page. It costs about 233.47 ZIRAN, burned. No mining or pay benefit.
+**What does transmuting do?** Only changes how the NFT looks. An NFT is minted **sealed**: wallets and marketplaces show a card with its chapter, a "?" and the word SEALED, and nothing of the text - its traits are only its chapter and "Sealed". Once its chapter is complete, transmuting opens it: it shows the chapter opened, the Chinese text and the translation in the chapter page's colours. Wallets show its new picture; marketplaces that play an NFT's page show the opened page. It costs about 233.47 ZIRAN, burned. No mining or pay benefit.
 
 **Can someone take my NFT or my pay?** No. Only the NFT's holder can mine it, and a seat's pay can only go to the wallet that mined it. The program checks both.
 

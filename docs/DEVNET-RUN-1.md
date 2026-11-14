@@ -165,7 +165,9 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
   *Flagged:* it changes the rule "only the holder can mine it" - the holder still decides. *The
   risk:* a key in the browser holding SOL; if stolen, its own SOL could be spent or drained, never the
   wallet, the NFTs or the pay - so it holds little, and the site says so. *Recommended: (a)-(f).*
-- [ ] **126I. The sealed NFT:**
+- [x] **126I. The sealed NFT:** *Built 2026-11-14 (143A-143G): the stills made and the upload
+  ready; the dev uploads them before 126P. Not "its mint number" on the still - one still a
+  chapter; the number is in the NFT's name.*
   - (a) every untransmuted NFT's still is a sealed card - its chapter, "?", its mint number - as the
     site's card; 81 stills to Arweave, the NFTs pointing at them;
   - (b) the dev's decision (126C): it opens only when transmuted, burning ZIRAN;

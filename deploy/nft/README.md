@@ -33,6 +33,34 @@ a production build refuses to initialize.
   left out, and the pages themselves aren't changed (100B).
   - Chapter 75's page has no five-attribute block. Its five are in `extra-traits.json` (100C).
 
+## The sealed NFT (126I, 143)
+
+Every NFT is minted **sealed**, and stays so until its holder transmutes it. `chapters-uri.txt`
+holds the sealed files' folder; the original chapter files (the closed page, which showed the
+chapter's English before it was revealed) stay on Arweave, their link kept in
+`original-chapters-uri.txt`, and no NFT points at them.
+
+- **Its still:** `art-sealed/<chapter>.jpg`, the site's NFT card made square (1000x1000): the
+  chapter in Chinese and as "CH 42", a "?" in the ring, four dots, "SEALED" (`sealed.mjs`). One
+  still per chapter, so no mint number on it: that's in the NFT's name on chain. Made by
+  `render-stills.mjs --sealed` and committed.
+- **No page:** no `animation_url` - the chapter page is the transmuted NFT's.
+- **Its traits:** Chapter, and State: Sealed - nothing of the chapter's titles or theme.
+
+Uploaded once, before the fresh deploy's build:
+
+```
+node deploy/nft/upload-nfts.mjs --sealed --dry-run
+```
+```
+node deploy/nft/upload-nfts.mjs --sealed --pay
+```
+
+It puts up the 81 stills, then the 81 sealed chapter files pointing at them, then writes the
+sealed folder into `chapters-uri.txt` (the link before it into `original-chapters-uri.txt`) and
+`sealed-art-uri.txt`. `--pay` as below. Run again, it carries on where it stopped; once
+done, it refuses. Commit the `.txt` files, then build.
+
 ## A transmuted NFT (116H)
 
 Once its chapter is complete, a holder can transmute an NFT (burning about 233.47 ZIRAN). Its

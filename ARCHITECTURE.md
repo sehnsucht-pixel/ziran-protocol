@@ -4651,6 +4651,18 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 - *Found and fixed:* running out showed "Not enough practice SOL"; with the key it says **the mining key is out of SOL**. Also worded: `NotTheMiningKey`, `HolderHasNoZiranAccount`.
 - *Flagged, Claude's:* on a **fresh chain** (the 126P deploy), early keys pay rent no later one does: a seat shard's the first time it's used (about 0.0024 SOL, a few a window early on) and, when nobody else has, new draw records. In both runs 0.05 SOL lasted about ten wins at the test build's pace (one ticket an NFT). On a running chain a win's 0.0047 is most of it. Under 0.01, mints still go on and can use the rest, and proofs then fail for want of SOL until more is put on - the card says so.
 
+**Decided 2026-11-14: 143A-143G, the sealed NFT (126I) - dev, all recommended.**
+- **143A. The sealed still:** the site's NFT card made square, 1000x1000: the chapter in Chinese and as "CH 42", a "?" in the ring, four dots, "SEALED" (`deploy/nft/sealed.mjs`). *Correction to 126I(a), flagged:* no mint number - one still serves a chapter's every NFT; the number is in the NFT's name on chain, which wallets show. *(recommended)*
+- **143B. No page while sealed:** no `animation_url`; the chapter's page is the transmuted NFT's (116). The site's Chapters page, which opens a completed chapter's page for anyone, is unchanged. *(recommended)*
+- **143C. The words and traits while sealed:** the description says chapter N, sealed, opened by transmuting once revealed; traits Chapter and State: Sealed. *Claude's judgment, flagged:* the title, Chinese title and theme left out - they give the chapter away. *(recommended)*
+- **143D. Unchanged:** the transmuted set and the collection file, already on Arweave. *(recommended)*
+- **143E. The stills rendered here and committed** (`deploy/nft/art-sealed/`, `render-stills.mjs --sealed`), about 42 KB each. *(recommended)*
+- **143F. `upload-nfts.mjs --sealed`**, run by the dev (the upload key is on the laptop): the stills, then the chapter files; `chapters-uri.txt` then holds the sealed folder, the link before it kept in `original-chapters-uri.txt`. About 3.5 MB; likely paid (`--pay`), the price shown before a typed yes. *(recommended)*
+- **143G. Before the fresh deploy's build** (the program reads `chapters-uri.txt` when it's built). *(recommended)*
+
+*No program change:* every NFT the 126P build mints links to the sealed files; transmuting moves it to the opened set, as before. *Asked by the dev, answered:* a transmuted NFT isn't the still alone - since 116 it carries the opened page, animated but with every click stopped (`transmuted.mjs`); wallets that play pages show that, others the opened still. Offered: the still alone instead (re-uploading the 81 transmuted files) - not asked for yet.
+*Checked:* `tests/app-143.ts` - the Chinese numerals as the site's; the card's words and no Chinese but its chapter; the 81 stills square, 1000x1000, each under the free size; the 81 sealed files with no page, only Chapter and State, none holding its chapter's title, Chinese title or theme; the upload against a stand-in Turbo in a copy of `deploy/nft` (stills, then files with the stills' real link, the link files written). The dry run; the chain-free suite three times; the site built. *Not checked here:* the real upload - the dev's, with the upload key.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

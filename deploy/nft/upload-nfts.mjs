@@ -39,6 +39,7 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import { transmutedChapter } from "./transmuted.mjs";
+import { sealedFile } from "./sealed.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", "..");
@@ -52,6 +53,11 @@ const T_STILLS = path.join(here, "art-transmuted");
 const T_ART_URI = path.join(here, "transmuted-art-uri.txt");
 const T_URI = path.join(here, "transmuted-uri.txt");
 const TOKEN_METADATA = path.join(root, "deploy", "token", "metadata.json");
+// The sealed set (126I, 143): its stills, their folder's link, and the chapter files' link from
+// before it - kept for the record once chapters-uri.txt holds the sealed files' folder.
+const S_STILLS = path.join(here, "art-sealed");
+const S_ART_URI = path.join(here, "sealed-art-uri.txt");
+const ORIGINAL_CHAPTERS_URI = path.join(here, "original-chapters-uri.txt");
 const FREE_LIMIT = 105 * 1024;
 const GATEWAY = "https://arweave.net";
 const SITE = "https://ziranprotocol.org";
@@ -78,6 +84,7 @@ const ATTRIBUTES = [
 
 const dry = process.argv.includes("--dry-run");
 const pay = process.argv.includes("--pay");
+const sealedRun = process.argv.includes("--sealed");
 const LAMPORTS = 1_000_000_000n;
 /** Per item, what a signed data item adds to a file's bytes (signature, owner, tags). */
 const ITEM_OVERHEAD = 1024;
@@ -289,7 +296,92 @@ async function uploadFolder(turbo, folder, what) {
   return `${GATEWAY}/${r.manifestResponse.id}`;
 }
 
+/** Stages the sealed set (143): the 81 sealed stills, and the 81 sealed chapter files pointing
+ *  at them - no pages. */
+export function stageSealed(art, link) {
+  const sArt = path.join(STAGE, "sealed-art");
+  const sDir = path.join(STAGE, "sealed");
+  fs.rmSync(sArt, { recursive: true, force: true });
+  fs.rmSync(sDir, { recursive: true, force: true });
+  fs.mkdirSync(sArt, { recursive: true });
+  fs.mkdirSync(sDir, { recursive: true });
+  const sizes = [];
+  for (let c = 1; c <= CHAPTERS; c++) {
+    const still = path.join(S_STILLS, `${c}.jpg`);
+    if (!fs.existsSync(still)) throw new Error(`no sealed still for chapter ${c} - run deploy/nft/render-stills.mjs --sealed`);
+    fs.copyFileSync(still, path.join(sArt, `${c}.jpg`));
+    sizes.push([`sealed-art/${c}.jpg`, fs.statSync(still).size]);
+    sizes.push([`sealed/${c}.json`, writeJson(path.join(sDir, `${c}.json`), sealedFile(c, art, SITE))]);
+  }
+  const over = sizes.filter(([, n]) => n > FREE_LIMIT);
+  if (over.length) throw new Error(`over the free ${FREE_LIMIT} bytes: ${over.map(([f, n]) => `${f} (${n})`).join(", ")}`);
+  const longest = `${link}/${CHAPTERS}.json`;
+  if (Buffer.byteLength(longest) > MAX_URI) throw new Error(`a sealed NFT's link would be ${Buffer.byteLength(longest)} bytes, over ${MAX_URI}`);
+  return { sArt, sDir, bytes: sizes.reduce((a, [, n]) => a + n, 0), files: sizes.length };
+}
+
+/** Turbo, signed with the upload key; a stand-in service for testing the script. */
+async function turboClient() {
+  const { TurboFactory } = await import("@ardrive/turbo-sdk");
+  const bs58 = (await import("bs58")).default;
+  const { uploadKey } = await import("../upload-key.mjs");
+  const { secret } = uploadKey();
+  const services = process.env.ZIRAN_TURBO_URL
+    ? { uploadServiceConfig: { url: process.env.ZIRAN_TURBO_URL }, paymentServiceConfig: { url: process.env.ZIRAN_TURBO_URL } }
+    : {};
+  const gateway = process.env.ZIRAN_TURBO_GATEWAY ?? "https://api.mainnet-beta.solana.com";
+  return { turbo: TurboFactory.authenticated({ privateKey: bs58.encode(secret), token: "solana", gatewayUrl: gateway, ...services }), secret, gateway };
+}
+
+/** The sealed set (126I, 143F): its stills, then its chapter files; chapters-uri.txt then
+ *  holds the sealed files' folder - what every NFT minted by the next build links to until
+ *  it's transmuted - and the link before it is kept in original-chapters-uri.txt. Run once,
+ *  before the fresh deploy's build (143G); a second run carries on where one stopped. */
+export async function sealedMain(client = null) {
+  const stand = `${GATEWAY}/${"x".repeat(43)}`;
+  const chapters = read(CHAPTERS_URI);
+  const original = read(ORIGINAL_CHAPTERS_URI);
+  if (!dry && original && chapters && chapters !== original) stop("chapters-uri.txt already holds the sealed files' folder - the sealed upload is done once");
+  let sArt = read(S_ART_URI);
+  const s = stageSealed(sArt || stand, stand);
+  console.log(`staged the sealed set: ${s.files} files, ${s.bytes} bytes, each under the free ${FREE_LIMIT}; no pages, and only Chapter and State as traits`);
+  if (dry) {
+    console.log(`\nDRY RUN: nothing uploaded. Look in ${path.relative(root, STAGE)}/sealed/ (12.json, for one) and sealed-art/.`);
+    return;
+  }
+  // `client`: a stand-in Turbo, for the tests (tests/app-143.ts); the gateway isn't asked then.
+  const { turbo, secret, gateway } = client ?? (await turboClient());
+  const free = await ask("the free allowance from Turbo", () => turbo.getFreeStatus());
+  console.log(`free allowance: ${free.bytesRemaining === null ? "unlimited" : `${free.bytesRemaining} bytes`}`);
+  if (pay) await payFor(turbo, itemSizes(sArt ? [s.sDir] : [s.sArt, s.sDir]), secret, gateway);
+  else if (free.bytesRemaining !== null && free.bytesRemaining < s.bytes + 64 * 1024) stop("not enough free allowance - nothing was uploaded. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs --sealed --pay");
+  if (sArt) console.log(`the sealed stills are already up - reusing them: ${sArt}`);
+  else {
+    sArt = await uploadFolder(turbo, s.sArt, "the 81 sealed stills");
+    fs.writeFileSync(S_ART_URI, sArt + "\n");
+    console.log(`  sealed stills: ${sArt}`);
+  }
+  const again = stageSealed(sArt, stand); // again, with the stills' real link in every file
+  const link = await uploadFolder(turbo, again.sDir, "the 81 sealed chapter files");
+  if (!original) fs.writeFileSync(ORIGINAL_CHAPTERS_URI, (chapters || "") + "\n");
+  fs.writeFileSync(CHAPTERS_URI, link + "\n");
+  console.log(`  sealed chapter files: ${link} (now in chapters-uri.txt; the one before kept in original-chapters-uri.txt)`);
+  for (let i = 0; i < 12 && !client; i++) {
+    try {
+      const r = await fetch(`${link}/12.json`);
+      if (r.ok && (await r.json()).attributes?.some((a) => a.trait_type === "State" && a.value === "Sealed")) {
+        console.log("  the gateway serves chapter 12's sealed file");
+        break;
+      }
+    } catch {}
+    if (i === 11) console.log("  (the gateway doesn't serve them yet - it usually does within minutes; open the links later)");
+    else await new Promise((res) => setTimeout(res, 5000));
+  }
+  console.log(`\nDONE. Commit deploy/nft (chapters-uri.txt, original-chapters-uri.txt, sealed-art-uri.txt), then build for the fresh deploy.`);
+}
+
 async function main() {
+  if (sealedRun) return sealedMain();
   const stand = `${GATEWAY}/${"x".repeat(43)}`; // an Arweave link's length
   let art = read(ART_URI);
   let chapters = read(CHAPTERS_URI);
@@ -400,6 +492,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   main().catch((e) => {
     const m = String(e?.message ?? e);
     // Turbo's "pay first" (122C): the free tier didn't take an item.
-    stop(/Status 402/.test(m) && !pay ? `${m.slice(0, 200)}...\nTurbo's free tier didn't take it. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs --pay` : m);
+    stop(/Status 402/.test(m) && !pay ? `${m.slice(0, 200)}...\nTurbo's free tier didn't take it. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs ${sealedRun ? "--sealed " : ""}--pay` : m);
   });
 }

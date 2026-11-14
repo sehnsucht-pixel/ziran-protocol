@@ -150,7 +150,7 @@ pay  = maturation × [ 100,000,000 ZIRAN × (3,500·p + 500·L·p)
 - **The address (121A):** the production build declares devnet's address, written by `deploy/devnet.sh key`; a build with `localnet` (test or play) declares the local-test one. So neither kind can run at the other's address.
 - **The deploy** (`deploy/devnet.sh`, 121C): the key, the verifiable build of the pushed commit, the deploy, Genesis (the almanac, `initialize`, the token metadata, read back), the upgrade authority to Squads; steps in `deploy/README.md`. The site's devnet interface is committed as `deploy/devnet/ziran.json` (121B), which a build for devnet reads; Vercel builds the site from it (`vercel.json`).
 - **Verification:** a verifiable build (`solana-verify`, in Docker) is checked against the deployed program at each deploy (`devnet.sh deploy` and `verify`); the build's commit and hash are in `deploy/devnet/build.txt`, and the method in [the review](./security/2026-11-review.md#verifiable-builds-101h).
-- **Links:** ZIRAN's, the collection's, the chapters' and the transmuted chapters' links are fixed at build time from `deploy/token/` and `deploy/nft/`. A production build without them refuses to initialize, and `devnet.sh build` refuses while any is empty.
+- **Links:** ZIRAN's, the collection's, the chapters' and the transmuted chapters' links are fixed at build time. The chapters' link is the **sealed** files' folder (126I, 143): a still of the card with the chapter and a "?", no page, only the Chapter and State traits; transmuting moves an NFT to its opened file from `deploy/token/` and `deploy/nft/`. A production build without them refuses to initialize, and `devnet.sh build` refuses while any is empty.
 
 ## 10. Tests
 
