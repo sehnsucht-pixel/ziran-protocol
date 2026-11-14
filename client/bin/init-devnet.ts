@@ -114,5 +114,8 @@ async function main() {
   }
   if (problems) { console.log(`${problems} thing${problems === 1 ? "" : "s"} not as expected.`); process.exit(1); }
   console.log("All as expected.");
+  // Its connection to the node stays open after the last read (a websocket from the sends), so
+  // the program wouldn't end by itself through a paid node - the prompt never came back (144c).
+  process.exit(0);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

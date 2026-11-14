@@ -4685,6 +4685,10 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 - Reading the deployed hash keeps only the hash: `solana-verify` prints its retries on the same output, and one was read as a hash.
 *Checked:* `tests/devnet-script.ts` (deploy and init refused from run 1's build at the fresh address, nothing sent; status says it); and on a local chain, the whole of what happened, with this script: `key --fresh`, another program deployed at the new address, `build`, `deploy` - the upgrade, its hash matched - `deploy` again ("already ... this build"), `init` - all as expected.
 
+**Done 2026-11-14: the fresh devnet deploy (126P).** The dev ran `build`, `deploy` (the upgrade, through Helius) and `init`: program `97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD`, Genesis 2026-11-15 21:55 UTC (15:55 CST), every read-back line `ok`; the site deployed, its countdown running. ZIRAN mint `FDKcxPJ52DKD4V1xbEo32LjdYcnAVxXJnLTtjfG1C1s2`, collection `BNcpKXLosBxcdREYhcWBrCxUSqqKghkeZYg4Uf1gAKmH`.
+- **144c, found:** `init` printed "All as expected." and the prompt never came back - through a paid node the setup's connection stayed open (on a local chain it closes by itself, so the tests didn't show it). `init-devnet.ts` now ends itself once it has read everything back.
+- **144G:** the three PDFs (Devnet edition, November 2026) made from the docs as they are, with the same PDF-only trims as the last edition: the play chain's practice wallet and play-only lines left out, links to files not yet public and decision numbers removed, two history sentences in Tokenomics; the User Guide's line on devnet SOL; the notice that official versions are posted only in the official-links channel. The repo's docs unchanged by it.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

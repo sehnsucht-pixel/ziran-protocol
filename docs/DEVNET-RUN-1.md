@@ -175,7 +175,8 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
   - (d) with the fresh deploy (the links are fixed in the program); the run's 7 NFTs stay as they are.
 
   *Reverses 116C* ("as it is now"). *Recommended: (a), (c), (d).*
-- [ ] **126P. The fresh devnet deploy for testers:** 126A, 126H and 126I together, after 126E-126K;
+- [x] **126P. The fresh devnet deploy for testers:** *Done 2026-11-14: program
+  97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD, Genesis 2026-11-15 21:55 UTC.* 126A, 126H and 126I together, after 126E-126K;
   then the docs. *Ready 2026-11-14 (144A-144G): a new program address (`devnet.sh key --fresh`),
   run 1's program closed for its SOL, then build, deploy and Genesis; ticked once Genesis is set.*
 
@@ -185,8 +186,8 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
 - [x] ~~The how-to, for Phantom (128C)~~ - not needed: the cause was batch size, fixed in 129.
 - [x] The Whitepaper's Trust section says the multisig holds the upgrade key "through devnet"; 123A
   leaves it with the laptop key on devnet. Correct it.
-- [ ] After 126P, the Whitepaper, Tokenomics and User Guide (25 bits, the mining key, sealed NFTs, your
-  own node), and fresh PDFs for the official-links channel.
+- [x] After 126P, the Whitepaper, Tokenomics and User Guide (25 bits, the mining key, sealed NFTs, your
+  own node), and fresh PDFs for the official-links channel. *PDFs made 2026-11-14 (144G).*
 
 ## 5. The order
 
