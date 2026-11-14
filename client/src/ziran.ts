@@ -399,11 +399,15 @@ export class Ziran {
     const out: (BatchResult | null)[] = sent.map((x) => (typeof x === "string" ? null : { ok: false, error: x.error }));
     // A node that stops answering can't keep it waiting: a block stamp lasts about 90 s.
     const giveUpAt = Date.now() + 150 * CONFIRM_EVERY_MS / 2;
+    let round = 0;
     for (;;) {
       const waiting = out.map((r, i) => (r === null ? i : -1)).filter((i) => i >= 0);
       if (!waiting.length) return out as BatchResult[];
       if (Date.now() > giveUpAt) return out.map((r, i) => r ?? { ok: false, error: new Error(`Transaction ${sent[i]} wasn't confirmed in time - it may still land`) });
-      await new Promise((r) => setTimeout(r, CONFIRM_EVERY_MS));
+      // Soon at first - a transaction usually lands within a second - then every 2 s: waiting
+      // 2 s before the first look slowed every send (found in the chain tests' attack run).
+      await new Promise((r) => setTimeout(r, Math.min(CONFIRM_EVERY_MS, [500, 1_000][round] ?? CONFIRM_EVERY_MS)));
+      round++;
       try {
         const sigs = waiting.map((i) => sent[i] as string);
         const statuses: any[] = [];

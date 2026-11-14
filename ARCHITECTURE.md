@@ -4603,6 +4603,11 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 - **136G. "A month, all day at this rate"** on the calls panel; the setup says free plans have monthly limits (Helius's about 1 million credits, per the run notes - their page decides) and that all-day mining usually needs more. *(recommended)*
 
 *Checked:* `tests/app-136b.ts` (the address; kept per chain; the node test - everything, no lookup, limit, refused, unreachable, not a Solana node, plain http; the problem words; the month); the chain-free suite three times; the site built for devnet and play. *Not checked here:* the setup in a browser, and the public devnet node serving a visitor's page (its scans - Community's - may be refused there; then those cards say so).
+
+**Found 2026-11-13: the chain tests, run in Claude's sandbox again** (the dev allowed the Solana tools' downloads; Solana 2.3.0 and the v1.56 build kit fetched by hand, as their own downloaders refused the proxy). The full suite on the pushed 136: all files passed but two - `helpers-chores` (6 of 10 failing) and `transmute` (2). Against the commit before this session (5bc6d17): `transmute` failed the same way, `helpers-chores` passed.
+- **`helpers-chores` - Claude's 139B.** The helpers' stuck-window scan ran inside their passes; with it switched off the file passed 10 of 10. Now it runs **in the background** - a pass never waits on it - and only once windows older than the passes reach can exist. Twice 10 of 10 after.
+- **`attacks`, seed 112742 - Claude's 135A.** "Tried every attack at least once" fell short (18, then 20, of 23) on that seed, which passes on 5bc6d17; window 57 took 215 s against 107 s. A batch's first status check waited the full 2 s, so every send was 2 s slower to be known. Now the first look comes after 0.5 s, the next after 1 s, then every 2 s (still one call a round for the whole batch). Window 57 back to 110 s; the seed passes.
+- **`transmute` - the test, since 116I.** The program uses the link in `deploy/nft/transmuted-uri.txt` once it's filled, test builds too (`links::pick`); 116I filled it, and the test still expected the stand-in. The test now reads the same file. No program change.
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

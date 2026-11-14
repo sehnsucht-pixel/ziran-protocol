@@ -109,7 +109,9 @@ describe("ziran: transmuting (116A-116F)", function () {
       .signers([who])
       .rpc();
   const COST = 233_465_941_988n;
-  const TEST_LINK = "https://arweave.net/ziran-test-transmuted";
+  // The link the program uses (links.rs): the file's once it's filled (116I), the test
+  // stand-in only while it's empty - as the program picks it.
+  const TEST_LINK = fs.readFileSync("deploy/nft/transmuted-uri.txt", "utf8").trim() || "https://arweave.net/ziran-test-transmuted";
   const ziranMint = () => pda(Buffer.from("ziran_mint"));
   /** The holder transmutes NFT `n` (116F). */
   const transmute = (who: Keypair, n: number) =>

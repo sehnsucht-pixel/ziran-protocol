@@ -195,6 +195,7 @@ export class ChoreRunner {
    *  or closed without their roll (139B) - as last read. */
   private stuck = new Map<number, WindowEntry>();
   private stuckScanAt = 0;
+  private stuckScanning = false;
 
   constructor(readonly z: Ziran, readonly payer: Keypair, readonly log: (s: string) => void = () => {}, opts: ChoreOptions = {}) {
     this.turnMs = opts.turnMs ?? TURN_MS;
@@ -388,7 +389,14 @@ export class ChoreRunner {
       if (lastClosed >= t.first) await this.scanSeats(lastClosed);
       // Old windows holding seats up (139B): closed, then their roll captured - which, this
       // late, marks it aged out and lets its seats be paid for participation.
-      await this.scanStuck(Math.max(t.first, current - 2));
+      // In the background (139B): a pass never waits on the scan - found in the chain tests,
+      // where waiting on it made the helpers late with their own chores. Only once there can
+      // be windows older than the passes reach.
+      const oldestReached = Math.max(t.first, current - 2);
+      if (oldestReached > t.first && !this.stuckScanning) {
+        this.stuckScanning = true;
+        void this.scanStuck(oldestReached).catch((e) => this.log(`stuck windows: ${shortReason(e)}`)).finally(() => { this.stuckScanning = false; });
+      }
       for (const [w, e] of [...this.stuck]) {
         if (e.closedSlot === 0) {
           await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w, { fresh: true })).closedSlot === 0, ix: () => z.closeWindowIx(w), after: () => this.stuck.delete(w) }, seen);
