@@ -1,6 +1,8 @@
 // Mine (89G): your NFTs' seats this window, the distributor and the miner's speed, and a
 // live view of the hashing (92G): a few of the hashes being tried against the target, and
 // each proof dropping into its seat. The character itself stays hidden (92L).
+import { walletFirst } from "../words";
+import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { NodeNeeded } from "../nodesetup";
 import { MiningKeyCard } from "../miningkeycard";
 import { AlertSwitches } from "../alertswitches";
@@ -52,7 +54,7 @@ export default function Mine() {
         </div>
         {stuckLine(act.stuckSeats) && <Note icon="info">{stuckLine(act.stuckSeats)}</Note>}
         {statusLine && wallet && <Note icon={status.kind === "no-nfts" ? "gift" : "info"}>{statusLine}{status.kind === "no-nfts" && <> <a href="#/mint">Go to Mint</a></>}</Note>}
-        {!wallet ? <Note>Make a practice wallet first (the wallet button, top right), then mint an NFT.</Note> : (
+        {!wallet ? <Note>{walletFirst({ play: PLAY_BUILD, chain: WALLET_CHAIN }, "then mint an NFT on Mint")}</Note> : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <p className="muted small">
               {act.signsWithWallet

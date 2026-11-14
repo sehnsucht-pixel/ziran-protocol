@@ -1,4 +1,6 @@
 // My NFTs: each one's chapter, maturation and last seat - and settling it (85F).
+import { walletFirst } from "../words";
+import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { OtherWalletNote } from "../otherwallet";
 import { browserStore } from "../proofstore";
 import { realName } from "../realwallet";
@@ -92,7 +94,7 @@ function NftList() {
         </div>
       </div>
       <OtherWalletNote />
-      {!wallet ? <Note>Make a practice wallet first (the wallet button, top right).</Note>
+      {!wallet ? <Note>{walletFirst({ play: PLAY_BUILD, chain: WALLET_CHAIN })}</Note>
         : !list ? <p className="empty">Reading…</p>
         : list.length === 0 ? <Note icon="gift">You don't hold an NFT yet. Go to <a href="#/mint">Mint</a> and start making tickets.</Note>
         : (

@@ -1,4 +1,6 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
+import { lowSol, walletFirst } from "../words";
+import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { MiningKeyCard } from "../miningkeycard";
 import { NodeNeeded } from "../nodesetup";
 import { AlertSwitches } from "../alertswitches";
@@ -73,11 +75,11 @@ export default function Mint() {
             : <span className="muted">Making tickets in this browser. <a href="#/mint" onClick={(e) => { e.preventDefault(); document.getElementById("native-h")?.scrollIntoView({ behavior: "smooth" }); }}>A native miner</a> on a laptop or desktop is many times faster.</span>}</span>
         </div>
         {!wallet ? (
-          <Note>Make a practice wallet first (the wallet button, top right).</Note>
+          <Note>{walletFirst({ play: PLAY_BUILD, chain: WALLET_CHAIN })}</Note>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <p className="muted small">While this runs, your device makes tickets for each draw that has NFTs and sends them in. Wins are minted to you and losing tickets' rent comes back, automatically. A ticket costs about 0.001 SOL of rent (returned) and a small fee.</p>
-            {sol !== null && sol < 0.05 && <Note icon="info">You're low on practice SOL. Use "Get practice SOL" in the wallet.</Note>}
+            {sol !== null && sol < 0.05 && <Note icon="info">{lowSol({ play: PLAY_BUILD, chain: WALLET_CHAIN })}</Note>}
             {!canWork() && <NodeNeeded what="Making tickets" />}
             <div hidden={!canWork()} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               <button className={act.ticketing ? "btn btn-g" : "btn btn-p"} onClick={() => act.setTicketing(!act.ticketing)}>

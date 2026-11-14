@@ -4689,6 +4689,13 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 - **144c, found:** `init` printed "All as expected." and the prompt never came back - through a paid node the setup's connection stayed open (on a local chain it closes by itself, so the tests didn't show it). `init-devnet.ts` now ends itself once it has read everything back.
 - **144G:** the three PDFs (Devnet edition, November 2026) made from the docs as they are, with the same PDF-only trims as the last edition: the play chain's practice wallet and play-only lines left out, links to files not yet public and decision numbers removed, two history sentences in Tokenomics; the User Guide's line on devnet SOL; the notice that official versions are posted only in the official-links channel. The repo's docs unchanged by it.
 
+**Decided 2026-11-14: 145A-145D, no play-build words on public builds - dev, all recommended.** The dev: "we shouldn't have a 'practice wallet' wording anymore since we're rounding 3rd for mainnet production." Found: six places a public build (devnet now, mainnet next) showed the play build's lines - "Make a practice wallet first" on Mint, Mine, My NFTs, Home's card (and Keep's, in a play-only branch), and "You're low on practice SOL. Use 'Get practice SOL'" on Mint under 0.05 SOL.
+- **145A. The play build stays, for testing only** - a private address only (120F's guard); it's what tested the mining key in a browser before devnet. *(recommended)*
+- **145B. Off the play build:** "Connect a wallet first (the wallet button, top right)."; on Mine "..., then mint an NFT on Mint."; Home's card "Connect a wallet first". *(recommended)*
+- **145C. Low on SOL:** devnet "Devnet SOL is free: get some from a devnet faucet."; mainnet "You're low on SOL for tickets' rent and fees."; the play build keeps "Get practice SOL". *(recommended)*
+- **145D. One source** (`app/src/words.ts`), and `tests/app-145.ts`: every place the site's code puts "practice" in text is listed with why no visitor sees it (a PLAY_BUILD choice, the play wallet panel, the build guard); a new one fails the test. It fails on the code before 145, naming the six. *(recommended)*
+*Checked:* `tests/app-145.ts`; the chain-free suite three times; the site built for devnet and play.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

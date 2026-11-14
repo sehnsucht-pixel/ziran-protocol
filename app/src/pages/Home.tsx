@@ -1,6 +1,8 @@
 // Home: the character being revealed, the clock, and how to take part. The character in
 // its window stays hidden until the window closes (92L); the chapter's English unfolds
 // with its characters (92F); a small view of your mining sits under the ring (92H).
+import { walletFirstShort } from "../words";
+import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { CHAPTER_LENGTHS, TEXT, chapterOf, windowEnd, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
 import { useChain } from "../chain";
@@ -112,7 +114,7 @@ export default function Home() {
           <span className="sec">3 · Collect</span>
           <h3 style={{ margin: "10px 0 6px" }}>Get paid</h3>
           <p className="muted small">After each window its roll decides hash wins and the lottery. Your pay is minted to you when your seat is settled; the miner does it for you.</p>
-          <p className="small" style={{ marginTop: 12, color: "var(--glow)" }}>{wallet ? "See your NFTs" : "Make a practice wallet first"} <Icon name="arrowr" size={14} /></p>
+          <p className="small" style={{ marginTop: 12, color: "var(--glow)" }}>{wallet ? "See your NFTs" : walletFirstShort({ play: PLAY_BUILD, chain: WALLET_CHAIN })} <Icon name="arrowr" size={14} /></p>
         </a>
       </section>
       <p className="small" style={{ marginTop: -12 }}><a href="#/how">New here? How it works <Icon name="arrowr" size={14} /></a></p>

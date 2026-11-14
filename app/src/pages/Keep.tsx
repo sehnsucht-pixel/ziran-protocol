@@ -1,5 +1,6 @@
 // Keeping the protocol moving (107G, 107I), on the Community page: how healthy it is right
 // now, and this browser's chore helper.
+import { walletFirst } from "../words";
 import { callsAMonth } from "../ownnode";
 import { NodeNeeded } from "../nodesetup";
 import { PublicKey } from "@solana/web3.js";
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { baseAddress, callCounts, callSummary, resetCalls } from "../callcount";
 import { SETTLE_LOOKBACK, fullHealth, newHealthCache, type Level } from "../../../client/src";
 import { chainNow, problemOf, usePoll, useChain, canWork } from "../chain";
-import { PLAY_BUILD } from "../buildenv";
+import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { practiceWalletAllowed } from "../build";
 import { amount, duration, shortKey } from "../format";
 import { LOW_SOL, SUGGESTED_SOL } from "../helper";
@@ -205,7 +206,7 @@ export function HelpCard() {
                   await hp.withdraw(wallet!.publicKey);
                 })}>{mk.state === "on" ? "Turn off mining while away and send it all back" : "Send it all back"}</button>
               </div>
-              {!wallet && <span className="small muted">Make a practice wallet first (the wallet button, top right).</span>}
+              {!wallet && <span className="small muted">{walletFirst({ play: PLAY_BUILD, chain: WALLET_CHAIN })}</span>}
             </div>
           ) : (
             <div className="field" style={{ marginTop: 14 }}>
