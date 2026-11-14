@@ -1,13 +1,17 @@
 // The last window, on Home (110A-110C, 110J): its character and everyone's part, your part,
 // and the share card when you helped reveal it. Hidden per window with its ✕.
 import { useState } from "react";
-import { LOTTERY, TEXT, bornIn, chapterOf } from "../../../client/src";
+import { LOTTERY, TEXT, bornIn, chapterOf, entryFinal, type WindowEntry } from "../../../client/src";
 import { usePoll, useChain } from "../chain";
 import { endsChapter, recapCandidates } from "../collect";
 import { amount } from "../format";
 import { myPart } from "../mypart";
 import { SharePanel } from "../share";
 import { Icon } from "../ui";
+
+/** Finished windows' cards, kept for the visit (136A); and the last scan of a window's NFTs. */
+const finished = new Map<number, { w: number; e: WindowEntry; born: number[] }>();
+const bornRead = new Map<number, { at: number; born: number[] }>();
 
 const hiddenKey = (z: { program: { programId: { toBase58(): string } }; timing: { start: number } }) => `ziran.recap.hidden.${z.program.programId.toBase58()}.${z.timing.start}`;
 const hiddenFor = (key: string) => { try { return Number(localStorage.getItem(key) ?? -1); } catch { return -1; } };
@@ -20,8 +24,21 @@ export function Recap() {
   // The newest closed window whose roll is in.
   const pick = usePoll(z && cands.length ? async () => {
     for (const w of cands) {
+      // A finished window's NFTs born in it can't change (136A): scanned once a visit, not
+      // every 30 s. Its record comes from the page's memory (138A, 138B).
+      const kept = finished.get(w);
+      if (kept) return kept;
       const e = await z.entry(w);
-      if (e.closedSlot && e.rollCaptured) return { w, e, born: await bornIn(z, w) };
+      if (e.closedSlot && e.rollCaptured) {
+        // Wins can still be minted after the close, so until it's final the NFTs born in it
+        // are scanned every 5 minutes, not every 30 s.
+        const recent = bornRead.get(w);
+        const born = recent && Date.now() - recent.at < 5 * 60_000 ? recent.born : await bornIn(z, w);
+        if (!recent || recent.born !== born) bornRead.set(w, { at: Date.now(), born });
+        const p = { w, e, born };
+        if (entryFinal(z.timing, w, e, Date.now() / 1000)) finished.set(w, p);
+        return p;
+      }
     }
     return null;
   } : null, 30_000, [cands[0]]);

@@ -1,5 +1,6 @@
 // The Ziran site (89A): mint NFTs, mine with them, watch the Tao Te Ching revealed.
 // On the play chain a practice wallet in the browser signs everything (89F).
+import { NodeSetup } from "./nodesetup";
 import { useEffect, useState } from "react";
 import { LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { ActivityProvider, useActivity } from "./activity";
@@ -188,7 +189,11 @@ function WalletSheet({ close }: { close: () => void }) {
           <button className="btn btn-g" onClick={close} aria-label="Close" style={{ minHeight: 36, padding: "0 10px" }}><Icon name="x" size={16} /></button>
         </div>
         {!practiceWalletAllowed(PLAY_BUILD) ? (
-          <RealWalletPanel />
+          <>
+            <RealWalletPanel />
+            {/* Your own node (136B), below the wallet. */}
+            <div style={{ marginTop: 16 }}><NodeSetup /></div>
+          </>
         ) : !wallet ? (
           <>
             <p className="muted small">A wallet kept in this browser, for the play chain only. Its SOL and ZIRAN are play money. Real wallets (Phantom, Backpack, Solflare) come with devnet.</p>

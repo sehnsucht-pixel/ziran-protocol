@@ -1,12 +1,13 @@
 // Mine (89G): your NFTs' seats this window, the distributor and the miner's speed, and a
 // live view of the hashing (92G): a few of the hashes being tried against the target, and
 // each proof dropping into its seat. The character itself stays hidden (92L).
+import { NodeNeeded } from "../nodesetup";
 import { AlertSwitches } from "../alertswitches";
 import { minerLine, minerStatus, minerTag, stuckLine } from "../minerstatus";
 import { OtherWalletNote } from "../otherwallet";
 import { chapterOf, windowEnd } from "../../../client/src";
 import { useActivity } from "../activity";
-import { useChain } from "../chain";
+import { useChain, canWork } from "../chain";
 import { useFeed, type Feed } from "../feed";
 import { countdown } from "../format";
 import { Icon, Note, Stat } from "../ui";
@@ -57,7 +58,8 @@ export default function Mine() {
                 ? "It works your most-matured NFTs first (their proofs pay more) and sends your seats together, for one approval in your wallet: when every seat is full, or two minutes before the window ends. Each NFT's unpaid last seat is paid in the same approval. Keep this tab open, and in front on a phone."
                 : "It works your most-matured NFTs first (their proofs pay more), sends each seat when it reaches 50, sends what it has 30 seconds before the window ends, and pays your last seats with their next proofs. Keep this tab in front on a phone."}
             </p>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            {!canWork() && <NodeNeeded what="Mining" />}
+            <div hidden={!canWork()} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               <button className={act.mining ? "btn btn-g" : "btn btn-p"} onClick={() => act.setMining(!act.mining)}>
                 <Icon name={act.mining ? "x" : "mine"} size={16} />{act.mining ? "Stop mining" : "Start mining"}
               </button>

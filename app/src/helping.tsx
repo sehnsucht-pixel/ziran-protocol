@@ -4,7 +4,7 @@
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, type Keypair } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChoreRunner, quickHealth, type HealthItem, type Level } from "../../client/src";
-import { chainNow, problemOf, useChain } from "./chain";
+import { chainNow, problemOf, useChain, canWork } from "./chain";
 import {
   EMPTY_LAMPORTS, helperKey, helperOn, helperStats, keepHelperStats, makeHelperKey, nextStats, removeHelperKey, setHelperOn, type HelperStats,
 } from "./helper";
@@ -51,7 +51,8 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
 
   const setOn = useCallback((v: boolean) => { setHelperOn(v); setOnState(v); }, []);
   const funded = balance !== null && balance >= EMPTY_LAMPORTS;
-  const working = on && !!key && !!z && funded;
+  // Helping is work: it needs your own node (136B).
+  const working = on && !!key && !!z && funded && canWork();
 
   // The helper's balance, with every reading of the shared view (114F); drops are counted
   // as spending (107G).

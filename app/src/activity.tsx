@@ -24,7 +24,7 @@ import {
   windowEnd,
   WALLET_BATCH_MAX,
 } from "../../client/src";
-import { chainNow, forgetHeld, heldNfts, problemOf, useChain } from "./chain";
+import { chainNow, forgetHeld, heldNfts, problemOf, useChain, canWork } from "./chain";
 import { feedReset, feedSample } from "./feed";
 import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { TabWatch } from "./othertab";
@@ -260,7 +260,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
 
   // --- Seat mining (89G) -------------------------------------------------------------
   useEffect(() => {
-    if (!mining || !z || !wallet) return;
+    // Work needs your own node (136B): the public node is for looking.
+    if (!mining || !z || !wallet || !canWork()) return;
     let stop = false;
     const me = wallet.publicKey;
     const n = coreCount(cores);
@@ -621,7 +622,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
 
   // --- Tickets (89H) -----------------------------------------------------------------
   useEffect(() => {
-    if (!ticketing || !z || !wallet) return;
+    if (!ticketing || !z || !wallet || !canWork()) return; // your own node (136B)
     let stop = false;
     const me = wallet.publicKey;
     const n = coreCount(cores);
@@ -980,7 +981,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // read from the draws' records the shared view already holds; only draws further back
   // than it reads cost a call, all in one.
   useEffect(() => {
-    if (!z || !wallet) { setMyTickets(undefined); return; }
+    if (!z || !wallet || !canWork()) { setMyTickets(undefined); return; } // your own node (136B)
     let stop = false;
     const me = wallet.publicKey;
     let mine: { publicKey: PublicKey; account: any }[] = [];

@@ -1,10 +1,12 @@
 // Keeping the protocol moving (107G, 107I), on the Community page: how healthy it is right
 // now, and this browser's chore helper.
+import { callsAMonth } from "../ownnode";
+import { NodeNeeded } from "../nodesetup";
 import { PublicKey } from "@solana/web3.js";
 import { useEffect, useRef, useState } from "react";
 import { baseAddress, callCounts, callSummary, resetCalls } from "../callcount";
 import { SETTLE_LOOKBACK, fullHealth, newHealthCache, type Level } from "../../../client/src";
-import { chainNow, problemOf, usePoll, useChain } from "../chain";
+import { chainNow, problemOf, usePoll, useChain, canWork } from "../chain";
 import { PLAY_BUILD } from "../buildenv";
 import { practiceWalletAllowed } from "../build";
 import { amount, duration, shortKey } from "../format";
@@ -107,6 +109,8 @@ function PageCalls() {
             <div className="row"><span className="k">Calls since {s.minutes < 1 ? "just now" : `${duration(Math.round(s.minutes * 60))} ago`}</span><span className="num">{s.total.toLocaleString()}</span></div>
             <div className="row"><span className="k">A minute</span><span className="num">{s.perMinute.toFixed(1)}</span></div>
             <div className="row"><span className="k">An hour, at this rate</span><span className="num">{Math.round(s.perHour).toLocaleString()}</span></div>
+            {/* What a node plan has to cover (136G): all day, every day, at this rate. */}
+            <div className="row"><span className="k">A month, all day at this rate</span><span className="num">{callsAMonth(s.perHour).toLocaleString()}</span></div>
             {s.kinds.map((k) => (
               <div className="row" key={k.method}><span className="k num" style={{ fontSize: 12 }}>{k.method}</span><span className="num">{k.n.toLocaleString()} · {k.perMinute.toFixed(1)}/min</span></div>
             ))}
@@ -177,7 +181,8 @@ export function HelpCard() {
           </div>
           {bal !== null && bal / 1e9 < LOW_SOL && <Note icon="alert">{bal / 1e9 < 0.00002 ? "The helper has no SOL for fees yet." : `Low: under ${LOW_SOL} SOL left for fees.`} {play || wallet ? "Put some on it below." : "Send some to its address from your wallet."}</Note>}
 
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
+          {!canWork() && <div style={{ marginTop: 14 }}><NodeNeeded what="Helping" /></div>}
+          <div hidden={!canWork()} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 14 }}>
             <button className={hp.on ? "btn btn-g" : "btn btn-p"} onClick={() => hp.setOn(!hp.on)}>
               <Icon name={hp.on ? "x" : "check"} size={16} />{hp.on ? "Stop helping" : "Start helping"}
             </button>

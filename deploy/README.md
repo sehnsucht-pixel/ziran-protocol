@@ -77,8 +77,11 @@ the upload to what the site needs (about 12 MB - not the local chains, builds an
 `~/ziran-protocol`, `npx` in front of each command (no install needed):
 1. `npx vercel login`, then `npx vercel link`: a new project (`ziran-devnet`), the directory `./`.
 2. The three settings, each `npx vercel env add <NAME> --environment production`, type *Config*:
-   - `VITE_ZIRAN_RPC` = the site's Helius devnet address with its key, the key limited in Helius
-     to `devnet.ziranprotocol.org` (119E) - every `VITE_` value is in the site's public code;
+   - `VITE_ZIRAN_RPC` = the chain's **public** node, `https://api.devnet.solana.com` (136F): visitors
+     look through it; anyone doing work - tickets, mining, helping - adds their own node in the
+     wallet panel (136B). No paid key goes here: every `VITE_` value is in the site's public code.
+     (Before 136 this held the dev's Helius key - to change it, `npx vercel env rm VITE_ZIRAN_RPC
+     production`, then add it again; and retire that key in Helius, as it's in the old builds' code.)
    - `VITE_ZIRAN_CHAIN` = `solana:devnet`;
    - `VITE_ZIRAN_SITE_URL` = `https://devnet.ziranprotocol.org`.
    Not `VITE_ZIRAN_PLAY`. A build with anything wrong stops and says why (120F).

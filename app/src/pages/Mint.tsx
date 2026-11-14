@@ -1,8 +1,9 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
+import { NodeNeeded } from "../nodesetup";
 import { AlertSwitches } from "../alertswitches";
 import { DRAWS_PER_WINDOW, TICKETS_PER_SLOT_CAP, WALLET_BATCH_MAX, chapterOf, drawIndex, drawTimes, windowStart } from "../../../client/src";
 import { useActivity } from "../activity";
-import { useChain } from "../chain";
+import { useChain, canWork } from "../chain";
 import { countdown, duration, shortKey } from "../format";
 import { heldLine } from "../ticketstore";
 import { Icon, Note, Stat } from "../ui";
@@ -76,7 +77,8 @@ export default function Mint() {
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
             <p className="muted small">While this runs, your device makes tickets for each draw that has NFTs and sends them in. Wins are minted to you and losing tickets' rent comes back, automatically. A ticket costs about 0.001 SOL of rent (returned) and a small fee.</p>
             {sol !== null && sol < 0.05 && <Note icon="info">You're low on practice SOL. Use "Get practice SOL" in the wallet.</Note>}
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+            {!canWork() && <NodeNeeded what="Making tickets" />}
+            <div hidden={!canWork()} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
               <button className={act.ticketing ? "btn btn-g" : "btn btn-p"} onClick={() => act.setTicketing(!act.ticketing)}>
                 <Icon name={act.ticketing ? "x" : "gift"} size={16} />{act.ticketing ? "Stop making tickets" : "Start making tickets"}
               </button>

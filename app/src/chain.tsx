@@ -1,6 +1,8 @@
 // The chain, as the pages see it (89B): the program through the client library, the
 // chain's clock, the practice wallet and its balances. Everything is read straight from
 // the chain - there is no server in between.
+import { nodeProblem, savedNode } from "./ownnode";
+import { browserStore } from "./proofstore";
 import { countingFetch, setAccountNames } from "./callcount";
 import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
@@ -11,13 +13,22 @@ import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
 import { chainRefusal, chooseRpc, practiceWalletAllowed, shownRpc } from "./build";
-import { FIXED_RPC, PLAY_BUILD } from "./buildenv";
+import { FIXED_RPC, PLAY_BUILD, WALLET_CHAIN } from "./buildenv";
 
 /** The chain's address (102D): in the play build, `?rpc=` if given, otherwise port 8899 on
  *  the site's own host; in any other build, its one fixed chain. */
 export function rpcUrl(): string {
+  // Your own node when one is saved here (136B); else the build's node - the chain's public one,
+  // for looking (136F). The play build keeps its own chain.
+  if (!PLAY_BUILD) { const own = ownNode(); if (own) return own; }
   return chooseRpc(PLAY_BUILD, window.location.search, window.location.protocol, window.location.hostname, FIXED_RPC);
 }
+
+/** The node saved in this browser for this build's chain (136B), or null. */
+export const ownNode = (): string | null => (PLAY_BUILD ? null : savedNode(browserStore(), WALLET_CHAIN));
+/** Whether this page may do work - tickets, mining, helping (136B): the play build always; any
+ *  other only with your own node, since the public node is for looking. */
+export const canWork = (): boolean => PLAY_BUILD || ownNode() !== null;
 
 export interface Chain {
   z: Ziran | null;
@@ -265,7 +276,7 @@ function scanAllowed(): boolean {
 }
 
 /** A real build's node without the asset lookup (120D). */
-export const NO_ASSET_LOOKUP = "This site's chain node can't list a wallet's NFTs: it needs the asset lookup (getAssetsByOwner), which Helius and other providers have.";
+export const NO_ASSET_LOOKUP = "This node can't list a wallet's NFTs: it needs the asset lookup (getAssetsByOwner). Helius has it; with another provider it may need adding. Your own node (wallet panel, top right) is tested for it when you add it.";
 
 /** Whether this chain node has the asset lookup: unknown until first asked. */
 let assetLookup: boolean | undefined;
@@ -337,6 +348,9 @@ export function revealedBy(clock: Clock | null, first: number): number {
 /** A failed action, in words. */
 export function problemOf(e: unknown): string {
   if ((e as any)?.name === "NoAnswer") return `${(e as Error).message} - trying again`;
+  // The node itself (136C): over its limit, refused, out of reach - said plainly.
+  const node = nodeProblem(e, ownNode() !== null);
+  if (node) return node;
   const n = errorName(e);
   const words: Record<string, string> = {
     DrawOver: "That draw just ended.",
