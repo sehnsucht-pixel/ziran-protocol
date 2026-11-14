@@ -1,6 +1,6 @@
-program: B2ANi9Nt8DuhpM4eq5uDA7KZ3PJvFB6iGHhVwqkEGLwd
-commit: edb56efdb3babce1f0711034d7daa1ca9f8aa411
-hash: 90797cf28356d5c957c39e3e50aa4fba7d96dbf0b24bd6f3ce494a9425aa8978
-size: 832600
-built: 2026-11-10T13:15:27Z
+program: 97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD
+commit: e68ff040c34f088b5ece01954f47d2f0c7e4a52d
+hash: 7be345a4bdcf92a08b373d3cd0c8b9819d480ed200bba349240985b48e477867
+size: 923520
+built: 2026-11-14T21:27:38Z
 how: solana-verify build, solana-verify 0.5.2

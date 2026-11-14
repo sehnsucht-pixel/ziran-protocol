@@ -1,5 +1,5 @@
 {
-  "address": "B2ANi9Nt8DuhpM4eq5uDA7KZ3PJvFB6iGHhVwqkEGLwd",
+  "address": "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD",
   "metadata": {
     "name": "ziran",
     "version": "0.1.0",
@@ -263,6 +263,60 @@
       ]
     },
     {
+      "name": "clear_mining_key",
+      "docs": [
+        "The holder removes their mining key (140C)."
+      ],
+      "discriminator": [
+        33,
+        83,
+        155,
+        180,
+        116,
+        202,
+        28,
+        168
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "mining_key"
+          ]
+        },
+        {
+          "name": "mining_key",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  105,
+                  110,
+                  103,
+                  95,
+                  107,
+                  101,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "close_draw",
       "docs": [
         "Anyone, after a draw ends: record the slot it closes in (83D)."
@@ -348,7 +402,7 @@
           "writable": true
         },
         {
-          "name": "owner",
+          "name": "payer",
           "writable": true,
           "relations": [
             "ticket"
@@ -478,7 +532,7 @@
         },
         {
           "name": "program",
-          "address": "B2ANi9Nt8DuhpM4eq5uDA7KZ3PJvFB6iGHhVwqkEGLwd"
+          "address": "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD"
         },
         {
           "name": "program_data"
@@ -809,6 +863,209 @@
       ]
     },
     {
+      "name": "mint_nft_by_key",
+      "docs": [
+        "The holder's mining key mints a winning ticket of theirs, the NFT to the holder (140A, 140B)."
+      ],
+      "discriminator": [
+        157,
+        153,
+        178,
+        61,
+        183,
+        219,
+        159,
+        170
+      ],
+      "accounts": [
+        {
+          "name": "key",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "holder"
+        },
+        {
+          "name": "mining_key",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  105,
+                  110,
+                  103,
+                  95,
+                  107,
+                  101,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "draw_record",
+          "writable": true
+        },
+        {
+          "name": "ticket",
+          "writable": true
+        },
+        {
+          "name": "asset",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collection",
+          "writable": true,
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "nft_authority",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  97,
+                  117,
+                  116,
+                  104,
+                  111,
+                  114,
+                  105,
+                  116,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "core_program",
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        },
+        {
+          "name": "number",
+          "type": "u32"
+        }
+      ]
+    },
+    {
       "name": "open_draw",
       "docs": [
         "Anyone, once a draw's time has come: its seed, difficulty and record (102A)."
@@ -938,6 +1195,27 @@
           "relations": [
             "genesis"
           ]
+        },
+        {
+          "name": "ledger",
+          "docs": [
+            "Its live NFTs are noted at the opening (141D), for a late close of the window before."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -1126,6 +1404,66 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "set_mining_key",
+      "docs": [
+        "The holder names their mining key, replacing any before (140C, 140G)."
+      ],
+      "discriminator": [
+        127,
+        59,
+        37,
+        191,
+        118,
+        230,
+        13,
+        164
+      ],
+      "accounts": [
+        {
+          "name": "holder",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "mining_key",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  105,
+                  110,
+                  103,
+                  95,
+                  107,
+                  101,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "key",
+          "type": "pubkey"
+        }
+      ]
     },
     {
       "name": "settle",
@@ -1425,6 +1763,151 @@
       ]
     },
     {
+      "name": "submit_proofs_by_key",
+      "docs": [
+        "The holder's mining key sends proofs for the holder's NFT, while it's still theirs (140A, 140C)."
+      ],
+      "discriminator": [
+        83,
+        124,
+        59,
+        144,
+        242,
+        189,
+        204,
+        111
+      ],
+      "accounts": [
+        {
+          "name": "key",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "holder",
+          "docs": [
+            "mining-key record names this signer."
+          ]
+        },
+        {
+          "name": "mining_key",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  105,
+                  110,
+                  103,
+                  95,
+                  107,
+                  101,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "almanac",
+          "relations": [
+            "genesis"
+          ]
+        },
+        {
+          "name": "nft_record",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  110,
+                  102,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset",
+          "relations": [
+            "nft_record"
+          ]
+        },
+        {
+          "name": "shard",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "number",
+          "type": "u32"
+        },
+        {
+          "name": "ring",
+          "type": "u8"
+        },
+        {
+          "name": "part",
+          "type": "u8"
+        },
+        {
+          "name": "counters",
+          "type": {
+            "vec": "u64"
+          }
+        }
+      ]
+    },
+    {
       "name": "submit_ticket",
       "docs": [
         "A wallet enters an open draw with a drillx solution (83A)."
@@ -1488,6 +1971,141 @@
           "docs": [
             "The draw's record at its position, taken over when the draw was opened (83H, 102A)."
           ],
+          "writable": true
+        },
+        {
+          "name": "ticket",
+          "writable": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "window",
+          "type": "u32"
+        },
+        {
+          "name": "draw",
+          "type": "u8"
+        },
+        {
+          "name": "position",
+          "type": "u8"
+        },
+        {
+          "name": "nonce",
+          "type": {
+            "array": [
+              "u8",
+              8
+            ]
+          }
+        },
+        {
+          "name": "digest",
+          "type": {
+            "array": [
+              "u8",
+              16
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "submit_ticket_by_key",
+      "docs": [
+        "The holder's mining key enters a draw for them (126H, 140A): the ticket the holder's,",
+        "its rent the key's (141B)."
+      ],
+      "discriminator": [
+        178,
+        146,
+        234,
+        254,
+        83,
+        236,
+        241,
+        37
+      ],
+      "accounts": [
+        {
+          "name": "key",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "holder"
+        },
+        {
+          "name": "mining_key",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  105,
+                  110,
+                  105,
+                  110,
+                  103,
+                  95,
+                  107,
+                  101,
+                  121
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
+        },
+        {
+          "name": "genesis",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  101,
+                  110,
+                  101,
+                  115,
+                  105,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "ledger",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  100,
+                  103,
+                  101,
+                  114
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "draw_record",
           "writable": true
         },
         {
@@ -1870,6 +2488,19 @@
       ]
     },
     {
+      "name": "MiningKey",
+      "discriminator": [
+        80,
+        157,
+        94,
+        201,
+        239,
+        99,
+        158,
+        250
+      ]
+    },
+    {
       "name": "NftRecord",
       "discriminator": [
         174,
@@ -1921,6 +2552,19 @@
         227,
         121,
         20
+      ]
+    },
+    {
+      "name": "MiningKeySet",
+      "discriminator": [
+        189,
+        248,
+        207,
+        71,
+        65,
+        54,
+        204,
+        5
       ]
     },
     {
@@ -2308,6 +2952,11 @@
       "code": 6055,
       "name": "HolderHasNoZiranAccount",
       "msg": "The seat's holder has no ZIRAN account yet: only they, or the NFT's holder now, can open it"
+    },
+    {
+      "code": 6056,
+      "name": "NotTheMiningKey",
+      "msg": "This key isn't the holder's mining key"
     }
   ],
   "types": [
@@ -2758,6 +3407,51 @@
               "is checked against this, so a burn never makes room to mint again."
             ],
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MiningKey",
+      "docs": [
+        "A holder's mining key (126H, 140A-140G): a key the holder names that may submit tickets,",
+        "mint wins and send seat proofs for them - never transfer, sell, burn or transmute, and",
+        "never hold what's earned (NFTs mint to the holder, pay goes to the holder). One per",
+        "holder; naming another replaces it. Address: `[\"mining_key\", holder]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "key",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MiningKeySet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "holder",
+            "type": "pubkey"
+          },
+          {
+            "name": "key",
+            "docs": [
+              "The key named; the default (all zeros) when removed."
+            ],
+            "type": "pubkey"
           }
         ]
       }
@@ -3220,6 +3914,13 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "payer",
+            "docs": [
+              "Who paid its rent, and gets it back (141B): the owner, or the owner's mining key."
+            ],
+            "type": "pubkey"
           }
         ]
       }
