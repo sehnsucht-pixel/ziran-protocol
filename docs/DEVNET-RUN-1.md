@@ -176,13 +176,14 @@ Each with a recommendation, for "all recommended" or exceptions. Ticked when don
 
   *Reverses 116C* ("as it is now"). *Recommended: (a), (c), (d).*
 - [ ] **126P. The fresh devnet deploy for testers:** 126A, 126H and 126I together, after 126E-126K;
-  then the docs.
+  then the docs. *Ready 2026-11-14 (144A-144G): a new program address (`devnet.sh key --fresh`),
+  run 1's program closed for its SOL, then build, deploy and Genesis; ticked once Genesis is set.*
 
 ### Docs and the Discord
-- [ ] The how-to's step 1: "If your wallet warns that the site is malicious, it's still set to
-  mainnet: switch it to devnet and try again."
+- [x] The how-to's step 1: "If your wallet warns that the site is malicious, it's still set to
+  mainnet: switch it to devnet and try again." *Drafted 2026-11-14 (144E) for the dev to post.*
 - [x] ~~The how-to, for Phantom (128C)~~ - not needed: the cause was batch size, fixed in 129.
-- [ ] The Whitepaper's Trust section says the multisig holds the upgrade key "through devnet"; 123A
+- [x] The Whitepaper's Trust section says the multisig holds the upgrade key "through devnet"; 123A
   leaves it with the laptop key on devnet. Correct it.
 - [ ] After 126P, the Whitepaper, Tokenomics and User Guide (25 bits, the mining key, sealed NFTs, your
   own node), and fresh PDFs for the official-links channel.

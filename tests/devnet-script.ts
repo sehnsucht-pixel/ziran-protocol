@@ -105,3 +105,72 @@ describe("devnet.sh close-old says when its lookup failed (126O, 133D)", () => {
     assert.notInclude(r.out, "ZIRAN_DEVNET_RPC=https://api.devnet.solana.com bash");
   });
 });
+
+describe("devnet.sh key --fresh: a new address for a fresh deploy (126P, 144A)", () => {
+  /** A copy of the files `key` writes into, a stand-in `solana` (`deployed`: the addresses with a
+   *  program on the chain) and `solana-keygen`, and a home with `keys` in ~/ziran-keys. */
+  function setup(deployed: string[]) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "keyfresh-"));
+    const repo = path.join(dir, "repo");
+    for (const f of ["deploy/devnet.sh", "deploy/program-addresses.json", "programs/ziran/src/lib.rs", "client/src/constants.ts"]) {
+      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+      fs.copyFileSync(f, path.join(repo, f));
+    }
+    const bin = path.join(dir, "bin");
+    fs.mkdirSync(bin);
+    // solana-keygen: `new -o f` writes a made-up address into f; `pubkey f` prints it.
+    fs.writeFileSync(path.join(bin, "solana-keygen"), `#!/usr/bin/env bash
+if [ "$1" = new ]; then o=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && o="$2"; shift; done; n=$(cat ${dir}/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${dir}/n; printf 'Fresh%s1111111111111111111111111111111111111' "$n" | cut -c1-44 > "$o"; exit 0; fi
+if [ "$1" = pubkey ]; then cat "$2"; echo; fi
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash
+for a in ${deployed.join(" ")}; do case "$*" in *"program show $a"*) echo "Program Id: $a"; exit 0;; esac; done
+exit 1
+`, { mode: 0o755 });
+    const run = (...args: string[]) => {
+      const r = spawnSync("bash", ["deploy/devnet.sh", "key", ...args], { cwd: repo, env: { ...process.env, HOME: dir, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
+      return { code: r.status, out: r.stdout + r.stderr };
+    };
+    const keys = path.join(dir, "ziran-keys");
+    const listed = () => JSON.parse(fs.readFileSync(path.join(repo, "deploy/program-addresses.json"), "utf8"))["solana:devnet"];
+    return { dir, repo, run, keys, listed, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  }
+
+  it("without --fresh, a written address another key's is refused, and says how to start fresh", () => {
+    const t = setup([]);
+    const r = t.run();
+    assert.equal(r.code, 1);
+    assert.include(r.out, "already names");
+    assert.include(r.out, "key --fresh");
+    t.done();
+  });
+
+  it("--fresh: the deployed program's key kept aside, a new one made and its address written everywhere", () => {
+    const t = setup([]);
+    const old = t.listed();
+    // The key of the program deployed now.
+    fs.mkdirSync(t.keys, { recursive: true });
+    fs.writeFileSync(path.join(t.keys, "devnet-program.json"), old);
+    const t2 = { ...t };
+    fs.writeFileSync(path.join(t.dir, "bin", "solana"), `#!/usr/bin/env bash
+case "$*" in *"program show ${old}"*) echo "Program Id: ${old}"; exit 0;; esac
+exit 1
+`, { mode: 0o755 });
+    const r = t2.run("--fresh");
+    assert.equal(r.code, 0, r.out);
+    assert.equal(fs.readFileSync(path.join(t.keys, "devnet-program-run1.json"), "utf8"), old, "the old key kept, not deleted");
+    const fresh = fs.readFileSync(path.join(t.keys, "devnet-program.json"), "utf8").trim();
+    assert.notEqual(fresh, old);
+    assert.equal(t.listed(), fresh);
+    assert.include(fs.readFileSync(path.join(t.repo, "programs/ziran/src/lib.rs"), "utf8"), `declare_id!("${fresh}"); // devnet-address`);
+    assert.include(fs.readFileSync(path.join(t.repo, "client/src/constants.ts"), "utf8"), `new PublicKey("${fresh}"); // devnet-address`);
+    assert.include(r.out, "close-old");
+    // Run again: the new key isn't deployed yet, so it's kept - not set aside for another.
+    const again = t2.run("--fresh");
+    assert.equal(again.code, 0, again.out);
+    assert.include(again.out, "isn't deployed yet");
+    assert.equal(fs.readFileSync(path.join(t.keys, "devnet-program.json"), "utf8").trim(), fresh);
+    assert.isFalse(fs.existsSync(path.join(t.keys, "devnet-program-run2.json")));
+    t.done();
+  });
+});

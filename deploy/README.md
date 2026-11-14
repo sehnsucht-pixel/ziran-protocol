@@ -48,6 +48,16 @@ the laptop key before `deploy`; the step checks.
    `export ZIRAN_DEVNET_RPC="https://devnet.helius-rpc.com/?api-key=<your key>"`. Use a key
    that isn't the site's (the site's is locked to its domain).
 
+**A fresh deploy** (126P, 144): a new program at a new address, Genesis again - when the
+program's accounts change shape, or for a fresh start for testers. Run 1's program and its NFTs
+stay where they are until closed.
+1. `bash deploy/devnet.sh key --fresh` - keeps the deployed program's key as
+   `~/ziran-keys/devnet-program-run1.json` (run2, run3... later) and makes a new one, its address
+   written in as below. Commit and push.
+2. `bash deploy/devnet.sh close-old` - now lists run 1's program: close it for its SOL (about 5.8),
+   which the deploy needs. Its NFTs can't be mined after.
+3. Then `build`, `deploy` and `init` as below; skip `squads` on devnet (123A).
+
 **The steps**
 1. `bash deploy/devnet.sh key` - makes the program key in `~/ziran-keys/devnet-program.json`
    and writes its address into the program, the client and `program-addresses.json`. Commit and

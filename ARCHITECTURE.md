@@ -4663,6 +4663,20 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 *No program change:* every NFT the 126P build mints links to the sealed files; transmuting moves it to the opened set, as before. *Asked by the dev, answered:* a transmuted NFT isn't the still alone - since 116 it carries the opened page, animated but with every click stopped (`transmuted.mjs`); wallets that play pages show that, others the opened still. Offered: the still alone instead (re-uploading the 81 transmuted files) - not asked for yet.
 *Checked:* `tests/app-143.ts` - the Chinese numerals as the site's; the card's words and no Chinese but its chapter; the 81 stills square, 1000x1000, each under the free size; the 81 sealed files with no page, only Chapter and State, none holding its chapter's title, Chinese title or theme; the upload against a stand-in Turbo in a copy of `deploy/nft` (stills, then files with the stills' real link, the link files written). The dry run; the chain-free suite three times; the site built. *Not checked here:* the real upload - the dev's, with the upload key.
 
+**Done 2026-11-14: the sealed set on Arweave** - the dev ran `upload-nfts.mjs --sealed`: `chapters-uri.txt` holds the sealed folder, `original-chapters-uri.txt` the one before, `sealed-art-uri.txt` the stills.
+
+**Decided 2026-11-14: 144A-144G, the fresh devnet deploy (126P) - dev, all recommended.**
+- **144A. A new program address:** the accounts changed shape in 141 (a ticket's payer) and Genesis can't be set up twice at one address. `devnet.sh key --fresh` keeps the deployed program's key aside (`~/ziran-keys/devnet-program-runN.json`, never deleted) and makes a new one, written in as `key` does; run again before the deploy, it keeps the new key. Without `--fresh`, `key` still refuses another address and now says how to start fresh. *(recommended)*
+- **144B. Run 1's program closed first** (`close-old` lists it once the new address is written), for about 5.8 SOL towards the deploy's about 16.5 (the program about 6.4 kept and as much again while written, the almanac 3.2). Its 7 NFTs and ZIRAN stay in wallets, no longer mined. *(recommended)*
+- **144C. Genesis's start:** character 1, 3-hour windows, at least 24 hours ahead; the dev's pick at `init` (suggested "2026-11-16 18:00 CST"). *(recommended)*
+- **144D. The upgrade key stays the laptop key on devnet** (123A); no `squads` step. The Whitepaper's Trust section and the Technical Architecture said the multisig holds it from devnet - corrected: from mainnet. *(recommended)*
+- **144E. The Discord how-to's step 1** (a wallet's "malicious site" warning means it's set to mainnet) drafted for the dev to post. *(recommended)*
+- **144F. The order:** this patch; `key --fresh`, commit, push; `close-old`; `build`, commit, push; `deploy`; `init`; the site. *(recommended)*
+- **144G. Fresh PDFs** of the Whitepaper, Tokenomics and User Guide, after it's up, as their own piece. *(recommended)*
+
+*Found, flagged - Claude's, in 142:* `tests/app-142.ts` read `app/src/generated/ziran.json` as the devnet site's interface; the devnet build reads `deploy/devnet/ziran.json` (`vite.config.ts`, 121B). The conclusion held (run 1's interface, no mining key - the card hidden on devnet until 126P), but the test would have failed once `build` writes the new one. Now it checks the card follows that file either way.
+*Checked:* `tests/devnet-script.ts` - `key` without `--fresh` refuses another address and names `--fresh`; with it, the deployed key kept as `devnet-program-run1.json`, a new one made and written into the program, the client and the list; run again, the undeployed new key kept (a stand-in `solana` and `solana-keygen`). The chain-free suite three times.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

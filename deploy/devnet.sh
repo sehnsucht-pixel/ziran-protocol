@@ -5,6 +5,8 @@
 #
 #   bash deploy/devnet.sh setup              the tools (as play.sh's) and solana-verify, once
 #   bash deploy/devnet.sh key                the program key, its address written in; commit and push
+#   bash deploy/devnet.sh key --fresh        a fresh deploy (126P, 144A): the deployed program's key
+#                                            kept aside (devnet-program-runN.json), a new one made
 #   bash deploy/devnet.sh build              the verifiable build from the pushed commit, and the
 #                                            site's interface file; commit and push that
 #   bash deploy/devnet.sh deploy             the program, deployed with the laptop key
@@ -123,6 +125,22 @@ setup)
 key)
   need solana-keygen
   mkdir -p "$KEYS"; chmod 700 "$KEYS"
+  FRESH=""
+  [ "${2:-}" = "--fresh" ] && FRESH=1
+  if [ "$FRESH" = 1 ] && [ -f "$PROGRAM_KEY" ]; then
+    # A fresh deploy (126P, 144A): a new program at a new address - Genesis can't be set up
+    # twice at one, and its accounts' shapes changed. The key of the program already deployed is
+    # kept aside, never deleted; a key not yet deployed (this step run twice) is kept as it is.
+    OLD=$(solana-keygen pubkey "$PROGRAM_KEY")
+    if shown "$OLD" | grep -q "^Program Id: $OLD"; then
+      n=1
+      while [ -f "$KEYS/devnet-program-run$n.json" ]; do n=$((n + 1)); done
+      mv "$PROGRAM_KEY" "$KEYS/devnet-program-run$n.json"
+      say "The deployed program's key ($OLD) kept as $KEYS/devnet-program-run$n.json."
+    else
+      say "The program key in $PROGRAM_KEY ($OLD) isn't deployed yet - keeping it for the fresh deploy."
+    fi
+  fi
   if [ -f "$PROGRAM_KEY" ]; then
     say "The program key is already made: $PROGRAM_KEY"
   else
@@ -133,7 +151,8 @@ key)
   ADDRESS=$(solana-keygen pubkey "$PROGRAM_KEY")
   WRITTEN=$(written_address)
   if [ -n "$WRITTEN" ] && [ "$WRITTEN" != "$ADDRESS" ]; then
-    fail "$ADDRESSES already names $WRITTEN, not this key's $ADDRESS. Nothing changed."
+    [ "$FRESH" = 1 ] || fail "$ADDRESSES already names $WRITTEN, not this key's $ADDRESS. Nothing changed. (For a fresh deploy at a new address: bash deploy/devnet.sh key --fresh)"
+    say "The fresh deploy's address replaces $WRITTEN (run 1's program - close it for its SOL with: bash deploy/devnet.sh close-old)."
   fi
   sed -i "s|^declare_id!(\"[1-9A-HJ-NP-Za-km-z]*\"); // devnet-address$|declare_id!(\"$ADDRESS\"); // devnet-address|" "$LIB"
   sed -i "s#^export const DEVNET_PROGRAM_ID: PublicKey | null = .*; // devnet-address\$#export const DEVNET_PROGRAM_ID: PublicKey | null = new PublicKey(\"$ADDRESS\"); // devnet-address#" "$CONSTANTS"
@@ -343,7 +362,7 @@ $hint"
   ;;
 
 *)
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
   exit 1
   ;;
 esac

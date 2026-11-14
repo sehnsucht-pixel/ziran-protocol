@@ -21,7 +21,9 @@ function ziranOn(idlPath: string): Ziran {
   return z;
 }
 const NEW_IDL = "target/idl/ziran.json";
-const SITE_IDL = "app/src/generated/ziran.json";
+// The interface the devnet site is built with (vite.config.ts, 121B) - not app/src/generated,
+// which the local builds use (found in 144: 142 pointed this test at that one).
+const SITE_IDL = "deploy/devnet/ziran.json";
 /** The program's interface as built here (the chain tests build it): only if it's the 141 program. */
 const built = () => fs.existsSync(NEW_IDL) && JSON.parse(fs.readFileSync(NEW_IDL, "utf8")).instructions.some((i: any) => i.name === "set_mining_key");
 const disc = (idl: any, name: string) => Buffer.from(idl.instructions.find((i: any) => i.name === name).discriminator);
@@ -40,10 +42,14 @@ describe("the mining key's state for this browser (142F)", () => {
 });
 
 describe("the site's interface files (142, 126P)", () => {
-  it("the program built here has the mining key; the site's file, for the program on devnet now, doesn't", function () {
+  it("the program built here has the mining key; the devnet site shows the card only if its interface file has it", function () {
     if (!built()) this.skip(); // built by the chain tests
     assert.isTrue(ziranOn(NEW_IDL).hasMiningKey);
-    assert.isFalse(ziranOn(SITE_IDL).hasMiningKey, "the card stays hidden on devnet until the fresh deploy");
+    // Before the fresh deploy (126P) the devnet file is run 1's program, without it; after,
+    // the new one's, with it - the card follows the file either way.
+    const devnet = JSON.parse(fs.readFileSync(SITE_IDL, "utf8"));
+    const has = devnet.instructions.some((i: any) => i.name === "set_mining_key");
+    assert.equal(ziranOn(SITE_IDL).hasMiningKey, has);
   });
 });
 

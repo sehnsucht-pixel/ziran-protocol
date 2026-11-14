@@ -160,7 +160,7 @@ What remains: the full text on the chain, written into the program; the almanac 
 ## Trust: who can change what
 
 - **The rules: nobody.** The genesis record is written once at deploy. No instruction can change the supply, the pay split, the timing, the caps or the text.
-- **The code: for a while, one holder, then nobody.** Through devnet and for 12 months after mainnet, the upgrade key exists for bug fixes only, each one published. It's held by a multisig with the dev and at least one other key, not by one person alone. Then the upgrade authority is set to none and the code is frozen.
+- **The code: for a while, one holder, then nobody.** On devnet, the test chain, the upgrade key is the dev's own deploy key, so fixes stay quick while nothing of value rests on it. From mainnet, for 12 months, the upgrade key exists for bug fixes only, each one published. It's held by a multisig with the dev and at least one other key, not by one person alone. Then the upgrade authority is set to none and the code is frozen.
 - **Anyone can check.** The program's source is public at mainnet, its build can be verified against what's deployed, and every number on the site is read straight from the chain.
 
 What this protects: there is no money inside to take, and no rule an upgrade could quietly change after the first year. What it doesn't: during that first year, the upgrade key is a real power, and trusting it means trusting the people who hold it. That's why it's a multisig, why each upgrade is published, and why it ends.

@@ -146,7 +146,7 @@ pay  = maturation × [ 100,000,000 ZIRAN × (3,500·p + 500·L·p)
 
 ## 9. Upgrades and verification
 
-- **Upgrades:** the upgrade authority goes to a Squads multisig, 2 of 3, in the same sitting as the first devnet deploy (119G, 119H), for bug fixes only, each published. Nothing on the chain enforces the year (P-13): it rests on the multisig. Twelve months after mainnet it's set to none, and the code is frozen (77G).
+- **Upgrades:** on devnet the laptop key stays the upgrade authority (123A); the upgrade authority goes to a Squads multisig, 2 of 3, in the same sitting as the mainnet deploy (119G, 119H), for bug fixes only, each published. Nothing on the chain enforces the year (P-13): it rests on the multisig. Twelve months after mainnet it's set to none, and the code is frozen (77G).
 - **The address (121A):** the production build declares devnet's address, written by `deploy/devnet.sh key`; a build with `localnet` (test or play) declares the local-test one. So neither kind can run at the other's address.
 - **The deploy** (`deploy/devnet.sh`, 121C): the key, the verifiable build of the pushed commit, the deploy, Genesis (the almanac, `initialize`, the token metadata, read back), the upgrade authority to Squads; steps in `deploy/README.md`. The site's devnet interface is committed as `deploy/devnet/ziran.json` (121B), which a build for devnet reads; Vercel builds the site from it (`vercel.json`).
 - **Verification:** a verifiable build (`solana-verify`, in Docker) is checked against the deployed program at each deploy (`devnet.sh deploy` and `verify`); the build's commit and hash are in `deploy/devnet/build.txt`, and the method in [the review](./security/2026-11-review.md#verifiable-builds-101h).
