@@ -4112,9 +4112,12 @@
             "type": "u32"
           },
           {
-            "name": "spare",
+            "name": "pace",
             "docs": [
-              "Room for later; keeps the entry a multiple of 8 bytes."
+              "The chain's pace measured when it was opened (148A): slots per 1,000 seconds, four",
+              "little-endian bytes (the entry's spare room before 148, so the almanac's size is",
+              "unchanged). Its rolls' fixed slots - the window's and its draws' - are counted at it.",
+              "0 for a window opened before 148, or never opened."
             ],
             "type": {
               "array": [

@@ -1,6 +1,6 @@
 program: 97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD
-commit: e60442a32f487e6d604468f736c60fdb4f0159bd
-hash: 7be345a4bdcf92a08b373d3cd0c8b9819d480ed200bba349240985b48e477867
-size: 923520
-built: 2026-11-14T21:38:16Z
+commit: 47b479b9fa5c56f6a3531a643c9d90c2c43c4896
+hash: c0fb6ccd97240c8a0c7fbb29c4db0f858546dbace280bae65e1c22960f4c9385
+size: 925552
+built: 2026-11-16T02:28:46Z
 how: solana-verify build, solana-verify 0.5.2
