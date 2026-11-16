@@ -10,7 +10,7 @@ use crate::state::{Almanac, DrawRecord, GenesisRecord};
 /// miner's software run them. `close_draw`, any time after the draw ends, records the
 /// slot it runs in; `capture_draw_roll` then mixes the hashes of the 32 produced slots
 /// after that one - blocks nobody could see when the draw closed. If nobody captures it
-/// while the chain still keeps those blocks' hashes (about 3.4 minutes), there is no second
+/// while the chain still keeps those blocks' hashes (512 slots, about 1.7 minutes at 200 ms), there is no second
 /// roll (115A): the draw has no winners and its tickets are refunded. A second roll would
 /// let whoever was alone at that moment look at the roll and choose to draw again.
 #[derive(Accounts)]
@@ -72,10 +72,13 @@ pub fn capture_draw_roll_handler(ctx: Context<DrawStep>, window: u32, draw: u8, 
     require!(record.closed_slot != 0, ZiranError::DrawNotClosed);
     require!(!record.roll_captured, ZiranError::RollAlreadyCaptured);
     let clock = Clock::get()?;
+    // The pace its window opened at (148A): a draw opens only once its window has.
+    let pace = ctx.accounts.almanac.load()?.entries[window as usize].roll_pace();
     let pod = PodSlotHashes::fetch().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     let entries = pod.as_slice().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     // 120K: from a slot fixed by the draw's opening, or the slot after its close if later.
-    let target = crate::constants::roll_target(record.opened_slot, record.closed_slot, crate::constants::DRAW_ROLL_OFFSET_SLOTS);
+    let offset = crate::constants::roll_offset_slots(crate::constants::DRAW_SECS, pace);
+    let target = crate::constants::roll_target(record.opened_slot, record.closed_slot, offset);
     match draws::roll_from_entries(entries, target) {
         RollLookup::Ready(roll) => {
             record.roll = roll;
@@ -85,7 +88,7 @@ pub fn capture_draw_roll_handler(ctx: Context<DrawStep>, window: u32, draw: u8, 
         }
         RollLookup::NotYet => return err!(ZiranError::RollNotYet),
         RollLookup::Expired => {
-            // Nobody captured it within about 3.4 minutes: no second roll (115A). The draw
+            // Nobody captured it within its 512 slots: no second roll (115A). The draw
             // has no winners; every ticket can be refunded (close_ticket).
             record.roll_captured = true;
             record.winners = 0;

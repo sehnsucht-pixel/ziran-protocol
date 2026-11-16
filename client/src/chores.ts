@@ -15,7 +15,7 @@
 import { utils } from "@coral-xyz/anchor";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
-import { DRAWS_PER_WINDOW, NO_WINDOW } from "./constants";
+import { DRAWS_PER_WINDOW, LEGACY_PACE, NO_WINDOW } from "./constants";
 import type { WindowEntry } from "./accounts";
 import { errorName } from "./errors";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
@@ -85,18 +85,26 @@ export function isTokenAccount(a: { owner: PublicKey; data: Buffer | Uint8Array 
   return !!a && a.owner.equals(TOKEN_PROGRAM_ID) && a.data.length === 165;
 }
 
-/** Where a roll starts (120K) - the program's `constants::roll_target`: `secs` (the window's
- *  or draw's length) at 400 ms a slot plus 5% after its opening, or the slot after its close
- *  if that is later. */
-export function rollTarget(openedSlot: number, closedSlot: number, secs: number): number {
-  const afterClose = closedSlot + 1;
-  if (openedSlot === 0) return afterClose;
-  return Math.max(openedSlot + Math.floor((secs * 2625) / 1000), afterClose);
+/** The pace a window's rolls - its own and its draws' - are counted at (148A): as measured
+ *  when it opened, or 400 ms a slot for one opened before 148. The program's `roll_pace`. */
+export function rollPace(entryPace: number): number {
+  return entryPace === 0 ? LEGACY_PACE : entryPace;
 }
 
-/** Whether a closed window's or draw's roll can be captured at `slot` (120K). */
-export function rollReady(slot: number, openedSlot: number, closedSlot: number, secs: number): boolean {
-  return closedSlot !== 0 && slot >= rollTarget(openedSlot, closedSlot, secs) + ROLL_READY_SLOTS - 1;
+/** Where a roll starts (120K, 148A) - the program's `constants::roll_target`: `secs` (the
+ *  window's or draw's length) at `pace` (its window's, slots per 1,000 s) plus 5% after its
+ *  opening, or the slot after its close if that is later. */
+export function rollTarget(openedSlot: number, closedSlot: number, secs: number, pace: number): number {
+  const afterClose = closedSlot + 1;
+  if (openedSlot === 0) return afterClose;
+  const offset = Math.floor((secs * rollPace(pace) * 105) / 100_000);
+  return Math.max(openedSlot + offset, afterClose);
+}
+
+/** Whether a closed window's or draw's roll can be captured at `slot` (120K); `pace` is its
+ *  window entry's (148A). */
+export function rollReady(slot: number, openedSlot: number, closedSlot: number, secs: number, pace: number): boolean {
+  return closedSlot !== 0 && slot >= rollTarget(openedSlot, closedSlot, secs, pace) + ROLL_READY_SLOTS - 1;
 }
 
 /** A helper opens a draw at a never-used record position (paying its rent, once for the
@@ -350,7 +358,7 @@ export class ChoreRunner {
         }
         if (now >= end + OPEN_MARGIN_SECS && e.closedSlot === 0) {
           await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w, { fresh: true })).closedSlot === 0, ix: () => z.closeWindowIx(w) }, seen);
-        } else if (e.closedSlot !== 0 && !e.rollCaptured && rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs)) {
+        } else if (e.closedSlot !== 0 && !e.rollCaptured && rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs, e.pace)) {
           await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w, { fresh: true })).rollCaptured, ix: () => z.captureWindowRollIx(w) }, seen);
         }
         for (let d = 0; d < DRAWS_PER_WINDOW; d++) {
@@ -372,7 +380,7 @@ export class ChoreRunner {
           // A window's last draw closes after the window does (85A).
           if (rec.closedSlot.toNumber() === 0 && (d + 1 < DRAWS_PER_WINDOW || e.closedSlot !== 0)) {
             await this.offer({ name: `close draw ${w}.${d}`, check: async () => (await fresh())?.closedSlot.toNumber() === 0, ix: () => z.closeDrawIx(w, d) }, seen);
-          } else if (rec.closedSlot.toNumber() !== 0 && !rec.rollCaptured && rollReady(slot, rec.openedSlot.toNumber(), rec.closedSlot.toNumber(), drawSecs)) {
+          } else if (rec.closedSlot.toNumber() !== 0 && !rec.rollCaptured && rollReady(slot, rec.openedSlot.toNumber(), rec.closedSlot.toNumber(), drawSecs, e.pace)) {
             await this.offer({ name: `roll draw ${w}.${d}`, check: async () => { const r = await fresh(); return !!r && !r.rollCaptured; }, ix: () => z.captureDrawRollIx(w, d) }, seen);
           }
         }
@@ -400,7 +408,7 @@ export class ChoreRunner {
       for (const [w, e] of [...this.stuck]) {
         if (e.closedSlot === 0) {
           await this.offer({ name: `close ${w}`, check: async () => (await z.entry(w, { fresh: true })).closedSlot === 0, ix: () => z.closeWindowIx(w), after: () => this.stuck.delete(w) }, seen);
-        } else if (rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs)) {
+        } else if (rollReady(slot, e.openedSlot, e.closedSlot, t.windowSecs, e.pace)) {
           await this.offer({ name: `roll ${w}`, check: async () => !(await z.entry(w, { fresh: true })).rollCaptured, ix: () => z.captureWindowRollIx(w), after: () => this.stuck.delete(w) }, seen);
         }
       }

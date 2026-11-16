@@ -54,6 +54,9 @@ export interface WindowEntry {
   tickets: number;
   /** Its proofs that won the hash, all seats, counted when its roll was captured (120J). */
   matches: number;
+  /** The chain's pace measured when it opened (148A): slots per 1,000 seconds; 0 if opened
+   *  before 148, or never. Its rolls' fixed slots are counted at it (`rollPace`). */
+  pace: number;
 }
 
 export const ENTRY_SIZE = 88;
@@ -78,6 +81,7 @@ export function decodeEntry(d: Buffer): WindowEntry {
     maxDifficulty: d[77],
     tickets: d.readUInt16LE(78),
     matches: d.readUInt32LE(80),
+    pace: d.readUInt32LE(84),
   };
 }
 

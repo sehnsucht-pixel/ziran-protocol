@@ -42,6 +42,9 @@ mod kind {
     /// A draw mints at most one NFT for this many tickets (93E, 95A-95B): the retarget's own
     /// target per slot, so an NFT costs about the same work whether a draw is busy or quiet.
     pub const TICKETS_PER_NFT: u16 = super::TICKET_TARGET_PER_SLOT;
+    /// The pace the first window opens at, with nothing earlier to measure from (148A): 200 ms
+    /// a slot, Solana's since 2026-10-09 on mainnet and devnet.
+    pub const FIRST_PACE: u32 = 5_000;
 }
 
 #[cfg(feature = "test-timing")]
@@ -60,6 +63,8 @@ mod kind {
     /// The stored winner count and its checks still run; the 1-in-10 math is proven by the
     /// unit tests at production's numbers. Its retarget keeps production's 10 a slot.
     pub const TICKETS_PER_NFT: u16 = 1;
+    /// The local test chain makes a block every 400 ms (148A).
+    pub const FIRST_PACE: u32 = 2_500;
 }
 
 /// Playing at a human pace (89D): 6-minute windows (1-minute draws), 2-minute meditations,
@@ -76,6 +81,8 @@ mod kind {
     pub const TICKET_DIFFICULTY_FLOOR: u8 = 8;
     pub const DRAW_RING: u64 = 48;
     pub const TICKETS_PER_NFT: u16 = super::TICKET_TARGET_PER_SLOT;
+    /// The local play chain makes a block every 400 ms (148A).
+    pub const FIRST_PACE: u32 = 2_500;
 }
 
 pub use kind::*;
@@ -110,16 +117,46 @@ pub const RETARGET_MAX_CLIMB: u8 = 8;
 pub const TICKET_TARGET_PER_SLOT: u16 = 10;
 /// Produced slots whose hashes make a draw's roll, counted from its roll's first slot (83D).
 pub const ROLL_SLOTS: usize = 32;
-/// Where a roll starts (120K, P-01): this many slots after its window or draw was opened -
-/// its length at 400 ms a slot, plus 5% - or the slot after its close if that is later.
-/// Counted from the opening, a closer can't choose which blocks make the roll by when it
-/// closes; the close still comes first when slots run fast, so no proof or ticket can come
-/// after a roll's first block.
-pub const fn roll_offset_slots(secs: i64) -> u64 {
-    (secs as u64) * 2_625 / 1_000
+/// Where a roll starts (120K, P-01; 148A): this many slots after its window or draw was
+/// opened - its length at the chain's measured pace, plus 5% - or the slot after its close
+/// if that is later. Counted from the opening, a closer can't choose which blocks make the
+/// roll by when it closes; the close still comes first when slots run fast, so no proof or
+/// ticket can come after a roll's first block.
+///
+/// `pace` is slots per 1,000 seconds (2,500 at 400 ms a slot, 5,000 at 200 ms), measured when
+/// the window opened (`measure_pace`). Before 148 it was fixed at 400 ms; Solana moved to 200 ms
+/// slots on 2026-10-09, which put every fixed slot before its close (148).
+pub const fn roll_offset_slots(secs: i64, pace: u32) -> u64 {
+    (secs as u64) * (pace as u64) * 105 / 100_000
 }
-pub const WINDOW_ROLL_OFFSET_SLOTS: u64 = roll_offset_slots(WINDOW_SECS);
-pub const DRAW_ROLL_OFFSET_SLOTS: u64 = roll_offset_slots(DRAW_SECS);
+
+// --- The chain's pace (148A) ----------------------------------------------------------
+//
+// Not a rule of the protocol: a measurement of how fast Solana makes blocks, so a roll's
+// fixed slot lands just after its window or draw ends whatever the chain's speed.
+
+/// Slots per 1,000 seconds a window whose pace was never measured is read at: 400 ms a slot,
+/// the rule before 148 - so a window opened before the upgrade rolls exactly as it would have.
+pub const LEGACY_PACE: u32 = 2_500;
+/// The fastest and slowest pace a measurement is held to: 50 ms and 2 s a slot.
+pub const PACE_MAX: u32 = 20_000;
+pub const PACE_MIN: u32 = 500;
+/// A measurement spans at least one draw's length; a shorter one is passed over.
+pub const PACE_MIN_SECS: i64 = DRAW_SECS;
+/// How many earlier windows an opening looks back through for one to measure from.
+pub const PACE_LOOKBACK: u32 = 8;
+
+/// The pace from an earlier window's opening (`prev_slot`, `prev_at`) to this one's: slots per
+/// 1,000 seconds, held between `PACE_MIN` and `PACE_MAX`. `None` if the two are less than
+/// `PACE_MIN_SECS` apart or the slots didn't move forward.
+pub fn measure_pace(prev_slot: u64, prev_at: i64, slot: u64, now: i64) -> Option<u32> {
+    let secs = now.checked_sub(prev_at)?;
+    if secs < PACE_MIN_SECS || slot <= prev_slot {
+        return None;
+    }
+    let pace = u128::from(slot - prev_slot) * 1_000 / secs as u128;
+    Some(pace.clamp(u128::from(PACE_MIN), u128::from(PACE_MAX)) as u32)
+}
 /// A roll's first slot: `offset` after `opened_slot`, or the slot after `closed_slot` if later
 /// (120K). An unopened window or draw (opened slot 0) rolls from the slot after its close.
 pub const fn roll_target(opened_slot: u64, closed_slot: u64, offset: u64) -> u64 {

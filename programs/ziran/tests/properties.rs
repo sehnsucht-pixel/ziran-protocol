@@ -99,6 +99,35 @@ proptest! {
         prop_assert_eq!(roll_target(0, closed, offset), closed + 1);
     }
 
+    /// 148A: at any pace the chain keeps, a window or draw opened on time has its roll's fixed
+    /// slot just after its end - not before it (the old 400 ms rule at 200 ms slots), and no
+    /// more than 5% of its length after.
+    #[test]
+    fn at_any_pace_the_fixed_slot_lands_just_after_the_end(pace in PACE_MIN..=PACE_MAX, draw in any::<bool>()) {
+        let secs = if draw { DRAW_SECS } else { WINDOW_SECS };
+        let slots = roll_offset_slots(secs, pace) as f64;
+        let at = slots * 1_000.0 / f64::from(pace);
+        // Rounded down to whole slots: at most one slot short of the end, and then the close
+        // comes after it and the roll starts after the close (roll_target).
+        prop_assert!(at >= secs as f64 - 1_000.0 / f64::from(pace), "{at} s for a {secs}-s length at {pace}");
+        prop_assert!(at <= secs as f64 * 1.05 + 0.001);
+    }
+
+    /// 148A: a measured pace is the chain's, to within a slot over the time measured (whole
+    /// slots and seconds), and always in bounds.
+    #[test]
+    fn the_pace_is_measured_true(pace in 100u32..40_000, secs in PACE_MIN_SECS..2_000_000, slot0 in 1u64..1_000_000_000, at0 in 1_700_000_000i64..1_900_000_000) {
+        let slots = (secs as u64) * u64::from(pace) / 1_000;
+        prop_assume!(slots > 0);
+        let m = measure_pace(slot0, at0, slot0 + slots, at0 + secs).unwrap();
+        prop_assert!((PACE_MIN..=PACE_MAX).contains(&m));
+        let want = pace.clamp(PACE_MIN, PACE_MAX);
+        let slack = (1_000 / secs as u64) as u32 + 1;
+        prop_assert!(m.abs_diff(want) <= slack, "measured {m}, kept {want}, over {secs} s");
+        prop_assert_eq!(measure_pace(slot0, at0, slot0 + slots, at0 + PACE_MIN_SECS - 1), None);
+        prop_assert_eq!(measure_pace(slot0, at0, slot0, at0 + secs), None);
+    }
+
     // --- Pay (79G, 85C-85G, 120J) -------------------------------------------------------
 
     /// More proofs, more matches, the lottery or more maturation never pay less; more NFTs,

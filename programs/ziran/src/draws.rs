@@ -98,7 +98,7 @@ pub enum RollLookup {
     Ready([u8; 32]),
     /// Fewer than `ROLL_SLOTS` produced at or after the target so far.
     NotYet,
-    /// The history (about 3.4 minutes) no longer reaches back to the target.
+    /// The history (512 slots: about 1.7 minutes at 200 ms a slot) no longer reaches back to the target.
     Expired,
 }
 

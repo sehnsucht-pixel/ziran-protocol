@@ -69,8 +69,9 @@ const OPEN_AFTER_SECS = { key: 20, wallet: 30 } as const;
 const OPEN_DRAW_AFTER_SECS = { key: 0, wallet: 30 } as const;
 /** 115B: a page with something riding on a roll - a seat in that window, a ticket in that
  *  draw - closes it and captures its roll itself if nobody has this long after it ended
- *  (the chores' turns take at most 15 s, and a roll is ready about 14 s after its close).
- *  A roll left uncaptured for about 3.4 minutes ages out with no second roll (115A). */
+ *  (the chores' turns take at most 15 s, and a roll is ready 34 blocks after its fixed slot).
+ *  A roll left uncaptured for 512 blocks - about 1.7 minutes at 200 ms a block - ages out with
+ *  no second roll (115A, 148B). */
 const STAKE_AFTER_SECS = { key: 45, wallet: 60 } as const;
 /** Retry a page's own close or capture no sooner than this. */
 const STAKE_RETRY_MS = 20_000;
@@ -484,7 +485,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             if (e2.rollCaptured || chainNow() - windowEnd(t, sw)! < STAKE_AFTER_SECS[patience(signer)]) continue;
             stuck.set(sw, e2.closedSlot === 0 ? "closing" : "its roll");
             if (e2.closedSlot === 0) steps.push({ name: `close ${sw + 1}`, ix: () => z.closeWindowIx(sw) });
-            else if (rollReady(slot, e2.openedSlot, e2.closedSlot, t.windowSecs)) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
+            else if (rollReady(slot, e2.openedSlot, e2.closedSlot, t.windowSecs, e2.pace)) steps.push({ name: `window ${sw + 1}'s roll`, ix: () => z.captureWindowRollIx(sw) });
           }
           if (steps.length) void rescue(steps);
           // What Mine says about NFTs held back by such a window (139C).
@@ -1082,8 +1083,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
                   const we = v?.entry(dw);
                   if (dd + 1 === DRAWS_PER_WINDOW && we && we.closedSlot === 0) steps.set(`close ${dw + 1}`, () => z.closeWindowIx(dw));
                   else steps.set(`close draw ${dw + 1}.${dd + 1}`, () => z.closeDrawIx(dw, dd));
-                } else if (rollReady(slot, rec.openedSlot.toNumber(), rec.closedSlot.toNumber(), z.timing.windowSecs / DRAWS_PER_WINDOW)) {
-                  steps.set(`draw ${dw + 1}.${dd + 1}'s roll`, () => z.captureDrawRollIx(dw, dd));
+                } else {
+                  // Its roll's fixed slot is counted at its window's pace (148A).
+                  const we = v?.entry(dw) ?? (await limit(z.entry(dw), "the draw's window"));
+                  if (rollReady(slot, rec.openedSlot.toNumber(), rec.closedSlot.toNumber(), z.timing.windowSecs / DRAWS_PER_WINDOW, we.pace)) {
+                    steps.set(`draw ${dw + 1}.${dd + 1}'s roll`, () => z.captureDrawRollIx(dw, dd));
+                  }
                 }
               }
             }

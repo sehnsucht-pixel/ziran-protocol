@@ -26,6 +26,12 @@ export const TRANSMUTE_COST_UNITS = SUPPLY_CEILING_UNITS / 5_288n / 81n;
 export const MATURATION_ONE = 1_000_000_000n;
 export const PAY_SPLIT_BPS = [6_000n, 3_500n, 500n] as const;
 export const NO_WINDOW = 0xffffffff;
+/** The chain's pace a window opened before 148 is read at: slots per 1,000 seconds, 400 ms a
+ *  slot (the program's `LEGACY_PACE`, 148A). */
+export const LEGACY_PACE = 2_500;
+/** Slots whose block hashes the chain keeps (SlotHashes): a roll not captured within them ages
+ *  out (115A). */
+export const SLOT_HASHES_KEPT = 512;
 
 // The seat difficulty, the ticket floor and the draw ring differ by kind of build (test,
 // play, production); the client reads them from the genesis record (Ziran.load).

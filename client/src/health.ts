@@ -4,7 +4,8 @@
 // which the chain doesn't record (107J).
 import { SETTLE_LOOKBACK, countUnpaid, unsettledSeatsAll } from "./chores";
 import { readEntries } from "./community";
-import { DRAWS_PER_WINDOW } from "./constants";
+import { DRAWS_PER_WINDOW, SLOT_HASHES_KEPT } from "./constants";
+import { ROLL_READY_SLOTS, rollPace, rollTarget } from "./chores";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
 import { SETTLE_AFTER_WINDOWS } from "./turns";
 import type { Reader } from "./view";
@@ -22,6 +23,8 @@ export interface WindowHealth {
   rollCaptured: boolean;
   rearms: number;
   level: Level;
+  /** About how long after its end its roll could first be captured, in seconds (148C). */
+  rollDueAfter: number | null;
 }
 
 export interface Health {
@@ -39,6 +42,8 @@ export interface Health {
    *  the seats waiting for their NFT to mine again (85F). */
   olderWindows: OlderWindow[];
   burnsUncounted: number;
+  /** The chain's pace the newest opened window measured, in ms a block (148C); null if none. */
+  paceMs: number | null;
 }
 export interface OlderWindow { window: number; seats: number; waiting: "closing" | "its roll" | null }
 
@@ -48,9 +53,24 @@ export function graceSecs(windowSecs: number): number {
   return Math.round(Math.min(120, Math.max(20, windowSecs / DRAWS_PER_WINDOW / 10)));
 }
 
-/** A roll is past saving by its own blocks after about 3.4 minutes; uncaptured by then, it
- *  ages out with no second roll (115A). */
-export const ROLL_LIFE_SECS = 200;
+/** How long a roll can be captured, in seconds, at its window's pace (148B): the chain keeps
+ *  512 blocks' hashes - about 1.7 minutes at 200 ms a block (3.4 at the old 400 ms).
+ *  Uncaptured by then, it ages out with no second roll (115A). */
+export function rollLifeSecs(entryPace: number): number {
+  return (SLOT_HASHES_KEPT * 1_000) / rollPace(entryPace);
+}
+
+/** Milliseconds a block at a pace (slots per 1,000 s), as the site shows it (148C). */
+export const msPerBlock = (entryPace: number): number => 1_000_000 / rollPace(entryPace);
+
+/** About how long after its end a window's roll could first be captured (148C), in seconds:
+ *  its fixed slot (counted at its pace from its opening) plus the 34 blocks a roll needs. Only
+ *  for a window opened at its start; `null` if it wasn't opened. */
+export function rollDueSecs(openedSlot: number, openedAt: number, windowEnd: number, windowSecs: number, entryPace: number): number | null {
+  if (!openedSlot) return null;
+  const slots = rollTarget(openedSlot, 0, windowSecs, entryPace) - openedSlot + ROLL_READY_SLOTS;
+  return openedAt + (slots * 1_000) / rollPace(entryPace) - windowEnd;
+}
 
 const worst = (a: Level, b: Level): Level => (a === "stuck" || b === "stuck" ? "stuck" : a === "late" || b === "late" ? "late" : "good");
 const ago = (s: number) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
@@ -74,7 +94,7 @@ export async function quickHealth(z: Ziran, now: number, r: Reader = z): Promise
       items.push({ what: `Window ${w + 1}`, level: now - end > grace ? "late" : "good", detail: `ended ${ago(now - end)} ago, not closed yet` });
     } else if (!e.rollCaptured) {
       // How long since the close is known only roughly here; the full check reads it.
-      items.push({ what: `Window ${w + 1}'s roll`, level: now - end > grace + ROLL_LIFE_SECS / 2 ? "late" : "good", detail: "waiting to be captured" });
+      items.push({ what: `Window ${w + 1}'s roll`, level: now - end > grace + rollLifeSecs(e.pace) / 2 ? "late" : "good", detail: "waiting to be captured" });
     } else {
       items.push({ what: `Window ${w + 1}`, level: e.agedOut ? "stuck" : "good", detail: e.agedOut ? "its roll aged out uncaptured: hash and lottery pay void" : "closed and rolled" });
     }
@@ -97,7 +117,7 @@ export async function quickHealth(z: Ziran, now: number, r: Reader = z): Promise
       } else if (mine.closedSlot.toNumber() === 0) {
         items.push({ what: name, level: now - dt.end > grace ? "late" : "good", detail: `ended ${ago(now - dt.end)} ago, not closed yet` });
       } else if (!mine.rollCaptured) {
-        items.push({ what: name, level: now - dt.end > grace + ROLL_LIFE_SECS / 2 ? "late" : "good", detail: "roll waiting" });
+        items.push({ what: name, level: now - dt.end > grace + rollLifeSecs(e.pace) / 2 ? "late" : "good", detail: "roll waiting" });
       } else if (mine.rearms > 0) {
         items.push({ what: name, level: "stuck", detail: "its roll aged out uncaptured: no winners, tickets refunded" });
       }
@@ -150,9 +170,9 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
       const since = now - windowEnd(t, e.window)!;
       const level: Level =
         !e.closedSlot ? (since > grace ? "late" : "good")
-        : !e.rollCaptured ? (since > grace + ROLL_LIFE_SECS / 2 ? "late" : "good")
+        : !e.rollCaptured ? (since > grace + rollLifeSecs(e.pace) / 2 ? "late" : "good")
         : e.agedOut ? "stuck" : closedAfter !== null && closedAfter > grace ? "late" : "good";
-      windows.push({ window: e.window, closedAfter, rollCaptured: e.rollCaptured, rearms: e.rearms, level });
+      windows.push({ window: e.window, closedAfter, rollCaptured: e.rollCaptured, rearms: e.rearms, level, rollDueAfter: rollDueSecs(e.openedSlot, e.openedAt, windowEnd(t, e.window)!, t.windowSecs, e.pace) });
     }
     if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
       // One scan of every unpaid seat (138D), counted by how long each has waited - the
@@ -190,5 +210,12 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
   if (windows[0] && windows[0].level !== "good") level = worst(level, windows[0].level);
   // Seats waiting don't change the level: helpers skip a holder with no ZIRAN account yet
   // (107E), so some can wait for their own holder however well the chores are kept.
-  return { level, now: quick.items, windows, seatsWaiting, seatsWaitingLong, seatsOlder, olderWindows, burnsUncounted };
+  // The pace the newest opened window measured (148C): the current one, else the last closed.
+  let paceMs: number | null = null;
+  for (const w of [c.kind === "window" ? c.window : -1, lastClosed]) {
+    if (w < t.first || paceMs !== null) continue;
+    const e = await r.entry(w);
+    if (e.openedSlot && e.pace) paceMs = msPerBlock(e.pace);
+  }
+  return { level, now: quick.items, windows, seatsWaiting, seatsWaitingLong, seatsOlder, olderWindows, burnsUncounted, paceMs };
 }

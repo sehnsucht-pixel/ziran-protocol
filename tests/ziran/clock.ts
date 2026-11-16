@@ -196,6 +196,18 @@ describe("ziran: the clock (piece 1)", function () {
     expect(b.openedSlot.toNumber()).to.be.greaterThan(a.openedSlot.toNumber());
   });
 
+  it("records the chain's pace at each opening (148A)", async () => {
+    const pace = (e: any) => Buffer.from(e.pace).readUInt32LE(0);
+    const [a, b] = [await entry(FIRST), await entry(58)];
+    // The first window has nothing to measure from: the test build's first pace (400 ms).
+    expect(pace(a)).to.equal(2_500);
+    // The next measures from it: the local chain's own slots over the seconds between.
+    const slots = b.openedSlot.toNumber() - a.openedSlot.toNumber();
+    const secs = b.openedAt.toNumber() - a.openedAt.toNumber();
+    expect(pace(b)).to.equal(Math.floor((slots * 1_000) / secs));
+    expect(pace(b)).to.be.within(500, 20_000);
+  });
+
   it("meditates after chapter 1, then opens chapter 2 (81A)", async () => {
     await waitUntil(windowStart(58) + WINDOW_SECS);
     // The meditation: window 58 is over and window 59 hasn't started.

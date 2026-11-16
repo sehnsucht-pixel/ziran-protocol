@@ -102,14 +102,26 @@ pub struct WindowEntry {
     /// captured (120J): the hash-win pool is shared among these. 0 if none won, or if the
     /// hash pay is void (aged out, or closed after its shards were reused).
     pub matches: u32,
-    /// Room for later; keeps the entry a multiple of 8 bytes.
-    pub spare: [u8; 4],
+    /// The chain's pace measured when it was opened (148A): slots per 1,000 seconds, four
+    /// little-endian bytes (the entry's spare room before 148, so the almanac's size is
+    /// unchanged). Its rolls' fixed slots - the window's and its draws' - are counted at it.
+    /// 0 for a window opened before 148, or never opened.
+    pub pace: [u8; 4],
 }
 
 impl WindowEntry {
     /// Its tickets in all (103E).
     pub fn window_tickets(&self) -> u16 {
         u16::from_le_bytes(self.tickets)
+    }
+
+    /// The pace its rolls are counted at (148A): as measured at its opening, or the rule before
+    /// 148 (400 ms a slot) for a window opened before it.
+    pub fn roll_pace(&self) -> u32 {
+        match u32::from_le_bytes(self.pace) {
+            0 => crate::constants::LEGACY_PACE,
+            p => p,
+        }
     }
 }
 

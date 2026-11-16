@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use solana_sysvar::slot_hashes::PodSlotHashes;
 
-use crate::constants::{roll_target, SHARDS, SHARD_RING, WINDOW_ROLL_OFFSET_SLOTS};
+use crate::constants::{roll_offset_slots, roll_target, SHARDS, SHARD_RING, WINDOW_SECS};
 use crate::draws::{self, RollLookup};
 use crate::instructions::draw_roll::RollAgedOut;
 use crate::errors::ZiranError;
@@ -118,8 +118,9 @@ pub fn capture_window_roll_handler<'info>(
     require!(e.roll_captured == 0, ZiranError::RollAlreadyCaptured);
     let pod = PodSlotHashes::fetch().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
     let entries = pod.as_slice().map_err(|_| error!(ZiranError::SlotHashesUnavailable))?;
-    // 120K: from a slot fixed by the window's opening, or the slot after its close if later.
-    let target = roll_target(e.opened_slot, e.closed_slot, WINDOW_ROLL_OFFSET_SLOTS);
+    // 120K: from a slot fixed by the window's opening, or the slot after its close if later -
+    // counted at the pace measured when it opened (148A).
+    let target = roll_target(e.opened_slot, e.closed_slot, roll_offset_slots(WINDOW_SECS, e.roll_pace()));
     match draws::roll_from_entries(entries, target) {
         RollLookup::Ready(roll) => {
             e.roll_byte = roll[0];
@@ -152,7 +153,7 @@ pub fn capture_window_roll_handler<'info>(
         }
         RollLookup::NotYet => return err!(ZiranError::RollNotYet),
         RollLookup::Expired => {
-            // Nobody captured it within about 3.4 minutes: no second roll (115A). Its seats
+            // Nobody captured it within its 512 slots: no second roll (115A). Its seats
             // are settled with participation only - hash and lottery pay void, never minted.
             e.roll_captured = 1;
             e.rearms = 1;

@@ -58,6 +58,8 @@ export function HealthCard() {
                     <span className="small num" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
                       {w.closedAfter === null ? "closed" : `closed ${duration(w.closedAfter)} after its end`}
                       {" · "}{w.rollCaptured ? (w.rearms ? "roll aged out: hash and lottery void" : "rolled") : "roll waiting"}
+                      {/* 148C: when its roll was due, counted at the pace it measured. */}
+                      {w.rollDueAfter !== null && ` · roll due ${duration(Math.max(0, Math.round(w.rollDueAfter)))} after its end`}
                       {w.level !== "good" && <span className={tagOf(w.level)}>{wordOf(w.level)}</span>}
                     </span>
                   </div>
@@ -76,6 +78,8 @@ export function HealthCard() {
               </div>
             ))}
             <div className="row"><span className="k">Burns not yet counted</span><span className="num">{h.burnsUncounted.toLocaleString()}</span></div>
+            {/* 148C: the chain's pace as the newest window measured it; rolls are timed by it. */}
+            {h.paceMs !== null && <div className="row"><span className="k">The chain's pace</span><span className="num">{Math.round(h.paceMs)} ms a block</span></div>}
           </div>
           <p className="small muted" style={{ marginTop: 10 }}>Read from the chain: whether each window and draw was opened, closed and rolled in good time. Anyone can do these chores, so it shows what was done and how late, not who did it. Helpers settle seats waiting more than 2 windows, except where the holder has no ZIRAN account yet (making one would cost the helper its rent). <a href="#/how/chores">How this works</a></p>
         </>

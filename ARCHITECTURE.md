@@ -4696,6 +4696,32 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 - **145D. One source** (`app/src/words.ts`), and `tests/app-145.ts`: every place the site's code puts "practice" in text is listed with why no visitor sees it (a PLAY_BUILD choice, the play wallet panel, the build guard); a new one fails the test. It fails on the code before 145, naming the six. *(recommended)*
 *Checked:* `tests/app-145.ts`; the chain-free suite three times; the site built for devnet and play.
 
+**Found 2026-11-15: rolls had fallen back to the slot after the close (outside-eyes audit, Claude).** A fresh audit of commit e01a02a (program, the chain suite, the chain-free suite, the simulator's five runs): no way found to mint, mine or be paid for free. One regression: `roll_offset_slots` counted a roll's fixed slot at 400 ms a slot, and Solana moved to 200 ms slots on mainnet and devnet on 2026-10-09 (SIMD-0525, epoch 1053). At 200 ms a window's 28,350 slots end about 1.6 hours into its 3, a draw's 4,725 about 16 minutes into its 30 - before the close - so `roll_target` took the slot after the close every time: P-01, closed in 120K, quietly open again. And SlotHashes' 512 slots now last about 1.7 minutes, not 3.4. The audit's other points: the wording of who holds the upgrade key and what's frozen (146, on hold), a per-wallet NFT limit (147), the rest in the audit's notes to the dev.
+
+**Decided 2026-11-15: 146 on hold; 147A-147F and 148A-148C - dev, all recommended.** The dev: "Put 146 items on hold for now, I'll go with recommended for the rest."
+- **146A-146D, on hold:** the docs' wording of what's frozen at deploy and who holds the upgrade key (a multisig with a 7-day timelock and a signer who isn't the dev), the genesis record's missing numbers with a build test against them, and pinning the build tools. The dev's direction (2026-11-15): every rule - the ceiling, emissions, the NFT count, how mining works - is a constant fixed at deploy; only a bug that stops the protocol working as designed may be fixed.
+- **147A. One NFT minted per wallet per window** (not one ticket a wallet a window, which would make work count for nothing; nor one a draw). *(recommended)* The dev's reasoning: not sybil protection - a farm can make wallets - but every hurdle costs something, and for the ordinary miner it's the one lever left. *Claude:* a wallet needs no node or address of its own (one RPC can send for thousands), so the hurdle is a script and a little SOL; who it binds is the honest heavy miner on one wallet - the sim's committed group, 5% of people with 62-82% of the NFTs. The site and the native miner never offer to run several wallets.
+- **147B. A wallet's second winning ticket in a draw:** its slot lapses, never minted. *(recommended)*
+- **147C. A wallet that has minted in a window is refused tickets in its later draws.** *(recommended)*
+- **147D. One record per wallet** (the last window it minted in), its rent paid once at its first mint. *(recommended)*
+- **147E. A mining key counts as its holder's wallet.** *(recommended)*
+- **147F. Simulated first:** a per-wallet cap and a dial for the share of heavy miners who split into several wallets, before anything is built; into the fresh deploy for testers. *(recommended)*
+- **148A. The chain's pace measured on chain.** Each window's opening records the slots per 1,000 seconds since an earlier opening; its roll and its draws' rolls are counted at it, plus 5%. *(recommended)* Not (b) a 200-ms constant, which breaks at the next change of speed, nor (c) the slot after the close, which is P-01.
+- **148B. Rolls captured the moment they're ready;** "3.4 minutes" becomes "512 blocks, about 1.7 minutes at 200 ms" in the program's notes, the client, the site and the docs. *(recommended)*
+- **148C. Health shows the chain's pace and when each window's roll was due.** *(recommended)*
+
+**Built 2026-11-15: 148.**
+- **The program.** `WindowEntry`'s four spare bytes are now `pace` (slots per 1,000 s), so the almanac keeps its size and an in-place upgrade reads every older window at 400 ms (`roll_pace`, `LEGACY_PACE`) - exactly as before it. `open_window` records `pace_at_opening`: measured from the nearest earlier opening at least a draw's length back (`PACE_MIN_SECS`), looking back 8 windows (`PACE_LOOKBACK`); failing that, the last pace an earlier window recorded; failing that, `FIRST_PACE`. `roll_offset_slots(secs, pace)`; `capture_window_roll` and `capture_draw_roll` count at the window's pace (the draw reads its window's entry). At 400 ms the offset is the old one to the slot (a test says so).
+- *Claude's calls:*
+  - the spare bytes rather than a new field - no account changes size, so devnet upgrades in place;
+  - `FIRST_PACE` 5,000 (200 ms) in production, 2,500 in the test and play builds, whose local chains run at 400 ms;
+  - a measurement held between 50 ms and 2 s a slot (`PACE_MIN`, `PACE_MAX`);
+  - draws keep the window's pace rather than measuring their own - a draw record has no room, and the window's is at most 3 hours old.
+- The opener can't steer the pace: an opening's slot and time are the chain's, read together; opening late measures the same speed.
+- **The client and site.** `pace` decoded from the entry; `rollTarget`/`rollReady` take it (the chores, a page's own captures, Mine's rescue of a held-back window); `rollLifeSecs(pace)` replaces the fixed 200 s in the health check; `fullHealth` returns `paceMs` and each window's `rollDueAfter`; the Health card shows "The chain's pace: N ms a block" and "roll due M min after its end".
+- **Docs:** the Technical Architecture's roll paragraph and almanac row, the threat model (found and fixed, P-01), the User Guide's Health line.
+- *Checked:* unit tests (55) and property tests (19, two new: at any pace from 50 ms to 2 s a slot the fixed slot lands after the end and within 5% plus a slot; a measured pace is the chain's) on all three builds, three runs at 5,000 cases; `tests/app-148.ts`; `clock.ts` checks the first window's pace and the next one's measured to the slot; the chain suite, 103 of 103 (13 files), with `clock` and `tickets` passing again on a second run; the chain-free suite, 208, three runs; the site and client type checks clean. *Not checked here:* devnet itself - the first window opened after the upgrade should show about 200 ms a block on Health.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

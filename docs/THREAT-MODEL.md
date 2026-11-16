@@ -90,18 +90,25 @@ there is no treasury to drain.
 
 - **The attack:** steer a draw's winners or a window's roll byte and lottery.
 - **Today:** rolls come from 32 blocks produced after a slot fixed when the window or draw
-  was opened - its length at 400 ms a slot, plus 5% - or after its close if that's later
-  (120K), read from SlotHashes by syscall so they can't be faked. Nobody could see those
-  blocks when tickets or proofs went in, and the moment of the close no longer chooses
-  them: a validator can't time a close to make the roll from its own blocks (P-01). A
-  window's roll is in about 9 minutes after it ends, a draw's about 1½.
+  was opened - its length at the chain's pace, measured at the window's opening, plus 5% - or
+  after its close if that's later (120K, 148A), read from SlotHashes by syscall so they
+  can't be faked. Nobody could see those blocks when tickets or proofs went in, and the
+  moment of the close no longer chooses them: a validator can't time a close to make the
+  roll from its own blocks (P-01). A window's roll is in about 9 minutes after it ends, a
+  draw's about 1½.
+- **Found and fixed (148A, 2026-11-15):** until 148 the fixed slot was counted at 400 ms a
+  slot. Solana moved to 200 ms slots on 2026-10-09 (mainnet and devnet), which put every fixed
+  slot before its close - so every roll had quietly fallen back to the slot after the close,
+  reopening P-01. Each window now records the pace measured since an earlier opening; its
+  rolls and its draws' are counted at it, whatever speed the chain runs at.
 - **The gaps:**
   - The validators producing those blocks can still nudge them by skipping slots (Z-03).
     It needs the attacker to hold tickets or seats in that draw or window, and costs them
     their block rewards.
   - Closes in the same slot - a window and its last draw - share a roll (P-11); less
     likely since 120K.
-- **Closed (115A):** a roll left uncaptured for its 3.4 minutes used to re-arm on later
+- **Closed (115A):** a roll left uncaptured for its 512 slots (about 1.7 minutes at 200 ms;
+  3.4 at the old 400 ms) used to re-arm on later
   blocks, so whoever was alone then could look at it and draw again (Z-02). Now it ages out
   with no second roll: the draw has no winners (its tickets are refunded), or the window
   pays participation only (its hash and lottery pay void, never minted). Skipping the
