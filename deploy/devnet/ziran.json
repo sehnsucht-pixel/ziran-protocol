@@ -410,6 +410,36 @@
         },
         {
           "name": "draw_record"
+        },
+        {
+          "name": "wallet_record",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "ticket.owner",
+                "account": "Ticket"
+              }
+            ]
+          }
         }
       ],
       "args": []
@@ -803,6 +833,39 @@
           }
         },
         {
+          "name": "wallet_record",
+          "docs": [
+            "The wallet's minting record (147A, 147D): made at its first mint, the wallet paying."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
           "name": "collection",
           "writable": true,
           "relations": [
@@ -1001,6 +1064,40 @@
               {
                 "kind": "arg",
                 "path": "number"
+              }
+            ]
+          }
+        },
+        {
+          "name": "wallet_record",
+          "docs": [
+            "The holder's minting record (147A, 147E): the key counts as the holder's wallet; the key",
+            "pays its rent if this is the holder's first mint."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
               }
             ]
           }
@@ -1978,6 +2075,35 @@
           "writable": true
         },
         {
+          "name": "wallet_record",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
         }
@@ -2111,6 +2237,35 @@
         {
           "name": "ticket",
           "writable": true
+        },
+        {
+          "name": "wallet_record",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  114,
+                  101,
+                  99,
+                  111,
+                  114,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "holder"
+              }
+            ]
+          }
         },
         {
           "name": "system_program",
@@ -2538,6 +2693,19 @@
         235,
         200
       ]
+    },
+    {
+      "name": "WalletRecord",
+      "discriminator": [
+        146,
+        10,
+        246,
+        18,
+        155,
+        66,
+        81,
+        49
+      ]
     }
   ],
   "events": [
@@ -2957,6 +3125,11 @@
       "code": 6056,
       "name": "NotTheMiningKey",
       "msg": "This key isn't the holder's mining key"
+    },
+    {
+      "code": 6057,
+      "name": "WalletMintedThisWindow",
+      "msg": "This wallet has already minted an NFT in this window or a later one: one a wallet a window (147A)"
     }
   ],
   "types": [
@@ -3948,6 +4121,43 @@
           },
           {
             "name": "difficulty",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WalletRecord",
+      "docs": [
+        "A wallet's minting record (147A-147E): the latest window it minted an NFT in. A wallet mints",
+        "at most one NFT a window - and only for a later window than its last, so a win kept back",
+        "can't be minted after a newer one (a win older than the wallet's latest mint lapses, 147B).",
+        "Made at the wallet's first mint, its rent paid by whoever sends that mint (the wallet, or its",
+        "mining key - which counts as the wallet, 147E). Address: `[\"wallet_record\", wallet]`."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "last_window",
+            "docs": [
+              "The window of its latest mint."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "minted",
+            "docs": [
+              "NFTs it has minted in all."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "bump",
             "type": "u8"
           }
         ]
