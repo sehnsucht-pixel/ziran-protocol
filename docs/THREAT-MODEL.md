@@ -130,8 +130,15 @@ there is no treasury to drain.
     floor (fixed in 120H after a busy draw had left it too high).
   - The native miner narrows the gap for laptops (97D).
   - Seats are equal once held: 50 proofs.
+  - One NFT a wallet a window (147A-147E): a wallet that has minted in a window enters none
+    of its later draws, and its second win in a draw lapses.
 - **Accepted:** the cap is first come, so a fast miner can fill a draw, lock others out of
   it and push the next draw 3 bits harder (P-07).
+- **Accepted (147F):** the per-wallet limit binds whoever mines from one wallet; a farm that
+  scripts many wallets gets past it, and in the simulator's farm scenario its share of the
+  ZIRAN rose from 21.7% to 27.8% while everyone else's heavy miners were held back. A wallet
+  can also enter a later draw before minting an earlier win, so both may win and one lapse:
+  the slot goes unminted, which harms nobody's pay (fewer NFTs share each window).
 - **The gap:** phones stay slow (83K).
 
 ### 5. The site and what users sign

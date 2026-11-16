@@ -5,7 +5,9 @@
 //!   cargo run --release --manifest-path tools/ziran-sim/Cargo.toml -- [scenario|all] [seed] [out-dir] [experiments]
 //!
 //! Experiments (model::Options), compared against the program's own rules: `--odds N`,
-//! `--cap N` (tickets a draw), `--cap-per-slot N` (0: none), `--native-laptops`.
+//! `--cap N` (tickets a draw), `--cap-per-slot N` (0: none), `--native-laptops`,
+//! `--wallet-cap` (one NFT a wallet a window, 147), `--split P` (percent of heavy miners who
+//! split wallets) and `--split-wallets N` (how many each).
 //!
 //! Scenarios: grassroots, farm, quiet, crowd, rush (96G). Each writes `<out>/<scenario>.json`
 //! and `<out>/<scenario>.html` (the report, 96I). The same seed gives the same result (96B).
@@ -37,6 +39,9 @@ fn main() {
             "--cap" => opt.cap = num("--cap"),
             "--cap-per-slot" => opt.cap_per_slot = num("--cap-per-slot"),
             "--native-laptops" => opt.native_laptops = true,
+            "--wallet-cap" => opt.wallet_cap = true,
+            "--split" => opt.split = f64::from(num("--split")) / 100.0,
+            "--split-wallets" => opt.split_wallets = num("--split-wallets"),
             _ => args.push(a.clone()),
         }
     }
@@ -61,6 +66,7 @@ fn main() {
         if opt.cap > 0 { name += &format!("-cap{}", opt.cap); }
         if opt.cap_per_slot != Options::default().cap_per_slot { name += &format!("-capslot{}", opt.cap_per_slot); }
         if opt.native_laptops { name += "-nativelaptops"; }
+        if opt.wallet_cap { name += &format!("-walletcap-split{:.0}x{}", opt.split * 100.0, opt.split_wallets); }
         std::fs::write(format!("{out}/{name}.json"), &json).expect("write json");
         std::fs::write(format!("{out}/{name}.html"), report::to_html(&result, &json)).expect("write html");
         println!("{:<11} {} seed {seed}: {}  ({:.1} s)", sc.name(), opt.label(), report::one_line(&result), t0.elapsed().as_secs_f64());

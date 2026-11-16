@@ -27,6 +27,7 @@
 | Ledger | `["ledger"]` | The ticket difficulty, the draw opened last with its tickets and target, the NFTs minted (the last mint number), the NFTs burned (106B), the NFTs transmuted and the ZIRAN burned for them (116F), the ZIRAN minted over the protocol's life (`minted`, the ceiling's count, 120J) | forever |
 | Draw record | `["draw", position]`, position = draw number mod 48 | One draw: its seed, slots, difficulty, tickets, close slot, roll, winners, minted, whether the roll aged out | reused every 48 draws (a day) |
 | Ticket | `["ticket", window, draw, wallet, nonce]` | Its owner, draw and number | until it mints or is closed (rent back) |
+| Wallet record | `["wallet_record", wallet]` | The latest window the wallet minted an NFT in, and how many it has minted (147A, 147D) | forever, made at the wallet's first mint (its rent paid by whoever sends that mint) |
 | NFT record | `["nft_record", number]` | Its asset, chapter, window, draw, mint time, last holder and since when, its current seat, its lifetime totals, when its burn was counted (0 while it exists), when it was transmuted (0 if never, 116F) | forever, burned or not |
 | Shard | `["shard", window mod 4, part]`, 16 parts | One part of a window's running seats and proofs, and its proofs counted in 64 buckets by their win byte's first 6 bits (120J) | reused every 4 windows |
 | ZIRAN mint | `["ziran_mint"]` | SPL mint; its authority is `["mint_authority"]`, which no person holds | forever; authority removed after the final claim period |
@@ -43,11 +44,11 @@ Every account the program owns holds exactly its rent. Its two signing addresses
 | `write_token_metadata` | anyone, once | ZIRAN's Token Metadata, `is_mutable = false` |
 | `open_window` | anyone, in the window's time | Records the window's seed: the newest block hash, mixed with the window number |
 | `open_draw` | anyone, in the draw's time, after its window opens | The draw's own seed; the retarget; takes over its draw record (102A) |
-| `submit_ticket` | a wallet | A drillx solution to its puzzle for the open draw; makes its ticket account |
+| `submit_ticket` | a wallet | A drillx solution to its puzzle for the open draw; makes its ticket account. Refused for a wallet that has minted in this window (its wallet record, 147C) |
 | `close_draw` | anyone, after the draw ends | Records the close slot; adds the draw's tickets and difficulty to its window's entry (103E). A window's last draw closes only after the window does |
 | `capture_draw_roll` | anyone, once its 32 slots are produced (§5) | The roll and the number of winners; if it aged out, no winners (115A) |
-| `mint_nft` | a winning ticket's owner | Mints the next-numbered Core NFT into the collection, makes its record, closes the ticket |
-| `close_ticket` | anyone | A losing ticket after its roll, or any ticket whose draw record has moved on; rent to its owner |
+| `mint_nft` | a winning ticket's owner | Mints the next-numbered Core NFT into the collection, makes its record, closes the ticket. One NFT a wallet a window, and only in a later window than the wallet's last mint (147A): its wallet record says which |
+| `close_ticket` | anyone | A losing ticket after its roll, any ticket whose draw record has moved on, or a win that lapsed - its wallet already minted in its window or a later one (147B); rent to whoever paid it |
 | `submit_proofs` | an NFT's holder, in the window | Up to 50 proofs a window for its seat |
 | `close_window` | anyone, after the window ends | Records the NFTs that exist (minted less burned) and adds up the 16 shards |
 | `capture_window_roll` | anyone, once its 32 slots are produced (§5) | The roll byte, the window's winning proofs (its bucket summed over the 16 shards) and the lottery seat; if it aged out, hash and lottery pay void (115A) |

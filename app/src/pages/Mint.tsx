@@ -151,8 +151,8 @@ export default function Mint() {
               {tickets.map((t) => (
                 <div className="row" key={t.key}>
                   <span>Window {t.window + 1} · draw {t.draw + 1} · {t.number < 0 ? "ticket in, numbered when the draw ends" : <>ticket {t.number + 1}{t.of ? ` of ${t.of}` : ""}</>}</span>
-                  <span className={t.state === "won" ? "tag g" : t.state === "lost" ? "tag" : t.state === "expired" ? "tag w" : "tag c"}>
-                    {t.state === "won" ? "Won: minting" : t.state === "lost" ? "Didn't win: refunding" : t.state === "expired" ? "Expired: refunding" : "Waiting for the draw"}
+                  <span className={t.state === "won" ? "tag g" : t.state === "lost" ? "tag" : t.state === "expired" || t.state === "lapsed" ? "tag w" : "tag c"}>
+                    {t.state === "won" ? "Won: minting" : t.state === "lost" ? "Didn't win: refunding" : t.state === "expired" ? "Expired: refunding" : t.state === "lapsed" ? "Won, but this wallet already minted in this window: refunding" : "Waiting for the draw"}
                   </span>
                 </div>
               ))}

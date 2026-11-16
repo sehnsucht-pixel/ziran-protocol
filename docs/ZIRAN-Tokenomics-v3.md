@@ -108,10 +108,11 @@ Nothing enforces any of this. The program counts what exists, and the choice is 
 | Per window | `82 − chapter`: 81 in chapter 1, down to 1 in chapter 81 |
 | Per draw | the window's slots spread over its 6 draws |
 | Winners | at most 1 per 10 tickets in the draw (the leftover fraction settled by the roll), and never more than its slots |
+| Per wallet | at most 1 NFT minted per window (147A): a wallet that has minted in a window enters none of its later draws, and a second win in the same draw lapses |
 | Tickets a draw takes | at most 81 per NFT slot |
 | Ticket difficulty | follows demand: harder after a busy draw (by how far it overshot, at most 8 bits at once), one bit easier after a quiet one, never below 8 bits |
 
-A slot nobody wins is gone: the 215,859 is a ceiling, like the supply. Each NFT keeps its chapter, its mint number and its lifetime totals: ZIRAN paid, seats, proofs, hash wins and lotteries.
+A slot nobody wins is gone: the 215,859 is a ceiling, like the supply. So is a slot whose winner can't take it: **a wallet mints at most one NFT a window** (147A). Once it has minted in a window it can't enter that window's later draws, and a second win in the same draw lapses - the slot isn't minted, and the ticket's rent comes back. It isn't protection against someone with many wallets, which nothing on a chain can tell apart; it's a hurdle that keeps one wallet from filling a window's slots with NFTs it won't mine. In the simulator, with nobody splitting into extra wallets, it moved 9 to 40 points of the ZIRAN earned from always-on miners to desktop miners and minted fewer NFTs, so each filled seat earned more; a farm that scripts its wallets came out a little ahead of where it was (147F, `ARCHITECTURE.md`). Each NFT keeps its chapter, its mint number and its lifetime totals: ZIRAN paid, seats, proofs, hash wins and lotteries.
 
 **Burning.** An NFT's holder can burn it, through the program or straight from their wallet. From then on, every window closed divides its offer among one fewer NFT. The NFTs that exist are the NFTs minted less the NFTs burned. A burn doesn't reopen a slot, and mint numbers never change. A burn counts once the NFT's last seat is in a window that has closed, so a window's seats never share out more than its offer. A wallet burn is counted by anyone, once the program has checked the NFT is really gone; the site's chores do it within a minute. The NFT's record, with its lifetime totals, stays on the chain, and its last seat can still be paid to whoever mined it.
 
@@ -148,5 +149,5 @@ In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NF
 | Seat | up to 50 proofs |
 | Split | 60% hash wins (a pool shared by the window's matches, 1 in 64 a proof), 35% participation, 5% lottery |
 | Maturation | 50% → 100% over 70 days, again with each new holder |
-| NFTs | at most 215,859; at most 1 per 10 tickets; burnable by their holders, which raises everyone else's share |
+| NFTs | at most 215,859; at most 1 per 10 tickets; at most 1 per wallet per window; burnable by their holders, which raises everyone else's share |
 | Claim period after Genesis | 90 days |

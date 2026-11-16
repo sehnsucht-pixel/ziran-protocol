@@ -142,7 +142,7 @@ pub fn to_json(r: &Result) -> String {
         ));
     }
     format!(
-        "{{\"scenario\":\"{}\",\"options\":\"{}\",\"title\":\"{}\",\"seed\":{},\"kinds\":{},\"hours\":{},\"nfts\":{},\"slotShare\":{},\"nftShare\":{},\"peopleShare\":{},\"nftPerHour\":{},\"ticketsPerHour\":{},\"supply\":{},\"split\":{},\"swing\":{},\"swingKinds\":{},\"seatFill\":{},\"solPerNft\":{},\"solPerKZiran\":{},\"ticketsAvg\":{},\"ticketsMax\":{},\"bitsMedian\":{},\"bitsMax\":{},\"cuPerDayMax\":{},\"sales\":{},\"poolUnshared\":{},\"peopleEnd\":{},\"days\":[{}]}}",
+        "{{\"scenario\":\"{}\",\"options\":\"{}\",\"title\":\"{}\",\"seed\":{},\"kinds\":{},\"hours\":{},\"nfts\":{},\"slotShare\":{},\"nftShare\":{},\"peopleShare\":{},\"nftPerHour\":{},\"ticketsPerHour\":{},\"supply\":{},\"split\":{},\"swing\":{},\"swingKinds\":{},\"seatFill\":{},\"solPerNft\":{},\"solPerKZiran\":{},\"ticketsAvg\":{},\"ticketsMax\":{},\"bitsMedian\":{},\"bitsMax\":{},\"cuPerDayMax\":{},\"sales\":{},\"poolUnshared\":{},\"lapsed\":{},\"earnedShare\":{},\"peopleEnd\":{},\"days\":[{}]}}",
         r.scenario.name(),
         r.options,
         r.scenario.title(),
@@ -169,6 +169,8 @@ pub fn to_json(r: &Result) -> String {
         f3(f.cu_per_day_max),
         r.sales,
         r.pool_unshared,
+        r.lapsed,
+        { let t: u128 = r.earned.iter().sum(); arr(r.earned.iter().map(|&e| f3(if t > 0 { e as f64 / t as f64 } else { 0.0 }))) },
         f3(f.people_end),
         days.join(",")
     )

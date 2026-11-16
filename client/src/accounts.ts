@@ -22,6 +22,8 @@ export class Addresses {
   }
   asset(number: number) { return this.pda(Buffer.from("nft"), u32(number)); }
   nftRecord(number: number) { return this.pda(Buffer.from("nft_record"), u32(number)); }
+  /** A wallet's minting record (147D): the latest window it minted in. */
+  walletRecord(wallet: PublicKey) { return this.pda(Buffer.from("wallet_record"), wallet.toBuffer()); }
   shard(window: number, part: number) {
     return this.pda(Buffer.from("shard"), Buffer.from([window % SHARD_RING]), Buffer.from([part]));
   }
@@ -116,4 +118,10 @@ export async function coreOwner(conn: Connection, asset: PublicKey): Promise<Pub
   const a = await conn.getAccountInfo(asset, "confirmed");
   if (!a || a.data[0] !== 1) return null;
   return new PublicKey(a.data.subarray(1, 33));
+}
+
+/** Whether a wallet whose latest mint was in `lastMintWindow` (null: never) may still mint, or
+ *  enter a draw, in `window` (147A, 147C) - the program's `WalletRecord::may_mint_in`. */
+export function mayMintIn(lastMintWindow: number | null, window: number): boolean {
+  return lastMintWindow === null || window > lastMintWindow;
 }

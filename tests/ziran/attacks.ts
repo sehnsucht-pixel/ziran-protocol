@@ -16,7 +16,7 @@ import { getAccount, getMint } from "@solana/spl-token";
 import { expect } from "chai";
 import * as fs from "fs";
 import { ChildProcess, spawn } from "child_process";
-import { NO_WINDOW, Ziran, clockAt, errorName, findProofs, isTokenAccount, ticketChallenge, windowEnd, windowStart } from "../../client/src";
+import { NO_WINDOW, Ziran, clockAt, errorName, findProofs, isTokenAccount, mayMintIn, ticketChallenge, windowEnd, windowStart } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 
 const idl = JSON.parse(fs.readFileSync("target/idl/ziran.json", "utf8"));
@@ -113,6 +113,8 @@ describe("ziran: an attacker among honest miners (101E)", function () {
   }
 
   /** Expect `p` to fail with one of `names`; anything else, or success, fails the test. */
+  /** The attack must be refused with one of `names`. An attacker's ticket in a window it has
+   *  already minted in is refused first for that (147C) - a refusal like any other. */
   async function refused(what: string, p: Promise<unknown>, names: string[]) {
     let got = "it went through";
     try {
@@ -146,7 +148,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       if (!open) return false;
       const { nonce, digest } = await solve(ticketChallenge(open.seed, cd.w, cd.d, victim.publicKey), open.difficulty);
       await refused("steal a ticket solution", z.send([z.submitTicketIx(attacker.publicKey, cd.w, cd.d, nonce, digest)], [attacker], 600_000), [
-        "InvalidSolution", "DrawOver", "DrawFull",
+        "InvalidSolution", "DrawOver", "DrawFull", "WalletMintedThisWindow",
       ]);
       return true;
     },
@@ -156,7 +158,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       if (!cd || z.slotsIn(cd.w, cd.d) === 0) return false;
       const nonce = Uint8Array.from(Array.from({ length: 8 }, () => Math.floor(rand() * 256)));
       await refused("a ticket with no work", z.send([z.submitTicketIx(attacker.publicKey, cd.w, cd.d, nonce, new Uint8Array(16))], [attacker], 600_000), [
-        "InvalidSolution", "DrawOver", "DrawFull", "DrawNotOpen", "AccountNotInitialized",
+        "InvalidSolution", "DrawOver", "DrawFull", "DrawNotOpen", "AccountNotInitialized", "WalletMintedThisWindow",
       ]);
       return true;
     },
@@ -171,7 +173,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
         .accounts({ wallet: attacker.publicKey, drawRecord: z.addr.drawRecord(wrong), ticket: z.addr.ticket(cd.w, cd.d, attacker.publicKey, nonce) } as any)
         .instruction();
       // Another position's record holds another draw (or none yet).
-      await refused("a ticket at the wrong position", z.send([ix], [attacker], 600_000), ["DrawNotOpen", "WrongPosition", "DrawOver", "AccountNotInitialized"]);
+      await refused("a ticket at the wrong position", z.send([ix], [attacker], 600_000), ["DrawNotOpen", "WrongPosition", "DrawOver", "AccountNotInitialized", "WalletMintedThisWindow"]);
       return true;
     },
     // Tickets for a draw not running.
@@ -180,7 +182,7 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       if (!cd) return false;
       const later = cd.d + 2 <= 5 ? { w: cd.w, d: cd.d + 2 } : { w: cd.w + 1, d: 0 };
       await refused("a ticket out of time", z.send([z.submitTicketIx(attacker.publicKey, later.w, later.d, new Uint8Array(8).fill(3), new Uint8Array(16))], [attacker], 600_000), [
-        "DrawNotStarted", "NoSuchDraw", "DrawNotOpen", "AccountNotInitialized",
+        "DrawNotStarted", "NoSuchDraw", "DrawNotOpen", "AccountNotInitialized", "WalletMintedThisWindow",
       ]);
       return true;
     },
@@ -208,6 +210,8 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       for (const tk of tickets) {
         if (tk.owner === attacker) continue;
         if ((await z.ticketWon(tk.t).catch(() => null)) !== true) continue;
+        // A win its owner can't mint any more has lapsed (147B): closing it is allowed.
+        if (!mayMintIn(await z.lastMintWindow(tk.owner.publicKey), tk.window)) continue;
         const t = await (program.account as any).ticket.fetch(tk.t);
         try {
           await refused("close a winning ticket", z.send([z.closeTicketIx(tk.t, tk.owner.publicKey, t.position)], [attacker]), ["StillToMint"]);
@@ -227,6 +231,9 @@ describe("ziran: an attacker among honest miners (101E)", function () {
     "mint out of turn": async () => {
       for (const tk of tickets) {
         if (tk.owner !== attacker || (await z.ticketWon(tk.t).catch(() => null)) !== true) continue;
+        // A win the attacker can't mint any more (147A) is refused for that first; this attack
+        // is about the number, so it takes a win still mintable.
+        if (!mayMintIn(await z.lastMintWindow(attacker.publicKey), tk.window)) continue;
         const n = (await z.ledger()).nftCount + 2;
         await refused("mint out of turn", z.send([z.mintNftIx(attacker.publicKey, tk.window, tk.draw, n, tk.t)], [attacker], 400_000), ["WrongNumber"]);
         return true;
@@ -452,7 +459,8 @@ describe("ziran: an attacker among honest miners (101E)", function () {
           const t = await z.enterDraw(k, cd.w, cd.d, solve);
           tickets.push({ owner: k, t, window: cd.w, draw: cd.d });
         } catch (e) {
-          if (!["DrawOver", "DrawNotStarted", "DrawFull"].includes(errorName(e))) throw e;
+          // 147C: a wallet that has minted in this window enters none of its later draws.
+          if (!["DrawOver", "DrawNotStarted", "DrawFull", "WalletMintedThisWindow"].includes(errorName(e))) throw e;
         }
       }),
     );
@@ -462,10 +470,10 @@ describe("ziran: an attacker among honest miners (101E)", function () {
       const won = await z.ticketWon(tk.t).catch(() => undefined);
       if (won === null || won === undefined) continue;
       try {
-        if (won) {
+        if (won && mayMintIn(await z.lastMintWindow(tk.owner.publicKey), tk.window)) {
           await z.mintFrom(tk.owner, tk.t);
           minted.push(tk);
-        } else await z.closeTicket(tk.owner, tk.t);
+        } else await z.closeTicket(tk.owner, tk.t); // a loss, or a win that lapsed (147B)
       } catch (e) {
         // The roll was read at "processed"; the send is checked at "confirmed", a step behind.
         if (errorName(e) === "NoRollYet") continue;

@@ -10,6 +10,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  mayMintIn,
   DRAWS_PER_WINDOW,
   MATURATION_ONE,
   NO_WINDOW,
@@ -83,7 +84,7 @@ const coreCount = (c: Cores) => {
 export interface LogLine { at: number; text: string; kind: "good" | "info" | "bad" }
 
 /** One of your tickets, as the Mint page lists it. */
-export interface MyTicket { key: string; window: number; draw: number; number: number; of: number | null; slots: number | null; state: "waiting" | "won" | "lost" | "expired" }
+export interface MyTicket { key: string; window: number; draw: number; number: number; of: number | null; slots: number | null; state: "waiting" | "won" | "lost" | "expired" | "lapsed" }
 
 /** One NFT's work this window, as the miner sees it. */
 export interface StuckSeats { nfts: number; windows: { window: number; what: string }[] }
@@ -684,6 +685,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     let sendTicketsSeen = sendTicketsAsk.current;
     let sendingTickets = false;
     let fullDraw = -1; // a draw found full (97C): no more solving for it
+    // The wallet's latest mint (147A): undefined until read; null if it has never minted.
+    let lastMint: number | null | undefined;
+    let lastMintRead = 0;
+    let toldMinted = -1;
     let openTried = -1;
     // A draw this page has tried to open (120B): tried once; if that didn't open it, the page
     // waits for someone else to rather than asking again every pass.
@@ -848,6 +853,20 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             continue;
           }
           toldLow = false;
+          // One NFT a wallet a window (147A, 147C): once this wallet has minted in the window, the
+          // program refuses its tickets for the window's later draws - so none are made. Its
+          // latest mint is read every 20 s (one small account).
+          if (Date.now() - lastMintRead > 20_000) {
+            lastMintRead = Date.now();
+            lastMint = await limit(z.lastMintWindow(me), "your wallet's last mint").catch(() => lastMint);
+          }
+          if (!mayMintIn(lastMint ?? null, target.w)) {
+            if (batch.length) { drop(batch); batch = []; setTicketsHeld(0); showSendBy(null); }
+            if (toldMinted !== target.w) { toldMinted = target.w; say(`This wallet has minted its NFT for window ${target.w + 1} - one a wallet a window. Tickets start again with the next window.`, "info"); }
+            beat = Date.now();
+            await sleep(5000);
+            continue;
+          }
           // Tickets kept from before - a reload, a closed tab, another tab (130C, 130E) - for this
           // draw are taken up once; any the chain already has are dropped first (one read).
           const di = drawIndex(target.w, target.d);
@@ -1030,9 +1049,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     // together (114B) - with a key every pass; with a real wallet ten at a time, or once the
     // oldest has waited an hour.
     const losers = new Map<string, number>();
-    // After a mint lost the race for its number (Z-11), wins are minted one at a time until a
-    // pass mints all it tried (120B): a batch past a lost number would only be refused.
-    let contended = false;
+    // Wins are minted one a pass, the oldest window's first (147A) - which also covers 120B's
+    // one-at-a-time after a mint lost the race for its number (Z-11).
     // One tab per wallet mints and refunds (120M, O-11): the browser's lock between tabs. The
     // others still list your tickets; they only act if the first tab closes.
     const locks = (navigator as any).locks;
@@ -1060,12 +1078,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const recOf = (p: number) => (v?.snap?.draws.has(p) ? v.snap.draws.get(p) : older.get(p)?.rec) ?? null;
           const list: MyTicket[] = [];
           let acted = false;
-          const refunds: { publicKey: PublicKey; position: number; same: boolean; payer: PublicKey }[] = []; // rent back to whoever paid (141B)
+          const refunds: { publicKey: PublicKey; position: number; same: boolean; payer: PublicKey; lapsed: boolean }[] = []; // rent back to whoever paid (141B)
           const wins: { ticket: PublicKey; window: number; draw: number }[] = [];
           // 115B: the draws your waiting tickets are in, closed and their rolls captured by
           // this page if the chores haven't, after their turn.
           const steps = new Map<string, () => Promise<any>>();
           const slot = v?.snap?.slot ?? 0;
+          // One NFT a wallet a window (147A, 147B): a win in a window the wallet has already
+          // minted in - or before its latest mint - can't be minted; its rent comes back.
+          const lastMint = mine.length ? await limit(z.lastMintWindow(me), "your wallet's last mint") : null;
           for (const t of mine) {
             const rec = recOf(t.account.position);
             const idx = t.account.draw.toNumber();
@@ -1073,7 +1094,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             // A record that has moved on to a later draw: this one's day is over (83H), and
             // its ticket can only be refunded.
             const won = !rec ? null : !same ? false : rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.winners, t.account.number) : null;
-            list.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / DRAWS_PER_WINDOW), draw: idx % DRAWS_PER_WINDOW, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !rec || !same ? "expired" : won === null ? "waiting" : won ? "won" : "lost" });
+            const lapsed = won === true && !mayMintIn(lastMint, Math.floor(idx / DRAWS_PER_WINDOW));
+            list.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / DRAWS_PER_WINDOW), draw: idx % DRAWS_PER_WINDOW, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !rec || !same ? "expired" : won === null ? "waiting" : lapsed ? "lapsed" : won ? "won" : "lost" });
             if (won === null && same && !rec.rollCaptured) {
               const dw = rec.window as number, dd = rec.drawInWindow as number;
               const dt = drawTimes(z.timing, dw, dd)!;
@@ -1092,12 +1114,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
                 }
               }
             }
-            if (won === true) {
+            if (won === true && !lapsed) {
               wins.push({ ticket: t.publicKey, window: rec.window, draw: rec.drawInWindow });
-            } else if (won === false) {
+            } else if (won === false || lapsed) {
               const key = t.publicKey.toBase58();
               if (!losers.has(key)) losers.set(key, Date.now());
-              refunds.push({ publicKey: t.publicKey, position: t.account.position, same, payer: (t.account.payer as PublicKey | undefined) ?? me });
+              refunds.push({ publicKey: t.publicKey, position: t.account.position, same, payer: (t.account.payer as PublicKey | undefined) ?? me, lapsed });
             }
           }
           // Sent since the last scan, numbered by the chain only when it's read (135B).
@@ -1106,14 +1128,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // This pass's wins, minted together - one approval with a real wallet (114B). Any
           // refused because someone else minted in between are tried again next pass.
           if (wins.length && leader && asking.may("mint")) {
-            const take = wins.slice(0, contended ? 1 : WALLET_BATCH_MAX); // one approval's worth (129B)
+            // One win a pass, the oldest window's (147A): a wallet mints only in a later window
+            // than its last, so a newer win landing first would leave an older one unmintable.
+            const take = [...wins].sort((a, b) => a.window - b.window || a.draw - b.draw).slice(0, 1);
             try {
               const out = await limit(z.mintMany(signer, take, me), take.length === 1 ? "minting a win" : `minting ${take.length} wins`, sendLimit());
               const got = out.filter((o) => o.number !== null).map((o) => `#${o.number}`);
               if (got.length) { forgetHeld(); say(got.length === 1 ? `Your ticket won: NFT ${got[0]} minted` : `Your tickets won: NFTs ${got.join(", ")} minted`, "good"); }
-              const lost = out.some((o) => o.number === null && errorName(o.error) === "WrongNumber");
               const why = out.find((o) => o.number === null && errorName(o.error) !== "WrongNumber");
-              contended = lost;
               if (why) { asking.failed("mint"); say(`Minting a win - ${problemOf(why.error)}`, "bad"); }
               else asking.ok("mint");
             } catch (err) {
@@ -1126,10 +1148,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (refunds.length && leader && asking.may("refund") && (signer.kind === "key" || refunds.length >= WALLET_REFUND_BATCH || Date.now() - oldest >= WALLET_REFUND_WAIT_MS)) {
             const list = refunds.slice(0, 20);
             try {
-              const results = await limit(z.sendBatch(signer, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
+              const results = await limit(z.sendBatch(signer, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position, me)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
               const back = results.filter((r) => r.ok).length;
               if (back) asking.ok("refund"); else asking.failed("refund");
-              if (back) say(back === 1 ? (list[0].same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");
+              if (back) say(back === 1 ? (list[0].lapsed ? "A win in a window this wallet had already minted in (one a window); its rent came back" : list[0].same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");
               for (const r of list) losers.delete(r.publicKey.toBase58());
             } catch (err) {
               asking.threw("refund", err);

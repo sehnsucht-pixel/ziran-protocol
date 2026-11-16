@@ -8,9 +8,11 @@ use crate::instructions::initialize::NFT_AUTHORITY_SEED;
 use crate::links;
 use crate::schedule;
 use crate::instructions::submit_ticket::MINING_KEY_SEED;
-use crate::state::{DrawRecord, GenesisRecord, Ledger, MiningKey, NftRecord, Ticket};
+use crate::state::{DrawRecord, GenesisRecord, Ledger, MiningKey, NftRecord, Ticket, WalletRecord};
 
 pub const NFT_SEED: &[u8] = b"nft";
+/// A wallet's minting record (147D): `["wallet_record", wallet]`.
+pub const WALLET_RECORD_SEED: &[u8] = b"wallet_record";
 pub const NFT_RECORD_SEED: &[u8] = b"nft_record";
 
 /// A winning ticket's owner mints their NFT (83F): at its numbered address (82F), into
@@ -52,6 +54,16 @@ pub struct MintNft<'info> {
     )]
     pub nft_record: Box<Account<'info, NftRecord>>,
 
+    /// The wallet's minting record (147A, 147D): made at its first mint, the wallet paying.
+    #[account(
+        init_if_needed,
+        payer = wallet,
+        space = 8 + WalletRecord::INIT_SPACE,
+        seeds = [WALLET_RECORD_SEED, wallet.key().as_ref()],
+        bump,
+    )]
+    pub wallet_record: Box<Account<'info, WalletRecord>>,
+
     /// CHECK: the collection, checked against the genesis record; Core updates it.
     #[account(mut)]
     pub collection: UncheckedAccount<'info>,
@@ -70,6 +82,7 @@ pub struct MintNft<'info> {
 pub fn mint_nft_handler(ctx: Context<MintNft>, window: u32, draw: u8, _position: u8, number: u32) -> Result<()> {
     let bumps = (ctx.bumps.asset, ctx.bumps.nft_authority, ctx.bumps.nft_record);
     let a = ctx.accounts;
+    count_mint(&mut a.wallet_record, a.wallet.key(), ctx.bumps.wallet_record, window)?;
     let wallet = a.wallet.to_account_info();
     mint(
         &mut a.ledger, &mut a.draw_record, &a.ticket, &a.asset, &mut a.nft_record, &a.collection, &a.nft_authority, &a.core_program, &a.system_program,
@@ -110,6 +123,11 @@ pub struct MintNftByKey<'info> {
     #[account(init, payer = key, space = 8 + NftRecord::INIT_SPACE, seeds = [NFT_RECORD_SEED, &number.to_le_bytes()], bump)]
     pub nft_record: Box<Account<'info, NftRecord>>,
 
+    /// The holder's minting record (147A, 147E): the key counts as the holder's wallet; the key
+    /// pays its rent if this is the holder's first mint.
+    #[account(init_if_needed, payer = key, space = 8 + WalletRecord::INIT_SPACE, seeds = [WALLET_RECORD_SEED, holder.key().as_ref()], bump)]
+    pub wallet_record: Box<Account<'info, WalletRecord>>,
+
     /// CHECK: the collection, checked against the genesis record; Core updates it.
     #[account(mut)]
     pub collection: UncheckedAccount<'info>,
@@ -128,11 +146,23 @@ pub struct MintNftByKey<'info> {
 pub fn mint_nft_by_key_handler(ctx: Context<MintNftByKey>, window: u32, draw: u8, _position: u8, number: u32) -> Result<()> {
     let bumps = (ctx.bumps.asset, ctx.bumps.nft_authority, ctx.bumps.nft_record);
     let a = ctx.accounts;
+    count_mint(&mut a.wallet_record, a.holder.key(), ctx.bumps.wallet_record, window)?;
     let (key, holder) = (a.key.to_account_info(), a.holder.to_account_info());
     mint(
         &mut a.ledger, &mut a.draw_record, &a.ticket, &a.asset, &mut a.nft_record, &a.collection, &a.nft_authority, &a.core_program, &a.system_program,
         &key, &holder, bumps, window, draw, number,
     )
+}
+
+/// One NFT a wallet a window (147A): the wallet may mint only in a later window than its last
+/// mint; then this window is its latest.
+fn count_mint(record: &mut WalletRecord, wallet: Pubkey, bump: u8, window: u32) -> Result<()> {
+    require!(record.may_mint_in(window), ZiranError::WalletMintedThisWindow);
+    record.wallet = wallet;
+    record.last_window = window;
+    record.minted = record.minted.saturating_add(1);
+    record.bump = bump;
+    Ok(())
 }
 
 /// A win's checks and mint, for the holder's own and the key's (141A): the ticket in this

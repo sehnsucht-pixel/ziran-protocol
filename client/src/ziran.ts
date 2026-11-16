@@ -234,7 +234,7 @@ export class Ziran {
   submitTicketIx(wallet: PublicKey, window: number, draw: number, nonce: Uint8Array, digest: Uint8Array) {
     return this.program.methods
       .submitTicket(window, draw, this.position(window, draw), [...nonce], [...digest])
-      .accounts({ wallet, drawRecord: this.addr.drawRecord(this.position(window, draw)), ticket: this.addr.ticket(window, draw, wallet, nonce) } as any)
+      .accounts({ wallet, drawRecord: this.addr.drawRecord(this.position(window, draw)), ticket: this.addr.ticket(window, draw, wallet, nonce), walletRecord: this.addr.walletRecord(wallet) } as any)
       .instruction();
   }
   mintNftIx(wallet: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
@@ -242,14 +242,23 @@ export class Ziran {
       .mintNft(window, draw, this.position(window, draw), number)
       // The collection given (138E): left out, Anchor read the genesis record from the chain to
       // find it, every time a win was built.
-      .accounts({ wallet, ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection } as any)
+      .accounts({ wallet, ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection, walletRecord: this.addr.walletRecord(wallet) } as any)
       .instruction();
   }
   /** Closes a ticket that can no longer mint, its rent back to `payer` - who paid it: its owner,
-   *  or the owner's mining key (141B). Named both ways, so it builds for programs before 141
-   *  (`owner`, always the payer there) and after (`payer`). */
-  closeTicketIx(ticket: PublicKey, payer: PublicKey, position: number) {
-    return this.program.methods.closeTicket().accounts({ ticket, payer, owner: payer, drawRecord: this.addr.drawRecord(position) } as any).instruction();
+   *  or the owner's mining key (141B). `owner` (the ticket's, 147B) names its wallet record, read
+   *  for a win that lapsed; the same as the payer unless a mining key paid. Before 141 the
+   *  program called the payer `owner`; the payer is passed as that only where they're the same. */
+  closeTicketIx(ticket: PublicKey, payer: PublicKey, position: number, owner: PublicKey = payer) {
+    const accounts: any = { ticket, payer, drawRecord: this.addr.drawRecord(position), walletRecord: this.addr.walletRecord(owner) };
+    if (owner.equals(payer)) accounts.owner = payer;
+    return this.program.methods.closeTicket().accounts(accounts).instruction();
+  }
+  /** The latest window `wallet` minted an NFT in (147A), or null if it never has. It may mint, or
+   *  enter a draw, only in a later window (`mayMintIn`). */
+  async lastMintWindow(wallet: PublicKey): Promise<number | null> {
+    const r = await this.acct.walletRecord.fetchNullable(this.addr.walletRecord(wallet));
+    return r ? (r.lastWindow as number) : null;
   }
 
   // --- The mining key (126H, 140A-140G, 141A-141C) ---------------------------------------
@@ -302,14 +311,14 @@ export class Ziran {
   submitTicketByKeyIx(key: PublicKey, holder: PublicKey, window: number, draw: number, nonce: Uint8Array, digest: Uint8Array) {
     return this.program.methods
       .submitTicketByKey(window, draw, this.position(window, draw), [...nonce], [...digest])
-      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), drawRecord: this.addr.drawRecord(this.position(window, draw)), ticket: this.addr.ticket(window, draw, holder, nonce) } as any)
+      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), drawRecord: this.addr.drawRecord(this.position(window, draw)), ticket: this.addr.ticket(window, draw, holder, nonce), walletRecord: this.addr.walletRecord(holder) } as any)
       .instruction();
   }
   /** The key mints the holder's winning ticket, the NFT to the holder (140A, 140B, 141C). */
   mintNftByKeyIx(key: PublicKey, holder: PublicKey, window: number, draw: number, number: number, ticket: PublicKey) {
     return this.program.methods
       .mintNftByKey(window, draw, this.position(window, draw), number)
-      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection } as any)
+      .accounts({ key, holder, miningKey: this.miningKeyAddress(holder), ticket, drawRecord: this.addr.drawRecord(this.position(window, draw)), collection: this.addr.collection, walletRecord: this.addr.walletRecord(holder) } as any)
       .instruction();
   }
   /** The key sends proofs for the holder's NFT, while it's still the holder's (140A, 140C). */
@@ -628,7 +637,7 @@ export class Ziran {
   /** Close a ticket that can't mint, its rent to its owner (83G). */
   async closeTicket(payer: SignerLike, ticket: PublicKey) {
     const t = await this.acct.ticket.fetch(ticket);
-    await this.sendAs(payer, [this.closeTicketIx(ticket, t.payer ?? t.owner, t.position)]);
+    await this.sendAs(payer, [this.closeTicketIx(ticket, t.payer ?? t.owner, t.position, t.owner)]);
   }
 
   /** Pay an NFT's last seat to its holder (85F). */

@@ -116,4 +116,6 @@ pub enum ZiranError {
     HolderHasNoZiranAccount,
     #[msg("This key isn't the holder's mining key")]
     NotTheMiningKey,
+    #[msg("This wallet has already minted an NFT in this window or a later one: one a wallet a window (147A)")]
+    WalletMintedThisWindow,
 }

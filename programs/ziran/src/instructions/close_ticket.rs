@@ -1,7 +1,10 @@
 use anchor_lang::prelude::*;
 
+use crate::constants::DRAWS_PER_WINDOW;
 use crate::draws;
 use crate::errors::ZiranError;
+use crate::instructions::mint_nft::WALLET_RECORD_SEED;
+use crate::instructions::submit_ticket::read_wallet_record;
 use crate::state::{DrawRecord, Ticket};
 
 /// Anyone: closes a ticket that can no longer mint, its rent always going back to whoever
@@ -21,6 +24,10 @@ pub struct CloseTicket<'info> {
         bump = draw_record.bump,
     )]
     pub draw_record: Box<Account<'info, DrawRecord>>,
+
+    /// CHECK: the ticket owner's minting record (147B), at its own address; read if it exists.
+    #[account(seeds = [WALLET_RECORD_SEED, ticket.owner.as_ref()], bump)]
+    pub wallet_record: UncheckedAccount<'info>,
 }
 
 pub fn close_ticket_handler(ctx: Context<CloseTicket>) -> Result<()> {
@@ -29,8 +36,12 @@ pub fn close_ticket_handler(ctx: Context<CloseTicket>) -> Result<()> {
     let expired = record.draw != ticket.draw;
     if !expired {
         require!(record.roll_captured, ZiranError::NoRollYet);
+        // A win its owner can no longer mint - the wallet has minted in its window or a later
+        // one (147A, 147B) - has lapsed: its rent comes back like a loss's.
+        let window = (ticket.draw / u64::from(DRAWS_PER_WINDOW)) as u32;
+        let lapsed = read_wallet_record(&ctx.accounts.wallet_record)?.is_some_and(|r| !r.may_mint_in(window));
         require!(
-            !draws::is_winner(&record.roll, record.tickets, record.winners, ticket.number),
+            lapsed || !draws::is_winner(&record.roll, record.tickets, record.winners, ticket.number),
             ZiranError::StillToMint
         );
     }

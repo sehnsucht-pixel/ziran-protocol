@@ -219,3 +219,75 @@ describe("devnet.sh won't deploy or set up Genesis from another address's build 
     assert.include(r.out, `for ${RUN1}, NOT this address: run build`);
   });
 });
+
+describe("devnet.sh upgrades a grown program: room first, on its own (147)", () => {
+  /** An upgrade of FRESH from a build of `soBytes` bytes, against a program on the chain with
+   *  room for `has`; every `solana` call is written to a log, in order. `genesis`: whether Genesis
+   *  is set up there. */
+  function run(soBytes: number, has: number, genesis: boolean) {
+    const FRESH = "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD";
+    // Hashes as solana-verify prints them: 64 hex characters.
+    const OLD = "a".repeat(64), NEW = "b".repeat(64);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "grow-"));
+    const repo = path.join(dir, "repo");
+    for (const f of ["deploy/devnet.sh", "programs/ziran/src/lib.rs", "client/src/constants.ts"]) {
+      fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
+      fs.copyFileSync(f, path.join(repo, f));
+    }
+    fs.writeFileSync(path.join(repo, "deploy/program-addresses.json"), JSON.stringify({ "solana:devnet": FRESH }));
+    fs.mkdirSync(path.join(repo, "deploy/devnet"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "deploy/devnet/build.txt"), `program: ${FRESH}\ncommit: abc\nhash: ${NEW}\n`);
+    fs.mkdirSync(path.join(repo, "target/deploy"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "target/deploy/ziran.so"), Buffer.alloc(soBytes));
+    const bin = path.join(dir, "bin"), log = path.join(dir, "log"), sent = path.join(dir, "sent");
+    fs.mkdirSync(bin);
+    // The chain's hash is the old one until the upgrade is sent, then the build's.
+    fs.writeFileSync(path.join(bin, "solana-verify"), `#!/usr/bin/env bash\ncase "$1" in get-executable-hash) echo ${NEW};; get-program-hash) [ -f ${sent} ] && echo ${NEW} || echo ${OLD};; esac\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "solana-keygen"), "#!/usr/bin/env bash\necho LaptopKey1111111111111111111111111111111111\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash
+echo "$*" >> ${log}
+case "$*" in
+  *"program show"*) echo "Program Id: ${FRESH}"; echo "Authority: LaptopKey1111111111111111111111111111111111"; echo "Data Length: ${has} (0x0) bytes"; exit 0;;
+  *"program extend"*) echo "Extended Program Id ${FRESH} by $5 bytes"; exit 0;;
+  *"program deploy"*) touch ${sent}; echo "Signature: x"; exit 0;;
+  *balance*) echo "50 SOL";;
+  *rent*) echo "Rent-exempt minimum: 0.14 SOL";;
+  *account*) ${genesis ? "exit 0" : "exit 1"};;
+esac
+`, { mode: 0o755 });
+    const r = spawnSync("bash", ["deploy/devnet.sh", "deploy"], {
+      cwd: repo,
+      env: { ...process.env, HOME: dir, PATH: `${bin}:${process.env.PATH}`, ZIRAN_DEPLOYER: path.join(dir, "id.json"), EXTEND_WAIT: "0", NODE_PATH: path.resolve("node_modules") },
+      encoding: "utf8", input: "yes\n",
+    });
+    const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { code: r.status, out: r.stdout + r.stderr, calls };
+  }
+  const order = (calls: string[], what: string) => calls.findIndex((c) => c.includes(what));
+
+  it("a bigger build: room given first (the growth plus 20,480 to spare), then the upgrade", () => {
+    const r = run(1_000, 900, true);
+    assert.equal(r.code, 0, r.out);
+    assert.include(r.out, "The program has grown: 1000 bytes against the 900");
+    const extend = r.calls.find((c) => c.includes("program extend"))!;
+    assert.include(extend, "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD 20580", "100 more, and 20,480 to spare");
+    assert.isBelow(order(r.calls, "program extend"), order(r.calls, "program deploy"), "room before the upgrade, in its own call");
+    assert.include(r.out, `matches the build: ${"b".repeat(64)}`);
+  });
+
+  it("a build that fits: no room given", () => {
+    const r = run(800, 900, true);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(order(r.calls, "program extend"), -1);
+    assert.notInclude(r.out, "has grown");
+  });
+
+  it("after an upgrade with Genesis set up: no 'Next: init'", () => {
+    const r = run(800, 900, true);
+    assert.include(r.out, "Upgraded in place: Genesis and every account kept. No init");
+    assert.notInclude(r.out, "Next: bash deploy/devnet.sh init");
+    const fresh = run(800, 900, false);
+    assert.include(fresh.out, "Next: bash deploy/devnet.sh init");
+  });
+});

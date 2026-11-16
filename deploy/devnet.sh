@@ -78,6 +78,8 @@ program_id() {
   printf '%s' "$a"
 }
 sol() { solana -u "$RPC" -k "$DEPLOYER" "$@"; }
+# Bytes to spare when a grown program is given room before an upgrade (147): later fixes fit.
+EXTEND_ROOM=20480
 balance() { sol balance "$(solana-keygen pubkey "$DEPLOYER")" | awk '{print $1}'; }
 rent() { solana -u "$RPC" rent "$1" | awk '/Rent-exempt minimum/ {print $3}'; }
 shown() { sol program show "$1" 2>/dev/null || true; }
@@ -237,13 +239,32 @@ deploy)
       say "Genesis isn't set up there yet, so nothing on the chain depends on what's there now."
     fi
     say "The laptop key has $(balance) SOL; an upgrade holds about $(rent $(( $(stat -c %s "$SO") + 45 ))) SOL for a moment while it's written (back at once), and more if the program grew."
+    # 147: a program that has grown is given room first, in its own transaction - an upgrade
+    # in the same block as the room is refused ("invalid program argument", devnet 2026-11-15).
+    HAVE=$(shown "$ADDRESS" | awk '/^Data Length:/ {print $3}')
+    NEED=$(stat -c %s "$SO")
+    MORE=0
+    if [ -n "$HAVE" ] && [ "$NEED" -gt "$HAVE" ]; then
+      MORE=$(( NEED - HAVE + EXTEND_ROOM ))
+      say "The program has grown: $NEED bytes against the $HAVE it has room for. It's given $MORE more first ($EXTEND_ROOM to spare for later fixes) - about $(rent "$MORE") SOL of rent, kept by the program."
+    fi
     confirm "Upgrade the program at $ADDRESS to this build (commit $(sed -n 's/^commit: //p' "$BUILD_INFO" | cut -c1-7)), through $SHOWN_RPC?"
+    if [ "$MORE" -gt 0 ]; then
+      sol program extend "$ADDRESS" "$MORE" || fail "Giving the program room didn't go through - nothing else was sent. Run it again."
+      # A few blocks between the room and the upgrade.
+      sleep "${EXTEND_WAIT:-5}"
+    fi
     solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$ADDRESS" --upgrade-authority "$DEPLOYER" \
       --use-rpc --max-sign-attempts 50 --with-compute-unit-price 20000 \
       || fail "The upgrade stopped. Run it again; a half-written buffer can be closed with: bash deploy/devnet.sh close-old"
     ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Upgraded, but its hash couldn't be read yet - check later with: bash deploy/devnet.sh verify"
     [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
-    say "Next: bash deploy/devnet.sh init \"<start time>\""
+    # 147: after an upgrade Genesis and its accounts stand - init is for a program not set up yet.
+    if exists "$(genesis_address "$ADDRESS")"; then
+      say "Upgraded in place: Genesis and every account kept. No init - it's already set up."
+    else
+      say "Next: bash deploy/devnet.sh init \"<start time>\""
+    fi
     exit 0
   fi
   [ -f "$PROGRAM_KEY" ] || fail "The program key isn't here ($PROGRAM_KEY) - the first deploy needs it."

@@ -226,6 +226,21 @@ mod tests {
     }
 
     #[test]
+    fn one_nft_a_wallet_a_window() {
+        // 147A: a wallet that has never minted may mint in any window, window 0 included; after a
+        // mint in window 5 only later windows - not 5 again, nor a win kept back from 4 (147B).
+        use crate::state::WalletRecord;
+        let none = WalletRecord { wallet: Default::default(), last_window: 0, minted: 0, bump: 0 };
+        assert!(none.may_mint_in(0) && none.may_mint_in(5_287));
+        let r = WalletRecord { wallet: anchor_lang::prelude::Pubkey::new_unique(), last_window: 5, minted: 1, bump: 0 };
+        assert!(!r.may_mint_in(5), "the same window");
+        assert!(!r.may_mint_in(4), "an older win");
+        assert!(r.may_mint_in(6));
+        let first = WalletRecord { last_window: 0, ..r };
+        assert!(!first.may_mint_in(0), "minted in window 0: not again there");
+    }
+
+    #[test]
     fn the_almanac_size() {
         // 5,288 entries of 88 bytes: about 465 KB (81C, 85J; 120J added the matches).
         assert_eq!(core::mem::size_of::<crate::state::WindowEntry>(), 88);

@@ -81,6 +81,7 @@ function OneWindow() {
 
 const QUESTIONS: [string, string][] = [
   ["Why didn't my ticket win?", "Most don't: at best 1 in 10. A busy draw shares its slots among more tickets, so each one's chance is lower."],
+  ["Why did my ticket win but not mint?", "A wallet mints at most one NFT a window. Once yours has minted in a window, a second win there can't be minted; its rent comes back. The site stops making tickets after a mint until the next window starts."],
   ["Why is my pay lower than the budget?", "Three reasons: the seat wasn't full (participation and hash chances scale with proofs), no proof's byte matched the roll (hash wins are 1 in 64 a proof; the window's hash pool is shared by all its winning proofs, so a match is worth less in a lucky window and more in an unlucky one), or the NFT isn't fully matured (pay scales from 50% to 100% over 70 days)."],
   ["What if I stop for a while?", "Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends."],
   ["What is transmuting?", "An NFT is minted sealed: in a wallet it shows a card with its chapter and a \"?\", nothing of the text. Once its chapter is complete, its holder can transmute it: it then shows the chapter opened, in the chapter page's colours. It burns about 233.47 ZIRAN, which nobody receives, and can't be undone. It changes how the NFT looks, nothing else: no mining or pay benefit."],
@@ -97,7 +98,7 @@ const REFERENCE: [string, string][] = [
   ["Windows", "3 hours each, one character; a 12-hour meditation after each chapter; about 701 days in all"],
   ["Offered per window", "about 18,910.74 ZIRAN"],
   ["NFTs", "at most 215,859: 82 − chapter per window, from 81 (chapter 1) to 1 (chapter 81)"],
-  ["Draws", "6 draws a window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot"],
+  ["Draws", "6 draws a window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot; at most 1 NFT per wallet per window"],
   ["Seat", "up to 50 proofs per NFT per window; each proof's hash matches the character's in its first 25 bits"],
   ["Pay split", "60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery"],
   ["Maturation", "50% to 100% over 70 days, again from 50% with each new holder"],

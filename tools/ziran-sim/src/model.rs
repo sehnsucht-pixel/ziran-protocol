@@ -237,6 +237,8 @@ pub struct Result {
     pub difficulty_max: u8,
     pub nfts: u64,
     pub sales: u64,
+    /// Winning tickets whose wallet had already minted in their draw: slots that lapsed (147B).
+    pub lapsed: u64,
 }
 
 /// The next draw's difficulty, as the program sets it (83I, 97A-97B): the program's own
@@ -260,10 +262,20 @@ pub struct Options {
     pub cap_per_slot: u32,
     /// Laptops run a native miner (88A) rather than the browser.
     pub native_laptops: bool,
+    /// One NFT minted per wallet per window (147A-147E): a wallet's second win in a draw
+    /// lapses, and a wallet that has minted in a window enters none of its later draws.
+    pub wallet_cap: bool,
+    /// With the cap, the share of the heavy miners (desktop and committed native) who split
+    /// into `split_wallets` wallets each (147F's dial); everyone else mines from one. A farm
+    /// always splits, into `FARM_WALLETS`.
+    pub split: f64,
+    pub split_wallets: u32,
 }
+/// Wallets a farm mines from under the per-wallet cap (147F): a script makes them.
+pub const FARM_WALLETS: f64 = 1_000.0;
 impl Default for Options {
     fn default() -> Self {
-        Options { odds: ziran::constants::HASH_ODDS, cap: 0, cap_per_slot: ziran::constants::TICKETS_PER_SLOT_CAP, native_laptops: false }
+        Options { odds: ziran::constants::HASH_ODDS, cap: 0, cap_per_slot: ziran::constants::TICKETS_PER_SLOT_CAP, native_laptops: false, wallet_cap: false, split: 0.0, split_wallets: 10 }
     }
 }
 impl Options {
@@ -280,6 +292,9 @@ impl Options {
         }
         if self.native_laptops {
             v.push("laptops on a native miner".into());
+        }
+        if self.wallet_cap {
+            v.push(format!("one NFT a wallet a window, {:.0}% of heavy miners on {} wallets", self.split * 100.0, self.split_wallets));
         }
         v.join(", ")
     }
@@ -343,6 +358,7 @@ impl Sim {
             difficulty_max: 0,
             nfts: 0,
             sales: 0,
+            lapsed: 0,
         };
         // The ledger, as the program keeps it (83I).
         let (mut difficulty, mut current, mut cur_tickets, mut cur_target) = (TICKET_DIFFICULTY_START, u64::MAX, 0u32, 0u32);
@@ -391,6 +407,19 @@ impl Sim {
                 ticket_share[k] = (1.0 - seat_time / (t_on * 3600.0)).max(0.0);
             }
 
+            // Wallets each kind mines from, and how many of them have minted this window
+            // (147A-147F). Without the cap, nothing below uses them.
+            let mut wallets = [0f64; KINDS];
+            for k in 0..KINDS {
+                let per = match k {
+                    2 | 3 => (1.0 - self.opt.split) + self.opt.split * f64::from(self.opt.split_wallets),
+                    4 => FARM_WALLETS,
+                    _ => 1.0,
+                };
+                wallets[k] = count[k] * per;
+            }
+            let mut minted_w = [0f64; KINDS];
+
             // The six draws (78A, 83C-83I): tickets, the retarget, the winners.
             let mut minted_this_window: Vec<(u8, u8, i64)> = Vec::new();
             for d in 0..DRAWS_PER_WINDOW {
@@ -414,8 +443,16 @@ impl Sim {
                     let spec = KIND_SPECS[k];
                     let tries = if k == 1 && self.opt.native_laptops { NATIVE_LAPTOP_TRIES } else { spec.tries };
                     let online_secs = count[k] * spec.hours / 24.0 * DRAW_SECS as f64 * ticket_share[k];
-                    by_kind[k] = self.rng.poisson(online_secs * tries / tries_per_ticket);
+                    let mut mean = online_secs * tries / tries_per_ticket;
+                    // 147C: wallets that have minted this window enter no later draw of it - a
+                    // kind's tickets spread evenly over its wallets.
+                    if self.opt.wallet_cap {
+                        mean *= if wallets[k] > 0.0 { (1.0 - minted_w[k] / wallets[k]).max(0.0) } else { 0.0 };
+                    }
+                    by_kind[k] = self.rng.poisson(mean);
                 }
+                let entering: [f64; KINDS] = std::array::from_fn(|k| (wallets[k] - minted_w[k]).max(0.0));
+                let mut won_draw = [0f64; KINDS];
                 // A cap (97C): the draw takes tickets until it's full; the ones that got in
                 // are those sent first - here, a fair sample of everyone's, as all mine at once.
                 let cap = match (self.opt.cap, self.opt.cap_per_slot) {
@@ -480,6 +517,17 @@ impl Sim {
                     }
                     left[k] -= 1;
                     total -= 1;
+                    // 147B: a win for a wallet that already won in this draw lapses - the
+                    // chance its wallet is one of those, of the kind's wallets entering.
+                    if self.opt.wallet_cap {
+                        let p = if entering[k] <= 0.0 { 1.0 } else { (won_draw[k] / entering[k]).min(1.0) };
+                        if self.rng.f() < p {
+                            r.lapsed += 1;
+                            continue;
+                        }
+                        won_draw[k] += 1.0;
+                        minted_w[k] += 1.0;
+                    }
                     minted_this_window.push((k as u8, d, dend));
                     r.minted[k] += 1;
                     r.days[day].minted[k] += 1;
@@ -662,6 +710,22 @@ mod tests {
         assert!(r.tickets_max_draw <= 81 * 14, "the program's own cap: {}", r.tickets_max_draw);
         let r = Sim::new(Scenario::Crowd, 2).options(Options { cap: 81, cap_per_slot: 0, ..Options::default() }).run();
         assert!(r.tickets_max_draw <= 81);
+    }
+
+    #[test]
+    fn the_wallet_cap_holds() {
+        // 147F: the quiet protocol's one committed miner (5% of 20) on one wallet mints at most
+        // one NFT a window; the cap takes from the heavy miners and gives nobody more slots.
+        let free = Sim::new(Scenario::Quiet, 3).run();
+        let capped = Sim::new(Scenario::Quiet, 3).options(Options { wallet_cap: true, ..Options::default() }).run();
+        assert!(capped.minted[3] <= u64::from(TOTAL_CHARACTERS), "{}", capped.minted[3]);
+        assert!(capped.minted[2] <= 3 * u64::from(TOTAL_CHARACTERS));
+        assert!(capped.minted[3] < free.minted[3]);
+        assert!(capped.minted.iter().sum::<u64>() + capped.lapsed <= capped.slots);
+        assert_eq!(free.lapsed, 0);
+        // Splitting into many wallets takes the cap away again.
+        let split = Sim::new(Scenario::Quiet, 3).options(Options { wallet_cap: true, split: 1.0, split_wallets: 1_000, ..Options::default() }).run();
+        assert!(split.minted[3] > capped.minted[3]);
     }
 
     #[test]

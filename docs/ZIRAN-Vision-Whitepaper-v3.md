@@ -123,7 +123,7 @@ Fairness here means the rules are the same for everyone and can be checked by an
 
 **What it doesn't do:**
 - **More machines win more tickets.** Ticket work is work: a farm running around the clock gets more NFTs than a phone opened once a day. In the simulator's scenarios, always-on multi-machine miners keep the largest share of NFTs; the native miner takes laptops from almost nothing to 12-19% in the growth and crowd scenarios; phones stay near nothing.
-- **One person can hold many wallets.** Nothing on a chain can tell them apart.
+- **One person can hold many wallets.** Nothing on a chain can tell them apart. A wallet mints at most one NFT a window, which keeps a single wallet from flooding a window with NFTs it won't fill; someone who scripts many wallets gets past it, and in the simulator a farm doing so came out a little ahead.
 - **Randomness from blocks has a known edge:** the validators producing the last of a roll's 32 blocks could skip theirs to nudge it. Which blocks a roll is taken from is fixed when its window or draw opens, so nobody can time a close to choose them. It only pays if they also hold tickets or seats in that draw, and costs them their block rewards. It's recorded in the [threat model](./THREAT-MODEL.md) and accepted.
 
 The Community page shows how NFTs are actually spread across wallets, so anyone can watch whether the design is holding.
@@ -223,7 +223,7 @@ The first step is a ticket. The journey is 5,288 windows, about two years, one c
 | Windows | 3 hours each, one character; a 12-hour meditation after each chapter; about 701 days in all |
 | Offered per window | about 18,910.74 ZIRAN |
 | NFTs | at most 215,859: `82 − chapter` per window, from 81 (chapter 1) to 1 (chapter 81); a holder may burn one, which raises every other NFT's share |
-| Draws | 6 per window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot |
+| Draws | 6 per window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot; at most 1 NFT per wallet per window |
 | Ticket puzzle | drillx, tied to the draw's own seed and the wallet; difficulty follows demand |
 | Seat | up to 50 proofs per NFT per window; SHA-256, 25 bits matching the character's hash |
 | Pay split | 60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery |

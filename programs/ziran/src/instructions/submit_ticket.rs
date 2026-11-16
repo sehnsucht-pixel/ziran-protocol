@@ -3,7 +3,8 @@ use anchor_lang::prelude::*;
 use crate::constants::TICKETS_PER_SLOT_CAP;
 use crate::draws;
 use crate::errors::ZiranError;
-use crate::state::{DrawRecord, GenesisRecord, Ledger, MiningKey, Ticket};
+use crate::instructions::mint_nft::WALLET_RECORD_SEED;
+use crate::state::{DrawRecord, GenesisRecord, Ledger, MiningKey, Ticket, WalletRecord};
 
 /// A mining key's record's seed (126H): `["mining_key", holder]`.
 pub const MINING_KEY_SEED: &[u8] = b"mining_key";
@@ -38,6 +39,10 @@ pub struct SubmitTicket<'info> {
     )]
     pub ticket: Box<Account<'info, Ticket>>,
 
+    /// CHECK: the wallet's minting record (147C), at its own address; read if it exists.
+    #[account(seeds = [WALLET_RECORD_SEED, wallet.key().as_ref()], bump)]
+    pub wallet_record: UncheckedAccount<'info>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -60,6 +65,7 @@ pub fn submit_ticket_handler(
 ) -> Result<()> {
     let a = ctx.accounts;
     let wallet = a.wallet.key();
+    require_may_enter(&a.wallet_record, window)?;
     enter(&a.genesis, &mut a.ledger, &mut a.draw_record, &mut a.ticket, ctx.bumps.ticket, wallet, wallet, window, draw, position, nonce, digest)
 }
 
@@ -96,6 +102,10 @@ pub struct SubmitTicketByKey<'info> {
     )]
     pub ticket: Box<Account<'info, Ticket>>,
 
+    /// CHECK: the holder's minting record (147C, 147E), at its own address; read if it exists.
+    #[account(seeds = [WALLET_RECORD_SEED, holder.key().as_ref()], bump)]
+    pub wallet_record: UncheckedAccount<'info>,
+
     pub system_program: Program<'info, System>,
 }
 
@@ -109,7 +119,26 @@ pub fn submit_ticket_by_key_handler(
 ) -> Result<()> {
     let a = ctx.accounts;
     let (holder, key) = (a.holder.key(), a.key.key());
+    require_may_enter(&a.wallet_record, window)?;
     enter(&a.genesis, &mut a.ledger, &mut a.draw_record, &mut a.ticket, ctx.bumps.ticket, holder, key, window, draw, position, nonce, digest)
+}
+
+/// The wallet's minting record, if it has one (147C, 147D): one this program made at the
+/// wallet's first mint. `None` while the wallet has never minted.
+pub fn read_wallet_record(account: &AccountInfo) -> Result<Option<WalletRecord>> {
+    if account.owner != &crate::ID || account.data_is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(WalletRecord::try_deserialize(&mut &account.try_borrow_data()?[..])?))
+}
+
+/// A wallet that has minted in this window enters none of its later draws (147C): its tickets
+/// could only lapse, taking a winner's place from someone who can mint.
+fn require_may_enter(record: &AccountInfo, window: u32) -> Result<()> {
+    if let Some(r) = read_wallet_record(record)? {
+        require!(r.may_mint_in(window), ZiranError::WalletMintedThisWindow);
+    }
+    Ok(())
 }
 
 /// A ticket's checks and entry, for the holder's own and the key's (141A): the draw open and

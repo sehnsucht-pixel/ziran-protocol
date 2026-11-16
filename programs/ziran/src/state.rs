@@ -245,6 +245,30 @@ pub struct MiningKey {
     pub bump: u8,
 }
 
+/// A wallet's minting record (147A-147E): the latest window it minted an NFT in. A wallet mints
+/// at most one NFT a window - and only for a later window than its last, so a win kept back
+/// can't be minted after a newer one (a win older than the wallet's latest mint lapses, 147B).
+/// Made at the wallet's first mint, its rent paid by whoever sends that mint (the wallet, or its
+/// mining key - which counts as the wallet, 147E). Address: `["wallet_record", wallet]`.
+#[account]
+#[derive(InitSpace)]
+pub struct WalletRecord {
+    pub wallet: Pubkey,
+    /// The window of its latest mint.
+    pub last_window: u32,
+    /// NFTs it has minted in all.
+    pub minted: u32,
+    pub bump: u8,
+}
+
+impl WalletRecord {
+    /// Whether this wallet may still mint, or enter a draw, in `window` (147A, 147C): a record
+    /// not yet made (all zeros) has minted nothing.
+    pub fn may_mint_in(&self, window: u32) -> bool {
+        self.wallet == Pubkey::default() || window > self.last_window
+    }
+}
+
 /// An NFT's record (79C): lives forever. Address: `["nft_record", number]`. Piece 4 adds
 /// its seat.
 #[account]

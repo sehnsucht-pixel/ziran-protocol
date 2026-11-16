@@ -130,7 +130,7 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
 
   const won: PublicKey[] = [];
   let tw0 = 0, td0 = 0;
-  const lost: { t: PublicKey; position: number }[] = [];
+  const lost: { t: PublicKey; position: number; lapsed?: boolean }[] = [];
   it("the key makes Alice's tickets: hers, their rent the key's; a stranger's key is refused (140A, 140F, 141B)", async () => {
     const before = await lamports(key.publicKey);
     const aliceBefore = await lamports(alice.publicKey);
@@ -164,7 +164,10 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
 
   const nfts: number[] = [];
   it("the key mints Alice's wins: the NFT hers, its rent the key's, the ticket's rent back to the key (140B, 141C)", async () => {
-    for (const t of won) {
+    // One NFT a wallet a window (147A, 147E): the key mints Alice's first win; her others in
+    // the same draw lapse and are refunded to the key below, like losses.
+    for (const t of won.slice(1)) lost.push({ t, position: (await z.acct.ticket.fetch(t)).position, lapsed: true });
+    for (const t of won.slice(0, 1)) {
       const before = await lamports(key.publicKey);
       // As the site mints (142B): the key signs, the wins Alice's.
       const [out] = await z.mintMany(key, [{ ticket: t, window: tw0, draw: td0 }], alice.publicKey);
@@ -178,11 +181,16 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
       expect(before - (await lamports(key.publicKey))).to.be.greaterThan(0, "the key paid the NFT's rent, less the ticket's back");
       console.log(`      cost: a win minted ${(before - (await lamports(key.publicKey))) / 1e9} SOL from the key, net of the ticket's rent back`);
     }
-    // Losing tickets: their rent back to the key - to the key only.
+    // A second win in the window can't be minted, by the key or by Alice (147A, 147E).
+    for (const l of lost.filter((x) => x.lapsed)) {
+      const [out] = await z.mintMany(key, [{ ticket: l.t, window: tw0, draw: td0 }], alice.publicKey);
+      expect(errorName(out.error)).to.equal("WalletMintedThisWindow");
+    }
+    // Losing tickets and lapsed wins: their rent back to the key - to the key only.
     for (const l of lost) {
       expect(await errorOf(z.send([z.closeTicketIx(l.t, alice.publicKey, l.position)], [mallory]))).to.equal("NotTheOwner");
       const before = await lamports(key.publicKey);
-      await z.send([z.closeTicketIx(l.t, key.publicKey, l.position)], [mallory]);
+      await z.send([z.closeTicketIx(l.t, key.publicKey, l.position, alice.publicKey)], [mallory]);
       expect((await lamports(key.publicKey)) - before).to.be.greaterThan(0, "the rent back to the key");
       console.log(`      cost: a losing ticket's refund ${((await lamports(key.publicKey)) - before) / 1e9} SOL back to the key`);
     }
@@ -230,7 +238,9 @@ describe("ziran: the mining key (126H, 140, 141)", function () {
   it("a new key replaces the old; a removed key is refused (140C, 140G)", async () => {
     await z.send([z.setMiningKeyIx(alice.publicKey, key2.publicKey)], [alice]);
     expect((await z.miningKeyOf(alice.publicKey))!.toBase58()).to.equal(key2.publicKey.toBase58());
-    const { w: ww, d: dd } = await liveDraw();
+    // A window after the one Alice minted in (147C: none of its later draws take her tickets).
+    let { w: ww, d: dd } = await liveDraw();
+    while (ww <= tw0) { await sleep(1_000); ({ w: ww, d: dd } = await liveDraw()); }
     const { seed, difficulty } = await z.ensureDrawOpen(key2, ww, dd);
     const a = await solve(ticketChallenge(seed, ww, dd, alice.publicKey), difficulty);
     expect(await errorOf(z.send([z.submitTicketByKeyIx(key.publicKey, alice.publicKey, ww, dd, a.nonce, a.digest)], [key], 600_000))).to.equal("NotTheMiningKey");

@@ -30,6 +30,7 @@ import {
   allNftTotals,
   holderSpread,
   readEntries,
+  mayMintIn,
 } from "../../client/src";
 import { nodeSolver } from "../../client/src/node-solver";
 
@@ -64,7 +65,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
   const name = (k: PublicKey) => `w${wallets.findIndex((w) => w.publicKey.equals(k))}`;
   const almanac = Keypair.generate();
   let chores: ChildProcess | null = null;
-  const tickets: { owner: Keypair; t: PublicKey }[] = [];
+  const tickets: { owner: Keypair; t: PublicKey; w: number }[] = [];
   let paidTotal = 0n;
   const ticketsIn = new Map<number, number>(); // window -> tickets entered (103E)
   // Per wallet, for its history (103C): tickets, mints, ZIRAN paid, proofs.
@@ -74,7 +75,7 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     if (!per.has(key)) per.set(key, { tickets: 0, minted: [], paid: 0n, proofs: 0, seats: 0 });
     return per.get(key)!;
   };
-  const tally = { tickets: 0, mints: 0, losersClosed: 0, seats: 0, proofs: 0, settled: 0, transfers: 0, lotteries: 0, matches: 0 };
+  const tally = { tickets: 0, mints: 0, lapsed: 0, losersClosed: 0, seats: 0, proofs: 0, settled: 0, transfers: 0, lotteries: 0, matches: 0 };
 
   async function ownedBy(): Promise<Map<number, Keypair>> {
     const out = new Map<number, Keypair>();
@@ -149,12 +150,13 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     await Promise.all(
       entering.map(async (k) => {
         try {
-          tickets.push({ owner: k, t: await z.enterDraw(k, w, d, solve) });
+          tickets.push({ owner: k, t: await z.enterDraw(k, w, d, solve), w });
           tally.tickets++;
           ticketsIn.set(w, (ticketsIn.get(w) ?? 0) + 1);
           of(k.publicKey).tickets++;
         } catch (e) {
-          if (!["DrawOver", "DrawNotStarted"].includes(errorName(e))) throw e;
+          // 147C: a wallet that has minted in this window enters none of its later draws.
+          if (!["DrawOver", "DrawNotStarted", "WalletMintedThisWindow"].includes(errorName(e))) throw e;
         }
       }),
     );
@@ -163,13 +165,16 @@ describe("ziran: a crowd over 12 windows (piece 6b)", function () {
     for (const tk of [...tickets]) {
       const won = await z.ticketWon(tk.t).catch(() => undefined);
       if (won === null || won === undefined) continue;
-      if (won) {
+      // One NFT a wallet a window (147A): a second win there lapses and is refunded like a loss.
+      const lapsed = won && !mayMintIn(await z.lastMintWindow(tk.owner.publicKey), tk.w);
+      if (lapsed) tally.lapsed++;
+      if (won && !lapsed) {
         const n = await z.mintFrom(tk.owner, tk.t);
         tally.mints++;
         of(tk.owner.publicKey).minted.push(n);
         console.log(`      ${name(tk.owner.publicKey)} minted #${n}`);
       } else {
-        // Anyone may close a losing ticket; its rent goes to its owner (83G).
+        // Anyone may close a losing ticket, or a lapsed win; its rent goes to its owner (83G, 147B).
         const before = await conn.getBalance(tk.owner.publicKey);
         const rent = (await conn.getAccountInfo(tk.t))!.lamports;
         const closer = pick(wallets);

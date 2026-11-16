@@ -59,6 +59,8 @@ With a real wallet, solved tickets wait to go together, for one approval: when 8
 
 **Odds:** a draw mints at most one NFT for every 10 tickets, and never more than its NFT slots. In a quiet draw every ticket has a 1-in-10 chance. In a busy one the slots are shared among more tickets. A draw takes at most 81 tickets per slot; after that it's full until the next draw.
 
+**One NFT a wallet a window.** Once your wallet has minted an NFT in a window, the site stops making tickets until the next window (the program would refuse them). A second win in the same draw can't be minted: the site refunds its rent and marks it "Won, but this wallet already minted in this window". Wins are minted oldest window first, since a wallet can't mint for an older window after a newer one.
+
 ### The native miner (laptops and desktops)
 
 A small free program, `ziran-miner`, that solves ticket puzzles many times faster than a browser on the same machine. It only solves: the site still sends the tickets and your wallet still signs them. It holds no key and no SOL.
