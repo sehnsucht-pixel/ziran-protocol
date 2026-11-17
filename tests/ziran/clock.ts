@@ -120,6 +120,23 @@ describe("ziran: the clock (piece 1)", function () {
     expect(g.shards).to.equal(16);
     expect(g.paySplitBps).to.deep.equal([6_000, 3_500, 500]);
     expect(g.supplyCeilingUnits.toString()).to.equal("100000000000000000");
+    // 146C: the rest of the rules.
+    expect(g.ticketsPerSlotCap).to.equal(81);
+    expect(g.retargetMaxClimb).to.equal(8);
+    expect(g.rollSlots).to.equal(32);
+    expect(g.hashMatchBits).to.equal(6);
+    expect(g.walletMintsPerWindow).to.equal(1);
+    expect(g.transmuteCostUnits.toString()).to.equal("233465941988");
+    expect(g.totalNftSlots).to.equal(215_859);
+    expect(g.minCountdownSecs.toNumber()).to.equal(0, "the test build's countdown");
+    expect(g.shardRing).to.equal(4);
+    // The record's size on the chain is what deploy/devnet.sh works out from the interface (146C):
+    // 8 bytes of name, then its fixed-size fields.
+    const prim: Record<string, number> = { pubkey: 32, i64: 8, u64: 8, i32: 4, u32: 4, i16: 2, u16: 2, u8: 1, i8: 1, bool: 1 };
+    const size = (ty: any): number => (typeof ty === "string" ? prim[ty] : ty.array ? size(ty.array[0]) * ty.array[1] : NaN);
+    const t = idl.types.find((x: any) => x.name === "GenesisRecord");
+    const want = 8 + t.type.fields.reduce((a: number, f: any) => a + size(f.type), 0);
+    expect((await conn.getAccountInfo(genesis))!.data.length).to.equal(want);
   });
 
   it("creates ZIRAN with nothing minted and no key that can mint it (82A)", async () => {

@@ -220,11 +220,11 @@ describe("devnet.sh won't deploy or set up Genesis from another address's build 
   });
 });
 
-describe("devnet.sh upgrades a grown program: room first, on its own (147)", () => {
-  /** An upgrade of FRESH from a build of `soBytes` bytes, against a program on the chain with
+/** An upgrade of FRESH from a build of `soBytes` bytes, against a program on the chain with
    *  room for `has`; every `solana` call is written to a log, in order. `genesis`: whether Genesis
    *  is set up there. */
-  function run(soBytes: number, has: number, genesis: boolean) {
+function spawnUpgrade(soBytes: number, has: number, genesisOnChain: number | null) {
+  const genesis = genesisOnChain !== null;
     const FRESH = "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD";
     // Hashes as solana-verify prints them: 64 hex characters.
     const OLD = "a".repeat(64), NEW = "b".repeat(64);
@@ -237,6 +237,8 @@ describe("devnet.sh upgrades a grown program: room first, on its own (147)", () 
     fs.writeFileSync(path.join(repo, "deploy/program-addresses.json"), JSON.stringify({ "solana:devnet": FRESH }));
     fs.mkdirSync(path.join(repo, "deploy/devnet"), { recursive: true });
     fs.writeFileSync(path.join(repo, "deploy/devnet/build.txt"), `program: ${FRESH}\ncommit: abc\nhash: ${NEW}\n`);
+    // The build's interface: a genesis record of 8 + 8 = 16 bytes (146C).
+    fs.writeFileSync(path.join(repo, "deploy/devnet/ziran.json"), JSON.stringify({ address: FRESH, types: [{ name: "GenesisRecord", type: { kind: "struct", fields: [{ name: "a", type: "u64" }] } }] }));
     fs.mkdirSync(path.join(repo, "target/deploy"), { recursive: true });
     fs.writeFileSync(path.join(repo, "target/deploy/ziran.so"), Buffer.alloc(soBytes));
     const bin = path.join(dir, "bin"), log = path.join(dir, "log"), sent = path.join(dir, "sent");
@@ -252,6 +254,7 @@ case "$*" in
   *"program deploy"*) touch ${sent}; echo "Signature: x"; exit 0;;
   *balance*) echo "50 SOL";;
   *rent*) echo "Rent-exempt minimum: 0.14 SOL";;
+  *account*json*) ${genesis ? `echo '{"account":{"space":${genesisOnChain}}}'; exit 0` : "exit 1"};;
   *account*) ${genesis ? "exit 0" : "exit 1"};;
 esac
 `, { mode: 0o755 });
@@ -263,7 +266,10 @@ esac
     const calls = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n") : [];
     fs.rmSync(dir, { recursive: true, force: true });
     return { code: r.status, out: r.stdout + r.stderr, calls };
-  }
+}
+
+describe("devnet.sh upgrades a grown program: room first, on its own (147)", () => {
+  const run = (soBytes: number, has: number, genesis: boolean) => spawnUpgrade(soBytes, has, genesis ? 16 : null);
   const order = (calls: string[], what: string) => calls.findIndex((c) => c.includes(what));
 
   it("a bigger build: room given first (the growth plus 20,480 to spare), then the upgrade", () => {
@@ -289,5 +295,27 @@ esac
     assert.notInclude(r.out, "Next: bash deploy/devnet.sh init");
     const fresh = run(800, 900, false);
     assert.include(fresh.out, "Next: bash deploy/devnet.sh init");
+  });
+});
+
+describe("devnet.sh won't upgrade over a genesis record of another shape (146C)", () => {
+  it("a build whose record differs in size from the chain's: refused, nothing sent, a fresh deploy named", () => {
+    // Reuses the upgrade's stand-ins above through a fresh copy: the record on the chain is 20 bytes.
+    const r = spawnUpgrade(800, 900, 20);
+    assert.equal(r.code, 1);
+    assert.include(r.out, "This build's genesis record is 16 bytes; the one on the chain is 20");
+    assert.include(r.out, "key --fresh");
+    assert.notInclude(r.calls.join("\n"), "program deploy");
+    assert.notInclude(r.calls.join("\n"), "program extend");
+  });
+});
+
+describe("devnet.sh and play.sh pin the same tools (146D)", () => {
+  it("the Solana command line, Anchor and the platform tools", () => {
+    const dev = fs.readFileSync("deploy/devnet.sh", "utf8"), play = fs.readFileSync("deploy/play.sh", "utf8");
+    const v = (src: string, name: string) => new RegExp(`^${name}=(\\S+)$`, "m").exec(src)?.[1];
+    assert.equal(v(dev, "SOLANA_PIN"), v(play, "SOLANA_VERSION"));
+    assert.equal(v(dev, "ANCHOR_PIN"), v(play, "ANCHOR_VERSION"));
+    assert.equal(v(dev, "TOOLS_VERSION"), v(play, "PLATFORM_TOOLS"));
   });
 });

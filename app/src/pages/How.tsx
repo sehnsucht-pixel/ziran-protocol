@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useChain } from "../chain";
 import { PLAY_BUILD } from "../buildenv";
 import { Icon, Note } from "../ui";
+import { PRODUCTION_RULES, referenceLines } from "../../../client/src";
 
 /** The sections, in order: their link names (#/how/<id>) and titles (108C). */
 export const SECTIONS = [
@@ -92,20 +93,8 @@ const QUESTIONS: [string, string][] = [
   ["Who runs this?", "Nobody has to. Any step that moves the protocol along can be done by anyone and is checked by the program. Anyone can switch on Help keep it moving on the Community page, and helpers take turns."],
 ];
 
-const REFERENCE: [string, string][] = [
-  ["Supply", "at most 100,000,000 ZIRAN, all mined; the mint is closed after Genesis"],
-  ["Text", "the Tao Te Ching (Wang Bi edition): 81 chapters, 5,288 characters"],
-  ["Windows", "3 hours each, one character; a 12-hour meditation after each chapter; about 701 days in all"],
-  ["Offered per window", "about 18,910.74 ZIRAN"],
-  ["NFTs", "at most 215,859: 82 − chapter per window, from 81 (chapter 1) to 1 (chapter 81)"],
-  ["Draws", "6 draws a window; at most 1 NFT per 10 tickets; at most 81 tickets per NFT slot; at most 1 NFT per wallet per window"],
-  ["Seat", "up to 50 proofs per NFT per window; each proof's hash matches the character's in its first 25 bits"],
-  ["Pay split", "60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery"],
-  ["Maturation", "50% to 100% over 70 days, again from 50% with each new holder"],
-  ["After Genesis", "90 days to claim, then the mint is closed for good"],
-  ["Upgrades", "bug fixes only, by a multisig, for 12 months after mainnet; then frozen"],
-  ["The protocol holds", "nothing: no SOL, no pools, no treasury"],
-];
+// The quick reference is written from the rules the chain's genesis record states (146C), so it
+// shows what is deployed; production's until the page is connected.
 
 export default function How() {
   const { z } = useChain();
@@ -242,7 +231,7 @@ export default function How() {
 
       <Part id="reference">
         <div className="rows">
-          {REFERENCE.map(([k, v]) => <div className="row" key={k}><span className="k">{k}</span><span className="small">{v}</span></div>)}
+          {referenceLines(z?.rules ?? PRODUCTION_RULES).map(([k, v]) => <div className="row" key={k}><span className="k">{k}</span><span className="small">{v}</span></div>)}
         </div>
         {DOCS_PUBLIC && (
           <p className="small" style={{ marginTop: 14 }}>

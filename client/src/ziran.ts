@@ -1,5 +1,6 @@
 // The program, from a client's side: every instruction, and the steps a miner takes.
 // The tests, the crowd test, the chore runner and (later) the site all go through here.
+import { type Rules, rulesFromGenesis } from "./rules";
 import { BN, BorshCoder, EventParser, Program } from "@coral-xyz/anchor";
 import {
   ComputeBudgetProgram,
@@ -126,6 +127,8 @@ export class Ziran {
   ticketsPerNft!: number;
   ring!: number;
   maturationPeriod!: number;
+  /** Every rule, as the genesis record states it (146C). */
+  rules!: Rules;
 
   constructor(readonly program: Program) {
     registerErrorCodes(program.idl as any);
@@ -156,6 +159,7 @@ export class Ziran {
     this.ticketsPerNft = g.ticketsPerNft;
     this.ring = g.drawRing;
     this.maturationPeriod = g.maturationPeriodSecs.toNumber();
+    this.rules = rulesFromGenesis(g);
     return this;
   }
 

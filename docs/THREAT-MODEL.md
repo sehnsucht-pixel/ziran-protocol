@@ -42,11 +42,13 @@ there is no treasury to drain.
   a switch that only the local scripts pass, so neither can be deployed by mistake (120F).
 - **The gap:** nothing on the chain enforces the year of upgrades, and Genesis's start time
   has no upper bound (P-13): both rest on whoever holds the key.
-- **The plan (119G, 119H):**
-  - deploy and initialize with the laptop key, then the upgrade authority to a Squads
-    multisig, 2 of 3 (the laptop key, the dev's phone wallet, a paper key kept offline), in
-    the same sitting;
-  - the year of upgrades (77G), then made final;
+- **The plan (119G, 119H; 146B, 146E, 146F):**
+  - one person holds it, and the docs say so: no second signer;
+  - deploy and initialize with the laptop key, then, in the same sitting, the upgrade
+    authority to a Squads vault - 2 of the dev's 3 keys (the laptop key, a phone wallet, a
+    paper key kept offline), so one stolen device can't upgrade - with a 7-day time lock, so
+    every upgrade waits a week in public before it can apply;
+  - the year of upgrades (77G), for bug fixes only, then made final;
   - verifiable builds (the first review, §Verifiable builds), so anyone can check the
     deployed code is this repo's.
 
@@ -185,7 +187,7 @@ there is no treasury to drain.
     the home network off its RPC and faucet (O-12).
 - **The plan:**
   - audits rechecked at devnet;
-  - the upgrade key in a multisig (119H);
+  - the upgrade key in a Squads vault, 2 of the dev's 3 keys, 7-day time lock (146E, 146F);
   - the deployer key used only to deploy.
 
 ### 7. Liveness

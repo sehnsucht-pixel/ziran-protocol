@@ -108,6 +108,10 @@ pub const HASH_MATCH_BITS: u8 = 6;
 pub const HASH_ODDS: u16 = 1 << HASH_MATCH_BITS;
 /// Draws a window (78A).
 pub const DRAWS_PER_WINDOW: u8 = 6;
+/// NFTs a wallet may mint in one window (147A). The rule itself is `WalletRecord::may_mint_in`
+/// (a mint only in a later window than the wallet's last); this states it for the genesis
+/// record (146C), and a test holds the two together.
+pub const WALLET_MINTS_PER_WINDOW: u8 = 1;
 /// The most tickets a draw takes, per NFT slot in it (97C): 81, one for each chapter. It
 /// ends floods (a crowd's first draw) without blocking the retarget, which aims at 10.
 pub const TICKETS_PER_SLOT_CAP: u32 = 81;

@@ -24,7 +24,8 @@
 - **The NFTs' art and metadata,** and ZIRAN's metadata, are on Arweave.
 - **Two internal security reviews** are done (2026-11-04 and 2026-11-09), and their fixes are in.
 - **To come:**
-  - devnet: a fresh deploy, a Squads multisig for the upgrade key, verifiable builds, real wallets on the site;
+  - devnet: a fresh deploy for testers, with the genesis record stating every rule (146C);
+  - mainnet's upgrade key in a Squads vault with a 7-day time lock - the dev alone, every upgrade a week in public (146B-146F);
   - the native miner's downloads, with the public release at mainnet (118D);
   - an outside audit;
   - a lawyer's view (77P);

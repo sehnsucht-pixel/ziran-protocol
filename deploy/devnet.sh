@@ -47,6 +47,10 @@ CONSTANTS="client/src/constants.ts"
 ADDRESSES="deploy/program-addresses.json"
 LOCAL_ID="71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW"
 TOOLS_VERSION=v1.56
+# 146D: the tools a devnet build is made with - as play.sh's setup installs them (a test checks the two
+# agree). The verifiable build runs in Docker; these make the interface and the local checks.
+SOLANA_PIN=2.3.0
+ANCHOR_PIN=0.32.1
 
 if [ "$TEST" = 1 ] && ! [[ "$RPC" =~ ^http://(127\.0\.0\.1|localhost): ]]; then
   echo "ZIRAN_DEVNET_TEST is for a local chain only (ZIRAN_DEVNET_RPC is $RPC)."; exit 1
@@ -90,6 +94,19 @@ genesis_address() {
   ' "$1"
 }
 exists() { solana -u "$RPC" account "$1" >/dev/null 2>&1; }
+# The size of the account at $1 on the chain, in bytes (146C); empty if it can't be read.
+account_size() { solana -u "$RPC" account "$1" --output json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const a=j.account??j;process.stdout.write(String(a.space??Buffer.from(a.data[0],"base64").length))}catch{}})'; }
+# The genesis record's size in a build's interface (146C): 8 bytes of name, then its fields.
+genesis_size_in() {
+  node -e '
+    const idl = require("./" + process.argv[1]);
+    const t = (idl.types || []).find((x) => x.name === "GenesisRecord");
+    if (!t) process.exit(1);
+    const prim = { pubkey: 32, i64: 8, u64: 8, i32: 4, u32: 4, i16: 2, u16: 2, u8: 1, i8: 1, bool: 1 };
+    const size = (ty) => typeof ty === "string" ? prim[ty] : ty.array ? size(ty.array[0]) * ty.array[1] : NaN;
+    process.stdout.write(String(8 + t.type.fields.reduce((a, f) => a + size(f.type), 0)));
+  ' "$1"
+}
 # The deployed program's hash; solana-verify reads finalized blocks, so just after a deploy
 # it waits a little.
 # With a second argument, it waits (up to 2 minutes) for the hash to become that one: just after
@@ -187,6 +204,11 @@ build)
     [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || fail "This copy isn't at origin/main - push (or pull) first."
   fi
   COMMIT=$(git rev-parse HEAD)
+  # 146D: the pinned tools, so anyone rebuilding gets the same program.
+  if [ "$TEST" != 1 ]; then
+    solana --version 2>/dev/null | grep -q "solana-cli $SOLANA_PIN " || fail "The Solana command line here is $(solana --version 2>/dev/null | awk '{print $2}'), not $SOLANA_PIN - run: bash deploy/devnet.sh setup"
+    anchor --version 2>/dev/null | grep -q "anchor-cli $ANCHOR_PIN" || fail "Anchor here is $(anchor --version 2>/dev/null | awk '{print $2}'), not $ANCHOR_PIN - run: bash deploy/devnet.sh setup"
+  fi
   if [ "$TEST" = 1 ]; then
     say "== A plain build (ZIRAN_DEVNET_TEST)"
     cargo-build-sbf --manifest-path programs/ziran/Cargo.toml --tools-version "$TOOLS_VERSION" >/dev/null 2>&1
@@ -207,6 +229,7 @@ build)
     echo "size: $(stat -c %s "$SO")"
     echo "built: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "how: $([ "$TEST" = 1 ] && echo "plain build (test)" || echo "solana-verify build, $(solana-verify --version)")"
+    echo "tools: solana $SOLANA_PIN, anchor $ANCHOR_PIN, platform tools $TOOLS_VERSION"
   } >"$BUILD_INFO"
   say "Built: $SO, hash $HASH."
   say "Written: $IDL and $BUILD_INFO. Commit and push them (the site on Vercel builds from $IDL), then: bash deploy/devnet.sh deploy"
@@ -235,6 +258,13 @@ deploy)
     say "The program at $ADDRESS isn't this build: on the chain $ONCHAIN, built $WANT."
     if exists "$(genesis_address "$ADDRESS")"; then
       say "Genesis is set up there: an upgrade keeps its accounts, so it must read them as they are."
+      # 146C: a build whose genesis record has another shape can't read the one there - Genesis
+      # would stop. That needs a fresh deploy at a new address, not an upgrade.
+      ON_CHAIN=$(account_size "$(genesis_address "$ADDRESS")")
+      IN_BUILD=$(genesis_size_in "$IDL" 2>/dev/null || true)
+      [ -n "$ON_CHAIN" ] && [ -n "$IN_BUILD" ] || fail "Couldn't compare the genesis record on the chain with this build's ($IDL) - nothing was sent. Try again in a minute."
+      [ "$ON_CHAIN" = "$IN_BUILD" ] || fail "This build's genesis record is $IN_BUILD bytes; the one on the chain is $ON_CHAIN. Upgraded, the program couldn't read it and Genesis would stop - nothing was sent.
+A change of the record's shape needs a fresh deploy at a new address: bash deploy/devnet.sh key --fresh (deploy/README.md, 'A fresh deploy')."
     else
       say "Genesis isn't set up there yet, so nothing on the chain depends on what's there now."
     fi

@@ -58,6 +58,27 @@ pub struct GenesisRecord {
     pub maturation_period_secs: i64,
 
     pub bump: u8,
+
+    // 146C: the rest of the rules, so the record holds every one the program follows.
+    /// The most tickets a draw takes per NFT slot (97C).
+    pub tickets_per_slot_cap: u32,
+    /// The most bits the ticket difficulty climbs after one draw (97B).
+    pub retarget_max_climb: u8,
+    /// Produced slots whose hashes make a roll (83D).
+    pub roll_slots: u8,
+    /// The first bits of a proof's win byte that must match the roll's (97E): odds 1 in 2^this.
+    pub hash_match_bits: u8,
+    /// NFTs a wallet may mint in a window (147A).
+    pub wallet_mints_per_window: u8,
+    /// ZIRAN burned to transmute an NFT, in base units (116K).
+    pub transmute_cost_units: u64,
+    /// NFT slots over the whole text (76B): every window's `nft_slot_base - chapter`, 215,859.
+    pub total_nft_slots: u32,
+    /// The least time between deploy and the start of Genesis: the public countdown (77L).
+    pub min_countdown_secs: i64,
+    /// Windows a shard account serves before it's reused (79I, 84G): a window closed after its
+    /// shards moved on has no lottery (85I).
+    pub shard_ring: u8,
 }
 
 /// One window's record in the almanac. Piece 1 fills the opening; later pieces add the

@@ -18,7 +18,7 @@ Ziran Protocol is one program on Solana that reveals the Wang Bi edition of the 
 - **At most 100,000,000 ZIRAN, ever,** every unit paid to an NFT for the work it did. No team allocation, no pre-mine, no sale.
 - **At most 215,859 chapter NFTs,** each earned by work and a draw, never bought from the protocol.
 - **Nothing to steal:** the protocol holds no SOL and no pools; every account it owns holds only its rent.
-- **No admin keys over the rules,** and the code is frozen a year after mainnet.
+- **Rules fixed at deploy.** For a year after mainnet the dev can upgrade the code to fix bugs only, each upgrade public for 7 days before it can apply; then the code is frozen.
 
 ---
 
@@ -59,10 +59,10 @@ Ziran Protocol answers each one by leaving it out.
 
 For a protocol, that means:
 
-- **Rules written once.** Every number - the supply ceiling, the pay split, the timing, the text itself - is fixed in a genesis record at deploy, and no instruction can change it.
+- **Rules written once.** Every number - the supply ceiling, the pay split, the timing, the text itself - is fixed when the program is deployed and stated in its genesis record, where anyone can read it. No instruction can change one; only an upgrade could, which is why upgrades are limited and public (see Trust).
 - **A clock, not a manager.** Windows open and close on a schedule that follows from the start time alone. Anyone can do the steps that move it along - opening a window, closing a draw, capturing a roll - and the program checks each step, so a step can be late but never wrong.
 - **Nothing held, so nothing to guard.** With no money inside, there is nothing for a team to spend, a vote to redirect or an attacker to drain.
-- **Then letting go.** After a year of bug fixes on mainnet, the upgrade key is removed, and the program runs as it is.
+- **Then letting go.** After a year of bug fixes on mainnet, each announced a week before it applies, the upgrade key is removed, and the program runs as it is.
 
 ### The three treasures
 
@@ -159,11 +159,11 @@ What remains: the full text on the chain, written into the program; the almanac 
 
 ## Trust: who can change what
 
-- **The rules: nobody.** The genesis record is written once at deploy. No instruction can change the supply, the pay split, the timing, the caps or the text.
-- **The code: for a while, one holder, then nobody.** On devnet, the test chain, the upgrade key is the dev's own deploy key, so fixes stay quick while nothing of value rests on it. From mainnet, for 12 months, the upgrade key exists for bug fixes only, each one published. It's held by a multisig with the dev and at least one other key, not by one person alone. Then the upgrade authority is set to none and the code is frozen.
-- **Anyone can check.** The program's source is public at mainnet, its build can be verified against what's deployed, and every number on the site is read straight from the chain.
+- **The rules: fixed at deploy.** Every rule is a fixed number in the program, and the genesis record, written once at deploy, states them all where anyone can read them: the 100M ceiling and each window's offer; the 60/35/5 pay split; maturation from 50% to 100% over 70 days; how mining works (25-bit proofs, 50 a seat, 1-in-64 hash odds); 82 − chapter NFT slots a window, 215,859 at most; the draws (1 NFT per 10 tickets, at most 81 tickets a slot, the difficulty that follows demand, 1 NFT per wallet per window); the timing (3-hour windows, 6 draws, 12-hour meditations, 90 days to claim); the transmute cost; and the text. No instruction can change any of them. The site's quick reference is read from that record, not typed in.
+- **The code: one holder for a year, then nobody.** This is a one-person project, and it says so plainly: there is no team and no second signer. For 12 months after mainnet the dev alone can upgrade the program, to fix a bug that stops it working as designed - never to change a rule above. Every upgrade waits **7 days in public** before it can apply: it sits in a Squads vault where anyone can see it coming, read the change and decide whether to stay. The vault needs 2 of the dev's 3 keys (a laptop, a phone wallet and a paper key kept offline), so one stolen device can't upgrade anything. After the 12 months the upgrade authority is set to none, and the code is frozen for good. On devnet, the test chain, upgrades are quicker, so testing isn't held up.
+- **Anyone can check.** The program's source is public at mainnet, its build can be verified against what's deployed, the vault's pending upgrades are visible on Squads and on explorers, and every number on the site is read straight from the chain.
 
-What this protects: there is no money inside to take, and no rule an upgrade could quietly change after the first year. What it doesn't: during that first year, the upgrade key is a real power, and trusting it means trusting the people who hold it. That's why it's a multisig, why each upgrade is published, and why it ends.
+What this protects: there is no money inside to take; no rule can change; and no upgrade can land without a week's public notice. What it doesn't: during that first year, an upgrade is still a real power, held by one person. The week's notice is there so that trusting that person never has to be blind.
 
 ---
 
@@ -229,7 +229,7 @@ The first step is a ticket. The journey is 5,288 windows, about two years, one c
 | Pay split | 60% hash wins (1 in 64 per proof, a pool shared by the window's winning proofs), 35% participation, 5% lottery |
 | Maturation | 50% to 100% over 70 days, again from 50% with each new holder |
 | After Genesis | 90 days to claim, then the mint authority is removed for good |
-| Upgrades | bug fixes only, by a multisig, for 12 months after mainnet; then frozen |
+| Upgrades | bug fixes only, by the dev, for 12 months after mainnet - each one waits 7 days in public before it can apply; then frozen |
 | The protocol holds | nothing: no SOL, no pools, no treasury |
 
 ---

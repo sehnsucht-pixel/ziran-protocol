@@ -82,6 +82,24 @@ stay where they are until closed.
    deploy buffers, closed for their SOL (119J). It lists them and asks for each. Ziran's own
    program is never on the list.
 
+**Checking a build yourself** (146D). Anyone can rebuild the program and compare it with what's
+deployed (once the repository is public, at mainnet). The tools are pinned: Solana command line
+2.3.0, Anchor 0.32.1, platform tools v1.56 (`build.txt` says which made each build); the build
+itself runs in Docker, so the same commit gives the same program wherever it's built.
+1. Clone the repository at the commit `deploy/devnet/build.txt` names.
+2. `solana-verify build --library-name ziran --cargo-build-sbf-args="--tools-version v1.56"`
+3. `solana-verify get-executable-hash target/deploy/ziran.so` - the build's fingerprint.
+4. `solana-verify get-program-hash -u <chain> <program address>` - the deployed program's. The
+   two match if the deployed program is that commit's.
+
+**A Squads vault's upgrade** (146B-146F; mainnet, and devnet to practise): the program's upgrade
+authority is the vault, so an upgrade is a proposal. Write the new program to a buffer
+(`solana program write-buffer target/deploy/ziran.so`), hand the buffer's authority to the vault
+(`solana program set-buffer-authority <buffer> --new-buffer-authority <vault>`), propose the upgrade
+in Squads (its program-upgrade page - check Squads' own docs for where it is today), approve it with 2 of the 3 keys, wait out the time lock -
+7 days on mainnet, the pending upgrade public all the while - and execute it. Then
+`bash deploy/devnet.sh verify`.
+
 **The site on Vercel**, from the laptop with Vercel's command-line tool, as the old site was (53C),
 once step 2 is pushed. `vercel.json` at the repository's top installs the repository's and the
 site's packages and builds the site, which reads `deploy/devnet/ziran.json`; `.vercelignore` keeps
