@@ -1,5 +1,5 @@
 {
-  "address": "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD",
+  "address": "9W1zJe6GqJj38CjMDs2WNX2Gewa1DnnU9WHJ3GLeXGDA",
   "metadata": {
     "name": "ziran",
     "version": "0.1.0",
@@ -562,7 +562,7 @@
         },
         {
           "name": "program",
-          "address": "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD"
+          "address": "9W1zJe6GqJj38CjMDs2WNX2Gewa1DnnU9WHJ3GLeXGDA"
         },
         {
           "name": "program_data"
@@ -3505,6 +3505,70 @@
           },
           {
             "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "tickets_per_slot_cap",
+            "docs": [
+              "The most tickets a draw takes per NFT slot (97C)."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "retarget_max_climb",
+            "docs": [
+              "The most bits the ticket difficulty climbs after one draw (97B)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "roll_slots",
+            "docs": [
+              "Produced slots whose hashes make a roll (83D)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "hash_match_bits",
+            "docs": [
+              "The first bits of a proof's win byte that must match the roll's (97E): odds 1 in 2^this."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "wallet_mints_per_window",
+            "docs": [
+              "NFTs a wallet may mint in a window (147A)."
+            ],
+            "type": "u8"
+          },
+          {
+            "name": "transmute_cost_units",
+            "docs": [
+              "ZIRAN burned to transmute an NFT, in base units (116K)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_nft_slots",
+            "docs": [
+              "NFT slots over the whole text (76B): every window's `nft_slot_base - chapter`, 215,859."
+            ],
+            "type": "u32"
+          },
+          {
+            "name": "min_countdown_secs",
+            "docs": [
+              "The least time between deploy and the start of Genesis: the public countdown (77L)."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "shard_ring",
+            "docs": [
+              "Windows a shard account serves before it's reused (79I, 84G): a window closed after its",
+              "shards moved on has no lottery (85I)."
+            ],
             "type": "u8"
           }
         ]

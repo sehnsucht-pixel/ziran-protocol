@@ -1,6 +1,7 @@
-program: 97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD
-commit: 4312ceb1ff169864a0cdc84857c7e7bf0da7f1ef
-hash: 3d536212a46e7d76ecfc5444f2d5a84f4b991c47c80903ca1260064aaa538f6b
-size: 950656
-built: 2026-11-16T12:50:45Z
+program: 9W1zJe6GqJj38CjMDs2WNX2Gewa1DnnU9WHJ3GLeXGDA
+commit: 4f457c929f6e8839612eee5ff4cb847c15e28263
+hash: 3f7b3818a72f250ddcc3cf78cf21c217ee25be54e49527db5736f4dcf536f14f
+size: 951768
+built: 2026-11-17T23:35:21Z
 how: solana-verify build, solana-verify 0.5.2
+tools: solana 2.3.0, anchor 0.32.1, platform tools v1.56
