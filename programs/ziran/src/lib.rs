@@ -32,7 +32,7 @@ use instructions::*;
 #[cfg(feature = "localnet")]
 declare_id!("71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW");
 #[cfg(not(feature = "localnet"))]
-declare_id!("9W1zJe6GqJj38CjMDs2WNX2Gewa1DnnU9WHJ3GLeXGDA"); // devnet-address
+declare_id!("Eg5AYot1rSfzyGUi8h48oSCej6uKf1sZo2jnDNE6bH9e"); // devnet-address
 
 #[program]
 pub mod ziran {
