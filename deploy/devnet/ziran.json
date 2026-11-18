@@ -1,5 +1,5 @@
 {
-  "address": "Eg5AYot1rSfzyGUi8h48oSCej6uKf1sZo2jnDNE6bH9e",
+  "address": "ELDm1wRmfa9Widz6VkMvQGjSvjJoNorH9LsVELm3HG1",
   "metadata": {
     "name": "ziran",
     "version": "0.1.0",
@@ -562,7 +562,7 @@
         },
         {
           "name": "program",
-          "address": "Eg5AYot1rSfzyGUi8h48oSCej6uKf1sZo2jnDNE6bH9e"
+          "address": "ELDm1wRmfa9Widz6VkMvQGjSvjJoNorH9LsVELm3HG1"
         },
         {
           "name": "program_data"
