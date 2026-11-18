@@ -1,7 +1,7 @@
-program: 9W1zJe6GqJj38CjMDs2WNX2Gewa1DnnU9WHJ3GLeXGDA
-commit: 4f457c929f6e8839612eee5ff4cb847c15e28263
-hash: 3f7b3818a72f250ddcc3cf78cf21c217ee25be54e49527db5736f4dcf536f14f
+program: Eg5AYot1rSfzyGUi8h48oSCej6uKf1sZo2jnDNE6bH9e
+commit: 72ad2b8e9023e88dc057197d5099f0ba386f76d7
+hash: 5919aed80711b9d3f6231090135449a0754dc213e826479e8f1d36ce7527f936
 size: 951768
-built: 2026-11-17T23:35:21Z
+built: 2026-11-18T00:51:50Z
 how: solana-verify build, solana-verify 0.5.2
 tools: solana 2.3.0, anchor 0.32.1, platform tools v1.56
