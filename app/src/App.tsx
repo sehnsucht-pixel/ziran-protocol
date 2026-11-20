@@ -1,5 +1,6 @@
 // The Ziran site (89A): mint NFTs, mine with them, watch the Tao Te Ching revealed.
 // On the play chain a practice wallet in the browser signs everything (89F).
+import { DISCORD_URL } from "./links";
 import { MiningKeyProvider } from "./miningkey";
 import { NodeSetup } from "./nodesetup";
 import { useEffect, useState } from "react";
@@ -292,6 +293,8 @@ function Foot() {
     <footer className="foot">
       <div className="wrap">
         <span>Ziran Protocol · 道德經, revealed one character a window</span>
+        {/* 151: the community's Discord, and the page with every official link. */}
+        <span><a href={DISCORD_URL} target="_blank" rel="noreferrer">Discord</a> · <a href="#/how/links">Official links</a></span>
         <span className="num">{z ? `${z.testBuild ? "Play chain" : "Chain"} · ${shownRpc(rpcUrl())}` : shownRpc(rpcUrl())}</span>
       </div>
     </footer>

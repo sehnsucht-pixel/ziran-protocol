@@ -4,9 +4,10 @@
 // section links by tests/app-how.ts (108H).
 import { useEffect } from "react";
 import { useChain } from "../chain";
-import { PLAY_BUILD } from "../buildenv";
+import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { Icon, Note } from "../ui";
 import { PRODUCTION_RULES, referenceLines } from "../../../client/src";
+import { DISCORD_URL, explorerUrl, officialAddresses } from "../links";
 
 /** The sections, in order: their link names (#/how/<id>) and titles (108C). */
 export const SECTIONS = [
@@ -22,6 +23,7 @@ export const SECTIONS = [
   { id: "end", title: "The end of Genesis" },
   { id: "questions", title: "Questions" },
   { id: "reference", title: "Quick reference" },
+  { id: "links", title: "Official links" },
 ] as const;
 
 /** 108F: the documents are linked once the repository is public. */
@@ -238,6 +240,23 @@ export default function How() {
             The full documents: {DOC_LINKS.map(([t, f], i) => <span key={f}>{i > 0 && " · "}<a href={DOCS_BASE + f} target="_blank" rel="noreferrer">{t}</a></span>)}
           </p>
         )}
+      </Part>
+
+      {/* 151: the official links, and the addresses as this build's own chain has them. */}
+      <Part id="links">
+        <p>Anything not listed here isn't Ziran. Check an address against this page before you sign anything.</p>
+        <div className="rows">
+          <div className="row"><span className="k">Discord</span><span className="small"><a href={DISCORD_URL} target="_blank" rel="noreferrer">{DISCORD_URL.replace(/^https:\/\//, "")}</a></span></div>
+          <div className="row"><span className="k">X</span><span className="small">none yet - an account claiming to be Ziran isn't</span></div>
+          <div className="row"><span className="k">Source code</span><span className="small">public at mainnet</span></div>
+          {z && officialAddresses(z.program.programId).map((o) => (
+            <div className="row" key={o.label}>
+              <span className="k">{o.label}</span>
+              <span className="small num" style={{ wordBreak: "break-all" }}><a href={explorerUrl(o.address, WALLET_CHAIN)} target="_blank" rel="noreferrer">{o.address}</a></span>
+            </div>
+          ))}
+        </div>
+        {!z && <p className="small muted">The program's addresses show once the page has reached the chain.</p>}
       </Part>
     </div>
   );

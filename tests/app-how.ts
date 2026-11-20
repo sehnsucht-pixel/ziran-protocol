@@ -12,9 +12,9 @@ describe("How it works: its links (108H)", () => {
   const how = fs.readFileSync(path.join(SRC, "pages", "How.tsx"), "utf8");
   const ids = [...how.slice(how.indexOf("export const SECTIONS"), how.indexOf("] as const")).matchAll(/id: "(\w+)"/g)].map((m) => m[1]);
 
-  it("has its twelve sections, each drawn once", () => {
-    assert.equal(ids.length, 12);
-    assert.equal(new Set(ids).size, 12);
+  it("has its thirteen sections, each drawn once", () => {
+    assert.equal(ids.length, 13); // 151: Official links
+    assert.equal(new Set(ids).size, 13);
     for (const id of ids) assert.equal(how.split(`<Part id="${id}">`).length - 1, 1, `section ${id} drawn once`);
   });
 
