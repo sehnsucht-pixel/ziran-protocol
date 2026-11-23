@@ -136,6 +136,7 @@ Your browser keeps the record, and on each visit it only reads newer transaction
 
 - **Tiles:** the ZIRAN in existence against what's been offered (with the NFTs transmuted and the ZIRAN burned for them under it), the NFTs that exist (with minted, offered and burned under them), how many wallets hold NFTs, hash wins.
 - **Each window:** the last 60 windows' NFTs, seats, proofs, tickets and ticket difficulty. Tap a window's bar for its character's page.
+- **Every NFT's totals and holders** (the three below): one read of every NFT there is, which grows with every mint - so it's made only when you tap **Show**, then kept while the page is open. Some nodes refuse a read that large; the page says so.
 - **Who holds the NFTs:** the share held by the largest holder, the top 1% and 10% of holders, and the top 100. One person can hold many wallets, so this shows the least concentration there could be.
 - **Lifetime:** seats, proofs, hash wins against the expected, lotteries, and rolls that aged out uncaptured.
 - **The NFTs that have earned most,** and how much ZIRAN can still exist.

@@ -8,7 +8,7 @@ import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
-import { CORE_PROGRAM_ID, ENTRY_SIZE, ChainView, Clock, type Signer, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
+import { CORE_PROGRAM_ID, ENTRY_SIZE, ChainView, Clock, type Signer, type ViewSnapshot, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
 import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
@@ -211,6 +211,24 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** The shared view's latest reading (152H), and any accounts a part asks it to carry along -
+ *  read with the view's own calls, so none of its own. Updates with each reading. */
+export function useViewSnap(watch: PublicKey[] = []): ViewSnapshot | null {
+  const { view } = useChain();
+  const [snap, setSnap] = useState<ViewSnapshot | null>(null);
+  const keys = watch.map((k) => k.toBase58()).join(",");
+  useEffect(() => {
+    if (!view) { setSnap(null); return; }
+    const unwatch = watch.map((k) => view.watch(k));
+    const un = view.subscribe(setSnap);
+    // A newly watched account comes with the next reading: ask for it soon rather than at idle pace.
+    if (watch.length) view.hurry(1);
+    return () => { un(); unwatch.forEach((u) => u()); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, keys]);
+  return snap;
+}
+
 /** Re-run `read` every `ms` (and whenever the chain asks for a refresh); its latest value. */
 export function usePoll<T>(read: (() => Promise<T>) | null, ms: number, deps: unknown[] = []): T | undefined {
   const { version } = useChain();
@@ -248,12 +266,12 @@ export interface HeldNft {
 /** Every Ziran NFT a wallet holds (114G). Through the chain node's asset lookup where it has
  *  one (Helius and other providers' getAssetsByOwner: one call, however many NFTs exist on
  *  the chain); otherwise, as on the play chain, a scan of Core's accounts filtered to the
- *  owner and the collection. Kept for 30 s per wallet, and dropped at a refresh (a mint or
- *  a burn of your own). */
+ *  owner and the collection. Kept for 5 minutes per wallet (152H-D: it changes only when an NFT
+ *  is minted, burned, sent or received), and dropped at once after a mint, burn or send of your own. */
 export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   const key = `${owner.toBase58()}:${heldVersion}`;
   const hit = heldCache.get(key);
-  if (hit && Date.now() - hit.at < 30_000) return hit.list;
+  if (hit && Date.now() - hit.at < HELD_KEEP_MS) return hit.list;
   // 120D (O-04): only the play chain falls back to scanning Core's accounts - on devnet or
   // mainnet that scan covers every Core NFT of every project, which public nodes refuse.
   const found = await heldByAssetLookup(z, owner);
@@ -264,6 +282,8 @@ export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   return list;
 }
 const heldCache = new Map<string, { at: number; list: HeldNft[] }>();
+/** How long a wallet's NFTs are kept before they're looked up again (152H-D). */
+export const HELD_KEEP_MS = 5 * 60_000;
 let heldVersion = 0;
 /** Forget the held NFTs read so far (after your own mint, burn or transfer). */
 export function forgetHeld() { heldVersion++; }

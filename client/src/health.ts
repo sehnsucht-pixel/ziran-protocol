@@ -8,6 +8,7 @@ import { DRAWS_PER_WINDOW, SLOT_HASHES_KEPT } from "./constants";
 import { ROLL_READY_SLOTS, rollPace, rollTarget } from "./chores";
 import { clockAt, drawIndex, drawTimes, windowEnd, windowStart } from "./schedule";
 import { SETTLE_AFTER_WINDOWS } from "./turns";
+import type { WindowEntry } from "./accounts";
 import type { Reader } from "./view";
 import type { Ziran } from "./ziran";
 
@@ -136,8 +137,30 @@ export interface HealthCache {
   seatsOlder: number;
   olderWindows: OlderWindow[];
   burnsUncounted: number;
+  /** The last windows' entries as last read, and when (152H-C). */
+  entries: Map<number, WindowEntry & { window: number }>;
+  entriesAt: number;
 }
-export const newHealthCache = (): HealthCache => ({ closeTimes: new Map(), scannedAt: 0, seatsWaiting: 0, seatsWaitingLong: 0, seatsOlder: 0, olderWindows: [], burnsUncounted: 0 });
+export const newHealthCache = (): HealthCache => ({ closeTimes: new Map(), scannedAt: 0, seatsWaiting: 0, seatsWaitingLong: 0, seatsOlder: 0, olderWindows: [], burnsUncounted: 0, entries: new Map(), entriesAt: 0 });
+/** How often the last windows are read again, given a cache (152H-C): the newest come from the
+ *  shared view every time; the older ones were closed and rolled long ago and rarely change. */
+export const HEALTH_ENTRIES_MS = 10 * 60_000;
+
+/** The last windows' entries (152H-C): with a cache, those the reader already holds (no call),
+ *  the rest as last read - read again together every HEALTH_ENTRIES_MS, or when one is missing. */
+async function lastEntries(z: Ziran, from: number, to: number, r: Reader, cache: HealthCache | null, nowMs: number): Promise<(WindowEntry & { window: number })[]> {
+  if (!cache) return readEntries(z, from, to);
+  const held = (w: number) => r.held?.(w);
+  let missing = false;
+  for (let w = from; w <= to; w++) if (!held(w) && !cache.entries.has(w)) missing = true;
+  if (missing || nowMs - cache.entriesAt >= HEALTH_ENTRIES_MS) {
+    cache.entries = new Map((await readEntries(z, from, to)).map((e) => [e.window, e]));
+    cache.entriesAt = nowMs;
+  }
+  const out: (WindowEntry & { window: number })[] = [];
+  for (let w = from; w <= to; w++) { const h = held(w); out.push(h ? { ...h, window: w } : cache.entries.get(w)!); }
+  return out;
+}
 /** How often the full check scans for seats waiting and burns not counted, given a cache (137C). */
 export const HEALTH_SCAN_MS = 5 * 60_000;
 
@@ -156,7 +179,7 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
   let olderWindows: OlderWindow[] = [];
   if (lastClosed >= t.first) {
     const from = Math.max(t.first, lastClosed - count + 1);
-    const entries = await readEntries(z, from, lastClosed);
+    const entries = await lastEntries(z, from, lastClosed, r, cache, nowMs);
     for (const e of entries.reverse()) {
       let closedAfter: number | null = null;
       if (e.closedSlot) {

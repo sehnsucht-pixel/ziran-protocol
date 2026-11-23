@@ -28,7 +28,8 @@ export interface ViewOptions {
   busyMs?: number;
   /** How long after a boundary counts as around it (default 75 s). */
   busySecs?: number;
-  /** How often the chain's clock is read again (default 60 s). */
+  /** How often the chain's clock is read again (default 10 minutes, 152H-C: it's set at the
+   *  first reading, and a device's clock drifts far less than that in 10 minutes). */
   clockEveryMs?: number;
   /** Whether the page is hidden now (browsers only). */
   isHidden?: () => boolean;
@@ -57,6 +58,8 @@ export interface ViewSnapshot {
 export interface Reader {
   entry(window: number): Promise<WindowEntry>;
   drawRecord(window: number, draw: number): Promise<any | null>;
+  /** A window's entry if it's already in hand - no call (152H-C). */
+  held?(window: number): WindowEntry | undefined;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -86,7 +89,7 @@ export class ChainView {
       hiddenIdleMs: opts.hiddenIdleMs ?? 60_000,
       busyMs: opts.busyMs ?? 2_000,
       busySecs: opts.busySecs ?? 75,
-      clockEveryMs: opts.clockEveryMs ?? 60_000,
+      clockEveryMs: opts.clockEveryMs ?? 600_000,
       isHidden: opts.isHidden ?? (() => false),
       sleep: opts.sleep ?? defaultSleep,
     };
@@ -280,6 +283,7 @@ export class ChainView {
   reader(): Reader {
     return {
       entry: async (w) => this.entry(w) ?? this.z.entry(w),
+      held: (w) => this.entry(w),
       drawRecord: async (w, d) => {
         const r = this.drawRecord(w, d);
         return r === undefined ? this.z.drawRecord(w, d) : r;

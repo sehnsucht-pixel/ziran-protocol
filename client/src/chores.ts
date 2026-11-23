@@ -136,14 +136,15 @@ export async function unsettledSeatsIn(z: Ziran, w: number): Promise<{ number: n
     .map((r) => ({ number: r.account.number, holder: r.account.seat.holder as PublicKey, proofs: r.account.seat.proofs }));
 }
 
-/** Every NFT record whose seat isn't paid yet, any window (138D): one scan. */
-export async function unsettledSeatsAll(z: Ziran): Promise<{ number: number; window: number }[]> {
+/** Every NFT record whose seat isn't paid yet, any window (138D): one scan. With each seat's
+ *  holder, for the helpers' look for seats left waiting (152H-B). */
+export async function unsettledSeatsAll(z: Ziran): Promise<{ number: number; window: number; holder: PublicKey }[]> {
   const rows: { account: any }[] = await z.acct.nftRecord.all([
     { memcmp: { offset: SEAT_SETTLED_OFFSET, bytes: utils.bytes.bs58.encode(Buffer.from([0])) } },
   ]);
   return rows
     .filter((r) => !r.account.seat.settled && r.account.seat.window !== NO_WINDOW)
-    .map((r) => ({ number: r.account.number as number, window: r.account.seat.window as number }));
+    .map((r) => ({ number: r.account.number as number, window: r.account.seat.window as number, holder: r.account.seat.holder as PublicKey }));
 }
 
 /** Unpaid seats counted by how long they've waited (107E, 138D): in the last `lookback` closed
@@ -314,12 +315,13 @@ export class ChoreRunner {
     const newest = lastClosed - SETTLE_AFTER_WINDOWS;
     const found = new Map<number, { window: number; holder: PublicKey }>();
     const from = Math.max(this.z.timing.first, newest - SETTLE_LOOKBACK + 1);
-    // The windows' entries in one read; only those with seats still need a look.
+    // The windows' entries in one read; only those rolled and with seats can be paid. Their
+    // unpaid seats from one scan of every unpaid seat, not one scan a window (152H-B).
     const entries = newest >= from ? await readEntries(this.z, from, newest) : [];
-    for (const e of entries.reverse()) {
-      const w = e.window;
-      if (!e.rollCaptured || e.seats === 0) continue;
-      for (const s of await unsettledSeatsIn(this.z, w)) found.set(s.number, { window: w, holder: s.holder });
+    const payable = entries.filter((e) => e.rollCaptured && e.seats > 0).map((e) => e.window);
+    if (payable.length) {
+      const unpaid = await unsettledSeatsAll(this.z);
+      for (const w of payable.reverse()) for (const s of unpaid) if (s.window === w) found.set(s.number, { window: w, holder: s.holder });
     }
     if (found.size) {
       const list = [...found.entries()];

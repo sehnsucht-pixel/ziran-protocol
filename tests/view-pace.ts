@@ -1,7 +1,7 @@
 // The shared view's pace (114F): how often it reads, worked out from the rule itself over a
 // day of production timing - no chain needed. Each reading is two calls (the almanac's
 // entries near now, and one batched read of the draw records, the ledger and any watched
-// balances), plus the chain's clock once a minute.
+// balances), plus the chain's clock every 10 minutes (152H-C).
 import { assert } from "chai";
 import { boundaries, paceAt } from "../client/src/view";
 import { drawTimes, windowEnd, windowStart, type Timing } from "../client/src/schedule";
@@ -50,7 +50,7 @@ describe("the shared view's pace (114F)", () => {
     const visible = simulate(PRODUCTION, from, 24, false, false).length / (24 * 60);
     const hidden = simulate(PRODUCTION, from, 24, true, false).length / (24 * 60);
     console.log(`      looking: ${visible.toFixed(2)} readings a minute visible, ${hidden.toFixed(2)} hidden`);
-    console.log(`      = about ${(visible * 2 + 1).toFixed(1)} and ${(hidden * 2 + 1).toFixed(1)} calls a minute`);
+    console.log(`      = about ${(visible * 2 + 0.1).toFixed(1)} and ${(hidden * 2 + 0.1).toFixed(1)} calls a minute`);
     assert.isBelow(visible, 3.5);
     assert.isBelow(hidden, 1.5);
   });
@@ -59,7 +59,7 @@ describe("the shared view's pace (114F)", () => {
     const visible = simulate(PRODUCTION, from, 24, false).length / (24 * 60);
     const hidden = simulate(PRODUCTION, from, 24, true).length / (24 * 60);
     console.log(`      working: ${visible.toFixed(2)} readings a minute visible, ${hidden.toFixed(2)} hidden`);
-    console.log(`      = about ${(visible * 2 + 1).toFixed(1)} and ${(hidden * 2 + 1).toFixed(1)} calls a minute`);
+    console.log(`      = about ${(visible * 2 + 0.1).toFixed(1)} and ${(hidden * 2 + 0.1).toFixed(1)} calls a minute`);
     assert.isBelow(visible, 5);
     assert.isBelow(hidden, 3);
   });
