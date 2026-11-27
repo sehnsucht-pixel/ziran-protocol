@@ -142,7 +142,7 @@ export default function How() {
 
       <Part id="windows">
         <p>Genesis is 5,288 windows of three hours, one for each character, in order. After each chapter's last character comes a 12-hour meditation, a pause before the next chapter. All of Genesis takes about 701 days.</p>
-        <p>The Home page shows the character being revealed now, its chapter and the time left. The Chapters page shows every chapter as far as it has been revealed, with the English unfolding alongside.</p>
+        <p>The Home page shows the character being revealed now, its chapter and the time left. The Chapters page shows every chapter as far as it has been revealed, with the English unfolding alongside: a clause at a time, once all of its characters are in, so the English never runs ahead of the text.</p>
       </Part>
 
       <Part id="tickets">

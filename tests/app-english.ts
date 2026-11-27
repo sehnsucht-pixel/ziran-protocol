@@ -25,7 +25,7 @@ describe("the English, unfolding with the characters (92F)", () => {
     }
   });
 
-  it("is cut at a word, in step with the share revealed, and only ever grows", () => {
+  it("is cut at a word, by clause (153), and only ever grows", () => {
     for (let c = 1; c <= 81; c++) {
       const len = data.chapters[c - 1].length, english: string = data.chapters[c - 1].english;
       let before = -1;
@@ -34,8 +34,7 @@ describe("the English, unfolding with the characters (92F)", () => {
         assert.isTrue(english.startsWith(u.text));
         assert.equal(u.text.length + u.hidden, english.length);
         assert.isAtLeast(u.text.length, before);
-        if (n < len) assert.isAtMost(u.text.length, Math.floor((english.length * n) / len));
-        if (n < len && u.text.length > 0) assert.equal(english[u.text.length], " ", `chapter ${c} at ${n}: cut at a space`);
+        if (n < len && u.text.length > 0 && u.text.length < english.length) assert.equal(english[u.text.length], " ", `chapter ${c} at ${n}: cut at a space`);
         before = u.text.length;
       }
     }
