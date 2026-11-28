@@ -1,0 +1,5 @@
+# 154F: the chapter files again, with the maturation line. Before:
+# chapters-uri https://arweave.net/syrIPivnKoMyThBCxF5yTgusu0hfsO3JjPelma4eJhg
+# transmuted-uri https://arweave.net/P_o-O6Zq88qXpbJDcWTE77SB5spV74-X9jWzJHfVkzY
+sealed https://arweave.net/ij9ZgYadzFNcpjBui5thsCAQXCXyMsECj-3DnTe3h-g
+transmuted https://arweave.net/hWENKqnaPjbuMRxB9u-Z5utACda89NjMdyWB2LHUmNM
