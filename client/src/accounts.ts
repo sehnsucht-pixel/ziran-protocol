@@ -106,7 +106,12 @@ export async function coreBurned(conn: Connection, asset: PublicKey): Promise<bo
 export async function collectionCounts(conn: Connection, collection: PublicKey): Promise<{ minted: number; current: number }> {
   const a = await conn.getAccountInfo(collection, "confirmed");
   if (!a) throw new Error("no collection");
-  const d = a.data;
+  return collectionCountsFrom(a.data);
+}
+
+/** The same counts from the collection account's bytes (154G: from a shared reading). */
+export function collectionCountsFrom(data: Buffer | Uint8Array): { minted: number; current: number } {
+  const d = Buffer.from(data);
   let o = 1 + 32; // key, update authority
   o += 4 + d.readUInt32LE(o); // name
   o += 4 + d.readUInt32LE(o); // uri

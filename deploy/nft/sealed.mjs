@@ -31,13 +31,18 @@ export function sealedCard(chapter) {
 </svg></body></html>`;
 }
 
+/** What every NFT's description ends with (154F): maturation starts again with each new holder,
+ *  and the chain can't tell a sale from a move to the same person's other wallet. Marketplaces
+ *  and wallets show the description, so a buyer reads it before buying. */
+export const MATURATION_LINE = "Its pay starts at 50% maturation with each new holder - even the same person's other wallet - and rises to 100% over 70 days.";
+
 /** A sealed chapter's metadata file (143B, 143C): the still only - no `animation_url` - and
  *  only what doesn't give the chapter away. `art`: the sealed stills' folder link. */
 export function sealedFile(chapter, art, site) {
   const image = `${art}/${chapter}.jpg`;
   return {
     name: `Ziran · Chapter ${chapter}`,
-    description: `Chapter ${chapter} of the Tao Te Ching (道德經), sealed. Minted by proof of work on Ziran Protocol, where the text is revealed one character at a time by mining. It opens when its holder transmutes it, once its chapter has been revealed.`,
+    description: `Chapter ${chapter} of the Tao Te Ching (道德經), sealed. Minted by proof of work on Ziran Protocol, where the text is revealed one character at a time by mining. It opens when its holder transmutes it, once its chapter has been revealed. ${MATURATION_LINE}`,
     image,
     external_url: site,
     attributes: [

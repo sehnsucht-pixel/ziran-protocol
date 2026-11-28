@@ -211,6 +211,7 @@ export default function How() {
           <li><b>Not a seller.</b> It never sells ZIRAN or NFTs. You pay the chain's own costs: a fee per transaction, and rent, most of which comes back.</li>
           <li><b>Not a bank.</b> It holds no deposits and owes no one anything.</li>
           <li><b>Not a government.</b> There are no votes, no proposals and no treasury to fund.</li>
+          <li><b>Not audited.</b> No outside firm has audited the program. It has had the project's own reviews, property tests of thousands of random cases, an attack suite and weeks on devnet; its source is public and its build can be checked against what's deployed - but treat it as unaudited code.</li>
           <li><b>Not a promise of value.</b> ZIRAN and the NFTs are worth what people choose to pay for them, which may be nothing. This is a work of revealing a text, with a token paid for that work, not an investment.</li>
         </ul>
       </Part>

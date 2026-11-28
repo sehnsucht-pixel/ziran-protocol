@@ -8,7 +8,7 @@
 import { PublicKey } from "@solana/web3.js";
 import { useState } from "react";
 import { NO_WINDOW, chapterComplete, coreBurned, coreOwner, type Payment } from "../../../client/src";
-import { TRANSMUTE_COST_WORDS, transmuteState, transmutedPage, transmutedStill } from "../transmute";
+import { TRANSMUTE_COST_WORDS, transmuteState, transmutedPage } from "../transmute";
 import { TRANSMUTED_ART } from "../transmuteart";
 import { forgetHeld, problemOf, revealedBy, usePoll, useChain } from "../chain";
 import { amount, dateTime, shortKey } from "../format";
@@ -77,7 +77,6 @@ export default function NftDetail({ number }: { number: number }) {
   };
   const transmuted = r.transmutedAt.toNumber() !== 0;
   const tState = transmuteState({ chapter: r.chapter, transmuted, burned: counted || gone, complete: chapterComplete(z.timing, r.chapter, now), balance: ziran ?? 0n });
-  const still = transmuted ? transmutedStill(r.chapter, TRANSMUTED_ART) : null;
   const opened = transmuted ? transmutedPage(r.chapter, TRANSMUTED_ART) : null;
   const transmuteIt = async () => {
     if (!wallet) return;
@@ -127,8 +126,7 @@ export default function NftDetail({ number }: { number: number }) {
 
       <section className="nftdetail">
         <div className="card nft">
-          {still ? <img src={still} alt={`NFT #${number}: chapter ${r.chapter}, transmuted`} style={{ display: "block", width: "100%", maxWidth: 260, borderRadius: 12 }} />
-            : <NftCard number={number} chapter={r.chapter} revealed={revealedBy(clock, z.timing.first)} size={200} transmuted={transmuted} />}
+          <NftCard number={number} chapter={r.chapter} revealed={revealedBy(clock, z.timing.first)} size={260} transmuted={transmuted} />
           {transmuted && <span className="tag g" style={{ marginTop: 8 }}>transmuted</span>}
           {opened && <a className="small" href={opened} target="_blank" rel="noreferrer">Open its art</a>}
         </div>

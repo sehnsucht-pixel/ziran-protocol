@@ -3,6 +3,10 @@
   "symbol": "ZIRAN",
   "description": "自然 (ziran) — 'of itself so'. ZIRAN is mined by revealing the Tao Te Ching, one character at a time, through proof of work.",
   "image": "https://arweave.net/8u6GrkGGMZpqJjZUyYFcjkKoEAjgy9kqeewBeVRAVtA",
+  "external_url": "https://ziranprotocol.org",
+  "extensions": {
+    "website": "https://ziranprotocol.org"
+  },
   "properties": {
     "files": [
       {

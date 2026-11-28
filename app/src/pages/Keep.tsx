@@ -7,7 +7,7 @@ import { PublicKey } from "@solana/web3.js";
 import { useEffect, useRef, useState } from "react";
 import { baseAddress, callCounts, callSummary, resetCalls } from "../callcount";
 import { SETTLE_LOOKBACK, fullHealth, newHealthCache, type Level } from "../../../client/src";
-import { chainNow, problemOf, usePoll, useChain, canWork } from "../chain";
+import { chainNow, problemOf, usePoll, useChain, useViewSnap, canWork } from "../chain";
 import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { practiceWalletAllowed } from "../build";
 import { amount, duration, shortKey } from "../format";
@@ -24,6 +24,8 @@ export function HealthCard() {
   const { z, view } = useChain();
   // From the shared view where it can; close times kept; scans every 5 minutes (137C).
   const cache = useRef(newHealthCache());
+  // 154G: the collection rides in the shared reading, for the look for burns.
+  useViewSnap(z ? [z.addr.collection] : []);
   const h = usePoll(z ? () => fullHealth(z, chainNow(), 6, view ? view.reader() : z, cache.current) : null, 60_000);
   if (!z) return null;
   return (

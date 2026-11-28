@@ -6,6 +6,8 @@
 //   node deploy/nft/upload-nfts.mjs --dry-run      (builds and checks everything, uploads nothing)
 //   node deploy/nft/upload-nfts.mjs
 //   node deploy/nft/upload-nfts.mjs --pay          (122C: when the free tier won't take it)
+//   node deploy/nft/upload-nfts.mjs --rewrite [--pay]  (154F: the chapter files again, with the
+//                                                   maturation line - once, before the mainnet build)
 //
 // What goes up, in three steps (each step's link is saved as it finishes, so a rerun after a
 // failure carries on where it stopped):
@@ -39,7 +41,7 @@ import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 import { transmutedChapter } from "./transmuted.mjs";
-import { sealedFile } from "./sealed.mjs";
+import { MATURATION_LINE, sealedFile } from "./sealed.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..", "..");
@@ -85,6 +87,9 @@ const ATTRIBUTES = [
 const dry = process.argv.includes("--dry-run");
 const pay = process.argv.includes("--pay");
 const sealedRun = process.argv.includes("--sealed");
+const rewriteRun = process.argv.includes("--rewrite");
+/** The rewrite's record (154F): each set's new link as it goes up, so a rerun carries on. */
+const REWRITE = path.join(here, "rewrite-154f.txt");
 const LAMPORTS = 1_000_000_000n;
 /** Per item, what a signed data item adds to a file's bytes (signature, owner, tags). */
 const ITEM_OVERHEAD = 1024;
@@ -119,7 +124,7 @@ export function chapterFile(chapter, art, extra, transmuted = false) {
   const page = `${art}/${chapter}.html`;
   return {
     name: `Ziran · Chapter ${chapter}`,
-    description: `Chapter ${chapter} of the Tao Te Ching (道德經): ${d.title}. ${d.chinese_title}. Minted by proof of work on Ziran Protocol and mined to reveal the text, one character at a time.${transmuted ? " Transmuted: opened once its chapter was revealed." : ""}`,
+    description: `Chapter ${chapter} of the Tao Te Ching (道德經): ${d.title}. ${d.chinese_title}. Minted by proof of work on Ziran Protocol and mined to reveal the text, one character at a time.${transmuted ? " Transmuted: opened once its chapter was revealed." : ""} ${MATURATION_LINE}`,
     image,
     animation_url: page,
     external_url: SITE,
@@ -242,7 +247,7 @@ const usd = (n) => `$${n < 0.01 ? n.toFixed(4) : n.toFixed(2)}`;
 
 /** Credits for the upload (122C): Turbo's price, and a top-up with SOL from the upload key if
  *  the key's credits fall short - shown first, sent only on a typed yes. */
-async function payFor(turbo, sizes, secret, gateway) {
+export async function payFor(turbo, sizes, secret, gateway) {
   const { USD } = await import("@ardrive/turbo-sdk");
   const { Connection, Keypair } = await import("@solana/web3.js");
   // The price is asked for the items' total bytes, plus one smallest item's price per item for
@@ -380,7 +385,47 @@ export async function sealedMain(client = null) {
   console.log(`\nDONE. Commit deploy/nft (chapters-uri.txt, original-chapters-uri.txt, sealed-art-uri.txt), then build for the fresh deploy.`);
 }
 
+/** The rewrite (154F): the sealed and the transmuted chapter files again, with the maturation
+ *  line in their descriptions - the stills and pages already up are reused, so only 162 small
+ *  files go. chapters-uri.txt and transmuted-uri.txt then hold the new folders, which the
+ *  mainnet build links every NFT to; the links before are kept in rewrite-154f.txt. Devnet's
+ *  NFTs keep their old files. Run once, before the mainnet build; a rerun carries on. */
+export async function rewriteMain(client = null) {
+  const sArt = read(S_ART_URI), tArt = read(T_ART_URI);
+  if (!sArt || !tArt) stop("the sealed and transmuted stills must be up first (sealed-art-uri.txt, transmuted-art-uri.txt)");
+  const done = new Map(read(REWRITE).split("\n").filter((l) => /^(sealed|transmuted) /.test(l)).map((l) => l.split(" ")));
+  if (done.has("sealed") && done.has("transmuted")) stop("the rewrite is done: both sets' new links are in rewrite-154f.txt");
+  const stand = `${GATEWAY}/${"x".repeat(43)}`;
+  const s = stageSealed(sArt, stand);
+  const t = stageTransmuted(tArt, stand);
+  for (const f of [path.join(s.sDir, "12.json"), path.join(t.tDir, "12.json")]) {
+    if (!JSON.parse(fs.readFileSync(f, "utf8")).description.endsWith(MATURATION_LINE)) stop(`${f} doesn't end with the maturation line`);
+  }
+  console.log(`staged the 81 sealed and 81 transmuted chapter files, each ending: "${MATURATION_LINE}"`);
+  if (dry) {
+    console.log(`\nDRY RUN: nothing uploaded. Look in ${path.relative(root, STAGE)}/sealed/12.json and transmuted/12.json.`);
+    return;
+  }
+  const { turbo, secret, gateway } = client ?? (await turboClient());
+  const free = await ask("the free allowance from Turbo", () => turbo.getFreeStatus());
+  console.log(`free allowance: ${free.bytesRemaining === null ? "unlimited" : `${free.bytesRemaining} bytes`}`);
+  const folders = [...(done.has("sealed") ? [] : [s.sDir]), ...(done.has("transmuted") ? [] : [t.tDir])];
+  const bytes = folders.reduce((a, f) => a + fs.readdirSync(f).reduce((b, n) => b + fs.statSync(path.join(f, n)).size, 0), 0);
+  if (pay) await payFor(turbo, itemSizes(folders), secret, gateway);
+  else if (free.bytesRemaining !== null && free.bytesRemaining < bytes + 64 * 1024) stop("not enough free allowance - nothing was uploaded. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs --rewrite --pay");
+  if (!read(REWRITE)) fs.writeFileSync(REWRITE, `# 154F: the chapter files again, with the maturation line. Before:\n# chapters-uri ${read(CHAPTERS_URI)}\n# transmuted-uri ${read(T_URI)}\n`);
+  for (const [name, dir, file] of [["sealed", s.sDir, CHAPTERS_URI], ["transmuted", t.tDir, T_URI]]) {
+    if (done.has(name)) { console.log(`the ${name} files are already up: ${done.get(name)}`); continue; }
+    const link = await uploadFolder(turbo, dir, `the 81 ${name} chapter files`);
+    fs.appendFileSync(REWRITE, `${name} ${link}\n`);
+    fs.writeFileSync(file, link + "\n");
+    console.log(`  ${name}: ${link} (now in ${path.basename(file)})`);
+  }
+  console.log(`\nDONE. Commit deploy/nft (chapters-uri.txt, transmuted-uri.txt, rewrite-154f.txt), then build for mainnet.`);
+}
+
 async function main() {
+  if (rewriteRun) return rewriteMain();
   if (sealedRun) return sealedMain();
   const stand = `${GATEWAY}/${"x".repeat(43)}`; // an Arweave link's length
   let art = read(ART_URI);
@@ -492,6 +537,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   main().catch((e) => {
     const m = String(e?.message ?? e);
     // Turbo's "pay first" (122C): the free tier didn't take an item.
-    stop(/Status 402/.test(m) && !pay ? `${m.slice(0, 200)}...\nTurbo's free tier didn't take it. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs ${sealedRun ? "--sealed " : ""}--pay` : m);
+    stop(/Status 402/.test(m) && !pay ? `${m.slice(0, 200)}...\nTurbo's free tier didn't take it. To pay for it with a little SOL: node deploy/nft/upload-nfts.mjs ${sealedRun ? "--sealed " : rewriteRun ? "--rewrite " : ""}--pay` : m);
   });
 }

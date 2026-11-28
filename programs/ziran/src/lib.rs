@@ -24,11 +24,12 @@ pub mod text_table;
 
 use instructions::*;
 
-// The program's address (121A). A build for a local chain (test or play, with `localnet`)
+// The program's address (121A, 154D). A build for a local chain (test or play, with `localnet`)
 // has the local-test address, for which no private key is kept anywhere. The production
-// build has devnet's: `deploy/devnet.sh key` makes the program key on the dev's laptop and
-// writes its address on the line marked below (the local one stands in until then). So a
-// test or play build can never run at devnet's address, nor production at the local one.
+// build has the address of the chain it's for: `deploy/devnet.sh key` (devnet) or
+// `deploy/mainnet.sh key` (mainnet) makes that chain's program key on the dev's laptop and
+// writes its address on the line marked below, marked with the chain. So a test or play
+// build can never run at a real chain's address, nor production at the local one.
 #[cfg(feature = "localnet")]
 declare_id!("71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW");
 #[cfg(not(feature = "localnet"))]

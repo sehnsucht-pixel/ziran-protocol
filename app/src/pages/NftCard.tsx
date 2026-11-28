@@ -1,13 +1,19 @@
 // An NFT's picture until the chapter artwork exists (89I): its chapter in Chinese and
 // numbers, the chapter's opening characters in a ring, and its number. Characters not yet
 // revealed show as "?" and dots, filling in as their windows close (92L). A transmuted one
-// (116L) is drawn in gold, where its opened still isn't to hand (before the transmuted art
-// is uploaded, as in the play build).
+// (116L) shows its opened still, as wallets do (155): drawn in gold only where the still isn't
+// to hand (before the transmuted art is uploaded, as in the play build, or if it won't load).
+import { useState } from "react";
 import { TEXT } from "../../../client/src";
 import { chineseNumber } from "../format";
+import { transmutedStill } from "../transmute";
+import { TRANSMUTED_ART } from "../transmuteart";
 import { startOfChapter } from "./Home";
 
 export function NftCard({ number, chapter, revealed, size = 180, transmuted = false }: { number: number; chapter: number; revealed: number; size?: number; transmuted?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const still = transmuted && !failed ? transmutedStill(chapter, TRANSMUTED_ART) : null;
+  if (still) return <img src={still} alt={`NFT #${number}, chapter ${chapter}, transmuted`} width={size} height={size} loading="lazy" onError={() => setFailed(true)} style={{ display: "block", maxWidth: "100%", height: "auto", borderRadius: 12 }} />;
   const ring = transmuted ? "#E8C468" : "#7FE3FF";
   const s = startOfChapter(chapter);
   const opening = TEXT.slice(s, s + 4).map((c, i) => (s + i < revealed ? c : "·")).join("");

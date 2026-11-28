@@ -11,7 +11,7 @@
 // for the busy pace: every 2 s for 75 s after each boundary. A part waiting on something
 // can also ask it to hurry for a while.
 import type { AccountInfo, PublicKey } from "@solana/web3.js";
-import { ENTRY_SIZE, type WindowEntry, decodeEntry } from "./accounts";
+import { ENTRY_SIZE, type WindowEntry, collectionCountsFrom, decodeEntry } from "./accounts";
 import { DRAWS_PER_WINDOW } from "./constants";
 
 /** Characters in the text, and so windows in Genesis. */
@@ -60,6 +60,9 @@ export interface Reader {
   drawRecord(window: number, draw: number): Promise<any | null>;
   /** A window's entry if it's already in hand - no call (152H-C). */
   held?(window: number): WindowEntry | undefined;
+  /** True when what's in hand shows no burn can be waiting to be counted (154G): Core's
+   *  collection counts as many NFTs as the program does. Undefined when it can't say. */
+  noBurnsWaiting?(): boolean | undefined;
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -234,6 +237,21 @@ export class ChainView {
 
   // --- Reading the latest snapshot -------------------------------------------------
 
+  /** Whether the last reading shows no burn waiting to be counted (154G): it carries the
+   *  collection (a part watches it) and the ledger, and Core counts as many NFTs as the program.
+   *  Undefined when the reading doesn't carry them. */
+  noBurnsWaiting(): boolean | undefined {
+    const collection = this.z.addr?.collection;
+    const info = collection ? this.snap?.accounts.get(collection.toBase58()) : undefined;
+    const l = this.snap?.ledger;
+    if (!info || !l) return undefined;
+    try {
+      return collectionCountsFrom(info.data).current >= Number(l.nftCount) - Number(l.burned);
+    } catch {
+      return undefined;
+    }
+  }
+
   /** A window's entry, if the last reading covered it. */
   entry(window: number): WindowEntry | undefined {
     return this.snap?.entries.get(window);
@@ -284,6 +302,7 @@ export class ChainView {
     return {
       entry: async (w) => this.entry(w) ?? this.z.entry(w),
       held: (w) => this.entry(w),
+      noBurnsWaiting: () => this.noBurnsWaiting(),
       drawRecord: async (w, d) => {
         const r = this.drawRecord(w, d);
         return r === undefined ? this.z.drawRecord(w, d) : r;

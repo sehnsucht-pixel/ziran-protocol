@@ -212,7 +212,11 @@ export class ChoreRunner {
     this.ownView = !opts.view;
     this.view = opts.view ?? new ChainView(z);
     // Its own balance comes with every reading (for opening a never-used draw record).
-    this.unwatch = this.view.watch(payer.publicKey);
+    const unPayer = this.view.watch(payer.publicKey);
+    // 154G: the collection rides in the shared reading too, so the look for burns asks the
+    // chain nothing of its own while none can be waiting.
+    const unCollection = z.addr?.collection ? this.view.watch(z.addr.collection) : () => {};
+    this.unwatch = () => { unPayer(); unCollection(); };
   }
 
   private async step(name: string, ix: Promise<TransactionInstruction>, units?: number) {
@@ -288,7 +292,7 @@ export class ChoreRunner {
   private async scanBurns() {
     if (!this.scanDue(0, this.burnScanAt, BURN_SCAN_SECS)) return;
     this.burnScanAt = Date.now();
-    this.burns = new Set(await this.z.uncountedBurns());
+    this.burns = this.view.noBurnsWaiting?.() === true ? new Set() : new Set(await this.z.uncountedBurns());
   }
 
   /** Look for windows holding seats up (139B), every SEAT_SCAN_SECS: unpaid seats in a window

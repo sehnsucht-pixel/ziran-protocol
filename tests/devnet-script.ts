@@ -13,14 +13,17 @@ describe("what deploy/devnet.sh writes into and reads (121)", () => {
   it("the program has a local address for localnet builds and a marked devnet line for the rest", () => {
     const lib = read("programs/ziran/src/lib.rs");
     assert.match(lib, /#\[cfg\(feature = "localnet"\)\]\ndeclare_id!\("71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW"\);/);
-    assert.match(lib, /#\[cfg\(not\(feature = "localnet"\)\)\]\ndeclare_id!\("[1-9A-HJ-NP-Za-km-z]{32,44}"\); \/\/ devnet-address\n/);
+    assert.match(lib, /#\[cfg\(not\(feature = "localnet"\)\)\]\ndeclare_id!\("[1-9A-HJ-NP-Za-km-z]{32,44}"\); \/\/ (devnet|mainnet)-address\n/);
     assert.equal((lib.match(/declare_id!/g) ?? []).length, 2);
   });
 
   it("the client's devnet constant and the list of addresses agree with the program's line", () => {
     const lib = read("programs/ziran/src/lib.rs");
-    const inLib = /declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\); \/\/ devnet-address/.exec(lib)![1];
-    const listed = JSON.parse(read("deploy/program-addresses.json"))["solana:devnet"];
+    // 154D: the program's line carries the address of the chain it's marked for.
+    const [, inLib, chain] = /declare_id!\("([1-9A-HJ-NP-Za-km-z]+)"\); \/\/ (devnet|mainnet)-address/.exec(lib)!;
+    const addresses = JSON.parse(read("deploy/program-addresses.json"));
+    if (chain === "mainnet") assert.equal(inLib, addresses["solana:mainnet"], "the mainnet line is the listed mainnet address");
+    const listed = addresses["solana:devnet"];
     const constants = read("client/src/constants.ts");
     const line = /^export const DEVNET_PROGRAM_ID: PublicKey \| null = (.*); \/\/ devnet-address$/m.exec(constants);
     assert.ok(line, "the client's marked line");
@@ -28,7 +31,7 @@ describe("what deploy/devnet.sh writes into and reads (121)", () => {
       assert.equal(line![1], "null", "no address yet: the client says so");
       assert.equal(inLib, "71jDE9gv7Z4rfGVBW7qEEeVuKNZUqM8VyquhRuJAVtFW", "and the program's devnet line still stands in with the local one");
     } else {
-      assert.equal(inLib, listed);
+      if (chain === "devnet") assert.equal(inLib, listed);
       assert.equal(line![1], `new PublicKey("${listed}")`);
     }
   });

@@ -223,7 +223,8 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
   // The scans run every HEALTH_SCAN_MS with a cache (137C), every time without one.
   let burnsUncounted: number;
   if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
-    burnsUncounted = (await z.uncountedBurns()).length;
+    // 154G: no reads of its own when the shared reading shows none can be waiting.
+    burnsUncounted = r.noBurnsWaiting?.() === true ? 0 : (await z.uncountedBurns()).length;
     if (cache) Object.assign(cache, { scannedAt: nowMs, seatsWaiting, seatsWaitingLong, seatsOlder, olderWindows, burnsUncounted });
   } else {
     burnsUncounted = cache.burnsUncounted;

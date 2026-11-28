@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Ziran on devnet (119I, 121A-121I): the program key, the verifiable build, the deploy,
-# Genesis, and the upgrade key to the Squads multisig. Run on the dev's laptop, in WSL, from
-# the repository's top folder, one step at a time:
+# Ziran on devnet (119I, 121A-121I) and mainnet (154D, through deploy/mainnet.sh): the program
+# key, the verifiable build, the deploy, Genesis, and the upgrade key to the Squads multisig.
+# Run on the dev's laptop, in WSL, from the repository's top folder, one step at a time - for
+# mainnet, the same steps as `bash deploy/mainnet.sh <step>`:
 #
 #   bash deploy/devnet.sh setup              the tools (as play.sh's) and solana-verify, once
 #   bash deploy/devnet.sh key                the program key, its address written in; commit and push
@@ -12,7 +13,9 @@
 #   bash deploy/devnet.sh deploy             the program, deployed with the laptop key
 #   bash deploy/devnet.sh init "<time zone>" the almanac, Genesis starting then (e.g. "2026-11-16 18:00 CST"),
 #                                            ZIRAN's metadata
-#   bash deploy/devnet.sh squads <vault>     the upgrade key to the Squads vault - in the same sitting
+#   bash deploy/devnet.sh squads <multisig> <vault>  the upgrade key to the Squads multisig's vault - in
+#                                            the same sitting (154B: the multisig checked, and its vault
+#                                            worked out from it must match the one Squads shows)
 #   bash deploy/devnet.sh verify             the deployed program's hash against the build's
 #   bash deploy/devnet.sh status             what's done so far
 #   bash deploy/devnet.sh close-old          close the laptop key's other programs, for their SOL (119J)
@@ -21,8 +24,10 @@
 # Each can be run again: what's done is left as it is.
 #
 # Environment:
-#   ZIRAN_DEVNET_RPC   the chain (default devnet's public node; a Helius devnet address is
+#   ZIRAN_CHAIN        devnet (the default) or mainnet - deploy/mainnet.sh sets it (154D)
+#   ZIRAN_DEVNET_RPC   devnet's node (default devnet's public node; a Helius devnet address is
 #                      steadier for the deploy's many writes)
+#   ZIRAN_MAINNET_RPC  mainnet's node - required for mainnet (a Helius mainnet address)
 #   ZIRAN_DEPLOYER     the laptop key (default ~/.config/solana/id.json)
 #   ZIRAN_DEVNET_TEST  =1 only for this script's own test on a local chain: a plain build, no
 #                      pushed-commit check, no token metadata; refused for any chain but a local one
@@ -33,12 +38,18 @@ TOOLS="$HOME/tools"
 export CARGO_HOME="${CARGO_HOME:-$TOOLS/cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$TOOLS/rustup}"
 export PATH="$TOOLS/node/bin:$TOOLS/bin:$TOOLS/solana-release/bin:$CARGO_HOME/bin:$HOME/.cargo/bin:$PATH"
 
-RPC="${ZIRAN_DEVNET_RPC:-https://api.devnet.solana.com}"
+# 154D: one chain at a time - devnet, or mainnet through deploy/mainnet.sh.
+CHAIN="${ZIRAN_CHAIN:-devnet}"
+case "$CHAIN" in
+  devnet) RPC="${ZIRAN_DEVNET_RPC:-https://api.devnet.solana.com}"; ME_SH="bash deploy/devnet.sh" ;;
+  mainnet) RPC="${ZIRAN_MAINNET_RPC:-}"; ME_SH="bash deploy/mainnet.sh" ;;
+  *) printf 'ZIRAN_CHAIN is "%s": devnet or mainnet.\n' "$CHAIN" >&2; exit 1 ;;
+esac
 DEPLOYER="${ZIRAN_DEPLOYER:-$HOME/.config/solana/id.json}"
 KEYS="$HOME/ziran-keys"
-PROGRAM_KEY="$KEYS/devnet-program.json"
+PROGRAM_KEY="$KEYS/$CHAIN-program.json"
 TEST="${ZIRAN_DEVNET_TEST:-}"
-HERE="deploy/devnet"
+HERE="deploy/$CHAIN"
 IDL="$HERE/ziran.json"
 BUILD_INFO="$HERE/build.txt"
 SO="target/deploy/ziran.so"
@@ -53,7 +64,12 @@ SOLANA_PIN=2.3.0
 ANCHOR_PIN=0.32.1
 
 if [ "$TEST" = 1 ] && ! [[ "$RPC" =~ ^http://(127\.0\.0\.1|localhost): ]]; then
-  echo "ZIRAN_DEVNET_TEST is for a local chain only (ZIRAN_DEVNET_RPC is $RPC)."; exit 1
+  echo "ZIRAN_DEVNET_TEST is for a local chain only (the node is $RPC)."; exit 1
+fi
+# 154D: mainnet names its node, and never a devnet or test one.
+if [ "$CHAIN" = mainnet ] && [ "$TEST" != 1 ] && [ "${1:-}" != "" ] && [ "${1:-}" != setup ]; then
+  [ -n "$RPC" ] || { echo "Set your mainnet node first: export ZIRAN_MAINNET_RPC=\"https://mainnet.helius-rpc.com/?api-key=<your key>\""; exit 1; }
+  if [[ "$RPC" =~ devnet|testnet ]]; then echo "ZIRAN_MAINNET_RPC names a devnet or testnet node - mainnet needs a mainnet one."; exit 1; fi
 fi
 
 say() { printf '%s\n' "$*"; }
@@ -66,19 +82,23 @@ confirm() {
   read -r answer
   [ "$answer" = yes ] || fail "Stopped - nothing was sent."
 }
-need() { command -v "$1" >/dev/null || fail "$1 isn't installed - run: bash deploy/devnet.sh setup"; }
+need() { command -v "$1" >/dev/null || fail "$1 isn't installed - run: $ME_SH setup"; }
 
-# What's written where (121A): the devnet address in the program, the client and the list.
+# What's written where (121A, 154D): the chain's address in the program (one line, marked with
+# the chain it's for), the client (devnet's) and the list.
 written_address() {
-  node -e 'const j=require("./'"$ADDRESSES"'");process.stdout.write(j["solana:devnet"]||"")'
+  node -e 'const j=require("./'"$ADDRESSES"'");process.stdout.write(j["solana:'"$CHAIN"'"]||"")'
 }
 lib_address() {
-  sed -n 's/^declare_id!("\([1-9A-HJ-NP-Za-km-z]*\)"); \/\/ devnet-address$/\1/p' "$LIB"
+  sed -n 's/^declare_id!("\([1-9A-HJ-NP-Za-km-z]*\)"); \/\/ \(devnet\|mainnet\)-address$/\1/p' "$LIB"
+}
+lib_chain() {
+  sed -n 's/^declare_id!("[1-9A-HJ-NP-Za-km-z]*"); \/\/ \(devnet\|mainnet\)-address$/\1/p' "$LIB"
 }
 program_id() {
   local a
   a=$(written_address)
-  [ -n "$a" ] || fail "No devnet program address yet - run: bash deploy/devnet.sh key"
+  [ -n "$a" ] || fail "No $CHAIN program address yet - run: $ME_SH key"
   printf '%s' "$a"
 }
 sol() { solana -u "$RPC" -k "$DEPLOYER" "$@"; }
@@ -151,6 +171,7 @@ key)
   mkdir -p "$KEYS"; chmod 700 "$KEYS"
   FRESH=""
   [ "${2:-}" = "--fresh" ] && FRESH=1
+  [ "$CHAIN" = mainnet ] && [ "$FRESH" = 1 ] && fail "There is one mainnet program: no fresh deploy there."
   if [ "$FRESH" = 1 ] && [ -f "$PROGRAM_KEY" ]; then
     # A fresh deploy (126P, 144A): a new program at a new address - Genesis can't be set up
     # twice at one, and its accounts' shapes changed. The key of the program already deployed is
@@ -158,9 +179,9 @@ key)
     OLD=$(solana-keygen pubkey "$PROGRAM_KEY")
     if shown "$OLD" | grep -q "^Program Id: $OLD"; then
       n=1
-      while [ -f "$KEYS/devnet-program-run$n.json" ]; do n=$((n + 1)); done
-      mv "$PROGRAM_KEY" "$KEYS/devnet-program-run$n.json"
-      say "The deployed program's key ($OLD) kept as $KEYS/devnet-program-run$n.json."
+      while [ -f "$KEYS/$CHAIN-program-run$n.json" ]; do n=$((n + 1)); done
+      mv "$PROGRAM_KEY" "$KEYS/$CHAIN-program-run$n.json"
+      say "The deployed program's key ($OLD) kept as $KEYS/$CHAIN-program-run$n.json."
     else
       say "The program key in $PROGRAM_KEY ($OLD) isn't deployed yet - keeping it for the fresh deploy."
     fi
@@ -175,25 +196,30 @@ key)
   ADDRESS=$(solana-keygen pubkey "$PROGRAM_KEY")
   WRITTEN=$(written_address)
   if [ -n "$WRITTEN" ] && [ "$WRITTEN" != "$ADDRESS" ]; then
-    [ "$FRESH" = 1 ] || fail "$ADDRESSES already names $WRITTEN, not this key's $ADDRESS. Nothing changed. (For a fresh deploy at a new address: bash deploy/devnet.sh key --fresh)"
-    say "The fresh deploy's address replaces $WRITTEN (run 1's program - close it for its SOL with: bash deploy/devnet.sh close-old)."
+    [ "$FRESH" = 1 ] || fail "$ADDRESSES already names $WRITTEN for $CHAIN, not this key's $ADDRESS. Nothing changed.$([ "$CHAIN" = devnet ] && echo " (For a fresh deploy at a new address: $ME_SH key --fresh)")"
+    say "The fresh deploy's address replaces $WRITTEN (run 1's program - close it for its SOL with: $ME_SH close-old)."
   fi
-  sed -i "s|^declare_id!(\"[1-9A-HJ-NP-Za-km-z]*\"); // devnet-address$|declare_id!(\"$ADDRESS\"); // devnet-address|" "$LIB"
-  sed -i "s#^export const DEVNET_PROGRAM_ID: PublicKey | null = .*; // devnet-address\$#export const DEVNET_PROGRAM_ID: PublicKey | null = new PublicKey(\"$ADDRESS\"); // devnet-address#" "$CONSTANTS"
+  # 154D: the program's one address line takes this chain's address and says which chain;
+  # a build for the other chain runs its own `key` first to put its address back.
+  sed -i "s#^declare_id!(\"[1-9A-HJ-NP-Za-km-z]*\"); // \(devnet\|mainnet\)-address\$#declare_id!(\"$ADDRESS\"); // $CHAIN-address#" "$LIB"
+  if [ "$CHAIN" = devnet ]; then
+    sed -i "s#^export const DEVNET_PROGRAM_ID: PublicKey | null = .*; // devnet-address\$#export const DEVNET_PROGRAM_ID: PublicKey | null = new PublicKey(\"$ADDRESS\"); // devnet-address#" "$CONSTANTS"
+    grep -q "new PublicKey(\"$ADDRESS\"); // devnet-address" "$CONSTANTS" || fail "Couldn't write the address into $CONSTANTS."
+  fi
   node -e '
     const fs = require("fs"); const p = process.argv[1]; const j = JSON.parse(fs.readFileSync(p, "utf8"));
-    j["solana:devnet"] = process.argv[2]; fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
-  ' "$ADDRESSES" "$ADDRESS"
-  [ "$(lib_address)" = "$ADDRESS" ] || fail "Couldn't write the address into $LIB."
-  grep -q "new PublicKey(\"$ADDRESS\"); // devnet-address" "$CONSTANTS" || fail "Couldn't write the address into $CONSTANTS."
-  say "Devnet's program address: $ADDRESS"
-  say "Written in $LIB, $CONSTANTS and $ADDRESSES. Commit and push them, then: bash deploy/devnet.sh build"
+    j["solana:" + process.argv[3]] = process.argv[2]; fs.writeFileSync(p, JSON.stringify(j, null, 2) + "\n");
+  ' "$ADDRESSES" "$ADDRESS" "$CHAIN"
+  [ "$(lib_address)" = "$ADDRESS" ] && [ "$(lib_chain)" = "$CHAIN" ] || fail "Couldn't write the address into $LIB."
+  say "$CHAIN's program address: $ADDRESS"
+  say "Written in $LIB$([ "$CHAIN" = devnet ] && echo ", $CONSTANTS") and $ADDRESSES. Commit and push them, then: $ME_SH build"
   ;;
 
 build)
   need solana-keygen; need anchor; need solana-verify
   ADDRESS=$(program_id)
-  [ "$(lib_address)" = "$ADDRESS" ] || fail "$LIB names $(lib_address), not $ADDRESS - run: bash deploy/devnet.sh key"
+  [ "$(lib_address)" = "$ADDRESS" ] && [ "$(lib_chain)" = "$CHAIN" ] || fail "$LIB names $(lib_address) ($(lib_chain)), not $CHAIN's $ADDRESS - run: $ME_SH key"
+  [ "$CHAIN" = mainnet ] && [ "$TEST" = 1 ] && fail "No test build for mainnet."
   if [ -f "$PROGRAM_KEY" ] && [ "$(solana-keygen pubkey "$PROGRAM_KEY")" != "$ADDRESS" ]; then
     fail "The program key in $PROGRAM_KEY isn't $ADDRESS's."
   fi
@@ -206,8 +232,8 @@ build)
   COMMIT=$(git rev-parse HEAD)
   # 146D: the pinned tools, so anyone rebuilding gets the same program.
   if [ "$TEST" != 1 ]; then
-    solana --version 2>/dev/null | grep -q "solana-cli $SOLANA_PIN " || fail "The Solana command line here is $(solana --version 2>/dev/null | awk '{print $2}'), not $SOLANA_PIN - run: bash deploy/devnet.sh setup"
-    anchor --version 2>/dev/null | grep -q "anchor-cli $ANCHOR_PIN" || fail "Anchor here is $(anchor --version 2>/dev/null | awk '{print $2}'), not $ANCHOR_PIN - run: bash deploy/devnet.sh setup"
+    solana --version 2>/dev/null | grep -q "solana-cli $SOLANA_PIN " || fail "The Solana command line here is $(solana --version 2>/dev/null | awk '{print $2}'), not $SOLANA_PIN - run: $ME_SH setup"
+    anchor --version 2>/dev/null | grep -q "anchor-cli $ANCHOR_PIN" || fail "Anchor here is $(anchor --version 2>/dev/null | awk '{print $2}'), not $ANCHOR_PIN - run: $ME_SH setup"
   fi
   if [ "$TEST" = 1 ]; then
     say "== A plain build (ZIRAN_DEVNET_TEST)"
@@ -232,25 +258,25 @@ build)
     echo "tools: solana $SOLANA_PIN, anchor $ANCHOR_PIN, platform tools $TOOLS_VERSION"
   } >"$BUILD_INFO"
   say "Built: $SO, hash $HASH."
-  say "Written: $IDL and $BUILD_INFO. Commit and push them (the site on Vercel builds from $IDL), then: bash deploy/devnet.sh deploy"
+  say "Written: $IDL and $BUILD_INFO. Commit and push them (the site on Vercel builds from $IDL), then: $ME_SH deploy"
   ;;
 
 deploy)
   need solana; need solana-verify
   ADDRESS=$(program_id)
-  [ -f "$BUILD_INFO" ] && [ -f "$SO" ] || fail "No build yet - run: bash deploy/devnet.sh build"
+  [ -f "$BUILD_INFO" ] && [ -f "$SO" ] || fail "No build yet - run: $ME_SH build"
   WANT=$(sed -n 's/^hash: //p' "$BUILD_INFO")
   HAVE=$(solana-verify get-executable-hash "$SO")
-  [ "$WANT" = "$HAVE" ] || fail "$SO isn't the build in $BUILD_INFO (hash $HAVE, not $WANT) - run: bash deploy/devnet.sh build"
+  [ "$WANT" = "$HAVE" ] || fail "$SO isn't the build in $BUILD_INFO (hash $HAVE, not $WANT) - run: $ME_SH build"
   # 144b: the build must be this address's. A fresh address with the last deploy's build still
   # here deployed run 1's program at the new address (found 2026-11-14).
   BUILT_FOR=$(sed -n 's/^program: //p' "$BUILD_INFO")
-  [ "$BUILT_FOR" = "$ADDRESS" ] || fail "$BUILD_INFO is the build for $BUILT_FOR, not $ADDRESS - run: bash deploy/devnet.sh build (Docker running), commit and push it, then deploy."
+  [ "$BUILT_FOR" = "$ADDRESS" ] || fail "$BUILD_INFO is the build for $BUILT_FOR, not $ADDRESS - run: $ME_SH build (Docker running), commit and push it, then deploy."
   if shown "$ADDRESS" | grep -q "^Program Id: $ADDRESS"; then
     ONCHAIN=$(onchain_hash "$ADDRESS") || fail "The program at $ADDRESS couldn't be read - try again in a minute."
     if [ "$ONCHAIN" = "$WANT" ]; then
       say "The program is already deployed at $ADDRESS, and it's this build ($WANT):"; shown "$ADDRESS"
-      say "Next: bash deploy/devnet.sh init \"<start time>\""; exit 0
+      say "Next: $ME_SH init \"<start time>\""; exit 0
     fi
     # 144b: deployed, but not this build - an upgrade, with the laptop key as upgrade authority.
     ME=$(solana-keygen pubkey "$DEPLOYER")
@@ -264,7 +290,7 @@ deploy)
       IN_BUILD=$(genesis_size_in "$IDL" 2>/dev/null || true)
       [ -n "$ON_CHAIN" ] && [ -n "$IN_BUILD" ] || fail "Couldn't compare the genesis record on the chain with this build's ($IDL) - nothing was sent. Try again in a minute."
       [ "$ON_CHAIN" = "$IN_BUILD" ] || fail "This build's genesis record is $IN_BUILD bytes; the one on the chain is $ON_CHAIN. Upgraded, the program couldn't read it and Genesis would stop - nothing was sent.
-A change of the record's shape needs a fresh deploy at a new address: bash deploy/devnet.sh key --fresh (deploy/README.md, 'A fresh deploy')."
+A change of the record's shape needs a fresh deploy at a new address: $ME_SH key --fresh (deploy/README.md, 'A fresh deploy')."
     else
       say "Genesis isn't set up there yet, so nothing on the chain depends on what's there now."
     fi
@@ -285,15 +311,15 @@ A change of the record's shape needs a fresh deploy at a new address: bash deplo
       sleep "${EXTEND_WAIT:-5}"
     fi
     solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$ADDRESS" --upgrade-authority "$DEPLOYER" \
-      --use-rpc --max-sign-attempts 50 --with-compute-unit-price 20000 \
-      || fail "The upgrade stopped. Run it again; a half-written buffer can be closed with: bash deploy/devnet.sh close-old"
-    ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Upgraded, but its hash couldn't be read yet - check later with: bash deploy/devnet.sh verify"
+      --use-rpc --max-sign-attempts 50 --with-compute-unit-price "${ZIRAN_PRIORITY:-20000}" \
+      || fail "The upgrade stopped. Run it again; a half-written buffer can be closed with: $ME_SH close-old"
+    ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Upgraded, but its hash couldn't be read yet - check later with: $ME_SH verify"
     [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
     # 147: after an upgrade Genesis and its accounts stand - init is for a program not set up yet.
     if exists "$(genesis_address "$ADDRESS")"; then
       say "Upgraded in place: Genesis and every account kept. No init - it's already set up."
     else
-      say "Next: bash deploy/devnet.sh init \"<start time>\""
+      say "Next: $ME_SH init \"<start time>\""
     fi
     exit 0
   fi
@@ -308,29 +334,30 @@ A change of the record's shape needs a fresh deploy at a new address: bash deplo
   say "The laptop key ($(solana-keygen pubkey "$DEPLOYER")) has $HAVE_SOL SOL; about $NEED SOL is needed in all."
   node -e 'process.exit(Number(process.argv[1]) >= Number(process.argv[2]) ? 0 : 1)' "$HAVE_SOL" "$NEED" \
     || fail "Not enough SOL - put at least $NEED SOL on the laptop key first."
+  [ "$CHAIN" = mainnet ] && say "MAINNET: this spends real SOL, and the program's address is final."
   confirm "Deploy to $SHOWN_RPC with the laptop key as its upgrade authority?"
   solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$PROGRAM_KEY" --upgrade-authority "$DEPLOYER" \
-    --use-rpc --max-sign-attempts 50 --with-compute-unit-price 20000 \
-    || fail "The deploy stopped. Run it again: the step picks up, and a half-written buffer can be closed with: bash deploy/devnet.sh close-old"
+    --use-rpc --max-sign-attempts 50 --with-compute-unit-price "${ZIRAN_PRIORITY:-20000}" \
+    || fail "The deploy stopped. Run it again: the step picks up, and a half-written buffer can be closed with: $ME_SH close-old"
   shown "$ADDRESS"
-  ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Deployed, but its hash couldn't be read yet - check later with: bash deploy/devnet.sh verify"
+  ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Deployed, but its hash couldn't be read yet - check later with: $ME_SH verify"
   [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
-  say "Next: bash deploy/devnet.sh init \"<start time>\""
+  say "Next: $ME_SH init \"<start time>\""
   ;;
 
 init)
   need solana; need node
   ADDRESS=$(program_id)
-  [ -f "$IDL" ] || fail "No interface file ($IDL) - run: bash deploy/devnet.sh build"
+  [ -f "$IDL" ] || fail "No interface file ($IDL) - run: $ME_SH build"
   # 144b: the interface must be this address's - with the last deploy's, init read run 1's
   # Genesis and said it was set up (found 2026-11-14).
   IDL_FOR=$(node -e 'process.stdout.write(require("./'"$IDL"'").address)')
-  [ "$IDL_FOR" = "$ADDRESS" ] || fail "$IDL is the interface for $IDL_FOR, not $ADDRESS - run: bash deploy/devnet.sh build, commit and push it, then deploy."
-  shown "$ADDRESS" | grep -q "^Program Id: $ADDRESS" || fail "The program isn't deployed yet - run: bash deploy/devnet.sh deploy"
+  [ "$IDL_FOR" = "$ADDRESS" ] || fail "$IDL is the interface for $IDL_FOR, not $ADDRESS - run: $ME_SH build, commit and push it, then deploy."
+  shown "$ADDRESS" | grep -q "^Program Id: $ADDRESS" || fail "The program isn't deployed yet - run: $ME_SH deploy"
   if [ -f "$BUILD_INFO" ]; then
     WANT=$(sed -n 's/^hash: //p' "$BUILD_INFO")
     ONCHAIN=$(onchain_hash "$ADDRESS") || fail "The program at $ADDRESS couldn't be read - try again in a minute."
-    [ "$ONCHAIN" = "$WANT" ] || fail "The program at $ADDRESS isn't the build in $BUILD_INFO (on the chain $ONCHAIN, built $WANT) - run: bash deploy/devnet.sh deploy"
+    [ "$ONCHAIN" = "$WANT" ] || fail "The program at $ADDRESS isn't the build in $BUILD_INFO (on the chain $ONCHAIN, built $WANT) - run: $ME_SH deploy"
   fi
   ME=$(solana-keygen pubkey "$DEPLOYER")
   if exists "$(genesis_address "$ADDRESS")"; then
@@ -340,7 +367,7 @@ init)
     exit 0
   fi
   shown "$ADDRESS" | grep -q "^Authority: $ME" || fail "Initialize needs the upgrade authority, and it isn't the laptop key ($ME) any more."
-  [ -n "${2:-}" ] || fail "Give Genesis's start time with its time zone, e.g.: bash deploy/devnet.sh init \"2026-11-16 18:00 CST\""
+  [ -n "${2:-}" ] || fail "Give Genesis's start time with its time zone, e.g.: $ME_SH init \"2026-11-16 18:00 CST\""
   [[ "$2" =~ ([A-Za-z]{2,}|[+-][0-9]{2}:?[0-9]{2})$ ]] || fail "Add the time zone to \"$2\" (e.g. \"$2 CST\") - a laptop's own clock in WSL is often set to UTC."
   START=$(date -d "$2" +%s 2>/dev/null) || fail "Couldn't read \"$2\" as a time - try \"2026-11-16 18:00 CST\"."
   NOW=$(date +%s)
@@ -353,22 +380,37 @@ init)
   say "Character 1, 3-hour windows, production timing. This can't be changed once sent."
   confirm "Set up Genesis on $ADDRESS at $SHOWN_RPC (the almanac's rent, about $(rent $((8 + 5288 * 88))) SOL, from the laptop key)?"
   npx ts-node -P client/tsconfig.json client/bin/init-devnet.ts "$RPC" "$DEPLOYER" "$IDL" "$START"
-  say "Done. On devnet the upgrade key stays the laptop key (123A): no squads step. On mainnet, in the same sitting: bash deploy/devnet.sh squads <the Squads vault's address>"
+  if [ "$CHAIN" = mainnet ]; then
+    say "Done. Now, in this same sitting, hand the upgrade key to your Squads multisig (154B): bash deploy/mainnet.sh squads <the multisig's address> <its vault's address>"
+  else
+    say "Done. On devnet the upgrade key stays the laptop key (123A): no squads step."
+  fi
   ;;
 
 squads)
-  need solana
+  need solana; need node
   ADDRESS=$(program_id)
-  VAULT="${2:-}"
-  [ -n "$VAULT" ] || fail "Give the Squads vault's address: bash deploy/devnet.sh squads <vault>  (Squads shows it as the multisig's vault, not the multisig account)"
-  node -e 'new (require("@solana/web3.js").PublicKey)(process.argv[1])' "$VAULT" 2>/dev/null || fail "$VAULT isn't an address."
+  MULTISIG="${2:-}"
+  SHOWN_VAULT="${3:-}"
+  [ -n "$MULTISIG" ] && [ -n "$SHOWN_VAULT" ] || fail "Give the Squads multisig's address and the vault's, both as Squads shows them (Settings: the multisig; Home: the vault):
+  $ME_SH squads <multisig> <vault>"
   ME=$(solana-keygen pubkey "$DEPLOYER")
-  [ "$VAULT" != "$ME" ] || fail "That's the laptop key itself."
-  exists "$(genesis_address "$ADDRESS")" || fail "Set up Genesis first (bash deploy/devnet.sh init ...): initialize needs the laptop key as upgrade authority."
+  [ "$MULTISIG" != "$ME" ] || fail "That's the laptop key itself."
+  exists "$(genesis_address "$ADDRESS")" || fail "Set up Genesis first ($ME_SH init ...): initialize needs the laptop key as upgrade authority."
+  # 154B: the multisig is read from the chain and checked - Squads' program owns it, at least
+  # 2 to approve, a time lock of at least 7 days, and no config authority that could change
+  # those without a vote - and its vault (index 0) is worked out from it, not typed in.
+  CHECK=$(node deploy/squads-check.mjs "$RPC" "$MULTISIG") || fail "$CHECK
+Nothing was sent."
+  say "$CHECK"
+  VAULT=$(printf '%s\n' "$CHECK" | sed -n 's/^vault: //p')
+  [ -n "$VAULT" ] || fail "The vault's address didn't come back - nothing was sent."
+  # Two ways to the same address: worked out from the multisig here, and as Squads shows it.
+  [ "$VAULT" = "$SHOWN_VAULT" ] || fail "The multisig's vault works out to $VAULT, but you gave $SHOWN_VAULT. They must match - check both on Squads' pages. Nothing was sent."
   if shown "$ADDRESS" | grep -q "^Authority: $VAULT"; then say "The upgrade authority is already $VAULT."; exit 0; fi
   shown "$ADDRESS" | grep -q "^Authority: $ME" || fail "The upgrade authority isn't the laptop key - nothing to hand over from here."
-  say "The program's upgrade authority goes from the laptop key ($ME) to the Squads vault $VAULT."
-  say "After this, an upgrade needs 2 of the 3 Squads members. Check the address against Squads' own page first."
+  say "The program's upgrade authority goes from the laptop key ($ME) to the multisig's vault $VAULT."
+  say "After this, an upgrade needs the multisig's approval and then waits out its time lock. Check the vault against Squads' own page first."
   confirm "Hand the upgrade authority of $ADDRESS to $VAULT?"
   solana program set-upgrade-authority "$ADDRESS" -u "$RPC" -k "$DEPLOYER" --upgrade-authority "$DEPLOYER" \
     --new-upgrade-authority "$VAULT" --skip-new-upgrade-authority-signer-check
@@ -389,7 +431,7 @@ verify)
 
 status)
   ADDRESS=$(written_address)
-  say "chain:          $SHOWN_RPC"
+  say "chain:          $CHAIN, $SHOWN_RPC"
   [ -f "$DEPLOYER" ] && say "laptop key:     $(solana-keygen pubkey "$DEPLOYER") ($(balance) SOL)"
   say "program key:    $([ -f "$PROGRAM_KEY" ] && solana-keygen pubkey "$PROGRAM_KEY" || echo "not made")"
   say "address:        ${ADDRESS:-not written}"

@@ -83,10 +83,11 @@ export function buildRefusal(s: BuildSettings, idlAddress: string | null, commit
   const rpcHost = hostOf(s.rpc);
   if (rpcHost === null) return `VITE_ZIRAN_RPC isn't an address: ${s.rpc}`;
   if (localHost(rpcHost)) return null;
-  if (!idlAddress) return `The program's interface (${idlPath}) is missing${idlPath === GENERATED_IDL ? "" : " - deploy/devnet.sh build writes it"}.`;
   const chain = s.chain || "solana:devnet";
+  const script = chain === "solana:mainnet" ? "deploy/mainnet.sh" : "deploy/devnet.sh";
+  if (!idlAddress) return `The program's interface (${idlPath}) is missing${idlPath === GENERATED_IDL ? "" : ` - ${script} build writes it`}.`;
   const expected = committed[chain];
-  if (!expected) return `No program address is committed for ${chain} yet (deploy/program-addresses.json - deploy/devnet.sh writes devnet's).`;
+  if (!expected) return `No program address is committed for ${chain} yet (deploy/program-addresses.json - ${script} key writes it).`;
   if (idlAddress !== expected) return `The program's interface (${idlPath}) is for ${idlAddress}, not ${chain}'s program ${expected}${idlPath === GENERATED_IDL ? " - one a play chain left behind? Build from a clean copy" : ""}.`;
   return null;
 }

@@ -82,11 +82,53 @@ stay where they are until closed.
    deploy buffers, closed for their SOL (119J). It lists them and asks for each. Ziran's own
    program is never on the list.
 
+## Mainnet (154)
+
+`bash deploy/mainnet.sh <step>` runs devnet.sh's steps for mainnet: its own program key
+(`~/ziran-keys/mainnet-program.json`), build record and interface (`deploy/mainnet/`), its address
+in `program-addresses.json`, and **your** mainnet node, which it requires:
+`export ZIRAN_MAINNET_RPC="https://mainnet.helius-rpc.com/?api-key=<your key>"`. A devnet node is
+refused, and there's no `key --fresh`: there's one mainnet program. The program's address line in
+`lib.rs` is marked with its chain; after `mainnet.sh key` it's mainnet's, so a devnet build would
+need `devnet.sh key` first (devnet stays as deployed until it's retired).
+
+**What it costs:** about 20 SOL on the laptop key: about 10 stays (the program's rent and the
+almanac's), the rest comes back once the upload's buffer closes; priority fees on top are small
+(`ZIRAN_PRIORITY`, micro-lamports a compute unit, default 20,000). The uploads below are paid
+from the upload key's SOL if Turbo's free tier is used up - cents.
+
+**The sitting, in order** (one command at a time; each step says what it will do and asks first):
+1. The uploads, before the build - their links are built into the program:
+   - `node deploy/nft/upload-nfts.mjs --rewrite --pay` - the NFTs' chapter files again, with the
+     maturation line (154F); the stills and pages already up are reused.
+   - `node deploy/token/upload-metadata.mjs --replace --pay` - ZIRAN's metadata with the site's
+     address (154A).
+   - Commit and push `deploy/nft` and `deploy/token`.
+2. `bash deploy/mainnet.sh key` - commit and push what it writes.
+3. `bash deploy/mainnet.sh build` (Docker running) - commit and push `deploy/mainnet/`.
+4. `bash deploy/mainnet.sh deploy` - the program, with the laptop key as its upgrade authority.
+5. `bash deploy/mainnet.sh init "<start time with its zone>"` - at least 24 hours ahead; 2-3 days
+   gives time to announce it (154C).
+6. Same sitting: `bash deploy/mainnet.sh squads <multisig> <vault>` - both addresses as Squads
+   shows them (Settings: the multisig; Home: the vault). The script reads the multisig from the
+   chain and refuses one with a config authority, fewer than 2 approvals or a time lock under 7
+   days (604,800 seconds - set it in Squads first if it isn't); it works the vault out from the
+   multisig and refuses if it isn't the one you gave. Then the upgrade key is the vault's. There's
+   no rehearsal: the Squads app runs only on mainnet (146G), so the checks stand in for one.
+7. `bash deploy/mainnet.sh verify`, and `bash deploy/mainnet.sh status`.
+8. The site - its own Vercel project, `ziran-mainnet`, for `ziranprotocol.org`:
+   `npx vercel link --project ziran-mainnet` (a new project the first time), then the settings as
+   devnet's below but `VITE_ZIRAN_RPC` = `https://api.mainnet-beta.solana.com`, `VITE_ZIRAN_CHAIN` =
+   `solana:mainnet`, `VITE_ZIRAN_SITE_URL` = `https://ziranprotocol.org`; `npx vercel deploy --prod`;
+   `npx vercel domains add ziranprotocol.org`. Back to devnet's project: `npx vercel link --project
+   ziran-devnet`.
+9. Make the repository public, so the build can be checked (below, with `deploy/mainnet/build.txt`).
+
 **Checking a build yourself** (146D). Anyone can rebuild the program and compare it with what's
 deployed (once the repository is public, at mainnet). The tools are pinned: Solana command line
 2.3.0, Anchor 0.32.1, platform tools v1.56 (`build.txt` says which made each build); the build
 itself runs in Docker, so the same commit gives the same program wherever it's built.
-1. Clone the repository at the commit `deploy/devnet/build.txt` names.
+1. Clone the repository at the commit `deploy/mainnet/build.txt` (or `deploy/devnet/build.txt`) names.
 2. `solana-verify build --library-name ziran --cargo-build-sbf-args="--tools-version v1.56"`
 3. `solana-verify get-executable-hash target/deploy/ziran.so` - the build's fingerprint.
 4. `solana-verify get-program-hash -u <chain> <program address>` - the deployed program's. The
@@ -98,7 +140,7 @@ authority is the vault, so an upgrade is a proposal. Write the new program to a 
 (`solana program set-buffer-authority <buffer> --new-buffer-authority <vault>`), propose the upgrade
 in Squads (its program-upgrade page - check Squads' own docs for where it is today), approve it with 2 of the 3 keys, wait out the time lock -
 7 days on mainnet, the pending upgrade public all the while - and execute it. Then
-`bash deploy/devnet.sh verify`.
+`bash deploy/mainnet.sh verify`.
 
 **The site on Vercel**, from the laptop with Vercel's command-line tool, as the old site was (53C),
 once step 2 is pushed. `vercel.json` at the repository's top installs the repository's and the

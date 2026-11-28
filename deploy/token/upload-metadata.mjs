@@ -4,6 +4,7 @@
 //   npm ci --prefix deploy/token
 //   node deploy/token/upload-metadata.mjs
 //   node deploy/token/upload-metadata.mjs --replace   (100E: a new file over the old link, once)
+//   node deploy/token/upload-metadata.mjs --replace --pay   (154A: when the free tier won't take it)
 //
 // - Permanent storage, paid once - and free here: each file is under Turbo's 105 KiB free
 //   limit. The script checks the wallet's free allowance first and stops if either file
@@ -17,6 +18,10 @@
 //   in the new link - for the proof-of-work description (82B), before the devnet build.
 // - One time: refuses if metadata-uri.txt already holds a link (unless --replace). The same link serves devnet
 //   and mainnet - the token's name, ticker, description and logo are the same on both.
+// - 154A (dev, 2026-11-28): the site's address goes with it - `external_url` and
+//   `extensions.website` from metadata.json, which wallets and explorers show as the token's
+//   website. Uploaded with --replace before the mainnet build. --pay buys the few bytes' credits
+//   with the upload key's SOL if the free tier is used up (the NFT uploader's payFor, 122C).
 // - 54H (dev, 2026-10-23, the rename to Ziran Protocol): the logo already on Arweave is
 //   reused - its link is read from metadata.json - and only the new metadata file is
 //   uploaded. Without a logo link there, the logo is uploaded too, as the first time.
@@ -42,8 +47,12 @@ export const METADATA = {
   name: "Ziran Protocol",
   symbol: "ZIRAN",
   description: saved.description,
+  // 154A: the site, where wallets and explorers look for it.
+  ...(saved.external_url ? { external_url: saved.external_url } : {}),
+  ...(saved.extensions ? { extensions: saved.extensions } : {}),
 };
 const replace = process.argv.includes("--replace");
+const pay = process.argv.includes("--pay");
 
 const stop = (s) => {
   console.error(`\nSTOPPED: ${s}`);
@@ -68,7 +77,11 @@ async function main() {
   if (logoBytes > FREE_LIMIT) stop(`the logo is ${logoBytes} bytes, over the free ${FREE_LIMIT}`);
   const free = await turbo.getFreeStatus();
   console.log(`free allowance: ${free.bytesRemaining === null ? "unlimited" : `${free.bytesRemaining} bytes`}`);
-  if (free.bytesRemaining !== null && free.bytesRemaining < logoBytes + 4096) stop("not enough free allowance - nothing was uploaded");
+  if (free.bytesRemaining !== null && free.bytesRemaining < logoBytes + 4096) {
+    if (!pay) stop("not enough free allowance - nothing was uploaded. To pay for it with a little SOL: node deploy/token/upload-metadata.mjs --replace --pay");
+    const { payFor } = await import("../nft/upload-nfts.mjs");
+    await payFor(turbo, [logoBytes + 1024, 4096 + 1024], secret, "https://api.mainnet-beta.solana.com");
+  }
 
   if (image) {
     console.log(`the logo is already on Arweave - reusing it: ${image}`);
