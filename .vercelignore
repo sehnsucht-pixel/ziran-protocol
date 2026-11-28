@@ -1,6 +1,6 @@
 # What `npx vercel deploy` leaves out when it uploads this folder (124A): the site builds from
-# app/, client/, data/, deploy/devnet/, deploy/program-addresses.json and one link file of
-# deploy/nft/; everything else - local chains, builds, packages, keys - stays here.
+# app/, client/, data/, deploy/devnet/ or deploy/mainnet/ (157A: the chain's interface), deploy/program-addresses.json
+# and one link file of deploy/nft/; everything else - local chains, builds, packages, keys - stays here.
 .git
 .anchor
 test-ledger
@@ -21,6 +21,7 @@ app/dist-meter
 app/src/generated
 deploy/*
 !deploy/devnet
+!deploy/mainnet
 !deploy/program-addresses.json
 !deploy/nft
 deploy/nft/*
