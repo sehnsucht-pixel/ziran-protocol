@@ -10,7 +10,7 @@
 #                                            kept aside (devnet-program-runN.json), a new one made
 #   bash deploy/devnet.sh build              the verifiable build from the pushed commit, and the
 #                                            site's interface file; commit and push that
-#   bash deploy/devnet.sh deploy             the program, deployed with the laptop key
+#   bash deploy/devnet.sh deploy             the program: uploaded to a kept buffer, checked, then deployed (156A)
 #   bash deploy/devnet.sh init "<time zone>" the almanac, Genesis starting then (e.g. "2026-11-16 18:00 CST"),
 #                                            ZIRAN's metadata
 #   bash deploy/devnet.sh squads <multisig> <vault>  the upgrade key to the Squads multisig's vault - in
@@ -18,7 +18,7 @@
 #                                            worked out from it must match the one Squads shows)
 #   bash deploy/devnet.sh verify             the deployed program's hash against the build's
 #   bash deploy/devnet.sh status             what's done so far
-#   bash deploy/devnet.sh close-old          close the laptop key's other programs, for their SOL (119J)
+#   bash deploy/devnet.sh close-old          close the laptop key's other programs and buffers, for their SOL (119J)
 #
 # Each step says what it will do, asks before it spends anything, and checks the chain after.
 # Each can be run again: what's done is left as it is.
@@ -142,6 +142,60 @@ onchain_hash() {
   [ -n "$h" ] && { printf '%s\n' "$h"; return 0; }
   return 1
 }
+
+# 156A: the upload goes to a buffer whose key is kept ($KEYS/<chain>-buffer.json), and the program
+# is deployed from it only once the buffer holds this build byte for byte. On mainnet (2026-11-28)
+# every write was dropped and the command line went on to deploy the empty buffer ("invalid
+# account data"). Run again, the upload carries on in the same buffer.
+BUFFER_KEY="$KEYS/$CHAIN-buffer.json"
+upload_to_buffer() {
+  mkdir -p "$KEYS"; chmod 700 "$KEYS"
+  if [ -f "$BUFFER_KEY" ]; then
+    say "Carrying on the upload in the buffer $(solana-keygen pubkey "$BUFFER_KEY") ($BUFFER_KEY)."
+  else
+    solana-keygen new -s --no-bip39-passphrase -o "$BUFFER_KEY" >/dev/null
+    chmod 600 "$BUFFER_KEY"
+    say "The upload's buffer: $(solana-keygen pubkey "$BUFFER_KEY") (its key kept in $BUFFER_KEY, so a run again carries on)."
+  fi
+  # 156B: a failed upload isn't the end of it - what reached the buffer is checked either way.
+  solana program write-buffer "$SO" -u "$RPC" -k "$DEPLOYER" --buffer "$BUFFER_KEY" \
+    --use-rpc --max-sign-attempts 50 --with-compute-unit-price "${ZIRAN_PRIORITY:-20000}" \
+    || say "The upload reported a problem - checking what reached the buffer."
+}
+# Whether the buffer holds $SO byte for byte; says how far off it is if not.
+buffer_holds_build() {
+  local b tmp size differ
+  b=$(solana-keygen pubkey "$BUFFER_KEY")
+  tmp=$(mktemp)
+  if ! solana -u "$RPC" program dump "$b" "$tmp" >/dev/null 2>&1; then
+    rm -f "$tmp"; say "The buffer $b couldn't be read from the chain."; return 1
+  fi
+  size=$(stat -c %s "$SO")
+  if [ "$(stat -c %s "$tmp")" -lt "$size" ]; then
+    say "The buffer $b is $(stat -c %s "$tmp") bytes - too small for this $size-byte build."
+    rm -f "$tmp"; return 1
+  fi
+  if [ "$(head -c "$size" "$tmp" | sha256sum | cut -d' ' -f1)" = "$(sha256sum "$SO" | cut -d' ' -f1)" ]; then
+    rm -f "$tmp"; say "Checked: the buffer $b holds this build, byte for byte."; return 0
+  fi
+  differ=$( { head -c "$size" "$tmp" | cmp -l - "$SO" 2>/dev/null || true; } | wc -l)
+  rm -f "$tmp"
+  say "The buffer $b doesn't hold the whole build yet: $differ of its $size bytes still differ."
+  return 1
+}
+upload_checked() {
+  upload_to_buffer
+  buffer_holds_build || fail "Nothing was deployed. Run it again: $ME_SH deploy carries on in the same buffer and sends only what's missing.
+If it stops at the same place again, give it up for its SOL with: $ME_SH close-old (the next deploy starts a fresh buffer)."
+}
+# The checked buffer becomes the program ($1: the program's key file, or its address for an upgrade).
+deploy_from_buffer() {
+  solana program deploy --buffer "$(solana-keygen pubkey "$BUFFER_KEY")" -u "$RPC" -k "$DEPLOYER" \
+    --program-id "$1" --upgrade-authority "$DEPLOYER" \
+    --use-rpc --max-sign-attempts 50 --with-compute-unit-price "${ZIRAN_PRIORITY:-20000}"
+}
+# Once deployed, the buffer is used up: its key goes.
+buffer_used() { rm -f "$BUFFER_KEY"; }
 
 link_files_filled() {
   local f missing=""
@@ -310,9 +364,10 @@ A change of the record's shape needs a fresh deploy at a new address: $ME_SH key
       # A few blocks between the room and the upgrade.
       sleep "${EXTEND_WAIT:-5}"
     fi
-    solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$ADDRESS" --upgrade-authority "$DEPLOYER" \
-      --use-rpc --max-sign-attempts 50 --with-compute-unit-price "${ZIRAN_PRIORITY:-20000}" \
-      || fail "The upgrade stopped. Run it again; a half-written buffer can be closed with: $ME_SH close-old"
+    upload_checked
+    deploy_from_buffer "$ADDRESS" \
+      || fail "The upgrade stopped after the upload was checked. Run it again: the buffer is kept, so only the last step is sent."
+    buffer_used
     ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Upgraded, but its hash couldn't be read yet - check later with: $ME_SH verify"
     [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
     # 147: after an upgrade Genesis and its accounts stand - init is for a program not set up yet.
@@ -336,9 +391,10 @@ A change of the record's shape needs a fresh deploy at a new address: $ME_SH key
     || fail "Not enough SOL - put at least $NEED SOL on the laptop key first."
   [ "$CHAIN" = mainnet ] && say "MAINNET: this spends real SOL, and the program's address is final."
   confirm "Deploy to $SHOWN_RPC with the laptop key as its upgrade authority?"
-  solana program deploy "$SO" -u "$RPC" -k "$DEPLOYER" --program-id "$PROGRAM_KEY" --upgrade-authority "$DEPLOYER" \
-    --use-rpc --max-sign-attempts 50 --with-compute-unit-price "${ZIRAN_PRIORITY:-20000}" \
-    || fail "The deploy stopped. Run it again: the step picks up, and a half-written buffer can be closed with: $ME_SH close-old"
+  upload_checked
+  deploy_from_buffer "$PROGRAM_KEY" \
+    || fail "The deploy stopped after the upload was checked. Run it again: the buffer is kept, so only the last step is sent."
+  buffer_used
   shown "$ADDRESS"
   ONCHAIN=$(onchain_hash "$ADDRESS" "$WANT") || fail "Deployed, but its hash couldn't be read yet - check later with: $ME_SH verify"
   [ "$ONCHAIN" = "$WANT" ] && say "The deployed program's hash matches the build: $ONCHAIN" || fail "The deployed program's hash is $ONCHAIN, not the build's $WANT."
@@ -435,6 +491,9 @@ status)
   [ -f "$DEPLOYER" ] && say "laptop key:     $(solana-keygen pubkey "$DEPLOYER") ($(balance) SOL)"
   say "program key:    $([ -f "$PROGRAM_KEY" ] && solana-keygen pubkey "$PROGRAM_KEY" || echo "not made")"
   say "address:        ${ADDRESS:-not written}"
+  if [ -f "$BUFFER_KEY" ] && exists "$(solana-keygen pubkey "$BUFFER_KEY")"; then
+    say "upload buffer:  $(solana-keygen pubkey "$BUFFER_KEY") - an upload in progress ($ME_SH deploy carries on; $ME_SH close-old gives it up)"
+  fi
   [ -n "$ADDRESS" ] || exit 0
   if [ -f "$BUILD_INFO" ]; then
     BUILT_FOR=$(sed -n 's/^program: //p' "$BUILD_INFO")
@@ -494,6 +553,11 @@ $hint"
   if [ ${#BUFFERS[@]} -gt 0 ]; then
     confirm "Close the ${#BUFFERS[@]} leftover buffer(s)?"
     sol program close --buffers --recipient "$ME"
+    # 156E: the kept upload buffer was one of them - its key goes, so the next deploy starts fresh.
+    if [ -f "$BUFFER_KEY" ] && ! exists "$(solana-keygen pubkey "$BUFFER_KEY")"; then
+      rm -f "$BUFFER_KEY"
+      say "Removed the closed upload buffer's key ($BUFFER_KEY): the next deploy starts a fresh buffer."
+    fi
   fi
   say "SOL now: $(balance)"
   ;;
