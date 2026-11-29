@@ -107,6 +107,10 @@ from the upload key's SOL if Turbo's free tier is used up - cents.
 2. `bash deploy/mainnet.sh key` - commit and push what it writes.
 3. `bash deploy/mainnet.sh build` (Docker running) - commit and push `deploy/mainnet/`.
 4. `bash deploy/mainnet.sh deploy` - the program, with the laptop key as its upgrade authority.
+   It uploads to a buffer whose key is kept (`~/ziran-keys/mainnet-buffer.json`), checks that the
+   buffer holds the build byte for byte, and only then deploys from it (156A). If the upload comes
+   up short it says how many bytes still differ: run it again to carry on in the same buffer, or
+   give the buffer up for its SOL with `bash deploy/mainnet.sh close-old`.
 5. `bash deploy/mainnet.sh init "<start time with its zone>"` - at least 24 hours ahead; 2-3 days
    gives time to announce it (154C).
 6. Same sitting: `bash deploy/mainnet.sh squads <multisig> <vault>` - both addresses as Squads
@@ -115,14 +119,25 @@ from the upload key's SOL if Turbo's free tier is used up - cents.
    days (604,800 seconds - set it in Squads first if it isn't); it works the vault out from the
    multisig and refuses if it isn't the one you gave. Then the upgrade key is the vault's. There's
    no rehearsal: the Squads app runs only on mainnet (146G), so the checks stand in for one.
+   The Squads app signs only with a browser wallet. To approve with the laptop key, from the
+   terminal (`cargo install squads-multisig-cli --locked` once): `squads-multisig-cli proposal-vote
+   --rpc-url "$ZIRAN_MAINNET_RPC" --program-id SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf --keypair
+   ~/.config/solana/id.json --multisig-pubkey <multisig> --transaction-index <n> --action Approve`,
+   with the number Squads' Transactions page shows; then Execute in the app.
 7. `bash deploy/mainnet.sh verify`, and `bash deploy/mainnet.sh status`.
 8. The site - its own Vercel project, `ziran-mainnet`, for `ziranprotocol.org`:
    `npx vercel link --project ziran-mainnet` (a new project the first time), then the settings as
-   devnet's below but `VITE_ZIRAN_RPC` = `https://api.mainnet-beta.solana.com`, `VITE_ZIRAN_CHAIN` =
-   `solana:mainnet`, `VITE_ZIRAN_SITE_URL` = `https://ziranprotocol.org`; `npx vercel deploy --prod`;
+   devnet's below but `VITE_ZIRAN_RPC` = `https://solana-rpc.publicnode.com` (157B: Solana's public
+   mainnet node answers websites "403 Access forbidden"), `VITE_ZIRAN_CHAIN` = `solana:mainnet`,
+   `VITE_ZIRAN_SITE_URL` = `https://ziranprotocol.org`; `npx vercel deploy --prod`;
    `npx vercel domains add ziranprotocol.org`. Back to devnet's project: `npx vercel link --project
    ziran-devnet`.
 9. Make the repository public, so the build can be checked (below, with `deploy/mainnet/build.txt`).
+
+**Done 2026-11-28 (steps 1-8):** the program `DVmYp2c18Z7SLTetpszTGTWNT3TeJ1Y2wmCBNu89URzV`, verified
+against `deploy/mainnet/build.txt`; its upgrade key the Squads vault
+`J7nrZJSCkJFKv2utdhioVNuKpfG8oZ4Mfqoyqagh9yiq` (multisig `CQsKVbaTUES2YP1YXMC8mtBzw6UJpmVvhSrfgjZdY9gS`,
+2 of 3, 7 days); Genesis from 2026-11-30 00:00 UTC; the site at ziranprotocol.org. Step 9 to do.
 
 **Checking a build yourself** (146D). Anyone can rebuild the program and compare it with what's
 deployed (once the repository is public, at mainnet). The tools are pinned: Solana command line
