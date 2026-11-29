@@ -24,6 +24,17 @@ export function rpcUrl(): string {
   return chooseRpc(PLAY_BUILD, window.location.search, window.location.protocol, window.location.hostname, FIXED_RPC);
 }
 
+/** Why the program didn't load, in words (157C). A node refusing this site or over its limit is
+ *  said as such before anything else: Solana's public mainnet node answers websites "403 Access
+ *  forbidden", and that once read as "Genesis hasn't been set up" (2026-11-28). */
+export function loadProblem(e: unknown, node: string): string {
+  const s = String((e as any)?.message ?? e);
+  if (/\b40[13]\b|forbidden|unauthori[sz]ed/i.test(s)) return `The node at ${node} refused this site (${/\b401\b|unauthori/i.test(s) ? "401" : "403"}).`;
+  if (/\b429\b|too many requests/i.test(s)) return `The node at ${node} is over its limit just now.`;
+  if (/fetch|Failed|network/i.test(s)) return `Can't reach the chain at ${node}.`;
+  return "The chain is up, but Genesis hasn't been set up on it yet.";
+}
+
 /** The node saved in this browser for this build's chain (136B), or null. */
 export const ownNode = (): string | null => (PLAY_BUILD ? null : savedNode(browserStore(), WALLET_CHAIN));
 /** Whether this page may do work - tickets, mining, helping (136B): the play build always; any
@@ -149,7 +160,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
           if (!stop) { setZ(loaded); setProblem(null); }
           return;
         } catch (e) {
-          if (!stop) setProblem(/fetch|Failed|network/i.test(String(e)) ? `Can't reach the chain at ${shownRpc(rpcUrl())}.` : "The chain is up, but Genesis hasn't been set up on it yet.");
+          if (!stop) setProblem(loadProblem(e, shownRpc(rpcUrl())));
           await new Promise((r) => setTimeout(r, 3000));
         }
       }

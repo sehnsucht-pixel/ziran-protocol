@@ -12,7 +12,7 @@ import { TEST_CHAIN_REFUSED, practiceWalletAllowed, shownRpc } from "./build";
 import { approvals, realName, useRealWallet } from "./realwallet";
 import { browserStore } from "./proofstore";
 import { alertTitle, alertsFor, chime, notifyOn, soundOn } from "./approvalalert";
-import { PLAY_BUILD } from "./buildenv";
+import { PLAY_BUILD, WALLET_CHAIN } from "./buildenv";
 import { amount, shortKey } from "./format";
 import { Icon } from "./ui";
 import { backupText, practiceKeypair, removePracticeWallet, restorePracticeWallet } from "./wallet";
@@ -261,7 +261,8 @@ function RealWalletPanel() {
           tab open and approve within about a minute - a slower approval is built again and asked once more; tickets or proofs left
           unapproved when their draw or window ends are lost.
         </p>
-        {z && !z.testBuild && <p className="small muted">Devnet SOL is free: a faucet such as faucet.quicknode.com/solana/devnet sends some to your address.</p>}
+        {/* 157D: devnet only - on mainnet SOL is real. */}
+        {z && !z.testBuild && String(WALLET_CHAIN).includes("devnet") && <p className="small muted">Devnet SOL is free: a faucet such as faucet.quicknode.com/solana/devnet sends some to your address.</p>}
         <button className="btn btn-g" onClick={() => real.disconnect()}>Disconnect</button>
         {msg && <p className="small" role="status">{msg}</p>}
       </>
