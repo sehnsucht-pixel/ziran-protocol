@@ -3,9 +3,10 @@
 // lifetime totals the NFTs carry, who holds the NFTs, and the NFTs that have earned most.
 // Everything is read from what the chain keeps; nothing is scanned from history.
 import { useState } from "react";
-import { DRAWS_PER_WINDOW, LOTTERY, allNftTotals, drawTimes, holderSpread, readEntries } from "../../../client/src";
+import { DRAWS_PER_WINDOW, LOTTERY, drawTimes, readEntries } from "../../../client/src";
+import { useCollection } from "../collection";
 import { supplyFrom, withLatest } from "../communityreads";
-import { problemOf, usePoll, useChain, useViewSnap } from "../chain";
+import { usePoll, useChain, useViewSnap } from "../chain";
 import { amount, compact, pct } from "../format";
 import { BarRow, Note, Stat, Tabs } from "../ui";
 import { HealthCard, HelpCard } from "./Keep";
@@ -30,28 +31,15 @@ export default function Community() {
   // ones the shared reading holds (the newest) are always its latest (152H-C).
   const read = usePoll(z && lastClosed >= z.timing.first ? () => readEntries(z, z.timing.first, lastClosed) : null, 600_000, [lastClosed]);
   const windows = read ? withLatest(read, snap) : undefined;
-  // Every NFT's totals and who holds them cover every NFT there is - at the full 215,859 a
-  // read is tens of megabytes, which public nodes refuse. Read only when asked, then kept for
-  // the visit (152I-A).
+  // Every NFT's totals and who holds them (163A-163C): read in the background since the site
+  // opened, 100 NFTs a batch at a gentle pace; Show reveals what's been read.
   const [shown, setShown] = useState(false);
-  const [nfts, setNfts] = useState<Awaited<ReturnType<typeof allNftTotals>>>();
-  const [spread, setSpread] = useState<Awaited<ReturnType<typeof holderSpread>>>();
-  const [scan, setScan] = useState<{ busy: boolean; problem: string | null }>({ busy: false, problem: null });
-  const show = async () => {
-    if (!z || scan.busy) return;
-    setShown(true);
-    setScan({ busy: true, problem: null });
-    try {
-      const [a, b] = await Promise.all([allNftTotals(z), holderSpread(z)]);
-      setNfts(a);
-      setSpread(b);
-      setScan({ busy: false, problem: null });
-    } catch (e) {
-      setScan({ busy: false, problem: `The node didn't answer this read: ${problemOf(e)}. Some nodes refuse reads of every NFT at once.` });
-    }
-  };
+  const c = useCollection();
+  const nfts = shown ? c?.done?.nfts : undefined;
+  const spread = shown ? c?.done?.spread : undefined;
+  const progress = c && c.reading && c.total > 0 ? `reading… ${c.read.toLocaleString()} of ${c.total.toLocaleString()} NFTs` : "reading…";
   if (!z || !clock) return null;
-  const waiting = shown ? (scan.busy ? "reading…" : scan.problem ? "not read" : "") : "tap Show below";
+  const waiting = shown ? (c?.done ? "" : c?.problem ? "not read yet" : progress) : "tap Show below";
 
   // --- Supply (76P) ---
   const counted = revealed - z.timing.first;
@@ -125,10 +113,10 @@ export default function Community() {
       {!nfts && (
         <section className="card" id="every-nft">
           <div className="ch"><h3>Every NFT's totals and holders</h3>
-            <button className="btn btn-g" style={{ minHeight: 32, padding: "0 12px", fontSize: 13 }} onClick={() => void show()} disabled={scan.busy}>{scan.busy ? "Reading…" : scan.problem ? "Try again" : "Show"}</button>
+            <button className="btn btn-g" style={{ minHeight: 32, padding: "0 12px", fontSize: 13 }} onClick={() => setShown(true)} disabled={shown}>{shown ? progress : "Show"}</button>
           </div>
-          <p className="small muted" style={{ margin: 0 }}>Who holds the NFTs, the lifetime totals and the NFTs that have earned most come from one read of every NFT there is. That read grows with every mint, so it's made only when you ask, then kept while this page is open.</p>
-          {scan.problem && <p className="small" style={{ marginTop: 8, color: "var(--warn)" }}>{scan.problem}</p>}
+          <p className="small muted" style={{ margin: 0 }}>Who holds the NFTs, the lifetime totals and the NFTs that have earned most cover every NFT there is. This browser reads them in the background from soon after the site opens, 100 NFTs at a time at a gentle pace, and keeps them for 10 minutes; Show puts them here once they're in.</p>
+          {c?.problem && <p className="small" style={{ marginTop: 8, color: "var(--warn)" }}>The node didn't answer the last read: {c.problem}. It tries again in 30 seconds.</p>}
         </section>
       )}
 

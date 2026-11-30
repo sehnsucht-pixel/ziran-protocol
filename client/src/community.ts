@@ -30,7 +30,9 @@ export interface HolderSpread {
   most: number;
 }
 
-/** Who holds the collection's NFTs, read from Core (only each asset's owner is fetched). */
+/** Who holds the collection's NFTs, read from Core (only each asset's owner is fetched).
+ *  A scan of all of Core: public mainnet nodes refuse it (163A) - the site reads owners by
+ *  number instead (`ownersOf`); this stays for a local chain's checks. */
 export async function holderSpread(z: Ziran): Promise<HolderSpread> {
   const accounts = await z.conn.getProgramAccounts(CORE_PROGRAM_ID, {
     commitment: "confirmed",
@@ -40,13 +42,15 @@ export async function holderSpread(z: Ziran): Promise<HolderSpread> {
       { memcmp: { offset: 34, bytes: z.addr.collection.toBase58() } },
     ],
   });
+  return spreadFrom(accounts.map((a) => new PublicKey(a.account.data).toBase58()));
+}
+
+/** The spread from each NFT's owner (163A); a burned NFT's null is left out. */
+export function spreadFrom(owners: (string | null)[]): HolderSpread {
   const count = new Map<string, number>();
-  for (const a of accounts) {
-    const k = new PublicKey(a.account.data).toBase58();
-    count.set(k, (count.get(k) ?? 0) + 1);
-  }
+  for (const k of owners) if (k) count.set(k, (count.get(k) ?? 0) + 1);
   const sizes = [...count.values()].sort((a, b) => b - a);
-  const n = accounts.length;
+  const n = sizes.reduce((a, b) => a + b, 0);
   const share = (k: number) => (n ? sizes.slice(0, k).reduce((a, b) => a + b, 0) / n : 0);
   return {
     nfts: n,
@@ -105,4 +109,34 @@ export function decodeTotals(d: Buffer): NftEarnings {
     hashWins: d.readUInt32LE(t + 20),
     lotteryWins: d.readUInt32LE(t + 24),
   };
+}
+
+/** How many NFTs one batched read covers (163A): the most \`getMultipleAccounts\` takes. */
+export const BATCH = 100;
+
+/** NFT numbers 1 to \`count\` in batches of \`size\` (163A). */
+export function batches(count: number, size = BATCH): number[][] {
+  const out: number[][] = [];
+  for (let n = 1; n <= count; n += size) out.push(Array.from({ length: Math.min(size, count - n + 1) }, (_, i) => n + i));
+  return out;
+}
+
+/** These NFTs' lifetime totals (163A), from their records' addresses - one batched read, no
+ *  scan, so a public node takes it. A burned NFT's record stays, so it's counted as before. */
+export async function nftTotalsFor(z: Ziran, numbers: number[]): Promise<NftEarnings[]> {
+  const infos = await z.conn.getMultipleAccountsInfo(numbers.map((n) => z.addr.nftRecord(n)), {
+    commitment: "confirmed",
+    dataSlice: { offset: RECORD_NUMBER_OFFSET, length: RECORD_SLICE },
+  });
+  return infos.flatMap((i) => (i ? [decodeTotals(Buffer.from(i.data))] : []));
+}
+
+/** Who holds each of these NFTs now (163A), from its Core asset's first 33 bytes - its kind
+ *  (1, an asset) and owner; null for a burned one. */
+export async function ownersOf(z: Ziran, numbers: number[]): Promise<(string | null)[]> {
+  const infos = await z.conn.getMultipleAccountsInfo(numbers.map((n) => z.addr.asset(n)), {
+    commitment: "confirmed",
+    dataSlice: { offset: 0, length: 33 },
+  });
+  return infos.map((i) => (i && i.data.length >= 33 && i.data[0] === 1 ? new PublicKey(i.data.subarray(1, 33)).toBase58() : null));
 }

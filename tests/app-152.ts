@@ -200,16 +200,14 @@ describe("152H-D: a wallet's NFTs kept 5 minutes", () => {
   });
 });
 
-describe("152I-A: the reads of every NFT only when asked", () => {
+describe("152I-A: the reads of every NFT behind Show (since 163, read in the background)", () => {
   const page = fs.readFileSync("app/src/pages/Community.tsx", "utf8");
-  it("not polled: read from the Show button, kept for the visit", () => {
+  it("not polled on the page: the background reader has them (163B), Show reveals them (163C)", () => {
     assert.notMatch(page, /usePoll\(z \? \(\) => allNftTotals/);
     assert.notMatch(page, /usePoll\(z \? \(\) => holderSpread/);
-    assert.include(page, "Promise.all([allNftTotals(z), holderSpread(z)])");
-    assert.include(page, 'onClick={() => void show()}');
+    assert.include(page, 'onClick={() => setShown(true)}');
   });
   it("says plainly when the node refuses", () => {
-    assert.include(page, "Some nodes refuse reads of every NFT at once.");
-    assert.include(page, '"Try again"');
+    assert.include(page, "The node didn't answer the last read");
   });
 });

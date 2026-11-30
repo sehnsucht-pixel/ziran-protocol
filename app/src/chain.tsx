@@ -14,6 +14,7 @@ import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
 import { chainRefusal, chooseRpc, practiceWalletAllowed, shownRpc } from "./build";
 import { FIXED_RPC, PLAY_BUILD, WALLET_CHAIN } from "./buildenv";
+import { startCollection } from "./collection";
 
 /** The chain's address (102D): in the play build, `?rpc=` if given, otherwise port 8899 on
  *  the site's own host; in any other build, its one fixed chain. */
@@ -167,6 +168,13 @@ export function ChainProvider({ children }: { children: ReactNode }) {
     })();
     return () => { stop = true; };
   }, [conn]);
+
+  // Every NFT's totals and holders, read in the background from soon after the site opens
+  // (163B), so Community has them when it's opened.
+  useEffect(() => {
+    if (!z) return;
+    return startCollection(z, { sleep, now: () => Date.now(), hidden: () => document.visibilityState === "hidden", store: browserStore(), describe: (e) => problemOf(e) });
+  }, [z]);
 
   // The shared view (114F): read at the protocol's pace, a minute between reads in a hidden
   // tab, and at once when the tab is shown again. It keeps the chain's clock too.
