@@ -19,18 +19,12 @@
 
 ## Where it stands
 
-- **The program** is built and tested; it runs on the dev's play chain.
-- **The site** runs against the play chain, with a practice wallet; its build for real wallets is checked against the play chain with a stand-in wallet.
-- **The NFTs' art and metadata,** and ZIRAN's metadata, are on Arweave.
-- **Two internal security reviews** are done (2026-11-04 and 2026-11-09), and their fixes are in.
-- **To come:**
-  - devnet: a fresh deploy for testers, with the genesis record stating every rule (146C);
-  - mainnet's upgrade key in a Squads vault with a 7-day time lock - the dev alone, every upgrade a week in public (146B-146F);
-  - the native miner's downloads, with the public release at mainnet (118D);
-  - an outside audit;
-  - a lawyer's view (77P);
-  - mainnet, with a public countdown to Genesis;
-  - a bug bounty at launch.
+- **Live on Solana mainnet since 2026-11-30 00:00 UTC** at <https://ziranprotocol.org>. Program `DVmYp2c18Z7SLTetpszTGTWNT3TeJ1Y2wmCBNu89URzV`, ZIRAN mint `CUoV4CpCXRa7jwQGNyVSLLVhGNhWRW1Qtw8r4zPALyi5`, NFT collection `GiXw5JfmTkTa3SXLfgui8D3PoEkXGd4JWxMMpxw5Zevf`.
+- **The upgrade key** is a Squads vault, `J7nrZJSCkJFKv2utdhioVNuKpfG8oZ4Mfqoyqagh9yiq`: 2 of the dev's 3 keys, and every upgrade waits 7 days in public. Bug fixes only, for 12 months; then the key is removed.
+- **The build can be checked:** `deploy/mainnet/build.txt` names the commit and the program's hash; how to rebuild it and compare is in [`deploy/README.md`](./deploy/README.md) ("Checking a build yourself").
+- **Not audited.** Two internal security reviews (2026-11-04 and 2026-11-09) are done and their fixes are in; no outside firm has audited the program.
+- **Devnet** stays up for practice at <https://devnet.ziranprotocol.org> until it's retired.
+- **To come:** the native miner's downloads (118D).
 
 ## Repository
 
@@ -70,7 +64,7 @@ Details, and the rest, in the [walkthroughs](./docs/WALKTHROUGHS.md).
 ## Links
 
 - Domain: `ziranprotocol.org`
-- Code: `sehnsucht-pixel/ziran-protocol` on GitHub, made public at mainnet
+- Code: `sehnsucht-pixel/ziran-protocol` on GitHub, public since 2026-11-29 (160A: its history was rewritten first, to take the dev's name and email out; [`docs/history-commit-map.txt`](./docs/history-commit-map.txt) maps the old commit IDs to the new)
 - Discord: <https://discord.gg/WNVHTUjv8M>
 
 No other channels are official.

@@ -21,7 +21,7 @@ Everything the site does, you could do yourself: every step is an instruction to
 - **Back up** shows the wallet's key. Keep it to use the same wallet on another device: open the wallet button there and paste it into **Restore**.
 - Clearing the browser's data removes the wallet. Back it up first.
 
-**On devnet and mainnet** (to come), the site keeps no wallet keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The wallet button (top right) shows which wallet is connected - its name, short address and SOL - and the site reconnects the one you used last. If that isn't the wallet that last held NFTs in this browser, Mine and My NFTs say so. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
+**On devnet and mainnet**, the site keeps no wallet keys: you connect a real wallet (Phantom, Backpack, Solflare and others) and it signs. A link can't point that site at another chain. The wallet button (top right) shows which wallet is connected - its name, short address and SOL - and the site reconnects the one you used last. If that isn't the wallet that last held NFTs in this browser, Mine and My NFTs say so. The one exception is a helper key you choose to make for chores (section 7), which holds only a little SOL for fees.
 
 **Your own node.** The site keeps no paid chain node for its visitors. Looking around goes through the chain's public node; **making tickets, mining and helping need your own** - a free endpoint from a provider such as Helius or QuickNode, pasted into the wallet panel (top right). The site tests it before saving: that it answers, and whether it has the NFT lookup (`getAssetsByOwner`) mining needs - Helius has it. It's kept in this browser only; **Remove - look only** takes it out. Free plans have a monthly limit: Community's Health card, **Show this page's calls**, shows what you use an hour and a month at that rate - mining all day usually needs more than a free plan. If your node is over its limit or out of reach, the site says so in those words.
 
@@ -65,7 +65,7 @@ With a real wallet, solved tickets wait to go together, for one approval: when 8
 
 A small free program, `ziran-miner`, that solves ticket puzzles many times faster than a browser on the same machine. It only solves: the site still sends the tickets and your wallet still signs them. It holds no key and no SOL.
 
-**Downloads for Windows, Mac and Linux, and its source, come with the public release at mainnet** (118D). Until then, tickets are made in the browser. Once you have it:
+**Its source is public; downloads for Windows, Mac and Linux are still to come** (118D). Until then, tickets are made in the browser. Once you have it:
 
 1. Run it on the same computer as the browser: `ziran-miner`. It trusts Ziran's own addresses (ziranprotocol.org, www. and devnet.) as it is; for any other, such as the play site, give it the address: `ziran-miner --allow-origin http://<the site's address>:5173`. The Mint page shows the exact command.
 2. Open Mint and tick **Use my native miner** (it's remembered). Mint says **Native miner connected** with its speed, and uses it. Chrome may ask once whether the site may reach other apps on this device: allow it. If the miner isn't running yet, start it and press **Look again**. If it stops, the site goes back to the browser within seconds.

@@ -137,10 +137,10 @@ from the upload key's SOL if Turbo's free tier is used up - cents.
 **Done 2026-11-28 (steps 1-8):** the program `DVmYp2c18Z7SLTetpszTGTWNT3TeJ1Y2wmCBNu89URzV`, verified
 against `deploy/mainnet/build.txt`; its upgrade key the Squads vault
 `J7nrZJSCkJFKv2utdhioVNuKpfG8oZ4Mfqoyqagh9yiq` (multisig `CQsKVbaTUES2YP1YXMC8mtBzw6UJpmVvhSrfgjZdY9gS`,
-2 of 3, 7 days); Genesis from 2026-11-30 00:00 UTC; the site at ziranprotocol.org. Step 9 to do.
+2 of 3, 7 days); Genesis from 2026-11-30 00:00 UTC; the site at ziranprotocol.org. Step 9 done 2026-11-29.
 
 **Checking a build yourself** (146D). Anyone can rebuild the program and compare it with what's
-deployed (once the repository is public, at mainnet). The tools are pinned: Solana command line
+deployed (the repository is public since 2026-11-29). The tools are pinned: Solana command line
 2.3.0, Anchor 0.32.1, platform tools v1.56 (`build.txt` says which made each build); the build
 itself runs in Docker, so the same commit gives the same program wherever it's built.
 1. Clone the repository at the commit `deploy/mainnet/build.txt` (or `deploy/devnet/build.txt`) names.

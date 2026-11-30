@@ -74,6 +74,10 @@ describe("154D: the deploy script's mainnet mode", () => {
       fs.mkdirSync(path.dirname(path.join(repo, f)), { recursive: true });
       fs.copyFileSync(f, path.join(repo, f));
     }
+    // As before mainnet's own \`key\` (since 2026-11-28 the real list names mainnet's address).
+    const list = path.join(repo, "deploy/program-addresses.json");
+    const addrs = JSON.parse(fs.readFileSync(list, "utf8")); delete addrs["solana:mainnet"];
+    fs.writeFileSync(list, JSON.stringify(addrs, null, 2) + "\n");
     const bin = path.join(dir, "bin");
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, "solana-keygen"), `#!/usr/bin/env bash

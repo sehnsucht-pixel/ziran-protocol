@@ -226,7 +226,7 @@ describe("devnet.sh won't deploy or set up Genesis from another address's build 
 /** An upgrade of FRESH from a build of `soBytes` bytes, against a program on the chain with
    *  room for `has`; every `solana` call is written to a log, in order. `genesis`: whether Genesis
    *  is set up there. */
-function spawnUpgrade(soBytes: number, has: number, genesisOnChain: number | null) {
+function spawnUpgrade(soBytes: number, has: number, genesisOnChain: number | null, dropWrites = false) {
   const genesis = genesisOnChain !== null;
     const FRESH = "97djy6PSVgdaytXYkN32DyexEp99suB8SJ7dSBTyp3tD";
     // Hashes as solana-verify prints them: 64 hex characters.
@@ -243,17 +243,28 @@ function spawnUpgrade(soBytes: number, has: number, genesisOnChain: number | nul
     // The build's interface: a genesis record of 8 + 8 = 16 bytes (146C).
     fs.writeFileSync(path.join(repo, "deploy/devnet/ziran.json"), JSON.stringify({ address: FRESH, types: [{ name: "GenesisRecord", type: { kind: "struct", fields: [{ name: "a", type: "u64" }] } }] }));
     fs.mkdirSync(path.join(repo, "target/deploy"), { recursive: true });
-    fs.writeFileSync(path.join(repo, "target/deploy/ziran.so"), Buffer.alloc(soBytes));
-    const bin = path.join(dir, "bin"), log = path.join(dir, "log"), sent = path.join(dir, "sent");
+    fs.writeFileSync(path.join(repo, "target/deploy/ziran.so"), Buffer.alloc(soBytes, 1)); // not zeros: an empty buffer must differ
+    const bin = path.join(dir, "bin"), log = path.join(dir, "log"), sent = path.join(dir, "sent"), buf = path.join(dir, "buffer");
     fs.mkdirSync(bin);
     // The chain's hash is the old one until the upgrade is sent, then the build's.
     fs.writeFileSync(path.join(bin, "solana-verify"), `#!/usr/bin/env bash\ncase "$1" in get-executable-hash) echo ${NEW};; get-program-hash) [ -f ${sent} ] && echo ${NEW} || echo ${OLD};; esac\n`, { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, "solana-keygen"), "#!/usr/bin/env bash\necho LaptopKey1111111111111111111111111111111111\n", { mode: 0o755 });
+    // 156A: \`new -o f\` writes the buffer's made-up address into f; \`pubkey\` prints it, else the laptop key's.
+    fs.writeFileSync(path.join(bin, "solana-keygen"), `#!/usr/bin/env bash
+case "$1" in
+  new) while [ $# -gt 0 ]; do [ "$1" = -o ] && o="$2"; shift; done; echo BufferKey11111111111111111111111111111111111 > "$o";;
+  pubkey) if [ -f "$2" ] && grep -q BufferKey "$2"; then cat "$2"; else echo LaptopKey1111111111111111111111111111111111; fi;;
+  *) echo LaptopKey1111111111111111111111111111111111;;
+esac
+`, { mode: 0o755 });
+    // The upload (156A): write-buffer fills the buffer with the build - or, dropWrites, leaves it zeros, as
+    // mainnet's first deploy did (2026-11-28); dump reads it back.
     fs.writeFileSync(path.join(bin, "solana"), `#!/usr/bin/env bash
 echo "$*" >> ${log}
 case "$*" in
   *"program show"*) echo "Program Id: ${FRESH}"; echo "Authority: LaptopKey1111111111111111111111111111111111"; echo "Data Length: ${has} (0x0) bytes"; exit 0;;
   *"program extend"*) echo "Extended Program Id ${FRESH} by $5 bytes"; exit 0;;
+  *"program write-buffer"*) ${dropWrites ? `head -c ${soBytes} /dev/zero > ${buf}` : `cp target/deploy/ziran.so ${buf}`}; exit 0;;
+  *"program dump"*) cp ${buf} "\${@: -1}"; exit 0;;
   *"program deploy"*) touch ${sent}; echo "Signature: x"; exit 0;;
   *balance*) echo "50 SOL";;
   *rent*) echo "Rent-exempt minimum: 0.14 SOL";;
@@ -298,6 +309,27 @@ describe("devnet.sh upgrades a grown program: room first, on its own (147)", () 
     assert.notInclude(r.out, "Next: bash deploy/devnet.sh init");
     const fresh = run(800, 900, false);
     assert.include(fresh.out, "Next: bash deploy/devnet.sh init");
+  });
+});
+
+describe("devnet.sh deploys only from a checked buffer (156A, 156B)", () => {
+  it("the upload goes to a kept buffer, is checked byte for byte, and the deploy uses that buffer", () => {
+    const r = spawnUpgrade(1_000, 2_000, 16);
+    assert.equal(r.code, 0, r.out);
+    const at = (what: string) => r.calls.findIndex((c) => c.includes(what));
+    assert.isAbove(at("program write-buffer"), -1);
+    assert.include(r.calls[at("program write-buffer")], "--buffer");
+    assert.isBelow(at("program write-buffer"), at("program dump"), "uploaded, then read back");
+    assert.isBelow(at("program dump"), at("program deploy"), "read back before the deploy");
+    assert.include(r.calls[at("program deploy")], "--buffer BufferKey11111111111111111111111111111111111");
+    assert.include(r.out, "holds this build, byte for byte");
+  });
+  it("an upload that lands nothing: no deploy, and it says how far off the buffer is", () => {
+    const r = spawnUpgrade(1_000, 2_000, 16, true);
+    assert.equal(r.code, 1);
+    assert.include(r.out, "1000 of its 1000 bytes still differ");
+    assert.include(r.out, "Nothing was deployed");
+    assert.notInclude(r.calls.join("\n"), "program deploy");
   });
 });
 

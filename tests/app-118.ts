@@ -38,9 +38,9 @@ describe("Home, Mint and How it works (118A-118F)", () => {
   it("the User Guide and the Technical Architecture say the same (118F, patch 2)", () => {
     const guide = read("docs/ZIRAN-User-Guide-v3.md");
     assert.notInclude(guide, "downloads come with devnet");
-    for (const s of ["come with the public release at mainnet", "Send what I have now", "There is no grace period", "Full speed / Gentle", "A second device"]) assert.include(guide, s);
+    for (const s of ["Its source is public; downloads for Windows, Mac and Linux are still to come", "Send what I have now", "There is no grace period", "Full speed / Gentle", "A second device"]) assert.include(guide, s);
     const tech = read("docs/ZIRAN-Technical-Architecture-v3.md");
-    for (const s of ["proofstore.ts", "othertab.ts", "public release at mainnet", "no grace period"]) assert.include(tech, s);
+    for (const s of ["proofstore.ts", "othertab.ts", "downloads (Windows, Mac, Linux) are still to come", "no grace period"]) assert.include(tech, s);
   });
 
   it("How it works covers proofs kept, Send now, no grace period and second devices (118F)", () => {
