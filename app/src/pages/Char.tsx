@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import {
   LOTTERY, TEXT, bornIn, chapterOf, heldSeatsIn, windowEnd, windowStart, type WindowEntry,
 } from "../../../client/src";
-import { usePoll, useChain } from "../chain";
+import { canSearch, usePoll, useChain } from "../chain";
 import { amount, dateTime, duration, units } from "../format";
 import { cacheKey, cached } from "../historycache";
 import { Icon, Note, Stat } from "../ui";
@@ -47,6 +47,8 @@ export default function Char() {
   // NFTs born here and seats still held (113B).
   const polled = usePoll(z && shown ? async () => {
     const e = await z.entry(w!);
+    // Both lists search the program's records: not on a public node, which refuses that (164C).
+    if (!canSearch()) return { window: w!, born: null, held: null };
     return { window: w!, born: await bornIn(z, w!), held: await heldSeatsIn(z, w!, e) };
   } : null, 60_000, [w, shown]);
   const quick = polled && polled.window === w ? polled : undefined;
@@ -71,6 +73,7 @@ export default function Char() {
   const part = partPolled && partPolled.window === w ? partPolled : undefined;
   const hist = wallet ? cached(cacheKey(z, wallet.publicKey.toBase58())) : undefined;
   const heldWins = (quick?.held ?? []).reduce((a, h) => a + h.matches, 0);
+  const NEEDS_NODE = "needs your own node (wallet panel, top right)";
 
   return (
     <div className="page">
@@ -108,8 +111,8 @@ export default function Char() {
               <div className="row"><span className="k">Closed</span><span className="small">{!entry.closedSlot ? "not yet" : closedAt ? `${duration(closedAt - windowEnd(z.timing, w!)!)} after its end, slot ${entry.closedSlot.toLocaleString()}` : `slot ${entry.closedSlot.toLocaleString()}`}</span></div>
               <div className="row"><span className="k">Its roll</span><span className="small">{rollWord(entry)}</span></div>
               <div className="row"><span className="k">The lottery</span><span className="small">{lotteryWord(entry)}</span></div>
-              <div className="row"><span className="k">Born in it</span><span className="small">{!quick ? "…" : quick.born.length ? quick.born.map((b, i) => <span key={b}>{i > 0 && " "}<a href={`#/nfts/${b}`}>#{b}</a></span>) : "no NFTs"}</span></div>
-              <div className="row"><span className="k">Hash wins</span><span className="small">{!quick ? "…" : quick.held.length ? `${heldWins} among the ${quick.held.length} seats NFTs still hold` : "not counted"}</span></div>
+              <div className="row"><span className="k">Born in it</span><span className="small">{!quick ? "…" : !quick.born ? NEEDS_NODE : quick.born.length ? quick.born.map((b, i) => <span key={b}>{i > 0 && " "}<a href={`#/nfts/${b}`}>#{b}</a></span>) : "no NFTs"}</span></div>
+              <div className="row"><span className="k">Hash wins</span><span className="small">{!quick ? "…" : !quick.held ? NEEDS_NODE : quick.held.length ? `${heldWins} among the ${quick.held.length} seats NFTs still hold` : "not counted"}</span></div>
             </div>
           )}
           <p className="small muted" style={{ marginTop: 10 }}>Hash wins are counted only for seats NFTs still hold here: once an NFT mines a later window, this seat's proofs are kept only in its pay record, which isn't indexed by window.</p>

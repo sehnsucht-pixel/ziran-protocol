@@ -45,6 +45,9 @@ export interface Health {
   burnsUncounted: number;
   /** The chain's pace the newest opened window measured, in ms a block (148C); null if none. */
   paceMs: number | null;
+  /** Whether the seats and burns above were searched for (164C): a public node refuses the
+   *  program-wide searches, so there they're 0 and unsearched. */
+  searched: boolean;
 }
 export interface OlderWindow { window: number; seats: number; waiting: "closing" | "its roll" | null }
 
@@ -168,7 +171,7 @@ export const HEALTH_SCAN_MS = 5 * 60_000;
  *  closed, seats waiting and burns not counted. With a reader (the site's shared view) and a
  *  cache, it asks the chain only for what the view doesn't hold and what may have changed
  *  (137C); without them, it reads everything, as before. */
-export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z, cache: HealthCache | null = null, nowMs = Date.now()): Promise<Health> {
+export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z, cache: HealthCache | null = null, nowMs = Date.now(), search = true): Promise<Health> {
   const t = z.timing;
   const quick = await quickHealth(z, now, r);
   const c = clockAt(t, now);
@@ -197,7 +200,9 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
         : e.agedOut ? "stuck" : closedAfter !== null && closedAfter > grace ? "late" : "good";
       windows.push({ window: e.window, closedAfter, rollCaptured: e.rollCaptured, rearms: e.rearms, level, rollDueAfter: rollDueSecs(e.openedSlot, e.openedAt, windowEnd(t, e.window)!, t.windowSecs, e.pace) });
     }
-    if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
+    if (!search) {
+      seatsWaiting = 0; seatsWaitingLong = 0; seatsOlder = 0; olderWindows = [];
+    } else if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
       // One scan of every unpaid seat (138D), counted by how long each has waited - the
       // look-back's windows as before, and the older ones it used to miss.
       const unpaid = await unsettledSeatsAll(z);
@@ -222,7 +227,9 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
   }
   // The scans run every HEALTH_SCAN_MS with a cache (137C), every time without one.
   let burnsUncounted: number;
-  if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
+  if (!search) {
+    burnsUncounted = 0;
+  } else if (!cache || nowMs - cache.scannedAt >= HEALTH_SCAN_MS) {
     // 154G: no reads of its own when the shared reading shows none can be waiting.
     burnsUncounted = r.noBurnsWaiting?.() === true ? 0 : (await z.uncountedBurns()).length;
     if (cache) Object.assign(cache, { scannedAt: nowMs, seatsWaiting, seatsWaitingLong, seatsOlder, olderWindows, burnsUncounted });
@@ -241,5 +248,5 @@ export async function fullHealth(z: Ziran, now: number, count = 6, r: Reader = z
     const e = await r.entry(w);
     if (e.openedSlot && e.pace) paceMs = msPerBlock(e.pace);
   }
-  return { level, now: quick.items, windows, seatsWaiting, seatsWaitingLong, seatsOlder, olderWindows, burnsUncounted, paceMs };
+  return { level, now: quick.items, windows, seatsWaiting, seatsWaitingLong, seatsOlder, olderWindows, burnsUncounted, paceMs, searched: search };
 }

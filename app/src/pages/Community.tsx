@@ -115,7 +115,7 @@ export default function Community() {
           <div className="ch"><h3>Every NFT's totals and holders</h3>
             <button className="btn btn-g" style={{ minHeight: 32, padding: "0 12px", fontSize: 13 }} onClick={() => setShown(true)} disabled={shown}>{shown ? progress : "Show"}</button>
           </div>
-          <p className="small muted" style={{ margin: 0 }}>Who holds the NFTs, the lifetime totals and the NFTs that have earned most cover every NFT there is. This browser reads them in the background from soon after the site opens, 100 NFTs at a time at a gentle pace, and keeps them for 10 minutes; Show puts them here once they're in.</p>
+          <p className="small muted" style={{ margin: 0 }}>Who holds the NFTs, the lifetime totals and the NFTs that have earned most cover every NFT there is. This browser reads them in the background from soon after the site opens, a few NFTs at a time at a gentle pace, and keeps them for 10 minutes; Show puts them here once they're in.</p>
           {c?.problem && <p className="small" style={{ marginTop: 8, color: "var(--warn)" }}>The node didn't answer the last read: {c.problem}. It tries again in 30 seconds.</p>}
         </section>
       )}

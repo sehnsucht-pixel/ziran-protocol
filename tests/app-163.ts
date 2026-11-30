@@ -52,6 +52,7 @@ function deps(over: Partial<CollectionDeps> = {}) {
     hidden: () => false,
     store: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } } as any,
     describe: (e) => String((e as Error).message),
+    batch: 100,
     ...over,
   };
   return d;

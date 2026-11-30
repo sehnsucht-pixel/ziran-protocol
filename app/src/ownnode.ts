@@ -71,6 +71,9 @@ export function nodeProblem(e: unknown, own: boolean): string | null {
   const who = own ? "Your node" : "The public node";
   const fix = own ? "Check your plan with your node's provider, or wait and try again." : "Add your own node (wallet panel, top right) to keep going.";
   if (status === 429 || /\b429\b|too many requests|rate limit|credits/i.test(m)) return `${who} is over its limit (429). ${fix}`;
+  // PublicNode's own refusals (164D): a batch over its limit, or a program-wide search.
+  if (/maximum of \d+ accounts/i.test(m)) return `${who} refused a read of too many accounts at once (403).${own ? "" : " This page splits its reads for it - reload if this stays."}`;
+  if (/indexed requests require/i.test(m)) return `${who} doesn't do program-wide searches (403). ${fix}`;
   if (status === 401 || status === 403 || /\b40[13]\b|unauthorized|forbidden/i.test(m)) return `${who} refused the request (${status ?? "403"}) - check its address and key.`;
   if (/failed to fetch|networkerror|load failed|econnrefused|enotfound/i.test(m)) return `${who} can't be reached right now.`;
   return null;

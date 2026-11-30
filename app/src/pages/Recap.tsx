@@ -2,7 +2,7 @@
 // and the share card when you helped reveal it. Hidden per window with its ✕.
 import { useState } from "react";
 import { LOTTERY, TEXT, bornIn, chapterOf, entryFinal, type WindowEntry } from "../../../client/src";
-import { usePoll, useChain } from "../chain";
+import { canSearch, usePoll, useChain } from "../chain";
 import { endsChapter, recapCandidates } from "../collect";
 import { amount } from "../format";
 import { myPart } from "../mypart";
@@ -10,7 +10,7 @@ import { SharePanel } from "../share";
 import { Icon } from "../ui";
 
 /** Finished windows' cards, kept for the visit (136A); and the last scan of a window's NFTs. */
-const finished = new Map<number, { w: number; e: WindowEntry; born: number[] }>();
+const finished = new Map<number, { w: number; e: WindowEntry; born: number[] | null }>();
 const bornRead = new Map<number, { at: number; born: number[] }>();
 
 const hiddenKey = (z: { program: { programId: { toBase58(): string } }; timing: { start: number } }) => `ziran.recap.hidden.${z.program.programId.toBase58()}.${z.timing.start}`;
@@ -33,8 +33,9 @@ export function Recap() {
         // Wins can still be minted after the close, so until it's final the NFTs born in it
         // are scanned every 5 minutes, not every 30 s.
         const recent = bornRead.get(w);
-        const born = recent && Date.now() - recent.at < 5 * 60_000 ? recent.born : await bornIn(z, w);
-        if (!recent || recent.born !== born) bornRead.set(w, { at: Date.now(), born });
+        // A search of the program's records: not on a public node, which refuses it (164C).
+        const born = !canSearch() ? null : recent && Date.now() - recent.at < 5 * 60_000 ? recent.born : await bornIn(z, w);
+        if (born && (!recent || recent.born !== born)) bornRead.set(w, { at: Date.now(), born });
         const p = { w, e, born };
         if (entryFinal(z.timing, w, e, Date.now() / 1000)) finished.set(w, p);
         return p;
@@ -62,7 +63,7 @@ export function Recap() {
         <div style={{ minWidth: 0 }}>
           <p><b>Character {(pick.w + 1).toLocaleString()}</b> · chapter {ch.chapter}{endsChapter(pick.w) && <> · <b>Chapter {ch.chapter} complete</b> - <a href={`/chapters/tao_chapter_${ch.chapter}.html`} target="_blank" rel="noreferrer">read it</a></>}</p>
           <p className="small muted" style={{ marginTop: 4 }}>
-            Revealed by {e.seats.toLocaleString()} seat{e.seats === 1 ? "" : "s"} with {e.proofs.toLocaleString()} proofs · {born.length ? `${born.length} NFT${born.length === 1 ? "" : "s"} born in it` : "no NFTs born in it"} · lottery {e.lottery === LOTTERY.drawn ? "drawn" : "none"}
+            Revealed by {e.seats.toLocaleString()} seat{e.seats === 1 ? "" : "s"} with {e.proofs.toLocaleString()} proofs {born ? <> · {born.length ? `${born.length} NFT${born.length === 1 ? "" : "s"} born in it` : "no NFTs born in it"}</> : null} · lottery {e.lottery === LOTTERY.drawn ? "drawn" : "none"}
           </p>
           {wallet && (
             <p className="small" style={{ marginTop: 8 }}>

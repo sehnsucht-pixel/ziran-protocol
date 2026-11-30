@@ -7,7 +7,7 @@ import { PublicKey } from "@solana/web3.js";
 import { useEffect, useRef, useState } from "react";
 import { baseAddress, callCounts, callSummary, resetCalls } from "../callcount";
 import { SETTLE_LOOKBACK, fullHealth, newHealthCache, type Level } from "../../../client/src";
-import { chainNow, problemOf, usePoll, useChain, useViewSnap, canWork } from "../chain";
+import { chainNow, problemOf, usePoll, useChain, useViewSnap, canSearch, canWork } from "../chain";
 import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { practiceWalletAllowed } from "../build";
 import { amount, duration, shortKey } from "../format";
@@ -26,7 +26,9 @@ export function HealthCard() {
   const cache = useRef(newHealthCache());
   // 154G: the collection rides in the shared reading, for the look for burns.
   useViewSnap(z ? [z.addr.collection] : []);
-  const h = usePoll(z ? () => fullHealth(z, chainNow(), 6, view ? view.reader() : z, cache.current) : null, 60_000);
+  const h = usePoll(z ? () => fullHealth(z, chainNow(), 6, view ? view.reader() : z, cache.current, Date.now(), canSearch()) : null, 60_000);
+  // The seats and burns come from program-wide searches, which a public node refuses (164C).
+  const NEEDS_NODE = "needs your own node";
   if (!z) return null;
   return (
     <section className="card" id="health" aria-labelledby="health-h">
@@ -70,8 +72,8 @@ export function HealthCard() {
             </>
           )}
           <div className="rows" style={{ marginTop: 12 }}>
-            <div className="row"><span className="k">Seats waiting to be paid</span><span className="num">{h.seatsWaiting.toLocaleString()}{h.seatsWaitingLong ? ` · ${h.seatsWaitingLong.toLocaleString()} for more than 2 windows` : ""}</span></div>
-            <div className="row"><span className="k">Unpaid seats older than {SETTLE_LOOKBACK} windows</span><span className="num">{h.seatsOlder.toLocaleString()}</span></div>
+            <div className="row"><span className="k">Seats waiting to be paid</span><span className="num">{!h.searched ? NEEDS_NODE : <>{h.seatsWaiting.toLocaleString()}</>}{h.searched && h.seatsWaitingLong ? ` · ${h.seatsWaitingLong.toLocaleString()} for more than 2 windows` : ""}</span></div>
+            <div className="row"><span className="k">Unpaid seats older than {SETTLE_LOOKBACK} windows</span><span className="num">{!h.searched ? NEEDS_NODE : h.seatsOlder.toLocaleString()}</span></div>
             {/* Which windows, and what each waits for (139D). */}
             {h.olderWindows.map((o) => (
               <div className="row" key={o.window}>
@@ -79,7 +81,7 @@ export function HealthCard() {
                 <span className="num">{o.waiting ? `waiting for ${o.waiting} - helpers do it` : "paid when the NFT mines again"}</span>
               </div>
             ))}
-            <div className="row"><span className="k">Burns not yet counted</span><span className="num">{h.burnsUncounted.toLocaleString()}</span></div>
+            <div className="row"><span className="k">Burns not yet counted</span><span className="num">{!h.searched ? NEEDS_NODE : h.burnsUncounted.toLocaleString()}</span></div>
             {/* 148C: the chain's pace as the newest window measured it; rolls are timed by it. */}
             {h.paceMs !== null && <div className="row"><span className="k">The chain's pace</span><span className="num">{Math.round(h.paceMs)} ms a block</span></div>}
           </div>

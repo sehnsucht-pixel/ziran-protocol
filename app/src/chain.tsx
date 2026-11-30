@@ -8,7 +8,7 @@ import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
-import { CORE_PROGRAM_ID, ENTRY_SIZE, ChainView, Clock, type Signer, type ViewSnapshot, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
+import { CORE_PROGRAM_ID, ENTRY_SIZE, OWN_BATCH, PUBLIC_BATCH, ChainView, limitBatches, Clock, type Signer, type ViewSnapshot, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
 import { sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
@@ -41,6 +41,10 @@ export const ownNode = (): string | null => (PLAY_BUILD ? null : savedNode(brows
 /** Whether this page may do work - tickets, mining, helping (136B): the play build always; any
  *  other only with your own node, since the public node is for looking. */
 export const canWork = (): boolean => PLAY_BUILD || ownNode() !== null;
+/** Whether this page may make program-wide searches (164C): the public node refuses them. */
+export const canSearch = canWork;
+/** Accounts per batched read on this page's node (164A). */
+export const batchLimit = (): number => (canWork() ? OWN_BATCH : PUBLIC_BATCH);
 
 export interface Chain {
   z: Ziran | null;
@@ -88,7 +92,8 @@ function readOnly(pk: PublicKey) {
 
 export function ChainProvider({ children }: { children: ReactNode }) {
   // Every call counted as it goes, for the Health card's "This page's calls" (136E).
-  const conn = useMemo(() => new Connection(rpcUrl(), { commitment: "confirmed", fetch: countingFetch(globalThis.fetch.bind(globalThis)) }), []);
+  // Batched reads split to the node's limit (164A).
+  const conn = useMemo(() => limitBatches(new Connection(rpcUrl(), { commitment: "confirmed", fetch: countingFetch(globalThis.fetch.bind(globalThis)) }), batchLimit()), []);
   const [z, setZ] = useState<Ziran | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [offset, setOffset] = useState(0);
@@ -173,7 +178,7 @@ export function ChainProvider({ children }: { children: ReactNode }) {
   // (163B), so Community has them when it's opened.
   useEffect(() => {
     if (!z) return;
-    return startCollection(z, { sleep, now: () => Date.now(), hidden: () => document.visibilityState === "hidden", store: browserStore(), describe: (e) => problemOf(e) });
+    return startCollection(z, { sleep, now: () => Date.now(), hidden: () => document.visibilityState === "hidden", store: browserStore(), describe: (e) => problemOf(e), batch: batchLimit() });
   }, [z]);
 
   // The shared view (114F): read at the protocol's pace, a minute between reads in a hidden

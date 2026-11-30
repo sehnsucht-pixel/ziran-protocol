@@ -1,13 +1,13 @@
 // The reader behind collection.ts (163A-163C), kept free of React so the tests can run it.
 // Every NFT's totals and who holds them (163A-163C): read in the background from soon after the
-// site opens, a batch of 100 at a time at a gentle pace, so Community has them by the time
+// site opens, a batch at a time (10 NFTs on a public node, 100 on your own; 164A) at a gentle pace, so Community has them by the time
 // someone gets there. Batched reads of known addresses - no scan of all of Core, which public
 // mainnet nodes refuse. Kept for the visit, and in the browser for 10 minutes.
 import { batches, nftTotalsFor, ownersOf, spreadFrom, type HolderSpread, type NftEarnings, type Ziran } from "../../client/src";
 import type { Store } from "./proofstore";
 
 /** Between one batched read and the next. */
-export const COLLECTION_PACE_MS = 1_500;
+export const COLLECTION_PACE_MS = 1_000;
 /** How long a full reading is kept before it's read again. */
 export const COLLECTION_KEEP_MS = 10 * 60_000;
 /** How long after the site opens the reading starts, so the page's own first reads go first. */
@@ -33,6 +33,8 @@ export interface CollectionDeps {
   store: Store | null;
   /** A failed read, in words. */
   describe(e: unknown): string;
+  /** NFTs per batched read: the node's limit (164A) - 10 on a public node, 100 on your own. */
+  batch: number;
 }
 
 /** Reads the collection batch by batch; anything that wants it subscribes. */
@@ -69,7 +71,7 @@ export class CollectionReader {
     this.set({ reading: true, read: 0, total, problem: null });
     const nfts: NftEarnings[] = [];
     const owners: (string | null)[] = [];
-    for (const b of batches(total)) {
+    for (const b of batches(total, this.deps.batch)) {
       if (!(await this.wait(0))) return false;
       nfts.push(...(await nftTotalsFor(this.z, b)));
       if (!(await this.wait(COLLECTION_PACE_MS))) return false;
