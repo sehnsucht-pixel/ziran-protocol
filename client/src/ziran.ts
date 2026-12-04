@@ -21,6 +21,7 @@ import { DRAWS_PER_WINDOW, NO_WINDOW, RETARGET_MAX_CLIMB, SHARDS, TRANSMUTE_COST
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
 import { Timing, windowEnd, chapterComplete, chapterOf, drawIndex, retarget, slotsInDraw, slottedBetween } from "./schedule";
 import { type SignerLike, asSigner } from "./signer";
+import { type Pace, eachTransactionPage, retryOnLimit } from "./pacing";
 
 /** One transaction of a batch: its instructions and, if needed, its compute limit. */
 export interface BatchItem { ixs: (TransactionInstruction | Promise<TransactionInstruction>)[]; units?: number }
@@ -571,31 +572,39 @@ export class Ziran {
    *  touched its record, keeping the ones whose log holds its SeatSettled event. Looks at
    *  up to `scan` transactions a time (each one a lookup for the node) until `want`
    *  payments are found; `next` continues from where it stopped, undefined at the end. */
-  async payHistory(number: number, opts: { before?: string; want?: number; scan?: number } = {}): Promise<{ payments: Payment[]; next?: string }> {
-    const want = opts.want ?? 10, scan = opts.scan ?? 25;
+  async payHistory(number: number, opts: { before?: string; want?: number; scan?: number; pace?: Pace } = {}): Promise<{ payments: Payment[]; next?: string }> {
+    const want = opts.want ?? 10, scan = opts.scan ?? 25, pace = opts.pace ?? {};
     const parser = new EventParser(this.program.programId, new BorshCoder(this.program.idl));
     const record = this.addr.nftRecord(number);
     const payments: Payment[] = [];
     let before = opts.before;
     for (;;) {
-      const sigs = await this.conn.getSignaturesForAddress(record, { before, limit: scan }, "confirmed");
+      const sigs = await retryOnLimit(() => this.conn.getSignaturesForAddress(record, { before, limit: scan }, "confirmed"), pace);
       if (!sigs.length) return { payments };
-      const txs = await this.conn.getTransactions(sigs.map((x) => x.signature), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
-      for (let i = 0; i < sigs.length; i++) {
-        const tx = txs[i];
-        before = sigs[i].signature;
-        if (!tx || tx.meta?.err || !tx.meta?.logMessages) continue;
-        for (const ev of parser.parseLogs(tx.meta.logMessages)) {
-          if (ev.name !== "SeatSettled" && ev.name !== "seatSettled") continue;
-          const d: any = ev.data;
-          if (Number(d.number) !== number) continue;
-          payments.push({
-            window: Number(d.window), holder: d.holder, proofs: Number(d.proofs), matches: Number(d.matches),
-            lottery: !!d.lottery, paid: BigInt(d.paid.toString()), at: tx.blockTime ?? null, signature: sigs[i].signature,
-          });
+      // 165D: looked up at the node's pace, a page at a time.
+      let full: { payments: Payment[]; next?: string } | undefined;
+      await eachTransactionPage(this.conn, sigs.map((x) => x.signature), (txs, offset) => {
+        for (let k = 0; k < txs.length; k++) {
+          const i = offset + k;
+          const tx = txs[k];
+          before = sigs[i].signature;
+          if (!tx || tx.meta?.err || !tx.meta?.logMessages) continue;
+          for (const ev of parser.parseLogs(tx.meta.logMessages)) {
+            if (ev.name !== "SeatSettled" && ev.name !== "seatSettled") continue;
+            const d: any = ev.data;
+            if (Number(d.number) !== number) continue;
+            payments.push({
+              window: Number(d.window), holder: d.holder, proofs: Number(d.proofs), matches: Number(d.matches),
+              lottery: !!d.lottery, paid: BigInt(d.paid.toString()), at: tx.blockTime ?? null, signature: sigs[i].signature,
+            });
+          }
+          if (payments.length >= want) {
+            full = { payments, next: i + 1 < sigs.length || sigs.length === scan ? before : undefined };
+            return true;
+          }
         }
-        if (payments.length >= want) return { payments, next: i + 1 < sigs.length || sigs.length === scan ? before : undefined };
-      }
+      }, pace);
+      if (full) return full;
       if (sigs.length < scan) return { payments };
     }
   }
@@ -707,14 +716,14 @@ export class Ziran {
   /** NFTs burned from a wallet but not counted yet (106D). Free when there are none: Core's
    *  collection counts every NFT that still exists, so only when it holds fewer than the
    *  program counts are the collection's recent transactions read for Core burns. */
-  async uncountedBurns(scan = 200): Promise<number[]> {
+  async uncountedBurns(scan = 200, pace: Pace = {}): Promise<number[]> {
     const { current } = await collectionCounts(this.conn, this.addr.collection);
     const { live } = await this.liveNfts();
     if (current >= live) return [];
-    const sigs = await this.conn.getSignaturesForAddress(this.addr.collection, { limit: scan }, "confirmed");
+    const sigs = await retryOnLimit(() => this.conn.getSignaturesForAddress(this.addr.collection, { limit: scan }, "confirmed"), pace);
     const assets = new Set<string>();
-    for (let i = 0; i < sigs.length; i += 25) {
-      const txs = await this.conn.getTransactions(sigs.slice(i, i + 25).map((x) => x.signature), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+    // 165D: at the node's pace, a page at a time.
+    await eachTransactionPage(this.conn, sigs.map((x) => x.signature), (txs) => {
       for (const tx of txs) {
         if (!tx || tx.meta?.err) continue;
         const keys = tx.transaction.message.getAccountKeys().staticAccountKeys;
@@ -724,7 +733,7 @@ export class Ziran {
           assets.add(keys[ix.accountKeyIndexes[0]].toBase58());
         }
       }
-    }
+    }, pace);
     const out: number[] = [];
     for (const a of assets) {
       const rows = await this.acct.nftRecord.all([{ memcmp: { offset: 8, bytes: a } }]);

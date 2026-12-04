@@ -37,6 +37,7 @@ export default function You() {
   const [h, setH] = useState<WalletHistory | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState<number | null>(null);
 
   // The history: what this browser kept, then anything newer from the chain. Your own wallet's
   // every 20 s; another wallet's only when asked, the newest 2,000 first (120E, O-05) - a link
@@ -56,17 +57,26 @@ export default function You() {
     const read = async (from?: WalletHistory, max?: number) => {
       if (running) return from;
       running = true;
+      // 165C: what's been counted so far is kept after each page, so a read that fails partway
+      // (or a closed tab) carries on from there next time rather than starting over.
+      let sofar = from;
       try {
         setProblem(null);
-        const next = await walletHistory(z, who, from, { onProgress: (n) => !stop && setProgress(n), max });
+        const next = await walletHistory(z, who, from, {
+          max,
+          onProgress: (n) => { if (!stop) { setProgress(n); setWaiting(null); } },
+          onPage: (p) => { sofar = p; keep(key, p); },
+          onWait: (ms) => !stop && setWaiting(Math.round(ms / 1000)),
+        });
         if (stop) return next;
         setProgress(null);
+        setWaiting(null);
         setH(next);
         keep(key, next);
         return next;
       } catch (e) {
-        if (!stop) { setProblem(problemOf(e)); setProgress(null); }
-        return from;
+        if (!stop) { setProblem(problemOf(e)); setProgress(null); setWaiting(null); }
+        return sofar;
       } finally {
         running = false;
       }
@@ -132,7 +142,7 @@ export default function You() {
     </section>
   );
   if (!h && !own && progress === null) return <div className="page">{header}{readButtons}{problem && <Note>{problem}</Note>}{lookupBox}</div>;
-  if (!h) return <div className="page">{header}<p className="empty">{progress !== null ? `Reading this wallet's transactions… ${progress}` : "Reading this wallet's transactions…"}</p>{problem && <Note>{problem}</Note>}{lookupBox}</div>;
+  if (!h) return <div className="page">{header}<p className="empty">{progress !== null ? `Reading this wallet's transactions… ${progress}` : "Reading this wallet's transactions…"}{waiting !== null && ` (the node is busy - waiting ${waiting} s and trying again)`}</p>{problem && <Note>{problem}</Note>}{lookupBox}</div>;
 
   // --- The numbers (103B) ---
   const draws = Object.keys(h.draws).length;
@@ -155,6 +165,7 @@ export default function You() {
     <div className="page">
       {header}
       {problem && <Note>{problem}</Note>}
+      {progress !== null && <p className="small muted">Still reading this wallet's transactions… {progress} so far; the numbers below count up to {h.last ? new Date(h.last * 1000).toLocaleString() : "the start"}{waiting !== null && ` (the node is busy - waiting ${waiting} s and trying again)`}.</p>}
       {readButtons}
 
       <section className="g4">

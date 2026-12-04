@@ -2,7 +2,7 @@
 // or, once it has moved on to a later window, its pay record - one lookup per NFT, for up to
 // MAX_LOOKED. Past that, what your record on You says was paid for the window.
 import { PublicKey } from "@solana/web3.js";
-import { seatResult, type Ziran } from "../../client/src";
+import { TX_GAP_MS, seatResult, type Ziran } from "../../client/src";
 import { heldNfts } from "./chain";
 import { cacheKey, cached } from "./historycache";
 import { helpedReveal, type MySeat } from "./collect";
@@ -31,6 +31,7 @@ export async function myPart(z: Ziran, wallet: { publicKey: PublicKey }, window:
   const look = held.slice(0, MAX_LOOKED);
   // Their seats in one read (114F).
   const recs: any[] = look.length ? await z.acct.nftRecord.fetchMultiple(look.map((n) => z.addr.nftRecord(n.number))) : [];
+  let lookedUp = 0;
   for (const [i, n] of look.entries()) {
     if (!recs[i]) continue;
     const r = recs[i].seat;
@@ -50,6 +51,8 @@ export async function myPart(z: Ziran, wallet: { publicKey: PublicKey }, window:
     // per NFT and window, then remembered (a paid seat doesn't change).
     const key = `${n.number}:${window}:${wallet.publicKey.toBase58()}`;
     if (!paidSeen.has(key)) {
+      // 165D: one NFT's lookup at a time, paced like the pages within one.
+      if (lookedUp++ > 0) await new Promise((r) => setTimeout(r, TX_GAP_MS));
       const h = await z.payHistory(n.number, { want: 3, scan: 10 });
       const p = h.payments.find((x) => x.window === window);
       paidSeen.set(key, p && p.proofs > 0 && new PublicKey(p.holder).equals(wallet.publicKey) ? { number: n.number, window, proofs: p.proofs, matches: p.matches, lottery: p.lottery, pay: p.paid, settled: true } : null);

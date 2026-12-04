@@ -5,6 +5,7 @@
 import { BorshCoder, EventParser } from "@coral-xyz/anchor";
 import { PublicKey } from "@solana/web3.js";
 import type { Ziran } from "./ziran";
+import { type Pace, eachTransactionPage, retryOnLimit } from "./pacing";
 
 export interface WalletHistory {
   wallet: string;
@@ -46,20 +47,21 @@ export function emptyHistory(wallet: PublicKey): WalletHistory {
 }
 
 /** Adds the wallet's transactions newer than `since.newest` to `since` (or to a fresh history),
- *  oldest first. `page` transactions are looked up a time; `onProgress` hears how many are done. */
+ *  oldest first, at the node's pace (165A-165B). `onProgress` hears how many are done; `onPage`
+ *  gets the history so far after each page (165C), so a read that fails partway can carry on
+ *  from there rather than start over. */
 export async function walletHistory(
   z: Ziran,
   wallet: PublicKey,
   since?: WalletHistory,
-  opts: { page?: number; onProgress?: (done: number) => void; max?: number } = {},
+  opts: Pace & { onProgress?: (done: number) => void; onPage?: (h: WalletHistory) => void; max?: number } = {},
 ): Promise<WalletHistory> {
   const h: WalletHistory = since && since.wallet === wallet.toBase58() ? structuredClone(since) : emptyHistory(wallet);
-  const page = opts.page ?? 50;
   // Newest first from the node, down to the newest one already counted.
   const sigs: { signature: string; blockTime?: number | null }[] = [];
   let before: string | undefined;
   for (;;) {
-    const batch = await z.conn.getSignaturesForAddress(wallet, { before, until: h.newest, limit: 1000 }, "confirmed");
+    const batch = await retryOnLimit(() => z.conn.getSignaturesForAddress(wallet, { before, until: h.newest, limit: 1000 }, "confirmed"), opts);
     sigs.push(...batch);
     // 120E (O-05): a cap reads only the newest transactions - the rest stay unread, said so.
     if (opts.max !== undefined && sigs.length >= opts.max) {
@@ -76,9 +78,9 @@ export async function walletHistory(
   const program = z.program.programId.toBase58();
   let paid = BigInt(h.paid);
   let done = 0;
-  for (let i = 0; i < sigs.length; i += page) {
-    const chunk = sigs.slice(i, i + page);
-    const txs = await z.conn.getTransactions(chunk.map((s) => s.signature), { maxSupportedTransactionVersion: 0, commitment: "confirmed" });
+  const all = sigs.map((s) => s.signature);
+  await eachTransactionPage(z.conn, all, (txs, offset) => {
+    const chunk = sigs.slice(offset, offset + txs.length);
     for (let j = 0; j < chunk.length; j++) {
       const tx = txs[j];
       h.newest = chunk[j].signature;
@@ -130,8 +132,10 @@ export async function walletHistory(
       }
     }
     done += chunk.length;
+    h.paid = paid.toString();
+    opts.onPage?.(structuredClone(h));
     opts.onProgress?.(done);
-  }
+  }, opts);
   h.paid = paid.toString();
   return h;
 }
