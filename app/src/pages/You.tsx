@@ -242,7 +242,7 @@ export default function You() {
           <div className="row"><span className="k">Rent come back</span><span className="num">{sol(h.rentBack)} SOL</span></div>
           <div className="row"><span className="k">In all</span><span className="num">{net <= 0 ? `${sol(-net)} SOL spent` : `${sol(net)} SOL back`}</span></div>
         </div>
-        <p className="small muted" style={{ marginTop: 10 }}>Rent still out is mostly in its NFTs' records, which stay with the NFTs, and in tickets not yet refunded. Counted over {h.transactions.toLocaleString()} of its transactions with the program.</p>
+        <p className="small muted" style={{ marginTop: 10 }}>Rent still out is mostly in its NFTs' records, which stay with the NFTs, and in tickets not yet refunded. Counted over {h.transactions.toLocaleString()} of its transactions with the program{h.byKey ? `, including its mining key's for it (${h.byKey.toLocaleString()} sent by the key, their fees and rent counted here)` : ""}.</p>
       </section>
 
       {lookupBox}
