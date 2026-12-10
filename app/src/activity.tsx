@@ -1049,6 +1049,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     // together (114B) - with a key every pass; with a real wallet ten at a time, or once the
     // oldest has waited an hour.
     const losers = new Map<string, number>();
+    let lastMintKnown: { value: number | null } | null = null;
     // Wins are minted one a pass, the oldest window's first (147A) - which also covers 120B's
     // one-at-a-time after a mint lost the race for its number (Z-11).
     // One tab per wallet mints and refunds (120M, O-11): the browser's lock between tabs. The
@@ -1065,15 +1066,24 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // tab or device) - not after every send.
           if (scanDue(ticketsDirty.current, scannedAt, Date.now(), sentTickets.current, chainNow())) {
             ticketsDirty.current = false;
-            mine = await limit<any[]>(z.acct.ticket.all([{ memcmp: { offset: 8, bytes: me.toBase58() } }]), "your tickets");
-            scannedAt = Date.now();
-            sentTickets.current = stillPending(sentTickets.current, new Set(mine.map((t) => t.publicKey.toBase58())), chainNow());
+            // 168C: a scan the node refuses leaves the last good list in place - its refunds and
+            // mints still go ahead - and is tried again on the next pass.
+            try {
+              mine = await limit<any[]>(z.acct.ticket.all([{ memcmp: { offset: 8, bytes: me.toBase58() } }]), "your tickets");
+              scannedAt = Date.now();
+              sentTickets.current = stillPending(sentTickets.current, new Set(mine.map((t) => t.publicKey.toBase58())), chainNow());
+            } catch {
+              ticketsDirty.current = true;
+            }
           }
           const v = viewRef.current;
           const missing = [...new Set(mine.map((t) => t.account.position as number))].filter((p) => !v?.snap?.draws.has(p) && !(older.get(p) && Date.now() - older.get(p)!.at < 30_000));
           if (missing.length) {
-            const got = await limit<any[]>(z.acct.drawRecord.fetchMultiple(missing.map((p) => z.addr.drawRecord(p))), "your tickets' draws");
-            missing.forEach((p, i) => older.set(p, { at: Date.now(), rec: got[i] }));
+            // 168C: unread this pass, a ticket's draw is left undecided (never refunded on a guess).
+            try {
+              const got = await limit<any[]>(z.acct.drawRecord.fetchMultiple(missing.map((p) => z.addr.drawRecord(p))), "your tickets' draws");
+              missing.forEach((p, i) => older.set(p, { at: Date.now(), rec: got[i] }));
+            } catch { /* next pass */ }
           }
           const recOf = (p: number) => (v?.snap?.draws.has(p) ? v.snap.draws.get(p) : older.get(p)?.rec) ?? null;
           const list: MyTicket[] = [];
@@ -1086,7 +1096,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const slot = v?.snap?.slot ?? 0;
           // One NFT a wallet a window (147A, 147B): a win in a window the wallet has already
           // minted in - or before its latest mint - can't be minted; its rent comes back.
-          const lastMint = mine.length ? await limit(z.lastMintWindow(me), "your wallet's last mint") : null;
+          // 168C: unread, the last one read stands; never read, wins are left alone this pass.
+          if (mine.length) {
+            try { lastMintKnown = { value: await limit(z.lastMintWindow(me), "your wallet's last mint") }; } catch { /* next pass */ }
+          }
+          const lastMint = lastMintKnown?.value ?? null;
           for (const t of mine) {
             const rec = recOf(t.account.position);
             const idx = t.account.draw.toNumber();
@@ -1094,7 +1108,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             // A record that has moved on to a later draw: this one's day is over (83H), and
             // its ticket can only be refunded.
             const won = !rec ? null : !same ? false : rec.rollCaptured ? isWinner(rec.roll, rec.tickets, rec.winners, t.account.number) : null;
-            const lapsed = won === true && !mayMintIn(lastMint, Math.floor(idx / DRAWS_PER_WINDOW));
+            const lapsed = won === true && lastMintKnown !== null && !mayMintIn(lastMint, Math.floor(idx / DRAWS_PER_WINDOW));
             list.push({ key: t.publicKey.toBase58(), window: Math.floor(idx / DRAWS_PER_WINDOW), draw: idx % DRAWS_PER_WINDOW, number: t.account.number, of: same ? rec.tickets : null, slots: same ? rec.slots : null, state: !rec || !same ? "expired" : won === null ? "waiting" : lapsed ? "lapsed" : won ? "won" : "lost" });
             if (won === null && same && !rec.rollCaptured) {
               const dw = rec.window as number, dd = rec.drawInWindow as number;
@@ -1151,10 +1165,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
               const results = await limit(z.sendBatch(signer, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position, me)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
               const back = results.filter((r) => r.ok).length;
               if (back) asking.ok("refund"); else asking.failed("refund");
+              // 168B: a refusal is said, in the chain's words, not left silent.
+              const no = results.find((r) => !r.ok) as { ok: false; error: unknown } | undefined;
+              if (no) say(`Refunding - ${list.length - back} of ${list.length} refused: ${problemOf(no.error)}`, "bad");
               if (back) say(back === 1 ? (list[0].lapsed ? "A win in a window this wallet had already minted in (one a window); its rent came back" : list[0].same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");
               for (const r of list) losers.delete(r.publicKey.toBase58());
             } catch (err) {
               asking.threw("refund", err);
+              say(`Refunding - ${problemOf(err)}`, "bad");
             }
             acted = true;
           }

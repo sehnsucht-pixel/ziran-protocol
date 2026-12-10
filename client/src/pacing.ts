@@ -42,24 +42,47 @@ export async function retryOnLimit<T>(fn: () => Promise<T>, pace: Pace = {}): Pr
   }
 }
 
+/** The most transaction lookups a node takes in one batch, when it says (168D): PublicNode
+ *  answers "Maximum number of 'getTransaction' calls in a batch request is 1". */
+export function batchCap(e: unknown): number | null {
+  const m = /calls in a batch request is (\d+)/i.exec(String((e as any)?.message ?? e));
+  return m ? Math.max(1, Number(m[1])) : null;
+}
+
+/** A node's cap, once it has said, for the rest of this page's reads. */
+let knownCap: number | null = null;
+export const forgetBatchCap = () => { knownCap = null; };
+
 /** Looks up `signatures` a page at a time, pausing between pages, and hands each page to
- *  `each` with its offset. `each` returning true stops early. */
+ *  `each` with its offset. `each` returning true stops early. A node that takes fewer in a
+ *  batch is asked that many at a time, the pause shortened to keep the same pace (168D). */
 export async function eachTransactionPage(
   conn: Connection,
   signatures: string[],
   each: (txs: (VersionedTransactionResponse | null)[], offset: number) => boolean | void | Promise<boolean | void>,
   pace: Pace = {},
 ): Promise<void> {
-  const page = pace.page ?? TX_PAGE;
-  const gap = pace.gapMs ?? TX_GAP_MS;
+  const want = pace.page ?? TX_PAGE;
+  const gapFor = (n: number) => ((pace.gapMs ?? TX_GAP_MS) * n) / want;
   const sleep = pace.sleep ?? realSleep;
-  for (let i = 0; i < signatures.length; i += page) {
-    if (i > 0 && gap > 0) await sleep(gap);
+  let page = Math.min(want, knownCap ?? want);
+  for (let i = 0; i < signatures.length; ) {
+    if (i > 0 && gapFor(page) > 0) await sleep(gapFor(page));
     const part = signatures.slice(i, i + page);
-    const txs = await retryOnLimit(
-      () => conn.getTransactions(part, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }),
-      pace,
-    );
+    let txs: (VersionedTransactionResponse | null)[];
+    try {
+      txs = await retryOnLimit(
+        () => conn.getTransactions(part, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }),
+        pace,
+      );
+    } catch (e) {
+      const cap = batchCap(e);
+      if (cap === null || cap >= page) throw e;
+      knownCap = cap;
+      page = cap;
+      continue;
+    }
     if ((await each(txs, i)) === true) return;
+    i += part.length;
   }
 }
