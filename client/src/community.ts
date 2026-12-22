@@ -3,6 +3,8 @@
 import { PublicKey } from "@solana/web3.js";
 import { ENTRY_SIZE, type WindowEntry, decodeEntry } from "./accounts";
 import { CORE_PROGRAM_ID } from "./constants";
+import { batchLimitOf } from "./batching";
+import { type Pace, retryOnLimit } from "./pacing";
 import type { Ziran } from "./ziran";
 
 /** Windows `from` to `to` (inclusive) from the almanac, in one read. */
@@ -139,4 +141,33 @@ export async function ownersOf(z: Ziran, numbers: number[]): Promise<(string | n
     dataSlice: { offset: 0, length: 33 },
   });
   return infos.map((i) => (i && i.data.length >= 33 && i.data[0] === 1 ? new PublicKey(i.data.subarray(1, 33)).toBase58() : null));
+}
+
+/** The pause between reads when finding a wallet's NFTs by number (170A): under 7 a second. */
+export const HELD_GAP_MS = 150;
+
+/** A wallet's NFTs found by number (170A), for a node without the asset lookup: who holds each
+ *  NFT there is, as many a read as the node takes, then the chapter of the wallet's own from
+ *  their records. Plain batched reads, so any node can do it. The cost grows with the NFTs in
+ *  existence: one read per 100 (170D: past about 5,000, remember owners and recheck in slices). */
+export async function heldByNumber(z: Ziran, owner: PublicKey, pace: Pace = {}): Promise<{ number: number; chapter: number; asset: PublicKey }[]> {
+  const sleep = pace.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const me = owner.toBase58();
+  const count: number = (await retryOnLimit<any>(() => z.ledger(), pace)).nftCount;
+  const mine: number[] = [];
+  for (let n = 1; n <= count; ) {
+    if (n > 1) await sleep(HELD_GAP_MS);
+    const numbers = Array.from({ length: Math.min(batchLimitOf(z.conn), count - n + 1) }, (_, i) => n + i);
+    const owners = await retryOnLimit(() => ownersOf(z, numbers), pace);
+    numbers.forEach((k, i) => { if (owners[i] === me) mine.push(k); });
+    n += numbers.length;
+  }
+  const out: { number: number; chapter: number; asset: PublicKey }[] = [];
+  for (let i = 0; i < mine.length; ) {
+    await sleep(HELD_GAP_MS);
+    const part = mine.slice(i, i + batchLimitOf(z.conn));
+    for (const t of await retryOnLimit(() => nftTotalsFor(z, part), pace)) out.push({ number: t.number, chapter: t.chapter, asset: z.addr.asset(t.number) });
+    i += part.length;
+  }
+  return out;
 }

@@ -8,7 +8,7 @@ import { AnchorProvider, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
-import { CORE_PROGRAM_ID, ENTRY_SIZE, OWN_BATCH, PUBLIC_BATCH, ChainView, limitBatches, Clock, type Signer, type ViewSnapshot, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
+import { CORE_PROGRAM_ID, ENTRY_SIZE, OWN_BATCH, PUBLIC_BATCH, ChainView, limitBatches, Clock, type Signer, type ViewSnapshot, Ziran, clockAt, errorName, heldByNumber, isRateLimit, keypairSigner } from "../../client/src";
 import { limit, sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
@@ -308,24 +308,38 @@ export interface HeldNft {
 }
 
 /** Every Ziran NFT a wallet holds (114G). Through the chain node's asset lookup where it has
- *  one (Helius and other providers' getAssetsByOwner: one call, however many NFTs exist on
- *  the chain); otherwise, as on the play chain, a scan of Core's accounts filtered to the
- *  owner and the collection. Kept for 5 minutes per wallet (152H-D: it changes only when an NFT
- *  is minted, burned, sent or received), and dropped at once after a mint, burn or send of your own. */
+ *  one (Helius's getAssetsByOwner: one call, however many NFTs exist); without it, or when it
+ *  fails, by asking who holds each NFT, by number (170A), which any node can answer. The play
+ *  chain scans Core's accounts instead. Kept for 5 minutes per wallet (152H-D: it changes only
+ *  when an NFT is minted, burned, sent or received), and dropped at once after a mint, burn or
+ *  send of your own. Parts asking at the same time share one reading. */
 export async function heldNfts(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   const key = `${owner.toBase58()}:${heldVersion}`;
   const hit = heldCache.get(key);
   if (hit && Date.now() - hit.at < HELD_KEEP_MS) return hit.list;
-  // 120D (O-04): only the play chain falls back to scanning Core's accounts - on devnet or
-  // mainnet that scan covers every Core NFT of every project, which public nodes refuse.
+  if (heldReading?.key === key && Date.now() - heldReading.at < HELD_GIVE_UP_MS) return heldReading.list;
+  const reading = { key, at: Date.now(), list: readHeld(z, owner) };
+  heldReading = reading;
+  try {
+    const list = await reading.list;
+    heldCache.clear();
+    heldCache.set(key, { at: Date.now(), list });
+    return list;
+  } finally {
+    if (heldReading === reading) heldReading = null;
+  }
+}
+async function readHeld(z: Ziran, owner: PublicKey): Promise<HeldNft[]> {
   const found = await heldByAssetLookup(z, owner);
-  if (!found && !scanAllowed()) throw new Error(NO_ASSET_LOOKUP);
-  const list = found ?? (await heldByScan(z, owner));
-  heldCache.clear();
-  heldCache.set(key, { at: Date.now(), list });
-  return list;
+  if (found) return found;
+  // 120D (O-04): only the play chain scans Core's accounts - on devnet or mainnet that scan
+  // covers every Core NFT of every project, which public nodes refuse.
+  return scanAllowed() ? heldByScan(z, owner) : heldByNumber(z, owner, { sleep });
 }
 const heldCache = new Map<string, { at: number; list: HeldNft[] }>();
+let heldReading: { key: string; at: number; list: Promise<HeldNft[]> } | null = null;
+/** A reading that hasn't answered in this long isn't waited on: the next ask starts another. */
+const HELD_GIVE_UP_MS = 90_000;
 /** How long a wallet's NFTs are kept before they're looked up again (152H-D). */
 export const HELD_KEEP_MS = 5 * 60_000;
 let heldVersion = 0;
@@ -339,13 +353,11 @@ function scanAllowed(): boolean {
   try { return ["127.0.0.1", "localhost"].includes(new URL(FIXED_RPC).hostname); } catch { return false; }
 }
 
-/** A real build's node without the asset lookup (120D). */
-export const NO_ASSET_LOOKUP = "This node can't list a wallet's NFTs: it needs the asset lookup (getAssetsByOwner). Helius has it; with another provider it may need adding. Your own node (wallet panel, top right) is tested for it when you add it.";
-
 /** Whether this chain node has the asset lookup: unknown until first asked. */
 let assetLookup: boolean | undefined;
 const parseName = (name: string | undefined) => /Chapter (\d+) · #(\d+)/.exec(name ?? "");
 
+/** The wallet's NFTs by the node's asset lookup, or null if it has none or it failed. */
 async function heldByAssetLookup(z: Ziran, owner: PublicKey): Promise<HeldNft[] | null> {
   if (assetLookup === false) return null;
   const out: HeldNft[] = [];
@@ -354,24 +366,26 @@ async function heldByAssetLookup(z: Ziran, owner: PublicKey): Promise<HeldNft[] 
     let body: any;
     try {
       // Through the call counter too (137B): it goes around the connection.
-      const r = await countingFetch(globalThis.fetch.bind(globalThis))(z.conn.rpcEndpoint, {
+      const r = await limit(countingFetch(globalThis.fetch.bind(globalThis))(z.conn.rpcEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getAssetsByOwner", params: { ownerAddress: owner.toBase58(), page, limit: 1000 } }),
-      });
+      }), "the NFT lookup", 8_000);
+      // Over its limit just now: that says nothing about whether it has the lookup.
+      if (r.status === 429) return null;
       body = await r.json();
     } catch {
-      // Unreachable: on the play chain, scan from now on; elsewhere try again next time.
+      // Unreachable: on the play chain, scan from now on; elsewhere try it again next time.
       if (assetLookup === undefined && scanAllowed()) assetLookup = false;
       return null;
     }
-    if (body?.error) {
-      // No such method here (a plain node, the play chain): scan instead from now on.
-      if (assetLookup === undefined) assetLookup = false;
+    if (!body?.result || body.error) {
+      // No such method here, or not on this plan: found the other way from now on.
+      if (assetLookup === undefined && !isRateLimit(body?.error)) assetLookup = false;
       return null;
     }
     assetLookup = true;
-    const items: any[] = body?.result?.items ?? [];
+    const items: any[] = body.result.items ?? [];
     for (const a of items) {
       if (a?.burnt) continue;
       if (!(a?.grouping ?? []).some((g: any) => g?.group_key === "collection" && g?.group_value === collection)) continue;

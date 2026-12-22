@@ -36,8 +36,8 @@ export function forgetNode(store: Store | null, chain: string) {
 export interface NodeTest { ok: boolean; problem?: string; slot?: number; nftLookup: boolean }
 
 /** Tests a node with two calls (136B): it answers (`getSlot`), and whether it has the NFT lookup
- *  the site lists your NFTs with (`getAssetsByOwner`) - Helius has it; other providers may need
- *  it added. Mining needs it; tickets don't. */
+ *  the site lists your NFTs with (`getAssetsByOwner`) - Helius has it. Without it they're found
+ *  by number (170A), so it's good to know, not needed. */
 export async function testNode(url: string, f: typeof fetch = fetch): Promise<NodeTest> {
   const bad = nodeUrlProblem(url);
   if (bad) return { ok: false, problem: bad, nftLookup: false };
@@ -61,6 +61,13 @@ export async function testNode(url: string, f: typeof fetch = fetch): Promise<No
     nftLookup = !!j?.result && !j?.error;
   } catch { /* no lookup */ }
   return { ok: true, slot, nftLookup };
+}
+
+/** What a node that answered can do (170B): everything either way. */
+export function nodeTestWords(nftLookup: boolean): string {
+  return nftLookup
+    ? "It has the NFT lookup too, so it can do everything."
+    : "It doesn't have the NFT lookup (getAssetsByOwner), so the site finds your NFTs by number instead: tickets, mining and helping all work, with a few more calls every 5 minutes.";
 }
 
 /** A node problem in plain words (136C), or null if it isn't one: over its limit, refused, or

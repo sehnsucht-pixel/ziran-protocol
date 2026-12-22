@@ -4,7 +4,7 @@ import { useState } from "react";
 import { WALLET_CHAIN } from "./buildenv";
 import { shownRpc } from "./build";
 import { ownNode } from "./chain";
-import { forgetNode, saveNode, testNode, type NodeTest } from "./ownnode";
+import { forgetNode, nodeTestWords, saveNode, testNode, type NodeTest } from "./ownnode";
 import { browserStore } from "./proofstore";
 import { Note } from "./ui";
 
@@ -32,7 +32,8 @@ export function NodeSetup() {
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <p className="small muted" style={{ margin: 0 }}>
         Making tickets, mining and helping need your own chain node: the site keeps none for its visitors. Get a free one - sign up with a provider such as
-        Helius or QuickNode, make a {network} endpoint, and paste its https:// address here. It stays in this browser only. Free plans have a monthly limit
+        Helius, make a {network} endpoint, and paste its https:// address here. It stays in this browser only. Some providers' free plans are only a
+        month's trial, so check before you pick one. Free plans have a monthly limit
         (Helius's was about 1 million credits a month when this was written - check their page); Community's Health card shows what your mining uses,
         and mining all day usually needs more than a free plan.
       </p>
@@ -47,7 +48,7 @@ export function NodeSetup() {
         <>
           <p className="small" role="status" style={{ margin: 0 }}>
             It answers.{" "}
-            {test.nftLookup ? "It has the NFT lookup too, so it can do everything." : "It doesn't have the NFT lookup (getAssetsByOwner): it works for tickets, but can't list your NFTs, so you can't mine with it. Helius has the lookup; another provider may need it added."}
+            {nodeTestWords(test.nftLookup)}
           </p>
           <div><button className="btn btn-p" onClick={save}>Save and reload</button></div>
         </>

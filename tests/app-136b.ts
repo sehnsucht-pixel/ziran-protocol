@@ -42,7 +42,7 @@ describe("testing a node before it's saved (136B)", () => {
     assert.deepEqual(t, { ok: true, slot: 42, nftLookup: true });
   });
 
-  it("answers, without the lookup: tickets yes, mining no", async () => {
+  it("answers, without the lookup: said, and still usable (170B)", async () => {
     const t = await testNode("https://n.example", node((m) => ({ body: m === "getSlot" ? { result: 42 } : { error: { code: -32601, message: "Method not found" } } })));
     assert.isTrue(t.ok);
     assert.isFalse(t.nftLookup);
