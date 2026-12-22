@@ -171,10 +171,10 @@ describe("165D: every transaction read goes through the pacing", () => {
     for (const f of files) assert.notMatch(fs.readFileSync(f, "utf8"), /\.getTransactions\(|\.getParsedTransactions\(/, f);
   });
 
-  it("an NFT's pay history and the burn check use it", () => {
+  it("an NFT's pay history uses it; the burn check reads no transactions since 169B", () => {
     const z = fs.readFileSync("client/src/ziran.ts", "utf8");
-    assert.equal(z.match(/eachTransactionPage\(this\.conn/g)?.length, 2);
-    assert.equal(z.match(/retryOnLimit\(\(\) => this\.conn\.getSignaturesForAddress/g)?.length, 2);
+    assert.equal(z.match(/eachTransactionPage\(this\.conn/g)?.length, 1);
+    assert.equal(z.match(/retryOnLimit\(\(\) => this\.conn\.getSignaturesForAddress/g)?.length, 1);
   });
 
   it("the window's part pauses between one NFT's pay lookup and the next", () => {

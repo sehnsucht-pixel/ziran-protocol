@@ -62,6 +62,9 @@ export interface ChoreOptions {
   settleOthers?: boolean;
   /** The shared view to read from (the site's); the runner makes its own if not given. */
   view?: ChainView;
+  /** Only opens, closes and rolls (169C), for a public node: no looks for burns or seats, which
+   *  need searches it refuses, and sends confirmed by asking, not over a websocket. */
+  basics?: boolean;
 }
 
 /** The fewest seconds between scans for burns and for seats left waiting (114F), outside
@@ -184,6 +187,7 @@ export class ChoreRunner {
   private seats = new Map<number, { window: number; holder: PublicKey }>();
   readonly turnMs: number;
   readonly settleOthers: boolean;
+  readonly basics: boolean;
   /** Every step taken, for tests and logs. */
   readonly done: string[] = [];
   /** Every chore sent, done or refused (107G's count). */
@@ -209,6 +213,7 @@ export class ChoreRunner {
   constructor(readonly z: Ziran, readonly payer: Keypair, readonly log: (s: string) => void = () => {}, opts: ChoreOptions = {}) {
     this.turnMs = opts.turnMs ?? TURN_MS;
     this.settleOthers = opts.settleOthers ?? true;
+    this.basics = opts.basics ?? false;
     this.ownView = !opts.view;
     this.view = opts.view ?? new ChainView(z);
     // Its own balance comes with every reading (for opening a never-used draw record).
@@ -221,7 +226,8 @@ export class ChoreRunner {
 
   private async step(name: string, ix: Promise<TransactionInstruction>, units?: number) {
     try {
-      await this.z.send([ix], [this.payer], units);
+      if (this.basics) await this.z.sendAs(this.payer, [ix], units);
+      else await this.z.send([ix], [this.payer], units);
       this.done.push(name);
       this.sent.push({ name, at: Date.now(), ok: true });
       this.log(name);
@@ -391,7 +397,9 @@ export class ChoreRunner {
           }
         }
       }
-      await this.scanBurns();
+      if (this.basics) return;
+      // A look that fails says so and doesn't stop the chores after it (169B).
+      await this.scanBurns().catch((e) => this.log(`looking for burns: ${shortReason(e)}`));
       for (const n of [...this.burns]) {
         await this.offer({
           name: `count burn #${n}`,
@@ -400,7 +408,7 @@ export class ChoreRunner {
           after: () => this.burns.delete(n),
         }, seen);
       }
-      if (lastClosed >= t.first) await this.scanSeats(lastClosed);
+      if (lastClosed >= t.first) await this.scanSeats(lastClosed).catch((e) => this.log(`looking for unpaid seats: ${shortReason(e)}`));
       // Old windows holding seats up (139B): closed, then their roll captured - which, this
       // late, marks it aged out and lets its seats be paid for participation.
       // In the background (139B): a pass never waits on the scan - found in the chain tests,

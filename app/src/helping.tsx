@@ -3,12 +3,12 @@
 // going on any page while the site is open; whether it's on is remembered (107G).
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, type Keypair } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChoreRunner, quickHealth, type HealthItem, type Level } from "../../client/src";
-import { chainNow, problemOf, useChain, canWork } from "./chain";
+import { type BackupState, CHECK_MS, ChoreBackup, ChoreRunner, quickHealth, type HealthItem, type Level } from "../../client/src";
+import { backupChain, backupNode, chainNow, problemOf, useChain, canWork } from "./chain";
 import {
   EMPTY_LAMPORTS, helperKey, helperOn, helperStats, keepHelperStats, makeHelperKey, nextStats, removeHelperKey, setHelperOn, type HelperStats,
 } from "./helper";
-import { limit } from "./timer";
+import { after, limit } from "./timer";
 import { PLAY_BUILD } from "./buildenv";
 
 interface Helping {
@@ -32,6 +32,8 @@ interface Helping {
   /** The quick health check (107I), for the nav and the Health card. */
   health: { level: Level; items: HealthItem[] } | null;
   message: string | null;
+  /** The way round your own node when it isn't answering (169C). */
+  backup: BackupState;
 }
 
 const Ctx = createContext<Helping | null>(null);
@@ -48,6 +50,9 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
   const [message, setMessage] = useState<string | null>(null);
   const runnerRef = useRef<ChoreRunner | null>(null);
   const counted = useRef({ done: 0, others: 0 });
+  const [backup, setBackup] = useState<BackupState>("off");
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   const setOn = useCallback((v: boolean) => { setHelperOn(v); setOnState(v); }, []);
   const funded = balance !== null && balance >= EMPTY_LAMPORTS;
@@ -69,12 +74,13 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
     return () => { un(); unwatch(); };
   }, [key, view]);
 
+  const say = useCallback((s: string) => setRecent((r) => [`${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} ${s}`, ...r].slice(0, 8)), []);
+
   // The runner: on while working, doing its passes from the shared view's readings (114F);
   // its chores counted into the stats. Only one tab in this browser helps at a time (the
   // others would wait the same turns and send twice), through a lock the browser keeps.
   useEffect(() => {
     if (!working || !z || !key || !view) return;
-    const say = (s: string) => setRecent((r) => [`${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })} ${s}`, ...r].slice(0, 8));
     const r = new ChoreRunner(z, key, say, { view });
     runnerRef.current = r;
     counted.current = { done: 0, others: 0 };
@@ -91,7 +97,44 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
       }
     }, 2_000);
     return () => { r.dispose(); (release as (() => void) | null)?.(); clearInterval(t); runnerRef.current = null; };
-  }, [working, z, key, view]);
+  }, [working, z, key, view, say]);
+
+  // 169C: while your own node gives no reading, the opens, closes and rolls go through the
+  // public node, by a second runner that does nothing else. It doesn't wait for the page's own
+  // chain to load: a page opened while the node is out needs it as much. The balance last known
+  // decides whether there's SOL for it.
+  const known = balance ?? stats.lastBalance;
+  const canPay = known === null || known >= EMPTY_LAMPORTS;
+  useEffect(() => {
+    const url = backupNode();
+    if (!on || !key || !canPay || !url) return;
+    let done = false, cancel = () => {};
+    let release: (() => void) | null = null;
+    const b = new ChoreBackup(
+      () => viewRef.current?.snap?.readAt ?? null,
+      async () => {
+        const c = await backupChain(url);
+        const r = new ChoreRunner(c.z, key, (s) => say(`${s} (public node)`), { view: c.view, basics: true });
+        let n = 0, others = 0;
+        const t = setInterval(() => {
+          const d = r.done.length - n, o = r.othersFirst - others;
+          if (!d && !o) return;
+          n += d; others += o;
+          setStats((s) => { const x = { ...s, done: s.done + d, othersFirst: s.othersFirst + o }; keepHelperStats(x); return x; });
+        }, 2_000);
+        r.follow();
+        c.view.start();
+        return { lastReading: () => c.view.snap?.readAt ?? null, stop: () => { r.dispose(); c.view.stop(); clearInterval(t); } };
+      },
+      setBackup,
+    );
+    const loop = () => { cancel = after(CHECK_MS, () => { void b.check(); if (!done) loop(); }); };
+    // One tab in this browser at a time, as with the helper itself.
+    const locks = (navigator as any).locks;
+    if (locks?.request) void locks.request("ziran-helper-backup", () => (done ? undefined : new Promise<void>((r) => { release = r; loop(); })));
+    else loop();
+    return () => { done = true; cancel(); b.end(); (release as (() => void) | null)?.(); };
+  }, [on, key, canPay, say]);
 
   // The quick health check (107I), from the shared view's readings: no reads of its own
   // (114F); worked out at most every 5 s.
@@ -154,7 +197,7 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
   }, [balance]);
 
   return (
-    <Ctx.Provider value={{ key, on, setOn, working, balance, stats, recent, make, fund, withdraw, forget, health, message }}>
+    <Ctx.Provider value={{ key, on, setOn, working, balance, stats, recent, make, fund, withdraw, forget, health, message, backup }}>
       {children}
     </Ctx.Provider>
   );

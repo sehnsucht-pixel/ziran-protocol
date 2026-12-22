@@ -12,6 +12,7 @@ export * from "./history";
 export * from "./community";
 export * from "./batching";
 export * from "./pacing";
+export * from "./backup";
 export * from "./refunds";
 export * from "./turns";
 export * from "./health";

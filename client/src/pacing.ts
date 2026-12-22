@@ -4,6 +4,10 @@
 // same batch again instead of failing the whole read.
 import type { Connection, VersionedTransactionResponse } from "@solana/web3.js";
 
+/** The newest transaction format asked for (169A): Solana's v1, live on mainnet since
+ *  2026-09-15. A node refuses the whole lookup if a transaction is newer than this. */
+export const MAX_TX_VERSION = 1;
+
 /** Transactions looked up a batch, and the pause between batches: about 7 a second (165A). */
 export const TX_PAGE = 10;
 export const TX_GAP_MS = 1_500;
@@ -72,7 +76,7 @@ export async function eachTransactionPage(
     let txs: (VersionedTransactionResponse | null)[];
     try {
       txs = await retryOnLimit(
-        () => conn.getTransactions(part, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }),
+        () => conn.getTransactions(part, { maxSupportedTransactionVersion: MAX_TX_VERSION, commitment: "confirmed" }),
         pace,
       );
     } catch (e) {

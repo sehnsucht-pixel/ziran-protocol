@@ -9,7 +9,7 @@ import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
 import { CORE_PROGRAM_ID, ENTRY_SIZE, OWN_BATCH, PUBLIC_BATCH, ChainView, limitBatches, Clock, type Signer, type ViewSnapshot, Ziran, clockAt, errorName, keypairSigner } from "../../client/src";
-import { sleep } from "./timer";
+import { limit, sleep } from "./timer";
 import { createPracticeWallet, practiceKeypair } from "./wallet";
 import { realSigner, useRealWallet, type RealWallet } from "./realwallet";
 import { chainRefusal, chooseRpc, practiceWalletAllowed, shownRpc } from "./build";
@@ -78,6 +78,26 @@ export const useChain = (): Chain => useContext(Ctx)!;
 // time through chainNow() at every step (92B), not through the page's once-a-second
 // render, which a hidden tab slows to about once a minute.
 let offsetSecs = 0;
+/** The build's public node, for the helper's opens, closes and rolls while your own node isn't
+ *  answering (169C); null where there's none to turn to: the play build, a page without its own
+ *  node (it's on the public one already), or an own node that is the public one. */
+export function backupNode(play = PLAY_BUILD, own = ownNode(), fixed = FIXED_RPC): string | null {
+  if (play || !own) return null;
+  try { return new URL(own).host === new URL(fixed).host ? null : fixed; } catch { return null; }
+}
+
+/** The program through the public node, and a reading of the chain of its own (169C). */
+export async function backupChain(url: string): Promise<{ z: Ziran; view: ChainView }> {
+  const conn = limitBatches(new Connection(url, { commitment: "confirmed", fetch: countingFetch(globalThis.fetch.bind(globalThis)) }), PUBLIC_BATCH);
+  const provider = new AnchorProvider(conn, readOnly(Keypair.generate().publicKey) as any, { commitment: "confirmed" });
+  const z = await limit(new Ziran(new Program(idl as any, provider)).load(), "the public node");
+  const refused = chainRefusal(PLAY_BUILD, url, z.testBuild);
+  if (refused) throw new Error(refused);
+  z.entryCache = new Map();
+  // Every 20 s in a hidden tab too: a roll can be captured for under two minutes.
+  return { z, view: new ChainView(z, { hiddenIdleMs: 20_000, isHidden: () => document.visibilityState === "hidden", sleep }) };
+}
+
 /** The chain's time now, in seconds, read fresh. */
 export const chainNow = (): number => Math.floor(Date.now() / 1000 + offsetSecs);
 

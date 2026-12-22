@@ -291,7 +291,7 @@ describe("ziran: seat proofs (piece 4)", function () {
     // The chain may take a moment to have a just-confirmed transaction's details.
     let tx = null;
     for (let i = 0; i < 20 && !tx; i++) {
-      tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 1 });
       if (!tx) await new Promise((r) => setTimeout(r, 500));
     }
     if (!tx) throw new Error("the transaction's details never arrived");

@@ -151,7 +151,7 @@ describe("ziran: burns on the site and in the chores (106D-106F)", function () {
     const won = e.lottery === LOTTERY.drawn && e.lotteryShard === s.shard && e.lotteryPlace === s.place;
     const expected = seatPay(s.proofs, matchesOf(Array.from(s.bytes).slice(0, s.proofs) as number[], e.rollByte), won ? e.seats : 0, s.maturation, e.nftCount, e.proofs, e.matches);
     const sig = await z.burn(carol, 3);
-    const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+    const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 1 });
     expect(tx!.meta!.logMessages!.join("\n")).to.match(/NFT #3 burned/);
     expect(await balance(carol.publicKey)).to.equal(expected);
     expect((await z.seat(3)).settled).to.equal(true);

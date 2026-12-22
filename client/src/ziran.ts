@@ -15,7 +15,8 @@ import {
   sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import { createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { Addresses, WindowEntry, collectionCounts, coreBurned, coreOwner, readEntry } from "./accounts";
+import { Addresses, WindowEntry, burnRemains, collectionCounts, coreOwner, readEntry } from "./accounts";
+import { batches } from "./community";
 import { errorName, registerErrorCodes } from "./errors";
 import { DRAWS_PER_WINDOW, NO_WINDOW, RETARGET_MAX_CLIMB, SHARDS, TRANSMUTE_COST_UNITS } from "./constants";
 import { findProofs, isWinner, ticketChallenge } from "./puzzles";
@@ -41,6 +42,9 @@ export const STALE_MARGIN_BLOCKS = 20;
  *  on top of the 5,000-lamport base. Fixed, so it costs no lookup; how mainnet prices it is
  *  119P. */
 export const PRIORITY_MICRO_LAMPORTS = 1_000;
+
+/** The pause between reads when looking through the NFTs for burns (169B). */
+export const BURN_READ_GAP_MS = 250;
 
 /** A window's record is read from the chain at most this often per page, with the site's
  *  memory on (138A). */
@@ -713,36 +717,35 @@ export class Ziran {
     return { minted: l.nftCount, burned: l.burned, live: l.nftCount - l.burned };
   }
 
-  /** NFTs burned from a wallet but not counted yet (106D). Free when there are none: Core's
-   *  collection counts every NFT that still exists, so only when it holds fewer than the
-   *  program counts are the collection's recent transactions read for Core burns. */
-  async uncountedBurns(scan = 200, pace: Pace = {}): Promise<number[]> {
+  /** NFTs burned from a wallet but not counted yet (106D). Two reads when there are none:
+   *  Core's collection counts every NFT that still exists. Only when it holds fewer than the
+   *  program counts are the NFTs' own addresses looked at (169B), up to 100 a read, for the ones
+   *  a burn emptied - however and whenever they were burned - stopping once all are found.
+   *  (Before 169 it read the collection's last 200 transactions, one lookup each, and missed
+   *  a burn made inside another program or further back.) */
+  async uncountedBurns(pace: Pace = {}): Promise<number[]> {
     const { current } = await collectionCounts(this.conn, this.addr.collection);
-    const { live } = await this.liveNfts();
-    if (current >= live) return [];
-    const sigs = await retryOnLimit(() => this.conn.getSignaturesForAddress(this.addr.collection, { limit: scan }, "confirmed"), pace);
-    const assets = new Set<string>();
-    // 165D: at the node's pace, a page at a time.
-    await eachTransactionPage(this.conn, sigs.map((x) => x.signature), (txs) => {
-      for (const tx of txs) {
-        if (!tx || tx.meta?.err) continue;
-        const keys = tx.transaction.message.getAccountKeys().staticAccountKeys;
-        for (const ix of tx.transaction.message.compiledInstructions) {
-          if (!keys[ix.programIdIndex]?.equals(this.addr.core())) continue;
-          if (ix.data[0] !== 12) continue; // Core's BurnV1
-          assets.add(keys[ix.accountKeyIndexes[0]].toBase58());
-        }
-      }
-    }, pace);
+    const { minted, live } = await this.liveNfts();
+    const missing = live - current;
+    if (missing <= 0) return [];
+    const sleep = pace.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
     const out: number[] = [];
-    for (const a of assets) {
-      const rows = await this.acct.nftRecord.all([{ memcmp: { offset: 8, bytes: a } }]);
-      for (const row of rows) {
-        if (row.account.burnedAt.toNumber() !== 0) continue;
-        if (await coreBurned(this.conn, new PublicKey(a))) out.push(row.account.number);
-      }
+    let first = true;
+    for (const numbers of batches(minted)) {
+      if (!first) await sleep(BURN_READ_GAP_MS);
+      first = false;
+      const infos = await retryOnLimit(
+        () => this.conn.getMultipleAccountsInfo(numbers.map((n) => this.addr.asset(n)), { commitment: "confirmed", dataSlice: { offset: 0, length: 2 } }),
+        pace,
+      );
+      const gone = numbers.filter((_, i) => burnRemains(infos[i]));
+      if (!gone.length) continue;
+      // Those counted already say so on their records.
+      const records: any[] = await retryOnLimit<any[]>(() => this.acct.nftRecord.fetchMultiple(gone.map((n) => this.addr.nftRecord(n)), "confirmed"), pace);
+      gone.forEach((n, i) => { if (records[i] && records[i].burnedAt.toNumber() === 0) out.push(n); });
+      if (out.length >= missing) break;
     }
-    return out.sort((x, y) => x - y);
+    return out;
   }
 
   /** Mine `count` proofs for an NFT in the open window (84A), settling its last seat

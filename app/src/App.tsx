@@ -1,5 +1,6 @@
 // The Ziran site (89A): mint NFTs, mine with them, watch the Tao Te Ching revealed.
 // On the play chain a practice wallet in the browser signs everything (89F).
+import { nodeOutWords } from "./words";
 import { DISCORD_URL } from "./links";
 import { MiningKeyProvider } from "./miningkey";
 import { NodeSetup } from "./nodesetup";
@@ -78,6 +79,7 @@ function Shell() {
       <div className="look grow">
         <main className="wrap">
           <ApprovalWaiting />
+          <NodeOut />
           {z ? <Page /> : <Waiting problem={problem} />}
         </main>
       </div>
@@ -299,6 +301,19 @@ function Foot() {
         <span className="num">{z ? `${z.testBuild ? "Play chain" : "Chain"} · ${shownRpc(rpcUrl())}` : shownRpc(rpcUrl())}</span>
       </div>
     </footer>
+  );
+}
+
+/** Your own node isn't answering while this browser helps (169C): said on every page, with what
+ *  still goes on through the public node and what waits. */
+function NodeOut() {
+  const { backup } = useHelping();
+  if (backup === "off") return null;
+  return (
+    <div className="note bad" role="alert" style={{ marginBottom: 12 }}>
+      <Icon name="alert" size={16} />
+      <span>{nodeOutWords(backup)}</span>
+    </div>
   );
 }
 

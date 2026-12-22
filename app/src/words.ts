@@ -22,3 +22,11 @@ export function lowSol(b: Build): string {
   if (b.chain.endsWith("devnet")) return "You're low on SOL. Devnet SOL is free: get some from a devnet faucet.";
   return "You're low on SOL for tickets' rent and fees.";
 }
+
+/** What the page says while your own node isn't answering and this browser helps (169C). */
+export function nodeOutWords(backup: "starting" | "on"): string {
+  const first = "Your node isn't answering - it may be out of credits. ";
+  return first + (backup === "on"
+    ? "Windows and draws are being opened, closed and rolled through the public node meanwhile. Mining, tickets and paying seats wait for your node: check its plan with your provider."
+    : "Trying the public node, to keep windows and draws opening, closing and rolling. Check your node's plan with your provider.");
+}

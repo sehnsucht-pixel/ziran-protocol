@@ -155,7 +155,7 @@ describe("ziran: settling seats (piece 5)", function () {
   /** The compute a sent transaction used (102F). */
   async function unitsOf(sig: string): Promise<number> {
     for (let i = 0; i < 20; i++) {
-      const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 0 });
+      const tx = await conn.getTransaction(sig, { commitment: "confirmed", maxSupportedTransactionVersion: 1 });
       if (tx?.meta?.computeUnitsConsumed !== undefined) return tx.meta.computeUnitsConsumed;
       await new Promise((r) => setTimeout(r, 500));
     }

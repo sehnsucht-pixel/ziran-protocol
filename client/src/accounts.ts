@@ -96,7 +96,11 @@ export async function readEntry(conn: Connection, almanac: PublicKey, window: nu
 /** Whether a Core NFT's address holds what a burn leaves (106C, 106D): Core's own one-byte
  *  account marked burned (Key::Uninitialized), or nothing at all. */
 export async function coreBurned(conn: Connection, asset: PublicKey): Promise<boolean> {
-  const a = await conn.getAccountInfo(asset, "confirmed");
+  return burnRemains(await conn.getAccountInfo(asset, "confirmed"));
+}
+
+/** The same, from an account already read - whole, or its first 2 bytes or more (169B). */
+export function burnRemains(a: { owner: PublicKey; data: Buffer | Uint8Array } | null): boolean {
   if (!a) return true;
   return a.owner.equals(CORE_PROGRAM_ID) && a.data.length === 1 && a.data[0] === 0;
 }
