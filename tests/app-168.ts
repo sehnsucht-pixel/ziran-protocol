@@ -68,7 +68,7 @@ describe("168B-168C: the page says refusals, and a failed read doesn't block ref
     assert.include(a, "say(`Refunding - ${problemOf(err)}`, \"bad\")");
   });
   it("the ticket scan, the draws' reads and the last mint each fail on their own", () => {
-    assert.include(a, "168C: a scan the node refuses leaves the last good list in place");
+    assert.include(a, "168C: a reading the node refuses leaves the last good list in place");
     assert.include(a, "168C: unread this pass, a ticket's draw is left undecided");
     assert.include(a, "lastMintKnown = { value: await limit(z.lastMintWindow(me)");
   });

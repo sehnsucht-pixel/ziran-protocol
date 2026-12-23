@@ -6,7 +6,8 @@
 // it (the wallet or its mining key), never to whoever closes it. So the chore key can do it,
 // paying only the small fees. Without --go it lists what it would refund and tries the first
 // one as a free simulation; with --go it sends them, five a transaction, and prints each
-// refusal in the chain's own words.
+// refusal in the chain's own words. It finds the tickets with a program-wide search, so it
+// needs a node that does those (Helius does; 171E).
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey, Transaction } from "@solana/web3.js";
 import * as fs from "fs";

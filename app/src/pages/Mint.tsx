@@ -144,7 +144,9 @@ export default function Mint() {
       {wallet && (
         <section className="card">
           <div className="ch"><h3>Your tickets</h3><span className="small muted">{shortKey(wallet.publicKey.toBase58())}</span></div>
-          {!tickets ? <p className="empty">Reading…</p> : tickets.length === 0 ? (
+          {act.ticketTrouble && <Note icon="alert">{act.ticketTrouble}</Note>}
+          {act.ticketsLooking && <p className="small muted">Looking through your wallet's transactions for tickets sent from another browser: {act.ticketsLooking.done.toLocaleString()} of {act.ticketsLooking.of.toLocaleString()}.</p>}
+          {!tickets ? <p className="empty">{act.ticketTrouble ? "Not read yet." : "Reading…"}</p> : tickets.length === 0 ? (
             <p className="empty">No tickets waiting. Won tickets become NFTs and losing ones are refunded, so this list empties itself.</p>
           ) : (
             <div className="rows">

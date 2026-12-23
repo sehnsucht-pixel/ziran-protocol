@@ -33,12 +33,13 @@ export function forgetNode(store: Store | null, chain: string) {
   try { store?.removeItem(KEY(chain)); } catch { /* nothing kept */ }
 }
 
-export interface NodeTest { ok: boolean; problem?: string; slot?: number; nftLookup: boolean }
+export interface NodeTest { ok: boolean; problem?: string; slot?: number; nftLookup: boolean; search?: boolean }
 
 /** Tests a node with two calls (136B): it answers (`getSlot`), and whether it has the NFT lookup
  *  the site lists your NFTs with (`getAssetsByOwner`) - Helius has it. Without it they're found
- *  by number (170A), so it's good to know, not needed. */
-export async function testNode(url: string, f: typeof fetch = fetch): Promise<NodeTest> {
+ *  by number (170A), so it's good to know, not needed. Given the program, also whether it does
+ *  program-wide searches (171D). */
+export async function testNode(url: string, f: typeof fetch = fetch, program?: { id: string; mark: string }): Promise<NodeTest> {
   const bad = nodeUrlProblem(url);
   if (bad) return { ok: false, problem: bad, nftLookup: false };
   const call = async (method: string, params: unknown) => {
@@ -60,14 +61,25 @@ export async function testNode(url: string, f: typeof fetch = fetch): Promise<No
     const j = await call("getAssetsByOwner", { ownerAddress: "11111111111111111111111111111111", page: 1, limit: 1 });
     nftLookup = !!j?.result && !j?.error;
   } catch { /* no lookup */ }
-  return { ok: true, slot, nftLookup };
+  if (!program) return { ok: true, slot, nftLookup };
+  // 171D: a program-wide search with a known answer - the one ledger - so an empty answer is
+  // told from a real one.
+  let search = false;
+  try {
+    const j = await call("getProgramAccounts", [program.id, { encoding: "base64", commitment: "confirmed", dataSlice: { offset: 0, length: 0 }, filters: [{ memcmp: { offset: 0, bytes: program.mark } }] }]);
+    search = Array.isArray(j?.result) && j.result.length > 0;
+  } catch { /* no search */ }
+  return { ok: true, slot, nftLookup, search };
 }
 
-/** What a node that answered can do (170B): everything either way. */
-export function nodeTestWords(nftLookup: boolean): string {
-  return nftLookup
-    ? "It has the NFT lookup too, so it can do everything."
-    : "It doesn't have the NFT lookup (getAssetsByOwner), so the site finds your NFTs by number instead: tickets, mining and helping all work, with a few more calls every 5 minutes.";
+/** What a node that answered can do (170B, 171D), and what the site does about what it can't.
+ *  Only what the test saw is claimed. */
+export function nodeTestWords(nftLookup: boolean, search = true): string {
+  if (nftLookup && search) return "It has the NFT lookup and does program-wide searches too: everything the site needs.";
+  const without: string[] = [];
+  if (!nftLookup) without.push("no NFT lookup (getAssetsByOwner), so the site finds your NFTs by number");
+  if (!search) without.push("no program-wide searches (getProgramAccounts), so the site follows the tickets this browser sends, finds others in your wallet's transactions, and reads NFT records by number");
+  return `It has ${without.join("; and ")}. That takes a few more calls.`;
 }
 
 /** A node problem in plain words (136C), or null if it isn't one: over its limit, refused, or

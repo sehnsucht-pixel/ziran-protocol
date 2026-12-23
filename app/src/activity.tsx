@@ -7,6 +7,7 @@
 // fresh (chainNow), the waiting happens in a worker (timer.ts), every call to the chain has
 // a 20-second limit, a watchdog restarts the work if it stops moving, and the screen can be
 // kept awake while it runs.
+import { TicketFinder, sentKey, ticketTrouble } from "./ticketfinder";
 import { PublicKey } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -32,7 +33,7 @@ import { NativeTickets, nativeStatus, type NativeStatus } from "./native";
 import { TabWatch } from "./othertab";
 import { above, browserStore, forget, miningWasOn, proofKey, rememberMining, restore, save, workOrder } from "./proofstore";
 import { Asking, isBusy, isDeclined } from "./asking";
-import { type SentTicket, pendingTickets, scanDue, stillPending } from "./ticketscan";
+import { BACKSTOP_MS, type SentTicket, pendingTickets, scanDue, stillPending } from "./ticketscan";
 import { type HeldTicket, forgetTickets, keepTickets, keptTickets, nonceOf, sendBy, ticketKey } from "./ticketstore";
 import { approvals, realName } from "./realwallet";
 import { useMiningKey } from "./miningkey";
@@ -120,6 +121,10 @@ interface Activity {
   lookAgain: () => void;
   /** Your tickets, newest first (read by the wins loop, 114F). */
   myTickets: MyTicket[] | undefined;
+  /** Why your tickets can't be read, or aren't acted on here (171C); null when all's well. */
+  ticketTrouble: string | null;
+  /** Going through the wallet's transactions for tickets sent elsewhere (171B). */
+  ticketsLooking: { done: number; of: number } | null;
   /** Proofs found this window and not yet sent (117A, 117F). */
   unsent: number;
   /** Sends every seat's unsent proofs now, and keeps mining (117F). */
@@ -188,6 +193,18 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // and the scan runs when their draw ends - when the chain's numbering of them matters -
   // rather than after every send.
   const sentTickets = useRef<SentTicket[]>([]);
+  // The tickets this browser has sent, followed at their own addresses (171A).
+  const finder = useMemo(() => {
+    if (!z || !wallet) return null;
+    const me = wallet.publicKey;
+    return new TicketFinder(z, me, browserStore(), sentKey(z, me.toBase58()), {
+      chainNow, drawEnd: (i) => drawTimes(z.timing, Math.floor(i / DRAWS_PER_WINDOW), i % DRAWS_PER_WINDOW)?.end ?? 0, words: problemOfBase, pace: { sleep },
+    });
+  }, [z, wallet]);
+  const finderRef = useRef(finder);
+  finderRef.current = finder;
+  const [ticketTroubleLine, setTicketTrouble] = useState<string | null>(null);
+  const [ticketsLooking, setTicketsLooking] = useState<{ done: number; of: number } | null>(null);
   // The Mining switch is remembered (117C): on after a reload or a return if it was on.
   const [mining, setMiningState] = useState(() => miningWasOn(browserStore()));
   const setMining = useCallback((on: boolean) => { rememberMining(browserStore(), on); setMiningState(on); }, []);
@@ -722,6 +739,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
         }
         if (isWallet) setTicketsAwaiting(true);
+        // Remembered before they go (171A): one whose answer never comes back is still followed.
+        const addressOf = (x: Solved) => z.addr.ticket(x.w, x.d, me, x.nonce).toBase58();
+        finderRef.current?.remember(list.map((x) => ({ key: addressOf(x), draw: drawIndex(x.w, x.d) })));
         const results = await limit(
           z.sendBatch(signer, items),
           list.length === 1 ? "sending the ticket" : `sending ${list.length} tickets`, sendLimit(),
@@ -733,7 +753,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (r.ok) {
             ok++;
             drop([x]);
-            sentTickets.current.push({ key: z.addr.ticket(x.w, x.d, me, x.nonce).toBase58(), w: x.w, d: x.d, end: drawTimes(z.timing, x.w, x.d)!.end });
+            finderRef.current?.sent(r.signature);
+            sentTickets.current.push({ key: addressOf(x), w: x.w, d: x.d, end: drawTimes(z.timing, x.w, x.d)!.end });
           }
           // A later approval of the batch declined or not signed (129B): kept for the next ask
           // (130D). Only the chain's own refusals drop a ticket.
@@ -1044,6 +1065,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     const me = wallet.publicKey;
     let mine: { publicKey: PublicKey; account: any }[] = [];
     let scannedAt = 0;
+    let elsewhereAt = 0;
+    let unread: string | null = null, unreadTimes = 0;
     const older = new Map<number, { at: number; rec: any }>(); // positions past the view's reach
     // Losing and expired tickets, from when they were first seen: their rent is asked back
     // together (114B) - with a key every pass; with a real wallet ten at a time, or once the
@@ -1061,21 +1084,29 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     (async () => {
       while (!stop) {
         try {
-          // The scan of your tickets (135B): when something of ours changed (a mint, a refund),
-          // when a draw we sent tickets to has ended, and every 10 minutes as a backstop (another
-          // tab or device) - not after every send.
-          if (scanDue(ticketsDirty.current, scannedAt, Date.now(), sentTickets.current, chainNow())) {
+          // Your tickets are read (135B) when something of ours changed (a mint, a refund), when a
+          // draw we sent tickets to has ended, and every 10 minutes - not after every send. Those
+          // this browser sent, at their own addresses; others looked for at the first reading and
+          // every 10 minutes (171A, 171B).
+          if (finder && (finder.news || scanDue(ticketsDirty.current, scannedAt, Date.now(), sentTickets.current, chainNow()))) {
             ticketsDirty.current = false;
-            // 168C: a scan the node refuses leaves the last good list in place - its refunds and
+            // 168C: a reading the node refuses leaves the last good list in place - its refunds and
             // mints still go ahead - and is tried again on the next pass.
+            const elsewhere = Date.now() - elsewhereAt > (finder.problem ? 60_000 : BACKSTOP_MS);
             try {
-              mine = await limit<any[]>(z.acct.ticket.all([{ memcmp: { offset: 8, bytes: me.toBase58() } }]), "your tickets");
+              mine = await limit(finder.read(elsewhere), "your tickets", 60_000);
+              if (elsewhere) elsewhereAt = Date.now();
               scannedAt = Date.now();
+              unread = null;
+              unreadTimes = 0;
               sentTickets.current = stillPending(sentTickets.current, new Set(mine.map((t) => t.publicKey.toBase58())), chainNow());
-            } catch {
+            } catch (err) {
+              // 171C: said on Mint if the next try fails too.
+              if (++unreadTimes > 1) unread = problemOf(err);
               ticketsDirty.current = true;
             }
           }
+          if (finder) setTicketsLooking(finder.looking);
           const v = viewRef.current;
           const missing = [...new Set(mine.map((t) => t.account.position as number))].filter((p) => !v?.snap?.draws.has(p) && !(older.get(p) && Date.now() - older.get(p)!.at < 30_000));
           if (missing.length) {
@@ -1180,12 +1211,14 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // A ticket waiting on its draw's roll: read at the busy pace until it's decided.
           v?.setWorking("wins", list.some((x) => x.state === "waiting"));
           if (acted) { ticketsDirty.current = true; refreshRef.current(); }
+          setTicketTrouble(ticketTrouble({ unread, elsewhere: finder?.problem ?? null, otherTab: !leader && wins.length + refunds.length > 0 }));
         } catch { /* try again */ }
         await sleep(4000);
       }
     })();
-    return () => { stop = true; release(); viewRef.current?.setWorking("wins", false); };
-  }, [z, signer, say, rescue, asking]);
+    return () => { stop = true; release(); setTicketTrouble(null); setTicketsLooking(null); viewRef.current?.setWorking("wins", false); };
+  }, [z, signer, say, rescue, asking, finder]);
+  useEffect(() => { finder?.start(); return () => finder?.stop(); }, [finder]);
 
   // --- Keep the screen awake while working (92E) ---------------------------------------
   useEffect(() => {
@@ -1217,7 +1250,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats, signsWithWallet: signer?.kind === "wallet" }}>
+    <Ctx.Provider value={{ ticketTrouble: ticketTroubleLine, ticketsLooking, mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats, signsWithWallet: signer?.kind === "wallet" }}>
       {children}
     </Ctx.Provider>
   );

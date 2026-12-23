@@ -6,6 +6,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { LOTTERY, type WindowEntry } from "./accounts";
 import { matchesOf, seatPay } from "./pay";
 import { SEAT_WINDOW_OFFSET } from "./chores";
+import { nftRecordsWhere } from "./search";
 import { seatOf, type Seat, type Ziran } from "./ziran";
 
 /** Where an NFT record keeps the window and draw it was born in (after the 8-byte
@@ -19,7 +20,7 @@ const u32 = (n: number) => { const b = Buffer.alloc(4); b.writeUInt32LE(n); retu
 export async function bornIn(z: Ziran, window: number, draw?: number): Promise<number[]> {
   const f: any[] = [{ memcmp: { offset: BORN_WINDOW_OFFSET, bytes: utils.bytes.bs58.encode(u32(window)) } }];
   if (draw !== undefined) f.push({ memcmp: { offset: BORN_DRAW_OFFSET, bytes: utils.bytes.bs58.encode(Buffer.from([draw])) } });
-  const rows: { account: any }[] = await z.acct.nftRecord.all(f);
+  const rows: { account: any }[] = await nftRecordsWhere(z, f);
   return rows.filter((r) => r.account.window === window && (draw === undefined || r.account.draw === draw)).map((r) => r.account.number as number).sort((a, b) => a - b);
 }
 
@@ -38,7 +39,7 @@ export interface HeldSeat { number: number; holder: PublicKey; proofs: number; m
  *  has moved on to a later window no longer holds this one. */
 export async function heldSeatsIn(z: Ziran, window: number, e: WindowEntry, limit = 500): Promise<HeldSeat[]> {
   if (e.closedSlot === 0 || !e.rollCaptured) return [];
-  const rows: { account: any }[] = await z.acct.nftRecord.all([{ memcmp: { offset: SEAT_WINDOW_OFFSET, bytes: utils.bytes.bs58.encode(u32(window)) } }]);
+  const rows: { account: any }[] = await nftRecordsWhere(z, [{ memcmp: { offset: SEAT_WINDOW_OFFSET, bytes: utils.bytes.bs58.encode(u32(window)) } }]);
   const seats = rows.filter((r) => r.account.seat.window === window && r.account.seat.proofs > 0).sort((a, b) => a.account.number - b.account.number).slice(0, limit);
   const out: HeldSeat[] = [];
   // Each seat from the record already read - not read again one by one (120D, O-04).

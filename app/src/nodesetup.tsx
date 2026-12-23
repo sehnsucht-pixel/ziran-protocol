@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { WALLET_CHAIN } from "./buildenv";
 import { shownRpc } from "./build";
-import { ownNode } from "./chain";
+import { LEDGER_SEARCH, ownNode } from "./chain";
 import { forgetNode, nodeTestWords, saveNode, testNode, type NodeTest } from "./ownnode";
 import { browserStore } from "./proofstore";
 import { Note } from "./ui";
@@ -40,7 +40,7 @@ export function NodeSetup() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <input type="url" value={url} onChange={(e) => { setUrl(e.target.value); setTest(null); }} placeholder={`https://… (a ${network} endpoint)`} aria-label="Your node's address"
           style={{ flex: "1 1 260px", minHeight: 36, background: "transparent", color: "inherit", border: "1px solid var(--line, #333)", borderRadius: 8, padding: "0 10px", font: "13px 'Geist Mono', monospace" }} />
-        <button className="btn btn-g" disabled={busy || !url.trim()} onClick={async () => { setBusy(true); setTest(await testNode(url)); setBusy(false); }}>{busy ? "Testing…" : "Test"}</button>
+        <button className="btn btn-g" disabled={busy || !url.trim()} onClick={async () => { setBusy(true); setTest(await testNode(url, fetch, LEDGER_SEARCH)); setBusy(false); }}>{busy ? "Testing…" : "Test"}</button>
         {own && <button className="btn btn-g" onClick={() => setEditing(false)}>Cancel</button>}
       </div>
       {test && !test.ok && <p className="small" role="status" style={{ margin: 0 }}>{test.problem}</p>}
@@ -48,7 +48,7 @@ export function NodeSetup() {
         <>
           <p className="small" role="status" style={{ margin: 0 }}>
             It answers.{" "}
-            {nodeTestWords(test.nftLookup)}
+            {nodeTestWords(test.nftLookup, test.search)}
           </p>
           <div><button className="btn btn-p" onClick={save}>Save and reload</button></div>
         </>

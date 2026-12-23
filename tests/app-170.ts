@@ -89,7 +89,7 @@ describe("170A: a node's limit on batched reads", () => {
 
 describe("170B, 170C: the words", () => {
   it("a node without the lookup isn't called unable to mine", () => {
-    assert.include(nodeTestWords(false), "mining");
+    assert.include(nodeTestWords(false), "finds your NFTs by number");
     assert.notMatch(nodeTestWords(false), /can't/);
     for (const f of ["app/src/chain.tsx", "app/src/nodesetup.tsx", "app/src/ownnode.ts"]) assert.notInclude(read(f), "can't mine");
   });

@@ -12,6 +12,7 @@
 // chain near now (view.ts) - the site's, when it runs in a page, or its own - and asks the
 // chain directly only to recheck a chore that's due just before sending it (107C), and for
 // the occasional scans for burns and seats left waiting.
+import { nftRecordsWhere } from "./search";
 import { utils } from "@coral-xyz/anchor";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import { Keypair, PublicKey, type TransactionInstruction } from "@solana/web3.js";
@@ -130,7 +131,7 @@ export function shortReason(e: unknown): string {
 
 /** NFT records whose seat is in window `w` and not yet paid (107E, 107I). */
 export async function unsettledSeatsIn(z: Ziran, w: number): Promise<{ number: number; holder: PublicKey; proofs: number }[]> {
-  const rows: { account: any }[] = await z.acct.nftRecord.all([
+  const rows: { account: any }[] = await nftRecordsWhere(z, [
     { memcmp: { offset: SEAT_WINDOW_OFFSET, bytes: utils.bytes.bs58.encode(u32(w)) } },
     { memcmp: { offset: SEAT_SETTLED_OFFSET, bytes: utils.bytes.bs58.encode(Buffer.from([0])) } },
   ]);
@@ -142,7 +143,7 @@ export async function unsettledSeatsIn(z: Ziran, w: number): Promise<{ number: n
 /** Every NFT record whose seat isn't paid yet, any window (138D): one scan. With each seat's
  *  holder, for the helpers' look for seats left waiting (152H-B). */
 export async function unsettledSeatsAll(z: Ziran): Promise<{ number: number; window: number; holder: PublicKey }[]> {
-  const rows: { account: any }[] = await z.acct.nftRecord.all([
+  const rows: { account: any }[] = await nftRecordsWhere(z, [
     { memcmp: { offset: SEAT_SETTLED_OFFSET, bytes: utils.bytes.bs58.encode(Buffer.from([0])) } },
   ]);
   return rows

@@ -4,7 +4,7 @@
 import { nodeProblem, savedNode } from "./ownnode";
 import { browserStore } from "./proofstore";
 import { countingFetch, setAccountNames } from "./callcount";
-import { AnchorProvider, Program } from "@coral-xyz/anchor";
+import { AnchorProvider, Program, utils } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import idl from "./generated/ziran.json";
@@ -35,6 +35,12 @@ export function loadProblem(e: unknown, node: string): string {
   if (/fetch|Failed|network/i.test(s)) return `Can't reach the chain at ${node}.`;
   return "The chain is up, but Genesis hasn't been set up on it yet.";
 }
+
+/** What the node test searches for (171D): this program's ledger, by its kind's 8-byte mark. */
+export const LEDGER_SEARCH = {
+  id: (idl as any).address as string,
+  mark: utils.bytes.bs58.encode(Buffer.from((((idl as any).accounts ?? []) as { name: string; discriminator: number[] }[]).find((a) => a.name.toLowerCase() === "ledger")?.discriminator ?? [])),
+};
 
 /** The node saved in this browser for this build's chain (136B), or null. */
 export const ownNode = (): string | null => (PLAY_BUILD ? null : savedNode(browserStore(), WALLET_CHAIN));

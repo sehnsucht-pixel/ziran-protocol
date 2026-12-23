@@ -14,6 +14,7 @@ export * from "./batching";
 export * from "./pacing";
 export * from "./backup";
 export * from "./refunds";
+export * from "./search";
 export * from "./turns";
 export * from "./health";
 export * from "./windowreads";
