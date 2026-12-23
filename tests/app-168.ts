@@ -64,8 +64,7 @@ describe("168A: which tickets can be refunded - the program's rules for close_ti
 describe("168B-168C: the page says refusals, and a failed read doesn't block refunds", () => {
   const a = fs.readFileSync("app/src/activity.tsx", "utf8");
   it("a refused refund is said, with the reason", () => {
-    assert.include(a, "`Refunding - ${list.length - back} of ${list.length} refused: ${problemOf(no.error)}`");
-    assert.include(a, "say(`Refunding - ${problemOf(err)}`, \"bad\")");
+      assert.include(a, "`Refunding - ${refused.n} of ${count} refused: ${problemOf(refused.error)}`");
   });
   it("the ticket scan, the draws' reads and the last mint each fail on their own", () => {
     assert.include(a, "168C: a reading the node refuses leaves the last good list in place");

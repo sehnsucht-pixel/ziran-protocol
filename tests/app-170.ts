@@ -93,8 +93,8 @@ describe("170B, 170C: the words", () => {
     assert.notMatch(nodeTestWords(false), /can't/);
     for (const f of ["app/src/chain.tsx", "app/src/nodesetup.tsx", "app/src/ownnode.ts"]) assert.notInclude(read(f), "can't mine");
   });
-  it("QuickNode isn't offered as a free node; Alchemy waits for a test on a real key", () => {
-    for (const f of ["app/src/nodesetup.tsx", "docs/ZIRAN-User-Guide-v3.md"]) { assert.notMatch(read(f), /QuickNode/i, f); assert.notMatch(read(f), /Alchemy/i, f); }
+  it("QuickNode isn't offered as a free node; Alchemy is, since it minted and mined (172A)", () => {
+    for (const f of ["app/src/nodesetup.tsx", "docs/ZIRAN-User-Guide-v3.md"]) { assert.notMatch(read(f), /QuickNode/i, f); assert.match(read(f), /Helius or Alchemy/, f); }
   });
   it("the site: by number where there's no lookup, never Core's scan off the play chain", () => {
     assert.include(read("app/src/chain.tsx"), "return scanAllowed() ? heldByScan(z, owner) : heldByNumber(z, owner, { sleep });");

@@ -1,6 +1,7 @@
 // Helping keep the protocol moving (107A-107J): this browser's chore helper, and the quick
 // health check the nav shows. Like mining, the helper lives above the pages, so it keeps
 // going on any page while the site is open; whether it's on is remembered (107G).
+import { holdTab } from "./onetab";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, type Keypair } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { type BackupState, CHECK_MS, ChoreBackup, ChoreRunner, quickHealth, type HealthItem, type Level } from "../../client/src";
@@ -84,11 +85,7 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
     const r = new ChoreRunner(z, key, say, { view });
     runnerRef.current = r;
     counted.current = { done: 0, others: 0 };
-    let release: (() => void) | null = null;
-    const locks = (navigator as any).locks;
-    if (locks?.request) {
-      void locks.request("ziran-helper", () => new Promise<void>((done) => { release = done; r.follow(); }));
-    } else r.follow();
+    const release = holdTab("ziran-helper", () => r.follow());
     const t = setInterval(() => {
       const d = r.done.length - counted.current.done, o = r.othersFirst - counted.current.others;
       if (d || o) {
@@ -96,7 +93,7 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
         setStats((s) => { const n = { ...s, done: s.done + d, othersFirst: s.othersFirst + o }; keepHelperStats(n); return n; });
       }
     }, 2_000);
-    return () => { r.dispose(); (release as (() => void) | null)?.(); clearInterval(t); runnerRef.current = null; };
+    return () => { r.dispose(); release(); clearInterval(t); runnerRef.current = null; };
   }, [working, z, key, view, say]);
 
   // 169C: while your own node gives no reading, the opens, closes and rolls go through the
@@ -109,7 +106,6 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
     const url = backupNode();
     if (!on || !key || !canPay || !url) return;
     let done = false, cancel = () => {};
-    let release: (() => void) | null = null;
     const b = new ChoreBackup(
       () => viewRef.current?.snap?.readAt ?? null,
       async () => {
@@ -130,10 +126,8 @@ export function HelpingProvider({ children }: { children: ReactNode }) {
     );
     const loop = () => { cancel = after(CHECK_MS, () => { void b.check(); if (!done) loop(); }); };
     // One tab in this browser at a time, as with the helper itself.
-    const locks = (navigator as any).locks;
-    if (locks?.request) void locks.request("ziran-helper-backup", () => (done ? undefined : new Promise<void>((r) => { release = r; loop(); })));
-    else loop();
-    return () => { done = true; cancel(); b.end(); (release as (() => void) | null)?.(); };
+    const release = holdTab("ziran-helper-backup", loop);
+    return () => { done = true; cancel(); b.end(); release(); };
   }, [on, key, canPay, say]);
 
   // The quick health check (107I), from the shared view's readings: no reads of its own

@@ -11,6 +11,10 @@ export const MINING_LOW_SOL = 0.01;
 /** How often the page looks at the wallet's record again (142F): a key removed or replaced
  *  from another browser stops this one's work within this long. */
 export const RECHECK_MS = 5 * 60_000;
+/** A first look that fails is tried again after this long, not in five minutes (172E). */
+export const KEY_RETRY_MS = 5_000;
+/** How long work waits to learn whether this browser's key is the wallet's (172E). */
+export const KEY_WAIT_MS = 45_000;
 
 export type MiningKeyState =
   /** The program here has no mining key (the site before the fresh deploy, 126P). */

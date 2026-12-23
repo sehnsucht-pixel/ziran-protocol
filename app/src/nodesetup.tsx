@@ -32,9 +32,9 @@ export function NodeSetup() {
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <p className="small muted" style={{ margin: 0 }}>
         Making tickets, mining and helping need your own chain node: the site keeps none for its visitors. Get a free one - sign up with a provider such as
-        Helius, make a {network} endpoint, and paste its https:// address here. It stays in this browser only. Some providers' free plans are only a
+        Helius or Alchemy, make a {network} endpoint, and paste its https:// address here. It stays in this browser only. Some providers' free plans are only a
         month's trial, so check before you pick one. Free plans have a monthly limit
-        (Helius's was about 1 million credits a month when this was written - check their page); Community's Health card shows what your mining uses,
+        (when this was written, Helius's was about 1 million credits a month and Alchemy's 30 million compute units - check their pages); Community's Health card shows what your mining uses,
         and mining all day usually needs more than a free plan.
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

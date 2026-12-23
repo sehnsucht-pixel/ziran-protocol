@@ -9,7 +9,7 @@ import { keypairSigner, type Signer } from "../../client/src";
 import { useChain, canWork } from "./chain";
 import { useHelping } from "./helping";
 import { limit } from "./timer";
-import { MINING_LOW_SOL, RECHECK_MS, miningKeyState, type MiningKeyState } from "./miningkeystate";
+import { MINING_LOW_SOL, RECHECK_MS, KEY_RETRY_MS, KEY_WAIT_MS, miningKeyState, type MiningKeyState } from "./miningkeystate";
 
 export { MINING_LOW_SOL, MINING_SUGGESTED_SOL, type MiningKeyState } from "./miningkeystate";
 
@@ -19,6 +19,9 @@ interface MiningKey {
   named: PublicKey | null;
   /** Signs the work for the wallet, when on: this browser's key. Null otherwise. */
   signer: Signer | null;
+  /** This browser has a key, and whether the wallet names it isn't known yet (172E): true for at
+   *  most `KEY_WAIT_MS`, so a node that can't answer doesn't stop the wallet from working. */
+  pending: boolean;
   /** The key's SOL, in lamports (the helper's balance - one key, 140D). */
   balance: number | null;
   /** Under MINING_LOW_SOL: new tickets wait (142D). */
@@ -47,12 +50,20 @@ export function MiningKeyProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setNamed(undefined);
     if (!z || !wallet || !has) return;
-    let stop = false;
-    const read = () => void limit(z.miningKeyOf(wallet.publicKey), "your mining key").then((k) => { if (!stop) setNamed(k); }).catch(() => undefined);
+    let stop = false, known = false;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const read = () => void limit(z.miningKeyOf(wallet.publicKey), "your mining key").then((k) => { if (!stop) { setNamed(k); known = true; } }).catch(() => { if (!stop && !known) again = setTimeout(read, KEY_RETRY_MS); });
     read();
     const t = setInterval(read, RECHECK_MS);
-    return () => { stop = true; clearInterval(t); };
+    return () => { stop = true; clearInterval(t); clearTimeout(again); };
   }, [z, wallet, has, look]);
+
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    setWaited(false);
+    const t = setTimeout(() => setWaited(true), KEY_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [z, wallet, has]);
 
   const key: Keypair | null = hp.key;
   const state = miningKeyState(has, wallet?.publicKey ?? null, named, key?.publicKey ?? null);
@@ -81,7 +92,7 @@ export function MiningKeyProvider({ children }: { children: ReactNode }) {
   }, [z, wallet, refresh]);
 
   return (
-    <Ctx.Provider value={{ state, named: named ?? null, signer, balance, low, turnOn, turnOff, message }}>
+    <Ctx.Provider value={{ pending: !!wallet && !!key && canWork() && has && named === undefined && !waited, state, named: named ?? null, signer, balance, low, turnOn, turnOff, message }}>
       {children}
     </Ctx.Provider>
   );

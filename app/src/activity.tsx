@@ -7,6 +7,8 @@
 // fresh (chainNow), the waiting happens in a worker (timer.ts), every call to the chain has
 // a 20-second limit, a watchdog restarts the work if it stops moving, and the screen can be
 // kept awake while it runs.
+import { holdTab } from "./onetab";
+import { RefundBook, alreadyBack } from "./refundbook";
 import { TicketFinder, sentKey, ticketTrouble } from "./ticketfinder";
 import { PublicKey } from "@solana/web3.js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -171,7 +173,9 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   // Who signs the work (142B): this browser's mining key when the wallet has named it - the
   // wallet isn't asked - or else the wallet itself. Whose work it is stays the wallet's (`me`).
   const mk = useMiningKey();
-  const signer = useMemo<Signer | null>(() => (wallet ? mk.signer ?? wallet : null), [wallet, mk.signer]);
+  // While it isn't known yet whether this browser's key is the wallet's, nobody signs (172E): the
+  // wallet was asked to approve, right after a reload, work its key was about to do.
+  const signer = useMemo<Signer | null>(() => (!wallet || mk.pending ? null : mk.signer ?? wallet), [wallet, mk.signer, mk.pending]);
   // Under the key's low mark new tickets wait (142D); proofs, mints and refunds carry on.
   const keyLow = useRef(false);
   keyLow.current = !!mk.signer && mk.low;
@@ -201,6 +205,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       chainNow, drawEnd: (i) => drawTimes(z.timing, Math.floor(i / DRAWS_PER_WINDOW), i % DRAWS_PER_WINDOW)?.end ?? 0, words: problemOfBase, pace: { sleep },
     });
   }, [z, wallet]);
+  // What has been refunded, or is on its way, for this wallet (172C).
+  const refundBook = useRef(new RefundBook());
   const finderRef = useRef(finder);
   finderRef.current = finder;
   const [ticketTroubleLine, setTicketTrouble] = useState<string | null>(null);
@@ -1077,10 +1083,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     // one-at-a-time after a mint lost the race for its number (Z-11).
     // One tab per wallet mints and refunds (120M, O-11): the browser's lock between tabs. The
     // others still list your tickets; they only act if the first tab closes.
-    const locks = (navigator as any).locks;
-    let leader = !locks?.request;
-    let release = () => {};
-    if (!leader) void locks.request(`ziran-wins:${me.toBase58()}`, () => new Promise<void>((done) => { leader = true; release = done; }));
+    let leader = false;
+    const release = holdTab(`ziran-wins:${me.toBase58()}`, () => { leader = true; });
     (async () => {
       while (!stop) {
         try {
@@ -1133,6 +1137,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
           const lastMint = lastMintKnown?.value ?? null;
           for (const t of mine) {
+            // Its rent is back already, whatever a node a moment behind says (172C).
+            if (!refundBook.current.open(t.publicKey.toBase58())) continue;
             const rec = recOf(t.account.position);
             const idx = t.account.draw.toNumber();
             const same = !!rec && rec.draw.toString() === t.account.draw.toString();
@@ -1189,23 +1195,45 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             }
             acted = true;
           }
+          const book = refundBook.current;
+          const byKey = signer.kind === "key";
           const oldest = Math.min(...refunds.map((r) => losers.get(r.publicKey.toBase58())!));
-          if (refunds.length && leader && asking.may("refund") && (signer.kind === "key" || refunds.length >= WALLET_REFUND_BATCH || Date.now() - oldest >= WALLET_REFUND_WAIT_MS)) {
-            const list = refunds.slice(0, 20);
-            try {
-              const results = await limit(z.sendBatch(signer, list.map((r) => ({ ixs: [z.closeTicketIx(r.publicKey, r.payer, r.position, me)] }))), list.length === 1 ? "refunding a ticket" : `refunding ${list.length} tickets`, sendLimit());
-              const back = results.filter((r) => r.ok).length;
-              if (back) asking.ok("refund"); else asking.failed("refund");
-              // 168B: a refusal is said, in the chain's words, not left silent.
-              const no = results.find((r) => !r.ok) as { ok: false; error: unknown } | undefined;
-              if (no) say(`Refunding - ${list.length - back} of ${list.length} refused: ${problemOf(no.error)}`, "bad");
-              if (back) say(back === 1 ? (list[0].lapsed ? "A win in a window this wallet had already minted in (one a window); its rent came back" : list[0].same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");
-              for (const r of list) losers.delete(r.publicKey.toBase58());
-            } catch (err) {
-              asking.threw("refund", err);
-              say(`Refunding - ${problemOf(err)}`, "bad");
+          if (refunds.length && leader && asking.may("refund") && (byKey || refunds.length >= WALLET_REFUND_BATCH || Date.now() - oldest >= WALLET_REFUND_WAIT_MS)) {
+            const keyOf = (r: (typeof refunds)[number]) => r.publicKey.toBase58();
+            // With a key, five to a transaction (172B); none that's on its way or back (172C).
+            const groups = book.next(refunds, keyOf, byKey);
+            const count = groups.reduce((n, g) => n + g.length, 0);
+            if (count) {
+              book.sent(groups.flat().map(keyOf));
+              // Followed to its end even if this pass stops waiting for it, so nothing in it is
+              // sent twice meanwhile.
+              const sending = z.sendBatch(signer, groups.map((g) => ({ ixs: g.map((r) => z.closeTicketIx(r.publicKey, r.payer, r.position, me)) }))).then((results) => {
+                let back = 0, gone = 0;
+                let no: { n: number; error: unknown } | null = null;
+                results.forEach((r, i) => {
+                  const keys = groups[i].map(keyOf);
+                  if (r.ok) { back += keys.length; book.done(keys); return; }
+                  // One no longer there: it's back already. In a shared transaction, which one
+                  // isn't known, so they go again one at a time.
+                  if (keys.length === 1 && alreadyBack(r.error)) { gone++; book.done(keys); return; }
+                  book.failed(keys);
+                  if (!alreadyBack(r.error)) no = { n: (no?.n ?? 0) + keys.length, error: r.error };
+                });
+                if (back || gone) asking.ok("refund"); else asking.failed("refund");
+                // 168B: a refusal is said, in the chain's words, not left silent.
+                const refused = no as { n: number; error: unknown } | null;
+                if (refused) say(`Refunding - ${refused.n} of ${count} refused: ${problemOf(refused.error)}`, "bad");
+                const one = groups[0][0];
+                if (back) say(back === 1 ? (one.lapsed ? "A win in a window this wallet had already minted in (one a window); its rent came back" : one.same ? "A ticket didn't win; its rent came back" : "An old ticket's rent came back") : `${back} tickets' rent came back`, "info");
+              }, (err) => {
+                for (const g of groups) book.failed(g.map(keyOf));
+                asking.threw("refund", err);
+                say(`Refunding - ${problemOf(err)}`, "bad");
+              }).finally(() => { ticketsDirty.current = true; });
+              // Taking its time isn't a failure: the next pass goes on with the rest.
+              await limit(sending, `refunding ${count} ticket${count === 1 ? "" : "s"}`, sendLimit() ?? 60_000).catch(() => undefined);
+              acted = true;
             }
-            acted = true;
           }
           if (!stop) setMyTickets(list.sort((a, b) => b.window * 6 + b.draw - (a.window * 6 + a.draw)));
           // A ticket waiting on its draw's roll: read at the busy pace until it's decided.
