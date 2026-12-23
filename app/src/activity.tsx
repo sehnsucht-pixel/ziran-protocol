@@ -7,6 +7,7 @@
 // fresh (chainNow), the waiting happens in a worker (timer.ts), every call to the chain has
 // a 20-second limit, a watchdog restarts the work if it stops moving, and the screen can be
 // kept awake while it runs.
+import { UNSURE_SECS, isUnsure, keepLimit, readLimit } from "./ticketlimit";
 import { holdTab } from "./onetab";
 import { RefundBook, alreadyBack } from "./refundbook";
 import { TicketFinder, sentKey, ticketTrouble } from "./ticketfinder";
@@ -102,6 +103,11 @@ interface Activity {
   ticketing: boolean;
   setTicketing: (on: boolean) => void;
   cores: Cores;
+  /** The most tickets made for one draw, or null for no limit (173A). */
+  ticketLimit: number | null;
+  setTicketLimit: (n: number | null) => void;
+  /** This wallet's tickets in the running draw, and whether that's all for it (173E). */
+  drawTickets: { draw: number; n: number; resting: boolean } | null;
   setCores: (c: Cores) => void;
   seatRate: number;
   ticketRate: number;
@@ -234,6 +240,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const [stuckSeats, setStuckSeats] = useState<StuckSeats | null>(null);
   const [ticketing, setTicketing] = useState(false);
   const [cores, setCores] = useState<Cores>("most");
+  // The most tickets a draw (173A); read afresh by the loop at each pass.
+  const [ticketLimit, setTicketLimitState] = useState<number | null>(() => readLimit(browserStore()));
+  const ticketLimitNow = useRef(ticketLimit);
+  const setTicketLimit = useCallback((n: number | null) => { ticketLimitNow.current = n; setTicketLimitState(n); keepLimit(browserStore(), n); }, []);
+  const [drawTickets, setDrawTickets] = useState<{ draw: number; n: number; resting: boolean } | null>(null);
   const [seatRate, setSeatRate] = useState(0);
   const [ticketRate, setTicketRate] = useState(0);
   const [seats, setSeats] = useState<SeatWork[]>([]);
@@ -691,6 +702,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     // stuck on old puzzles.
     let beat = Date.now();
     const nativeTickets = new NativeTickets();
+    let nativeBusy = false; // the native miner has a job of ours (173E: told to rest at the limit)
     // Solved tickets not yet sent (114B): with a real wallet they go together, one approval.
     // Each is also kept in the browser until sent (126G, 130B), and picked up again after a
     // reload in the same draw (130C).
@@ -726,8 +738,20 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     };
     /** The wallet's side said no (declined, didn't sign, another approval open) - not the chain. */
     const walletSide = (e: unknown) => isDeclined(e) || isBusy(e) || /didn't sign/i.test(String((e as Error)?.message ?? e));
+    const addressOf = (x: Solved) => z.addr.ticket(x.w, x.d, me, x.nonce).toBase58();
+    // Sent, but the answer never came (173B): counted until the chain can be asked for sure.
+    const unsure = new Map<string, number>();
+    /** This wallet's tickets for a draw: sent (from any tab, before or after a reload) or being
+     *  sent, and those solved and waiting to go. */
+    const countFor = (di: number) => new Set([...(finderRef.current?.inDraw(di) ?? []), ...batch.filter((x) => drawIndex(x.w, x.d) === di).map(addressOf)]).size;
+    let shown = "";
+    const showDraw = (di: number, n: number, resting: boolean) => { const k = `${di}.${n}.${resting}`; if (k !== shown) { shown = k; setDrawTickets({ draw: di, n, resting }); } };
+    let toldFull = -1;
     const sendTickets = async (list: Solved[], started: number) => {
       sendingTickets = true;
+      // Remembered before they go (171A): one whose answer never comes back is still followed -
+      // and counted for the draw's limit (173B).
+      finderRef.current?.remember(list.map((x) => ({ key: addressOf(x), draw: drawIndex(x.w, x.d) })));
       setTicketsHeld(0);
       showSendBy(null);
       const isWallet = signer.kind === "wallet";
@@ -745,9 +769,6 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           }
         }
         if (isWallet) setTicketsAwaiting(true);
-        // Remembered before they go (171A): one whose answer never comes back is still followed.
-        const addressOf = (x: Solved) => z.addr.ticket(x.w, x.d, me, x.nonce).toBase58();
-        finderRef.current?.remember(list.map((x) => ({ key: addressOf(x), draw: drawIndex(x.w, x.d) })));
         const results = await limit(
           z.sendBatch(signer, items),
           list.length === 1 ? "sending the ticket" : `sending ${list.length} tickets`, sendLimit(),
@@ -768,7 +789,12 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           else if (errorName(r.error) === "DrawFull") {
             fullDraw = drawIndex(x.w, x.d);
             drop([x]);
-          } else { refused++; drop([x]); say(`Ticket not taken - ${problemOf(r.error)}`, "bad"); }
+            finderRef.current?.forget([addressOf(x)]);
+          } else {
+            refused++;
+            drop([x]);
+            // Refused outright, it isn't a ticket; sent with no word back, it may be.
+            if (isUnsure(r.error)) unsure.set(addressOf(x), Date.now()); else finderRef.current?.forget([addressOf(x)]); say(`Ticket not taken - ${problemOf(r.error)}`, "bad"); }
         });
         if (back.length) { asking.threw("tickets", (results.find((r) => !r.ok) as any).error); putBack(back, started); say(`${back.length} ticket${back.length === 1 ? "" : "s"} kept - asked for again in a minute`, "info"); }
         // Every one refused for its own reason: not asked again for a minute, then longer (120B).
@@ -789,6 +815,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (!isBusy(err)) say(`Tickets not sent - ${problemOf(err)} - ${list.length} kept, asked for again in a minute`, "bad");
         } else {
           drop(list);
+          for (const x of list) unsure.set(addressOf(x), Date.now());
           if (!isBusy(err)) say(`Tickets not sent - ${problemOf(err)}`, "bad");
         }
       } finally {
@@ -917,6 +944,16 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             }
           }
           const isWallet = signer.kind === "wallet";
+          // The draw's limit (173A): what's sent, on its way and waiting to go all count.
+          const most = ticketLimitNow.current;
+          if (most !== null && batch.length && !sendingTickets) {
+            // Lowered since, or kept from before it was set: what's over isn't sent.
+            const room = Math.max(0, most - (countFor(di) - batch.length));
+            if (batch.length > room) { drop(batch.slice(room)); batch = batch.slice(0, room); setTicketsHeld(batch.length); }
+          }
+          const have = countFor(di);
+          const enough = most !== null && have >= most;
+          showDraw(di, have, enough);
           const left = target.end - chainNow();
           const drawSecs = z.timing.windowSecs / DRAWS_PER_WINDOW;
           const flushAt = walletTicketFlushSecs(drawSecs);
@@ -927,7 +964,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           const byHand = sendTicketsAsk.current !== sendTicketsSeen;
           if (byHand && !batch.length && !sendingTickets) { sendTicketsSeen = sendTicketsAsk.current; setSendingTicketsNow(false); }
           if (batch.length && !sendingTickets && (byHand || asking.may("tickets"))
-            && (!isWallet || byHand || batch.length >= WALLET_TICKET_BATCH || Date.now() - batchStarted >= walletTicketWaitMs(drawSecs) || left <= flushAt)) {
+            && (!isWallet || byHand || enough || batch.length >= WALLET_TICKET_BATCH || Date.now() - batchStarted >= walletTicketWaitMs(drawSecs) || left <= flushAt)) {
             sendTicketsSeen = sendTicketsAsk.current;
             const list = batch;
             const started = batchStarted;
@@ -941,6 +978,23 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           showSendBy(isWallet && batch.length && !sendingTickets
             ? sendBy(batchStarted, walletTicketWaitMs(drawSecs), target.end, flushAt, chainNow() * 1000 - Date.now())
             : null);
+          // Enough for this draw (173E): nothing is solved until the next one, or the limit is
+          // raised. One sent without an answer is looked for once it can't still be on its way;
+          // if it never got there, another takes its place.
+          if (enough) {
+            beat = Date.now();
+            if (nativeRef.current && nativeBusy) { nativeBusy = false; void nativeTickets.stop(); }
+            if (toldFull !== di && !batch.length && !sendingTickets) { toldFull = di; say(`${have} ticket${have === 1 ? "" : "s"} in draw ${target.d + 1}: that's your limit. The next draw starts afresh, unless one of these wins.`, "info"); }
+            const old = [...unsure].filter(([, at]) => Date.now() - at > UNSURE_SECS * 1000).map(([k]) => k).slice(0, 10);
+            if (old.length) {
+              const infos = await limit(z.conn.getMultipleAccountsInfo(old.map((k) => new PublicKey(k)), "confirmed"), "your tickets");
+              finderRef.current?.forget(old.filter((_, i) => infos[i] === null));
+              for (const k of old) unsure.delete(k);
+              continue;
+            }
+            await sleep(2000);
+            continue;
+          }
           // Too close to the draw's end to make and send a ticket: wait for the next draw.
           // (Starting one anyway, as before, gave up at once and started again, many times a
           // second - flooding the workers with puzzles each costing a batch of drillx work,
@@ -999,6 +1053,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           if (nativeRef.current) {
             // The native miner (98A): its answers, one at a time, until it's time to send.
             try {
+              nativeBusy = true;
               sol = await nativeTickets.next(challenge, bits, Date.now() + (giveUpAt - chainNow()) * 1000, sleep, () => stop);
               beat = Date.now();
             } catch {
@@ -1054,6 +1109,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       clearInterval(rateTimer);
       workers.forEach((wk) => wk.terminate());
       setTicketRate(0);
+      setDrawTickets(null);
       if (restarting.current.tickets) restarting.current.tickets = false;
       else say("Ticket making stopped");
     };
@@ -1278,7 +1334,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   }, [mining, ticketing, keepAwake]);
 
   return (
-    <Ctx.Provider value={{ ticketTrouble: ticketTroubleLine, ticketsLooking, mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats, signsWithWallet: signer?.kind === "wallet" }}>
+    <Ctx.Provider value={{ ticketLimit, setTicketLimit, drawTickets, ticketTrouble: ticketTroubleLine, ticketsLooking, mining, setMining, ticketing, setTicketing, cores, setCores, seatRate, ticketRate, seats, log, say, ticketsMade, keepAwake, setKeepAwake, awake, native, nativeOn, setNativeOn, nativeMissed, lookAgain, myTickets, unsent, sendNow, sendingNow, ticketsHeld, sendTicketsNow, sendingTicketsNow, ticketsSendBy, ticketsAwaiting, otherTicketTabs, otherTabs, heldCount, stuckSeats, signsWithWallet: signer?.kind === "wallet" }}>
       {children}
     </Ctx.Provider>
   );

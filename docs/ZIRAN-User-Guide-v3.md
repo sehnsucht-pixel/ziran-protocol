@@ -49,6 +49,8 @@ Each 3-hour window has **6 draws** of 30 minutes. The tiles show:
 
 **Make tickets** → **Start making tickets.** Your device works the draw's drillx puzzle and sends each solution as a ticket. When the draw ends, blocks nobody could see decide the winners. A win is minted to you automatically, and losing tickets' rent comes back.
 
+**Tickets per draw:** how many this browser makes for each draw before it rests until the next; it starts at 20, and **No limit** makes them for the whole draw. A draw mints one NFT for every 10 tickets, so if nobody else enters, 10 are certain to win; the line under the box says the chance against others and the rent it ties up. A draw that doesn't win is followed by the same number in the next, and once you've minted, none are made until the next window. Each browser keeps its own number.
+
 With a real wallet, solved tickets wait to go together, for one approval: when 8 are ready, a third of the draw after the first, or 90 seconds before the draw ends - whichever is first. A line under the buttons says how many are waiting and by when; **Send tickets now** sends them at once, even one. They're kept on your device until sent, so a reload or a closed tab picks them up again if you're back before the draw ends, and a batch you decline is asked for again a minute later.
 
 - **Full speed / Gentle:** how many of the threads your device reports to use - all but one, or half (on an 8-thread laptop or phone, 7 or 4). Once warm, many laptops slow down with heat and a phone's extra cores are its slow ones, so Gentle often runs about as fast, and cooler. Watch the speed and pick what works.
@@ -100,7 +102,7 @@ The tiles show the window, how many of your seats are full, your speed, and how 
 **Mine while I'm away** (on Mine and Mint; after the fresh devnet deploy): the helper key (section 7) becomes your wallet's **mining key**. It makes your tickets, mints your wins and sends your seats' proofs, signing by itself, so your wallet isn't asked each time.
 - Your wallet approves twice in all. **Turn on** names the key on chain, opens your ZIRAN account if you don't have one, and puts SOL on the key, all in one approval. **Turn off** removes it.
 - Everything it earns is yours: NFTs mint to your wallet and pay goes to your wallet. It can't move, sell, burn or transmute anything. If someone copied it from your browser, they could spend only the SOL on it.
-- It pays its own way. A ticket's rent is about 0.0015 SOL, back when it loses; a win costs about 0.0047 SOL, the NFT's own rent, which stays with the NFT. 0.05 SOL is a good start. Under 0.01 SOL new tickets wait, while proofs, mints and refunds carry on.
+- It pays its own way. A ticket's rent is about 0.0006 SOL, back when it loses; a win costs about 0.0047 SOL, the NFT's own rent, which stays with the NFT. 0.05 SOL is a good start. Under 0.01 SOL new tickets wait, while proofs, mints and refunds carry on.
 - **It only works while a tab with the site is open.** Closing the tab, or the computer sleeping, stops it. To mine unattended, leave a tab open on a computer that stays on.
 - One key per wallet: turning it on in another browser replaces this one. An NFT you sell stops being covered by itself. It needs your own node, as all work does.
 

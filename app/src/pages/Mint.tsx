@@ -1,4 +1,6 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
+import { useEffect, useState } from "react";
+import { DEFAULT_LIMIT, limitFrom, limitWords, tooFew } from "../ticketlimit";
 import { lowSol, walletFirst } from "../words";
 import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { MiningKeyCard } from "../miningkeycard";
@@ -10,6 +12,9 @@ import { useChain, canWork } from "../chain";
 import { countdown, duration, shortKey } from "../format";
 import { heldLine } from "../ticketstore";
 import { Icon, Note, Stat } from "../ui";
+
+/** A ticket account's size on the chain, for its rent. */
+const TICKET_BYTES = 86;
 
 /** The addresses the native miner answers without being told (tools/ziran-miner, 98C). */
 const OWN_SITES = ["https://ziranprotocol.org", "https://www.ziranprotocol.org", "https://devnet.ziranprotocol.org"];
@@ -67,7 +72,7 @@ export default function Mint() {
       <section className="card hi">
         <div className="ch">
           <h3>Make tickets</h3>
-          <span className="tag num">{act.ticketRate > 0 ? `${act.ticketRate.toFixed(1)} tries a second` : act.ticketing ? "starting…" : "stopped"}</span>
+          <span className="tag num">{act.ticketing && act.drawTickets?.resting ? `${act.drawTickets.n} of ${act.ticketLimit ?? act.drawTickets.n} in: resting until the next draw` : act.ticketRate > 0 ? `${act.ticketRate.toFixed(1)} tries a second` : act.ticketing ? "starting…" : "stopped"}</span>
         </div>
         <div className="row" style={{ marginBottom: 10 }}>
           <span className="small">{act.native
@@ -78,7 +83,7 @@ export default function Mint() {
           <Note>{walletFirst({ play: PLAY_BUILD, chain: WALLET_CHAIN })}</Note>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <p className="muted small">While this runs, your device makes tickets for each draw that has NFTs and sends them in. Wins are minted to you and losing tickets' rent comes back, automatically. A ticket costs about 0.001 SOL of rent (returned) and a small fee.</p>
+            <p className="muted small">While this runs, your device makes tickets for each draw that has NFTs and sends them in. Wins are minted to you and losing tickets' rent comes back, automatically. A ticket costs about 0.0006 SOL of rent (returned) and a small fee.</p>
             {sol !== null && sol < 0.05 && <Note icon="info">{lowSol({ play: PLAY_BUILD, chain: WALLET_CHAIN })}</Note>}
             {!canWork() && <NodeNeeded what="Making tickets" />}
             <div hidden={!canWork()} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
@@ -95,6 +100,7 @@ export default function Mint() {
               <AlertSwitches />
               <span className="small muted">Tickets made this visit: <span className="num">{act.ticketsMade}</span></span>
             </div>
+            <div hidden={!canWork()}><TicketLimit others={Math.max(0, (draw?.tickets ?? 0) - (w !== null && d !== null && act.drawTickets?.draw === drawIndex(w, d) ? act.drawTickets.n : 0))} slots={slots} per={z.ticketsPerNft} /></div>
             {act.ticketing && act.signsWithWallet && (() => {
               // What the held tickets are waiting for (126F, 130A).
               const line = heldLine(act.ticketsHeld, act.ticketsSendBy, act.ticketsAwaiting, WALLET_BATCH_MAX,
@@ -182,6 +188,34 @@ export function Latest({ title = "Latest", count = 6 }: { title?: string; count?
         ))}
       </div>
     </section>
+  );
+}
+
+/** The most tickets a draw (173A, 173D): kept in this browser, so each device has its own. */
+function TicketLimit({ others, slots, per }: { others: number; slots: number; per: number }) {
+  const act = useActivity();
+  const { z } = useChain();
+  const limited = act.ticketLimit !== null;
+  const [text, setText] = useState(String(act.ticketLimit ?? DEFAULT_LIMIT));
+  const [rent, setRent] = useState(0.00055);
+  useEffect(() => {
+    let stop = false;
+    void z?.conn.getMinimumBalanceForRentExemption(TICKET_BYTES).then((l) => { if (!stop) setRent(l / 1e9); }).catch(() => undefined);
+    return () => { stop = true; };
+  }, [z]);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+        <label htmlFor="ticket-limit" className="small">Tickets per draw</label>
+        <input id="ticket-limit" className="txt num" style={{ width: 96, minHeight: 40 }} inputMode="numeric" disabled={!limited} value={limited ? text : ""} placeholder={limited ? "" : "no limit"}
+          onChange={(e) => { setText(e.target.value); const n = limitFrom(e.target.value); if (n !== null) act.setTicketLimit(n); }}
+          onBlur={() => setText(String(act.ticketLimit ?? DEFAULT_LIMIT))} />
+        <label className="awake"><input type="checkbox" checked={!limited} onChange={(e) => act.setTicketLimit(e.target.checked ? null : limitFrom(text) ?? DEFAULT_LIMIT)} />No limit</label>
+        {act.ticketing && act.drawTickets && <span className="small muted num">{act.drawTickets.n}{limited ? ` of ${act.ticketLimit}` : ""} in this draw</span>}
+      </div>
+      <span className="small muted">{limitWords(act.ticketLimit, { others, slots, per, rent })}</span>
+      {tooFew(act.ticketLimit, per) && <Note icon="alert">A draw mints one NFT for every {per} tickets, so fewer than {per} can come to nothing even if nobody else enters.</Note>}
+    </div>
   );
 }
 

@@ -50,7 +50,7 @@ export function MiningKeyCard() {
           {mk.state !== "unknown" && (
             <div className="field" style={{ marginTop: 12 }}>
               <label htmlFor="mk-amt">
-                {mk.state === "on" ? "Put more SOL on the key" : "SOL to put on the key"} - each ticket's rent is about 0.0015 SOL (back when it loses), each win about 0.0047 SOL (the NFT's own rent, staying with it); {MINING_SUGGESTED_SOL} SOL is a good start.
+                {mk.state === "on" ? "Put more SOL on the key" : "SOL to put on the key"} - each ticket's rent is about 0.0006 SOL (back when it loses), each win about 0.0047 SOL (the NFT's own rent, staying with it); {MINING_SUGGESTED_SOL} SOL is a good start.
               </label>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <input id="mk-amt" value={amt} onChange={(e) => setAmt(e.target.value)} inputMode="decimal" style={{ background: "transparent", color: "inherit", border: 0, font: "14px 'Geist Mono', monospace", width: 120 }} />

@@ -68,6 +68,19 @@ export class TicketFinder {
     for (const t of list) this.memory.t[t.key] = t.draw;
     this.save();
   }
+  /** Refused by the chain: not a ticket after all. */
+  forget(keys: string[]) {
+    if (!keys.length) return;
+    this.load();
+    for (const k of keys) delete this.memory.t[k];
+    this.save();
+  }
+  /** This wallet's tickets in a draw, as far as this browser knows (173B): sent by any of its
+   *  tabs, before a reload or after, or found from elsewhere. */
+  inDraw(draw: number): string[] {
+    this.load();
+    return Object.keys(this.memory.t).filter((k) => this.memory.t[k] === draw);
+  }
   /** A transaction this page sent: no need to look it up. */
   sent(signature: string) { this.seen.add(signature); }
   get count() { return Object.keys(this.memory.t).length; }
