@@ -72,18 +72,58 @@ All replies are JSON.
   job has been replaced
 - `POST /stop`
 
-## Downloads (98I)
+## Downloads (98I, 175)
 
-The release workflow builds Windows, Mac (Apple and Intel) and Linux binaries when a tag like
-`miner-v0.1.0` is pushed and attaches them to that release. It's kept here as `release.yml` for
-now (99A): to turn it on, move it to `.github/workflows/miner-release.yml`. The push needs a
-GitHub token with the "workflow" permission. Things to know:
+Once published, they're on the repository's
+[releases page](https://github.com/sehnsucht-pixel/ziran-protocol/releases). Until then, build it
+as above.
 
-- It has not run yet.
-- Until it's moved, there are no downloads: build from source as above.
-- The binaries aren't code-signed, so Windows SmartScreen and macOS Gatekeeper warn about an
-  unknown publisher. On a Mac: right-click → Open the first time.
-- On a private repo, Mac build minutes count 10x against GitHub's free allowance.
+| | |
+|---|---|
+| Windows | `ziran-miner-windows-x64.exe` |
+| Mac, Apple chip (M1 and later) | `ziran-miner-mac-arm64.tar.gz` |
+| Mac, Intel | `ziran-miner-mac-x64.tar.gz` |
+| Linux | `ziran-miner-linux-x64.tar.gz` |
+
+They aren't code-signed, so Windows and Mac warn of an unknown publisher. A warning like that is
+worth taking seriously, so first check that the file is the one GitHub built from this source: its
+SHA-256 must match its line in the release's `SHA256SUMS.txt`.
+
+**Windows.** In PowerShell, from the folder it's in:
+
+```
+Get-FileHash ziran-miner-windows-x64.exe
+```
+
+(Capital or small letters don't matter.) Then double-click it. At "Windows protected your PC", choose
+**More info**, then **Run anyway**. A window opens and says it's waiting for the site; closing it stops
+the miner.
+
+**Mac.** In Terminal, from the folder it's in (with `x64` for an Intel Mac):
+
+```
+shasum -a 256 ziran-miner-mac-arm64.tar.gz
+```
+
+```
+tar -xzf ziran-miner-mac-arm64.tar.gz
+```
+
+```
+./ziran-miner
+```
+
+The first time, macOS refuses it. Go to System Settings > Privacy & Security, choose **Open Anyway**
+near the bottom, then run it again. (Not tested here on a Mac.)
+
+**Linux.** `sha256sum ziran-miner-linux-x64.tar.gz`, then the same `tar` and `./ziran-miner` steps.
+
+### Making a release
+
+`.github/workflows/miner-release.yml` builds all four, runs the tests, and tries each packed file with
+`try.sh`: it must answer the site, refuse another, and solve a puzzle. Set the version in
+`Cargo.toml` (and `Cargo.lock`), push, then push the tag `miner-v` and that version. The files and
+their checksums land in a draft release, which only the owner sees until it's published by hand.
 
 ## Tests
 

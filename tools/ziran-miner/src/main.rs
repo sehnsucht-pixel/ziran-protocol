@@ -259,6 +259,11 @@ fn main() {
     let addr = format!("127.0.0.1:{}", opts.port);
     let server = Server::http(&addr).unwrap_or_else(|e| {
         eprintln!("can't listen on {addr}: {e} (is another ziran-miner running?)");
+        // Started by a double-click, the window would close before this could be read (175).
+        if cfg!(windows) {
+            eprintln!("Press Enter to close.");
+            let _ = std::io::stdin().read_line(&mut String::new());
+        }
         std::process::exit(1)
     });
     let state = Arc::new(State { job: Mutex::new(Job::default()), generation: AtomicU64::new(0), tries: AtomicU64::new(0), rate: Mutex::new(0.0), next_id: AtomicU64::new(1) });

@@ -4958,6 +4958,19 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 
 **Found and fixed 2026-12-27: 174, words left from before launch (dev).** The site still said the source was coming at mainnet, though the repository has been public since 2026-11-29. Now: How it works' official links give the repository; its documents are linked (108F's switch had stayed off); Mint and How it works link the native miner's source and say ready-made downloads are still to come, which they are: the release workflow (98I) has not been turned on. `app/src/links.ts`: `REPO_URL`, `MINER_URL`. `tests/app-118.ts` now fails if a page says it's waiting for mainnet, or links a document that isn't in the repository. *Checked:* the miner built from a fresh copy by its README's two commands, running and answering the site's address; the chain-free suite, 377, three runs; the site type-checked and built.
 
+**Decided and built 2026-12-27: 175, the native miner's downloads turned on (dev: all recommended).**
+- **175A. GitHub builds them.** The parked workflow (98I, 99A) moves to `.github/workflows/miner-release.yml`. *Found on the way:* it would have failed: its Mac machines (macos-14) were retired by GitHub on 2026-11-02. Also changed:
+  - Mac builds run on macos-15 and macos-15-intel, so the Intel one is tested too.
+  - The Linux file is self-contained (musl), so it runs on any distribution; on this check it was also a little faster (about 296 tries a second against 276, two threads). The Windows one needs nothing else installed.
+  - Mac and Linux files come in a `.tar.gz`: a bare download loses the mark that lets it run.
+  - Only GitHub's own actions are used; the release is made with GitHub's own tool, and only that step may write.
+  - A tag that isn't the version in `Cargo.toml` is refused.
+  - Every packed file is tried before release (`tools/ziran-miner/try.sh`): it must answer the site, refuse another, and solve a puzzle.
+- **175B. Mint links them only after the dev has tried the Windows one.** So the release is a draft, which only the owner sees until it's published by hand. The link is the next piece.
+- **175C. The unknown-publisher warnings are said plainly, with checksums;** no signing certificates for now. The README has the steps for each system; Mint gets its words with the link.
+- *My call:* on Windows, a miner that can't start (another one is running) waits for Enter, so a double-clicked window can be read.
+- *Checked:* the workflow linted; its Linux steps run as written; a wrong tag refused; a Windows build (a different compiler from GitHub's) run under Wine through `try.sh`; `cargo check` for Windows and both Macs; the chain-free suite, three runs. *Not checked:* the workflow on GitHub itself, and any Mac.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

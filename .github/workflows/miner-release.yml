@@ -1,0 +1,103 @@
+# Builds ziran-miner for Windows, Mac and Linux, and tries each one (98I, 175).
+#
+# A tag miner-vX.Y.Z (the version in tools/ziran-miner/Cargo.toml) also makes a DRAFT release
+# with the files and their checksums. Only the repository's owner sees a draft: it's public once
+# published by hand, after trying it. Started by hand (Actions > miner-release > Run workflow), it
+# only builds and tries them.
+#
+# The files are not code-signed: Windows and Mac warn of an unknown publisher (98I).
+name: miner-release
+
+on:
+  push:
+    tags: ["miner-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl and crt-static: nothing else to install, on any Linux or Windows.
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, name: ziran-miner-linux-x64, rustflags: "" }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, name: ziran-miner-windows-x64, rustflags: "-C target-feature=+crt-static" }
+          - { os: macos-15, target: aarch64-apple-darwin, name: ziran-miner-mac-arm64, rustflags: "" }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, name: ziran-miner-mac-x64, rustflags: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      NAME: ${{ matrix.name }}
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tag is the miner's version
+        if: github.ref_type == 'tag'
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' tools/ziran-miner/Cargo.toml)
+          test "$GITHUB_REF_NAME" = "miner-v$v" || { echo "tag $GITHUB_REF_NAME, but Cargo.toml says $v"; exit 1; }
+      - name: Rust
+        run: rustup target add "$TARGET"
+      - name: Test
+        run: cargo test --release --locked --target "$TARGET" --manifest-path tools/ziran-miner/Cargo.toml
+      - name: Build
+        run: cargo build --release --locked --target "$TARGET" --manifest-path tools/ziran-miner/Cargo.toml
+      # Mac and Linux go in a .tar.gz, which keeps the file runnable; a plain download doesn't.
+      - name: Pack
+        run: |
+          mkdir -p dist
+          out="tools/ziran-miner/target/$TARGET/release"
+          if [ -f "$out/ziran-miner.exe" ]; then cp "$out/ziran-miner.exe" "dist/$NAME.exe"
+          else tar -czf "dist/$NAME.tar.gz" -C "$out" ziran-miner; fi
+      - name: Try the packed file
+        run: |
+          mkdir -p try
+          if [ -f "dist/$NAME.exe" ]; then cp "dist/$NAME.exe" try/ziran-miner.exe; else tar -xzf "dist/$NAME.tar.gz" -C try; fi
+          bash tools/ziran-miner/try.sh try/ziran-miner
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          test "$(ls | wc -l)" -eq 4
+          sha256sum -- * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          {
+            echo "Makes Mint's tickets at full speed on a laptop or desktop. It holds no key and no SOL: the site gives it puzzles, and your wallet still signs."
+            echo
+            echo "**These files aren't code-signed**, so Windows and Mac warn of an unknown publisher. Download only from here, and check a file against its SHA-256 below."
+            echo
+            echo '```'
+            cat SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "How to check, open and run it: https://github.com/$GH_REPO/tree/main/tools/ziran-miner#downloads-98i-175"
+          } > ../notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Native miner ${GITHUB_REF_NAME#miner-}" --notes-file ../notes.md -- *

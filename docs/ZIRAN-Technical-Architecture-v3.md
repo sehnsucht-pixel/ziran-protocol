@@ -136,7 +136,7 @@ pay  = maturation × [ 100,000,000 ZIRAN × (3,500·p + 500·L·p)
 - **The native miner** (`tools/ziran-miner`): a local HTTP server on `127.0.0.1:47681` that solves ticket puzzles at native speed.
   - It answers only the site's own addresses (and any given at its start), only requests sent to `127.0.0.1`, `localhost` or `[::1]` on its port (O-08), and holds no key.
   - The site looks for it only once "Use my native miner" is on (120G), posts each puzzle to it and takes its answers, each checked in a browser worker before the wallet sees it - the browser's own digest is the one sent (O-09).
-  - Its source is public with the repository; downloads (Windows, Mac, Linux) are still to come (118D) - the release workflow waits in `tools/ziran-miner/release.yml`.
+  - Its source is public with the repository; downloads (Windows, Mac, Linux) are still to come (118D) - the release workflow is `.github/workflows/miner-release.yml` (175).
 - **The simulator** (`tools/ziran-sim`): all of Genesis, on the program's own functions, with five kinds of miner. Reports in `docs/sim/`.
 - **The tower's play chain** (`deploy/play.sh`):
   - a local validator that keeps its history (`--limit-ledger-size 5000000`);
