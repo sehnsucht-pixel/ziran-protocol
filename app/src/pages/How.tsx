@@ -153,7 +153,7 @@ export default function How() {
           <li><b>The winner mints.</b> A winning ticket's owner mints the NFT, paying only what the chain charges for it. Losing tickets' rent comes back.</li>
         </ul>
         <p>Each NFT carries the chapter it was drawn in, and its art is that chapter's page. It's yours to keep or sell anywhere: the protocol adds no royalties and no freezes.</p>
-        <p className="small muted">The browser works on all its threads but one, or half on Gentle - once warm, many laptops and phones run about as fast on Gentle, and cooler. Laptops and desktops can run the free native miner, many times faster than a browser: <a href={MINER_URL} target="_blank" rel="noreferrer">its source is public</a>, to build yourself until there are ready-made downloads. A second device always makes more tickets. Mint only what you can mine: see the next section.</p>
+        <p className="small muted">The browser works on all its threads but one, or half on Gentle - once warm, many laptops and phones run about as fast on Gentle, and cooler. Laptops and desktops can run the free native miner, many times faster than a browser: <a href="#/mint">download it on Mint</a> or build it from <a href={MINER_URL} target="_blank" rel="noreferrer">its public source</a>. A second device always makes more tickets. Mint only what you can mine: see the next section.</p>
       </Part>
 
       <Part id="seats">

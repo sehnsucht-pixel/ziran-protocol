@@ -67,9 +67,9 @@ With a real wallet, solved tickets wait to go together, for one approval: when 8
 
 A small free program, `ziran-miner`, that solves ticket puzzles many times faster than a browser on the same machine. It only solves: the site still sends the tickets and your wallet still signs them. It holds no key and no SOL.
 
-**Its source is public; downloads for Windows, Mac and Linux are still to come** (118D). Until then, tickets are made in the browser. Once you have it:
+**Mint links downloads for Windows, Mac and Linux** (176), which GitHub builds from the public source. They aren't signed, so Windows and Mac warn that the publisher is unknown: get them only from Mint's links, and check the file against its checksum first. The steps for each system are in [`tools/ziran-miner/README.md`](../tools/ziran-miner/README.md#downloads-98i-175). Once you have it:
 
-1. Run it on the same computer as the browser: `ziran-miner`. It trusts Ziran's own addresses (ziranprotocol.org, www. and devnet.) as it is; for any other, such as the play site, give it the address: `ziran-miner --allow-origin http://<the site's address>:5173`. The Mint page shows the exact command.
+1. Run it on the same computer as the browser: double-click it on Windows, `./ziran-miner` in a terminal on Mac or Linux. It trusts Ziran's own addresses (ziranprotocol.org, www. and devnet.) as it is; for any other, such as the play site, give it the address: `ziran-miner --allow-origin http://<the site's address>:5173`. The Mint page shows the exact command.
 2. Open Mint and tick **Use my native miner** (it's remembered). Mint says **Native miner connected** with its speed, and uses it. Chrome may ask once whether the site may reach other apps on this device: allow it. If the miner isn't running yet, start it and press **Look again**. If it stops, the site goes back to the browser within seconds.
 3. Each answer it sends is checked in the browser before your wallet sees it. One that doesn't check out, and the site stops using it for that visit: anything could be listening on its port.
 

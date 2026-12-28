@@ -14,6 +14,18 @@ export const SITE_URL = "https://ziranprotocol.org";
 export const REPO_URL = "https://github.com/sehnsucht-pixel/ziran-protocol";
 /** The native miner's own page there: what it is and how to build it. */
 export const MINER_URL = `${REPO_URL}/tree/main/tools/ziran-miner`;
+/** How to check a download and get past the warnings, for each system (175). */
+export const MINER_STEPS_URL = `${MINER_URL}#downloads-98i-175`;
+/** The newest published release, with its checksums (176). */
+export const MINER_RELEASE_URL = `${REPO_URL}/releases/latest`;
+/** The files .github/workflows/miner-release.yml makes, by the names it gives them. */
+export const MINER_FILES: { label: string; file: string }[] = [
+  { label: "Windows", file: "ziran-miner-windows-x64.exe" },
+  { label: "Mac (Apple chip)", file: "ziran-miner-mac-arm64.tar.gz" },
+  { label: "Mac (Intel)", file: "ziran-miner-mac-x64.tar.gz" },
+  { label: "Linux", file: "ziran-miner-linux-x64.tar.gz" },
+];
+export const minerFileUrl = (file: string) => `${MINER_RELEASE_URL}/download/${file}`;
 
 export interface OfficialAddress { label: string; address: string }
 

@@ -1,5 +1,5 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
-import { MINER_URL } from "../links";
+import { MINER_FILES, MINER_RELEASE_URL, MINER_STEPS_URL, MINER_URL, minerFileUrl } from "../links";
 import { useEffect, useState } from "react";
 import { DEFAULT_LIMIT, limitFrom, limitWords, tooFew } from "../ticketlimit";
 import { lowSol, walletFirst } from "../words";
@@ -131,11 +131,17 @@ export default function Mint() {
         <section className="card" aria-labelledby="native-h">
           <div className="ch"><h3 id="native-h">The native miner</h3><span className="tag">optional</span></div>
           <p className="muted small">A small program for laptops and desktops that makes tickets at full speed - about 60 times this browser on the same machine. It only solves puzzles: this page still sends your tickets and your wallet still signs them; it holds no key and no SOL. Run it on the same computer as this browser and this page finds it by itself.</p>
-          {/* 174: its source is public; ready-made downloads are still to come (118D). */}
-          <p className="small" style={{ marginTop: 8 }}><a href={MINER_URL} target="_blank" rel="noreferrer">Its source code is public</a>, with the steps to build it yourself. Ready-made downloads for Windows, Mac and Linux are still to come; without it, tickets are made in this browser.</p>
+          {/* 176: the downloads, built by GitHub from the public source (175). */}
+          <p className="small" style={{ marginTop: 12 }}><b>Download for:</b></p>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+            {MINER_FILES.map((f) => <a key={f.file} className="btn" style={{ border: "1px solid currentColor" }} href={minerFileUrl(f.file)} rel="noreferrer">{f.label}</a>)}
+          </div>
+          {/* 175C: the warnings said plainly. */}
+          <p className="small" style={{ marginTop: 10 }}><b>Windows and Mac will warn that the publisher is unknown</b>, because these files aren't signed. Take that seriously: get them only from these links, and check your file against <a href={MINER_RELEASE_URL} target="_blank" rel="noreferrer">its checksum</a> before you run it. <a href={MINER_STEPS_URL} target="_blank" rel="noreferrer">Steps for each system</a>.</p>
+          <p className="small muted" style={{ marginTop: 6 }}>GitHub builds them from <a href={MINER_URL} target="_blank" rel="noreferrer">the public source</a>, or you can build it yourself.</p>
           {/* Ziran's own addresses are trusted by the miner as it is (98C); any other needs naming. */}
-          <p className="small muted" style={{ marginTop: 8 }}>Already have it? Start it{OWN_SITES.includes(window.location.origin) ? "" : " with this page's address allowed"}:</p>
-          <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>{OWN_SITES.includes(window.location.origin) ? "ziran-miner" : `ziran-miner --allow-origin ${window.location.origin}`}</pre>
+          <p className="small muted" style={{ marginTop: 8 }}>Already have it? {OWN_SITES.includes(window.location.origin) ? "On Windows, double-click it. On Mac or Linux, in a terminal from its folder:" : "Start it with this page's address allowed:"}</p>
+          <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>{OWN_SITES.includes(window.location.origin) ? "./ziran-miner" : `ziran-miner --allow-origin ${window.location.origin}`}</pre>
           {/* 120G: the page looks for it only when asked. */}
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
             <label className="awake">

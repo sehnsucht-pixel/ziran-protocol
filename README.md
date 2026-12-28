@@ -24,7 +24,7 @@
 - **The build can be checked:** `deploy/mainnet/build.txt` names the commit and the program's hash; how to rebuild it and compare is in [`deploy/README.md`](./deploy/README.md) ("Checking a build yourself").
 - **Not audited.** Two internal security reviews (2026-11-04 and 2026-11-09) are done and their fixes are in; no outside firm has audited the program.
 - **Devnet** stays up for practice at <https://devnet.ziranprotocol.org> until it's retired.
-- **To come:** the native miner's downloads (118D).
+- **The native miner's downloads** for Windows, Mac and Linux are on the [releases page](https://github.com/sehnsucht-pixel/ziran-protocol/releases), built by GitHub from this source and not code-signed.
 
 ## Repository
 

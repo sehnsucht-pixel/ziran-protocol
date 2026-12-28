@@ -74,9 +74,8 @@ All replies are JSON.
 
 ## Downloads (98I, 175)
 
-Once published, they're on the repository's
-[releases page](https://github.com/sehnsucht-pixel/ziran-protocol/releases). Until then, build it
-as above.
+They're on the repository's
+[releases page](https://github.com/sehnsucht-pixel/ziran-protocol/releases), and Mint links them.
 
 | | |
 |---|---|

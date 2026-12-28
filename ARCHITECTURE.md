@@ -4971,6 +4971,8 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 - *My call:* on Windows, a miner that can't start (another one is running) waits for Enter, so a double-clicked window can be read.
 - *Checked:* the workflow linted; its Linux steps run as written; a wrong tag refused; a Windows build (a different compiler from GitHub's) run under Wine through `try.sh`; `cargo check` for Windows and both Macs; the chain-free suite, three runs. *Not checked:* the workflow on GitHub itself, and any Mac.
 
+**Built 2026-12-27: 176, the downloads on Mint (175B, 175C - dev).** Mint's native miner card has the four files, the unknown-publisher warning in plain words, the checksums and the steps for each system; How it works, the User Guide, the Technical Architecture and the READMEs say the same. The links go to the newest published release (`releases/latest`), so a new miner version needs no site change - *flagged:* a release of anything else in this repository, published as "latest", would break them. *Order:* the release is published first, after the dev has seen a ticket go in from the Windows miner; then this is deployed. The draft exists only if all four systems' files were built and tried. *Checked:* `tests/app-118.ts` holds the links to the names the workflow gives; the built page in a browser; the chain-free suite, three runs.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

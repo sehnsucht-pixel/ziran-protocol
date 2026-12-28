@@ -3,6 +3,7 @@
 import { assert } from "chai";
 import * as fs from "fs";
 import { readFileSync } from "fs";
+import { MINER_FILES, minerFileUrl } from "../app/src/links";
 
 const read = (p: string) => readFileSync(p, "utf8");
 
@@ -30,10 +31,17 @@ describe("Home, Mint and How it works (118A-118F)", () => {
     assert.deepEqual([...mint![1].matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort(), miner);
   });
 
-  it("says the miner's source is public, linked, and its downloads still to come (118D, 174)", () => {
+  it("links the miner's source and the files its workflow makes, with the warning said (175C, 176)", () => {
     const mint = read("app/src/pages/Mint.tsx");
-    assert.include(mint, "href={MINER_URL}");
-    assert.include(mint, "are still to come");
+    for (const s of ["href={MINER_URL}", "href={minerFileUrl(f.file)}", "href={MINER_RELEASE_URL}", "href={MINER_STEPS_URL}", "will warn that the publisher is unknown"]) assert.include(mint, s);
+    // A link's name is the workflow's own, so it can't point at a file that isn't made.
+    const made = [...read(".github/workflows/miner-release.yml").matchAll(/name: (ziran-miner-[a-z0-9-]+),/g)]
+      .map((x) => x[1] + (x[1].includes("windows") ? ".exe" : ".tar.gz")).sort();
+    assert.lengthOf(made, 4);
+    assert.deepEqual(MINER_FILES.map((f) => f.file).sort(), made);
+    assert.equal(minerFileUrl("x"), "https://github.com/sehnsucht-pixel/ziran-protocol/releases/latest/download/x");
+    assert.include(read("tools/ziran-miner/README.md"), "## Downloads (98I, 175)", "the steps link's heading");
+    for (const p of ["README.md", "docs/ZIRAN-User-Guide-v3.md", "docs/ZIRAN-Technical-Architecture-v3.md"]) assert.notMatch(read(p), /downloads[^.]*still to come|To come:\*\* the native/);
   });
 
   it("nothing on the site still waits for mainnet, and what it links in the repo is there (174)", () => {
@@ -50,9 +58,9 @@ describe("Home, Mint and How it works (118A-118F)", () => {
   it("the User Guide and the Technical Architecture say the same (118F, patch 2)", () => {
     const guide = read("docs/ZIRAN-User-Guide-v3.md");
     assert.notInclude(guide, "downloads come with devnet");
-    for (const s of ["Its source is public; downloads for Windows, Mac and Linux are still to come", "Send what I have now", "There is no grace period", "Full speed / Gentle", "A second device"]) assert.include(guide, s);
+    for (const s of ["Mint links downloads for Windows, Mac and Linux", "Send what I have now", "There is no grace period", "Full speed / Gentle", "A second device"]) assert.include(guide, s);
     const tech = read("docs/ZIRAN-Technical-Architecture-v3.md");
-    for (const s of ["proofstore.ts", "othertab.ts", "downloads (Windows, Mac, Linux) are still to come", "no grace period"]) assert.include(tech, s);
+    for (const s of ["proofstore.ts", "othertab.ts", "Mint links the newest one (176)", "no grace period"]) assert.include(tech, s);
   });
 
   it("How it works covers proofs kept, Send now, no grace period and second devices (118F)", () => {
