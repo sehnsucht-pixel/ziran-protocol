@@ -12,6 +12,7 @@ import { chineseNumber, countdown } from "../format";
 import { BarRow, Icon, Ring } from "../ui";
 import { CharLinks } from "../charlinks";
 import { Recap } from "./Recap";
+import { chapterGoogleUrl, chapterIcs } from "../calendar";
 import { RevealLine } from "../revealline";
 
 export default function Home() {
@@ -45,6 +46,7 @@ export default function Home() {
   } else {
     revealed = 5288; glyph = "道"; label = "Complete"; eyebrow = "Every character revealed"; sub = "The Eternal Journey";
   }
+  const nextStart = clock.kind === "meditation" ? windowStart(t, clock.next) : null;
   // In meditation it's the chapter just completed, shown whole (dev, 2026-10-03).
   const ch = chapterOf(Math.min(clock.kind === "meditation" ? clock.next - 1 : revealed, 5287));
   const chapterText = ch ? TEXT.slice(startOfChapter(ch.chapter), revealed).join("") : "";
@@ -59,6 +61,13 @@ export default function Home() {
           <Ring glyph={glyph} waiting={waiting} elapsed={elapsed} label={label} rest={rest} />
         </RevealLine>
         <p className="ink2 num" style={{ minHeight: "1.5em" }}>{sub}</p>
+        {nextStart !== null && <NextChapter chapter={chapterOf((clock as { next: number }).next)!.chapter} start={nextStart} now={now} />}
+        {/* 177A: what this is, on the first screen. */}
+        <p className="lead" style={{ maxWidth: 560, margin: 0, lineHeight: 1.6 }}>
+          The Tao Te Ching, revealed one character every three hours by the people who mine it.
+          {rest && <span className="muted"> 息 means rest, or breath: a 12-hour pause after each chapter.</span>}
+        </p>
+        {!wallet && <a className="btn btn-p" href="#/how/start">Start here</a>}
         {act.mining && clock.kind === "window" && (
           <a className="minestrip" href="#/mine" aria-label="Your mining this window: open Mine">
             <span className="pulse" aria-hidden="true" />
@@ -117,7 +126,7 @@ export default function Home() {
           <p className="small" style={{ marginTop: 12, color: "var(--glow)" }}>{wallet ? "See your NFTs" : walletFirstShort({ play: PLAY_BUILD, chain: WALLET_CHAIN })} <Icon name="arrowr" size={14} /></p>
         </a>
       </section>
-      <p className="small" style={{ marginTop: -12 }}><a href="#/how">New here? How it works <Icon name="arrowr" size={14} /></a></p>
+      <p className="small" style={{ marginTop: -12 }}><a href="#/how/start">New here? Start here <Icon name="arrowr" size={14} /></a></p>
 
       {act.log.length > 0 && (
         <section className="card" aria-labelledby="log-h">
@@ -133,6 +142,22 @@ export default function Home() {
         </section>
       )}
     </div>
+  );
+}
+
+/** The next chapter, in your own calendar (177C). */
+function NextChapter({ chapter, start, now }: { chapter: number; start: number; now: number }) {
+  const save = () => {
+    const url = URL.createObjectURL(new Blob([chapterIcs(chapter, start, now)], { type: "text/calendar" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = `ziran-chapter-${chapter}.ics`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
+  return (
+    <p className="small" style={{ margin: "-10px 0 0" }}>
+      <span className="muted">{new Date(start * 1000).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })} your time · </span>
+      <button className="linkb" onClick={save}>Add to calendar</button> · <a href={chapterGoogleUrl(chapter, start)} target="_blank" rel="noreferrer">Google Calendar</a>
+    </p>
   );
 }
 

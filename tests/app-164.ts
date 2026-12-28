@@ -95,7 +95,7 @@ describe("164C: no program-wide searches on a public node", () => {
   it("the Health card, the character page and the recap ask before searching", () => {
     const keep = fs.readFileSync("app/src/pages/Keep.tsx", "utf8");
     assert.include(keep, "cache.current, Date.now(), canSearch())");
-    assert.include(keep, "!h.searched ? NEEDS_NODE");
+    assert.include(keep, "h.searched && <div");
     const char = fs.readFileSync("app/src/pages/Char.tsx", "utf8");
     assert.include(char, "if (!canSearch()) return { window: w!, born: null, held: null };");
     assert.include(char, "!quick.born ? NEEDS_NODE");

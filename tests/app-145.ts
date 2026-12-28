@@ -41,6 +41,7 @@ describe("play-build words appear only where only the play build shows them (145
     ["wallet.ts", "This browser has no practice wallet.", "the practice wallet's own signing, play build only"],
     ["Keep.tsx", 'play ? "Put practice SOL', "a play choice"],
     ["How.tsx", "This practice chain runs faster", "shown only when the chain's clock isn't production's"],
+    ["start.tsx", "{PLAY_BUILD && <Note icon=\"info\">This is a practice chain", "a PLAY_BUILD choice"],
     ["words.ts", "practice", "the one source, the play build's branch"],
   ];
   const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>

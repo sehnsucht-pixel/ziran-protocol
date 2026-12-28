@@ -5,7 +5,7 @@ import type { PublicKey } from "@solana/web3.js";
 /** 142D: suggested to put on the key when turning it on, and the balance it warns below - and
  *  stops making new tickets below; proofs, mints and refunds carry on. Measured on a local chain
  *  (tests/ziran/mining-key.ts): a ticket's rent about 0.0015 SOL, back when it loses; a win
- *  about 0.0047 more (the NFT and its record, which stay with the NFT); a fee 0.000006. */
+ *  about 0.0033 more (the NFT and its record, which stay with the NFT); a fee 0.000006. */
 export const MINING_SUGGESTED_SOL = 0.05;
 export const MINING_LOW_SOL = 0.01;
 /** How often the page looks at the wallet's record again (142F): a key removed or replaced

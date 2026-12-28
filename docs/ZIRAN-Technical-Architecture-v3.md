@@ -176,7 +176,7 @@ pay  = maturation × [ 100,000,000 ZIRAN × (3,500·p + 500·L·p)
 | | Compute units | SOL |
 | --- | --- | --- |
 | A ticket | about 420,000 (drillx check) | fee + about 0.0013 rent, refunded |
-| Minting an NFT | under 400,000 | about 0.005 in rent and Metaplex's fee |
+| Minting an NFT | under 400,000 | about 0.0033 (2026-12-27) in rent and Metaplex's fee |
 | A seat's proofs | small (SHA-256 per proof) | fee |
 | Closing a window / capturing its roll | about 50,000 / 55,000 | fee |
 | Settling | under 200,000 | fee (+ the holder's ZIRAN account once, made by the holder or the NFT's buyer) |

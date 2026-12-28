@@ -4,7 +4,7 @@
 
 ## The short version
 
-1. **Get a wallet** with a little SOL.
+1. **Get a wallet** with about 0.06 SOL, and a free node address ([below](#1-a-wallet)). The site's **Start here** (How it works) goes through both, step by step, with what each thing costs.
 2. **Mint**: make tickets for the draws until one wins, and mint its chapter NFT.
 3. **Mine**: let the site fill each of your NFTs' seats, 50 proofs a window.
 4. **Get paid**: the site settles each seat when its window's roll is in, and the ZIRAN goes to your wallet.
@@ -31,7 +31,7 @@ What things cost is in [the tokenomics, §7](./ZIRAN-Tokenomics-v3.md#7-what-it-
 
 ## 2. Home
 
-The character being revealed, its chapter and the time left in its window (the draws' clock is on Mint), with the text running through the ring: the characters revealed so far on the left, fading toward the edge, and dots for those still to come on the right, drifting slowly toward the ring (a shorter line on a phone; still if your device asks for less motion). When a window closes, its character slides out of the ring into the line. In a meditation the line shows the chapter just completed. Then three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter.
+The character being revealed, its chapter and the time left in its window (the draws' clock is on Mint), with the text running through the ring: the characters revealed so far on the left, fading toward the edge, and dots for those still to come on the right, drifting slowly toward the ring (a shorter line on a phone; still if your device asks for less motion). When a window closes, its character slides out of the ring into the line. In a meditation the line shows the chapter just completed. Then three cards for the three steps (**Earn an NFT**, **Fill your seats**, **Get paid**); and **What the site did for you** this visit. A character is revealed when its window ends; a 12-hour meditation follows each chapter, with the next chapter's start in your own time and a calendar entry to save. Without a wallet connected, **Start here** is under the clock.
 
 **The last window** sits under the clock once a window has closed and its roll is in: its character (tap it for its page), how many seats and proofs revealed it, the NFTs born in it, and whether its lottery was drawn - and your part: your seats there, their hash wins, the lottery if you won it, and your pay, due or paid. In a meditation it's the chapter's last character, with **Chapter N complete**. Its ✕ hides it until the next window. Your part is read from your NFTs' seats and pay records (the first 10 NFTs you hold), so it counts only seats that were yours, not a bought NFT's earlier ones.
 
@@ -102,7 +102,7 @@ The tiles show the window, how many of your seats are full, your speed, and how 
 **Mine while I'm away** (on Mine and Mint; after the fresh devnet deploy): the helper key (section 7) becomes your wallet's **mining key**. It makes your tickets, mints your wins and sends your seats' proofs, signing by itself, so your wallet isn't asked each time.
 - Your wallet approves twice in all. **Turn on** names the key on chain, opens your ZIRAN account if you don't have one, and puts SOL on the key, all in one approval. **Turn off** removes it.
 - Everything it earns is yours: NFTs mint to your wallet and pay goes to your wallet. It can't move, sell, burn or transmute anything. If someone copied it from your browser, they could spend only the SOL on it.
-- It pays its own way. A ticket's rent is about 0.0006 SOL, back when it loses; a win costs about 0.0047 SOL, the NFT's own rent, which stays with the NFT. 0.05 SOL is a good start. Under 0.01 SOL new tickets wait, while proofs, mints and refunds carry on.
+- It pays its own way. A ticket's rent is about 0.0006 SOL, back when it loses; a win costs about 0.0033 SOL, the NFT's own rent, which stays with the NFT. 0.05 SOL is a good start. Under 0.01 SOL new tickets wait, while proofs, mints and refunds carry on.
 - **It only works while a tab with the site is open.** Closing the tab, or the computer sleeping, stops it. To mine unattended, leave a tab open on a computer that stays on.
 - One key per wallet: turning it on in another browser replaces this one. An NFT you sell stops being covered by itself. It needs your own node, as all work does.
 
@@ -172,7 +172,7 @@ The protocol explained on the site, last in the menu: the windows, tickets and d
 
 **Why did my wallet ask again for the same thing?** The approval took longer than about a minute, so the transaction was built again on a fresh block. Approve the second one; the first sent nothing.
 
-**Who pays for my ZIRAN account?** You do, about 0.002 SOL, once: it's made the first time one of your seats is paid. If you sell an NFT before its last seat is paid, the buyer's first proofs pay that seat, and make your account if you have none; the site tells the buyer first.
+**Who pays for my ZIRAN account?** You do, about 0.0008 SOL, once: it's made the first time one of your seats is paid. If you sell an NFT before its last seat is paid, the buyer's first proofs pay that seat, and make your account if you have none; the site tells the buyer first.
 
 **What if I stop for a while?** Nothing is lost. An NFT that doesn't mine a window simply earns nothing for it; its last seat can be paid any time until 90 days after Genesis ends.
 

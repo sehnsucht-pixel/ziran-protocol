@@ -7,10 +7,12 @@ import { useChain } from "../chain";
 import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { Icon, Note } from "../ui";
 import { PRODUCTION_RULES, referenceLines } from "../../../client/src";
+import { StartHere } from "../start";
 import { DISCORD_URL, MINER_URL, REPO_URL, explorerUrl, officialAddresses } from "../links";
 
 /** The sections, in order: their link names (#/how/<id>) and titles (108C). */
 export const SECTIONS = [
+  { id: "start", title: "Start here" },
   { id: "what", title: "What it is" },
   { id: "windows", title: "The windows" },
   { id: "tickets", title: "Earning an NFT" },
@@ -132,6 +134,9 @@ export default function How() {
       <nav className="howjump" aria-label="Sections">
         {SECTIONS.map((s) => <a key={s.id} className="tab" href={`#/how/${s.id}`}>{s.title}</a>)}
       </nav>
+
+      {/* 177B: for someone new, first. */}
+      <Part id="start"><StartHere /></Part>
 
       <Part id="what">
         <p>Ziran Protocol reveals the Tao Te Ching on the Solana chain, one character at a time. Its 81 chapters hold 5,288 characters, and each has its own window of work. When a window ends, its character is revealed for good.</p>

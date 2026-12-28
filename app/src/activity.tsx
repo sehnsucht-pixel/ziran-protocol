@@ -552,8 +552,8 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
                 if (!isTokenAccount(await limit(z.conn.getAccountInfo(z.ziranAccount(s.holder), "confirmed"), "the seller's ZIRAN account"))) {
                   // The mining key can't open it (only the NFT's holder or the seller may, 107E):
                   // this NFT waits for the wallet (142B, flagged).
-                  if (signer !== wallet) { noSellerAccount.add(nft.number); say(`#${nft.number}: its seller's last seat must be paid before it mines, and they have no ZIRAN account - only your wallet can open one for them (about 0.002 SOL). Turn mining while you're away off for one window to send it with your wallet.`, "bad"); }
-                  else say(`#${nft.number}: its seller's last seat is paid with your first proofs. They have no ZIRAN account yet, so it opens one for them: about 0.002 SOL of rent from you, theirs to keep.`, "info");
+                  if (signer !== wallet) { noSellerAccount.add(nft.number); say(`#${nft.number}: its seller's last seat must be paid before it mines, and they have no ZIRAN account - only your wallet can open one for them (about 0.0008 SOL). Turn mining while you're away off for one window to send it with your wallet.`, "bad"); }
+                  else say(`#${nft.number}: its seller's last seat is paid with your first proofs. They have no ZIRAN account yet, so it opens one for them: about 0.0008 SOL of rent from you, theirs to keep.`, "info");
                 }
               }
               if (noSellerAccount.has(nft.number)) payable = false;

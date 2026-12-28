@@ -4973,6 +4973,15 @@ Bug fixes, no decisions needed. Tests: `tests/devnet-script.ts` (a 429 waited ou
 
 **Built 2026-12-27: 176, the downloads on Mint (175B, 175C - dev).** Mint's native miner card has the four files, the unknown-publisher warning in plain words, the checksums and the steps for each system; How it works, the User Guide, the Technical Architecture and the READMEs say the same. The links go to the newest published release (`releases/latest`), so a new miner version needs no site change - *flagged:* a release of anything else in this repository, published as "latest", would break them. *Order:* the release is published first, after the dev has seen a ticket go in from the Windows miner; then this is deployed. The draft exists only if all four systems' files were built and tried. *Checked:* `tests/app-118.ts` holds the links to the names the workflow gives; the built page in a browser; the chain-free suite, three runs.
 
+**Decided and built 2026-12-27: 177, the first two minutes for a stranger (dev: all recommended).**
+- **177A. Home says what this is,** in one sentence under the clock, with **Start here** when no wallet is connected; in a meditation, what 息 means.
+- **177B. Start here,** How it works' first section: seven steps, what each thing costs, and a line about right now from the running draw. *Found on the way:* a newcomer can't mine without a node of their own (136B), and nothing on Home or in How it works said so; it's step 3. In the last 36 draws only 4 had any tickets, so ten tickets of one's own win outright in most draws now; the line says so only while the draw is empty.
+- **177C. The next chapter in your calendar,** in a meditation: its start in the visitor's own time, an .ics file with a reminder, and a Google Calendar link. `app/src/calendar.ts`.
+- **177D. The Health card leaves out** the three rows a public node can't fill, rather than saying "needs your own node".
+- **Costs measured on mainnet 2026-12-27, and the site's old figures corrected:** a ticket ties up 0.000551 SOL (back after its draw), a win costs 0.0033 (0.00227 for the NFT, 0.00098 for its record; the site said 0.0047), a ZIRAN account about 0.0008 (the site said 0.002), a transaction 0.000005-0.000006. The first time also makes a wallet record and a mining key record, about 0.0005 each. The two mints measured were one wallet's; the first-time figures are worked out from the accounts' sizes and the chain's rent, not from a first mint.
+- *Left out on purpose:* prices and charts; more mining controls.
+- *Checked:* `tests/app-177.ts`; the pages in a browser at desktop and phone width on live mainnet, in the meditation; the calendar file saved from the page; the chain-free suite, three runs. *Not checked:* the line about right now during a draw, on the live page.
+
 ---
 
 ## 2. Legacy Code — Reference Only, Not a Foundation

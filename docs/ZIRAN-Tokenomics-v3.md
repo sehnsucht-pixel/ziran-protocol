@@ -126,11 +126,11 @@ The protocol charges nothing. The costs are the chain's (transmuting an NFT, whi
 | --- | --- |
 | A transaction's fee | 0.000005 SOL |
 | A ticket's rent | 0.001 SOL, refunded when it loses or mints |
-| Minting a won NFT | 0.005 SOL in all: the NFT's account and its record (rent), and Metaplex's fee |
+| Minting a won NFT | about 0.0033 SOL in all (measured on mainnet 2026-12-27): the NFT's account and its record (rent), and Metaplex's fee |
 | A seat's proofs | one transaction's fee per submission |
-| The first payment to a wallet | its ZIRAN account's rent, about 0.002 SOL, once: paid by the wallet itself, or by the NFT's buyer when they pay the seller's last seat (120A) |
+| The first payment to a wallet | its ZIRAN account's rent, about 0.0008 SOL, once: paid by the wallet itself, or by the NFT's buyer when they pay the seller's last seat (120A) |
 
-In the simulator, minting cost about 0.0053 SOL per NFT in every scenario. An NFT's record keeps its rent, since it lives as long as the NFT.
+In the simulator, minting cost about 0.0053 SOL per NFT in every scenario (the chain charged more rent then). An NFT's record keeps its rent, since it lives as long as the NFT.
 
 ## 8. What isn't here
 
