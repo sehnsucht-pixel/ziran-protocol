@@ -1,6 +1,7 @@
 // 118A-118F: the draw clock off Home, honest cores labels, the native miner card, and How it
 // works on proofs kept, Send now and second devices.
 import { assert } from "chai";
+import * as fs from "fs";
 import { readFileSync } from "fs";
 
 const read = (p: string) => readFileSync(p, "utf8");
@@ -29,10 +30,21 @@ describe("Home, Mint and How it works (118A-118F)", () => {
     assert.deepEqual([...mint![1].matchAll(/"([^"]+)"/g)].map((x) => x[1]).sort(), miner);
   });
 
-  it("says the miner's downloads come at mainnet, with no link while the repo is private (118D)", () => {
+  it("says the miner's source is public, linked, and its downloads still to come (118D, 174)", () => {
     const mint = read("app/src/pages/Mint.tsx");
-    assert.include(mint, "come with the public release at mainnet");
-    assert.notMatch(mint, /github\.com/);
+    assert.include(mint, "href={MINER_URL}");
+    assert.include(mint, "are still to come");
+  });
+
+  it("nothing on the site still waits for mainnet, and what it links in the repo is there (174)", () => {
+    const pages = [...fs.readdirSync("app/src/pages").map((f) => `app/src/pages/${f}`), "app/src/App.tsx", "app/src/links.ts"].map(read).join("\n");
+    assert.notMatch(pages, /public at mainnet|public release at mainnet|DOCS_PUBLIC/);
+    const how = read("app/src/pages/How.tsx");
+    const docs = [...how.matchAll(/\["[^"]+", "([^"]+\.md)"\]/g)].map((x) => x[1]);
+    assert.isAtLeast(docs.length, 4);
+    for (const f of docs) assert.isTrue(fs.existsSync(`docs/${f}`), f);
+    assert.isTrue(fs.existsSync("tools/ziran-miner/README.md"));
+    assert.include(read("app/src/links.ts"), "github.com/sehnsucht-pixel/ziran-protocol");
   });
 
   it("the User Guide and the Technical Architecture say the same (118F, patch 2)", () => {

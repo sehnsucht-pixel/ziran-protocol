@@ -7,7 +7,7 @@ import { useChain } from "../chain";
 import { PLAY_BUILD, WALLET_CHAIN } from "../buildenv";
 import { Icon, Note } from "../ui";
 import { PRODUCTION_RULES, referenceLines } from "../../../client/src";
-import { DISCORD_URL, explorerUrl, officialAddresses } from "../links";
+import { DISCORD_URL, MINER_URL, REPO_URL, explorerUrl, officialAddresses } from "../links";
 
 /** The sections, in order: their link names (#/how/<id>) and titles (108C). */
 export const SECTIONS = [
@@ -26,9 +26,8 @@ export const SECTIONS = [
   { id: "links", title: "Official links" },
 ] as const;
 
-/** 108F: the documents are linked once the repository is public. */
-export const DOCS_PUBLIC = false;
-const DOCS_BASE = "https://github.com/sehnsucht-pixel/ziran-protocol/blob/main/docs/";
+/** 108F: the documents are linked, now the repository is public (174). */
+const DOCS_BASE = `${REPO_URL}/blob/main/docs/`;
 const DOC_LINKS: [string, string][] = [
   ["Vision Whitepaper", "ZIRAN-Vision-Whitepaper-v3.md"],
   ["Tokenomics", "ZIRAN-Tokenomics-v3.md"],
@@ -154,7 +153,7 @@ export default function How() {
           <li><b>The winner mints.</b> A winning ticket's owner mints the NFT, paying only what the chain charges for it. Losing tickets' rent comes back.</li>
         </ul>
         <p>Each NFT carries the chapter it was drawn in, and its art is that chapter's page. It's yours to keep or sell anywhere: the protocol adds no royalties and no freezes.</p>
-        <p className="small muted">The browser works on all its threads but one, or half on Gentle - once warm, many laptops and phones run about as fast on Gentle, and cooler. Laptops and desktops will be able to run the free native miner, many times faster than a browser; its downloads and source come with the public release at mainnet. A second device always makes more tickets. Mint only what you can mine: see the next section.</p>
+        <p className="small muted">The browser works on all its threads but one, or half on Gentle - once warm, many laptops and phones run about as fast on Gentle, and cooler. Laptops and desktops can run the free native miner, many times faster than a browser: <a href={MINER_URL} target="_blank" rel="noreferrer">its source is public</a>, to build yourself until there are ready-made downloads. A second device always makes more tickets. Mint only what you can mine: see the next section.</p>
       </Part>
 
       <Part id="seats">
@@ -190,7 +189,7 @@ export default function How() {
           <li><b>Seats are equal.</b> Once held, a phone's NFT and a server farm's NFT have the same 50-proof seat and the same budget.</li>
           <li><b>Tickets are bound to the wallet and the draw.</b> No copying, no working ahead, no flood past the cap.</li>
           <li><b>The randomness can't be aimed.</b> Winners are decided by blocks produced after the tickets and proofs are in, read by the program itself.</li>
-          <li><b>Ordinary computers can compete for tickets.</b> The ticket puzzle favours ordinary processors over graphics cards, and the free native miner (from the public release at mainnet) makes a laptop many times faster than a browser.</li>
+          <li><b>Ordinary computers can compete for tickets.</b> The ticket puzzle favours ordinary processors over graphics cards, and the free native miner makes a laptop many times faster than a browser.</li>
         </ul>
         <h3 className="howh">What it doesn't do</h3>
         <ul className="howlist">
@@ -236,11 +235,9 @@ export default function How() {
         <div className="rows">
           {referenceLines(z?.rules ?? PRODUCTION_RULES).map(([k, v]) => <div className="row" key={k}><span className="k">{k}</span><span className="small">{v}</span></div>)}
         </div>
-        {DOCS_PUBLIC && (
-          <p className="small" style={{ marginTop: 14 }}>
-            The full documents: {DOC_LINKS.map(([t, f], i) => <span key={f}>{i > 0 && " · "}<a href={DOCS_BASE + f} target="_blank" rel="noreferrer">{t}</a></span>)}
-          </p>
-        )}
+        <p className="small" style={{ marginTop: 14 }}>
+          The full documents: {DOC_LINKS.map(([t, f], i) => <span key={f}>{i > 0 && " · "}<a href={DOCS_BASE + f} target="_blank" rel="noreferrer">{t}</a></span>)}
+        </p>
       </Part>
 
       {/* 151: the official links, and the addresses as this build's own chain has them. */}
@@ -249,7 +246,7 @@ export default function How() {
         <div className="rows">
           <div className="row"><span className="k">Discord</span><span className="small"><a href={DISCORD_URL} target="_blank" rel="noreferrer">{DISCORD_URL.replace(/^https:\/\//, "")}</a></span></div>
           <div className="row"><span className="k">X</span><span className="small">none yet - an account claiming to be Ziran isn't</span></div>
-          <div className="row"><span className="k">Source code</span><span className="small">public at mainnet</span></div>
+          <div className="row"><span className="k">Source code</span><span className="small"><a href={REPO_URL} target="_blank" rel="noreferrer">{REPO_URL.replace(/^https:\/\//, "")}</a></span></div>
           {z && officialAddresses(z.program.programId).map((o) => (
             <div className="row" key={o.label}>
               <span className="k">{o.label}</span>

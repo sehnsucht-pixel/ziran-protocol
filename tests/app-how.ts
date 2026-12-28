@@ -32,8 +32,9 @@ describe("How it works: its links (108H)", () => {
     for (const l of links) assert.include(ids, l.split(": ")[1], l);
   });
 
-  it("doesn't link the documents while the repository is private (108F)", () => {
-    assert.match(how, /export const DOCS_PUBLIC = false;/);
+  it("links the documents, now the repository is public (108F, 174)", () => {
+    assert.include(how, "The full documents: {DOC_LINKS.map(");
+    assert.notInclude(how, "DOCS_PUBLIC");
   });
 });
 

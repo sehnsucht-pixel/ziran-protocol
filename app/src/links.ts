@@ -10,6 +10,11 @@ export const DISCORD_URL = "https://discord.gg/WNVHTUjv8M";
 /** The site at mainnet; devnet's is devnet.ziranprotocol.org. */
 export const SITE_URL = "https://ziranprotocol.org";
 
+/** The source, public since 2026-11-29 (174). */
+export const REPO_URL = "https://github.com/sehnsucht-pixel/ziran-protocol";
+/** The native miner's own page there: what it is and how to build it. */
+export const MINER_URL = `${REPO_URL}/tree/main/tools/ziran-miner`;
+
 export interface OfficialAddress { label: string; address: string }
 
 /** The program and the accounts it made at Genesis, from the program's address. */

@@ -1,4 +1,5 @@
 // Mint (89H): the draw now running, making tickets, and your tickets.
+import { MINER_URL } from "../links";
 import { useEffect, useState } from "react";
 import { DEFAULT_LIMIT, limitFrom, limitWords, tooFew } from "../ticketlimit";
 import { lowSol, walletFirst } from "../words";
@@ -130,8 +131,8 @@ export default function Mint() {
         <section className="card" aria-labelledby="native-h">
           <div className="ch"><h3 id="native-h">The native miner</h3><span className="tag">optional</span></div>
           <p className="muted small">A small program for laptops and desktops that makes tickets at full speed - about 60 times this browser on the same machine. It only solves puzzles: this page still sends your tickets and your wallet still signs them; it holds no key and no SOL. Run it on the same computer as this browser and this page finds it by itself.</p>
-          {/* 118D-118E: downloads and its source come with the public release at mainnet. */}
-          <p className="small" style={{ marginTop: 8 }}>Downloads for Windows, Mac and Linux, and its source code, come with the public release at mainnet. Until then, tickets are made in this browser.</p>
+          {/* 174: its source is public; ready-made downloads are still to come (118D). */}
+          <p className="small" style={{ marginTop: 8 }}><a href={MINER_URL} target="_blank" rel="noreferrer">Its source code is public</a>, with the steps to build it yourself. Ready-made downloads for Windows, Mac and Linux are still to come; without it, tickets are made in this browser.</p>
           {/* Ziran's own addresses are trusted by the miner as it is (98C); any other needs naming. */}
           <p className="small muted" style={{ marginTop: 8 }}>Already have it? Start it{OWN_SITES.includes(window.location.origin) ? "" : " with this page's address allowed"}:</p>
           <pre className="small num" style={{ overflowX: "auto", padding: "10px 12px", borderRadius: 8, background: "var(--s2)", marginTop: 6 }}>{OWN_SITES.includes(window.location.origin) ? "ziran-miner" : `ziran-miner --allow-origin ${window.location.origin}`}</pre>
